@@ -28,6 +28,12 @@ enum class SettingsDestination(val path: List<String>) {
     Ssh(listOf("SSH machines")),
     Logins(listOf("Saved logins")),
     Backup(listOf("Backup & restore")),
+    /**
+     * Importing chats from ChatGPT or Claude (docs/design/import-chats.md) on a page of its own, with how
+     * to get the export: what onboarding's Done step and Home's setup card open. Backup & restore lists the
+     * same import too.
+     */
+    ImportChats(listOf("Backup & restore", "Import from ChatGPT or Claude")),
     About(listOf("About & privacy")),
     Diagnostics(listOf("About & privacy", "Diagnostics")),
     SelfTest(listOf("About & privacy", "Diagnostics", "Self-test")),
@@ -64,6 +70,7 @@ enum class SettingsDestination(val path: List<String>) {
                 val parts = match.groupValues[1].split('→').map { it.trim().trimEnd('.', ',', ';', ':', ')').trim() }.filter { it.isNotEmpty() }
                 val found = parts.firstOrNull()?.let(::pageNamed) ?: return@forEach
                 if (found == Models && parts.getOrNull(1)?.lowercase()?.startsWith("on-device models") == true) return OnDeviceModels
+                if (found == Backup && parts.getOrNull(1)?.lowercase()?.startsWith("import from chatgpt") == true) return ImportChats
                 if (found != About || parts.getOrNull(1)?.lowercase()?.startsWith("diagnostics") != true) return found
                 val below = parts.getOrNull(2)?.lowercase().orEmpty()
                 return when {
