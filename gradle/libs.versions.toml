@@ -4,7 +4,7 @@
 # tools/build-llama.sh in CI). The workflows read this line; F-Droid's recipe repeats it
 # (docs/fdroid/metadata/dev.locus.yml). Native output depends on it (docs/FDROID.md).
 ndk = "29.0.14206865"
-androidGradlePlugin = "9.5.0"
+androidGradlePlugin = "9.5.3"
 androidDesugarJdkLibs = "2.1.5"
 kotlin = "2.4.21"
 ksp = "2.3.13"
