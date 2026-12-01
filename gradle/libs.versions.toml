@@ -8,7 +8,7 @@ androidGradlePlugin = "9.5.0"
 androidDesugarJdkLibs = "2.1.5"
 kotlin = "2.4.21"
 ksp = "2.3.13"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 # Not used directly: androidx.javascriptengine brings Guava into the app. The constraint in
 # app/build.gradle.kts lifts it to a release with GHSA-xxph-c9ww-hj94 (CVE-2026-102554) fixed.
 guava = "33.7.2-android"
@@ -67,7 +67,7 @@ androidxTestExtJunit = "1.3.0"
 androidxTestOrchestrator = "1.6.1"
 androidxTestServices = "1.6.0"
 espresso = "3.7.0"
-uiautomator = "2.4.0"
+uiautomator = "2.4.1"
 # Screenshot tests (docs/design/design-system.md, "Review gate"): Roborazzi renders composables with
 # Robolectric's native graphics inside the ordinary unit-test task. 1.77.0 (2026-10-22) is the newest
 # release older than two weeks; it only fixes configuration-cache reuse for verify/compare and loads
