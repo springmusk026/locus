@@ -42,25 +42,7 @@ internal object ChatGptExport {
         val mapping = obj.obj("mapping") ?: return ParsedEntry.Unreadable("no mapping")
         val created = obj["create_time"].epochMillis()
         val updated = obj["update_time"].epochMillis()
-        var unknown = 0
-        val read = ArrayList<RawNode>(mapping.size)
-        // The messages a reasoning step follows.
-        val beforeReasoning = HashSet<String>()
-        for ((key, value) in mapping) {
-            val node = value as? JsonObject ?: continue
-            val id = node.text("id") ?: key
-            val parent = node.text("parent")
-            val message = node.obj("message")
-            if (parent != null && message?.obj("content")?.text("content_type") in REASONING_TYPES) beforeReasoning += parent
-            val m = message?.let(::readMessage)
-            if (m != null) unknown += m.unknown
-            read += m?.node?.copy(id = id, parentId = parent) ?: RawNode(id, parent, shown = false, createdAt = message?.get("create_time").epochMillis())
-        }
-        // 2026 exports dropped `is_thinking_preamble_message` but kept the notes: an assistant text that a
-        // reasoning step follows is one ("Thinking about how much light…"), hidden like the flagged ones.
-        val nodes = read.map { n ->
-            if (n.shown && n.role == Role.ASSISTANT && n.id in beforeReasoning && n.notImported.isEmpty() && n.imagesNotImported == 0) n.copy(shown = false) else n
-        }
+        val (nodes, unknown) = readNodes(mapping)
         val times = nodes.mapNotNull { it.createdAt }
         val start = created ?: times.minOrNull() ?: 0L
         val tree = ExportTree.build(nodes, obj.text("current_node"), start)
@@ -83,6 +65,31 @@ internal object ChatGptExport {
             ),
         )
     }
+
+    /** Every node of [mapping], with how many parts of them this parser couldn't read. */
+    private fun readNodes(mapping: JsonObject): Pair<List<RawNode>, Int> {
+        var unknown = 0
+        val read = ArrayList<RawNode>(mapping.size)
+        // The messages a reasoning step follows.
+        val beforeReasoning = HashSet<String>()
+        for ((key, value) in mapping) {
+            val node = value as? JsonObject ?: continue
+            val id = node.text("id") ?: key
+            val parent = node.text("parent")
+            val message = node.obj("message")
+            if (parent != null && message?.obj("content")?.text("content_type") in REASONING_TYPES) beforeReasoning += parent
+            val m = message?.let(::readMessage)
+            if (m != null) unknown += m.unknown
+            read += m?.node?.copy(id = id, parentId = parent) ?: RawNode(id, parent, shown = false, createdAt = message?.get("create_time").epochMillis())
+        }
+        // 2026 exports dropped `is_thinking_preamble_message` but kept the notes: an assistant text that a
+        // reasoning step follows is one ("Thinking about how much light…"), hidden like the flagged ones.
+        return read.map { n -> if (n.id in beforeReasoning && isPlainReply(n)) n.copy(shown = false) else n } to unknown
+    }
+
+    /** A shown assistant reply that is only text: nothing left out of the import. */
+    private fun isPlainReply(n: RawNode) =
+        n.shown && n.role == Role.ASSISTANT && n.notImported.isEmpty() && n.imagesNotImported == 0
 
     private class Read(val node: RawNode, val unknown: Int)
 

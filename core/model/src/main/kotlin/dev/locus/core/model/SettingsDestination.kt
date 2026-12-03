@@ -69,17 +69,27 @@ enum class SettingsDestination(val path: List<String>) {
                 if (before.endsWith("→") && !before.endsWith("Locus →")) return@forEach
                 val parts = match.groupValues[1].split('→').map { it.trim().trimEnd('.', ',', ';', ':', ')').trim() }.filter { it.isNotEmpty() }
                 val found = parts.firstOrNull()?.let(::pageNamed) ?: return@forEach
-                if (found == Models && parts.getOrNull(1)?.lowercase()?.startsWith("on-device models") == true) return OnDeviceModels
-                if (found == Backup && parts.getOrNull(1)?.lowercase()?.startsWith("import from chatgpt") == true) return ImportChats
-                if (found != About || parts.getOrNull(1)?.lowercase()?.startsWith("diagnostics") != true) return found
-                val below = parts.getOrNull(2)?.lowercase().orEmpty()
-                return when {
-                    below.startsWith("self-test") || below.startsWith("self test") -> SelfTest
-                    below.startsWith("storage") -> Storage
-                    else -> Diagnostics
-                }
+                return subPage(found, parts)
             }
             return null
+        }
+
+        /** The page under [page] that [parts] ("Models", "On-device models") go on to, or [page] itself. */
+        private fun subPage(page: SettingsDestination, parts: List<String>): SettingsDestination {
+            val next = parts.getOrNull(1)?.lowercase().orEmpty()
+            return when {
+                page == Models && next.startsWith("on-device models") -> OnDeviceModels
+                page == Backup && next.startsWith("import from chatgpt") -> ImportChats
+                page == About && next.startsWith("diagnostics") -> diagnosticsPage(parts.getOrNull(2)?.lowercase().orEmpty())
+                else -> page
+            }
+        }
+
+        /** Diagnostics, or the page under it that [below] names. */
+        private fun diagnosticsPage(below: String): SettingsDestination = when {
+            below.startsWith("self-test") || below.startsWith("self test") -> SelfTest
+            below.startsWith("storage") -> Storage
+            else -> Diagnostics
         }
 
         /**
