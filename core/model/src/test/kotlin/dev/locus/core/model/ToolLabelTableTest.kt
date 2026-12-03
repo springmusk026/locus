@@ -113,6 +113,11 @@ class ToolLabelTableTest {
     }
 
     @Test
+    fun theTableHoldsEveryNameAndNoOther() {
+        assertEquals(names.sorted(), labelledToolNames.sorted())
+    }
+
+    @Test
     fun everyNameIsWordedAndNoOtherIs() {
         // A name the table knows reads as a phrase or a connector call, never as the fallback: the
         // fallback ("Some new tool") would mean the name had dropped out of the table.
