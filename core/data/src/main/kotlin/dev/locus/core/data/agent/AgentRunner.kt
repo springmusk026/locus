@@ -18,8 +18,6 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetGate
 import dev.locus.core.agent.BudgetLimit
 import dev.locus.core.agent.BudgetMeter
-import dev.locus.core.agent.BudgetText
-import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.Outcome
 import dev.locus.core.agent.recoverTranscript
 import dev.locus.core.agent.tools.QuestionAnswer
@@ -350,10 +348,6 @@ class AgentRunner @Inject constructor(
     private val slotLock = Any()
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
-    /** Each running task's budget, by chat; helpers reach it through their parent's call. */
-    private val budgets = ConcurrentHashMap<String, RunBudget>()
-    private val budgetAnswers = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
-
     /** The user undid changes to [paths] in [conversationId]: the agent is told before its next request. */
     fun noteUndo(conversationId: String, paths: List<String>) = rewinds.noteUndo(conversationId, paths)
 
@@ -363,7 +357,7 @@ class AgentRunner @Inject constructor(
     /** Approve in Needs you (docs/design/needs-you.md). */
     private val proposalApprover = ProposalApprover(proposals, conversations, settings, tools, projects, library)
 
-    /** A chat's slot and run state, for [proposalApprover], [compaction] and [rewinds]. */
+    /** A chat's slot and run state, for [proposalApprover], [compaction], [rewinds] and [budgets]. */
     private val chatSlot = object : ChatSlot {
         override fun <T> hold(conversationId: String, block: suspend () -> T) = holdSlot(conversationId, block)
         override fun update(conversationId: String, transform: (RunState) -> RunState) = this@AgentRunner.update(conversationId, transform)
@@ -376,6 +370,9 @@ class AgentRunner @Inject constructor(
 
     /** Rewind here and the notes it and Undo leave for the agent (docs/design/rewind.md). */
     private val rewinds = ChatRewind(conversations, tools, changes, chatSlot, ::folderOf)
+
+    /** Each running task's budget, its pauses and its Activity entries (see [dev.locus.core.agent.RunBudget]). */
+    private val budgets = TaskBudgets(conversations, settings, directory, chatSlot)
 
     /** What the user sent while a chat's agent worked (steer and queue); saved per chat, see [MessageQueue]. */
     private val queue = MessageQueue(
@@ -620,16 +617,7 @@ class AgentRunner @Inject constructor(
                 extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), rendered.note) + extraNotes,
             )
             // A workflow that carries its own budget (the research workflow) runs with it instead of the chat's.
-            rendered.plan.budget?.let { own ->
-                val budget = newBudget(conversationId, own)
-                if (budget != null) {
-                    budgets[conversationId] = budget
-                } else {
-                    // The user chose no budget for this run: not even the chat's own applies.
-                    budgets.remove(conversationId)
-                    update(conversationId) { it.copy(budget = null) }
-                }
-            }
+            rendered.plan.budget?.let { own -> budgets.startOwn(conversationId, own) }
             run(conversationId)
         }
     }
@@ -835,7 +823,7 @@ class AgentRunner @Inject constructor(
                 )
                 planRuns[conversationId] = running
                 // The budget's cost limit applies when the run model's prices are known.
-                newBudget(conversationId, runsOn = target)?.let { budgets[conversationId] = it }
+                budgets.start(conversationId, runsOn = target)
                 run(conversationId)
             }
             // Another turn took the chat in between: nothing was sent, and the plan still waits.
@@ -865,7 +853,7 @@ class AgentRunner @Inject constructor(
     private val planRuns = ConcurrentHashMap<String, PlanRunning>()
 
     /** The running task's token budget as its requests send it (see [dev.locus.core.llm.ChatRequest.taskBudget]); null with none. */
-    fun taskBudgetTokens(conversationId: String): Long? = budgets[conversationId]?.budget?.tokens
+    fun taskBudgetTokens(conversationId: String): Long? = budgets.tokens(conversationId)
 
     /** Summarises the chat so far into a checkpoint now (the user asked to). */
     fun compactNow(conversationId: String) {
@@ -1018,7 +1006,7 @@ class AgentRunner @Inject constructor(
             var failure: Throwable? = null
             try {
                 // One budget for everything this job runs: the turn, and any continuation with helper reports.
-                newBudget(conversationId)?.let { budgets[conversationId] = it }
+                budgets.start(conversationId)
                 block()
                 // Calls the user ran anyway while the turn was going, reports of background helpers that
                 // finished meanwhile, and messages the user queued after the last step boundary: add them
@@ -1048,7 +1036,7 @@ class AgentRunner @Inject constructor(
                 queue.restore(conversationId)
                 // Cancelled with overrides still queued: offer them again rather than run them.
                 overrides.offerAgain(conversationId)
-                budgets.remove(conversationId)?.let { b -> recordBudget(conversationId, b, null, null) }
+                budgets.finish(conversationId)
                 library.refresh()
                 // The slot is held until the cleanup above is done (none of it may touch a newer run's
                 // budget or overrides), and freed only if this job still holds it.
@@ -1233,92 +1221,7 @@ class AgentRunner @Inject constructor(
     }
 
     /** The user's answer to a budget pause: Continue (one more increment) or Stop. */
-    fun answerBudget(conversationId: String, continueTask: Boolean) {
-        budgetAnswers.remove(conversationId)?.complete(continueTask)
-    }
-
-    /**
-     * The budget for a new task in [conversationId]: [own] (a workflow's, docs/design/deep-research.md),
-     * else the chat's own, else the default from Settings. Null when it's off. Prices come from the models.dev catalogue when the user turned it on; the
-     * cost limit applies only when the chat model's prices are known.
-     */
-    private suspend fun newBudget(conversationId: String, own: dev.locus.core.model.TaskBudget? = null, runsOn: dev.locus.core.model.ModelRef? = null): RunBudget? {
-        val conversation = conversations.get(conversationId) ?: return null
-        val current = settings.current()
-        val limits = own ?: dev.locus.core.model.TaskBudget.effective(current.taskBudget, conversation.disabledTools)
-        if (limits.isOff) return null
-        val catalog = if (current.modelCatalog) directory.index() else null
-        fun price(providerId: String?, model: String?): dev.locus.core.model.ModelPrice? {
-            val p = current.provider(providerId) ?: return null
-            return catalog?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model)?.price
-        }
-        // The model the task runs on: the chat's, or the one an approved plan runs on (docs/design/plan-run.md).
-        val chat = runsOn?.let { r -> dev.locus.core.model.PlanRun.available(current, r)?.let { chatProvider(it, conversation.copy(modelOverride = r.model)) } }
-            ?: current.provider(conversation.providerId)?.let { chatProvider(it, conversation) }
-        val chatPrice = chat?.let { price(it.id, it.model) }
-        val why = when {
-            limits.costUsd == null -> null
-            !current.modelCatalog -> costNeedsCatalog
-            chatPrice == null -> "models.dev lists no price for ${chat?.model ?: "this model"}, so the cost limit is off."
-            else -> null
-        }
-        return RunBudget(
-            limits,
-            price = ::price,
-            costKnown = chatPrice != null,
-            costUnavailable = why,
-            onChange = { b -> update(conversationId) { it.copy(budget = b.meter()) } },
-        ).also { b -> update(conversationId) { it.copy(budget = b.meter()) } }
-    }
-
-    /** Pauses the task at a limit until the user answers; unanswered for 30 minutes, it stops. */
-    private suspend fun askBudget(conversationId: String, budget: RunBudget, limit: BudgetLimit): Boolean {
-        val answer = CompletableDeferred<Boolean>()
-        budgetAnswers[conversationId] = answer
-        update(conversationId) { it.copy(budgetPause = BudgetPause(limit, budget.pauseMessage(limit), budget.reached(limit, paused = true)), budget = budget.meter(), activeTool = null, progress = "") }
-        val goOn = try {
-            budget.waitingForUser { withTimeoutOrNull(30.minutes) { answer.await() } ?: false }
-        } finally {
-            budgetAnswers.remove(conversationId, answer)
-            update(conversationId) { it.copy(budgetPause = null) }
-        }
-        recordBudget(conversationId, budget, limit, goOn)
-        return goOn
-    }
-
-    /**
-     * Writes the task's budget to Activity: each pause and what the user chose, and a summary when the
-     * task ends ([limit] null). Nothing for a task that never sent a request.
-     */
-    private suspend fun recordBudget(conversationId: String, budget: RunBudget, limit: BudgetLimit?, continued: Boolean?) {
-        val m = budget.meter()
-        if (limit == null && m.tokens == 0L) return
-        val used = BudgetText.used(m)
-        val preview = if (limit == null) "Used $used." else "${budget.pauseMessage(limit)} Used $used. ${if (continued == true) "You chose Continue." else "Stopped."}"
-        val now = System.currentTimeMillis()
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-            runCatching {
-                conversations.record(
-                    AuditEntry(
-                        id = UUID.randomUUID().toString(),
-                        conversationId = conversationId,
-                        callId = "budget-${UUID.randomUUID()}",
-                        toolName = dev.locus.core.model.TASK_BUDGET_ENTRY,
-                        argumentsJson = BudgetText.entryArgs(budget.budget, limit),
-                        decision = when (continued) {
-                            true -> dev.locus.core.model.ApprovalDecision.USER_APPROVED
-                            false -> dev.locus.core.model.ApprovalDecision.USER_DENIED
-                            null -> dev.locus.core.model.ApprovalDecision.AUTO_ALLOWED
-                        },
-                        resultPreview = preview,
-                        isError = false,
-                        startedAt = now,
-                        finishedAt = now,
-                    ),
-                )
-            }
-        }
-    }
+    fun answerBudget(conversationId: String, continueTask: Boolean) = budgets.answer(conversationId, continueTask)
 
     /** Answers the open `ask_user` question [callId]; false when it isn't open any more or the answer was empty. */
     fun answerQuestion(callId: String, answer: QuestionAnswer): Boolean = questions.desk.answer(callId, answer)
@@ -1456,7 +1359,7 @@ class AgentRunner @Inject constructor(
             conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes)
             // A scheduled run has the chat's budget too (or its workflow's own); with nobody to ask, reaching it stops the run.
             val planBudget = notes.firstNotNullOfOrNull { dev.locus.core.agent.workflow.WorkflowRender.planInNote(it) }?.budget
-            newBudget(conversationId, planBudget)?.let { budgets[conversationId] = it }
+            budgets.start(conversationId, planBudget)
             try {
                 run(conversationId, background = true)
             } catch (e: Throwable) {
@@ -1467,7 +1370,7 @@ class AgentRunner @Inject constructor(
                 val end = taskEndOf(conversationId, failure, stopped)
                 finishRecord(conversationId, record, end)
                 taskId?.let { receipts.finish(it, end.outcome, end.detail) }
-                budgets.remove(conversationId)?.let { b -> recordBudget(conversationId, b, null, null) }
+                budgets.finish(conversationId)
                 // Helpers of a scheduled run end with it: a late report must never restart this chat as a normal (writable) turn.
                 subagents.engine.cancelChildren(conversationId)
                 // No longer a scheduled run's chat: the widget, waiting chats and receipts treat it as the user's again (#341).
@@ -1612,7 +1515,7 @@ class AgentRunner @Inject constructor(
                 // A loaded skill with a manifest holds the run to it (docs/design/skill-manifests.md).
                 skillManifests = dev.locus.core.agent.SkillManifests { library.skillManifest(it) },
                 // A background run has nobody to ask: reaching the budget stops it.
-                budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> askBudget(conversationId, b, limit) },
+                budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> budgets.ask(conversationId, b, limit) },
                 // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
                 compaction = compactionSetup(provider, current, directory.price(provider)),
                 // A long tool result keeps its start and end inline; all of it is saved under .locus/out/.
@@ -1903,8 +1806,6 @@ class AgentRunner @Inject constructor(
         val PLAN_PROVIDER_GONE = dev.locus.core.data.auth.ProviderProblem("its provider is no longer set up", EngineText.Res(R.string.data_plan_run_provider_gone))
         val PLAN_NO_TOOLS = dev.locus.core.data.auth.ProviderProblem("it can't call tools, and this chat uses them", EngineText.Res(R.string.data_plan_run_no_tools))
         val PLAN_ANOTHER_TASK = dev.locus.core.data.auth.ProviderProblem("another task started in this chat", EngineText.Res(R.string.data_plan_run_another_task))
-
-        val costNeedsCatalog = "Cost needs model prices: turn on model details (models.dev) in Settings → Models. Until then the cost limit is off."
 
         /** Steps a scheduled (unwatched) run may take; chats the user watches have no step limit. */
         const val BACKGROUND_MAX_STEPS = 40
