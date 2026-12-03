@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:AgentRunner.kt:AgentRunner$completed &amp;&amp; !readOnly &amp;&amp; compare == null &amp;&amp; toolsUsed &gt;= REFLECT_AFTER_TOOLS &amp;&amp; provider.format != ApiFormat.ON_DEVICE &amp;&amp; reflects(conversation, current)</ID>
     <ID>ComplexCondition:AutomationRequest.kt:AutomationRequest.Companion$k.isBlank() || k.length &gt; MAX_NAME_CHARS || !k.all { it.isLetterOrDigit() || it == '_' || it == '-' }</ID>
     <ID>ComplexCondition:BackupArchive.kt:BackupArchive$name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name</ID>
     <ID>ComplexCondition:BackupCrypto.kt:BackupCrypto$header.format &lt; 1 || header.kdf != KDF || header.cipher != CIPHER || header.iterations !in MIN_ITERATIONS..MAX_ITERATIONS</ID>
