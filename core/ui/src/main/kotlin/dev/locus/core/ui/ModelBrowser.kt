@@ -1,6 +1,5 @@
 package dev.locus.core.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +31,7 @@ import dev.locus.core.data.repository.ModelList
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
+import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusChip
@@ -46,108 +46,13 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.llm.Fit
-import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelCapabilityResolver
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.llm.Support
-import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.PickerChange
 import dev.locus.core.model.PickerChoice
 import dev.locus.core.model.PickerModels
-
-/**
- * The provider whose models the browser shows: what it needs to name the provider and to tell what each
- * model can do ([ModelCapabilityResolver]). [default] is its default model, always listed in the sheet.
- */
-data class BrowserProvider(
-    val id: String,
-    val name: String,
-    val baseUrl: String,
-    val format: ApiFormat,
-    val default: String,
-    val contextWindow: Int? = null,
-)
-
-/** The model browser's quick filters, each offered only when some model of the list qualifies. */
-enum class BrowserFilter { YOURS, TOOLS, VISION, LONG_CONTEXT, FREE }
-
-/**
- * One model in the browser: [chosen] means the model sheet lists it ([isDefault] always is); [listed] is false
- * for a chosen model the provider's list doesn't (or can't yet) show.
- */
-data class BrowserRow(
-    val id: String,
-    val title: String,
-    val detail: String? = null,
-    val caps: ModelCapabilities = ModelCapabilities.UNKNOWN,
-    val free: Boolean = false,
-    val chosen: Boolean,
-    val isDefault: Boolean = false,
-    val listed: Boolean = true,
-)
-
-/** A context window this large or larger passes the "Long context" filter. */
-const val LONG_CONTEXT_TOKENS = 128_000
-
-/**
- * The browser's rows: the provider's [models] in its order (null while the list isn't loaded), then the default
- * and the chosen models the list doesn't show, so a model can be removed while offline. [describe] says what
- * a model can do and whether it's free.
- */
-fun browserRows(
-    models: List<RemoteModel>?,
-    choice: PickerChoice,
-    default: String,
-    describe: (id: String, listed: RemoteModel?) -> Pair<ModelCapabilities, Boolean> = { _, _ -> ModelCapabilities.UNKNOWN to false },
-): List<BrowserRow> {
-    fun row(id: String, listed: RemoteModel?): BrowserRow {
-        val (caps, free) = describe(id, listed)
-        return BrowserRow(
-            id = id,
-            title = listed?.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: id,
-            detail = listed?.detail,
-            caps = caps,
-            free = free,
-            chosen = choice.all || id in choice.chosen || id == default,
-            isDefault = id == default,
-            listed = listed != null,
-        )
-    }
-    val listed = models.orEmpty().distinctBy { it.id }.filter { it.id.isNotBlank() }
-    val ids = listed.mapTo(HashSet()) { it.id }
-    // While every model is listed there's nothing chosen beyond the list to show.
-    val extra = (listOf(default) + if (choice.all) emptyList() else choice.chosen).filter { it.isNotBlank() && it !in ids }.distinct()
-    return extra.map { row(it, null) } + listed.map { row(it.id, it) }
-}
-
-/** Whether [id] is free to use: OpenRouter's ":free" variants, or a catalogue price of nothing in and out. */
-fun isFreeModel(id: String, price: dev.locus.core.model.ModelPrice?): Boolean =
-    id.endsWith(":free") || (price != null && price.input == 0.0 && price.output == 0.0)
-
-/** [rows] that match every word of [query] (name or id) and every filter in [filters]. */
-fun filterBrowserRows(rows: List<BrowserRow>, query: String, filters: Set<BrowserFilter>): List<BrowserRow> {
-    val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return rows.filter { r ->
-        val haystack = "${r.title} ${r.id}".lowercase()
-        terms.all { it in haystack } && filters.all { r.passes(it) }
-    }
-}
-
-private fun BrowserRow.passes(filter: BrowserFilter): Boolean = when (filter) {
-    BrowserFilter.YOURS -> chosen
-    BrowserFilter.TOOLS -> caps.tools == Support.YES
-    BrowserFilter.VISION -> caps.vision == Support.YES
-    BrowserFilter.LONG_CONTEXT -> (caps.contextWindow ?: 0) >= LONG_CONTEXT_TOKENS
-    BrowserFilter.FREE -> free
-}
-
-/**
- * The filters worth offering for [rows]: "Your models" while choosing, and each ability filter only when at
- * least one model is known to have it (a list with no known facts offers none, rather than empty results).
- */
-fun browserFilters(rows: List<BrowserRow>, choice: PickerChoice): List<BrowserFilter> =
-    BrowserFilter.entries.filter { f -> if (f == BrowserFilter.YOURS) !choice.all else rows.any { it.passes(f) } }
 
 /**
  * "Models in the picker" (docs/design/model-picker.md): the provider's whole list with search and quick filters,
@@ -189,7 +94,7 @@ fun ModelBrowserSheet(
         onAction = onDismiss,
         scrollable = false,
     ) {
-        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
             browserHeader(
                 count = { browserCount(models, choice, provider.default) },
                 all = choice.all,
@@ -201,17 +106,21 @@ fun ModelBrowserSheet(
                 onChange = onChange,
             )
             listState(list, onRetry)
-            if (rows.isNotEmpty() && shown.isEmpty()) item(key = "nomatch") { SectionNote(stringResource(R.string.ui_models_browser_no_match)) }
+            if (rows.isNotEmpty() && shown.isEmpty()) spaced("nomatch") { SectionNote(stringResource(R.string.ui_models_browser_no_match)) }
             itemsIndexed(shown, key = { _, r -> "m-${r.id}" }) { i, r ->
-                BrowserModelRow(
-                    r,
-                    onToggle = { on -> onChange(if (on) PickerChange.Add(r.id) else PickerChange.Remove(r.id)) },
-                    modifier = Modifier.cardSegment(i, shown.size),
-                )
+                // One card of rows, as in the model sheet: segments with a divider between them.
+                Column(Modifier.cardSegment(i, shown.size)) {
+                    if (i > 0) GroupDivider()
+                    BrowserModelRow(r, onToggle = { on -> onChange(if (on) PickerChange.Add(r.id) else PickerChange.Remove(r.id)) })
+                }
             }
         }
     }
 }
+
+/** An item with the browser's gap under it; the model rows that follow sit together as one card. */
+private fun LazyListScope.spaced(key: String, content: @Composable () -> Unit) =
+    item(key = key) { Column(Modifier.padding(bottom = Spacing.sm)) { content() } }
 
 /** The browser's top: the List every model switch, the count, search and the quick filters. */
 private fun LazyListScope.browserHeader(
@@ -224,7 +133,7 @@ private fun LazyListScope.browserHeader(
     onFilter: (BrowserFilter) -> Unit,
     onChange: (PickerChange) -> Unit,
 ) {
-    item(key = "all") {
+    spaced("all") {
         CardGroup {
             SwitchRow(
                 title = stringResource(R.string.ui_models_browser_all_title),
@@ -234,9 +143,9 @@ private fun LazyListScope.browserHeader(
             )
         }
     }
-    item(key = "count") { SupportingText(count(), Modifier.padding(horizontal = Spacing.xs)) }
-    item(key = "search") { SearchField(query, onQueryChange = onQuery, placeholder = stringResource(R.string.ui_models_browser_search)) }
-    if (offered.isNotEmpty()) item(key = "filters") {
+    spaced("count") { SupportingText(count(), Modifier.padding(horizontal = Spacing.xs)) }
+    spaced("search") { SearchField(query, onQueryChange = onQuery, placeholder = stringResource(R.string.ui_models_browser_search)) }
+    if (offered.isNotEmpty()) spaced("filters") {
         ChipFlow {
             offered.forEach { f ->
                 LocusChip(filterLabel(f), variant = ChipVariant.Filter, selected = f in filters, onClick = { onFilter(f) })
@@ -248,20 +157,24 @@ private fun LazyListScope.browserHeader(
 /** Loading, failed (with Try again) or an empty list; nothing for a loaded list with models. */
 private fun LazyListScope.listState(list: ModelList?, onRetry: () -> Unit) {
     when (list) {
-        null, ModelList.Loading -> item(key = "loading") {
+        null, ModelList.Loading -> spaced("loading") {
             Row(Modifier.fillMaxWidth().padding(vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 InlineSpinner()
                 SupportingText(stringResource(R.string.ui_models_browser_loading), Modifier.padding(start = Spacing.sm))
             }
         }
-        is ModelList.Failed -> item(key = "failed") {
-            Column {
-                SectionNote(stringResource(R.string.ui_models_browser_failed, list.message))
-                SupportingText(stringResource(R.string.ui_models_browser_failed_note), Modifier.padding(top = Spacing.xs))
+        is ModelList.Failed -> spaced("failed") {
+            // What went wrong and what still holds, with the way to try again, as the design system says a failure.
+            dev.locus.core.designsystem.Banner(
+                text = stringResource(R.string.ui_models_browser_failed_note),
+                tone = dev.locus.core.designsystem.Tone.Caution,
+                title = stringResource(R.string.ui_models_browser_failed, list.message),
+                actionsBelow = true,
+            ) {
                 TextButton(onClick = onRetry) { Text(stringResource(dev.locus.core.designsystem.R.string.common_try_again)) }
             }
         }
-        is ModelList.Loaded -> if (list.models.isEmpty()) item(key = "empty") { SectionNote(stringResource(R.string.ui_models_browser_empty_list)) }
+        is ModelList.Loaded -> if (list.models.isEmpty()) spaced("empty") { SectionNote(stringResource(R.string.ui_models_browser_empty_list)) }
     }
 }
 

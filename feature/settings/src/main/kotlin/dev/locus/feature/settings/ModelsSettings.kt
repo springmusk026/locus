@@ -481,6 +481,20 @@ private fun ProviderEditor(
     val canSave = name.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null)
     val localNetwork = rememberLocalNetworkGate()
 
+    // Which of its models the model sheet lists (docs/design/model-picker.md); for a saved provider, beside its model.
+    val pickerRow = @Composable {
+        if (!editing.isNew) CardGroup {
+            ListRow(
+                title = stringResource(R.string.settings_models_picker_title),
+                subtitle = pickerSummary(pickerModels.lists[initial.id], pickerModels.choices[initial.id], initial.model),
+                subtitleMaxLines = 2,
+                onClick = { pickerActions.prepare(); browsing = true },
+                leading = { IconTile(LocusIcons.Library) },
+                trailing = { dev.locus.core.designsystem.RowChevron() },
+            )
+        }
+    }
+
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
         onDismiss = onDismiss,
@@ -512,6 +526,7 @@ private fun ProviderEditor(
         if (onDevice) {
             OnDeviceModelPicker(onDeviceModels, pausedBytes, ramWarnings, selected = model, onSelect = { model = it }, onAction = onModelAction)
             GgufModelChoices(ggufModels, selected = model, onSelect = { model = it })
+            pickerRow()
         } else {
             if (signsIn) ChatGptAccountSection(initial.id, chatGptSignedIn, chatGptEmail, chatGpt)
             // A ChatGPT provider's address is fixed: its tokens are only for api.openai.com.
@@ -566,6 +581,7 @@ private fun ProviderEditor(
                 supportingText = { Text(stringResource(R.string.settings_models_context_window_hint)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            pickerRow()
             ProviderNetworkRow(network, networkDefaults, onOpen = { editingNetwork = true })
         }
         if (dev.locus.core.model.Effort.supports(initial.format, baseUrl)) {
@@ -603,17 +619,6 @@ private fun ProviderEditor(
             )
         }
         if (!editing.isNew) {
-            // Which of its models the model sheet lists (docs/design/model-picker.md); for the saved provider.
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_models_picker_title),
-                    subtitle = pickerSummary(pickerModels.lists[initial.id], pickerModels.choices[initial.id], initial.model),
-                    subtitleMaxLines = 2,
-                    onClick = { pickerActions.prepare(); browsing = true },
-                    leading = { IconTile(LocusIcons.Library) },
-                    trailing = { dev.locus.core.designsystem.RowChevron() },
-                )
-            }
             if (!editing.isDefault) TextButton(onClick = onMakeDefault) { Text(stringResource(R.string.settings_models_make_default)) }
             // Removing the provider is the one destructive action here: full width, outlined in the critical colour.
             CriticalOutlinedButton(stringResource(R.string.settings_models_remove_provider), onClick = { confirmDelete = true })

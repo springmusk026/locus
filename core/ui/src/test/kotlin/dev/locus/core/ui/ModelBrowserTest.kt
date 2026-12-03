@@ -40,7 +40,9 @@ class ModelBrowserTest {
     @Test
     fun `while every model is listed all are ticked, and before the list loads the chosen ones still show`() {
         assertTrue(browserRows(models, PickerChoice.ALL, "openai/gpt-5", describe).all { it.chosen })
-        assertEquals(listOf("openai/gpt-5", "google/gemini-3-pro", "retired/model"), browserRows(null, choosing, "openai/gpt-5", describe).map { it.id })
+        val offline = browserRows(null, choosing, "openai/gpt-5", describe)
+        assertEquals(listOf("openai/gpt-5", "google/gemini-3-pro", "retired/model"), offline.map { it.id })
+        assertTrue(offline.all { it.listed }, "unknown, not missing, while the list can't load")
         assertEquals(listOf("openai/gpt-5"), browserRows(null, PickerChoice.ALL, "openai/gpt-5", describe).map { it.id })
     }
 

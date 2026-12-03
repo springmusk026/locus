@@ -32,7 +32,8 @@ in the provider's list order. Nothing else is listed until searched.
   it can't (offline): "Loading models…", or "Couldn't load the model list: …. Your models are still listed." with
   **Try again** (`ModelDirectory.reload`, which fetches whatever the list's age). A chosen model the loaded list no
   longer has is still listed, marked "Not in the provider's list".
-- **Footer:** "Choose the models each provider lists" opens Settings → Models.
+- **Footer:** "Choose the models each provider lists" opens Settings → Models; it shares one card with "Get an
+  on-device model".
 
 Compare's second model and the plan's "Run with" model are listed under their provider in those modes even when
 they aren't your models (`keep`), and the Compare / Run with rules (the chat's own model, models that can't serve
@@ -42,7 +43,7 @@ the chat) apply to Other models rows the same way.
 
 `ModelBrowserSheet` (core/ui), opened from the model sheet's card and from Settings → Models → a provider →
 **Models in the picker** (its line: "Every model the provider lists", "12 of 534 models", or "12 models chosen"
-before the list has loaded). Changes apply at once; Done closes it.
+before the list has loaded), placed under the model and context window fields. Changes apply at once; Done closes it.
 
 - **List every model** switch on top. Off: only the ticked models, plus the default.
 - A count: "12 of 534 models in the picker" (plural on the total).
@@ -54,10 +55,10 @@ before the list has loaded). Changes apply at once; Done closes it.
   toggles it (TalkBack: a checkbox, "In the picker" / "Not in the picker"). The default is ticked and can't be
   cleared ("Default, always listed"). Unticking a model while every model is listed switches to choosing all the
   others.
-- States: loading ("Loading the provider's models…"), failed ("Couldn't load the model list: …", "The models you
-  chose stay in the picker. Try again when you're online.", **Try again**; the chosen ids stay listed so they can
-  still be removed), an empty list ("This provider lists no models. Chats can still use its default."), and no
-  match ("No model matches.").
+- States: loading ("Loading the provider's models…"), failed (a caution banner: "Couldn't load the model list: …",
+  "The models you chose stay in the picker. Try again when you're online.", **Try again**; the chosen ids stay
+  listed, without being called missing, so they can still be removed), an empty list ("This provider lists no
+  models. Chats can still use its default."), and no match ("No model matches.").
 
 The list is a `LazyColumn` in a non-scrolling `LocusSheet`, so 500+ rows don't compose at once.
 
@@ -88,6 +89,13 @@ aggregator is where lists run to hundreds. Lists at or under it see no change at
 Nothing here changes a request. A chat whose model isn't one of your models keeps working and shows it ticked in
 its provider's group. Favourites and recents list as before. The prompt cache invariants are untouched: the
 choice only filters the sheet.
+
+## Screens
+
+Screenshot cases (rendered locally, never committed): `ModelPickerScreenshots` (feature/chat: `sheet-model-chosen`,
+`sheet-model-only-default`, `sheet-model-search-other`, `sheet-model-list-failed`), `ModelBrowserScreenshots` (core/ui:
+`model-browser`, `model-browser-filtered`, `model-browser-loading`, `model-browser-failed`) and
+`settings-models-provider-picker-row` (feature/settings), with an aggregator listing 300 models.
 
 ## Tests
 

@@ -620,7 +620,7 @@
         <item quantity="other">%1$d modelos escolhidos</item>
     </plurals>
     <string name="ui_models_browser_all_count">Todos os modelos que o provedor oferece</string>
-    <string name="ui_models_browser_search">Pesquisar os modelos deste provedor</string>
+    <string name="ui_models_browser_search">Pesquisar modelos</string>
     <string name="ui_models_browser_filter_yours">Seus modelos</string>
     <string name="ui_models_browser_filter_tools">Ferramentas</string>
     <string name="ui_models_browser_filter_vision">Visão</string>

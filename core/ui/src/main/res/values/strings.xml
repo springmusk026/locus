@@ -677,7 +677,7 @@
         <item quantity="other">%1$d models chosen</item>
     </plurals>
     <string name="ui_models_browser_all_count">Every model the provider lists</string>
-    <string name="ui_models_browser_search">Search this provider\'s models</string>
+    <string name="ui_models_browser_search">Search models</string>
     <string name="ui_models_browser_filter_yours">Your models</string>
     <string name="ui_models_browser_filter_tools">Tools</string>
     <string name="ui_models_browser_filter_vision">Vision</string>

@@ -602,7 +602,7 @@
         <item quantity="other">已选择 %1$d 个模型</item>
     </plurals>
     <string name="ui_models_browser_all_count">提供商列出的所有模型</string>
-    <string name="ui_models_browser_search">搜索此提供商的模型</string>
+    <string name="ui_models_browser_search">搜索模型</string>
     <string name="ui_models_browser_filter_yours">你的模型</string>
     <string name="ui_models_browser_filter_tools">工具</string>
     <string name="ui_models_browser_filter_vision">视觉</string>

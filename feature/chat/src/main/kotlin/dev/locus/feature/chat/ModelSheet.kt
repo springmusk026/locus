@@ -165,7 +165,6 @@ internal fun ModelSheet(
                         else -> section.title
                     },
                 )
-                if (section.key == OTHERS_KEY) SectionNote(stringResource(R.string.chat_modelsheet_others_note), Modifier.padding(bottom = Spacing.sm))
                 LocusCard(contentPadding = PaddingValues(0.dp)) {
                     section.rows.forEachIndexed { i, row ->
                         if (i > 0) GroupDivider(inset = Spacing.lg)
@@ -175,6 +174,8 @@ internal fun ModelSheet(
                         )
                     }
                 }
+                // Under the rows, as the sheet's other notes: what these are, then how many more matched.
+                if (section.key == OTHERS_KEY) SectionNote(stringResource(R.string.chat_modelsheet_others_note), Modifier.padding(top = Spacing.sm))
                 if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more), Modifier.padding(top = Spacing.sm))
             } else {
                 val open = searching || provider.id in expanded
@@ -198,21 +199,19 @@ internal fun ModelSheet(
         }
         if (searching && sections.none { it.rows.isNotEmpty() }) SectionNote(stringResource(R.string.chat_modelsheet_no_match, query.trim()), Modifier.padding(top = Spacing.md))
         if (!picker.catalogOn) CatalogOffer(onEnableCatalog)
-        // Every provider's "Models in the picker" is in Settings → Models too; the app routes this link there.
+        // Settings links (the app routes them): every provider's "Models in the picker", and on-device models, in one card.
         dev.locus.core.designsystem.Locus.settings?.let { links ->
             LocusCard(Modifier.padding(top = Spacing.md), contentPadding = PaddingValues(0.dp)) {
                 dev.locus.core.designsystem.AddRow(stringResource(R.string.chat_modelsheet_manage), icon = LocusIcons.Settings) {
                     onDismiss()
                     links.open(dev.locus.core.model.SettingsDestination.Models)
                 }
-            }
-        }
-        // On-device models live on their own screen; the app routes this link there.
-        if (!other) dev.locus.core.designsystem.Locus.settings?.let { links ->
-            LocusCard(Modifier.padding(top = Spacing.md), contentPadding = PaddingValues(0.dp)) {
-                dev.locus.core.designsystem.AddRow(stringResource(R.string.chat_modelsheet_get_on_device), icon = dev.locus.core.designsystem.LocusIcons.Phone) {
-                    onDismiss()
-                    links.open(dev.locus.core.model.SettingsDestination.OnDeviceModels)
+                if (!other) {
+                    GroupDivider(inset = Spacing.lg)
+                    dev.locus.core.designsystem.AddRow(stringResource(R.string.chat_modelsheet_get_on_device), icon = LocusIcons.Phone) {
+                        onDismiss()
+                        links.open(dev.locus.core.model.SettingsDestination.OnDeviceModels)
+                    }
                 }
             }
         }
@@ -285,8 +284,8 @@ private fun ProviderCard(
             ProviderBadge(provider.name, provider.baseUrl, provider.onDevice, size = IconSize.tileSmall, model = provider.model)
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text(providerName(provider.name), style = LocusType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // Two lines: the default and the model count are both worth reading.
-                SupportingText(providerStatus(LocalResources.current, section.list, provider.model, section.takeIf { it.choosing }?.let { it.shown to it.total }), maxLines = 2)
+                // Up to three lines: the default and the model count ("8 of 300 models") are both worth reading, at 200% too.
+                SupportingText(providerStatus(LocalResources.current, section.list, provider.model, section.takeIf { it.choosing }?.let { it.shown to it.total }), maxLines = 3)
             }
             if (isCurrent) StatusDot(Tone.Brand)
             // The row says Show or Hide models to TalkBack (onClickLabel); the chevron shows which way it goes.
@@ -308,20 +307,22 @@ private fun ProviderCard(
  */
 @Composable
 private fun ProviderCardFooter(section: PickerSection, provider: ChatProvider, searching: Boolean, onBrowse: () -> Unit, onRetry: () -> Unit) {
+    // Inside the card: the notes take the rows' inset rather than the card's edge.
+    val note = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
     Column(Modifier.fillMaxWidth()) {
-        if (section.onlyDefault && !searching) SectionNote(stringResource(R.string.chat_modelsheet_only_default), Modifier.padding(top = Spacing.sm))
+        if (section.onlyDefault && !searching) SectionNote(stringResource(R.string.chat_modelsheet_only_default), note)
         when (val list = section.list) {
             is ModelList.Failed -> {
                 SectionNote(
                     stringResource(if (section.choosing) R.string.chat_modelsheet_load_failed_yours else R.string.chat_modelsheet_load_failed, list.message),
-                    Modifier.padding(top = Spacing.sm),
+                    Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm),
                 )
-                TextButton(onClick = onRetry, modifier = Modifier.padding(horizontal = Spacing.sm)) {
+                TextButton(onClick = onRetry, modifier = Modifier.padding(start = Spacing.sm)) {
                     Text(stringResource(dev.locus.core.designsystem.R.string.common_try_again))
                 }
             }
-            null, ModelList.Loading -> SectionNote(stringResource(R.string.chat_modelsheet_loading), Modifier.padding(top = Spacing.sm))
-            is ModelList.Loaded -> if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more), Modifier.padding(top = Spacing.sm))
+            null, ModelList.Loading -> SectionNote(stringResource(R.string.chat_modelsheet_loading), note)
+            is ModelList.Loaded -> if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more), note)
         }
         // The whole list, to choose what's listed: for any provider already choosing, and for a hosted one whose list
         // has loaded with more than its default (nothing to choose otherwise).
