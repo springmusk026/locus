@@ -31,10 +31,7 @@ import android.os.Build
 import android.content.Intent
 import android.os.Bundle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.compose.runtime.snapshotFlow
-import dev.locus.core.data.agent.OpenChatLink
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharedFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -198,20 +195,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     // The tile asks home's ask bar to take focus (docs/design/android-bridge.md).
     var askFocus by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        shareIntents.collect { intent ->
-            // A share or a notification tap during setup waits until setup is done: a chat needs a provider.
-            snapshotFlow { OnboardingRoute in backStack }.first { !it }
-            // A notification opens its chat, unless that chat is already on screen. Only Locus's own
-            // notifications carry the token; another app's intent asking for a chat is ignored.
-            OpenChatLink.chatId(context, intent)?.let { id -> AppNavigation.openChat(backStack, id) }
-            OpenChatLink.clear(intent)
-            share.handle(intent) { id, draft -> backStack.add(ChatRoute(id, draft)) }
-            LaunchActions.resolve(intent.action)?.let { action ->
-                share.reportShortcutUsed(action)
-                AppNavigation.launch(backStack, action, newChat = share::newChat, focusAsk = { askFocus++ })
-            }
-            intent.action = null // handle each share once, even after recreation
-        }
+        shareIntents.collect { intent -> AppIntents.handle(intent, backStack, context, share, focusAsk = { askFocus++ }) }
     }
     // "Settings → Models" links anywhere open that page on top of the screen they're on (docs/design/design-system.md).
     val settingsLinks = remember(backStack) {
@@ -227,7 +211,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     ShareFailures(share)
     val activity = androidx.activity.compose.LocalActivity.current
     // Never empty the back stack (NavDisplay requires an entry); leaving home closes the app.
-    val pop: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else activity?.finish() }
+    val pop: () -> Unit = { AppNavigation.back(backStack) { activity?.finish() } }
 
     // On tablets and in landscape, keep content at a readable width instead of stretching edge to edge.
     Box(
@@ -280,15 +264,8 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                     ProjectEditorScreen(
                         projectId = key.projectId,
                         onBack = pop,
-                        onSaved = { id ->
-                            pop()
-                            // A new project opens on its own page.
-                            if (key.projectId == null) backStack.add(ProjectRoute(id))
-                        },
-                        onDeleted = {
-                            // Back past the deleted project's page too.
-                            backStack.removeAll { it is ProjectEditRoute || (it as? ProjectRoute)?.projectId == key.projectId }
-                        },
+                        onSaved = { id -> ScreenMoves.projectSaved(backStack, key.projectId, id, pop) },
+                        onDeleted = { ScreenMoves.projectDeleted(backStack, key.projectId) },
                         onOpenRules = { id -> backStack.add(ProjectRulesRoute(id)) },
                     )
                 }
@@ -315,9 +292,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                         startVoice = key.voice,
                         // A sent file's Open: the Workspace's viewer on that file; back from it returns here.
                         onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
-                        onOpenActivity = { f ->
-                            backStack.add(ActivityRoute(f.conversationId, f.since, f.until, f.decisions.map { it.name }.sorted(), f.label))
-                        },
+                        onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
                     )
                     }
                 }
@@ -375,12 +350,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                         openPath = key.openPath,
                     )
                 }
-                // Linux is installed from the Workspace's card, which the health and packages screens open from.
-                val backToLinuxCard: () -> Unit = {
-                    // Any Workspace entry: one opened on a file shows its list once that file is closed or gone.
-                    while (backStack.size > 1 && backStack.lastOrNull() !is WorkspaceRoute) backStack.removeLastOrNull()
-                    if (backStack.lastOrNull() !is WorkspaceRoute) backStack.add(WorkspaceRoute())
-                }
+                val backToLinuxCard: () -> Unit = { ScreenMoves.backToLinuxCard(backStack) }
                 entry<LinuxHealthRoute> {
                     LinuxHealthScreen(
                         onBack = pop,
@@ -397,11 +367,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                         onBack = pop,
                         // A new chat with the selection in its composer; the user decides whether to send it.
                         onAsk = { draft -> share.newChat { id -> backStack.add(ChatRoute(id, draft)) } },
-                        // The Linux card at the top of the Workspace: back to it when the terminal was opened from there.
-                        onInstallLinux = {
-                            if (backStack.getOrNull(backStack.lastIndex - 1) is WorkspaceRoute) pop()
-                            else { backStack.removeLastOrNull(); backStack.add(WorkspaceRoute()) }
-                        },
+                        onInstallLinux = { ScreenMoves.terminalToLinuxCard(backStack, pop) },
                     )
                 }
                 entry<ActivityRoute> { key ->
@@ -427,17 +393,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                 entry<OnboardingRoute> {
                     OnboardingScreen(
                         onOpenWorkspace = { backStack.add(WorkspaceRoute()) },
-                        onFinish = { chatId ->
-                            if (backStack.size > 1) {
-                                // Re-run from Settings: back to where it started, plus the chat if one was started.
-                                backStack.removeAt(backStack.lastIndex)
-                            } else {
-                                // First run: home replaces setup.
-                                backStack.add(ConversationsRoute)
-                                backStack.removeAt(0)
-                            }
-                            chatId?.let { backStack.add(ChatRoute(it)) }
-                        },
+                        onFinish = { chatId -> ScreenMoves.finishSetup(backStack, chatId) },
                         onExit = pop,
                     )
                 }
