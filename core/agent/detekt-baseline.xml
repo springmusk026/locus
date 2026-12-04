@@ -362,7 +362,6 @@
     <ID>MagicNumber:Render.kt:RenderApi$404</ID>
     <ID>MagicNumber:Render.kt:RenderApi$410</ID>
     <ID>MagicNumber:Render.kt:RenderApi$429</ID>
-    <ID>MagicNumber:Render.kt:RenderDeploy$7</ID>
     <ID>MagicNumber:Render.kt:RenderEnv$10</ID>
     <ID>MagicNumber:Render.kt:RenderEnv$100</ID>
     <ID>MagicNumber:Render.kt:RenderEnvSet$65_536</ID>
@@ -674,8 +673,6 @@
     <ID>ReturnCount:Supabase.kt:private fun sqlParams: JsonArray?</ID>
     <ID>ReturnCount:Taint.kt:Taint$fun isLocalOutput: Boolean</ID>
     <ID>ReturnCount:Taint.kt:Taint$suspend fun disclosureReason: String?</ID>
-    <ID>ReturnCount:Taint.kt:Taint$suspend fun reason: String?</ID>
-    <ID>ReturnCount:Taint.kt:Taint$suspend fun typingReason: String?</ID>
     <ID>ReturnCount:TaskReceipts.kt:TaskReceipts$fun costLabel: String?</ID>
     <ID>ReturnCount:TaskReceipts.kt:TaskReceipts$fun withPlanCost: ReceiptCost?</ID>
     <ID>ReturnCount:TaskReceipts.kt:TaskReceipts$private fun receipt: TaskReceipt?</ID>
