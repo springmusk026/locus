@@ -22,6 +22,13 @@ import java.nio.charset.CodingErrorAction
  * halves of a surrogate pair (an emoji).
  */
 internal object CommandOutput {
+    /** The most bytes one character takes in UTF-8: [tail] reads this many per character it keeps. */
+    private const val MAX_UTF8_BYTES = 4
+
+    /** A UTF-8 continuation byte is 10xxxxxx: its top two bits ([UTF8_TOP_BITS]) are [UTF8_CONTINUATION]. */
+    private const val UTF8_TOP_BITS = 0xC0
+    private const val UTF8_CONTINUATION = 0x80
+
 
     /** How [awaitEnd] left a command: whether it exited by itself, and what [awaitEnd]'s reader returned (null: cut off). */
     class Ended(val exited: Boolean, val read: Any?)
@@ -119,12 +126,12 @@ internal object CommandOutput {
      */
     fun tail(file: File, maxChars: Int): String = java.io.RandomAccessFile(file, "r").use { raf ->
         val length = raf.length()
-        val start = (length - maxChars.toLong() * 4).coerceAtLeast(0)
+        val start = (length - maxChars.toLong() * MAX_UTF8_BYTES).coerceAtLeast(0)
         val bytes = ByteArray((length - start).toInt())
         raf.seek(start)
         raf.readFully(bytes)
         var from = 0
-        if (start > 0) while (from < bytes.size && (bytes[from].toInt() and 0xC0) == 0x80) from++
+        if (start > 0) while (from < bytes.size && (bytes[from].toInt() and UTF8_TOP_BITS) == UTF8_CONTINUATION) from++
         val text = String(bytes, from, bytes.size - from, Charsets.UTF_8)
         if (maxChars <= 0) return@use ""
         if (text.length <= maxChars) return@use text

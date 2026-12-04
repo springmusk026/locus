@@ -88,9 +88,8 @@ class GgufTransfer(private val http: ModelHttp) {
                 416 -> {
                     // Asked for bytes past the end. When the server's size is what's already on
                     // disk (the app died while hashing a finished file), the file is complete: keep it.
-                    if (start > 0 && unsatisfiedTotal(r.header("Content-Range")) == start &&
-                        (target.sizeBytes == null || target.sizeBytes == start)
-                    ) {
+                    val sizeAgrees = target.sizeBytes == null || target.sizeBytes == start
+                    if (start > 0 && unsatisfiedTotal(r.header("Content-Range")) == start && sizeAgrees) {
                         onProgress(start, start)
                         return@withContext
                     }

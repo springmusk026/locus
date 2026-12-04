@@ -106,6 +106,7 @@ class CommandOutputTest {
      */
     private class HeldPipeProcess : Process() {
         @Volatile private var exited = false
+        private val destroyed = CountDownLatch(1)
         val closed = CountDownLatch(1)
         private val pipe = object : InputStream() {
             override fun read(): Int = read(ByteArray(1), 0, 1)
@@ -119,12 +120,13 @@ class CommandOutputTest {
         override fun getInputStream(): InputStream = pipe
         override fun getErrorStream(): InputStream = ByteArrayInputStream(ByteArray(0))
         override fun waitFor(): Int {
-            while (!exited) Thread.sleep(10)
+            destroyed.await()
             return 137
         }
         override fun exitValue(): Int = if (exited) 137 else throw IllegalThreadStateException()
         override fun destroy() {
             exited = true
+            destroyed.countDown()
         }
     }
 

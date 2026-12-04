@@ -339,7 +339,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                     )
                     if (result.killedByAndroid) noteAndroidKill("A command", AndroidKillNotice.Kind.Command)
                     // A reader still going may not have written all it read; the full output isn't saved then.
-                    if (spool == null || saveFullOutputTo == null || !output.truncated || read == null) return@coroutineScope result
+                    val nothingMoreToSave = !output.truncated || read == null
+                    if (spool == null || saveFullOutputTo == null || nothingMoreToSave) return@coroutineScope result
                     // The output folder is in /workspace, where Linux can leave a link at the name; replace, never write through.
                     // A folder on the way that Linux made a link is refused; the result is then just not saved.
                     try {
