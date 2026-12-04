@@ -325,7 +325,13 @@ data class ModelPickerData(
     val needs: dev.locus.core.llm.ModelRequirements? = null,
     /** Settings → Models → Backup models, offered (after favourites and recents) when the chat's model can't take a message. */
     val backups: List<ModelRef> = emptyList(),
+    /** Each provider's "your models" as the sheet uses it ([dev.locus.core.model.PickerModels.view]; docs/design/model-picker.md). */
+    val yours: Map<String, dev.locus.core.model.PickerChoice> = emptyMap(),
 )
+
+/** Each provider's "your models" for the sheet, from the settings and the lists loaded so far. */
+internal fun pickerChoices(s: dev.locus.core.model.AppSettings, lists: Map<String, ModelList>): Map<String, dev.locus.core.model.PickerChoice> =
+    s.providers.associate { p -> p.id to dev.locus.core.model.PickerModels.view(s, p, (lists[p.id] as? ModelList.Loaded)?.ids) }
 
 /** Token accounting for one chat: how full the context is now, and what all its requests used. */
 data class ChatTokens(
@@ -394,6 +400,9 @@ data class ChatUiState(
     val pendingQuestion: dev.locus.core.agent.tools.UserQuestion? get() = run.pendingQuestion
 }
 
+/** How long typing pauses before the composer's draft is written to disk (#319). */
+private const val DRAFT_WRITE_DELAY_MS = 500L
+
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
 class ChatViewModel @AssistedInject constructor(
     @Assisted private val conversationId: String,
@@ -421,6 +430,8 @@ class ChatViewModel @AssistedInject constructor(
     private val temporaryChats: dev.locus.core.data.repository.TemporaryChats? = null,
     /** Marks a scheduled run's result read once its chat is opened (docs/design/needs-you.md); null in tests that don't need it. */
     private val tasks: dev.locus.core.data.tasks.TaskRepository? = null,
+    /** Each chat's unsent composer text, kept when the chat is left (#319); null in tests that don't need it. */
+    private val drafts: dev.locus.core.data.repository.ChatDrafts? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
@@ -483,7 +494,12 @@ class ChatViewModel @AssistedInject constructor(
     fun moveToProject(projectId: String?) = viewModelScope.launch {
         if (!conversations.moveToProject(conversationId, projectId)) {
             _notice.value = UiText.Res(R.string.chat_project_already_started)
+            return@launch
         }
+        // Files attached before the move now go to a chat rooted elsewhere: brought into its folder.
+        val scope = projectRepository?.scopeOf(conversations.get(conversationId))
+        val placed = pending.value.associateWith { runCatching { workspace.attachmentFor(it, scope) }.getOrDefault(it) }
+        pending.update { list -> list.map { placed[it] ?: it } }
     }
 
     /** Starts a chat in [projectId] that picks up from this one, through chat_history_read. */
@@ -634,9 +650,50 @@ class ChatViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
+        // The last keystrokes before leaving are kept, whatever the debounce was waiting for.
+        draftWrite?.cancel()
+        lastDraft?.let { drafts?.set(conversationId, it, inMemory = !draftOnDisk) }
         // Leaving a temporary chat deletes it (once a running task ends); other chats are untouched.
+        if (conversationTemporary) drafts?.clear(conversationId)
         temporaryChats?.left(conversationId)
         super.onCleared()
+    }
+
+    // ---- The composer's draft (#319) ----------------------------------------------------------------
+
+    /** The text left unsent in this chat's composer last time; empty when none. */
+    val savedDraft: String get() = drafts?.get(conversationId).orEmpty()
+
+    /** Whether this chat's draft may go to disk: known not to be a temporary chat (which keeps nothing). */
+    @Volatile private var draftOnDisk = false
+    @Volatile private var conversationTemporary = false
+    private var lastDraft: String? = null
+    private var draftWrite: kotlinx.coroutines.Job? = null
+
+    init {
+        drafts?.let {
+            viewModelScope.launch {
+                val temporary = conversations.get(conversationId)?.temporary == true
+                conversationTemporary = temporary
+                draftOnDisk = !temporary
+            }
+        }
+    }
+
+    /**
+     * The composer's unsent text changed to [text] (the draft, not a message being edited). Kept in memory at once,
+     * so the chat list shows it, and written after typing pauses; blank drops it.
+     */
+    fun setDraft(text: String) {
+        val drafts = drafts ?: return
+        if (text == lastDraft) return
+        lastDraft = text
+        drafts.set(conversationId, text, inMemory = true)
+        draftWrite?.cancel()
+        draftWrite = viewModelScope.launch {
+            kotlinx.coroutines.delay(DRAFT_WRITE_DELAY_MS)
+            drafts.set(conversationId, text, inMemory = !draftOnDisk)
+        }
     }
 
     private val runState = runner.states.map { it[conversationId] ?: RunState() }
@@ -768,6 +825,7 @@ class ChatViewModel @AssistedInject constructor(
                 // A chat-only chat declares no tools, so any model can take it as far as tools go.
                 needs = savedNeeds.withComposer(attachments, conversation?.effort).let { if (conversation?.chatOnly == true) it.copy(tools = false) else it },
                 backups = s.fallbackModels,
+                yours = pickerChoices(s, extras.models),
             ),
             items = items.markWaitingPlan(waiting = !run.running).markCompare(conversationId, s.compareTurns),
             rows = rows.markWaitingPlanRows(waiting = !run.running).markCompareRows(conversationId, s.compareTurns),
@@ -795,8 +853,11 @@ class ChatViewModel @AssistedInject constructor(
     fun send(text: String) {
         // While the agent waits on a question, a typed message is the answer (attachments stay for later).
         val question = runner.states.value[conversationId]?.pendingQuestion
-        if (question != null && text.isNotBlank()) {
+        // If the question closed meanwhile (answered elsewhere, timed out, the run stopped), the text is sent as a
+        // normal message instead of being dropped (#339).
+        if (question != null && text.isNotBlank() &&
             runner.answerQuestion(question.callId, dev.locus.core.agent.tools.QuestionAnswer(text = text))
+        ) {
             return
         }
         // When the chat's model is known not to take this message (images without vision, a context past its
@@ -961,7 +1022,10 @@ class ChatViewModel @AssistedInject constructor(
     fun attach(uris: List<android.net.Uri>) = viewModelScope.launch {
         // Imported first, then added to what is pending now: reading pending before the (suspending) import
         // wrote back a stale list, bringing back attachments just sent or removed.
-        val added = uris.mapNotNull { runCatching { workspace.importAttachment(it) }.getOrNull() }
+        // Into the folder this chat's tools are rooted at (a project chat's own folder), so the path the
+        // model is told resolves with its read_file and Linux (docs/design/projects.md, "Attachments").
+        val scope = projectRepository?.scopeOf(conversations.get(conversationId))
+        val added = uris.mapNotNull { runCatching { workspace.importAttachment(it, scope) }.getOrNull() }
         pending.update { it + added }
     }
 
@@ -1009,6 +1073,14 @@ class ChatViewModel @AssistedInject constructor(
     fun prepareModels() = directory.prepare()
 
     fun toggleFavorite(ref: ModelRef) = viewModelScope.launch { settings.toggleFavoriteModel(ref) }
+
+    /** Adds or removes one of [providerId]'s models in "your models", or lists them all (docs/design/model-picker.md). */
+    fun changePickerModels(providerId: String, change: dev.locus.core.model.PickerChange) = viewModelScope.launch {
+        settings.changePickerModels(providerId, (directory.lists.value[providerId] as? ModelList.Loaded)?.ids, change)
+    }
+
+    /** Retry after [providerId]'s list failed to load. */
+    fun reloadModels(providerId: String) = directory.reload(providerId)
 
     fun enableCatalog() = directory.enableCatalog()
 
@@ -1129,10 +1201,15 @@ class ChatViewModel @AssistedInject constructor(
     /** Runs the turn after [fromMessageId] again, as a new branch beside the old reply. */
     fun regenerate(fromMessageId: String) = runner.regenerate(conversationId, fromMessageId)
 
-    /** Sends [text] as an edit of the user message [messageId], on a new branch; composer attachments are added. */
-    fun edit(messageId: String, text: String) {
-        runner.edit(conversationId, messageId, text, pending.value)
-        pending.value = emptyList()
+    /**
+     * Sends [text] as an edit of the user message [messageId], on a new branch; composer attachments are added.
+     * False when it wasn't started (the chat was busy, which it says): the attachments stay, and the screen
+     * keeps the text and the edit (#339).
+     */
+    fun edit(messageId: String, text: String): Boolean {
+        val started = runner.edit(conversationId, messageId, text, pending.value)
+        if (started) pending.value = emptyList()
+        return started
     }
 
     /** Shows the branch through [messageId] (a sibling from a ‹ i/n › switcher). */

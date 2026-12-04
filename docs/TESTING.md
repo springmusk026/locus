@@ -2,8 +2,8 @@
 
 Three suites, plus a build check:
 
-- **JVM unit tests** (most of them): no emulator, no Robolectric, no network. About 1,500 of them
-  run on every PR.
+- **JVM unit tests** (most of them): no emulator and no network; Robolectric only where a test needs
+  Android itself (screenshots, resources, the app module). `./gradlew unitTests` runs them all, on every PR.
 - **Instrumentation tests** (`app/src/androidTest`): the real app on a phone or emulator, for what
   only shows up there (startup, Hilt at runtime, the foreground service, process death, WorkManager,
   notifications). See [Instrumentation tests](#instrumentation-tests).
@@ -12,14 +12,40 @@ Three suites, plus a build check:
 - **The R8 kept-names check**: a release build fails when a class found by name at run time was
   renamed or removed by R8. See [Release builds and R8](#release-builds-and-r8).
 
+`tools/stats.sh` counts them. On 2026-11-26 (commit `2f5cd0c9`) it found 4,576 `@Test` methods:
+4,490 JVM unit and screenshot tests, 48 in the benchmark harness and 38 instrumentation tests, in
+88k lines of test code. The script's header says how it counts.
+
 ## Running
 
 ```sh
-./gradlew testDebugUnitTest :core:agent:test :core:llm:test :core:model:test
+./gradlew unitTests
 ```
 
-`:core:agent`, `:core:llm` and `:core:model` are plain Kotlin modules (`test`); the rest are Android
-modules (`testDebugUnitTest`). One test class: `./gradlew :core:data:testDebugUnitTest --tests '*VaultIsolationTest*'`.
+`unitTests` runs every module's JVM unit tests. The convention plugins (`build-logic`) register it in
+each module: an Android module's `testDebugUnitTest` (never the release unit tests), a plain Kotlin
+module's `test` (`:core:agent`, `:core:llm`, `:core:model`). A new module that applies a `locus.*`
+convention plugin is covered without a list to update; CI, the release workflow and
+`tools/update-verification-metadata.sh` all run this name. One module: `./gradlew :app:unitTests`. One test class: `./gradlew :core:data:testDebugUnitTest --tests '*VaultIsolationTest*'`.
+
+### On a Linux host
+
+Two things depend on the machine, not the code:
+
+- **System `sqlite3`.** The migration tests (`:core:database`, e.g. `SearchMigrationTest`) and
+  `SearchTextTest` (`:core:data`) run the host's `sqlite3` binary. Their SQL uses
+  `group_concat(... ORDER BY ...)`, which needs SQLite 3.44 or newer. On an older host (Debian 12 and
+  Amazon Linux 2023 ship 3.40) they are skipped with "sqlite3 3.44 or newer is needed … found 3.40.1"
+  instead of failing with `near "ORDER": syntax error`. On CI (`CI=true`) they fail instead, so they can't
+  stop running unnoticed. The app itself uses the bundled SQLite (3.50) and isn't affected; install a newer
+  `sqlite3` to run these tests locally.
+- **Robolectric** (the screenshot tests) downloads its Android jars and takes a lock file under
+  `user.home` (`~/.robolectric-download-lock`). Where that folder is read-only it fails with "Couldn't
+  create lock file". The tests run in forked JVMs that don't inherit Gradle's own `-D` options, so pass
+  the properties through the environment, which every JVM reads:
+  `JAVA_TOOL_OPTIONS="-Duser.home=/tmp/robolectric-home" ./gradlew …`. Offline, point
+  `-Drobolectric.dependency.dir=<folder with the android-all jars>` the same way. (Not tried on a
+  read-only host; the property names are Robolectric's and the JDK's.)
 
 ## Coverage
 
@@ -36,8 +62,10 @@ python3 tools/coverage/summary.py     # the tables below, from those XML files
 
 Use the `Unit` tasks: plain `koverHtmlReport` also runs the release unit tests. Generated Hilt, Room
 and Compose classes are left out (`build-logic/.../Kover.kt`). The HTML report shows lines; branch
-coverage is in the XML and the summary. There are no thresholds yet. CI builds the report from its
-test run and uploads it as the `coverage` artifact.
+coverage is in the XML and the summary. CI builds the report from its test run and uploads it as
+the `coverage` artifact, then runs `./gradlew :koverVerifyUnit`, which fails when the merged line
+coverage is under `KOVER_MIN_LINE_COVERAGE` in `Kover.kt` (59%; it was 59.6% on 2026-11-27). Raise
+the bound as coverage grows; docs/design/ci.md, "Coverage bound".
 
 ### Numbers
 
@@ -89,6 +117,18 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   trash and path checks, the Library's connectors, settings and provider credentials.
 - **ViewModels**: chat, home, settings and onboarding, end to end over the real data layer.
 - **Database**: the v7→v8 migration and the full-text search SQL, on a real SQLite.
+- **The app module** (`app/src/test`, Robolectric): where each way in lands according to the merged
+  manifest (shares, "Ask Locus" on selected text, the assist gesture, the four automation actions,
+  the quick settings tile) and the static shortcuts' actions (`WaysInTest`); the tile's tap, locked
+  and unlocked (`AskTileServiceTest`: Android 14's PendingIntent form, kept by a small shadow since
+  Robolectric's TileService doesn't take one; every Robolectric test stays on SDK 36, so CI caches one
+  android-all jar); shares becoming a draft, Direct Share only into a current share target, a refused file
+  named (`ShareViewModelTest`); every route through the back stack's saved state, as after process
+  death (`RoutesSavedStateTest`); the back-stack moves in `AppNavigation` (`AppNavigationTest`); and
+  the app's Hilt graph (`AppGraphTest`, `@HiltAndroidTest` on `HiltTestApplication`: Hilt checks
+  every binding the app's entry points need when it builds the test, and an automation request that
+  doesn't parse is refused by the real activity). The Robolectric app has no native library folder,
+  so `AppGraphTest` gives it an empty one, as `TestContext` does elsewhere.
 
 ## How the tests are built
 
@@ -101,8 +141,15 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   the end of each test so nothing they started reaches Main after it's reset.
 - **Time**: use virtual time (`runTest`, `runCurrent`, `advanceTimeBy`). Pass `backgroundScope` as
   TestGraph's scope and drive it with `runCurrent()`; `advanceUntilIdle()` doesn't wait for
-  background work. Where real time can't be avoided (real processes in `RemoteJobsTest`, real IO in
-  onboarding), poll a condition with a deadline; never sleep for a fixed time.
+  background work. Where real time can't be avoided, wait on the event itself, not on the clock:
+  a process's end with `ProcessHandle.onExit()` (`RemoteJobsTest`), a service's exit watcher with
+  `Service.awaitExitNoted` (`LinuxKillReasonTest`), background deletion with
+  `BrowserPages.awaitForgetting`, a view model's state with `StateFlow.first { … }`. A timeout there
+  only bounds a broken run. There's no `Thread.sleep` in `src/test`; keep it that way.
+- **Ordering by timestamp**: a list sorted by `createdAt` or `updatedAt` can't rely on rows made a
+  few milliseconds apart (a fast run makes them in the same millisecond). Stamp the times the test
+  needs through the DAO, and compare wall-clock values against a time read before the action
+  (`until >= switchedOn + duration`), never against the clock afterwards.
 - **sqlite3**: `SearchMigrationTest` runs SQL through the system `sqlite3` (with FTS5 and JSON).
   It skips where that's missing, except on CI (`CI=true`), where it fails so it can't silently stop
   running. GitHub's `ubuntu-latest` image ships sqlite3 3.45.1.
@@ -113,9 +160,11 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
 ## Benchmarks
 
 Unit tests check behaviour; the benchmark in `:bench` measures how often the agent finishes real
-tasks with a real model. It has 38 tasks in five suites (coding, web, SSH, multi-step work and
-prompt-injection robustness), graded only by deterministic checks, and reports pass@1, pass^k and
-pass@k with tokens, cost and time per trial. Published runs are in
+tasks with a real model. It has 53 tasks in five suites (coding, web, SSH, multi-step work and
+prompt-injection robustness): 38 in the standard tier and 15 in a
+[hard tier](benchmarks/README.md#the-hard-tier) (counted by `tools/stats.sh` on 2026-11-26). They
+are graded only by deterministic checks, and a run reports pass@1, pass^k and pass@k with tokens,
+cost and time per trial. Published runs are in
 [docs/benchmarks/README.md#results](benchmarks/README.md#results).
 
 ```sh
@@ -263,5 +312,5 @@ the alternative; it needs the same KVM setup on GitHub's runners and adds AVD ma
   Workspace and Analytics ViewModels.
 - **Trash ids** in `Workspace.restore`/`purgeTrash` aren't validated; they only ever come from the
   trash listing (the UI), never from the agent.
-- No coverage thresholds yet; once the numbers settle, `kover { reports { verify { ... } } }` can
-  hold the merged line coverage.
+- The coverage bound (59% of lines, merged) only stops coverage falling; it says nothing about
+  which code is covered.

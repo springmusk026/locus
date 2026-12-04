@@ -21,8 +21,11 @@ import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerEventRecord
 import dev.locus.core.model.TriggerSource
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,12 +38,23 @@ class TaskRepository(
     private val work: TaskWork,
     /** Where an ntfy trigger's access token is kept. */
     private val vault: SecretStore,
+    /** Each task's time of day and planned run, as WorkManager's side records them; none in tests that don't need them. */
+    private val slots: DailySlots = DailySlots { null },
 ) {
     @Inject
     constructor(@ApplicationContext context: Context, dao: ScheduledTaskDao, eventDao: TriggerEventDao, vault: SecretStore) :
-        this(dao, eventDao, WorkManagerTaskWork(context), vault)
+        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context))
 
-    val tasks: Flow<List<ScheduledTask>> = dao.observeAll().map { list -> list.map(ScheduledTaskEntity::toModel) }
+    /**
+     * Bumped each time a task is scheduled: a time of day lives beside the table ([DailySlots]), so a change to
+     * it alone (or one recorded just after the row changed) still reaches what shows it (Tasks, the widget).
+     */
+    private val scheduled = MutableStateFlow(0L)
+
+    val tasks: Flow<List<ScheduledTask>> = combine(dao.observeAll(), scheduled) { list, _ -> list.map(ScheduledTaskEntity::toModel) }
+
+    /** [id]'s time of day and planned next run, for a task that runs at a time of day ([DailySlots]). */
+    fun dailySlot(id: String): DailySlot? = slots.dailySlot(id)
 
     /** Turns tasks' events into runs (docs/design/event-triggers.md). */
     val triggers = TriggerEngine(dao, eventDao, work)
@@ -50,7 +64,9 @@ class TaskRepository(
     /**
      * A new task; [conditions] are when it may run (Settings → Battery & heat has the defaults). With a
      * [trigger], events start it instead of the schedule; [token] is an ntfy topic's access token, kept in
-     * the vault. A scheduled task's first run waits [firstRunDelayMillis]. Returns the task's id.
+     * the vault. A scheduled task's first run waits [firstRunDelayMillis]. With a [firstRunMinuteOfDay]
+     * (minutes after local midnight) and a period of whole days it runs at that wall-clock time every period,
+     * through clock changes. Returns the task's id.
      */
     suspend fun create(
         title: String,
@@ -60,6 +76,7 @@ class TaskRepository(
         trigger: TaskTrigger? = null,
         token: String? = null,
         firstRunDelayMillis: Long = 0,
+        firstRunMinuteOfDay: Int? = null,
     ): String {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val task = ScheduledTaskEntity(
@@ -81,7 +98,7 @@ class TaskRepository(
         )
         if (trigger != null) setToken(task.id, token)
         dao.upsert(task)
-        schedule(task, checkNow = true, firstRunDelayMillis = firstRunDelayMillis)
+        schedule(task, checkNow = true, firstRunDelayMillis = firstRunDelayMillis, timeOfDay = firstRunMinuteOfDay.takeIf { trigger == null })
         return task.id
     }
 
@@ -90,6 +107,10 @@ class TaskRepository(
      * [prompt] is the visible text ([WorkflowRender.visible]) and the plan note is carried over. An enabled
      * task is rescheduled. A changed trigger starts from now; [token] null keeps the saved access token,
      * empty removes it. False when the task is gone.
+     *
+     * [timeOfDay] (minutes after local midnight) is when a scheduled task on whole days runs: a different one
+     * than it has (or one for a task on a plain period) moves it there from its next occurrence; null, or the
+     * same time, keeps its timing as it is. Ignored for an event trigger or a period that isn't whole days.
      */
     suspend fun update(
         id: String,
@@ -99,6 +120,7 @@ class TaskRepository(
         conditions: TaskConditions,
         trigger: TaskTrigger? = null,
         token: String? = null,
+        timeOfDay: Int? = null,
     ): Boolean {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val old = dao.get(id) ?: return false
@@ -121,7 +143,14 @@ class TaskRepository(
             trigger?.let { dao.setTriggerState(id, initialState(it)) }
         }
         setToken(id, if (trigger?.source == TriggerSource.NTFY) token else "")
-        if (task.enabled) schedule(task.copy(triggerJson = json), checkNow = changed || token != null)
+        val newTime = timeOfDay?.takeIf { trigger == null && task.intervalMinutes % TaskTiming.DAY_MINUTES == 0L && it != slots.dailySlot(id)?.minuteOfDay }
+        if (task.enabled) {
+            schedule(task.copy(triggerJson = json), checkNow = changed || token != null, timeOfDay = newTime)
+        } else if (newTime != null) {
+            // Off: the time waits for it to be turned on.
+            work.cancel(id, timeOfDay = newTime)
+            scheduled.update { it + 1 }
+        }
         return true
     }
 
@@ -319,11 +348,19 @@ class TaskRepository(
      * every 15 minutes (nothing for another app, which sends its events in), and with [checkNow] a first
      * check straight away, so the task shows at once whether its source works.
      */
-    private fun schedule(task: ScheduledTaskEntity, checkNow: Boolean = false, firstRunDelayMillis: Long = 0) {
+    private fun schedule(task: ScheduledTaskEntity, checkNow: Boolean = false, firstRunDelayMillis: Long = 0, timeOfDay: Int? = null) {
+        try {
+            scheduleWork(task, checkNow, firstRunDelayMillis, timeOfDay)
+        } finally {
+            scheduled.update { it + 1 }
+        }
+    }
+
+    private fun scheduleWork(task: ScheduledTaskEntity, checkNow: Boolean, firstRunDelayMillis: Long, timeOfDay: Int?) {
         val trigger = TaskTrigger.fromJson(task.triggerJson)
         if (trigger == null) {
             work.unwatch(task.id)
-            work.schedule(task.id, task.intervalMinutes, task.conditions, firstRunDelayMillis)
+            work.schedule(task.id, task.intervalMinutes, task.conditions, firstRunDelayMillis, timeOfDay)
             return
         }
         work.cancel(task.id)

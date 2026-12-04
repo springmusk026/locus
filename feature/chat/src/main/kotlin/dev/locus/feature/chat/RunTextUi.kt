@@ -1,11 +1,12 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.providerName
 import android.content.res.Resources
+import dev.locus.core.agent.AgentLoop
 import dev.locus.core.agent.BudgetLimit
 import dev.locus.core.agent.BudgetMeter
 import dev.locus.core.agent.BudgetReached
 import dev.locus.core.agent.ContextOverflowText
-import dev.locus.core.agent.HelperSpend
 import dev.locus.core.agent.LikelyCause
 import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.RunFailure
@@ -23,7 +24,10 @@ import dev.locus.core.ondevice.OnDeviceFormat
 import dev.locus.core.ondevice.TurnSpeed
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import dev.locus.core.designsystem.DateSkeleton
+import dev.locus.core.designsystem.formatDateTime
+import dev.locus.core.designsystem.usdEstimate
+import dev.locus.core.designsystem.usdText
 
 /*
  * What the chat shows while the agent works and when it stops, in the user's language
@@ -40,7 +44,8 @@ import java.time.format.DateTimeFormatter
  * names; the banner leaves it to Details.
  */
 internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: Boolean = true): String {
-    val v = text.values
+    // The provider each non-ChatGPT message names first is its saved name: a preset's ("Custom") is translated.
+    val v = if (text.kind.name.startsWith("CHATGPT_") || text.values.isEmpty()) text.values else listOf(resources.providerName(text.values[0])) + text.values.drop(1)
     fun s(id: Int, vararg args: Any) = resources.getString(id, *args)
     return when (text.kind) {
         LlmErrorText.Kind.PROVIDER_WORDS -> s(R.string.chat_error_provider_words, v[0], v[1], v[2])
@@ -97,11 +102,12 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
 }
 
 /** When a ChatGPT usage limit resets, as core/llm says it (a time today, else a date and time), in the user's language. */
-private fun resetTime(resources: Resources, resetsAt: Long?, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): String? {
+internal fun resetTime(resources: Resources, resetsAt: Long?, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): String? {
     val at = resetsAt?.takeIf { it > 0 }?.let(Instant::ofEpochSecond) ?: return null
     val time = at.atZone(zone)
     val sameDay = time.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    return time.format(DateTimeFormatter.ofPattern(if (sameDay) "HH:mm" else "d MMM, HH:mm", resources.configuration.locales[0]))
+    // Only Resources here, so the hour follows the language (9:00 AM, 09:00) rather than the phone's 12/24-hour switch.
+    return formatDateTime(at.toEpochMilli(), if (sameDay) DateSkeleton.TIME else DateSkeleton.DAY_MONTH_TIME, resources.configuration.locales[0], zone)
 }
 
 /** The run's message when the chat no longer fit the model, in the user's language. */
@@ -119,9 +125,35 @@ internal fun runErrorInWords(resources: Resources, error: String, failure: RunFa
     val worded = failure?.overflow?.let { it.english to overflowInWords(resources, it) }
         ?: failure?.text?.let { it.english to llmErrorInWords(resources, it, withIds = !inWords) }
         ?: note?.let { it.english to runNoteInWords(resources, it) }
-    val shown = if (worded != null && error.startsWith(worded.first)) worded.second + error.removePrefix(worded.first) else error
+    val shown = backupsSkippedInWords(
+        resources,
+        if (worded != null && error.startsWith(worded.first)) worded.second + error.removePrefix(worded.first) else error,
+    )
     return if (inWords) failureMessageInWords(resources, shown) else shown
 }
+
+/**
+ * The backups a failed run passed over, which core adds after the error ([AgentLoop.BACKUPS_SKIPPED]: "Backup
+ * models skipped: Groq (gpt-oss): no vision."), in the user's language; [text] as it is when it doesn't end so.
+ */
+internal fun backupsSkippedInWords(resources: Resources, text: String): String {
+    val at = text.lastIndexOf(AgentLoop.BACKUPS_SKIPPED)
+    if (at < 0 || !text.endsWith(".")) return text
+    val items = text.substring(at + AgentLoop.BACKUPS_SKIPPED.length, text.length - 1).split("; ")
+    return text.substring(0, at) + resources.getString(R.string.chat_run_backups_skipped, skippedModelsInWords(resources, items))
+}
+
+/**
+ * Backups passed over, each "model: why" as core says it ([dev.locus.core.llm.Fit.reason]), in the user's
+ * language: the model's name as it is, the reasons from the chat's words for what a model lacks. An item
+ * whose reasons aren't the ones core writes is kept as it came.
+ */
+internal fun skippedModelsInWords(resources: Resources, items: List<String>): String =
+    items.map { item ->
+        val cut = item.lastIndexOf(": ")
+        val reasons = if (cut > 0) lacksInWords(resources, item.substring(cut + 2)) else null
+        if (reasons == null) item else resources.getString(R.string.chat_run_skipped_model, item.substring(0, cut), reasons)
+    }.reduce { all, next -> resources.getString(R.string.chat_run_skipped_join, all, next) }
 
 /** [RunFailure.advice] in the user's language: what a repeat or a usage limit probably means, and what to try. */
 internal fun failureAdviceInWords(resources: Resources, f: RunFailure): String? = when {
@@ -168,7 +200,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
         val switching = if (note.skipped.isEmpty()) {
             resources.getString(R.string.chat_run_fell_back, note.from, note.to)
         } else {
-            resources.getString(R.string.chat_run_fell_back_skipped, note.from, note.to, note.skipped.joinToString("; "))
+            resources.getString(R.string.chat_run_fell_back_skipped, note.from, note.to, skippedModelsInWords(resources, note.skipped))
         }
         note.unconfirmed?.let { switching + " " + resources.getString(R.string.chat_run_not_confirmed, it) } ?: switching
     }
@@ -179,11 +211,17 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
     RunNote.ClosedMidTask -> resources.getString(R.string.chat_run_closed_mid_task)
     is RunNote.BackgroundRefused -> resources.getString(if (note.helper) R.string.chat_run_background_helper else R.string.chat_run_background_queued)
     RunNote.ToolGone -> resources.getString(R.string.chat_run_tool_gone)
+    RunNote.BusyNotStarted -> resources.getString(R.string.chat_run_busy_not_started)
     RunNote.NoProvider -> resources.getString(R.string.chat_run_no_provider)
+    is RunNote.ProviderNotReady -> note.problem.text.asString(resources)
     is RunNote.CompareFailed -> resources.getString(R.string.chat_run_compare_failed, note.model, note.shownReason ?: resources.getString(R.string.chat_run_unknown_error))
     is RunNote.LessonsSaved ->resources.getQuantityString(R.plurals.chat_run_lessons_saved, note.count, note.count)
     is RunNote.PlanRunDone -> resources.getString(R.string.chat_run_plan_run_done, note.model, note.chat)
-    is RunNote.PlanRunUnavailable -> resources.getString(R.string.chat_run_plan_run_unavailable, note.model, note.shownReason ?: resources.getString(R.string.chat_run_unknown_error))
+    is RunNote.PlanRunUnavailable -> resources.getString(
+        R.string.chat_run_plan_run_unavailable,
+        note.model,
+        note.reasonText?.asString(resources)?.lineSequence()?.firstOrNull() ?: note.shownReason ?: resources.getString(R.string.chat_run_unknown_error),
+    )
     RunNote.SummarisingFrom -> resources.getString(R.string.chat_run_summarising_from)
     is RunNote.SummariseFailed -> resources.getString(R.string.chat_run_summarise_failed, note.shownReason ?: resources.getString(R.string.chat_run_unknown_error))
     RunNote.SummaryStale -> resources.getString(R.string.chat_run_summary_stale)
@@ -210,7 +248,7 @@ internal fun runProgress(resources: Resources, run: RunState): String = noteOr(r
 // ---- Task budget ------------------------------------------------------------------------------------
 
 /** "Paused: reached the 200k-token budget for this task." ([BudgetReached.english]) in the user's language. */
-internal fun budgetReachedInWords(resources: Resources, r: BudgetReached): String =
+fun budgetReachedInWords(resources: Resources, r: BudgetReached): String =
     resources.getString(if (r.paused) R.string.chat_budget_paused_reached else R.string.chat_budget_stopped_reached, budgetSize(resources, r))
 
 /** "Reached the 200k-token budget for this task.", for the pause card whose title says it paused. */
@@ -219,7 +257,7 @@ internal fun budgetReachedSentence(resources: Resources, r: BudgetReached): Stri
 
 private fun budgetSize(resources: Resources, r: BudgetReached): String = when (r.limit) {
     BudgetLimit.TOKENS -> resources.getString(R.string.chat_budget_size_tokens, RunBudget.compactTokens(r.tokens))
-    BudgetLimit.COST -> resources.getString(R.string.chat_budget_size_cost, RunBudget.usd(r.costUsd))
+    BudgetLimit.COST -> resources.getString(R.string.chat_budget_size_cost, usdText(resources, r.costUsd))
     BudgetLimit.TIME -> resources.getQuantityString(R.plurals.chat_budget_size_minutes, r.minutes, r.minutes)
 }
 
@@ -244,7 +282,7 @@ private fun minutesInWords(resources: Resources, ms: Long): String =
 /** The chip beside the context meter ([dev.locus.core.agent.BudgetText.chip]) in the user's language. */
 internal fun budgetChip(resources: Resources, m: BudgetMeter): String? = when {
     m.tokenLimit != null -> "${RunBudget.compactTokens(m.tokens)} / ${RunBudget.compactTokens(m.tokenLimit!!)}"
-    m.costLimit != null && m.costUsd != null -> "${RunBudget.usd(m.costUsd!!)} / ${RunBudget.usd(m.costLimit!!)}"
+    m.costLimit != null && m.costUsd != null -> "${usdText(resources, m.costUsd!!)} / ${usdText(resources, m.costLimit!!)}"
     m.timeLimitMs != null -> "${minutesInWords(resources, m.elapsedMs)} / ${minutesInWords(resources, m.timeLimitMs!!)}"
     else -> null
 }
@@ -252,7 +290,7 @@ internal fun budgetChip(resources: Resources, m: BudgetMeter): String? = when {
 /** The chip read aloud ([dev.locus.core.agent.BudgetText.spokenChip]) in the user's language. */
 internal fun budgetSpokenChip(resources: Resources, m: BudgetMeter): String? = when {
     m.tokenLimit != null -> resources.getString(R.string.chat_budget_spoken_tokens, RunBudget.compactTokens(m.tokens), RunBudget.compactTokens(m.tokenLimit!!))
-    m.costLimit != null && m.costUsd != null -> resources.getString(R.string.chat_budget_spoken_used, RunBudget.usd(m.costUsd!!), RunBudget.usd(m.costLimit!!))
+    m.costLimit != null && m.costUsd != null -> resources.getString(R.string.chat_budget_spoken_used, usdText(resources, m.costUsd!!), usdText(resources, m.costLimit!!))
     m.timeLimitMs != null -> resources.getString(R.string.chat_budget_spoken_used, minutesInWords(resources, m.elapsedMs), minutesInWords(resources, m.timeLimitMs!!))
     else -> null
 }
@@ -260,14 +298,14 @@ internal fun budgetSpokenChip(resources: Resources, m: BudgetMeter): String? = w
 /** The task's limits ([dev.locus.core.agent.BudgetText.limits]) in the user's language; null when it has none. */
 internal fun budgetLimits(resources: Resources, m: BudgetMeter): String? = listOfNotNull(
     m.tokenLimit?.let { resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(it)) },
-    m.costLimit?.let { RunBudget.usd(it) },
+    m.costLimit?.let { usdText(resources, it) },
     m.timeLimitMs?.let { minutesInWords(resources, it) },
 ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
 /** What the task used ([dev.locus.core.agent.BudgetText.used]) in the user's language. */
 internal fun budgetUsed(resources: Resources, m: BudgetMeter): String = listOfNotNull(
     resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(m.tokens)),
-    m.costUsd?.let { resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, RunBudget.usd(it)) },
+    m.costUsd?.let { resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it)) },
     durationInWords(resources, m.elapsedMs),
 ).joinToString(" · ")
 
@@ -298,7 +336,7 @@ internal fun receiptOutcomeLine(resources: Resources, r: TaskReceipt): String {
 internal fun receiptCost(resources: Resources, r: TaskReceipt): String? {
     if (r.tokens.requests == 0) return null
     val c = r.cost ?: return resources.getString(R.string.chat_receipt_cost_unknown_short)
-    return HelperSpend.costLabel(c.usd, c.partial)
+    return usdEstimate(resources, c.usd, c.partial)
 }
 
 /** "tests passed", "build failed" ([TaskReceipts.checksLabel]); null when nothing was checked. */
@@ -333,13 +371,13 @@ internal fun receiptChecksDetail(resources: Resources, r: TaskReceipt): String =
  */
 internal fun receiptPlan(resources: Resources, r: TaskReceipt): String? {
     val plan = r.plan ?: return null
-    val cost = if (plan.requests == 0) null else plan.cost?.let { HelperSpend.costLabel(it.usd, it.partial) } ?: resources.getString(R.string.chat_receipt_cost_unknown_short)
+    val cost = if (plan.requests == 0) null else plan.cost?.let { usdEstimate(resources, it.usd, it.partial) } ?: resources.getString(R.string.chat_receipt_cost_unknown_short)
     return listOfNotNull(cost, plan.models.takeIf { it.isNotEmpty() }?.joinToString(" · ") { ModelNames.short(it) }).joinToString(" · ").ifEmpty { null }
 }
 
 /** Planning and running together, "≈$0.25" ([TaskReceipts.withPlanCost]); null without a plan or any known price. */
-internal fun receiptPlanTotal(r: TaskReceipt): String? =
-    dev.locus.core.agent.TaskReceipts.withPlanCost(r)?.let { HelperSpend.costLabel(it.usd, it.partial) }
+internal fun receiptPlanTotal(resources: Resources, r: TaskReceipt): String? =
+    dev.locus.core.agent.TaskReceipts.withPlanCost(r)?.let { usdEstimate(resources, it.usd, it.partial) }
 
 /** Each model once, with its role ([TaskReceipts.modelsLabel]). */
 internal fun receiptModels(resources: Resources, r: TaskReceipt): String? = r.models.takeIf { it.isNotEmpty() }?.joinToString(" · ") { m ->
@@ -364,7 +402,7 @@ internal fun receiptTokens(resources: Resources, r: TaskReceipt): String = listO
 internal fun receiptHelpers(resources: Resources, r: TaskReceipt, separator: String = "; "): String? {
     if (r.helperRuns.isEmpty()) return r.helpers.takeIf { it.isNotEmpty() }?.joinToString(", ")
     return r.helperRuns.joinToString(separator) { h ->
-        val cost = h.cost?.let { HelperSpend.costLabel(it.usd, it.partial) }
+        val cost = h.cost?.let { usdEstimate(resources, it.usd, it.partial) }
         val model = h.model?.let { ModelNames.short(it) }
         when {
             cost != null && model != null -> resources.getString(R.string.chat_receipt_helper_cost_model, h.label, cost, model)

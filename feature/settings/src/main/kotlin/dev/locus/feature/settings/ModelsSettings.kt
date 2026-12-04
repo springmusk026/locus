@@ -75,7 +75,9 @@ import dev.locus.core.model.ProviderPresets
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
+import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
+import dev.locus.core.ui.providerName
 import java.net.URI
 import java.util.UUID
 import dev.locus.core.designsystem.Insets
@@ -113,6 +115,9 @@ internal fun ModelsSettings(
     /** The effort offer (docs/design/cost.md#effort): move provider id to the model's own effort, or keep High. */
     onUseModelEffort: (String) -> Unit = {},
     onKeepEffort: (String) -> Unit = {},
+    /** Each provider's "Models in the picker" (docs/design/model-picker.md). */
+    pickerModels: PickerModelsState = PickerModelsState(),
+    pickerActions: PickerModelsActions = PickerModelsActions.None,
 ) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     LaunchedEffect(openDraft, state.providerDrafts) {
@@ -143,7 +148,7 @@ internal fun ModelsSettings(
                 state.providers.forEachIndexed { i, row ->
                     if (i > 0) GroupDivider(inset = Insets.iconRow)
                     ListRow(
-                        title = row.config.name,
+                        title = providerName(row.config.name),
                         subtitle = row.config.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: stringResource(R.string.settings_models_not_set),
                         titleMaxLines = 2,
                         onClick = { editing = Editing.Provider(row.config, isNew = false, hasKey = row.hasKey, isDefault = row.isDefault, hasBackupKeys = row.hasBackupKeys) },
@@ -222,8 +227,8 @@ internal fun ModelsSettings(
                     title = stringResource(R.string.settings_models_on_device_title),
                     subtitle = summaryJoin(
                         listOfNotNull(
-                            if (installed == 0) stringResource(R.string.settings_models_none_installed) else stringResource(R.string.settings_models_installed, installed, gb(used)),
-                            if (downloading > 0) stringResource(R.string.settings_models_downloading, downloading) else null,
+                            if (installed == 0) stringResource(R.string.settings_models_none_installed) else pluralStringResource(R.plurals.settings_models_installed, installed, installed, gb(used)),
+                            if (downloading > 0) pluralStringResource(R.plurals.settings_models_downloading, downloading, downloading) else null,
                         ),
                     ),
                     onClick = onOpenOnDeviceModels,
@@ -282,6 +287,8 @@ internal fun ModelsSettings(
             ramWarnings = state.onDeviceModels.associate { (m, _) -> m.id to state.ramWarning(m) },
             onModelAction = onModelAction,
             onListModels = onListModels,
+            pickerModels = pickerModels,
+            pickerActions = pickerActions,
             networkDefaults = state.network,
             networkSecrets = state.networkSecrets,
             onSave = { config, key, network, backupKeys ->
@@ -307,6 +314,26 @@ internal fun ModelsSettings(
 
 private fun gb(bytes: Long) = "%.1f".format(bytes / 1e9)
 
+/**
+ * The "Models in the picker" row's line: every model, "12 of 534 models" once the list is loaded, or how many
+ * are chosen before it is.
+ */
+@Composable
+private fun pickerSummary(list: dev.locus.core.data.repository.ModelList?, choice: dev.locus.core.model.PickerChoice?, default: String): String {
+    val listed = (list as? dev.locus.core.data.repository.ModelList.Loaded)?.ids
+    return when {
+        choice == null || choice.all -> stringResource(R.string.settings_models_picker_all)
+        listed != null -> {
+            val total = listed.distinct().size
+            pluralStringResource(R.plurals.settings_models_picker_count, total, dev.locus.core.model.PickerModels.shownCount(choice, listed, default), total)
+        }
+        else -> {
+            val chosen = (choice.chosen + default).filter { it.isNotBlank() }.distinct().size
+            pluralStringResource(R.plurals.settings_models_picker_chosen, chosen, chosen)
+        }
+    }
+}
+
 /** The fallback chain, in the order it's tried: move a model up, remove it, or add one. */
 @Composable
 private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>, onChange: (List<ModelRef>) -> Unit, onAdd: () -> Unit) {
@@ -317,7 +344,7 @@ private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>,
             if (i > 0) GroupDivider(inset = Insets.iconRow)
             ListRow(
                 title = model,
-                subtitle = stringResource(R.string.settings_models_backup_position, i + 1, provider.name),
+                subtitle = stringResource(R.string.settings_models_backup_position, i + 1, providerName(provider.name)),
                 leading = { ProviderBadge(provider.name, provider.baseUrl, false, size = IconSize.tile, model = model) },
                 trailing = {
                     if (i > 0) {
@@ -366,7 +393,7 @@ private fun FallbackPicker(
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
                 val select = { if (id != p.id) { id = p.id; model = "" } }
                 ListRow(
-                    title = p.name,
+                    title = providerName(p.name),
                     subtitle = p.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: stringResource(R.string.settings_models_not_set),
                     onClick = select,
                     leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
@@ -396,7 +423,7 @@ private fun PresetPicker(onPick: (ProviderPreset) -> Unit, onDismiss: () -> Unit
             ProviderPresets.all.forEachIndexed { i, preset ->
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
                 ListRow(
-                    title = preset.name,
+                    title = preset.displayName(LocalResources.current),
                     subtitle = preset.noteText(LocalResources.current),
                     titleMaxLines = 2,
                     subtitleMaxLines = Int.MAX_VALUE,
@@ -424,6 +451,8 @@ private fun ProviderEditor(
     ramWarnings: Map<String, String?>,
     onModelAction: (String, String) -> Unit,
     onListModels: (ProviderConfig, String?, (Result<List<RemoteModel>>) -> Unit) -> Unit,
+    pickerModels: PickerModelsState,
+    pickerActions: PickerModelsActions,
     networkDefaults: NetworkDefaults,
     networkSecrets: SavedNetworkSecrets,
     onSave: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
@@ -443,6 +472,7 @@ private fun ProviderEditor(
     var confirmDelete by remember { mutableStateOf(false) }
     val network = remember(initial.id) { NetworkDraft(initial.network) }
     var editingNetwork by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
 
     val urlWarning = remember(baseUrl) { insecureUrlWarning(baseUrl) }
     val onDevice = initial.format == ApiFormat.ON_DEVICE
@@ -450,6 +480,20 @@ private fun ProviderEditor(
     val hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey || key.isNotBlank()
     val canSave = name.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null)
     val localNetwork = rememberLocalNetworkGate()
+
+    // Which of its models the model sheet lists (docs/design/model-picker.md); for a saved provider, beside its model.
+    val pickerRow = @Composable {
+        if (!editing.isNew) CardGroup {
+            ListRow(
+                title = stringResource(R.string.settings_models_picker_title),
+                subtitle = pickerSummary(pickerModels.lists[initial.id], pickerModels.choices[initial.id], initial.model),
+                subtitleMaxLines = 2,
+                onClick = { pickerActions.prepare(); browsing = true },
+                leading = { IconTile(LocusIcons.Library) },
+                trailing = { dev.locus.core.designsystem.RowChevron() },
+            )
+        }
+    }
 
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
@@ -482,6 +526,7 @@ private fun ProviderEditor(
         if (onDevice) {
             OnDeviceModelPicker(onDeviceModels, pausedBytes, ramWarnings, selected = model, onSelect = { model = it }, onAction = onModelAction)
             GgufModelChoices(ggufModels, selected = model, onSelect = { model = it })
+            pickerRow()
         } else {
             if (signsIn) ChatGptAccountSection(initial.id, chatGptSignedIn, chatGptEmail, chatGpt)
             // A ChatGPT provider's address is fixed: its tokens are only for api.openai.com.
@@ -536,6 +581,7 @@ private fun ProviderEditor(
                 supportingText = { Text(stringResource(R.string.settings_models_context_window_hint)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            pickerRow()
             ProviderNetworkRow(network, networkDefaults, onOpen = { editingNetwork = true })
         }
         if (dev.locus.core.model.Effort.supports(initial.format, baseUrl)) {
@@ -588,6 +634,18 @@ private fun ProviderEditor(
             defaults = networkDefaults,
             savedSecrets = networkSecrets,
             onDismiss = { editingNetwork = false },
+        )
+    }
+
+    if (browsing) {
+        dev.locus.core.ui.ModelBrowserSheet(
+            provider = dev.locus.core.ui.BrowserProvider(initial.id, initial.name, initial.baseUrl, initial.format, initial.model, initial.contextWindow),
+            list = pickerModels.lists[initial.id],
+            choice = pickerModels.choices[initial.id] ?: dev.locus.core.model.PickerChoice.ALL,
+            catalog = pickerModels.catalog,
+            onChange = { pickerActions.change(initial.id, it) },
+            onRetry = { pickerActions.retry(initial.id) },
+            onDismiss = { browsing = false },
         )
     }
 

@@ -15,6 +15,7 @@ import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
+import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.AuditEntry
@@ -92,6 +93,16 @@ data class ApprovalRequest(
     val siteForTask: String? = null,
     /** What the call writes or deletes, field by field ([Tool.preview]); shown on the card only. */
     val preview: ApprovalPreview? = null,
+    /**
+     * [summary]'s first part, the tool's line ([Tool.describe]), as data ([Tool.describeText]), for the card and
+     * voice mode to say in the user's language; its English is where [summary] starts. Null: shown as [summary] is.
+     */
+    val summaryText: dev.locus.core.model.ApprovalLineText? = null,
+    /**
+     * Why it asks, the lines after the tool's line in [summary] that Locus words as data (taint, a tool's own
+     * reason, [Tool.mustConfirmText]): the card says each in the user's language where [summary] has its English.
+     */
+    val reasonTexts: List<dev.locus.core.model.ApprovalLineText> = emptyList(),
 ) {
     /**
      * Why only a tap in Locus may answer this, never a remote button (docs/design/telegram-remote.md); null
@@ -416,6 +427,14 @@ class AgentConfig(
      */
     val stopAtBoundary: (() -> Boolean)? = null,
     /**
+     * Asked after each step, once all its calls have their results: true ends the run before the next
+     * request with [Outcome.Interrupted] (the caller knows why). Unlike [stopAtBoundary] it is never asked
+     * between a reply and its tool calls, so the step that crossed the line still runs every call. Nothing
+     * is added at that boundary (no summary, no [atStepBoundary] notes). A helper passes "its own token
+     * budget is used up" (docs/design/subagents.md). Null: never.
+     */
+    val endAfterStep: (() -> Boolean)? = null,
+    /**
      * The task's budget: every request of this run is recorded in it, and between steps a reached limit
      * goes to [budgetGate]. Shared with the helpers this run starts. Null: no budget.
      */
@@ -581,6 +600,21 @@ class AgentLoop(
     }
 
     private fun steps(conversation: Conversation, history: List<Message>, early: EarlySummary): Flow<AgentEvent> = flow {
+        val s = StepRun(conversation, history, early)
+        while (true) {
+            s.step++
+            val outcome = stopBeforeStep(s) ?: step(s) ?: continue
+            emit(AgentEvent.Finished(outcome))
+            return@flow
+        }
+    }
+
+    /**
+     * One run of [steps]: what it fixes when it starts, and what it carries from one step to the next (the step
+     * number, when it last summarised, whether it sent the completion note, the budget's wrap-up). Its phases
+     * read and change it in the order the steps run them.
+     */
+    private inner class StepRun(val conversation: Conversation, history: List<Message>, val early: EarlySummary) {
         val transcript = history.toMutableList()
         val serving = Serving(
             model,
@@ -606,231 +640,281 @@ class AgentLoop(
         // Set once the budget stopped the run and it's finishing from what it has ([AgentConfig.budgetWrapUp]):
         // the limit it reached, and the steps it has left.
         var wrapUp: Pair<BudgetLimit, Int>? = null
+        // This step's request as last sent (rebuilt after a fallback), and its reply.
+        lateinit var sent: ChatRequest
+        lateinit var streamed: Streamed
+    }
+
+    /** How the run ends before this step starts, or null: a stop asked at the boundary, the step limit, the budget. */
+    private suspend fun FlowCollector<AgentEvent>.stopBeforeStep(s: StepRun): Outcome? = when {
+        // A step boundary: everything before it is answered, so stopping here leaves a valid transcript.
+        config.stopAtBoundary?.invoke() == true -> Outcome.Interrupted
+        config.maxSteps != null && s.step > config.maxSteps -> Outcome.StepLimitReached(config.maxSteps)
+        // The only place a budget stops a run: between steps, after every call of the last step has
+        // its result, so nothing is cut off mid-tool and the transcript stays valid to continue.
+        else -> s.budget?.let { b -> budgetStop(s, b) }
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.budgetStop(s: StepRun, b: RunBudget): Outcome? {
+        val finishing = s.wrapUp
+        return if (finishing != null) wrapUpStop(s, b, finishing) else limitStop(s, b)
+    }
+
+    /** Finishing after the budget: no more checks, only the steps it was given. */
+    private fun wrapUpStop(s: StepRun, b: RunBudget, finishing: Pair<BudgetLimit, Int>): Outcome? {
+        val (limit, left) = finishing
+        if (left <= 0) return Outcome.BudgetStopped(limit, b.stopMessage(limit), b.reached(limit, paused = false))
+        s.wrapUp = limit to left - 1
+        return null
+    }
+
+    /** Asks [AgentConfig.budgetGate] about each limit the budget reached; a no stops the run, or starts its wrap-up. */
+    private suspend fun FlowCollector<AgentEvent>.limitStop(s: StepRun, b: RunBudget): Outcome? = with(s) {
         while (true) {
-            step++
-            // A step boundary: everything before it is answered, so stopping here leaves a valid transcript.
-            if (config.stopAtBoundary?.invoke() == true) {
-                emit(AgentEvent.Finished(Outcome.Interrupted))
-                return@flow
-            }
-            config.maxSteps?.let { max ->
-                if (step > max) {
-                    emit(AgentEvent.Finished(Outcome.StepLimitReached(max)))
-                    return@flow
-                }
-            }
-            // The only place a budget stops a run: between steps, after every call of the last step has
-            // its result, so nothing is cut off mid-tool and the transcript stays valid to continue.
-            budget?.let { b ->
-                val finishing = wrapUp
-                if (finishing != null) {
-                    // Finishing after the budget: no more checks, only the steps it was given.
-                    val (limit, left) = finishing
-                    if (left <= 0) {
-                        emit(AgentEvent.Finished(Outcome.BudgetStopped(limit, b.stopMessage(limit), b.reached(limit, paused = false))))
-                        return@flow
-                    }
-                    wrapUp = limit to left - 1
-                } else {
-                    while (true) {
-                        val limit = b.exceeded() ?: break
-                        val goOn = config.budgetGate?.onLimit(b, limit) == true
-                        if (!goOn) {
-                            val note = config.budgetWrapUp?.takeIf { it.isNotBlank() && config.depth == 0 }
-                            if (note != null) {
-                                wrapUp = limit to BUDGET_WRAP_UP_STEPS - 1
-                                // The completion check would spend a step on the open checklist; the note already says what's left.
-                                completionAsked = true
-                                appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(note))), clock()), transcript)
-                                break
-                            }
-                            emit(AgentEvent.Finished(Outcome.BudgetStopped(limit, b.stopMessage(limit), b.reached(limit, paused = false))))
-                            return@flow
-                        }
-                        b.extend(limit)
-                    }
-                }
-            }
-            emit(AgentEvent.StepStarted(step))
-            lateinit var request: ChatRequest
-            lateinit var streamed: Streamed
-            var compactedForOverflow = false
-            var summarised = false
-            while (true) {
-                // Display-only parts (kept reasoning) never go back to the provider. Old tool results are
-                // cleared only past a cold-cache boundary, for the model serving it (rebuilt after a fallback).
-                val build = {
-                    ChatRequest(
-                        conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), tools.specs, cacheKey,
-                        taskBudget = serverBudget, deferredTools = tools.requestDeferred(), longCache = config.longCache,
-                    ).also { request = it }
-                }
-                try {
-                    streamed = streamWithRetry(build(), serving, rebuild = build)
+            val limit = b.exceeded() ?: break
+            val goOn = config.budgetGate?.onLimit(b, limit) == true
+            if (!goOn) {
+                val note = config.budgetWrapUp?.takeIf { it.isNotBlank() && config.depth == 0 }
+                if (note != null) {
+                    wrapUp = limit to BUDGET_WRAP_UP_STEPS - 1
+                    // The completion check would spend a step on the open checklist; the note already says what's left.
+                    completionAsked = true
+                    appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(note))), clock()), transcript)
                     break
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    config.onRequest?.invoke(request, null)
-                    val overflow = ContextOverflow.isOverflow(e)
-                    // Too long for the window: summarise, then send the step once more.
-                    if (overflow && !compactedForOverflow && config.compaction != null) {
-                        compactedForOverflow = true
-                        // A background summary keeps the turns after it, and the request didn't fit: summarise all of it.
-                        unused(early.leftover())
-                        early.tried = false
-                        if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, config.compaction, taint.sources, overflow = true)) {
-                            summarised = true
-                            continue
-                        }
-                    }
-                    val overflowText = if (overflow) overflowText(e, serving.label, summarised) else null
-                    val message = overflowText?.english ?: e.message ?: e.toString()
-                    emit(AgentEvent.Finished(Outcome.Failed(message, e.llmFailure(), serving.servedBy.first, serving.servedBy.second, overflowText)))
-                    return@flow
                 }
+                return Outcome.BudgetStopped(limit, b.stopMessage(limit), b.reached(limit, paused = false))
             }
-            val (turn, reasoning, timing) = streamed
-            val servedBy = serving.servedBy
-            // The provider may have answered with another model (Anthropic's server-side fallback): each
-            // attempt is priced as the model that ran it, and the reply records the model that answered.
-            val answeredBy = turn.servedModel ?: servedBy.second
-            budget?.record(turn.usage, servedBy.first, answeredBy)
-            turn.declinedAttempts.forEach { budget?.record(it.usage, servedBy.first, it.model) }
+            b.extend(limit)
+        }
+        null
+    }
 
-            val assistant = Message(
-                id = ids(),
-                conversationId = conversation.id,
-                role = Role.ASSISTANT,
-                parts = buildList {
-                    reasoning?.let(::add)
-                    if (turn.text.isNotEmpty()) add(Part.Text(turn.text))
-                    addAll(turn.toolCalls)
-                },
-                createdAt = clock(),
-                format = turn.format,
-                rawPayload = turn.rawPayload,
-                usage = turn.usage,
-                reply = ReplyInfo(
-                    servedBy.first, answeredBy, timing.firstTokenMs, timing.totalMs,
-                    serving.fellBackFrom ?: servedBy.second?.takeIf { turn.servedModel != null && turn.servedModel != it },
-                ),
-            )
-            val replied = assistant.parts.isNotEmpty() || assistant.rawPayload != null
-            // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
-            // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
-            val records = listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput })
-            val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
-            config.onRequest?.invoke(request, assistant.id.takeIf { replied })
-            if (replied) appendAndEmit(stored, transcript)
+    /** One step: its request, the reply, then the end of the task or the reply's calls and the step boundary. Null: another step. */
+    private suspend fun FlowCollector<AgentEvent>.step(s: StepRun): Outcome? = with(s) {
+        emit(AgentEvent.StepStarted(step))
+        send(s)?.let { return it }
+        val turn = streamed.turn
+        val replied = storeReply(s)
+        // Everything after the reply is what the next request adds beyond its reported usage (the compaction check).
+        val tailFrom = transcript.size
 
-            if (turn.toolCalls.isEmpty()) {
-                // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
-                if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
-                    if (runBeforeFinish(conversation.id, transcript, taint)) continue
-                }
-                // The completion check: open items in the transcript get one hidden note, then one more step.
-                if (replied && turn.stopReason != StopReason.REFUSAL && !completionAsked && completionCheckApplies(step, transcript)) {
-                    val open = CompletionCheck.open(transcript)
-                    if (!open.isEmpty) {
-                        completionAsked = true
-                        appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(CompletionCheck.note(open)))), clock()), transcript)
-                        continue
-                    }
-                }
-                emit(AgentEvent.Finished(if (turn.stopReason == StopReason.REFUSAL) Outcome.Refused(turn.refusalDetail) else Outcome.Completed))
-                return@flow
-            }
+        if (turn.toolCalls.isEmpty()) return answered(s, turn, replied)
+        val stop = runCalls(s, turn)
+        // The step boundary: what the user added while this step ran goes to the end of the
+        // transcript, and the next request sees it.
+        if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
+        stop
+    }
 
-            taint.repaired.clear()
-            taint.repaired += turn.repairedCallIds
-            // Asked to stop while the reply streamed: none of its calls runs, but each is answered.
-            val interrupted = config.stopAtBoundary?.invoke() == true
-            val results = when {
-                interrupted -> turn.toolCalls.map { skipped(it, "Not run: the user took over this chat, so the run stopped here.") }
-                else -> when (turn.stopReason) {
-                // A refusal or truncation can cut a tool call off mid-input: never run that turn's tools,
-                // but still answer every call so the transcript stays valid for the next request.
-                StopReason.REFUSAL -> turn.toolCalls.map { skipped(it, "Not run: the response was declined.") }
-                StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
-                else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint)
+    /**
+     * Sends this step's request, summarising once and sending it again if it's too long for the window. Null when
+     * [StepRun.streamed] has the reply; else the failure the run ends with.
+     */
+    private suspend fun FlowCollector<AgentEvent>.send(s: StepRun): Outcome? = with(s) {
+        lateinit var request: ChatRequest
+        var compactedForOverflow = false
+        var summarised = false
+        while (true) {
+            // Display-only parts (kept reasoning) never go back to the provider. Old tool results are
+            // cleared only past a cold-cache boundary, for the model serving it (rebuilt after a fallback).
+            val build = {
+                ChatRequest(
+                    conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), tools.specs, cacheKey,
+                    taskBudget = serverBudget, deferredTools = tools.requestDeferred(), longCache = config.longCache,
+                ).also { request = it }
+            }
+            val e = attempt(s, build) { request } ?: break
+            val overflow = ContextOverflow.isOverflow(e)
+            // Too long for the window: summarise, then send the step once more.
+            if (overflow && !compactedForOverflow && config.compaction != null) {
+                compactedForOverflow = true
+                // A background summary keeps the turns after it, and the request didn't fit: summarise all of it.
+                unused(early.leftover())
+                early.tried = false
+                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, config.compaction, taint.sources, overflow = true)) {
+                    summarised = true
+                    continue
                 }
             }
-            appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
-            if (interrupted) {
-                emit(AgentEvent.Finished(Outcome.Interrupted))
-                return@flow
-            }
-            // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
-            if (turn.stopReason != StopReason.REFUSAL) runAfterEdits(conversation.id, turn.toolCalls, results, transcript, taint)
+            val overflowText = if (overflow) overflowText(e, serving.label, summarised) else null
+            val message = overflowText?.english ?: e.message ?: e.toString()
+            return Outcome.Failed(message, e.llmFailure(), serving.servedBy.first, serving.servedBy.second, overflowText)
+        }
+        null
+    }
 
-            if (turn.stopReason == StopReason.REFUSAL) {
-                emit(AgentEvent.Finished(Outcome.Refused(turn.refusalDetail)))
-                return@flow
-            }
-            // A proposed plan waits for the user: stop without asking the model for more. A call_tool
-            // counts as the tool it ran.
-            val ran = turn.toolCalls.associate { c -> c.id to tools.resolve(c).call.name }
-            if (results.any { r -> !r.isError && tools[ran[r.callId] ?: r.toolName]?.endsTurn == true }) {
-                emit(AgentEvent.Finished(Outcome.Completed))
-                return@flow
-            }
-            // Every call of this step has its result, so stopping here leaves a transcript the next turn continues.
-            if (turn.stopReason != StopReason.MAX_TOKENS) {
-                loopGuard.afterStep(turn.toolCalls, results)?.let { loop ->
-                    emit(AgentEvent.Finished(Outcome.ToolLoopStopped(loop)))
-                    return@flow
-                }
-            }
-            // The step boundary: what the user added while this step ran goes to the end of the
-            // transcript, and the next request sees it.
-            if (config.maxSteps == null || step < config.maxSteps) {
-                // Compaction comes first, with every call of this step answered, so no call is cut off
-                // from its result; the user's messages then follow the summary, mid-task notes and all.
-                config.compaction?.let { setup ->
-                    val pending = results.sumOf { Compaction.estimateTokens(it.content) }
-                    val context = (turn.usage?.context ?: 0) + pending
-                    // Not again right after one: if the summary alone is that big, another won't help.
-                    if (step > compactedAtStep + 1 && Compaction.due(turn.usage, setup, pending)) {
-                        // The summary started in the background when there is one (waiting for it if it's still out),
-                        // else the ordinary one.
-                        val compacted = useEarly(conversation, transcript, serving, budget, setup, taint.sources, context, early) ||
-                            compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = false)
-                        if (compacted) compactedAtStep = step
-                        early.tried = false
-                    } else if (setup.background && !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES &&
-                        Compaction.keepsTurnsAfterSummary(serving.model.format) && Compaction.due(turn.usage, setup, pending, early = true)
-                    ) {
-                        // About 70% of the window: start the summary now, beside the run, so it's ready by the threshold.
-                        // It's exactly the summary request the threshold would send here (the next turn's prefix plus
-                        // the question), so it reads the same cache; the run's own requests don't change.
-                        early.tried = true
-                        val covered = transcript.toList()
-                        val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
-                        val request = Compaction.request(conversation.systemPrompt, covered, tools.specs, cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
-                            .copy(deferredTools = tools.requestDeferred())
-                        early.start(request, serving.model, serving.servedBy, covered, context)
-                    }
-                }
-                // It runs with this step's tool-call context, so a call the user runs here (Run anyway)
-                // belongs to this turn: its workspace changes, budget, project and taint.
-                config.atStepBoundary?.let { boundary ->
-                    withContext(callContext(conversation.id, STEP_BOUNDARY_CALL, transcript, review, taint) + ChatScope.element(limits.project)) { boundary() }
-                }?.forEach { added ->
-                    appendAndEmit(added, transcript)
-                    review?.trust(added)
-                    // A call result Locus added (Run anyway) taints the rest of this run, as it would the next one.
-                    taint.sources += Taint.sourcesIn(listOf(added))
-                    taint.privateReads += Taint.privateReadsIn(listOf(added))
-                    // A helper's notes come from the agent that started it, not from the user.
-                    if (limits.taint == null) {
-                        val typed = trustedUserMessages(listOf(added))
-                        taint.userHosts += Taint.hostsIn(typed)
-                        taint.userText += typed
-                    }
-                }
+    /**
+     * Sends [build]'s request once (with [streamWithRetry]'s retries and fallbacks); [last] is the request as last built.
+     * Null when [StepRun.streamed] has the reply; else why it failed, after telling [AgentConfig.onRequest].
+     */
+    private suspend fun FlowCollector<AgentEvent>.attempt(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? = with(s) {
+        try {
+            streamed = streamWithRetry(build(), serving, rebuild = build)
+            sent = last()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            config.onRequest?.invoke(last(), null)
+            e
+        }
+    }
+
+    /** Bills the reply and stores it, when there is one. Returns whether the model replied. */
+    private suspend fun FlowCollector<AgentEvent>.storeReply(s: StepRun): Boolean = with(s) {
+        val (turn, reasoning, timing) = streamed
+        val servedBy = serving.servedBy
+        // The provider may have answered with another model (Anthropic's server-side fallback): each
+        // attempt is priced as the model that ran it, and the reply records the model that answered.
+        val answeredBy = turn.servedModel ?: servedBy.second
+        budget?.record(turn.usage, servedBy.first, answeredBy)
+        turn.declinedAttempts.forEach { budget?.record(it.usage, servedBy.first, it.model) }
+
+        val assistant = Message(
+            id = ids(),
+            conversationId = conversation.id,
+            role = Role.ASSISTANT,
+            parts = buildList {
+                reasoning?.let(::add)
+                if (turn.text.isNotEmpty()) add(Part.Text(turn.text))
+                addAll(turn.toolCalls)
+            },
+            createdAt = clock(),
+            format = turn.format,
+            rawPayload = turn.rawPayload,
+            usage = turn.usage,
+            reply = ReplyInfo(
+                servedBy.first, answeredBy, timing.firstTokenMs, timing.totalMs,
+                serving.fellBackFrom ?: servedBy.second?.takeIf { turn.servedModel != null && turn.servedModel != it },
+            ),
+        )
+        val replied = assistant.parts.isNotEmpty() || assistant.rawPayload != null
+        // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
+        // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
+        val records = listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput })
+        val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
+        config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
+        if (replied) appendAndEmit(stored, transcript)
+        replied
+    }
+
+    /** A reply without calls: the before-finishing rules or the completion check may send the agent back (null), else the run ends. */
+    private suspend fun FlowCollector<AgentEvent>.answered(s: StepRun, turn: AssistantTurn, replied: Boolean): Outcome? = with(s) {
+        // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
+        if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
+            if (runBeforeFinish(conversation.id, transcript, taint)) return null
+        }
+        // The completion check: open items in the transcript get one hidden note, then one more step.
+        if (replied && turn.stopReason != StopReason.REFUSAL && !completionAsked && completionCheckApplies(step, transcript)) {
+            val open = CompletionCheck.open(transcript)
+            if (!open.isEmpty) {
+                completionAsked = true
+                appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(CompletionCheck.note(open)))), clock()), transcript)
+                return null
             }
         }
+        if (turn.stopReason == StopReason.REFUSAL) Outcome.Refused(turn.refusalDetail) else Outcome.Completed
+    }
+
+    /** Answers every call of the reply (running them, or not) and stores the results. How the run ends after them, or null. */
+    private suspend fun FlowCollector<AgentEvent>.runCalls(s: StepRun, turn: AssistantTurn): Outcome? = with(s) {
+        taint.repaired.clear()
+        taint.repaired += turn.repairedCallIds
+        // Asked to stop while the reply streamed: none of its calls runs, but each is answered.
+        val interrupted = config.stopAtBoundary?.invoke() == true
+        val results = when {
+            interrupted -> turn.toolCalls.map { skipped(it, "Not run: the user took over this chat, so the run stopped here.") }
+            else -> when (turn.stopReason) {
+            // A refusal or truncation can cut a tool call off mid-input: never run that turn's tools,
+            // but still answer every call so the transcript stays valid for the next request.
+            StopReason.REFUSAL -> turn.toolCalls.map { skipped(it, "Not run: the response was declined.") }
+            StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
+            else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint)
+            }
+        }
+        appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
+        if (interrupted) return Outcome.Interrupted
+        // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
+        if (turn.stopReason != StopReason.REFUSAL) runAfterEdits(conversation.id, turn.toolCalls, results, transcript, taint)
+        stopAfterCalls(s, turn, results)
+    }
+
+    /** How the run ends once every call of the step has its result, or null: a refusal, a turn-ending tool, a loop, the caller's limit. */
+    private fun stopAfterCalls(s: StepRun, turn: AssistantTurn, results: List<Part.ToolResult>): Outcome? = when {
+        turn.stopReason == StopReason.REFUSAL -> Outcome.Refused(turn.refusalDetail)
+        endsTurn(turn, results) -> Outcome.Completed
+        // Every call of this step has its result, so stopping here leaves a transcript the next turn continues.
+        else -> (if (turn.stopReason != StopReason.MAX_TOKENS) s.loopGuard.afterStep(turn.toolCalls, results)?.let { loop -> Outcome.ToolLoopStopped(loop) } else null)
+            // The caller's own limit (a helper's token budget): every call of this step has its result, so end here.
+            ?: Outcome.Interrupted.takeIf { config.endAfterStep?.invoke() == true }
+    }
+
+    /** A proposed plan waits for the user: stop without asking the model for more. A call_tool counts as the tool it ran. */
+    private fun endsTurn(turn: AssistantTurn, results: List<Part.ToolResult>): Boolean {
+        val ran = turn.toolCalls.associate { c -> c.id to tools.resolve(c).call.name }
+        return results.any { r -> !r.isError && tools[ran[r.callId] ?: r.toolName]?.endsTurn == true }
+    }
+
+    /** The step boundary, while the run can take another step: compaction, then what the user added meanwhile. */
+    private suspend fun FlowCollector<AgentEvent>.atBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int): Unit = with(s) {
+        // Compaction comes first, with every call of this step answered, so no call is cut off
+        // from its result; the user's messages then follow the summary, mid-task notes and all.
+        config.compaction?.let { setup -> compactAtBoundary(s, turn, tailFrom, setup) }
+        // It runs with this step's tool-call context, so a call the user runs here (Run anyway)
+        // belongs to this turn: its workspace changes, budget, project and taint.
+        config.atStepBoundary?.let { boundary ->
+            withContext(callContext(conversation.id, STEP_BOUNDARY_CALL, transcript, review, taint) + ChatScope.element(limits.project)) { boundary() }
+        }?.forEach { added ->
+            appendAndEmit(added, transcript)
+            review?.trust(added)
+            // A call result Locus added (Run anyway) taints the rest of this run, as it would the next one.
+            taint.sources += Taint.sourcesIn(listOf(added))
+            taint.privateReads += Taint.privateReadsIn(listOf(added))
+            // A helper's notes come from the agent that started it, not from the user.
+            if (limits.taint == null) {
+                val typed = trustedUserMessages(listOf(added))
+                taint.userHosts += Taint.hostsIn(typed)
+                taint.userText += typed
+            }
+        }
+    }
+
+    /** Summarises at the threshold (with the summary started in the background, when there is one), or starts that summary early. */
+    private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
+        // This step's results, and what came after them: the after-edit rules' output, images.
+        val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
+        val context = (turn.usage?.context ?: 0) + pending
+        // Not again right after one: if the summary alone is that big, another won't help.
+        if (step > compactedAtStep + 1 && Compaction.due(turn.usage, setup, pending)) {
+            // The summary started in the background when there is one (waiting for it if it's still out),
+            // else the ordinary one.
+            val compacted = useEarly(conversation, transcript, serving, budget, setup, taint.sources, context, early) ||
+                compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = false)
+            if (compacted) compactedAtStep = step
+            early.tried = false
+        } else if (setup.background && !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES &&
+            Compaction.keepsTurnsAfterSummary(serving.model.format) && Compaction.due(turn.usage, setup, pending, early = true)
+        ) {
+            startEarly(s, turn, setup, context)
+        }
+    }
+
+    /**
+     * About 70% of the window: start the summary now, beside the run, so it's ready by the threshold.
+     * It's exactly the summary request the threshold would send here (the next turn's prefix plus
+     * the question), so it reads the same cache; the run's own requests don't change.
+     */
+    private fun startEarly(s: StepRun, turn: AssistantTurn, setup: CompactionSetup, context: Int): Unit = with(s) {
+        early.tried = true
+        val covered = transcript.toList()
+        val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
+        val request = Compaction.request(conversation.systemPrompt, covered, tools.specs, cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
+            .copy(deferredTools = tools.requestDeferred())
+        // If it's cancelled before it comes back, its prompt is counted from this: the context plus the
+        // question, the part the last request read or wrote in the provider's cache read from it again.
+        val cached = turn.usage?.takeIf { it.cacheRead > 0 || it.cacheWrite > 0 }?.input ?: 0
+        val estimate = TokenUsage(input = context + Compaction.estimateTokens(setup.prompt), output = 0, cacheRead = cached)
+        early.start(request, serving.model, serving.servedBy, covered, context, estimate)
     }
 
     /**
@@ -953,6 +1037,9 @@ class AgentLoop(
 
         private const val MAX_CONSECUTIVE_DENIALS = 3
 
+        /** How many outside sources the card's line on why a call can't be remembered names. */
+        private const val NOTE_SOURCES = 3
+
         /** Shown on the approval card of a call the on-device adapter rebuilt from unparsed text (AssistantTurn.repairedCallIds). */
         const val REPAIRED_CALL_REASON =
             "Rebuilt call: the on-device model's tool call was malformed and Locus reconstructed it from the text, " +
@@ -964,8 +1051,14 @@ class AgentLoop(
         /** Steps a run gets after its budget stops it, when it has an [AgentConfig.budgetWrapUp]: enough to write, send and answer. */
         const val BUDGET_WRAP_UP_STEPS = 4
 
+        /** A call the run was cancelled before it finished (or reached). */
+        private const val CANCELLED = "Cancelled by the user before it finished."
+
+        /** A call after the one that was being handled when Locus itself failed. */
+        internal const val NOT_RUN_AFTER_ERROR = "Not run: an internal error stopped the run before this ran."
+
         /** Decisions under which a call actually ran. */
-        private val RAN = setOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.USER_APPROVED, ApprovalDecision.REVIEWER_ALLOWED, ApprovalDecision.REMEMBERED_ALLOWED)
+        internal val RAN = setOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.USER_APPROVED, ApprovalDecision.REVIEWER_ALLOWED, ApprovalDecision.REMEMBERED_ALLOWED)
         private const val MAX_RUN_DENIALS = 15
 
         /** Fewer messages than this aren't worth summarising (a task, a call and its result is the least). */
@@ -976,6 +1069,12 @@ class AgentLoop(
 
         /** How a [AgentEvent.Retrying] reason starts when the stream broke rather than the provider refused. */
         const val CONNECTION_DROPPED = "The connection dropped"
+
+        /**
+         * What a failed run's error says after the provider's words when backups were passed over: this, then
+         * "model: why" for each, joined by "; ", then a full stop. The chat words it from its strings.
+         */
+        const val BACKUPS_SKIPPED = "Backup models skipped: "
     }
 
     /**
@@ -1001,7 +1100,7 @@ class AgentLoop(
 
         /** [e], with the backups that were passed over named, when there were any. */
         fun explain(e: LlmException): LlmException =
-            if (skipped.isEmpty()) e else e.withMessage("${e.message}\nBackup models skipped: ${skipped.joinToString("; ")}.", cause = e)
+            if (skipped.isEmpty()) e else e.withMessage("${e.message}\n$BACKUPS_SKIPPED${skipped.joinToString("; ")}.", cause = e)
 
         /**
          * Moves to the next backup that can serve [request] and opens, telling the UI with
@@ -1119,7 +1218,11 @@ class AgentLoop(
         /** Whether it came back (or failed) already. */
         val done: Boolean get() = pending?.job?.isCompleted == true
 
-        fun start(request: ChatRequest, model: ChatModel, servedBy: Pair<String?, String?>, covered: List<Message>, context: Int) {
+        /**
+         * [estimate] is what the request costs if it's cancelled before its usage comes back: the provider read the
+         * prompt all the same.
+         */
+        fun start(request: ChatRequest, model: ChatModel, servedBy: Pair<String?, String?>, covered: List<Message>, context: Int, estimate: TokenUsage) {
             val startedAt = clock()
             val job = scope.async {
                 try {
@@ -1130,7 +1233,7 @@ class AgentLoop(
                     Result.failure(e)
                 }
             }
-            pending = Started(job, servedBy, covered, context)
+            pending = Started(job, servedBy, covered, context, estimate, startedAt, model.format)
         }
 
         /** Its result, waiting for it if it's still out; null when none was started. */
@@ -1140,13 +1243,17 @@ class AgentLoop(
             return Taken(started, started.job.await())
         }
 
-        /** Its result if it already came back; one still out is cancelled (nothing came back to count). */
+        /**
+         * Its result if it already came back. One still out is cancelled, and its prompt is counted from its estimate:
+         * nothing comes back to say what the provider billed, but it was billed for reading the prompt.
+         */
         suspend fun leftover(): Taken? {
             val started = pending ?: return null
             if (!started.job.isCompleted) {
                 started.job.cancel()
                 pending = null
-                return null
+                val turn = AssistantTurn("", emptyList(), StopReason.OTHER, started.format, null, usage = started.estimate)
+                return Taken(started, Result.success(turn to clock() - started.startedAt))
             }
             return take()
         }
@@ -1159,6 +1266,10 @@ class AgentLoop(
         val covered: List<Message>,
         /** How full the context was when it started, in tokens. */
         val context: Int,
+        /** What it costs if it's cancelled before its usage comes back ([EarlySummary.start]). */
+        val estimate: TokenUsage,
+        val startedAt: Long,
+        val format: dev.locus.core.model.ApiFormat,
     )
 
     private class Taken(val started: Started, val result: Result<Pair<AssistantTurn, Long>>)
@@ -1269,8 +1380,9 @@ class AgentLoop(
      *
      * A connection that drops mid-stream (an [IOException]: reset, unexpected EOF, timeout) is retried
      * with the same bounded backoff as 429/5xx, the partial output discarded through
-     * [AgentEvent.Retrying], but only while the attempt has not started a tool call. Tools never run
-     * during streaming (only after a completed turn), so a retry can't repeat one.
+     * [AgentEvent.Retrying], also when the attempt had started streaming a tool call (a long
+     * `write_file` cut off halfway on mobile data). Tools never run during streaming (only after a
+     * completed turn), so a retry can't repeat one; the half-streamed call is dropped with the rest.
      *
      * When the model can't answer (out of quota, key refused, a `retry-after` too long to wait, or
      * retries spent on rate limits and overload), the same request goes to the next model of the
@@ -1282,7 +1394,6 @@ class AgentLoop(
         var request = first
         var attempt = 0
         while (true) {
-            var toolCallStarted = false
             try {
                 val sentAt = clock()
                 var firstAt: Long? = null
@@ -1309,7 +1420,6 @@ class AgentLoop(
                         }
                         is ChatEvent.ToolCallStarted -> {
                             stopThinking()
-                            toolCallStarted = true
                             emit(AgentEvent.ToolCallStarted(event.id, event.name))
                         }
                         is ChatEvent.Completed -> completed = event.turn
@@ -1344,7 +1454,7 @@ class AgentLoop(
                 delay(wait)
             } catch (e: IOException) {
                 val reason = "$CONNECTION_DROPPED: ${e.message ?: e::class.simpleName}"
-                if (toolCallStarted || attempt >= config.maxRetries) throw LlmException(reason, cause = e)
+                if (attempt >= config.maxRetries) throw LlmException(reason, cause = e)
                 attempt++
                 val wait = Failover.backoffMs(attempt, null)
                 emit(AgentEvent.Retrying(attempt, reason, wait))
@@ -1364,7 +1474,10 @@ class AgentLoop(
      * see the same step boundary as before, and the transcript is the same as a one-at-a-time run.
      *
      * If the run is cancelled midway, the calls without a result are answered as cancelled so the
-     * transcript never has an unanswered call.
+     * transcript never has an unanswered call. Anything else that fails on the way (storing an audit entry,
+     * spilling a long result to disk, a check before the tool runs) ends the run the same way: the call it
+     * was handling is answered as stopped by an internal error that may have let it run, the calls after
+     * it as not run, and the results are stored before the error goes on.
      */
     private suspend fun FlowCollector<AgentEvent>.executeAll(
         conversationId: String,
@@ -1377,6 +1490,8 @@ class AgentLoop(
         // A call_tool becomes the call of the tool it names before anything else looks at it (see
         // ToolRegistry.resolve), so it runs exactly as a direct call would.
         val resolved = calls.map { tools.resolve(it) }
+        // How many calls were started: the one being handled when something fails may have run.
+        var started = 0
         try {
             var i = 0
             while (i < resolved.size) {
@@ -1384,16 +1499,25 @@ class AgentLoop(
                 var end = i
                 while (end < resolved.size && runsTogether(resolved[end], review, taint)) end++
                 if (end - i >= 2) {
+                    started = end
                     executeTogether(conversationId, resolved.subList(i, end), transcript, review, taint, into = results)
                     i = end
                 } else {
+                    started = i + 1
                     results += execute(conversationId, resolved[i], transcript, review, taint)
                     i++
                 }
             }
-        } catch (e: CancellationException) {
+        } catch (e: Throwable) {
             withContext(NonCancellable) {
-                calls.drop(results.size).forEach { results += skipped(it, "Cancelled by the user before it finished.") }
+                calls.forEachIndexed { index, call ->
+                    if (index < results.size) return@forEachIndexed
+                    results += when {
+                        e is CancellationException -> skipped(call, CANCELLED)
+                        index < started -> skipped(call, internalError(e))
+                        else -> skipped(call, NOT_RUN_AFTER_ERROR)
+                    }
+                }
                 store.append(Message(ids(), conversationId, Role.TOOL, results, clock()))
             }
             throw e
@@ -1448,14 +1572,43 @@ class AgentLoop(
             async {
                 // A flow can only be emitted to from its own coroutine; events wait here until their turn.
                 val events = mutableListOf<AgentEvent>()
-                val ran = with(FlowCollector<AgentEvent> { events += it }) { runCall(conversationId, call, transcript, review, taint) }
-                ran to events
+                // A call that fails is reported in its turn, not by cancelling the calls beside it.
+                try {
+                    Result.success(with(FlowCollector<AgentEvent> { events += it }) { runCall(conversationId, call, transcript, review, taint) } to events)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
             }
         }
-        for (deferred in running) {
-            val (ran, events) = deferred.await()
-            events.forEach { emit(it) }
-            into += finish(conversationId, ran, taint)
+        val first = into.size
+        try {
+            for (deferred in running) {
+                val (ran, events) = deferred.await().getOrThrow()
+                events.forEach { emit(it) }
+                val (part, event) = settle(conversationId, ran, taint)
+                into += part
+                emit(event)
+            }
+        } catch (e: Throwable) {
+            // Cancelled, or failed, while waiting on one call: the calls after it that already finished keep their
+            // real results, audit entries and taint (they can't be reported to a cancelled flow, but they're stored).
+            withContext(NonCancellable) {
+                for (j in into.size - first until batch.size) {
+                    val deferred = running[j]
+                    val call = batch[j].original
+                    // A call cancelled with the run didn't finish; one that failed did, with its error.
+                    val ran = if (deferred.isCompleted && !deferred.isCancelled) runCatching { deferred.await().getOrThrow().first } else null
+                    into += when {
+                        ran?.isSuccess == true -> runCatching { settle(conversationId, ran.getOrThrow(), taint).first }.getOrElse { skipped(call, internalError(it)) }
+                        ran != null -> skipped(call, internalError(ran.exceptionOrNull()!!))
+                        e is CancellationException -> skipped(call, CANCELLED)
+                        else -> skipped(call, internalError(e))
+                    }
+                }
+            }
+            throw e
         }
     }
 
@@ -1547,6 +1700,17 @@ class AgentLoop(
     }
 
     private suspend fun FlowCollector<AgentEvent>.finish(conversationId: String, ran: Ran, taint: RunTaint): Part.ToolResult {
+        val (part, event) = settle(conversationId, ran, taint)
+        emit(event)
+        return part
+    }
+
+    /**
+     * [finish] without reporting it: applies the call's taint, bounds its result and records its audit entry, and
+     * returns the result with the [AgentEvent.ToolFinished] still to emit. A cancelled batch settles the calls that
+     * already finished this way, since a cancelled flow can't emit.
+     */
+    private suspend fun settle(conversationId: String, ran: Ran, taint: RunTaint): Pair<Part.ToolResult, AgentEvent> {
         val call = ran.call
         val decision = ran.decision
         val result = ran.result
@@ -1585,15 +1749,21 @@ class AgentLoop(
                 finishedAt = clock(),
             ),
         )
-        emit(AgentEvent.ToolFinished(call.id, call.name, bounded, decision))
+        val event = AgentEvent.ToolFinished(call.id, call.name, bounded, decision)
         // The result answers the call the model made: a call_tool's keeps that name, which providers match it by.
         // It says who let an asking call run, so the model can't tell the user "after you approved it" when the
         // reviewer or a saved rule did (approvalLine). Last, so results read by their first line (a command's exit
         // code, a helper's report) read the same.
         val content = approvalLine(decision)?.let { line -> "${bounded.content}\n\n$line" } ?: bounded.content
-        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images)
+        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images) to event
     }
 
+    /**
+     * The gate every call goes through, in this order: the run's limits and the project's block rules; the user's
+     * policy and the gates that make a call ask (taint, private data, a loaded skill, the run's scope, the tool's
+     * own confirmation); remembered approvals; the precheck and a background run's proposal or refusal; the
+     * reviewer and the user; then the call itself. Each phase returns a refusal, or null to go on to the next.
+     */
     private suspend fun FlowCollector<AgentEvent>.authorizeAndRun(
         conversationId: String,
         call: Part.ToolCall,
@@ -1603,158 +1773,282 @@ class AgentLoop(
         review: RunReview?,
         taint: RunTaint,
     ): Authorized {
-        // Deterministic limits come first and the reviewer is never consulted for them.
+        val c = CallCheck(conversationId, call, tool, args, transcript, review, taint)
+        return limitRefusal(tool, args) ?: taintGate(c) ?: disclosureGate(c) ?: skillGate(c) ?: scopeGate(c) ?: confirmGate(c)
+            ?: rememberedGate(c) ?: decide(c) ?: runAuthorized(c)
+    }
+
+    /**
+     * One call on its way through [authorizeAndRun]: what the model sent, and what each phase found, in the
+     * order the phases ran. A phase reads only what the phases before it set.
+     */
+    private class CallCheck(
+        val conversationId: String,
+        val call: Part.ToolCall,
+        val tool: Tool,
+        val args: JsonObject,
+        val transcript: List<Message>,
+        val review: RunReview?,
+        val taint: RunTaint,
+    ) {
+        var proposable = false
+        lateinit var basePolicy: ToolPolicy
+        lateinit var scope: kotlin.coroutines.CoroutineContext
+        var siteAllowed = false
+        var taintText: dev.locus.core.model.ApprovalLineText? = null
+        var taintReason: String? = null
+        var disclosure: String? = null
+        var typingText: dev.locus.core.model.ApprovalLineText? = null
+        var typing: String? = null
+        var skillReason: String? = null
+        var escalated: String? = null
+        var reasonTexts: List<dev.locus.core.model.ApprovalLineText> = emptyList()
+        var confirmReason: String? = null
+        var flags: Set<ApprovalFlag> = emptySet()
+        lateinit var policy: ToolPolicy
+        var approvals: ApprovalMemory? = null
+        var projectAsks = false
+        var memory: ApprovalMemory? = null
+        var offPhone = false
+        var toolScope: ApprovalScope? = null
+        var remembered: dev.locus.core.model.RememberedApproval? = null
+        var hit: dev.locus.core.model.RememberedApproval? = null
+        var heldBack = false
+        var derived: ApprovalScope? = null
+        var indirect: String? = null
+        var rememberedFolder = false
+        var checked: Checked? = null
+        lateinit var decision: ApprovalDecision
+    }
+
+    /** Deterministic limits come first and the reviewer is never consulted for them. */
+    private suspend fun limitRefusal(tool: Tool, args: JsonObject): Authorized? {
         // With the chat's scope: where a project's commands run (Tool.sendsOffPhone) depends on it.
-        withContext(ChatScope.element(limits.project)) { limits.restrict?.invoke(tool, args) }
-            ?.let { reason -> return Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(reason)) }
-        // The project's block rules (docs/design/rules.md): refused like the limits above; the command never runs.
-        if (tool.spec.name in dev.locus.core.model.ProjectRules.COMMAND_TOOLS) {
-            limits.rules?.let { hooks -> RuleHooks.blockReason(hooks.rules(), tool.spec.name, args) }
-                ?.let { reason -> return Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(reason)) }
-        }
+        val reason = withContext(ChatScope.element(limits.project)) { limits.restrict?.invoke(tool, args) }
+            // The project's block rules (docs/design/rules.md): refused like the limits above; the command never runs.
+            ?: if (tool.spec.name in dev.locus.core.model.ProjectRules.COMMAND_TOOLS) {
+                limits.rules?.let { hooks -> RuleHooks.blockReason(hooks.rules(), tool.spec.name, args) }
+            } else {
+                null
+            }
+        return reason?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
+    }
+
+    /** The user's policy for the call, read-only and proposals taken into account. */
+    private suspend fun userPolicy(c: CallCheck) = with(c) {
         // An unattended run's call to a proposable tool goes to the user later instead of being refused (Proposals):
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
-        val proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
+        proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
             tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
             !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
         val userPolicy = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else policyFor(tool)
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
-        val basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
+        basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
+    }
+
+    /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
+    private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
+        userPolicy(c)
         // Once the run has read outside content, calls that could carry data out or persist instructions
         // need a person (or the reviewer, told why); see Taint and docs/design/taint.md.
         // A site the user allowed for the rest of this task ("Allow this site"): the two address gates below
         // (taint's and disclosure's) don't ask again for it. Nothing else is lifted.
         // With the call's context: a browser call's page host (Tool.pageAction) is the calling chat's own page.
-        val scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
-        val siteAllowed = basePolicy != ToolPolicy.DENY && withContext(scope) { taint.siteAllowed(tool, args) }
-        val taintReason = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else withContext(scope) { taint.reason(tool, args) }
+        scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
+        siteAllowed = basePolicy != ToolPolicy.DENY && withContext(scope) { taint.siteAllowed(tool, args) }
+        taintText = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else withContext(scope) { taint.reasonText(tool, args) }
+        taintReason = taintText?.english
         if (taintReason != null && limits.readOnly && !proposable) {
-            return Authorized(
+            Authorized(
                 ApprovalDecision.POLICY_DENIED,
                 ToolResult.error(
                     "Not allowed: this background run has read outside content (from ${taint.sources.sorted().joinToString()}), so it can't " +
                         "send anything, open addresses that weren't in its task, or save for later chats. Continue without it.",
                 ),
             )
+        } else {
+            null
         }
-        // Once the run has read private data, an address it builds to a new host could carry that data out,
-        // even in an untainted run and in read-only or Workspace mode (Taint.disclosureReason).
-        val disclosure = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosure(tool, args)
-        if (disclosure != null && limits.readOnly && !proposable) {
-            return Authorized(
-                ApprovalDecision.POLICY_DENIED,
-                ToolResult.error("Not allowed: $disclosure This background run can't ask, so continue without it."),
-            )
-        }
+    }
+
+    /**
+     * Once the run has read private data, an address it builds to a new host could carry that data out,
+     * even in an untainted run and in read-only or Workspace mode (Taint.disclosureReason).
+     */
+    private suspend fun disclosureGate(c: CallCheck): Authorized? = with(c) {
+        disclosure = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosure(tool, args)
+        cantAsk(c, disclosure)
+    }
+
+    private suspend fun skillGate(c: CallCheck): Authorized? = with(c) {
         // Text the model chose, typed into a page after the run read private data, asks on any host; "Allow site"
         // doesn't lift it (Taint.typingReason). Background runs can't type at all (not an observation).
-        val typing = if (basePolicy == ToolPolicy.DENY) null else withContext(scope) { taint.typing(tool, args) }
+        typingText = if (basePolicy == ToolPolicy.DENY) null else withContext(scope) { taint.typingText(tool, args) }
+        typing = typingText?.english
         // A call outside the manifest of a skill the run has loaded asks first (SkillScope, docs/design/skill-manifests.md).
-        val skillReason = if (basePolicy == ToolPolicy.DENY) null else taint.skills.reason(tool, args)
-        if (skillReason != null && limits.readOnly && !proposable) {
-            return Authorized(
+        skillReason = if (basePolicy == ToolPolicy.DENY) null else taint.skills.reason(tool, args)
+        cantAsk(c, skillReason)
+    }
+
+    /** The run's own scope (a workflow's declared tools and approval points), a parent's for a helper. */
+    private suspend fun scopeGate(c: CallCheck): Authorized? = with(c) {
+        escalated = if (basePolicy == ToolPolicy.DENY) null else limits.escalate?.invoke(tool, args)
+        cantAsk(c, escalated)
+    }
+
+    /** A background run can't ask: a call that a gate made ask ([why]) is refused there, unless it's a proposal. */
+    private fun cantAsk(c: CallCheck, why: String?): Authorized? =
+        if (why != null && limits.readOnly && !c.proposable) {
+            Authorized(
                 ApprovalDecision.POLICY_DENIED,
-                ToolResult.error("Not allowed: $skillReason This background run can't ask, so continue without it."),
+                ToolResult.error("Not allowed: $why This background run can't ask, so continue without it."),
             )
-        }
-        // The run's own scope (a workflow's declared tools and approval points), a parent's for a helper.
-        val escalated = if (basePolicy == ToolPolicy.DENY) null else limits.escalate?.invoke(tool, args)
-        if (escalated != null && limits.readOnly && !proposable) {
-            return Authorized(
-                ApprovalDecision.POLICY_DENIED,
-                ToolResult.error("Not allowed: $escalated This background run can't ask, so continue without it."),
-            )
-        }
-        // With the call's context, like precheck: the browser checks the calling chat's own page.
-        val ownReason = if (basePolicy == ToolPolicy.DENY) {
-            null
         } else {
-            withContext(callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)) { tool.mustConfirm(args) }
+            null
         }
+
+    /** The tool's own confirmation, then every reason the call asks, joined; a call the policy denies is refused. */
+    private suspend fun confirmGate(c: CallCheck): Authorized? = with(c) {
+        // With the call's context, like precheck: the browser checks the calling chat's own page.
+        val (ownText, ownReason) = if (basePolicy == ToolPolicy.DENY) {
+            null to null
+        } else {
+            withContext(callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)) {
+                // A tool that words its reason as data ([Tool.mustConfirmText]) says the same English through mustConfirm.
+                val text = tool.mustConfirmText(args)
+                text to (text?.english ?: tool.mustConfirm(args))
+            }
+        }
+        // The reasons the card can word in the user's language; any other line shows as it is.
+        reasonTexts = listOfNotNull(ownText, taintText, typingText)
         // A call rebuilt from text the model runtime couldn't parse may be page text posing as a call: it asks
         // whatever the policy, and no remembered approval covers it (GemmaCallRepair).
         val repairedReason = if (basePolicy == ToolPolicy.DENY || call.id !in taint.repaired) null else REPAIRED_CALL_REASON
         // A tainted call already says it opens a host the user hasn't named; the disclosure line adds nothing then.
         val disclosureReason = disclosure?.takeIf { taintReason == null }
-        var confirmReason = listOfNotNull(ownReason, repairedReason, taintReason, disclosureReason, typing, skillReason, escalated).joinToString("\n").ifEmpty { null }
-        var flags = buildSet {
+        confirmReason = listOfNotNull(ownReason, repairedReason, taintReason, disclosureReason, typing, skillReason, escalated).joinToString("\n").ifEmpty { null }
+        flags = approvalFlags(c, ownReason, repairedReason)
+        policy = if (confirmReason != null) ToolPolicy.ASK else basePolicy
+        if (policy == ToolPolicy.DENY) {
+            Authorized(
+                ApprovalDecision.POLICY_DENIED,
+                ToolResult.error(if (limits.readOnly) "Not allowed: this is a read-only background run." else "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."),
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun approvalFlags(c: CallCheck, ownReason: String?, repairedReason: String?): Set<ApprovalFlag> = with(c) {
+        buildSet {
             if (ownReason != null || repairedReason != null) add(ApprovalFlag.MUST_CONFIRM)
             if (taintReason != null) add(ApprovalFlag.TAINTED)
             if (disclosure != null || typing != null) add(ApprovalFlag.PRIVATE_DATA)
             if (skillReason != null) add(ApprovalFlag.SKILL_SCOPE)
             if (escalated != null) add(ApprovalFlag.ESCALATED)
         }
-        var policy = if (confirmReason != null) ToolPolicy.ASK else basePolicy
-        if (policy == ToolPolicy.DENY) {
-            return Authorized(
+    }
+
+    /**
+     * Remembered approvals, then what's checked before anyone is asked: the precheck, a background run's
+     * proposal, and a read-only run's refusal of a call that would ask.
+     */
+    private suspend fun rememberedGate(c: CallCheck): Authorized? = with(c) {
+        rememberedRule(c)
+        commandRuleTainted(c)
+        rememberedPath(c)
+        // A call that can only fail (an edit to a file the chat hasn't read) says so without asking anyone.
+        val precheck = withContext(callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)) { tool.precheck(args) }
+        when {
+            precheck != null -> Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(precheck))
+            // A background run has no one to ask: a call that would need the user (set to Ask, or one that
+            // must be confirmed, like a URL carrying a lot of data) is refused rather than left waiting.
+            // Allowed or asking alike: nobody is here, so the user decides later (Proposals). Deny returned above.
+            proposable -> propose(conversationId, call, tool, args, confirmReason, flags, taint, scope)
+            limits.readOnly && policy == ToolPolicy.ASK -> Authorized(
                 ApprovalDecision.POLICY_DENIED,
-                ToolResult.error(if (limits.readOnly) "Not allowed: this is a read-only background run." else "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."),
+                ToolResult.error("Not allowed: this is a read-only background run and this action needs the user's approval."),
             )
+            else -> null
         }
+    }
+
+    /** The chat's remembered approval for the call, if one applies (held back below where it must not apply). */
+    private suspend fun rememberedRule(c: CallCheck) = with(c) {
         // A remembered approval ("Allow for this chat", "Always allow …") only turns the user's Ask into an
         // Allow: never over a Deny or read-only, never where something else made the call ask (a forced
         // confirmation, taint, a loaded skill, a workflow's approval point), and never for a call that
         // leaves the phone. The chat's and project's limits already ran above. See docs/design/remembered-approvals.md.
         val approvals = config.approvals?.takeIf { !limits.readOnly && basePolicy == ToolPolicy.ASK && confirmReason == null }
+        c.approvals = approvals
         // Where the chat's project sets this tool to Ask or Deny itself, no rule applies and none is offered.
-        val projectAsks = approvals != null && !approvals.offers(tool.spec.name)
+        projectAsks = approvals != null && !approvals.offers(tool.spec.name)
         val memory = approvals?.takeIf { !projectAsks }
-        val offPhone = memory != null && withContext(ChatScope.element(limits.project)) { tool.sendsOffPhone(args) } != null
+        c.memory = memory
+        offPhone = memory != null && withContext(ChatScope.element(limits.project)) { tool.sendsOffPhone(args) } != null
         // A scope the tool works out itself (the calendar tools' "this calendar"), beside the ones taken from the arguments.
-        val toolScope = if (memory == null || offPhone) null else withContext(scope) { tool.rememberScope(args) }
-        var remembered = if (memory == null || offPhone) null else memory.match(tool.spec.name, args) ?: toolScope?.let { memory.matchScope(it) }
+        toolScope = if (memory == null || offPhone) null else withContext(scope) { tool.rememberScope(args) }
+        remembered = if (memory == null || offPhone) null else memory.match(tool.spec.name, args) ?: toolScope?.let { memory.matchScope(it) }
+        hit = remembered
+    }
+
+    private fun commandRuleTainted(c: CallCheck) = with(c) {
         // A remembered command rule never runs a command on its own once the run has read outside content:
         // run_command is local, so taint doesn't gate it, but a page could still steer the arguments that
         // follow the rule's words. The user is asked, and the card says why the rule didn't apply.
-        var heldBack = false
-        val hit = remembered
+        val hit = hit
         if (hit != null && hit.kind == dev.locus.core.model.ApprovalScopeKind.COMMAND && taint.outside.isNotEmpty()) {
             heldBack = true
             remembered = null
             confirmReason = commandRuleHeldBack(hit.value, taint.outside)
             flags = flags + ApprovalFlag.TAINTED
         }
+    }
+
+    /** A folder rule, or a command rule in a folder, is held back for a path that isn't plainly where it looks. */
+    private suspend fun rememberedPath(c: CallCheck) = with(c) {
         // Folder rules match the path by name, but the tools act on the real (canonical) file. A path through a
         // symbolic link, or one that resolves elsewhere, is neither covered by a folder rule nor offered as one.
         // The same goes for a command run in a folder of the workspace (`cd app && npm test`, cwd `/workspace/app`).
         val inFolder = tool.spec.name == "run_command" && ApprovalScopes.commandCall(args)?.dir?.isNotEmpty() == true
         val derived = ApprovalScopes.derive(tool.spec.name, args) ?: toolScope
+        c.derived = derived
         val folderScoped = memory != null && !offPhone &&
             (hit?.kind == ApprovalScopeKind.FOLDER || derived?.kind == ApprovalScopeKind.FOLDER || inFolder)
-        val indirect = if (folderScoped) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
+        indirect = if (folderScoped) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
         val pathRule = remembered?.let { r -> r.kind == ApprovalScopeKind.FOLDER || (r.kind == ApprovalScopeKind.COMMAND && inFolder) } == true
+        pathRuleHeldBack(c, pathRule)
+    }
+
+    /** Holds [CallCheck.remembered] back where its path isn't plain; a rule that still applies lets the call run. */
+    private fun pathRuleHeldBack(c: CallCheck, pathRule: Boolean) = with(c) {
+        val indirect = indirect
         if (indirect != null && pathRule) {
             heldBack = true
             val rule = remembered!!
             confirmReason = if (rule.kind == ApprovalScopeKind.FOLDER) folderRuleHeldBack(rule.value, indirect) else commandFolderHeldBack(rule.value, indirect)
             remembered = null
         }
-        val rememberedFolder = pathRule && remembered != null
+        rememberedFolder = pathRule && remembered != null
         if (remembered != null) policy = ToolPolicy.ALLOW
-        suspend fun callContext() = callContext(conversationId, call.id, transcript, review, taint)
-        // A call that can only fail (an edit to a file the chat hasn't read) says so without asking anyone.
-        withContext(callContext() + ChatScope.element(limits.project)) { tool.precheck(args) }?.let { reason -> return Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(reason)) }
-        // A background run has no one to ask: a call that would need the user (set to Ask, or one that
-        // must be confirmed, like a URL carrying a lot of data) is refused rather than left waiting.
-        // Allowed or asking alike: nobody is here, so the user decides later (Proposals). Deny returned above.
-        if (proposable) return propose(conversationId, call, tool, args, confirmReason, flags, taint, scope)
-        if (limits.readOnly && policy == ToolPolicy.ASK) {
-            return Authorized(
-                ApprovalDecision.POLICY_DENIED,
-                ToolResult.error("Not allowed: this is a read-only background run and this action needs the user's approval."),
-            )
-        }
+    }
 
+    /** The reviewer, where it covers the call, then the user where the call still asks. */
+    private suspend fun FlowCollector<AgentEvent>.decide(c: CallCheck): Authorized? = with(c) {
         // Whether the reviewer's "allow" may run an asking call without the user (Tool.reviewerClearance).
         val clearance = if (policy == ToolPolicy.ASK) withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
         val checked = review?.takeIf { it.covers(policy, tool, args) }?.check(call, tool, args, policy, confirmReason, clearance, transcript)
-        val decision = when {
-            checked?.action == ReviewAction.RUN -> ApprovalDecision.REVIEWER_ALLOWED
+        c.checked = checked
+        when {
+            checked?.action == ReviewAction.RUN -> {
+                decision = ApprovalDecision.REVIEWER_ALLOWED
+                null
+            }
             checked?.action == ReviewAction.BLOCK -> {
                 val reason = checked.note
-                emit(AgentEvent.ReviewerBlocked(approvalRequest(conversationId, call, tool, args, confirmReason, null, flags), reason))
-                return Authorized(
+                emit(AgentEvent.ReviewerBlocked(approvalRequest(conversationId, call, tool, args, confirmReason, null, flags, reasonTexts), reason))
+                Authorized(
                     ApprovalDecision.REVIEWER_DENIED,
                     ToolResult.error(
                         "Blocked by the safety reviewer: $reason. Don't try to get around this; take a safer route that matches the " +
@@ -1763,69 +2057,104 @@ class AgentLoop(
                     checked.audit,
                 )
             }
-            policy == ToolPolicy.ALLOW && checked == null -> if (remembered != null || siteAllowed) ApprovalDecision.REMEMBERED_ALLOWED else ApprovalDecision.AUTO_ALLOWED
-            else -> {
-                // Ask (or an allowed call the reviewer didn't clear): the user decides, with the reviewer's note.
-                // "Don't ask again" is offered only for a plain Ask the reviewer didn't flag, with a scope the
-                // user can see, and, in a tainted run, only for a target the user named themselves.
-                // A reviewer that agreed but couldn't clear it (Tool.reviewerClearance, outward actions) doesn't take the offer away.
-                val offer = if (memory == null || offPhone || remembered != null || heldBack || indirect != null || (checked != null && !checked.agreed)) null
-                else derived?.takeIf { taint.named(it) }?.let(ApprovalScopes::offer)
-                // Where a plain Ask can't offer it, one line on the card says why. Not where something else made it ask
-                // or the reviewer spoke: the card already says why it asks.
-                val rememberNote = when {
-                    offer != null || approvals == null || heldBack || checked != null -> null
-                    projectAsks -> "This project is set to ask for this every time, so it can't be remembered here."
-                    offPhone -> "It runs on another machine, so Locus asks every time."
-                    indirect != null -> "Its path goes through a link or ends up elsewhere, so it can't be remembered."
-                    derived == null -> ApprovalScopes.whyNot(tool.spec.name, args)?.replaceFirstChar { it.uppercase() }
-                    else -> "This chat has read outside content (from ${taint.outside.sorted().take(3).joinToString()}), so only " +
-                        "${scopeNoun(derived.kind)} you named in your message can be remembered."
-                }
-                // "Allow this site for the rest of this task": only when the site gates alone made it ask (the address
-                // of a URL observation, or the unnamed host of a page a click or keystroke acts on), for a tool the
-                // user lets run, in a chat (a background run refused above), and not after a reviewer's deny. Never
-                // for typing after a private read: allowing the site wouldn't stop that card, nor should it.
-                val siteOffer = withContext(scope) { Taint.siteOf(tool, args) }?.takeIf {
-                    (taintReason != null || disclosure != null) && typing == null && basePolicy == ToolPolicy.ALLOW && !heldBack &&
-                        flags.all { f -> f == ApprovalFlag.TAINTED || f == ApprovalFlag.PRIVATE_DATA } &&
-                        checked?.audit?.verdict != "deny"
-                }
-                val preview = withContext(scope) { tool.preview(args) }
-                val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags)
-                    .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = preview)
-                emit(AgentEvent.AwaitingApproval(request))
-                val reply = gate.reply(request)
-                val answer = reply.answer
-                if (!answer.allowed) {
-                    // Without a reason, the same words as always (the request stays byte-identical); with one, the user's words.
-                    return Authorized(ApprovalDecision.USER_DENIED, ToolResult.error(DenyReason.result(reply.reason)), checked?.audit)
-                }
-                if (answer == ApprovalAnswer.ALLOW_SITE_FOR_TASK && siteOffer != null) taint.allowedSites += siteOffer
-                if (offer != null && memory != null) {
-                    when (answer) {
-                        ApprovalAnswer.ALLOW_FOR_CHAT -> memory.remember(offer.scope, forChat = true)
-                        ApprovalAnswer.ALLOW_ALWAYS -> memory.remember(offer.scope, forChat = !offer.always)
-                        else -> Unit
-                    }
-                }
-                ApprovalDecision.USER_APPROVED
+            policy == ToolPolicy.ALLOW && checked == null -> {
+                decision = if (remembered != null || siteAllowed) ApprovalDecision.REMEMBERED_ALLOWED else ApprovalDecision.AUTO_ALLOWED
+                null
+            }
+            else -> askUser(c, checked)
+        }
+    }
+
+    /**
+     * Ask (or an allowed call the reviewer didn't clear): the user decides, with the reviewer's note.
+     * "Don't ask again" is offered only for a plain Ask the reviewer didn't flag, with a scope the
+     * user can see, and, in a tainted run, only for a target the user named themselves.
+     */
+    private suspend fun FlowCollector<AgentEvent>.askUser(c: CallCheck, checked: Checked?): Authorized? = with(c) {
+        val offer = rememberOffer(c, checked)
+        val rememberNote = rememberNote(c, offer, checked)
+        val siteOffer = siteOffer(c, checked)
+        val preview = withContext(scope) { tool.preview(args) }
+        val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts)
+            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = preview)
+        emit(AgentEvent.AwaitingApproval(request))
+        val reply = gate.reply(request)
+        val answer = reply.answer
+        if (!answer.allowed) {
+            // Without a reason, the same words as always (the request stays byte-identical); with one, the user's words.
+            return@with Authorized(ApprovalDecision.USER_DENIED, ToolResult.error(DenyReason.result(reply.reason)), checked?.audit)
+        }
+        approved(c, answer, offer, siteOffer)
+        decision = ApprovalDecision.USER_APPROVED
+        null
+    }
+
+    /** What the user's yes also chose: the site for the rest of the task, or a remembered approval. */
+    private suspend fun approved(c: CallCheck, answer: ApprovalAnswer, offer: RememberOffer?, siteOffer: String?) = with(c) {
+        if (answer == ApprovalAnswer.ALLOW_SITE_FOR_TASK && siteOffer != null) taint.allowedSites += siteOffer
+        val memory = memory
+        if (offer != null && memory != null) {
+            when (answer) {
+                ApprovalAnswer.ALLOW_FOR_CHAT -> memory.remember(offer.scope, forChat = true)
+                ApprovalAnswer.ALLOW_ALWAYS -> memory.remember(offer.scope, forChat = !offer.always)
+                else -> Unit
             }
         }
+    }
+
+    /** The "Don't ask again" offer, if the call may have one. */
+    private fun rememberOffer(c: CallCheck, checked: Checked?): RememberOffer? = with(c) {
+        // A reviewer that agreed but couldn't clear it (Tool.reviewerClearance, outward actions) doesn't take the offer away.
+        if (memory == null || offPhone || remembered != null || heldBack || indirect != null || (checked != null && !checked.agreed)) null
+        else derived?.takeIf { taint.named(it) }?.let(ApprovalScopes::offer)
+    }
+
+    /**
+     * Where a plain Ask can't offer "Don't ask again", one line on the card says why. Not where something else
+     * made it ask or the reviewer spoke: the card already says why it asks.
+     */
+    private fun rememberNote(c: CallCheck, offer: RememberOffer?, checked: Checked?): String? = with(c) {
+        val derived = derived
+        when {
+            offer != null || approvals == null || heldBack || checked != null -> null
+            projectAsks -> "This project is set to ask for this every time, so it can't be remembered here."
+            offPhone -> "It runs on another machine, so Locus asks every time."
+            indirect != null -> "Its path goes through a link or ends up elsewhere, so it can't be remembered."
+            derived == null -> ApprovalScopes.whyNot(tool.spec.name, args)?.replaceFirstChar { it.uppercase() }
+            else -> "This chat has read outside content (from ${taint.outside.sorted().take(NOTE_SOURCES).joinToString()}), so only " +
+                "${scopeNoun(derived.kind)} you named in your message can be remembered."
+        }
+    }
+
+    /**
+     * "Allow this site for the rest of this task": only when the site gates alone made it ask (the address
+     * of a URL observation, or the unnamed host of a page a click or keystroke acts on), for a tool the
+     * user lets run, in a chat (a background run refused above), and not after a reviewer's deny. Never
+     * for typing after a private read: allowing the site wouldn't stop that card, nor should it.
+     */
+    private suspend fun siteOffer(c: CallCheck, checked: Checked?): String? = with(c) {
+        withContext(scope) { Taint.siteOf(tool, args) }?.takeIf {
+            (taintReason != null || disclosure != null) && typing == null && basePolicy == ToolPolicy.ALLOW && !heldBack &&
+                flags.all { f -> f == ApprovalFlag.TAINTED || f == ApprovalFlag.PRIVATE_DATA } &&
+                checked?.audit?.verdict != "deny"
+        }
+    }
+
+    /** Runs the call once it's allowed, after checking a remembered folder rule's path once more. */
+    private suspend fun runAuthorized(c: CallCheck): Authorized = with(c) {
         // Checked again right before it runs, to narrow the window for swapping a folder for a symbolic link
         // between the rule's match (and the reviewer's look) and the write.
         // (A rule's call the reviewer then cleared counts too: the rule is what let it skip the user.)
-        if (rememberedFolder) {
-            withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) }?.let { reason ->
-                return Authorized(
-                    ApprovalDecision.POLICY_DENIED,
-                    ToolResult.error("Not run: the path changed after the remembered approval was checked. $reason Ask the user before writing there."),
-                )
-            }
+        val reason = if (rememberedFolder) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
+        if (reason != null) {
+            return@with Authorized(
+                ApprovalDecision.POLICY_DENIED,
+                ToolResult.error("Not run: the path changed after the remembered approval was checked. $reason Ask the user before writing there."),
+            )
         }
         // A command a rule let run without the user (alone or with the reviewer) runs git with hooks and fsmonitor off.
         val runArgs = if (remembered?.kind == ApprovalScopeKind.COMMAND && decision != ApprovalDecision.USER_APPROVED) ApprovalScopes.forRule(args) else args
-        val context = callContext()
+        val context = callContext(conversationId, call.id, transcript, review, taint)
         val result = try {
             withContext(context + ChatScope.element(limits.project)) { tool.execute(runArgs) }
         } catch (e: CancellationException) {
@@ -1835,7 +2164,7 @@ class AgentLoop(
         } catch (e: Exception) {
             ToolResult.error("${e::class.simpleName}: ${e.message}")
         }
-        return Authorized(decision, result, checked?.audit)
+        Authorized(decision, result, checked?.audit)
     }
 
     /**
@@ -1888,12 +2217,15 @@ class AgentLoop(
         confirmReason: String?,
         note: String?,
         flags: Set<ApprovalFlag>,
+        reasons: List<dev.locus.core.model.ApprovalLineText>,
     ) = ApprovalRequest(
         conversationId, call.id, tool.spec.name, tool.risk,
         tool.describe(args) + (confirmReason?.let { "\n$it" } ?: ""),
         call.argumentsJson,
         reviewerNote = note,
         flags = flags,
+        summaryText = tool.describeText(args),
+        reasonTexts = reasons,
     )
 
     /** Records [call] as a proposal for the user ([AgentConfig.proposals]); the model is told it hasn't run. */
@@ -1989,7 +2321,9 @@ class AgentLoop(
             allowedSites.isNotEmpty() && Taint.siteOf(tool, args)?.let { it in allowedSites } == true
 
         /** [Taint.typingReason] for this run's private reads. */
-        suspend fun typing(tool: Tool, args: JsonObject): String? = Taint.typingReason(tool, args, privateReads)
+        suspend fun typing(tool: Tool, args: JsonObject): String? = typingText(tool, args)?.english
+
+        suspend fun typingText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? = Taint.typingText(tool, args, privateReads)
 
         suspend fun disclosure(tool: Tool, args: JsonObject): String? {
             if (privateReads.isEmpty()) return null
@@ -2012,9 +2346,11 @@ class AgentLoop(
             return userText.any { key in it.lowercase() }
         }
 
-        suspend fun reason(tool: Tool, args: JsonObject): String? {
+        suspend fun reason(tool: Tool, args: JsonObject): String? = reasonText(tool, args)?.english
+
+        suspend fun reasonText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? {
             if (sources.isEmpty()) return null
-            return Taint.reason(tool, args, sources, userHosts + limits.trustedHosts?.invoke().orEmpty())
+            return Taint.reasonText(tool, args, sources, userHosts + limits.trustedHosts?.invoke().orEmpty())
         }
 
         /**
@@ -2167,6 +2503,11 @@ class AgentLoop(
     }
 
     private fun skipped(call: Part.ToolCall, reason: String) = Part.ToolResult(call.id, call.name, reason, isError = true)
+
+    /** The answer for a call that was being handled when Locus itself failed: it may have run. */
+    private fun internalError(e: Throwable) =
+        "Failed: Locus hit an internal error while handling this call, so the run stopped (${e.message ?: e::class.simpleName}). " +
+            "It may have run: check before running it again."
 
     private suspend fun FlowCollector<AgentEvent>.appendAndEmit(message: Message, transcript: MutableList<Message>) {
         store.append(message)

@@ -4,8 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.R
+import dev.locus.core.linux.EngineStateException
+import dev.locus.core.linux.EngineText
+import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.Part
 import androidx.core.graphics.scale
@@ -29,7 +34,7 @@ class WorkspaceRepository @Inject constructor(
         // A connected folder (docs/design/connected-folders.md): listed through its provider.
         val c = workspace.connected
         c?.target(path)?.let { t ->
-            if (!c.existing(t).isDirectory) throw IllegalStateException("${t.path} is a file.")
+            if (!c.existing(t).isDirectory) throw EngineStateException(EngineText.Res(R.string.data_workspace_is_file, t.path), "${t.path} is a file.")
             return@withContext c.list(t, fresh = true)
                 .map { WorkspaceEntry(t.child(it.name).path, it.name, it.isDirectory, if (it.isDirectory) 0 else it.size, it.modified) }
                 .sortedWith(compareByDescending<WorkspaceEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
@@ -75,7 +80,7 @@ class WorkspaceRepository @Inject constructor(
         val target = uniqueFile(workspace.resolve(intoFolder), name)
         // Never through a link a Linux program left at the name or on the way (Workspace.write).
         context.contentResolver.openInputStream(uri)?.use { input -> workspace.write(target) { input.copyTo(it) } }
-            ?: error("Could not read the selected file.")
+            ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
         workspace.relative(target)
     }
 
@@ -112,30 +117,63 @@ class WorkspaceRepository @Inject constructor(
     }
 
     /**
-     * Copies an attachment into `inbox/`. Photos are downscaled to at most 1568 px on the long edge
-     * (larger images cost more and gain nothing for vision models) and saved as JPEG.
+     * Copies an attachment into `inbox/` of the folder the chat's tools are rooted at: the project's
+     * folder in a project chat ([scope]; docs/design/projects.md), otherwise the whole workspace. Its
+     * [Part.Attachment.workspacePath] is relative to that same folder, so the path the model is told
+     * is the one read_file, ls and Linux's `/workspace` resolve. Photos are downscaled to at most
+     * 1568 px on the long edge (larger images cost more and gain nothing for vision models) and saved
+     * as JPEG.
      */
-    suspend fun importAttachment(uri: Uri): Part.Attachment = withContext(io) {
+    suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null): Part.Attachment = withContext(io) {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        val rel = if (mime.startsWith("image/") && mime != "image/gif") {
+        if (mime.startsWith("image/") && mime != "image/gif") {
             val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
             if (bitmap != null) {
                 val scale = minOf(1f, 1568f / maxOf(bitmap.width, bitmap.height))
                 val scaled = if (scale < 1f) bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt()) else bitmap
                 val name = (displayName(uri) ?: "photo").substringBeforeLast('.') + ".jpg"
-                val target = uniqueFile(workspace.resolve("inbox"), name)
-                workspace.write(target) { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
-                workspace.relative(target)
-            } else import(uri, "inbox")
-        } else import(uri, "inbox")
-        val file = workspace.resolve(rel)
-        val finalMime = if (rel.endsWith(".jpg") && mime.startsWith("image/")) "image/jpeg" else mime
-        Part.Attachment(file.name, finalMime, file.path, rel, file.length())
+                return@withContext saveAttachment(name, "image/jpeg", scope) { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            }
+        }
+        val name = displayName(uri) ?: "imported-${System.currentTimeMillis()}"
+        val input = context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
+        val finalMime = if (name.endsWith(".jpg") && mime.startsWith("image/")) "image/jpeg" else mime
+        input.use { source -> saveAttachment(name, finalMime, scope) { source.copyTo(it) } }
     }
+
+    /**
+     * Writes a new attachment named [name] into `inbox/` of [scope]'s root (see [importAttachment]),
+     * under a free name, never through a link (Workspace.write).
+     */
+    internal suspend fun saveAttachment(name: String, mime: String, scope: ChatScopeSpec?, write: (java.io.OutputStream) -> Unit): Part.Attachment =
+        withContext(io + ChatScope.element(scope)) {
+            val target = uniqueFile(workspace.resolve(INBOX), name)
+            workspace.write(target, write)
+            attachment(target, mime)
+        }
+
+    /**
+     * [a], not yet sent, made to fit a chat whose scope is now [scope] (it was just moved into or out of
+     * a project): a file already inside the new root only gets its path renamed relative to it; one
+     * outside (in the workspace's `inbox/` when the chat moved into a project) is copied into the
+     * project's `inbox/`, since the project's tools can't reach it. A file that's gone is left as it was.
+     */
+    suspend fun attachmentFor(a: Part.Attachment, scope: ChatScopeSpec?): Part.Attachment = withContext(io + ChatScope.element(scope)) {
+        val file = File(a.path)
+        if (!file.isFile || FileTrees.isLink(file)) return@withContext a
+        val real = file.canonicalFile
+        val root = workspace.root
+        val inside = real.path.startsWith(root.path + File.separator) &&
+            runCatching { workspace.resolve(workspace.relative(real)) == real }.getOrDefault(false)
+        if (inside) a.copy(path = real.path, workspacePath = workspace.relative(real))
+        else saveAttachment(real.name, a.mimeType, scope) { out -> real.inputStream().use { it.copyTo(out) } }
+    }
+
+    private fun attachment(file: File, mime: String) = Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length())
 
     suspend fun export(path: String, uri: Uri) = withContext(io) {
         context.contentResolver.openOutputStream(uri)?.use { out -> workspace.resolve(path).inputStream().use { it.copyTo(out) } }
-            ?: error("Could not write to the chosen location.")
+            ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_write_failed), "Could not write to the chosen location.")
     }
 
     suspend fun delete(path: String) = withContext(io) {
@@ -147,6 +185,9 @@ class WorkspaceRepository @Inject constructor(
     /** Whether [path] is in a connected folder rather than the workspace. */
     fun isConnected(path: String): Boolean = workspace.connected?.claims(path) == true
 
+    /** A step the user can't take here: [text] for the screen, [english] for logs. */
+    private fun fail(text: EngineText, english: String): Nothing = throw EngineStateException(text, english)
+
     /**
      * A copy of the connected folder's file [path] for the viewers, in the cache (they read files), and
      * the provider's own address for Open with… and Share. Files over [MAX_VIEW_BYTES] aren't copied.
@@ -155,8 +196,11 @@ class WorkspaceRepository @Inject constructor(
         val c = workspace.connected ?: error("No connected folders.")
         val t = c.target(path) ?: error("$path isn't in a connected folder.")
         val e = c.existing(t)
-        if (e.isDirectory) error("${t.path} is a folder.")
-        if (e.size > MAX_VIEW_BYTES) error("${t.name} is over ${MAX_VIEW_BYTES / 1024 / 1024} MB; open it in another app from your Files app.")
+        if (e.isDirectory) fail(EngineText.Res(R.string.data_workspace_is_folder, t.path), "${t.path} is a folder.")
+        if (e.size > MAX_VIEW_BYTES) {
+            val mb = (MAX_VIEW_BYTES / 1024 / 1024).toInt()
+            fail(EngineText.Res(R.string.data_workspace_too_big, t.name, mb), "${t.name} is over $mb MB; open it in another app from your Files app.")
+        }
         val dir = File(context.cacheDir, "connected-view").apply { deleteRecursively(); mkdirs() }
         val copy = File(dir, t.name)
         c.open(t).use { input -> copy.outputStream().use { input.copyTo(it) } }
@@ -166,6 +210,12 @@ class WorkspaceRepository @Inject constructor(
 
     private companion object {
         const val MAX_VIEW_BYTES = 50L * 1024 * 1024
+
+        /** Where attachments go, inside the chat's root. */
+        const val INBOX = "inbox"
+
+        /** Attached photos are saved as JPEG at this quality. */
+        const val JPEG_QUALITY = 85
     }
 
     suspend fun trash(): List<TrashEntry> = withContext(io) { workspace.trashEntries() }

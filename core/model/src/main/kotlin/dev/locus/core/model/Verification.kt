@@ -54,23 +54,20 @@ object Verification {
 
     /** The command [line] runs, when it's a build, test or check; null otherwise. Looks at each `&&`/`;`/`||` step and takes the last match. */
     fun detect(line: String): Command? =
-        line.split("&&", "||", ";", "\n").map { normalize(it) }.mapNotNull(::detectStep).lastOrNull()
+        line.split("&&", "||", ";", "\n").map { normalize(it) }.mapNotNull(Steps::classify).lastOrNull()
 
     /**
      * A recognised command with what it runs on: its words after the program that aren't flags (subcommands,
-     * Gradle tasks, test paths and filters), in order. See [covers].
+     * Gradle tasks, test paths and filters), in order. A flag known to take a value is one target with it
+     * ("-k x", "--prefix web", also from `--prefix=web`), so the value is never read as a path or task; a
+     * leading `cargo +nightly` is one too. See [covers].
      */
     data class Scope(val command: Command, val targets: List<String>)
 
     /** [line]'s [Scope], from the same step [detect] picks; null when it isn't a build, test or check. */
     fun scope(line: String): Scope? =
         line.split("&&", "||", ";", "\n").map { normalize(it) }.mapNotNull { step ->
-            detectStep(step)?.let { c ->
-                val words = step.split(WHITESPACE).filter { it.isNotEmpty() }
-                // `python -m pytest` runs what `pytest` does.
-                val args = if (words.getOrNull(1) == "-m") words.drop(3) else words.drop(1)
-                Scope(c, args.filterNot { it.startsWith("-") })
-            }
+            Steps.read(step)?.let { s -> Steps.classify(s)?.let { Scope(it, s.targets) } }
         }.lastOrNull()
 
     /**
@@ -86,10 +83,12 @@ object Verification {
         if (later.command != earlier.command) return false
         // A runner given nothing to select (`pytest`, `jest`) runs everything.
         if (later.targets.isEmpty()) return true
-        fun widens(p: String, f: String) = p == f ||
+        // A flag with its value ("-k x", "--prefix web") only ever matches itself.
+        fun widens(p: String, f: String) = p == f || !p.startsWith("-") && !f.startsWith("-") && (
             (f.startsWith(p) && f.getOrNull(p.length) in PATH_BOUNDARY) ||
             (p.endsWith("/...") && f.startsWith(p.removeSuffix("..."))) ||
             (':' !in p && f.endsWith(":$p"))
+            )
         return later.targets.all { p -> earlier.targets.any { f -> widens(p, f) } } &&
             earlier.targets.all { f -> later.targets.any { p -> widens(p, f) } }
     }
@@ -118,7 +117,7 @@ object Verification {
         steps += rest to ""
         // Every build, test or check step must decide the status: one whose failure is hidden (an earlier
         // build piped into tail, then `; npm run lint`) makes the whole run's status unreliable.
-        return steps.indices.filter { detectStep(normalize(steps[it].first)) != null }.all { check ->
+        return steps.indices.filter { Steps.classify(normalize(steps[it].first)) != null }.all { check ->
             if (!pipefail && PIPE.containsMatchIn(steps[check].first)) return@all false
             // From the check on, only `&&` may join steps, unless nothing follows it (a trailing `;`).
             steps.drop(check).dropLast(1).all { it.second == "&&" } || steps.drop(check + 1).all { it.first.isBlank() }
@@ -132,7 +131,11 @@ object Verification {
 
     /** Strips what doesn't change which program runs: env assignments, `timeout N`, `uv run`, `poetry run`, `npx`, `bundle exec`. */
     private fun normalize(step: String): String {
-        var s = step.substringBefore('|').substringBefore(" 2>").substringBefore(" >").trim()
+        // Up to the first redirect outside quotes, spaced or not (`npm test>out.txt`, `npm test 2>&1`, `pytest &>log`),
+        // without the redirect's file descriptor.
+        val piped = step.substringBefore('|')
+        val redirect = piped.replace(QUOTED) { "x".repeat(it.value.length) }.indexOf('>')
+        var s = (if (redirect < 0) piped else piped.substring(0, redirect).replace(REDIRECT_FD, "")).trim()
         var changed = true
         while (changed) {
             val before = s
@@ -142,71 +145,189 @@ object Verification {
         return s
     }
 
-    private fun detectStep(s: String): Command? {
-        val words = s.split(WHITESPACE).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return null
-        val program = words[0].substringAfterLast('/')
-        val args = words.drop(1).filterNot { it.startsWith("-") }
-        fun has(vararg names: String) = args.any { a -> names.any { a == it || a.substringAfterLast(':') == it } }
-        return when (program) {
-            "gradlew", "gradle" -> when {
-                args.any { a -> a.substringAfterLast(':').let { it == "test" || it == "check" || it.matches(GRADLE_TEST) } } -> Command(Kind.TEST, "Gradle")
-                args.any { a -> a.substringAfterLast(':').let { it == "build" || it.startsWith("assemble") || it.startsWith("compile") } } -> Command(Kind.BUILD, "Gradle")
-                args.any { a -> a.substringAfterLast(':').startsWith("lint") } -> Command(Kind.CHECK, "Gradle")
-                else -> null
+    /**
+     * Which build, test or check one normalised step runs, by its program: [BY_PROGRAM] holds one classifier
+     * per program the card knows, given the step's words; any other program is none.
+     */
+    private object Steps {
+        /**
+         * A step's words: [program] without its path (`/` or `\`) or Windows extension (`gradlew.bat`), and the
+         * [args] after it that aren't flags or a known flag's value. For `python -m x`, [module] is x and the
+         * words after it are x's own.
+         */
+        class Step(val words: List<String>) {
+            val program = WINDOWS_EXTENSION.replace(words[0].substringAfterLast('/').substringAfterLast('\\'), "")
+            private val python = if (program in PYTHONS) pythonModule(words) else null
+            val module = python?.first
+
+            /** The positional words, for classifying. */
+            val args: List<String>
+
+            /** The positional words and each known flag with its value, in order: [Scope.targets]. */
+            val targets: List<String>
+
+            init {
+                val rest = words.drop(python?.second ?: 1)
+                val valueFlags = VALUE_FLAGS[module ?: program].orEmpty()
+                val a = mutableListOf<String>()
+                val t = mutableListOf<String>()
+                var i = 0
+                while (i < rest.size) {
+                    val w = rest[i++]
+                    val flag = w.substringBefore('=')
+                    when {
+                        w in valueFlags -> rest.getOrNull(i++)?.let { t += "$w $it" }
+                        w.startsWith("-") && flag != w && flag in valueFlags -> t += "$flag ${w.substringAfter('=')}"
+                        // Other flags are dropped; a value of theirs stays a word, as before.
+                        w.startsWith("-") -> Unit
+                        // `cargo +nightly test`: a rustup toolchain, not a subcommand.
+                        i == 1 && program == "cargo" && w.startsWith("+") -> t += w
+                        else -> {
+                            a += w
+                            t += w
+                        }
+                    }
+                }
+                args = a
+                targets = t
             }
-            "npm", "pnpm", "yarn", "bun" -> {
-                val script = if (args.firstOrNull() == "run" || args.firstOrNull() == "run-script") args.getOrNull(1) else args.firstOrNull()
+
+            val subcommand get() = args.firstOrNull()
+
+            /** The package script `npm run build` or `npm test` runs. */
+            val script get() = if (subcommand == "run" || subcommand == "run-script") args.getOrNull(1) else subcommand
+
+            /** Whether an argument is one of [names], alone or after a `:` (`plugin:test`). */
+            fun has(vararg names: String) = args.any { a -> names.any { a == it || a.substringAfterLast(':') == it } }
+
+            /** Whether a Gradle task named here, without its project path, matches [task]. */
+            fun anyTask(task: (String) -> Boolean) = args.any { task(it.substringAfterLast(':')) }
+        }
+
+        fun read(s: String): Step? = s.split(WHITESPACE).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let(::Step)
+
+        fun classify(s: String): Command? = read(s)?.let(::classify)
+
+        fun classify(step: Step): Command? = BY_PROGRAM[step.program]?.invoke(step)
+
+        private val PYTHONS = setOf("python", "python3")
+
+        /**
+         * `python [options] -m module`: the module and the index of the word after it, or null when the
+         * interpreter runs a script, `-c` or stdin. Python's short options can be clustered (`-um pytest`), and
+         * `-c`, `-m`, `-W` and `-X` take the rest of the word or the next one as their value (`-mpytest`).
+         */
+        private fun pythonModule(words: List<String>): Pair<String, Int>? {
+            var i = 1
+            var module: Pair<String, Int>? = null
+            var done = false
+            while (!done && i < words.size) {
+                val w = words[i++]
+                // The option in a cluster that takes a value, and its value.
+                val at = if (w.matches(SHORT_OPTIONS)) (1 until w.length).firstOrNull { w[it] in "cmWX" } else null
+                val value = at?.let { w.substring(it + 1).ifEmpty { words.getOrNull(i++) } }
                 when {
-                    script == null -> null
-                    script == "test" || script.startsWith("test:") || script == "t" -> Command(Kind.TEST, program)
-                    script == "build" || script.startsWith("build:") -> Command(Kind.BUILD, program)
-                    script in setOf("lint", "typecheck", "check", "tsc") -> Command(Kind.CHECK, program)
-                    else -> null
+                    // A script, `-` (stdin) or `--`: no module.
+                    !w.matches(OPTIONS) -> done = true
+                    w == "--check-hash-based-pycs" -> i++
+                    at == null -> Unit
+                    w[at] == 'm' -> {
+                        module = value?.let { it to i }
+                        done = true
+                    }
+                    w[at] == 'c' || value == null -> done = true
                 }
             }
-            "jest", "vitest", "mocha" -> Command(Kind.TEST, program)
-            "tsc" -> Command(Kind.CHECK, "tsc")
-            "eslint" -> Command(Kind.CHECK, "ESLint")
-            "pytest", "py.test" -> Command(Kind.TEST, "pytest")
-            "python", "python3" -> when {
-                words.getOrNull(1) == "-m" && words.getOrNull(2) == "pytest" -> Command(Kind.TEST, "pytest")
-                words.getOrNull(1) == "-m" && words.getOrNull(2) == "unittest" -> Command(Kind.TEST, "unittest")
-                else -> null
-            }
-            "cargo" -> when (args.firstOrNull()) {
-                "test", "nextest" -> Command(Kind.TEST, "cargo")
-                "build" -> Command(Kind.BUILD, "cargo")
-                "check", "clippy" -> Command(Kind.CHECK, "cargo")
-                else -> null
-            }
-            "go" -> when (args.firstOrNull()) {
-                "test" -> Command(Kind.TEST, "go")
-                "build" -> Command(Kind.BUILD, "go")
-                "vet" -> Command(Kind.CHECK, "go")
-                else -> null
-            }
-            "mvn", "mvnw" -> when {
-                has("test", "verify", "install") -> Command(Kind.TEST, "Maven")
-                has("package", "compile") -> Command(Kind.BUILD, "Maven")
-                else -> null
-            }
-            "make" -> when {
-                args.isEmpty() || has("all", "build") -> Command(Kind.BUILD, "make")
-                has("test", "check") -> Command(Kind.TEST, "make")
-                else -> null
-            }
-            "ctest" -> Command(Kind.TEST, "CTest")
-            "cmake" -> if (words.contains("--build")) Command(Kind.BUILD, "CMake") else null
-            "dotnet" -> when (args.firstOrNull()) {
-                "test" -> Command(Kind.TEST, ".NET")
-                "build" -> Command(Kind.BUILD, ".NET")
-                else -> null
-            }
-            "rspec" -> Command(Kind.TEST, "RSpec")
-            "rake" -> if (args.isEmpty() || has("test", "spec")) Command(Kind.TEST, "rake") else null
-            "phpunit" -> Command(Kind.TEST, "PHPUnit")
-            else -> null
+            return module
+        }
+
+        /**
+         * Flags that take a value (`--flag value` or `--flag=value`), per program, from each tool's own
+         * reference: where they come before a subcommand or can be read as a target. Unknown flags are dropped
+         * and their value kept, as before. pnpm's `-w` is `--workspace-root` and takes none.
+         */
+        private val VALUE_FLAGS: Map<String, Set<String>> = buildMap {
+            val gradle = setOf(
+                "-p", "--project-dir", "-x", "--exclude-task", "--tests", "-c", "--settings-file", "-I", "--init-script", "-g",
+                "--gradle-user-home", "--console", "--warning-mode",
+            )
+            for (p in listOf("gradlew", "gradle")) put(p, gradle)
+            put("npm", setOf("--prefix", "-C", "--workspace", "-w"))
+            put("pnpm", setOf("-C", "--dir", "--filter", "-F", "--filter-prod"))
+            put("yarn", setOf("--cwd"))
+            put("bun", setOf("--cwd", "--filter", "-F"))
+            val pytest = setOf(
+                "-k", "-m", "-c", "--config-file", "--rootdir", "-o", "--override-ini", "-p", "--deselect", "--ignore",
+                "--ignore-glob", "--maxfail", "--tb", "-W", "-r", "--junitxml", "--junit-xml", "--durations", "--basetemp",
+            )
+            for (p in listOf("pytest", "py.test")) put(p, pytest)
+            put(
+                "cargo",
+                setOf(
+                    "--manifest-path", "-p", "--package", "--test", "--bin", "--target", "-F", "--features", "-j", "--jobs",
+                    "--profile", "--target-dir", "-Z", "--config",
+                ),
+            )
+            put("go", setOf("-C", "-run", "-skip", "-tags", "-timeout", "-count", "-p"))
+            val maven = setOf(
+                "-f", "--file", "-pl", "--projects", "-P", "--activate-profiles", "-s", "--settings", "-gs", "-T", "--threads",
+                "-rf", "--resume-from", "-l", "-t",
+            )
+            for (p in listOf("mvn", "mvnw")) put(p, maven)
+            put("make", setOf("-C", "--directory", "-f", "--file", "--makefile", "-I", "--include-dir", "-o", "-W", "-E", "--eval"))
+        }
+
+        /** The first [rules] entry whose test holds for the step, in order. */
+        private fun firstOf(vararg rules: Pair<Command, (Step) -> Boolean>): (Step) -> Command? =
+            { step -> rules.firstOrNull { (_, holds) -> holds(step) }?.first }
+
+        /** By the step's first argument: `cargo test`, `go vet`. */
+        private fun bySubcommand(tool: String, kinds: Map<String, Kind>): (Step) -> Command? =
+            { step -> step.subcommand?.let { kinds[it] }?.let { Command(it, tool) } }
+
+        /** By the package script it runs, for npm, pnpm, Yarn and Bun. */
+        private fun byScript(tool: String) = firstOf(
+            Command(Kind.TEST, tool) to { s -> s.script.let { it == "test" || it?.startsWith("test:") == true || it == "t" } },
+            Command(Kind.BUILD, tool) to { s -> s.script.let { it == "build" || it?.startsWith("build:") == true } },
+            Command(Kind.CHECK, tool) to { s -> s.script in setOf("lint", "typecheck", "check", "tsc") },
+        )
+
+        private val PYTHON_MODULES = mapOf("pytest" to Command(Kind.TEST, "pytest"), "unittest" to Command(Kind.TEST, "unittest"))
+
+        private val BY_PROGRAM: Map<String, (Step) -> Command?> = buildMap {
+            val gradle = firstOf(
+                Command(Kind.TEST, "Gradle") to { s -> s.anyTask { it == "test" || it == "check" || it.matches(GRADLE_TEST) } },
+                Command(Kind.BUILD, "Gradle") to { s -> s.anyTask { it == "build" || it.startsWith("assemble") || it.startsWith("compile") } },
+                Command(Kind.CHECK, "Gradle") to { s -> s.anyTask { it.startsWith("lint") } },
+            )
+            for (p in listOf("gradlew", "gradle")) put(p, gradle)
+            for (p in listOf("npm", "pnpm", "yarn", "bun")) put(p, byScript(p))
+            for (p in listOf("jest", "vitest", "mocha")) put(p) { Command(Kind.TEST, p) }
+            put("tsc") { Command(Kind.CHECK, "tsc") }
+            put("eslint") { Command(Kind.CHECK, "ESLint") }
+            for (p in listOf("pytest", "py.test")) put(p) { Command(Kind.TEST, "pytest") }
+            // `python -m pytest`: the module `-m` names.
+            for (p in PYTHONS) put(p) { s -> s.module?.let { PYTHON_MODULES[it] } }
+            put("cargo", bySubcommand("cargo", mapOf("test" to Kind.TEST, "nextest" to Kind.TEST, "build" to Kind.BUILD, "check" to Kind.CHECK, "clippy" to Kind.CHECK)))
+            put("go", bySubcommand("go", mapOf("test" to Kind.TEST, "build" to Kind.BUILD, "vet" to Kind.CHECK)))
+            val maven = firstOf(
+                Command(Kind.TEST, "Maven") to { s -> s.has("test", "verify", "install") },
+                Command(Kind.BUILD, "Maven") to { s -> s.has("package", "compile") },
+            )
+            for (p in listOf("mvn", "mvnw")) put(p, maven)
+            put(
+                "make",
+                firstOf(
+                    Command(Kind.BUILD, "make") to { s -> s.args.isEmpty() || s.has("all", "build") },
+                    Command(Kind.TEST, "make") to { s -> s.has("test", "check") },
+                ),
+            )
+            put("ctest") { Command(Kind.TEST, "CTest") }
+            put("cmake", firstOf(Command(Kind.BUILD, "CMake") to { s -> s.words.contains("--build") }))
+            put("dotnet", bySubcommand(".NET", mapOf("test" to Kind.TEST, "build" to Kind.BUILD)))
+            put("rspec") { Command(Kind.TEST, "RSpec") }
+            put("rake", firstOf(Command(Kind.TEST, "rake") to { s -> s.args.isEmpty() || s.has("test", "spec") }))
+            put("phpunit") { Command(Kind.TEST, "PHPUnit") }
         }
     }
 
@@ -304,6 +425,10 @@ object Verification {
     const val REMOTE_NOTE = "[Ran on "
 
     private val WHITESPACE = Regex("\\s+")
+    private val OPTIONS = Regex("-[^-].*|--.+")
+    private val SHORT_OPTIONS = Regex("-[^-].*")
+    private val REDIRECT_FD = Regex("(\\s\\d+|&)$")
+    private val WINDOWS_EXTENSION = Regex("\\.(bat|cmd|exe)$", RegexOption.IGNORE_CASE)
     private val LEADING_ENV = Regex("^([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)+")
     private val LEADING_WRAPPER = Regex("^(timeout\\s+\\S+|uv\\s+run|poetry\\s+run|pipenv\\s+run|npx|pnpm\\s+exec|bundle\\s+exec|exec|time|env)\\s+")
     private val GRADLE_TEST = Regex("test\\w*|\\w*Test|connected\\w*Test")

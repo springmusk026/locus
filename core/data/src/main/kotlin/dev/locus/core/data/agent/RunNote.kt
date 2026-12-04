@@ -84,6 +84,11 @@ sealed interface RunNote {
         override val english get() = (if (helper) BackgroundStart.HELPER else BackgroundStart.QUEUED).notice
     }
 
+    /** An edit or a retry asked for while the chat was busy: nothing was sent (#339). */
+    data object BusyNotStarted : RunNote {
+        override val english get() = "Locus is still working in this chat, so that wasn't sent. Try again when it's done."
+    }
+
     /** "Couldn't run it: that tool is no longer available." */
     data object ToolGone : RunNote {
         override val english get() = "Couldn't run it: that tool is no longer available."
@@ -92,6 +97,11 @@ sealed interface RunNote {
     /** "Add a model provider in Settings → Models first." */
     data object NoProvider : RunNote {
         override val english get() = "Add a model provider in Settings → Models first."
+    }
+
+    /** The chat's provider can't answer yet (no key, not signed in, an address to check), as [problem] says. */
+    data class ProviderNotReady(val problem: dev.locus.core.data.auth.ProviderProblem) : RunNote {
+        override val english get() = problem.english
     }
 
     /** "Summarising from the chosen message", while Summarise from here writes its draft (docs/design/rewind.md). */
@@ -163,10 +173,11 @@ sealed interface RunNote {
     }
 
     /**
-     * The plan couldn't start on [model]: its provider is gone, it has no key, or it can't call tools ([reason]).
-     * Nothing was sent and the plan still waits; pick another model or this chat's own.
+     * The plan couldn't start on [model]: its provider is gone, it has no key, or it can't call tools ([reason], and
+     * [reasonText], the same words for the chat to say in the user's language). Nothing was sent and the plan still
+     * waits; pick another model or this chat's own.
      */
-    data class PlanRunUnavailable(val model: String, val reason: String?) : RunNote {
+    data class PlanRunUnavailable(val model: String, val reason: String?, val reasonText: dev.locus.core.linux.EngineText? = null) : RunNote {
         override val english get() = "Couldn't run the plan on $model: ${shownReason ?: "unknown error"}. Pick another model, or run it on this chat's."
 
         /** The reason's first line, as the error shows it. */

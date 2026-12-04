@@ -252,6 +252,7 @@
     <string name="library_workflows_schedule_read_only">Scheduled runs are read-only and nobody is there to approve anything.</string>
     <string name="library_workflows_schedule_need_you">Needs your approval, so it\'s refused on a schedule: %1$s.</string>
     <string name="library_workflows_schedule_changes">Changes things, so it\'s refused on a schedule: %1$s.</string>
+    <string name="library_workflows_schedule_no_tools">It lists no tools, so any step that changes something is refused on a schedule.</string>
     <string name="library_workflows_schedule_only_reads">Everything this workflow does only reads, so it can run unattended.</string>
     <string name="library_workflows_schedule_run_from_chat">Run it from a chat to do those steps.</string>
 
@@ -259,8 +260,8 @@
     <string name="library_mcp_picker_subtitle">Pick a known server, or add any other. Keys stay encrypted on this phone; the AI never sees them.</string>
     <string name="library_mcp_picker_custom_title">Custom server</string>
     <string name="library_mcp_picker_custom_subtitle">Any MCP server: its URL, or a command to run in Linux</string>
-    <string name="library_mcp_sheet_sign_in">Locus opens %1$s\'s sign-in in your browser and keeps the sign-in encrypted on this phone.</string>
-    <string name="library_mcp_sheet_sign_in_or_paste">Locus opens %1$s\'s sign-in in your browser and keeps the sign-in encrypted on this phone. Or paste a %2$s instead.</string>
+    <string name="library_mcp_sheet_sign_in">Locus opens %1$s\'s sign-in page in your browser and keeps the sign-in encrypted on this phone.</string>
+    <string name="library_mcp_sheet_sign_in_or_paste">Locus opens %1$s\'s sign-in page in your browser and keeps the sign-in encrypted on this phone. Or paste a %2$s instead.</string>
     <string name="library_mcp_sheet_key_optional">%1$s (optional)</string>
     <string name="library_mcp_sheet_key_sent_as">Sent as %1$s.</string>
     <string name="library_mcp_sheet_key_sent_as_needs">Sent as %1$s. Needs: %2$s.</string>
@@ -357,6 +358,7 @@
 
     <!-- Library → Connectors: reviewing an MCP server's tool changes -->
     <string name="library_toolchanges_badge_changed">Tools changed</string>
+    <string name="library_toolchanges_badge_duplicate">Tool listed twice</string>
     <string name="library_toolchanges_summary_both">%1$s and %2$s since you approved this server. Chats don\'t get them until you review and approve.</string>
     <string name="library_toolchanges_review">Review changes</string>
     <string name="library_toolchanges_sheet_title">Review tool changes</string>
@@ -366,6 +368,8 @@
     <string name="library_toolchanges_chip_hints_changed">Hints changed</string>
     <string name="library_toolchanges_chip_changed">Changed</string>
     <string name="library_toolchanges_chip_check_again">Check again</string>
+    <string name="library_toolchanges_chip_duplicate">Listed twice</string>
+    <string name="library_toolchanges_duplicate">The server lists more than one tool with this name, so Locus can\'t tell which one a call would reach. Every copy is held back until the server lists it once; approving doesn\'t change that.</string>
     <string name="library_toolchanges_record_changed">Locus\'s record of this tool was changed outside Locus, so it can\'t vouch for it.</string>
     <string name="library_toolchanges_only_hints">Only its hints changed: whether it says it reads, writes or deletes. That decides whether calls ask you first.</string>
     <string name="library_toolchanges_diff_description">Description</string>
@@ -377,6 +381,10 @@
     <plurals name="library_toolchanges_summary_changed">
         <item quantity="one">%1$d tool changed since you approved this server. Chats don\'t get it until you review and approve.</item>
         <item quantity="other">%1$d tools changed since you approved this server. Chats don\'t get them until you review and approve.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_duplicate">
+        <item quantity="one">%1$d tool name is listed more than once by this server, so every copy is held back. Chats can\'t use it until the server lists it once.</item>
+        <item quantity="other">%1$d tool names are listed more than once by this server, so every copy is held back. Chats can\'t use them until the server lists each once.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
         <item quantity="one">%1$d new tool since you approved this server. Chats don\'t get it until you review and approve.</item>
@@ -608,4 +616,11 @@
         <item quantity="one">%1$d skipped: a note with that name was saved meanwhile</item>
         <item quantity="other">%1$d skipped: notes with those names were saved meanwhile</item>
     </plurals>
+
+    <!-- Local MCP examples' names and needs, and the custom server's cleartext warning (LocalNetwork.cleartextWarning is the English) -->
+    <string name="library_localmcp_example_files">Files</string>
+    <string name="library_localmcp_example_memory">Memory</string>
+    <string name="library_localmcp_example_fetch">Fetch</string>
+    <string name="library_localmcp_example_git_needs">uv and git: apk add uv git</string>
+    <string name="library_connectors_custom_cleartext">Unencrypted connection to a public address: anyone on the way could read or change what is sent, including keys. Use https://.</string>
 </resources>

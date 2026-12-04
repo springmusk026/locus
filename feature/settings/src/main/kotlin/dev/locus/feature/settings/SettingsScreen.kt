@@ -51,8 +51,11 @@ fun SettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
+    val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
+        pickerModels = pickerModels,
+        pickerActions = viewModel.pickerActions,
         openDraft = requestedDraft,
         onDraftOpened = viewModel::draftOpened,
         onApproveDraft = { viewModel.approveDraft(it) },
@@ -115,7 +118,7 @@ fun SettingsRoute(
 }
 
 /** The pages inside Settings. Every [SettingsDestination] is one of them, by the same name. */
-internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, About, Diagnostics, SelfTest, Storage }
+internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Diagnostics, SelfTest, Storage }
 
 /**
  * The page a link to [destination] opens; the hub for none. On-device models is a screen of its own
@@ -136,6 +139,7 @@ internal fun settingsBack(page: SettingsPage, start: SettingsPage): SettingsPage
     page == SettingsPage.Hub || page == start -> null
     page == SettingsPage.Diagnostics -> SettingsPage.About
     page == SettingsPage.SelfTest || page == SettingsPage.Storage -> SettingsPage.Diagnostics
+    page == SettingsPage.ImportChats -> SettingsPage.Backup
     else -> SettingsPage.Hub
 }
 
@@ -192,6 +196,8 @@ internal fun SettingsScreen(
     onDraftOpened: () -> Unit = {},
     onApproveDraft: (DraftApproval) -> Unit = {},
     onDiscardDraft: (String) -> Unit = {},
+    pickerModels: PickerModelsState = PickerModelsState(),
+    pickerActions: PickerModelsActions = PickerModelsActions.None,
 ) {
     val start = settingsPageFor(initialPage)
     var pageName by rememberSaveable { mutableStateOf(start.name) }
@@ -223,6 +229,8 @@ internal fun SettingsScreen(
                 onDiscardDraft = onDiscardDraft,
                 openDraft = openDraft,
                 onDraftOpened = onDraftOpened,
+                pickerModels = pickerModels,
+                pickerActions = pickerActions,
             )
             SettingsPage.Extras -> ExtrasSettings(
                 state, onBack = back,
@@ -249,6 +257,7 @@ internal fun SettingsScreen(
             SettingsPage.Automation -> AutomationRoute(onBack = back)
             SettingsPage.Phone -> PhoneRoute(onBack = back)
             SettingsPage.Backup -> BackupRoute(onBack = back, onSuggestMemories = onSuggestMemories)
+            SettingsPage.ImportChats -> ImportChatsRoute(onBack = back, onSuggestMemories = onSuggestMemories)
             SettingsPage.About -> {
                 val (lock, lockActions) = rememberAppLockSection(hiltViewModel())
                 AboutSettings(onBack = back, onRunSetup = onRunSetup, onOpenDiagnostics = { pageName = SettingsPage.Diagnostics.name }, onOpenActivity = onOpenActivity, lock = lock, lockActions = lockActions)

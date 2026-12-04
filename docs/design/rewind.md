@@ -63,16 +63,21 @@ is a sibling of the old one and the usual ‹ 1/2 › switcher appears. A cut th
 
 **What can't be rewound.** `Rewind.effects` lists every call after the cut that ran (its result's decision says
 it wasn't denied) and isn't a tracked file tool or a read: shell commands (EXECUTE: run_command, Linux, SSH),
-calls outside the phone (NETWORK: connectors, mail, deploys, `call_tool`, a `fetch_url` that isn't a GET),
+calls outside the phone (NETWORK: connectors, mail, deploys, MCP tools, a `fetch_url` that isn't a GET),
 helpers (`agent_spawn`, `agent_send`: their file edits are in the parent's turn, so they are put back; anything
 else stays), and other changes (WRITE tools that aren't workspace files: memory, browser, phone, `git_commit`;
 calls run anyway). The sheet says so per kind ("3 shell commands ran after this; their effects stay.") with the
 first few commands by name.
 
+A `call_tool` is classified by the tool it names (`DiscoveryTools.unwrap`, as the task receipt does), and listed under that tool's name: a discovered `ssh_exec` is a command, `git_commit` another change, and an MCP server's tool (`mcp__<server>__<tool>`) outside the phone. A web search, the weather, a mailbox or a page read, which reach a service but change nothing there, are left out, whether called by name or through `call_tool`. A `call_tool` that named no tool ran nothing and isn't listed.
+
 **The agent is told** the way Undo turn tells it (`noteUndo`): a `<locus_mode>` note (`ModeNote.rewound`) rides on
 the user's next message, or joins at the next step boundary. It says the chat was rewound, that what came after is
 on a branch it no longer sees, which files were put back (read them again), which were left as they are, and the
 actions that ran and stay, with their commands. Undo notes and a rewind note pending at once go in one note.
+Both lists are sorted. In a project chat the paths are relative to the project's folder, as its tools see them: the
+folder is looked up from the chat's project when the note is taken (and kept), so the first note after a restart,
+which goes out before the turn's run starts, names them the same way (#434).
 
 **Confirm sheet.** Title "Rewind to here?", what happens to the chat, the files that go back (icon, name,
 "Changed after this point: goes back" / "Made after this point: moves to the trash" / "Deleted after this point:

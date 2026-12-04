@@ -243,6 +243,7 @@
     <string name="library_workflows_schedule_read_only">Las ejecuciones programadas son de solo lectura y no hay nadie para aprobar nada.</string>
     <string name="library_workflows_schedule_need_you">Necesita tu aprobación, así que las ejecuciones programadas lo rechazan: %1$s.</string>
     <string name="library_workflows_schedule_changes">Cambia cosas, así que las ejecuciones programadas lo rechazan: %1$s.</string>
+    <string name="library_workflows_schedule_no_tools">No indica herramientas, así que las ejecuciones programadas rechazan cualquier paso que cambie algo.</string>
     <string name="library_workflows_schedule_only_reads">Todo lo que hace este flujo de trabajo es solo leer, así que puede ejecutarse sin supervisión.</string>
     <string name="library_workflows_schedule_run_from_chat">Ejecútalo desde un chat para hacer esos pasos.</string>
     <string name="library_mcp_picker_subtitle">Elige un servidor conocido o agrega cualquier otro. Las claves siguen cifradas en este teléfono; la IA nunca las ve.</string>
@@ -338,6 +339,7 @@
     <string name="library_rules_extra_hint">Dominios, ID de entidades, acciones o nombres, separados por comas.</string>
     <string name="library_rules_sheet_subtitle">Para %1$s. Locus pregunta antes de cada cambio en tu hogar; estos tampoco se pueden recordar ni responder de forma remota.</string>
     <string name="library_toolchanges_badge_changed">Herramientas cambiadas</string>
+    <string name="library_toolchanges_badge_duplicate">Herramienta repetida</string>
     <string name="library_toolchanges_summary_both">%1$s y %2$s desde que aprobaste este servidor. Los chats no los reciben hasta que los revises y apruebes.</string>
     <string name="library_toolchanges_review">Revisar cambios</string>
     <string name="library_toolchanges_sheet_title">Revisar cambios de herramientas</string>
@@ -347,6 +349,8 @@
     <string name="library_toolchanges_chip_hints_changed">Indicaciones cambiadas</string>
     <string name="library_toolchanges_chip_changed">Cambiada</string>
     <string name="library_toolchanges_chip_check_again">Comprobar de nuevo</string>
+    <string name="library_toolchanges_chip_duplicate">Repetida</string>
+    <string name="library_toolchanges_duplicate">El servidor muestra más de una herramienta con este nombre, así que Locus no puede saber a cuál llegaría una llamada. Todas las copias quedan retenidas hasta que el servidor la muestre una sola vez; aprobar no cambia eso.</string>
     <string name="library_toolchanges_record_changed">El registro que Locus tiene de esta herramienta se cambió fuera de Locus, así que no puede garantizarla.</string>
     <string name="library_toolchanges_only_hints">Solo cambiaron sus indicaciones: si dice que lee, escribe o elimina. Eso decide si las llamadas te preguntan antes.</string>
     <string name="library_toolchanges_diff_description">Descripción</string>
@@ -360,6 +364,11 @@
         <item quantity="one">%1$d herramienta cambió desde que aprobaste este servidor. Los chats no la reciben hasta que la revises y apruebes.</item>
         <item quantity="many">%1$d herramientas cambiaron desde que aprobaste este servidor. Los chats no las reciben hasta que las revises y apruebes.</item>
         <item quantity="other">%1$d herramientas cambiaron desde que aprobaste este servidor. Los chats no las reciben hasta que las revises y apruebes.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_duplicate">
+        <item quantity="one">Este servidor muestra %1$d nombre de herramienta más de una vez, así que todas sus copias quedan retenidas. Los chats no pueden usarla hasta que el servidor la muestre una sola vez.</item>
+        <item quantity="many">Este servidor muestra %1$d nombres de herramientas más de una vez, así que todas sus copias quedan retenidas. Los chats no pueden usarlas hasta que el servidor muestre cada una una sola vez.</item>
+        <item quantity="other">Este servidor muestra %1$d nombres de herramientas más de una vez, así que todas sus copias quedan retenidas. Los chats no pueden usarlas hasta que el servidor muestre cada una una sola vez.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
         <item quantity="one">%1$d herramienta nueva desde que aprobaste este servidor. Los chats no la reciben hasta que la revises y apruebes.</item>
@@ -612,4 +621,11 @@
         <item quantity="many">%1$d omitidas: mientras tanto se guardaron notas con esos nombres</item>
         <item quantity="other">%1$d omitidas: mientras tanto se guardaron notas con esos nombres</item>
     </plurals>
+
+    <!-- Local MCP examples' names and needs, and the custom server's cleartext warning (LocalNetwork.cleartextWarning is the English) -->
+    <string name="library_localmcp_example_files">Archivos</string>
+    <string name="library_localmcp_example_memory">Memoria</string>
+    <string name="library_localmcp_example_fetch">Descargar páginas</string>
+    <string name="library_localmcp_example_git_needs">uv y git: apk add uv git</string>
+    <string name="library_connectors_custom_cleartext">Conexión sin cifrar a una dirección pública: cualquiera en el camino podría leer o cambiar lo que se envía, incluidas las claves. Usa https://.</string>
 </resources>

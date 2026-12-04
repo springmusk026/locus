@@ -18,7 +18,7 @@ The layering follows Google's guide (UI layer → data layer; no domain layer un
 ## Modules
 
 ```
-app                  Activity, Navigation 3, Hilt application, share target
+app                  Activity, Navigation 3, Hilt application, share target, home-screen widgets (Glance)
 feature/chat         Home, chat, composer, projects, live terminal/browser panel, sub-agent rows
 feature/onboarding   First-run setup and the agent persona questionnaire
 feature/settings     Settings hub: models, permissions, integrations, SSH, about
@@ -42,8 +42,11 @@ core/designsystem    Theme, components, logos and file icons
 core/ui              Sheets and form parts several features share (Telegram setup, SSH login fields)
 core/markdown        Maths and Mermaid for Markdown in chat and the workspace
 core/testing         Test doubles: in-memory DAOs and DataStore, TestGraph, scripted providers (tests only)
+core/screenshot      Screenshot-test harness: Roborazzi renders and the render guard (tests only)
 bench                Agent benchmark: tasks, graders and the trial runner (docs/benchmarks/README.md)
 ```
+
+Each module keeps its own UI text in `src/main/res/values/strings.xml`, with Spanish, Portuguese (Brazil) and Simplified Chinese beside it in `values-es`, `values-pt` and `values-b+zh+Hans`; text the model reads (tool specs, prompts, results) stays English in the core modules so the prompt cache doesn't depend on the app's language ([localization](design/localization.md)).
 
 ## The agent loop (`core/agent/AgentLoop.kt`)
 
@@ -62,7 +65,7 @@ Guarantees, each covered by a test in `AgentLoopTest`:
 - Calls in a turn that stopped on `max_tokens` or `refusal` are never executed.
 - Transient provider errors (429, 5xx, `overloaded_error`) are retried with backoff.
 - Chats have no step limit: they run until done, stopped, or stopped by the task budget the user sets. Scheduled runs (nobody watching) and helpers keep a step limit as a backstop.
-- A task budget (`RunBudget`, `TaskBudgetLoopTest`) is checked only between steps, after every call of the last step has its result: reaching a limit asks `BudgetGate` (Continue adds one more increment of the same size; Stop ends with `Outcome.BudgetStopped`).
+- A task budget (`RunBudget`, `TaskBudgetLoopTest`) is checked only between steps, after every call of the last step has its result: reaching a limit asks `BudgetGate` (Continue adds increments of the same size, one more than it takes to pass what's spent, so a step that overshot by several asks once; Stop ends with `Outcome.BudgetStopped`).
 
 Task budgets: `AgentRunner` makes one `RunBudget` per task (the job a user message starts, helper-report continuations included) from the chat's own budget (keys in its restriction set) or the default in Settings. Every request is recorded by the `AgentLoop` that made it, the chat's and its helpers' (they get the budget through `ToolCallContext.budget`). Budget tokens are input plus output with cache reads at 0.1; cost uses models.dev prices and applies only when the chat model's are known; time excludes waits for the user (approvals and the pause itself). Helpers never ask: once the budget is reached they stop after their current step with a partial report, and `SubagentEngine` refuses new ones, so the parent pauses at its next step. Anthropic chats on listed models also send `output_config.task_budget` with the configured token budget, unchanged by Continue so the cached prefix holds.
 
@@ -86,7 +89,7 @@ The user can keep typing while a run works. A message sent then is queued, not s
 
 - **In the transcript.** A message told mid-task shows as a lighter, smaller bubble labelled "Told while working". The agent's acknowledgement is its next narration or reply. The task's checklist stays current across it (`currentTodos` skips mid-task messages). There is no separate "finish up" control: neither Claude Code (queued messages reach Claude "as soon as those tool calls finish, within the same turn"; Esc interrupts) nor Codex (`turn/steer` appends to the in-flight turn; `turn/interrupt` is separate) has one. A wrap-up request is an ordinary mid-task message, and Stop stays the hard stop.
 - **Order.** An open `ask_user` question takes typed text first; an approval card doesn't block queueing. Messages keep their order, and each can be edited or cancelled until it's taken.
-- **Durable.** `MessageQueue` keeps each chat's queue as a small JSON file in `noBackupFilesDir/queued` (no database change; a restored backup never brings back a stale queue). A taken message stays on disk until it is stored in the chat under the same id, so a crash in between neither loses nor duplicates it. After Stop, an error or a restart, the chat offers Send or Discard; queued messages never start a run on their own after one of those.
+- **Durable.** `MessageQueue` keeps each chat's queue as a small JSON file in `noBackupFilesDir/queued` (no database change; a restored backup never brings back a stale queue). It is written to a temp file, flushed to the disk (`fsync`) and renamed over the old file, so a power cut leaves the old queue or the new one; an unreadable file is renamed to `<chat>.json.corrupt` (never deleted) and a failed write is reported once per streak, both to Settings → About & privacy → Diagnostics. A taken message stays on disk until it is stored in the chat under the same id, so a crash in between neither loses nor duplicates it. After Stop, an error or a restart, the chat offers Send or Discard; queued messages never start a run on their own after one of those.
 - **Helpers.** Steer on a working helper's row (`SubagentEngine.steer`) uses the same hook: the note joins the helper's own transcript at its next step, with a hidden line saying it came from the user. A note the helper never read (it finished first) is queued in the parent chat, prefixed with the helper's name, so nothing typed is lost. Helper notes live in memory only; helpers cut off by a restart aren't resumed anyway.
 
 ### Side questions (`/btw`, `SideQuestions`)

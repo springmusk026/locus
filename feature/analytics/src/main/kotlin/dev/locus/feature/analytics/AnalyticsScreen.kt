@@ -90,20 +90,35 @@ import dev.locus.core.model.UsageSource
 import dev.locus.core.model.toolLabelText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.localizedToolActivity
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import dev.locus.core.designsystem.DateSkeleton
+import dev.locus.core.designsystem.formatDateTime
+import dev.locus.core.designsystem.usdEstimate
+import dev.locus.core.designsystem.usdText
 import kotlin.math.roundToInt
 
+/**
+ * Insights. [providerName] is how it shows a saved provider's name: feature/analytics doesn't use core/ui, so the
+ * app hands over its `providerName` (a preset's English name, "Custom" or "On this phone …", in the app's
+ * language; any other name as it is). Without one, the name shows as saved.
+ */
 @Composable
 fun AnalyticsRoute(
     onBack: () -> Unit,
     onOpenConversation: (String) -> Unit,
     viewModel: AnalyticsViewModel = hiltViewModel(),
+    providerName: (Resources, String) -> String = { _, name -> name },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    AnalyticsScreen(state, onBack = onBack, onPeriod = viewModel::setPeriod, onOpenConversation = onOpenConversation, onTurnOnPrices = viewModel::turnOnPrices)
+    val resources = LocalResources.current
+    AnalyticsScreen(
+        state,
+        onBack = onBack,
+        onPeriod = viewModel::setPeriod,
+        onOpenConversation = onOpenConversation,
+        onTurnOnPrices = viewModel::turnOnPrices,
+        providerName = { providerName(resources, it) },
+    )
 }
 
 @Composable
@@ -113,6 +128,7 @@ internal fun AnalyticsScreen(
     onPeriod: (AnalyticsPeriod) -> Unit,
     onOpenConversation: (String) -> Unit,
     onTurnOnPrices: () -> Unit = {},
+    providerName: (String) -> String = { it },
 ) {
     val report = state.report
     Scaffold(
@@ -174,13 +190,15 @@ internal fun AnalyticsScreen(
                     // A breakdown is only worth showing once something has a price.
                     if (report.cost.models.any { it.cost.priced > 0 }) {
                         item(key = "cost-models-label") { SectionLabel(stringResource(R.string.analytics_section_spend_models)) }
-                        item(key = "cost-models") { CostRows(report.cost.models.map { m -> costModelTitle(m, report, state.catalog, state.listed) to m.cost }, Modifier.entrance(2)) }
+                        item(key = "cost-models") {
+                            CostRows(report.cost.models.map { m -> costModelTitle(m, report, state.catalog, state.listed, providerName) to m.cost }, Modifier.entrance(2))
+                        }
                         item(key = "cost-sources-label") { SectionLabel(stringResource(R.string.analytics_section_spend_sources)) }
                         item(key = "cost-sources") { CostRows(report.cost.sources.map { sourceLabel(it.source) to it.cost }, Modifier.entrance(2)) }
                     }
                     if (report.models.isNotEmpty()) {
                         item(key = "models-label") { SectionLabel(stringResource(R.string.analytics_section_models)) }
-                        item(key = "models") { ModelsCard(report, state.catalog, state.listed, Modifier.entrance(2)) }
+                        item(key = "models") { ModelsCard(report, state.catalog, state.listed, providerName, Modifier.entrance(2)) }
                     }
                     // Only worth a section once something besides chat replies used tokens.
                     if (report.sources.any { it.source != UsageSource.CHAT }) {
@@ -364,9 +382,9 @@ private fun CostRows(rows: List<Pair<String, CostEstimate>>, modifier: Modifier 
                         Text(costLabel(LocalResources.current, c), style = RowFigure)
                         SupportingText(
                             if (c.unpriced > 0 && c.priced > 0) {
-                                stringResource(R.string.analytics_cost_row_unpriced, c.unpriced, c.requests)
+                                pluralStringResource(R.plurals.analytics_cost_row_unpriced, c.unpriced, c.unpriced, c.requests)
                             } else {
-                                stringResource(R.string.analytics_row_requests_short, c.requests)
+                                pluralStringResource(R.plurals.analytics_row_requests_short, c.requests, c.requests)
                             },
                             style = LocusType.mono,
                         )
@@ -378,31 +396,43 @@ private fun CostRows(rows: List<Pair<String, CostEstimate>>, modifier: Modifier 
 }
 
 /** The model's name as [ModelsCard] shows it. */
-private fun costModelTitle(m: ModelCost, report: AnalyticsReport, catalog: ModelCatalogIndex?, listed: Map<String, ModelList>): String =
-    report.models.firstOrNull { it.providerId == m.providerId && it.model == m.model }?.let { modelTitle(it, catalog, listed) }
-        ?: m.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: m.providerName
+private fun costModelTitle(
+    m: ModelCost,
+    report: AnalyticsReport,
+    catalog: ModelCatalogIndex?,
+    listed: Map<String, ModelList>,
+    providerName: (String) -> String,
+): String =
+    report.models.firstOrNull { it.providerId == m.providerId && it.model == m.model }?.let { modelTitle(it, catalog, listed, providerName) }
+        ?: m.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(m.providerName)
 
 @Composable
-private fun ModelsCard(report: AnalyticsReport, catalog: ModelCatalogIndex?, listed: Map<String, ModelList>, modifier: Modifier = Modifier) {
+private fun ModelsCard(
+    report: AnalyticsReport,
+    catalog: ModelCatalogIndex?,
+    listed: Map<String, ModelList>,
+    providerName: (String) -> String,
+    modifier: Modifier = Modifier,
+) {
     val max = report.models.maxOf { it.tokens }.coerceAtLeast(1)
     CardGroup(modifier) {
         report.models.forEachIndexed { i, m ->
             if (i > 0) GroupDivider(inset = Insets.iconRow)
             ListRow(
-                title = modelTitle(m, catalog, listed),
+                title = modelTitle(m, catalog, listed, providerName),
                 leading = {
                     if (m.model.isNotBlank()) ModelLogo(m.model, size = IconSize.tile) else ProviderBadge(m.providerName, m.providerUrl, m.onDevice, size = IconSize.tile)
                 },
                 meta = {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        if (m.model.isNotBlank()) SupportingText(stringResource(R.string.analytics_models_via, m.providerName), style = LocusType.mono, maxLines = 1)
+                        if (m.model.isNotBlank()) SupportingText(stringResource(R.string.analytics_models_via, providerName(m.providerName)), style = LocusType.mono, maxLines = 1)
                         ShareBar(m.tokens.toFloat() / max)
                     }
                 },
                 trailing = {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(compactCount(m.tokens), style = RowFigure)
-                        SupportingText(stringResource(R.string.analytics_row_requests_short, m.requests), style = LocusType.mono)
+                        SupportingText(pluralStringResource(R.plurals.analytics_row_requests_short, m.requests, m.requests), style = LocusType.mono)
                     }
                 },
             )
@@ -423,7 +453,7 @@ private fun SourcesCard(report: AnalyticsReport, modifier: Modifier = Modifier) 
                 trailing = {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(compactCount(s.tokens), style = RowFigure)
-                        SupportingText(stringResource(R.string.analytics_row_requests_short, s.requests), style = LocusType.mono)
+                        SupportingText(pluralStringResource(R.plurals.analytics_row_requests_short, s.requests, s.requests), style = LocusType.mono)
                     }
                 },
             )
@@ -465,7 +495,7 @@ private fun ToolsCard(report: AnalyticsReport, modifier: Modifier = Modifier) {
             colors = listOf(neutral, critical),
             selected = selected,
             onSelect = { selected = it },
-            description = stringResource(if (report.bucketDays == 1) R.string.analytics_tools_chart_day else R.string.analytics_tools_chart_week, tools.calls, tools.failures),
+            description = pluralStringResource(if (report.bucketDays == 1) R.plurals.analytics_tools_chart_day else R.plurals.analytics_tools_chart_week, tools.failures, tools.calls, tools.failures),
             modifier = Modifier.padding(top = Spacing.lg),
             size = ChartSize.Compact,
         )
@@ -504,7 +534,7 @@ private fun SlowestTools(tools: ToolStats, modifier: Modifier = Modifier) {
             if (i > 0) GroupDivider(inset = Spacing.lg + IconSize.tileSmall + Spacing.md)
             val (accent, icon) = accentFor(t.name)
             val callsText = pluralStringResource(R.plurals.analytics_slow_calls, t.calls, t.name, t.calls)
-            val failedText = if (t.failures > 0) stringResource(R.string.analytics_slow_failed, t.failures) else ""
+            val failedText = if (t.failures > 0) pluralStringResource(R.plurals.analytics_slow_failed, t.failures, t.failures) else ""
             ListRow(
                 title = slowToolTitle(LocalResources.current, t.name),
                 leading = { AccentTile(accent, icon) },
@@ -538,7 +568,7 @@ private fun BusiestChats(report: AnalyticsReport, onOpen: (String) -> Unit, modi
                 onClick = { onOpen(c.conversationId) },
                 meta = {
                     SupportingText(
-                        stringResource(R.string.analytics_chats_summary, compactCount(c.tokens), c.requests, c.toolCalls),
+                        pluralStringResource(R.plurals.analytics_chats_summary, c.toolCalls, compactCount(c.tokens), c.requests, c.toolCalls),
                         style = LocusType.mono,
                         maxLines = 1,
                     )
@@ -644,9 +674,13 @@ private fun ChartCaption(report: AnalyticsReport, selected: Int?, describe: @Com
 // Formatting
 // ---------------------------------------------------------------------------------------------
 
-// Built per call so a locale change while the app runs is picked up.
-private fun date(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+/** A bar's day under a chart, "10 Nov" ("11月10日" in Chinese), in the app's language. */
+internal fun chartDate(resources: Resources, millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    formatDateTime(millis, DateSkeleton.DAY_MONTH, resources.configuration.locales[0], zone)
+
+// Read from the composition's resources, so a language change while the app runs is picked up.
+@Composable
+private fun date(millis: Long): String = chartDate(LocalResources.current, millis)
 
 /**
  * An estimated spend in words: "≈$1.24", "≈$1.24+" when some requests had no price, "<$0.01",
@@ -656,12 +690,12 @@ internal fun costLabel(resources: Resources, c: CostEstimate): String = when {
     c.requests == 0 -> "–"
     c.unknown -> resources.getString(R.string.analytics_cost_unknown)
     else -> {
-        val amount = when {
-            c.usd <= 0.0 -> "$0.00"
-            c.usd < 0.01 -> "<$0.01"
-            else -> "≈" + String.format(Locale.US, "$%.2f", c.usd)
+        // Money the language's way ("≈1,24 US$" in Spanish); the stored estimate stays in dollars.
+        if (c.usd <= 0.0) {
+            usdText(resources, 0.0).let { if (c.partial) resources.getString(dev.locus.core.designsystem.R.string.designsystem_money_or_more, it) else it }
+        } else {
+            usdEstimate(resources, c.usd, c.partial)
         }
-        amount + if (c.partial) "+" else ""
     }
 }
 
@@ -706,8 +740,13 @@ internal fun slowToolTitle(resources: android.content.res.Resources, name: Strin
  * The name the model picker shows: the provider's own name for the model, else the models.dev
  * catalogue's, else its id as every screen shortens it ([dev.locus.core.model.ModelNames.short]).
  */
-internal fun modelTitle(m: ModelUsage, catalog: ModelCatalogIndex?, listed: Map<String, ModelList>): String {
-    if (m.model.isBlank()) return m.providerName
+internal fun modelTitle(
+    m: ModelUsage,
+    catalog: ModelCatalogIndex?,
+    listed: Map<String, ModelList>,
+    providerName: (String) -> String = { it },
+): String {
+    if (m.model.isBlank()) return providerName(m.providerName)
     val fromProvider = m.providerId?.let { (listed[it] as? ModelList.Loaded)?.models?.firstOrNull { r -> r.id == m.model }?.displayName }
     return fromProvider?.takeIf { it.isNotBlank() && it != m.model }
         ?: m.format?.let { catalog?.lookup(m.providerUrl, it, m.model)?.name?.takeIf(String::isNotBlank) }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- RunTextUi.kt: provider errors, run notices and progress, budget, receipts and speeds from core (LlmErrorText, RunNote, BudgetReached, TaskReceipt) -->
     <string name="chat_error_provider_words">%1$s devolvió HTTP %2$s: %3$s</string>
     <string name="chat_error_bad_request">%1$s no pudo aceptar la solicitud (HTTP 400).</string>
@@ -81,6 +81,7 @@
     <string name="chat_run_background_helper">Un ayudante terminó mientras Locus estaba en segundo plano. ¿Continuar con su informe?</string>
     <string name="chat_run_background_queued">Locus no pudo enviar tu mensaje en cola mientras estaba en segundo plano. ¿Continuar?</string>
     <string name="chat_run_tool_gone">No se pudo ejecutar: esa herramienta ya no está disponible.</string>
+    <string name="chat_run_busy_not_started">Locus sigue trabajando en este chat, así que no se envió. Vuelve a intentarlo cuando termine.</string>
     <string name="chat_run_no_provider">Primero añade un proveedor de modelos en Ajustes → Modelos.</string>
     <string name="chat_budget_paused_reached">En pausa: se alcanzó el presupuesto de %1$s de esta tarea.</string>
     <string name="chat_budget_stopped_reached">Detenida: se alcanzó el presupuesto de %1$s de esta tarea.</string>
@@ -361,6 +362,7 @@
     <string name="chat_screen_editing_body">Al enviar se crea una rama nueva; el original y sus respuestas se conservan. Cierra para enviarlo como mensaje nuevo.</string>
     <string name="chat_screen_editing_title">Editando un mensaje</string>
     <string name="chat_screen_stop_editing">Dejar de editar</string>
+    <string name="chat_screen_plan_change_prefix">Cambia el plan:</string>
     <string name="chat_screen_editing_queued_body">Al enviar se cambia el mensaje en cola antes de que salga.</string>
     <string name="chat_screen_editing_queued_title">Editando un mensaje en cola</string>
     <string name="chat_screen_cool_title">Deja que el teléfono se enfríe</string>
@@ -375,7 +377,11 @@
     </plurals>
     <string name="chat_screen_hide_steps">Ocultar pasos</string>
     <string name="chat_screen_show_steps">Mostrar pasos</string>
-    <string name="chat_screen_n_failed">%1$d con error</string>
+    <plurals name="chat_screen_n_failed">
+        <item quantity="one">%1$d con error</item>
+        <item quantity="many">%1$d con error</item>
+        <item quantity="other">%1$d con error</item>
+    </plurals>
     <string name="chat_screen_working">trabajando</string>
     <string name="chat_screen_temporary_title">Un chat temporal</string>
     <string name="chat_screen_welcome">¿En qué trabajamos?</string>
@@ -496,7 +502,11 @@
     <string name="chat_home_tasks">Tareas</string>
     <string name="chat_home_tasks_none">Tareas, ninguna aún</string>
     <string name="chat_home_tasks_paused">Tareas, todas en pausa</string>
-    <string name="chat_home_tasks_scheduled">Tareas, %1$d programadas</string>
+    <plurals name="chat_home_tasks_scheduled">
+        <item quantity="one">Tareas, %1$d programada</item>
+        <item quantity="many">Tareas, %1$d programadas</item>
+        <item quantity="other">Tareas, %1$d programadas</item>
+    </plurals>
     <string name="chat_home_files">Archivos</string>
     <string name="chat_home_files_description">Archivos del espacio de trabajo y Linux</string>
     <string name="chat_home_activity">Actividad</string>
@@ -508,6 +518,7 @@
     <string name="chat_home_working_status">Trabajando</string>
     <string name="chat_home_stopped_early">Se detuvo antes · toca para continuar</string>
     <string name="chat_home_scheduled_task">Tarea programada</string>
+    <string name="chat_home_draft">Borrador: %1$s</string>
     <string name="chat_home_unpin">Desfijar</string>
     <string name="chat_home_pin">Fijar arriba</string>
     <string name="chat_home_rename">Renombrar</string>
@@ -540,6 +551,9 @@
     <string name="chat_home_setup_linux_title">Instala Linux</string>
     <string name="chat_home_setup_linux_body">Un pequeño sistema Linux en este teléfono permite al agente ejecutar comandos, Python y git.</string>
     <string name="chat_home_setup_linux_action">Abrir Espacio de trabajo</string>
+    <string name="chat_home_import_title">Trae tus chats de ChatGPT o Claude</string>
+    <string name="chat_home_import_body">Importa su exportación de datos para tener aquí tus chats anteriores: de solo lectura, con búsqueda, y un chat nuevo puede continuar desde uno. El archivo se lee en este teléfono.</string>
+    <string name="chat_home_import_action">Importar chats</string>
     <string name="chat_home_setup_ssh_title">Agrega una máquina</string>
     <string name="chat_home_setup_ssh_body">Deja que el agente ejecute comandos en un equipo al que accedes por SSH.</string>
     <string name="chat_home_setup_ssh_action">Agregar una máquina</string>
@@ -552,8 +566,16 @@
     <string name="chat_home_new">Nuevo</string>
     <string name="chat_home_project_no_chats">Aún no hay chats</string>
     <string name="chat_home_project_needs_approval">Necesita aprobación</string>
-    <string name="chat_home_project_n_need_approval">%1$d necesitan aprobación</string>
-    <string name="chat_home_project_n_working">%1$d trabajando</string>
+    <plurals name="chat_home_project_n_need_approval">
+        <item quantity="one">%1$d necesita aprobación</item>
+        <item quantity="many">%1$d necesitan aprobación</item>
+        <item quantity="other">%1$d necesitan aprobación</item>
+    </plurals>
+    <plurals name="chat_home_project_n_working">
+        <item quantity="one">%1$d trabajando</item>
+        <item quantity="many">%1$d trabajando</item>
+        <item quantity="other">%1$d trabajando</item>
+    </plurals>
     <string name="chat_home_project_spoken">%1$s, proyecto</string>
     <string name="chat_home_project_last_active">última actividad: %1$s</string>
     <plurals name="chat_home_project_spoken_approvals">
@@ -582,8 +604,16 @@
     <string name="chat_heat_body_hot">Una respuesta del modelo en el dispositivo exige mucho al procesador durante un rato, así que el teléfono se calentará más y Android lo ralentizará.</string>
     <string name="chat_heat_body_battery_saver">Una respuesta del modelo en el dispositivo consume mucha batería.</string>
     <string name="chat_heat_body_critical">A esta temperatura Locus detiene antes las respuestas en el dispositivo para que el teléfono se enfríe; lo que se escribió se conserva.</string>
-    <string name="chat_heat_light_cpu">El modo ligero limita las respuestas a unos %1$d tokens y ejecuta el modelo en %2$d núcleos del procesador, así que calienta el teléfono más despacio, pero también responde más despacio. Se desactiva solo cuando el teléfono vuelve a la normalidad.</string>
-    <string name="chat_heat_light">El modo ligero limita las respuestas a unos %1$d tokens, así que hay menos trabajo. Se desactiva solo cuando el teléfono vuelve a la normalidad.</string>
+    <plurals name="chat_heat_light_cpu">
+        <item quantity="one">El modo ligero limita las respuestas a unos %1$d tokens y ejecuta el modelo en %2$d núcleo del procesador, así que calienta el teléfono más despacio, pero también responde más despacio. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+        <item quantity="many">El modo ligero limita las respuestas a unos %1$d tokens y ejecuta el modelo en %2$d núcleos del procesador, así que calienta el teléfono más despacio, pero también responde más despacio. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+        <item quantity="other">El modo ligero limita las respuestas a unos %1$d tokens y ejecuta el modelo en %2$d núcleos del procesador, así que calienta el teléfono más despacio, pero también responde más despacio. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+    </plurals>
+    <plurals name="chat_heat_light">
+        <item quantity="one">El modo ligero limita las respuestas a unos %1$d token, así que hay menos trabajo. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+        <item quantity="many">El modo ligero limita las respuestas a unos %1$d tokens, así que hay menos trabajo. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+        <item quantity="other">El modo ligero limita las respuestas a unos %1$d tokens, así que hay menos trabajo. Se desactiva solo cuando el teléfono vuelve a la normalidad.</item>
+    </plurals>
     <string name="chat_heat_use_light">Usar modo ligero</string>
     <string name="chat_heat_not_now">Ahora no</string>
     <string name="chat_heat_send_anyway">Enviar de todos modos</string>
@@ -630,7 +660,11 @@
     <string name="chat_composer_thinking_change">Cambiar esfuerzo de razonamiento</string>
     <string name="chat_composer_tools">Herramientas</string>
     <string name="chat_composer_tools_none">Ninguna en este chat</string>
-    <string name="chat_composer_tools_off">%1$d desactivadas</string>
+    <plurals name="chat_composer_tools_off">
+        <item quantity="one">%1$d desactivada</item>
+        <item quantity="many">%1$d desactivadas</item>
+        <item quantity="other">%1$d desactivadas</item>
+    </plurals>
     <string name="chat_composer_tools_all">Todas activas</string>
     <string name="chat_composer_stop">Detener</string>
     <string name="chat_composer_speak">Hablar</string>
@@ -675,7 +709,7 @@
     <string name="chat_modelsheet_search">Buscar en todos los modelos</string>
     <string name="chat_modelsheet_favourites">Favoritos</string>
     <string name="chat_modelsheet_recent">Recientes</string>
-    <string name="chat_modelsheet_all">Todos los modelos</string>
+    <string name="chat_modelsheet_all">Por proveedor</string>
     <string name="chat_modelsheet_no_match">Ningún modelo coincide con “%1$s”.</string>
     <string name="chat_modelsheet_get_on_device">Obtener un modelo en el dispositivo</string>
     <string name="chat_modelsheet_cache_note">Cambiar de modelo inicia una caché de prompt nueva para este chat, así que la siguiente respuesta vuelve a leer toda la conversación.</string>
@@ -685,7 +719,11 @@
     <string name="chat_modelsheet_collapsed">Contraído</string>
     <string name="chat_modelsheet_load_failed">No se pudo cargar la lista de modelos: %1$s</string>
     <string name="chat_modelsheet_loading">Cargando modelos…</string>
-    <string name="chat_modelsheet_more">%1$d más; busca para acotar.</string>
+    <plurals name="chat_modelsheet_more">
+        <item quantity="one">%1$d más; busca para acotar.</item>
+        <item quantity="many">%1$d más; busca para acotar.</item>
+        <item quantity="other">%1$d más; busca para acotar.</item>
+    </plurals>
     <string name="chat_modelsheet_chat_only_started">Este chat empezó con un modelo que no puede usar herramientas, así que no tiene ninguna. Cambiar de modelo lo mantiene así; inicia un chat nuevo para tener herramientas.</string>
     <string name="chat_modelsheet_chat_only_new">Los modelos marcados como Solo chat inician este chat sin herramientas: son demasiado pequeños, o no están preparados, para usarlas.</string>
     <string name="chat_modelsheet_default">Predeterminado</string>
@@ -704,6 +742,20 @@
         <item quantity="many">%1$s · %2$d modelos</item>
         <item quantity="other">%1$s · %2$d modelos</item>
     </plurals>
+    <plurals name="chat_modelsheet_status_chosen">
+        <item quantity="one">%1$s · %2$d de %3$d modelo</item>
+        <item quantity="many">%1$s · %2$d de %3$d modelos</item>
+        <item quantity="other">%1$s · %2$d de %3$d modelos</item>
+    </plurals>
+    <string name="chat_modelsheet_others">Otros modelos</string>
+    <string name="chat_modelsheet_others_note">No están en tus modelos. Elige uno para este chat o añádelo para que aparezca siempre.</string>
+    <string name="chat_modelsheet_add_to_yours">Añadir %1$s a tus modelos</string>
+    <string name="chat_modelsheet_add_models">Añadir modelos</string>
+    <string name="chat_modelsheet_choose_models">Elegir qué modelos aparecen</string>
+    <string name="chat_modelsheet_only_default">Solo aparece el predeterminado. Añade los modelos que usas o busca para encontrar cualquier modelo.</string>
+    <string name="chat_modelsheet_unlisted">No está en la lista del proveedor</string>
+    <string name="chat_modelsheet_load_failed_yours">No se pudo cargar la lista de modelos: %1$s. Tus modelos siguen apareciendo.</string>
+    <string name="chat_modelsheet_manage">Elegir los modelos que muestra cada proveedor</string>
     <string name="chat_projecteditor_new">Proyecto nuevo</string>
     <string name="chat_projecteditor_edit">Editar proyecto</string>
     <string name="chat_projecteditor_save">Guardar</string>
@@ -733,7 +785,11 @@
     <string name="chat_projecteditor_snapshots_note">Antes de cada comando, Locus copia los archivos del proyecto en su propio almacenamiento; un archivo que no cambió se guarda una sola vez. Omite la instantánea, y lo indica, cuando la carpeta tiene más de %1$s archivos o %2$s, o leerla tarda más de %3$s segundos. Se excluyen los enlaces y carpetas como .git, node_modules, build, dist, .venv y __pycache__. Las instantáneas se conservan para los últimos %4$s turnos, hasta %5$s días.</string>
     <string name="chat_projecteditor_permissions">Permisos</string>
     <string name="chat_projecteditor_permissions_hint">Estos ajustes solo pueden hacer una herramienta más estricta en este proyecto; Permitir requiere tu confirmación. Los cambios se aplican al instante, también a los chats en curso. En el resto de lugares, las herramientas siguen</string>
-    <string name="chat_projecteditor_set">%1$d definidos</string>
+    <plurals name="chat_projecteditor_set">
+        <item quantity="one">%1$d definido</item>
+        <item quantity="many">%1$d definidos</item>
+        <item quantity="other">%1$d definidos</item>
+    </plurals>
     <string name="chat_projecteditor_connectors">Conectores</string>
     <string name="chat_projecteditor_connector_allowed">Permitido en este proyecto</string>
     <string name="chat_projecteditor_connector_denied">No se usa en este proyecto</string>
@@ -751,9 +807,21 @@
         <item quantity="many">%1$d herramientas</item>
         <item quantity="other">%1$d herramientas</item>
     </plurals>
-    <string name="chat_projecteditor_n_ask">%1$d preguntan</string>
-    <string name="chat_projecteditor_n_denied">%1$d rechazadas</string>
-    <string name="chat_projecteditor_n_allowed">%1$d permitidas</string>
+    <plurals name="chat_projecteditor_n_ask">
+        <item quantity="one">%1$d pregunta</item>
+        <item quantity="many">%1$d preguntan</item>
+        <item quantity="other">%1$d preguntan</item>
+    </plurals>
+    <plurals name="chat_projecteditor_n_denied">
+        <item quantity="one">%1$d rechazada</item>
+        <item quantity="many">%1$d rechazadas</item>
+        <item quantity="other">%1$d rechazadas</item>
+    </plurals>
+    <plurals name="chat_projecteditor_n_allowed">
+        <item quantity="one">%1$d permitida</item>
+        <item quantity="many">%1$d permitidas</item>
+        <item quantity="other">%1$d permitidas</item>
+    </plurals>
     <string name="chat_projecteditor_policy">En todas partes: %1$s · aquí: %2$s</string>
     <string name="chat_projecteditor_policy_same">Igual</string>
     <string name="chat_projecteditor_policy_ask">Preguntar</string>
@@ -819,7 +887,11 @@
     <string name="chat_receipt_cost_unknown">Desconocido: models.dev no indica precio para estos modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
     <string name="chat_receipt_files">Archivos</string>
-    <string name="chat_receipt_files_changed">%1$d cambiados</string>
+    <plurals name="chat_receipt_files_changed">
+        <item quantity="one">%1$d cambiado</item>
+        <item quantity="many">%1$d cambiados</item>
+        <item quantity="other">%1$d cambiados</item>
+    </plurals>
     <string name="chat_receipt_checks">Comprobaciones</string>
     <string name="chat_receipt_approvals">Aprobaciones</string>
     <string name="chat_receipt_outside">Contenido externo</string>
@@ -886,7 +958,11 @@
     <string name="chat_remote_unlink_title">¿Ejecutar de nuevo en este teléfono?</string>
     <string name="chat_remote_unlink_body">Los comandos nuevos se ejecutan en Linux en el teléfono. La copia en %1$s se queda allí; Locus no la elimina.</string>
     <string name="chat_remote_unlink_confirm">Ejecutar en este teléfono</string>
-    <string name="chat_remote_and_more">…y %1$d más</string>
+    <plurals name="chat_remote_and_more">
+        <item quantity="one">…y %1$d más</item>
+        <item quantity="many">…y %1$d más</item>
+        <item quantity="other">…y %1$d más</item>
+    </plurals>
     <plurals name="chat_remote_files">
         <item quantity="one">%1$d archivo</item>
         <item quantity="many">%1$d archivos</item>
@@ -917,7 +993,11 @@
     <string name="chat_sentfile_no_app_share">Ninguna app puede compartir %1$s</string>
     <string name="chat_sent_title">Lo que se envió</string>
     <string name="chat_sent_loading">Cargando…</string>
-    <string name="chat_sent_missing">No se conservó para esta respuesta. Locus guarda las últimas %1$d solicitudes de los chats recientes solo en memoria, nunca en disco, así que no se pueden mostrar las respuestas antiguas ni las anteriores al último inicio de la app.</string>
+    <plurals name="chat_sent_missing">
+        <item quantity="one">No se conservó para esta respuesta. Locus guarda la última solicitud (%1$d) de los chats recientes solo en memoria, nunca en disco, así que no se pueden mostrar las respuestas antiguas ni las anteriores al último inicio de la app.</item>
+        <item quantity="many">No se conservó para esta respuesta. Locus guarda las últimas %1$d solicitudes de los chats recientes solo en memoria, nunca en disco, así que no se pueden mostrar las respuestas antiguas ni las anteriores al último inicio de la app.</item>
+        <item quantity="other">No se conservó para esta respuesta. Locus guarda las últimas %1$d solicitudes de los chats recientes solo en memoria, nunca en disco, así que no se pueden mostrar las respuestas antiguas ni las anteriores al último inicio de la app.</item>
+    </plurals>
     <string name="chat_sent_copied">Copiado</string>
     <string name="chat_sent_copy_text">Copiar texto</string>
     <string name="chat_sent_copy_json">Copiar JSON</string>
@@ -951,7 +1031,11 @@
     <string name="chat_side_caption">No se añade al chat.</string>
     <string name="chat_side_clear">Borrar</string>
     <string name="chat_side_close">Cerrar pregunta aparte</string>
-    <string name="chat_side_older">%1$d anteriores</string>
+    <plurals name="chat_side_older">
+        <item quantity="one">%1$d anterior</item>
+        <item quantity="many">%1$d anteriores</item>
+        <item quantity="other">%1$d anteriores</item>
+    </plurals>
     <string name="chat_side_answering">Respondiendo…</string>
     <string name="chat_side_tried_tools">Intentó usar una herramienta; las preguntas aparte no pueden ejecutar herramientas, así que no se ejecutó nada.</string>
     <string name="chat_helper_steer">Guiar</string>
@@ -1006,7 +1090,11 @@
     <string name="chat_checks_show_runs">Mostrar todas las ejecuciones</string>
     <string name="chat_checks_show_output">Mostrar salida</string>
     <string name="chat_checks_hide_output">Ocultar salida</string>
-    <string name="chat_checks_and_more">y %1$d más</string>
+    <plurals name="chat_checks_and_more">
+        <item quantity="one">y %1$d más</item>
+        <item quantity="many">y %1$d más</item>
+        <item quantity="other">y %1$d más</item>
+    </plurals>
     <string name="chat_checks_output">Salida</string>
     <plurals name="chat_checks_runs_in_turn">
         <item quantity="one">%1$d ejecución en este turno</item>
@@ -1134,8 +1222,16 @@
     <string name="chat_budget_cost_off">Para calcular el costo se necesitan los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos.</string>
     <string name="chat_budget_cost_not_loaded">Los precios de los modelos aún no se cargaron; abre la lista de modelos una vez para obtenerlos.</string>
     <string name="chat_budget_cost_no_price">models.dev no tiene precio para %1$s, así que no se puede estimar el costo.</string>
-    <string name="chat_checklist_progress">%1$d de %2$d hechas</string>
-    <string name="chat_checklist_progress_current">%1$d de %2$d hechas · %3$s</string>
+    <plurals name="chat_checklist_progress">
+        <item quantity="one">%1$d de %2$d hecha</item>
+        <item quantity="many">%1$d de %2$d hechas</item>
+        <item quantity="other">%1$d de %2$d hechas</item>
+    </plurals>
+    <plurals name="chat_checklist_progress_current">
+        <item quantity="one">%1$d de %2$d hecha · %3$s</item>
+        <item quantity="many">%1$d de %2$d hechas · %3$s</item>
+        <item quantity="other">%1$d de %2$d hechas · %3$s</item>
+    </plurals>
     <string name="chat_thought_label">Pensó</string>
     <string name="chat_thought_moment">Pensó un momento</string>
     <string name="chat_thought_seconds">Pensó durante %1$d s</string>
@@ -1219,7 +1315,11 @@
     <string name="chat_sent_row_cache">Caché</string>
     <string name="chat_sent_on_this_phone">En este teléfono</string>
     <string name="chat_sent_format_chatgpt">Responses (plan de ChatGPT)</string>
-    <string name="chat_sent_reported">%1$,d informados</string>
+    <plurals name="chat_sent_reported">
+        <item quantity="one">%1$,d informado</item>
+        <item quantity="many">%1$,d informados</item>
+        <item quantity="other">%1$,d informados</item>
+    </plurals>
     <string name="chat_sent_row_cleared">Resultados de herramientas anteriores</string>
     <plurals name="chat_sent_cleared">
         <item quantity="one">%1$d borrado · ≈%2$s tokens ahorrados</item>
@@ -1311,7 +1411,11 @@
     <string name="chat_rewind_changed_since_title">Cambiado fuera de Locus desde entonces</string>
     <string name="chat_rewind_gone_title">No se puede restaurar</string>
     <string name="chat_rewind_effects_title">Se queda como está</string>
-    <string name="chat_rewind_more">y %1$d más</string>
+    <plurals name="chat_rewind_more">
+        <item quantity="one">y %1$d más</item>
+        <item quantity="many">y %1$d más</item>
+        <item quantity="other">y %1$d más</item>
+    </plurals>
     <string name="chat_rewind_agent_note">Locus le dice al agente qué cambió antes de su próxima respuesta.</string>
     <string name="chat_rewind_action">Rebobinar</string>
     <string name="chat_later_branch">Los mensajes posteriores están en otra rama.</string>
@@ -1556,7 +1660,11 @@
     <string name="chat_rules_delete_confirm">Eliminar</string>
     <string name="chat_projecteditor_rules">Reglas</string>
     <string name="chat_projecteditor_rules_none">Aún no hay reglas</string>
-    <string name="chat_projecteditor_rules_suspended">%1$s · %2$d suspendidas</string>
+    <plurals name="chat_projecteditor_rules_suspended">
+        <item quantity="one">%1$s · %2$d suspendida</item>
+        <item quantity="many">%1$s · %2$d suspendidas</item>
+        <item quantity="other">%1$s · %2$d suspendidas</item>
+    </plurals>
     <string name="chat_projecteditor_rules_note">Comandos que se ejecutan tras una edición o antes de que el agente termine, y comandos que se bloquean.</string>
     <plurals name="chat_projecteditor_rules_count">
         <item quantity="one">%1$d regla</item>
@@ -1586,8 +1694,7 @@
     <string name="chat_compare_kept">Elegida</string>
     <string name="chat_compare_streaming">Segunda respuesta: %1$s · solo lectura</string>
     <string name="chat_compare_price_unknown">desconocido</string>
-    <string name="chat_compare_price_tiny">&lt; US$0,001</string>
-    <string name="chat_compare_price">US$%1$s</string>
+    <string name="chat_compare_price_tiny">&lt; %1$s</string>
     <string name="chat_compare_confirm_title">¿Enviar a los dos modelos?</string>
     <string name="chat_compare_confirm_send">Enviar a los dos</string>
     <string name="chat_compare_confirm_first">Tu mensaje va al modelo de este chat y a un segundo. Las dos respuestas se muestran como ‹ 1/2 ›, cada una con su modelo; quédate con la que prefieras.</string>
@@ -1715,4 +1822,99 @@
     <string name="chat_page_not_kept_message">Locus no tiene una copia de esta página. Guarda las páginas más recientes de cada chat, no las de antes de esta función, de una copia de seguridad restaurada o de un chat copiado. Los detalles del paso siguen mostrando lo que leyó.</string>
     <string name="chat_page_when">Visto %1$s</string>
     <string name="chat_page_picture">La página tal como se veía</string>
+    <string name="chat_clip_request">Solicitud de Locus</string>
+    <string name="chat_clip_code">Código</string>
+    <string name="chat_clip_error">Error de Locus</string>
+    <string name="chat_clip_link">Enlace</string>
+    <string name="chat_export_untitled">Chat</string>
+    <string name="chat_export_dated">%1$s · exportado desde Locus</string>
+    <string name="chat_export_undated">Exportado desde Locus</string>
+    <string name="chat_export_speaker">%1$s:</string>
+    <string name="chat_export_summarised">Los mensajes anteriores se resumieron aquí para ahorrar espacio.</string>
+    <string name="chat_export_ran_anyway">Ejecutaste la llamada bloqueada de todos modos: %1$s</string>
+    <string name="chat_export_approved">Lo aprobaste en Te necesita: %1$s</string>
+    <string name="chat_export_sent">Te envió %1$s</string>
+    <string name="chat_export_provider_draft">Preparó el proveedor %1$s (%2$s) para que lo revises en %3$s</string>
+    <string name="chat_export_changed">Cambió %1$s (%2$s)</string>
+    <string name="chat_export_changed_undone">Cambió %1$s (%2$s, deshecho)</string>
+    <string name="chat_export_step_failed">%1$s (falló)</string>
+    <string name="chat_export_step_not_run">%1$s (no se ejecutó)</string>
+    <string name="chat_export_typed">Escribió en la página</string>
+    <string name="chat_export_type">Escribir en la página</string>
+    <string name="chat_export_field">%1$s: %2$s</string>
+    <string name="chat_export_receipt">Recibo de la tarea: %1$s</string>
+    <string name="chat_voice_say_tap_to_talk">Toca para hablar</string>
+    <string name="chat_voice_say_nothing_heard">No se oyó nada. Toca para hablar</string>
+    <string name="chat_voice_say_note_ack">Entendido. Locus lo leerá después de este paso.</string>
+    <string name="chat_voice_say_no_reply">La tarea terminó sin una respuesta que leer.</string>
+    <string name="chat_voice_say_mic_needed">El modo de voz necesita el micrófono. Permítelo y toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_paused_transient">En pausa mientras otra app usa el audio. Locus seguirá cuando termine.</string>
+    <string name="chat_voice_say_paused_focus">En pausa porque otra app está reproduciendo audio. Toca para seguir.</string>
+    <string name="chat_voice_say_paused_background">En pausa mientras Locus estaba en segundo plano. Toca para seguir.</string>
+    <string name="chat_voice_say_did_not_start">Locus no empezó con eso.</string>
+    <string name="chat_voice_say_needs_screen">%1$s Revisa el chat y toca para volver a hablar.</string>
+    <string name="chat_voice_say_recognizer_busy">Otra app está usando el reconocimiento de voz. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_answering">Respondiendo</string>
+    <string name="chat_voice_say_sending">Enviando</string>
+    <string name="chat_voice_say_finishing">Terminando</string>
+    <string name="chat_voice_say_thinking">Pensando</string>
+    <string name="chat_voice_say_denied">Rechazado.</string>
+    <string name="chat_voice_say_allowed">Permitido.</string>
+    <string name="chat_voice_say_not_clear">La voz no obtuvo una respuesta clara.</string>
+    <string name="chat_voice_say_went_wrong">Algo salió mal. %1$s</string>
+    <string name="chat_voice_say_first_status">Estoy en ello. %1$s.</string>
+    <string name="chat_voice_say_status">%1$s.</string>
+    <string name="chat_voice_say_tap_memory">Esto cambia lo que Locus recuerda y la nota está en la pantalla, así que necesita que la mires y toques.</string>
+    <string name="chat_voice_say_tap_reviewer">El revisor de seguridad marcó esto, así que necesita un toque.</string>
+    <string name="chat_voice_say_tap_unknown">Esto necesita un toque.</string>
+    <string name="chat_voice_say_tap_must_confirm">Parece un pago u otra acción que hay que confirmar, así que necesita un toque.</string>
+    <string name="chat_voice_say_tap_tainted">Locus leyó contenido externo durante esta tarea, así que esto necesita un toque.</string>
+    <string name="chat_voice_say_tap_private_data">Esta tarea leyó tus datos privados y esto abre una dirección nueva, así que necesita un toque.</string>
+    <string name="chat_voice_say_tap_scope">Esto va más allá de lo que la tarea debía hacer, así que necesita un toque.</string>
+    <string name="chat_voice_say_locus_wants">Locus quiere: %1$s</string>
+    <string name="chat_voice_say_helper_wants">%1$s quiere: %2$s</string>
+    <string name="chat_voice_say_ask_prompt">%1$s. Di permitir o rechazar.</string>
+    <string name="chat_voice_say_confirm_prompt">Para permitirlo, di confirmar. O di no.</string>
+    <string name="chat_voice_say_tap_prompt">%1$s. %2$s Toca Permitir o Rechazar en la pantalla.</string>
+    <string name="chat_voice_say_unclear_tap">No lo entendí. Toca Permitir o Rechazar en la pantalla.</string>
+    <string name="chat_voice_say_unclear_again">Perdona, di permitir o rechazar.</string>
+    <string name="chat_voice_say_unclear_confirm">Perdona, di confirmar para permitirlo, o di no.</string>
+    <string name="chat_voice_say_asks">%1$s pregunta: %2$s</string>
+    <string name="chat_voice_say_you_can_say">%1$s Puedes decir %2$s.</string>
+    <string name="chat_voice_say_list_join">%1$s, %2$s</string>
+    <string name="chat_voice_say_list_last">%1$s o %2$s</string>
+    <string name="chat_voice_say_no_recognizer">Este teléfono no tiene reconocimiento de voz. Instala uno (como Speech Services by Google) y toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_could_not_start">No se pudo iniciar el reconocimiento de voz. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_needs_connection">El reconocimiento de voz necesita conexión ahora. Revísala y toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_service_busy">El servicio de voz está ocupado. Espera un momento y toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_no_language">El reconocimiento de voz de este teléfono aún no tiene tu idioma. Añádelo en los ajustes de voz del teléfono.</string>
+    <string name="chat_voice_say_no_microphone">No se pudo grabar con el micrófono. Puede que otra app lo esté usando. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_recognizer_closed">El reconocimiento de voz se cerró. Toca para iniciarlo de nuevo.</string>
+    <string name="chat_voice_say_listening_stopped">Se dejó de escuchar. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_voice_downloading">La voz todavía se está descargando. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_could_not_speak">No se pudo leer la respuesta en voz alta. Toca para volver a intentarlo.</string>
+    <string name="chat_voice_say_no_engine">No hay ningún motor de texto a voz instalado. Añade uno (como Speech Services by Google) y vuelve a intentarlo.</string>
+    <string name="chat_voice_say_on_device">Reconocimiento en el dispositivo</string>
+    <string name="chat_voice_say_on_device_note">La voz se convierte en texto en este teléfono.</string>
+    <string name="chat_voice_say_system_recognizer">Reconocimiento de voz del sistema</string>
+    <string name="chat_voice_say_prefer_offline_note">Se le pidió que no salga del teléfono; si lo hace depende de esa app.</string>
+    <string name="chat_voice_say_online_note">Este reconocimiento puede enviar tu voz a su propio servicio.</string>
+    <string name="chat_voice_say_blocked_model">El modelo del chat no puede recibir ese mensaje.</string>
+    <string name="chat_voice_say_blocked_heat">El teléfono está caliente o en ahorro de batería, así que Locus pregunta antes de responder en el dispositivo.</string>
+    <string name="chat_voice_answer_yes" tools:ignore="Typos">sí si vale permitir permite permitido permítelo aprobar apruebo aprobado acepto aceptar claro adelante ok</string>
+    <string name="chat_voice_answer_confirm" tools:ignore="Typos">confirmar confirmo confirmado confírmalo</string>
+    <string name="chat_voice_answer_no" tools:ignore="Typos">no nunca rechazar rechazo rechazado rechaza denegar deniega denegado cancelar cancela detén</string>
+    <string name="chat_voice_answer_negators" tools:ignore="Typos">no nunca</string>
+    <string name="chat_speech_code">Bloque de código.</string>
+    <string name="chat_speech_table">Tabla.</string>
+    <string name="chat_speech_link">enlace</string>
+    <string name="chat_speech_more_on_screen">El resto está en la pantalla.</string>
+    <string name="chat_speech_nothing_to_read">Listo. La respuesta está en la pantalla.</string>
+    <string name="chat_screen_suggestion_web">Busca en la web las noticias de tecnología más importantes de esta semana y resúmelas</string>
+    <string name="chat_screen_suggestion_packing">Haz una lista de equipaje para un viaje de 3 días y guárdala en mi espacio de trabajo</string>
+    <string name="chat_screen_suggestion_script">Escribe un script de Python que renombre mis fotos por fecha y luego ejecútalo</string>
+    <string name="chat_screen_suggestion_week">Planifica mi semana: pregúntame qué tengo y luego añade los eventos a mi calendario</string>
+    <string name="chat_run_backups_skipped">Modelos de respaldo omitidos: %1$s.</string>
+    <string name="chat_run_skipped_model">%1$s: %2$s</string>
+    <string name="chat_run_skipped_join">%1$s; %2$s</string>
 </resources>

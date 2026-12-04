@@ -36,7 +36,16 @@ class TriggerScreenshots : ScreenshotTest() {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun tick() = Thread.sleep(3)
+    /**
+     * Tasks list newest first by creation time. Each task is stamped a millisecond after the one before,
+     * not left to the clock (a fast run makes several in the same millisecond), so their order is the same every run.
+     */
+    private var lastCreated = System.currentTimeMillis()
+
+    private suspend fun TestGraph.inOrder(id: String): String {
+        database.scheduledTaskDao.upsert(database.scheduledTaskDao.get(id)!!.copy(createdAt = ++lastCreated))
+        return id
+    }
 
     private fun vm(g: TestGraph, calendar: FakeCalendarReader = FakeCalendarReader()) = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, calendar, g.reminders, g.io)
 
@@ -49,23 +58,18 @@ class TriggerScreenshots : ScreenshotTest() {
     fun rows() {
         val g = TestGraph(scope)
         runBlocking {
-            val standup = g.tasks.create("Standup prep", "Before standup, list what I did yesterday from my notes.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR, contains = "standup"))
+            val standup = g.inOrder(g.tasks.create("Standup prep", "Before standup, list what I did yesterday from my notes.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR, contains = "standup")))
             g.tasks.setTriggerState(standup, TriggerState(health = TriggerHealth.NO_PERMISSION, message = "Locus can't read the calendar. Open the task and allow calendar access."))
-            tick()
-            val backups = g.tasks.create("Backup alerts", "Say what failed and the likely cause.", 60, trigger = ntfy)
+            val backups = g.inOrder(g.tasks.create("Backup alerts", "Say what failed and the likely cause.", 60, trigger = ntfy))
             g.tasks.setTriggerState(backups, TriggerState(health = TriggerHealth.OFFLINE, message = "Couldn't reach ntfy.sh: no connection.", checkedAt = System.currentTimeMillis() - 600_000))
-            tick()
-            val invoices = g.tasks.create("Invoices", "Summarise the invoice and when it's due.", 60, trigger = TaskTrigger(TriggerSource.MAIL, from = "@billing.example"))
+            val invoices = g.inOrder(g.tasks.create("Invoices", "Summarise the invoice and when it's due.", 60, trigger = TaskTrigger(TriggerSource.MAIL, from = "@billing.example")))
             g.tasks.setTriggerState(invoices, TriggerState(health = TriggerHealth.OK, checkedAt = System.currentTimeMillis() - 120_000))
             g.tasks.recordRun(invoices, "c1", "Hetzner invoice: €8.21, due 20 Nov.", TaskRunOutcome.DONE)
-            tick()
-            val home = g.tasks.create("Left home", "Remind me what's left today.", 60, trigger = TaskTrigger(TriggerSource.APP, eventName = "left-home"))
+            val home = g.inOrder(g.tasks.create("Left home", "Remind me what's left today.", 60, trigger = TaskTrigger(TriggerSource.APP, eventName = "left-home")))
             g.taskWork.setEventRun(home, RunNowStatus.RUNNING)
-            tick()
-            val paused = g.tasks.create("Release notes", "Draft notes for the release mail.", 60, trigger = TaskTrigger(TriggerSource.APP, eventName = "release"))
+            val paused = g.inOrder(g.tasks.create("Release notes", "Draft notes for the release mail.", 60, trigger = TaskTrigger(TriggerSource.APP, eventName = "release")))
             g.tasks.setEnabled(paused, false)
-            tick()
-            g.tasks.create("Morning weather", "Will it rain in Kathmandu today?", 1_440)
+            g.inOrder(g.tasks.create("Morning weather", "Will it rain in Kathmandu today?", 1_440))
         }
         val vm = vm(g)
         vm.ready { it is TasksUiState.Ready && it.tasks.size == 6 && it.tasks.any { t -> t.active != null } }
@@ -83,6 +87,36 @@ class TriggerScreenshots : ScreenshotTest() {
         val draft = TaskDraft(title = "Morning weather", prompt = "Will it rain in Kathmandu today? Say if I need an umbrella.", intervalMinutes = 1_440, firstRunAt = 7 * 60 + 30)
         snap("task-sheet-starting-at", heightDp = 1600) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}) }
         snapAfter("task-sheet-starting-at-picker", listOf(Step.Tap("Starting at")), heightDp = 1600) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}) }
+    }
+
+    /**
+     * Editing a daily task: one on a plain period (what it does now, and the offer to set a time), one at 07:00,
+     * and the picker, which has no "Right after saving" for a task that exists.
+     */
+    @Test
+    fun editTimeOfDay() {
+        val g = TestGraph(scope)
+        val now = java.time.ZonedDateTime.of(2026, 11, 26, 14, 46, 0, 0, java.time.ZoneId.of("Asia/Kathmandu"))
+        val vm = vm(g).also { it.clock = { now.toInstant().toEpochMilli() }; it.zone = { now.zone } }
+        val plain = TaskDraft(title = "Morning digest", prompt = "Give me a short morning digest for today.", intervalMinutes = 1_440)
+        snap("task-sheet-edit-time-unset", heightDp = 1400) { TaskSheet(plain, "Morning digest", vm, onDismiss = {}, onSave = {}) }
+        snap("task-sheet-edit-time-set", heightDp = 1400) { TaskSheet(plain.copy(firstRunAt = 7 * 60), "Morning digest", vm, onDismiss = {}, onSave = {}) }
+        snapAfter("task-sheet-edit-time-picker", listOf(Step.Tap("Time of day")), heightDp = 1400) {
+            TaskSheet(plain.copy(firstRunAt = 7 * 60), "Morning digest", vm, onDismiss = {}, onSave = {})
+        }
+    }
+
+    /** The list: a task at a time of day says it, and an opened daily task on a plain period says how to give it one. */
+    @Test
+    fun timeOfDayRows() {
+        val g = TestGraph(scope)
+        runBlocking {
+            g.inOrder(g.tasks.create("News digest", "Summarise my unread feeds.", 1_440, firstRunMinuteOfDay = 7 * 60))
+            g.inOrder(g.tasks.create("Morning digest", "Give me a short morning digest for today.", 1_440))
+        }
+        val vm = vm(g)
+        vm.ready { it is TasksUiState.Ready && it.tasks.size == 2 && it.tasks.any { t -> t.timeOfDay != null } }
+        snapAfter("tasks-time-of-day", steps = listOf(Step.Tap("Morning digest")), heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
 
     private fun sheet(name: String, draft: TaskDraft, calendar: FakeCalendarReader = FakeCalendarReader(), heightDp: Int = 1800, editing: String? = null) {
@@ -125,7 +159,7 @@ class TriggerScreenshots : ScreenshotTest() {
     )
 
     @Test
-    fun digest() = sheet("task-sheet-digest", TaskDraft.morningDigest(TaskConditions()), heightDp = 1400)
+    fun digest() = sheet("task-sheet-digest", TaskDraft.morningDigest(TaskConditions(), "Morning digest"), heightDp = 1400)
 
     @Test
     fun testSheet() {

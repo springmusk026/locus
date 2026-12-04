@@ -275,13 +275,46 @@ class TasksViewModelTest {
             assertEquals(TasksViewModel.Setup(calendarAllowed = true, calendars = listOf("Work")), vm.setup.first { it.calendarAllowed })
 
             vm.zone = { java.time.ZoneOffset.UTC }
-            val digest = TaskDraft.morningDigest(TaskConditions())
+            val digest = TaskDraft.morningDigest(TaskConditions(), "Morning digest")
             assertEquals(1_440, digest.intervalMinutes)
             assertNull(digest.toTrigger)
             vm.create(digest).join()
             val id = g.taskWork.scheduled.keys.single()
             val delay = g.taskWork.initialDelays.getValue(id)
             assertTrue(delay in 1..86_400_000, "$delay")
+            // The time itself goes to the schedule, so it holds through daylight saving.
+            assertEquals(7 * 60, g.taskWork.timesOfDay[id])
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `editing a daily task on a plain period sets its time of day, and the row shows it`() = runTest {
+        try {
+            val g = graph()
+            g.tasks.create("Morning digest", "Digest", 1_440)
+            g.tasks.create("Feeds", "Anything new?", 360)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val digest = ready(vm).tasks.single { it.task.title == "Morning digest" }
+            assertNull(digest.timeOfDay)
+            val draft = vm.draftOf(digest.task)
+            assertNull(draft.firstRunAt)
+
+            vm.update(digest.task.id, draft.copy(firstRunAt = 7 * 60)).join()
+            assertEquals(7 * 60, g.taskWork.timesOfDay[digest.task.id])
+            assertEquals(7 * 60, ready(vm).tasks.single { it.task.title == "Morning digest" }.timeOfDay)
+            // The editor opens on that time now, and moves it.
+            val again = vm.draftOf(ready(vm).tasks.single { it.task.title == "Morning digest" }.task)
+            assertEquals(7 * 60, again.firstRunAt)
+            vm.update(digest.task.id, again.copy(firstRunAt = 6 * 60 + 30)).join()
+            assertEquals(6 * 60 + 30, ready(vm).tasks.single { it.task.title == "Morning digest" }.timeOfDay)
+
+            // Every 6 hours has no time of day.
+            val feeds = ready(vm).tasks.single { it.task.title == "Feeds" }
+            assertNull(feeds.timeOfDay)
+            assertNull(vm.draftOf(feeds.task).firstRunAt)
         } finally {
             host.clear()
         }

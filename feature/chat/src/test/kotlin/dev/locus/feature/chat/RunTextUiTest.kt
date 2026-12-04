@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * The run's errors, notices, budget and receipt lines read in English exactly as core writes them, and in
@@ -59,17 +60,33 @@ class RunTextUiTest {
     private fun sample(kind: LlmErrorText.Kind): LlmErrorText = LlmErrorText(kind, listOf("OpenRouter", "429", "Rate limit exceeded"))
 
     @Test
+    fun aPresetProvidersNameIsTranslatedInItsErrors() {
+        val text = LlmErrorText(LlmErrorText.Kind.RATE_LIMITED, listOf("Custom"))
+        // English is the core's word for word; Spanish names the preset as Settings does.
+        assertEquals(text.english, llmErrorInWords(english, text))
+        assertTrue(llmErrorInWords(spanish, text).startsWith("Personalizado "), llmErrorInWords(spanish, text))
+        // A name the user gave stays as it is; ChatGPT's own messages carry no provider.
+        assertTrue(llmErrorInWords(spanish, LlmErrorText(LlmErrorText.Kind.RATE_LIMITED, listOf("My proxy"))).startsWith("My proxy "))
+        val chatGpt = LlmErrorText(LlmErrorText.Kind.CHATGPT_UNSUPPORTED_PARAM, listOf("Custom"))
+        assertTrue("Custom" in llmErrorInWords(spanish, chatGpt))
+    }
+
+    @Test
     fun everyProviderErrorReadsAsCoreWritesIt() {
         LlmErrorText.Kind.entries.forEach { kind ->
             val text = sample(kind)
             assertEquals(text.english, llmErrorInWords(english, text), kind.name)
             assertNotEquals(text.english, llmErrorInWords(spanish, text), kind.name)
         }
-        // With a reset time, today and another day, as core/llm words it.
+        // With a reset time, today and another day, as core/llm words it. The time is in the language's own
+        // order and clock (#320): British English writes it as the core does ("18:08", "11 Nov, 18:08");
+        // US English on its 12-hour clock.
         val now = System.currentTimeMillis() / 1000
+        val british = resources(Locale.UK)
         for (at in listOf(now + 600, now + 3 * 86_400)) {
             val limit = LlmErrorText(LlmErrorText.Kind.CHATGPT_LIMIT, resetsAt = at)
-            assertEquals(limit.english, llmErrorInWords(english, limit))
+            assertEquals(limit.english, llmErrorInWords(british, limit).replace('\u202F', ' ').replace('\u00A0', ' '))
+            assertTrue(Regex("""resets at .*\d:\d\d\s[AP]M\.$""").containsMatchIn(llmErrorInWords(english, limit)), llmErrorInWords(english, limit))
         }
     }
 
@@ -84,6 +101,20 @@ class RunTextUiTest {
             ChatGptErrors.fromCode(null, null, requestId = "req_1").text!!,
         )
         errors.forEach { assertEquals(it.english, llmErrorInWords(english, it)) }
+    }
+
+    @Test
+    fun backupsPassedOverAreSaidInTheUsersLanguage() {
+        // AgentLoop adds them after the error, in English, for the model-free log and Diagnostics.
+        val error = "Groq refused.\n${dev.locus.core.agent.AgentLoop.BACKUPS_SKIPPED}blind (Prov): no vision; tiny (Prov): no tool calling, context too small (8K, needs ~40K)."
+        assertEquals(error, backupsSkippedInWords(english, error))
+        assertEquals(
+            "Groq refused.\nModelos de respaldo omitidos: blind (Prov): sin visión; tiny (Prov): sin llamadas a herramientas, contexto demasiado pequeño (8K, necesita ~40K).",
+            backupsSkippedInWords(spanish, error),
+        )
+        // A reason Locus didn't write is kept as it came; text without the list is left alone.
+        assertEquals("x\nModelos de respaldo omitidos: m: odd reason.", backupsSkippedInWords(spanish, "x\nBackup models skipped: m: odd reason."))
+        assertEquals("Something else", backupsSkippedInWords(spanish, "Something else"))
     }
 
     @Test
@@ -119,6 +150,22 @@ class RunTextUiTest {
         val otherAgain = RunFailure.of(LlmException("o"), "o", "P", "m", 0, other, "t", null)
         listOf(one, two, three, quota, busy, busyAgain, other, otherAgain).forEach { assertEquals(it.advice, failureAdviceInWords(english, it), "${it.cause} ${it.occurrences}") }
         assertEquals(LikelyCause.REQUEST, two.cause)
+    }
+
+    @Test
+    fun aPlanThatCantStartSaysWhyInTheLanguage() {
+        val gone = RunNote.PlanRunUnavailable(
+            "claude-haiku-5-5 (Anthropic)",
+            "its provider is no longer set up",
+            dev.locus.core.linux.EngineText.Res(dev.locus.core.data.R.string.data_plan_run_provider_gone),
+        )
+        assertEquals(gone.english, runNoteInWords(english, gone))
+        assertEquals(
+            "No se pudo ejecutar el plan en claude-haiku-5-5 (Anthropic): su proveedor ya no está configurado. Elige otro modelo o ejecútalo en el de este chat.",
+            runNoteInWords(spanish, gone),
+        )
+        // Without words (an older notice), the English reason as before.
+        assertTrue("its provider is no longer set up" in runNoteInWords(spanish, gone.copy(reasonText = null)))
     }
 
     @Test

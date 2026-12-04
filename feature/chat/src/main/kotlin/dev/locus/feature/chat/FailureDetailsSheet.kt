@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,12 +52,12 @@ internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss
     val rows = remember(failure, resources) { failureRows(failure).map { it.shown(resources) } }
     LocusSheet(
         title = stringResource(R.string.chat_failure_title),
-        subtitle = "${failure.provider} · ${ModelNames.short(failure.model)}",
+        subtitle = "${providerName(failure.provider)} · ${ModelNames.short(failure.model)}",
         onDismiss = onDismiss,
         action = stringResource(if (copied) R.string.chat_failure_copied else R.string.chat_failure_copy),
         onAction = {
             scope.launch {
-                clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus error", failureReport(failure, message))))
+                clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText(resources.getString(R.string.chat_clip_error), failureReport(failure, message))))
                 copied = true
             }
         },

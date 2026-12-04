@@ -90,6 +90,7 @@ class SettingsRepository @Inject constructor(
                 defaultProviderId = s.defaultProviderId.takeUnless { it == id } ?: remaining.firstOrNull()?.id,
                 fallbackModels = s.fallbackModels.filterNot { it.providerId == id },
                 effortChosen = s.effortChosen - id,
+                pickerModels = s.pickerModels - id,
             )
         }
         secrets.put(SecretStore.providerKey(id), null)
@@ -242,6 +243,9 @@ class SettingsRepository @Inject constructor(
     /** Quick start: these skipped steps come back on Home as setup cards (docs/design/onboarding-quick-start.md). */
     suspend fun deferSetup(items: Set<dev.locus.core.model.SetupItem>) = store.updateData { it.copy(setupLater = it.setupLater + items) }
 
+    /** Home's import card was dismissed, or chats were imported: it goes for good (docs/design/import-chats.md). */
+    suspend fun closeImportOffer() = store.updateData { if (it.importOfferClosed) it else it.copy(importOfferClosed = true) }
+
     /** A deferred step that was set up or dismissed: its Home card goes for good. */
     suspend fun clearSetup(items: Set<dev.locus.core.model.SetupItem>) = store.updateData {
         if (it.setupLater.none { item -> item in items }) it else it.copy(setupLater = it.setupLater - items)
@@ -281,6 +285,20 @@ class SettingsRepository @Inject constructor(
 
     /** Remembers a model picked in the model sheet as recently used. */
     suspend fun recordRecentModel(ref: ModelRef) = store.updateData { it.copy(recentModels = ModelRefs.pushRecent(it.recentModels, ref.normalized())) }
+
+    /**
+     * Changes which of [providerId]'s models the model sheet lists ("your models", docs/design/model-picker.md),
+     * from what it lists now with the provider's list [listed] (null while not loaded).
+     */
+    suspend fun changePickerModels(providerId: String, listed: List<String>?, change: dev.locus.core.model.PickerChange) =
+        store.updateData { dev.locus.core.model.PickerModels.apply(it, providerId, listed, change) }
+
+    /**
+     * Stores [provider]'s first "your models" when its list ([listed]) is long and nothing is stored yet; [extra]
+     * are the models chats and projects use. Nothing is written otherwise.
+     */
+    suspend fun seedPickerModels(provider: ProviderConfig, listed: List<String>, extra: Collection<String>) =
+        store.updateData { s -> s.providers.firstOrNull { it.id == provider.id }?.let { dev.locus.core.model.PickerModels.seed(s, it, listed, extra) } ?: s }
 
     /** The default task budget (see [AppSettings.taskBudget]). */
     suspend fun setTaskBudget(budget: dev.locus.core.model.TaskBudget) = store.updateData { it.copy(taskBudget = budget) }

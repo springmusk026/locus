@@ -156,7 +156,11 @@
     <string name="onboarding_identity_editor_title">Editar arquivos diretamente</string>
     <string name="onboarding_identity_editor_body">Opcional. Markdown que seu agente lê no início de cada chat.</string>
     <string name="onboarding_identity_editor_done">Concluir</string>
-    <string name="onboarding_identity_editor_over_budget">%1$d caracteres; só os primeiros %2$d são usados</string>
+    <plurals name="onboarding_identity_editor_over_budget">
+        <item quantity="one">%1$d caractere; só os primeiros %2$d são usados</item>
+        <item quantity="many">%1$d caracteres; só os primeiros %2$d são usados</item>
+        <item quantity="other">%1$d caracteres; só os primeiros %2$d são usados</item>
+    </plurals>
     <string name="onboarding_identity_editor_budget">%1$d / %2$d</string>
     <string name="onboarding_identity_editor_name_hint">Mantenha uma linha “- Name: …”: é como o agente se chama.</string>
     <string name="onboarding_identity_route_title">Identidade do agente</string>
@@ -243,6 +247,13 @@
     <string name="onboarding_done_linux_missing">Não instalado. Instale quando quiser em Espaço de trabalho.</string>
     <string name="onboarding_done_machines">Máquinas</string>
     <string name="onboarding_done_integrations">Integrações</string>
+    <string name="onboarding_done_import_title">Traga seus chats do ChatGPT ou do Claude</string>
+    <string name="onboarding_done_import_body">Importe a exportação de dados deles como chats somente leitura que você pode pesquisar aqui</string>
+    <plurals name="onboarding_done_import_done">
+        <item quantity="one">%1$d chat importado. Toque para importar mais.</item>
+        <item quantity="many">%1$d chats importados. Toque para importar mais.</item>
+        <item quantity="other">%1$d chats importados. Toque para importar mais.</item>
+    </plurals>
     <string name="onboarding_done_none">Nenhum</string>
     <string name="onboarding_done_checked">Concluído</string>
 

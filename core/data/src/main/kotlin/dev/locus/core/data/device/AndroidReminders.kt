@@ -18,18 +18,19 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.locus.core.data.R
+import dev.locus.core.data.agent.NotificationIntents
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
+import dev.locus.core.linux.EngineText
 import dev.locus.core.model.AppLockSettings
 import dev.locus.core.model.Reminder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -93,11 +94,12 @@ class AndroidReminderNotifier @Inject constructor(
     override fun show(reminder: Reminder, late: Boolean) {
         if (!canNotify()) return
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders you asked Locus to set"
+            NotificationChannel(CHANNEL, context.getString(R.string.data_notif_channel_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.data_notif_channel_reminders_description)
             },
         )
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+            NotificationIntents.forActivity(launch, "reminder", reminder.id)
             reminder.conversationId?.let { OpenChatLink.attach(context, launch, it) }
             PendingIntent.getActivity(context, ("reminder-open:" + reminder.id).hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
@@ -113,7 +115,7 @@ class AndroidReminderNotifier @Inject constructor(
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_agent)
                 .setContentTitle(text)
-                .setContentText(reminderLine(reminder, late, ZoneId.systemDefault()))
+                .setContentText(reminderLine(late, reminderTime(reminder.at, ZoneId.systemDefault())).asString(context.resources))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .privateWhenLocked(context, lock, CHANNEL)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -122,27 +124,42 @@ class AndroidReminderNotifier @Inject constructor(
                 .setWhen(reminder.at)
                 .setShowWhen(true)
                 .setAutoCancel(true)
-                .addAction(0, "Snooze 10 min", ReminderIntents.broadcast(context, ReminderIntents.ACTION_SNOOZE, reminder.id))
-                .addAction(0, "Done", ReminderIntents.broadcast(context, ReminderIntents.ACTION_DONE, reminder.id))
+                .addAction(0, context.getString(R.string.data_reminder_snooze), ReminderIntents.broadcast(context, ReminderIntents.ACTION_SNOOZE, reminder.id))
+                .addAction(0, context.getString(R.string.data_reminder_done), ReminderIntents.broadcast(context, ReminderIntents.ACTION_DONE, reminder.id))
                 .build(),
         )
     }
 
     override fun dismiss(id: String) = NotificationManagerCompat.from(context).cancel(ReminderIntents.notificationId(id))
 
+    /** When the reminder was due, in the app's language and the phone's 12/24-hour setting. */
+    private fun reminderTime(at: Long, zone: ZoneId): String {
+        val locale = context.resources.configuration.locales[0]
+        val skeleton = reminderSkeleton(at, System.currentTimeMillis(), zone, android.text.format.DateFormat.is24HourFormat(context))
+        val format = android.icu.text.DateFormat.getInstanceForSkeleton(skeleton, locale)
+        format.timeZone = android.icu.util.TimeZone.getTimeZone(zone.id)
+        return format.format(java.util.Date(at))
+    }
+
     companion object {
         const val CHANNEL = "reminders"
     }
 }
 
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-private val DAY_CLOCK = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ROOT)
+/**
+ * The notification's second line: "Reminder from Locus · 17:00", or "Late: it was due at 17:00 (the phone was
+ * off or asleep)" after the phone was off; [time] is when it was due ([AndroidReminderNotifier.reminderTime]).
+ */
+internal fun reminderLine(late: Boolean, time: String): EngineText =
+    EngineText.Res(if (late) R.string.data_notif_reminder_late else R.string.data_notif_reminder_line, time)
 
-/** The notification's second line: "Reminder from Locus · 17:00", or "Late: due 17:00" after the phone was off. */
-internal fun reminderLine(reminder: Reminder, late: Boolean, zone: ZoneId): String {
-    val due = Instant.ofEpochMilli(reminder.at).atZone(zone)
-    val time = if (due.toLocalDate() == Instant.now().atZone(zone).toLocalDate()) due.format(CLOCK) else due.format(DAY_CLOCK)
-    return if (late) "Late: it was due at $time (the phone was off or asleep)" else "Reminder from Locus · $time"
+/**
+ * The date-time skeleton for a reminder due at [at]: the time alone when it is today, else the weekday, day,
+ * month and time ("Tue 3 Nov, 17:00" in English); 24-hour or not as [is24Hour] says.
+ */
+internal fun reminderSkeleton(at: Long, now: Long, zone: ZoneId, is24Hour: Boolean): String {
+    val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return (if (today) "" else "EEEdMMM") + (if (is24Hour) "Hm" else "hm")
 }
 
 /** The broadcasts a reminder's alarm and notification buttons send ([ReminderReceiver]). */
@@ -160,17 +177,28 @@ object ReminderIntents {
      */
     fun intent(context: Context, action: String, id: String): Intent = Intent(context, ReminderReceiver::class.java)
         .setAction(action)
-        .setData("locus-reminder://$id/${action.substringAfterLast('.').lowercase()}".toUri())
+        .setData(dataUri(action, id).toUri())
         .putExtra(EXTRA_ID, id)
 
+    /**
+     * What tells two reminders' intents apart. The request code is a hash, so two ids can share one; Android
+     * treats intents with the same action, data and component as the same PendingIntent whatever the request
+     * code and extras, so the id is in the data.
+     */
+    internal fun dataUri(action: String, id: String): String =
+        "locus-reminder://${URLEncoder.encode(id, "UTF-8")}/${action.substringAfterLast('.').lowercase()}"
+
+    internal fun requestCode(action: String, id: String): Int = ("$action:$id").hashCode()
+
     fun broadcast(context: Context, action: String, id: String): PendingIntent =
-        PendingIntent.getBroadcast(context, ("$action:$id").hashCode(), intent(context, action, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        PendingIntent.getBroadcast(context, requestCode(action, id), intent(context, action, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
 /**
  * The reminder alarm, Snooze and Done, and the moments Android asks apps to set alarms again: after a
  * reboot ("all alarms are canceled when a device shuts down"), after an update, and when exact alarms are
- * granted (ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED). Not exported: the system's broadcasts
+ * granted (ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED). Also when the time zone or the clock
+ * changes, so a reminder set for a wall-clock time moves with the phone. Not exported: the system's broadcasts
  * reach it anyway, and no other app can send it one. Never starts an activity (Android 12's trampoline rule).
  */
 @AndroidEntryPoint
@@ -191,6 +219,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     ReminderIntents.ACTION_DONE -> id?.let { reminders.done(it) }
                     Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
                     AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+                    Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
                     -> reminders.rescheduleAll()
                 }
             } finally {

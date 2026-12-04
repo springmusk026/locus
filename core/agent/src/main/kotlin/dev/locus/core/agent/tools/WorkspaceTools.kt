@@ -9,6 +9,8 @@ import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -477,90 +479,161 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
     override fun describe(args: JsonObject) = "Search for \"${args.str("pattern")}\""
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
-        val raw = arg(args, "pattern")
-        val options = if (args.bool("ignore_case") == true) setOf(RegexOption.IGNORE_CASE) else emptySet()
-        val regex = runCatching { Regex(if (args.bool("literal") == true) Regex.escape(raw) else raw, options) }
-            .getOrElse { throw ToolException("Invalid pattern: ${it.message?.lineSequence()?.firstOrNull()}. Escape special characters, or set literal to true.") }
-        val glob = args.str("glob")?.let { g -> runCatching { CodeFiles.globRegex(g) }.getOrElse { throw ToolException("Invalid glob '$g'.") } }
-        val suffix = args.str("file_suffix")
-        val mode = args.str("output")?.lowercase() ?: "content"
-        if (mode !in setOf("content", "files", "count")) throw ToolException("output must be content, files or count.")
-        val context = (args.int("context") ?: 0).coerceIn(0, 10)
-        val max = (args.int("max_results") ?: MAX_MATCHES).coerceIn(1, 1000)
+        val query = Query.of(args, arg(args, "pattern"))
+        val includeIgnored = args.bool("include_ignored") == true
         var capped = ""
         val items: Sequence<Item> = connectedTarget(args)?.let { t ->
-            val c = ws.connected!!
-            val walk = c.walk(t, args.bool("include_ignored") == true)
+            val walk = ws.connected!!.walk(t, includeIgnored)
             if (walk.capped) capped = "\n…stopped after ${ConnectedFiles.MAX_WALK} entries in this connected folder; search a subfolder."
-            val isFile = !c.existing(t).isDirectory
-            walk.files.asSequence()
-                .filter { (at, entry) ->
-                    (suffix == null || at.name.endsWith(suffix)) && entry.size < MAX_FILE_BYTES &&
-                        (glob == null || glob.matches(if (isFile) at.name else at.segments.drop(t.segments.size).joinToString("/")))
-                }
-                .sortedBy { it.first.path }
-                .map { (at, entry) ->
-                    Item(at.path, entry.modified) {
-                        runCatching { c.readBytes(at, MAX_FILE_BYTES) }.getOrNull()
-                            ?.takeIf { b -> (0 until minOf(b.size, 4096)).none { b[it] == 0.toByte() } }
-                            ?.inputStream()?.bufferedReader()?.readLines()
-                    }
-                }
-        } ?: run {
-            val start = ws.existing(args.str("path") ?: ".")
-            CodeFiles.walk(ws, start, args.bool("include_ignored") == true)
-                .filter { f ->
-                    (suffix == null || f.name.endsWith(suffix)) && f.length() < MAX_FILE_BYTES &&
-                        (glob == null || glob.matches((if (start.isFile) f.name else f.relativeTo(start).path).replace(File.separatorChar, '/')))
-                }
-                .sortedBy { it.path }
-                .filter { CodeFiles.isText(it) }
-                .map { f -> Item(ws.relative(f), f.lastModified()) { runCatching { f.readLines() }.getOrNull() } }
-        }
+            connectedItems(t, walk, query)
+        } ?: workspaceItems(ws.existing(args.str("path") ?: "."), includeIgnored, query)
+        return if (query.mode == "content") contentResult(items, query, capped) else listResult(items, query, capped)
+    }
 
-        val out = StringBuilder()
-        var hits = 0
-        var stopped = false
-        val counts = mutableListOf<Pair<Item, Int>>()
-        for (file in items) {
-            if (stopped) break
-            val lines = file.lines() ?: continue
-            val matched = lines.indices.filter { regex.containsMatchIn(lines[it]) }
-            if (matched.isEmpty()) continue
-            if (mode != "content") {
-                counts += file to matched.size
-                if (counts.size >= max) stopped = true
-                continue
+    // ---- What to search
+
+    /** The pattern and filters from the call's arguments, checked in the order their problems are reported. */
+    private class Query(val regex: Regex, val glob: Regex?, val suffix: String?, val mode: String, val context: Int, val max: Int) {
+        /** Whether a file of [name] and [size] is searched; [globPath] is the path the glob is matched against. */
+        fun wants(name: String, size: Long, globPath: () -> String) =
+            (suffix == null || name.endsWith(suffix)) && size < MAX_FILE_BYTES && (glob == null || glob.matches(globPath()))
+
+        companion object {
+            fun of(args: JsonObject, raw: String): Query {
+                val regex = regex(args, raw)
+                val glob = args.str("glob")?.let { g -> runCatching { CodeFiles.globRegex(g) }.getOrElse { throw ToolException("Invalid glob '$g'.") } }
+                val suffix = args.str("file_suffix")
+                val mode = mode(args)
+                val context = (args.int("context") ?: 0).coerceIn(0, 10)
+                val max = (args.int("max_results") ?: MAX_MATCHES).coerceIn(1, 1000)
+                return Query(regex, glob, suffix, mode, context, max)
             }
-            val path = file.display
+
+            private fun regex(args: JsonObject, raw: String): Regex {
+                val options = if (args.bool("ignore_case") == true) setOf(RegexOption.IGNORE_CASE) else emptySet()
+                return runCatching { Regex(if (args.bool("literal") == true) Regex.escape(raw) else raw, options) }
+                    .getOrElse { throw ToolException("Invalid pattern: ${it.message?.lineSequence()?.firstOrNull()}. Escape special characters, or set literal to true.") }
+            }
+
+            private fun mode(args: JsonObject): String {
+                val mode = args.str("output")?.lowercase() ?: "content"
+                if (mode !in setOf("content", "files", "count")) throw ToolException("output must be content, files or count.")
+                return mode
+            }
+        }
+    }
+
+    /** The files of a connected folder's [walk] under [t], by path; a file with a NUL in its first 4 KB reads as null. */
+    private fun connectedItems(t: ConnectedFiles.Target, walk: ConnectedFiles.Walk, query: Query): Sequence<Item> {
+        val c = ws.connected!!
+        val isFile = !c.existing(t).isDirectory
+        return walk.files.asSequence()
+            .filter { (at, entry) -> query.wants(at.name, entry.size) { if (isFile) at.name else at.segments.drop(t.segments.size).joinToString("/") } }
+            .sortedBy { it.first.path }
+            .map { (at, entry) ->
+                Item(at.path, entry.modified) {
+                    runCatching { c.readBytes(at, MAX_FILE_BYTES) }.getOrNull()
+                        ?.takeIf { b -> (0 until minOf(b.size, TEXT_SNIFF_BYTES)).none { b[it] == 0.toByte() } }
+                        ?.inputStream()?.bufferedReader()?.readLines()
+                }
+            }
+    }
+
+    /** The text files under [start] in the workspace (or [start] itself), by path. */
+    private fun workspaceItems(start: File, includeIgnored: Boolean, query: Query): Sequence<Item> =
+        CodeFiles.walk(ws, start, includeIgnored)
+            .filter { f -> query.wants(f.name, f.length()) { (if (start.isFile) f.name else f.relativeTo(start).path).replace(File.separatorChar, '/') } }
+            .sortedBy { it.path }
+            .filter { CodeFiles.isText(it) }
+            .map { f -> Item(ws.relative(f), f.lastModified()) { runCatching { f.readLines() }.getOrNull() } }
+
+    // ---- output=content
+
+    private fun contentResult(items: Sequence<Item>, query: Query, capped: String): ToolResult {
+        val content = ContentLines(query.context, query.max)
+        for (file in items) {
+            if (content.stopped) break
+            val text = file.lines() ?: continue
+            val matched = text.indices.filter { query.regex.containsMatchIn(text[it]) }
+            if (matched.isEmpty()) continue
+            content.add(file.display, text, matched)
+        }
+        val out = content.out
+        val stop = when {
+            !content.stopped -> ""
+            content.atOutputLimit -> "\n…stopped at the output limit after ${counted(content.hits, "match", "matches")}; narrow the search."
+            else -> "\n…stopped at ${counted(query.max, "match", "matches")}; narrow the search."
+        }
+        val more = stop + capped
+        return if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(out.toString().trimEnd('\n') + more)
+    }
+
+    /** Matching lines as `path:line: text` with their context as `path-line- text`, groups split by `--`. */
+    private class ContentLines(private val context: Int, private val max: Int) {
+        val out = StringBuilder()
+        var stopped = false
+            private set
+
+        /** True when [MAX_CHARS], not max_results, stopped the output. */
+        var atOutputLimit = false
+            private set
+
+        /** Matches counted so far, including those shown only as another match's context. */
+        var hits = 0
+            private set
+
+        /** Adds one file's [matched] lines (indexes into [lines]), stopping at [max] matches or [MAX_CHARS]. */
+        fun add(path: String, lines: List<String>, matched: List<Int>) {
             val matchSet = matched.toSet()
             var printedTo = -1
             for (m in matched) {
                 if (hits >= max || out.length > MAX_CHARS) {
                     stopped = true
+                    atOutputLimit = hits < max
                     break
                 }
-                if (m <= printedTo) {
-                    hits++
-                    continue
-                }
-                val from = maxOf(m - context, printedTo + 1)
-                if (context > 0 && out.isNotEmpty() && (printedTo < 0 || from > printedTo + 1)) out.append("--\n")
-                for (i in from..minOf(m + context, lines.lastIndex)) {
-                    val sep = if (i in matchSet) ':' else '-'
-                    out.append(path).append(sep).append(i + 1).append(sep).append(' ').append(lines[i].take(300)).append('\n')
-                    printedTo = i
-                }
+                // A match already shown as context of the one before counts, but isn't shown again.
+                if (m > printedTo) printedTo = show(path, lines, matchSet, m, printedTo)
                 hits++
             }
         }
-        val more = (if (stopped) "\n…stopped at $max ${if (mode == "content") "matches" else "files"}; narrow the search." else "") + capped
-        return when (mode) {
-            "files" -> if (counts.isEmpty()) ToolResult("No matches.$capped")
-            else ToolResult(counts.sortedWith(compareByDescending<Pair<Item, Int>> { it.first.modified }.thenBy { it.first.display }).joinToString("\n") { it.first.display } + more)
-            "count" -> if (counts.isEmpty()) ToolResult("No matches.$capped")
-            else ToolResult(counts.joinToString("\n") { "${it.first.display}: ${it.second}" } + "\n${counts.sumOf { it.second }} matching lines in ${counts.size} files." + more)
-            else -> if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(out.toString().trimEnd('\n') + more)
+
+        /** Shows match [m] with its context after the lines up to [printedTo]; returns the last line shown. */
+        private fun show(path: String, lines: List<String>, matchSet: Set<Int>, m: Int, printedTo: Int): Int {
+            val from = maxOf(m - context, printedTo + 1)
+            if (context > 0 && out.isNotEmpty() && startsNewGroup(from, printedTo)) out.append("--\n")
+            var last = printedTo
+            for (i in from..minOf(m + context, lines.lastIndex)) {
+                val sep = if (i in matchSet) ':' else '-'
+                out.append(path).append(sep).append(i + 1).append(sep).append(' ').append(lines[i].take(MAX_LINE_CHARS)).append('\n')
+                last = i
+            }
+            return last
+        }
+
+        /** True when the lines from [from] don't continue the file's lines printed up to [printedTo]. */
+        private fun startsNewGroup(from: Int, printedTo: Int) = printedTo < 0 || from > printedTo + 1
+    }
+
+    // ---- output=files and output=count
+
+    private fun listResult(items: Sequence<Item>, query: Query, capped: String): ToolResult {
+        var stopped = false
+        val counts = mutableListOf<Pair<Item, Int>>()
+        for (file in items) {
+            if (stopped) break
+            val lines = file.lines() ?: continue
+            val matched = lines.indices.filter { query.regex.containsMatchIn(lines[it]) }
+            if (matched.isEmpty()) continue
+            counts += file to matched.size
+            if (counts.size >= query.max) stopped = true
+        }
+        if (counts.isEmpty()) return ToolResult("No matches.$capped")
+        val more = (if (stopped) "\n…stopped at ${counted(query.max, "file", "files")}; narrow the search." else "") + capped
+        return if (query.mode == "files") {
+            ToolResult(counts.sortedWith(compareByDescending<Pair<Item, Int>> { it.first.modified }.thenBy { it.first.display }).joinToString("\n") { it.first.display } + more)
+        } else {
+            ToolResult(counts.joinToString("\n") { "${it.first.display}: ${it.second}" } + "\n${counted(counts.sumOf { it.second }, "matching line", "matching lines")} in ${counted(counts.size, "file", "files")}." + more)
         }
     }
 
@@ -571,6 +644,13 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
         const val MAX_MATCHES = 200
         const val MAX_CHARS = 60_000
         const val MAX_FILE_BYTES = 5L * 1024 * 1024
+        const val MAX_LINE_CHARS = 300
+
+        /** A connected file with a NUL in this many first bytes is binary, as in [CodeFiles.isText]. */
+        const val TEXT_SNIFF_BYTES = 4096
+
+        /** "1 file", "2 files": tool results are English. */
+        fun counted(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
     }
 }
 
@@ -587,10 +667,13 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             .build(),
     )
 
-    override fun describe(args: JsonObject): String {
+    override fun describe(args: JsonObject) = describeText(args).english
+
+    override fun describeText(args: JsonObject): ApprovalLineText {
         val path = args.str("path")
         val existed = runCatching { ws.resolve(path.orEmpty()).exists() }.getOrDefault(false)
-        return "${if (existed) "Overwrite" else "Create"} $path (${args.str("content")?.length ?: 0} characters)"
+        val characters = args.str("content")?.length ?: 0
+        return ApprovalLineText.counted(if (existed) ApprovalPhrase.OVERWRITE_FILE else ApprovalPhrase.CREATE_FILE, characters, "$path", characters)
     }
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
@@ -642,7 +725,8 @@ private class EditFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : C
             .build(),
     )
 
-    override fun describe(args: JsonObject) = "Edit ${args.str("path")}"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.EDIT_FILE, "${args.str("path")}")
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val file = editable(ws, reads, arg(args, "path"))
@@ -677,7 +761,11 @@ private class MultiEdit(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             .build(),
     )
 
-    override fun describe(args: JsonObject) = "Edit ${args.str("path")} (${(args["edits"] as? JsonArray)?.size ?: 0} changes)"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject): ApprovalLineText {
+        val changes = (args["edits"] as? JsonArray)?.size ?: 0
+        return ApprovalLineText.counted(ApprovalPhrase.EDIT_FILE_CHANGES, changes, "${args.str("path")}", changes)
+    }
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val edits = args["edits"] as? JsonArray ?: throw ToolException("Missing 'edits'.")
@@ -747,19 +835,19 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
             .build(),
     )
 
-    override fun describe(args: JsonObject) = "Move ${args.str("from")} → ${args.str("to")}"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.MOVE, "${args.str("from")}", "${args.str("to")}")
 
     override val changedKeys = listOf("from", "to")
 
     /** Moving something out of a connected folder, or over something in one, deletes there: that always asks. */
-    override suspend fun mustConfirm(args: JsonObject): String? = withContext(Dispatchers.IO) {
+    override suspend fun mustConfirmText(args: JsonObject): ApprovalLineText? = withContext(Dispatchers.IO) {
         val from = runCatching { connectedTarget(args, "from") }.getOrNull()
         val to = runCatching { connectedTarget(args, "to") }.getOrNull()
         when {
             from != null && (to == null || to.folder.id != from.folder.id) ->
-                "This moves ${from.path} out of the connected folder ${from.folder.name}, which deletes it there. Deleting from a connected folder always asks."
-            to != null && args.bool("overwrite") == true ->
-                "This may replace ${to.path} in a connected folder. Deleting from a connected folder always asks."
+                ApprovalLineText(ApprovalPhrase.REASON_CONNECTED_MOVE_OUT, from.path, from.folder.name)
+            to != null && args.bool("overwrite") == true -> ApprovalLineText(ApprovalPhrase.REASON_CONNECTED_REPLACE, to.path)
             else -> null
         }
     }
@@ -792,41 +880,56 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
         val c = ws.connected!!
         val fromT = connectedTarget(args, "from")
         val toT = connectedTarget(args, "to")
-        fromT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("A connected folder itself can't be moved.") }
-        toT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("'${it.path}' is the connected folder itself.") }
+        requireMovable(c, fromT)
+        requireConnectedDestination(c, toT)
         val fromFile = if (fromT == null) ws.existing(arg(args, "from")) else null
         val fromEntry = fromT?.let(c::existing)
-        if (fromFile != null && fromFile == ws.resolve(".")) throw ToolException("The workspace root cannot be moved.")
+        requireNotRoot(fromFile)
         val toFile = if (toT == null) ws.resolve(arg(args, "to")) else null
-        if (fromT != null && toT != null && fromT.folder.id == toT.folder.id && toT.segments.take(fromT.segments.size) == fromT.segments) {
-            throw ToolException("Cannot move a folder into itself.")
-        }
-        val toExists = toT?.let { c.stat(it, fresh = true) != null } ?: FileTrees.exists(toFile!!)
+        if (intoItself(fromT, toT)) throw ToolException("Cannot move a folder into itself.")
+        val to = TransferEnd(toT, toFile)
+        val toExists = exists(c, to)
         val toShown = toT?.path ?: ws.relative(toFile!!)
         if (toExists && args.bool("overwrite") != true) throw ToolException("'$toShown' already exists. Set overwrite to true to replace it.")
         val isFile = fromEntry?.isDirectory == false || fromFile?.isFile == true
         val fromStored = fromT?.path ?: ws.stored(fromFile!!)
-        val replaced = if (!toExists) null else toT?.let { c.trash(it, TrashEntry.Reason.MOVED_OVER) } ?: ws.trash(toFile!!, TrashEntry.Reason.MOVED_OVER)
-        val kept: TrashEntry?
-        if (fromT != null && toT != null && fromT.folder.id == toT.folder.id && fromT.parent == toT.parent) {
-            // The provider's own rename: nothing is copied. A file keeps an earlier copy for undo.
-            kept = if (isFile) c.backup(fromT, TrashEntry.Reason.MOVED_AWAY) else null
-            c.rename(fromT, toT.name)
-        } else {
-            when {
-                fromT != null && toT != null -> c.copyWithin(fromT, toT)
-                toT != null -> c.copyIn(fromFile!!, toT)
-                else -> if (isFile) ws.write(toFile!!) { out -> c.open(fromT!!).use { it.copyTo(out) } } else c.copyOut(fromT!!, toFile!!)
-            }
-            // The source goes to the trash: the copy kept there is what undo puts back.
-            val trashed = fromT?.let { c.trash(it, TrashEntry.Reason.MOVED_AWAY) } ?: ws.trash(fromFile!!, TrashEntry.Reason.MOVED_AWAY)
-            kept = trashed.takeIf { isFile }
-        }
+        val replaced = if (!toExists) null else trashMovedOver(c, to)
+        val kept = move(c, TransferEnd(fromT, fromFile), to, isFile)
+        // A moved file can be undone; folders aren't tracked.
         if (kept != null) {
             changes += Touched(fromStored, existedBefore = true, beforeTrashId = kept.id)
-            changes += Touched(toT?.path ?: ws.stored(toFile!!), existedBefore = replaced != null, beforeTrashId = replaced?.id)
+            changes += Touched(stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id)
         }
         return ToolResult("Moved ${args.str("from")} → $toShown.")
+    }
+
+    private fun exists(c: ConnectedFiles, end: TransferEnd) = end.t?.let { c.stat(it, fresh = true) != null } ?: FileTrees.exists(end.file!!)
+
+    private fun stored(end: TransferEnd) = end.t?.path ?: ws.stored(end.file!!)
+
+    private fun requireMovable(c: ConnectedFiles, fromT: ConnectedFiles.Target?) {
+        fromT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("A connected folder itself can't be moved.") }
+    }
+
+    private fun requireNotRoot(fromFile: File?) {
+        if (fromFile != null && fromFile == ws.resolve(".")) throw ToolException("The workspace root cannot be moved.")
+    }
+
+    private fun trashMovedOver(c: ConnectedFiles, to: TransferEnd): TrashEntry =
+        to.t?.let { c.trash(it, TrashEntry.Reason.MOVED_OVER) } ?: ws.trash(to.file!!, TrashEntry.Reason.MOVED_OVER)
+
+    /** Moves [from] to [to] and returns what undo puts back for a file (null for a folder). */
+    private fun move(c: ConnectedFiles, from: TransferEnd, to: TransferEnd, isFile: Boolean): TrashEntry? {
+        if (sameFolderAndParent(from.t, to.t)) {
+            // The provider's own rename: nothing is copied. A file keeps an earlier copy for undo.
+            val kept = if (isFile) c.backup(from.t!!, TrashEntry.Reason.MOVED_AWAY) else null
+            c.rename(from.t!!, to.t!!.name)
+            return kept
+        }
+        copyBetween(ws, c, from, to, isFile)
+        // The source goes to the trash: the copy kept there is what undo puts back.
+        val trashed = from.t?.let { c.trash(it, TrashEntry.Reason.MOVED_AWAY) } ?: ws.trash(from.file!!, TrashEntry.Reason.MOVED_AWAY)
+        return trashed.takeIf { isFile }
     }
 }
 
@@ -842,7 +945,8 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
             .build(),
     )
 
-    override fun describe(args: JsonObject) = "Copy ${args.str("from")} → ${args.str("to")}"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.COPY, "${args.str("from")}", "${args.str("to")}")
 
     override val changedKeys = listOf("to")
 
@@ -863,25 +967,46 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
     /** A copy into, out of or within connected folders: how files get from a vault into the workspace for Linux, and back. */
     private fun copyConnected(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?, args: JsonObject, changes: MutableList<Touched>): ToolResult {
         val c = ws.connected!!
-        toT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("'${it.path}' is the connected folder itself.") }
+        requireConnectedDestination(c, toT)
         val fromFile = if (fromT == null) ws.existing(arg(args, "from")) else null
         val fromEntry = fromT?.let(c::existing)
         val toFile = if (toT == null) ws.resolve(arg(args, "to")) else null
         if (toT != null && c.stat(toT, fresh = true) != null) throw ToolException("'${toT.path}' already exists.")
         if (toFile != null && FileTrees.exists(toFile)) throw ToolException("'${ws.relative(toFile)}' already exists.")
-        if (fromT != null && toT != null && fromT.folder.id == toT.folder.id && toT.segments.take(fromT.segments.size) == fromT.segments) {
-            throw ToolException("Cannot copy a folder into itself.")
-        }
-        when {
-            fromT != null && toT != null -> c.copyWithin(fromT, toT)
-            toT != null -> c.copyIn(fromFile!!, toT)
-            fromEntry?.isDirectory == false -> ws.write(toFile!!) { out -> c.open(fromT!!).use { it.copyTo(out) } }
-            else -> c.copyOut(fromT!!, toFile!!)
-        }
+        if (intoItself(fromT, toT)) throw ToolException("Cannot copy a folder into itself.")
+        copyBetween(ws, c, TransferEnd(fromT, fromFile), TransferEnd(toT, toFile), fromIsFile = fromEntry?.isDirectory == false)
         val isDirectory = fromEntry?.isDirectory ?: fromFile!!.isDirectory
         changes += Touched(toT?.path ?: ws.stored(toFile!!), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory)
         val note = if (toT == null) " Linux sees it at /workspace/${ws.relative(toFile!!)}." else ""
         return ToolResult("Copied to ${toT?.path ?: ws.relative(toFile!!)}.$note")
+    }
+}
+
+// ---- move_path and copy_path with a connected folder at either end
+
+/** One end of a move or copy: a path in a connected folder ([t]), or else in the workspace ([file]). */
+private class TransferEnd(val t: ConnectedFiles.Target?, val file: File?)
+
+/** A connected-folder destination must be writable, and inside the folder rather than the folder itself. */
+private fun requireConnectedDestination(c: ConnectedFiles, toT: ConnectedFiles.Target?) {
+    toT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("'${it.path}' is the connected folder itself.") }
+}
+
+/** Whether [toT] is [fromT] or inside it, in the same connected folder. */
+private fun intoItself(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?): Boolean =
+    fromT != null && toT != null && fromT.folder.id == toT.folder.id && toT.segments.take(fromT.segments.size) == fromT.segments
+
+/** Whether [fromT] and [toT] are in the same folder of the same connected folder, so a move is a rename. */
+private fun sameFolderAndParent(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?): Boolean =
+    fromT != null && toT != null && fromT.folder.id == toT.folder.id && fromT.parent == toT.parent
+
+/** Copies [from] to [to], at least one of them in a connected folder; [fromIsFile] says whether a connected source is a file. */
+private fun copyBetween(ws: Workspace, c: ConnectedFiles, from: TransferEnd, to: TransferEnd, fromIsFile: Boolean) {
+    when {
+        from.t != null && to.t != null -> c.copyWithin(from.t, to.t)
+        to.t != null -> c.copyIn(from.file!!, to.t)
+        fromIsFile -> ws.write(to.file!!) { out -> c.open(from.t!!).use { it.copyTo(out) } }
+        else -> c.copyOut(from.t!!, to.file!!)
     }
 }
 
@@ -893,15 +1018,14 @@ private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
         ObjectSchema().string("path", "Path relative to the workspace root.").build(),
     )
 
-    override fun describe(args: JsonObject) = "Delete ${args.str("path")} (recoverable from trash)"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "${args.str("path")}")
 
     override val changedKeys = listOf("path")
 
     /** Deleting from a connected folder always asks, whatever the tool's setting or remembered approvals. */
-    override suspend fun mustConfirm(args: JsonObject): String? = withContext(Dispatchers.IO) {
-        runCatching { connectedTarget(args) }.getOrNull()?.let { t ->
-            "This deletes ${t.path} from the connected folder ${t.folder.name} (a copy is kept in Locus's trash). Deleting from a connected folder always asks."
-        }
+    override suspend fun mustConfirmText(args: JsonObject): ApprovalLineText? = withContext(Dispatchers.IO) {
+        runCatching { connectedTarget(args) }.getOrNull()?.let { t -> ApprovalLineText(ApprovalPhrase.REASON_CONNECTED_DELETE, t.path, t.folder.name) }
     }
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
@@ -928,7 +1052,8 @@ private class MakeDirectory(ws: Workspace) : WorkspaceTool(ws) {
         ObjectSchema().string("path", "Folder path relative to the workspace root.").build(),
     )
 
-    override fun describe(args: JsonObject) = "Create folder ${args.str("path")}"
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.MAKE_FOLDER, "${args.str("path")}")
 
     override val changedKeys = listOf("path")
 

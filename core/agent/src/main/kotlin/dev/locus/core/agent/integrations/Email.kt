@@ -1,5 +1,8 @@
 package dev.locus.core.agent.integrations
 
+import dev.locus.core.agent.AgentErrorPhrase
+import dev.locus.core.agent.AgentErrorText
+import dev.locus.core.agent.AgentTextError
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
@@ -8,6 +11,8 @@ import dev.locus.core.agent.bool
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -79,7 +84,10 @@ class EmailAccount(
     override fun toString() = "EmailAccount($username via ${smtp.host}:${smtp.port}${imap?.let { ", ${it.host}:${it.port}" }.orEmpty()})"
 }
 
-class EmailConfigException(message: String) : IllegalArgumentException(message)
+/** Why the email setting can't be read: [text] as data for Settings, the message its English (the email tools quote it to the model). */
+class EmailConfigException(override val text: AgentErrorText) : IllegalArgumentException(text.english), AgentTextError {
+    constructor(phrase: AgentErrorPhrase, vararg values: Any) : this(AgentErrorText(phrase, *values))
+}
 
 object EmailConfig {
     /**
@@ -96,7 +104,7 @@ object EmailConfig {
      */
     fun parse(value: String): EmailAccount {
         val text = value.trim()
-        if (text.isEmpty()) throw EmailConfigException("The email setting is empty.")
+        if (text.isEmpty()) throw EmailConfigException(AgentErrorPhrase.EMAIL_EMPTY)
         return if (text.startsWith("{")) parseJson(text) else parseLine(text)
     }
 
@@ -106,37 +114,37 @@ object EmailConfig {
         var rest = tokens.drop(1)
         val imap = rest.firstOrNull()?.takeIf { it.contains("://") }?.let { server(it, smtp = false) }
         if (imap != null) rest = rest.drop(1)
-        if (rest.any { it.contains("://") }) throw EmailConfigException("Expected the SMTP URL, then the IMAP URL, then an optional name.")
+        if (rest.any { it.contains("://") }) throw EmailConfigException(AgentErrorPhrase.EMAIL_LINE_ORDER)
         var nameText = rest.joinToString(" ")
         var address: String? = null
         Regex("<([^<>\\s]+)>\\s*$").find(nameText)?.let {
             address = it.groupValues[1]
             nameText = nameText.removeRange(it.range).trim()
         }
-        val user = smtp.user ?: imap?.user ?: throw EmailConfigException("Put the username and password in the SMTP URL: smtps://USER:PASSWORD@HOST:465")
-        val pass = smtp.password ?: imap?.password ?: throw EmailConfigException("The SMTP URL has a username but no password (USER:PASSWORD@HOST).")
+        val user = smtp.user ?: imap?.user ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_CREDENTIALS_IN_URL)
+        val pass = smtp.password ?: imap?.password ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_NO_PASSWORD)
         if (imap != null && imap.user != null && imap.user != user) {
-            throw EmailConfigException("Use the same account for SMTP and IMAP.")
+            throw EmailConfigException(AgentErrorPhrase.EMAIL_SAME_ACCOUNT)
         }
         return account(smtp.server, imap?.server, user, pass, nameText.takeIf { it.isNotBlank() }, address)
     }
 
     private fun parseJson(text: String): EmailAccount {
         val obj = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull()
-            ?: throw EmailConfigException("The email setting looks like JSON but doesn't parse.")
+            ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_BAD_JSON)
         fun s(key: String) = (obj[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        val smtp = server(s("smtp") ?: throw EmailConfigException("JSON form needs \"smtp\", e.g. \"smtps://smtp.example.com:465\"."), smtp = true)
+        val smtp = server(s("smtp") ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_JSON_NEEDS_SMTP), smtp = true)
         val imap = s("imap")?.let { server(it, smtp = false) }
-        val user = s("username") ?: s("user") ?: smtp.user ?: throw EmailConfigException("JSON form needs \"username\".")
-        val pass = s("password") ?: smtp.password ?: throw EmailConfigException("JSON form needs \"password\".")
+        val user = s("username") ?: s("user") ?: smtp.user ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_JSON_NEEDS_USERNAME)
+        val pass = s("password") ?: smtp.password ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_JSON_NEEDS_PASSWORD)
         return account(smtp.server, imap?.server, user, pass, s("name"), s("address"))
     }
 
     private fun account(smtp: MailServer, imap: MailServer?, user: String, pass: String, name: String?, address: String?): EmailAccount {
         val from = address ?: user.takeIf { '@' in it }
-            ?: throw EmailConfigException("The username isn't an email address, so add the From address at the end, e.g. Locus Agent <agent@example.com>.")
-        runCatching { InternetAddress(from, true) }.getOrElse { throw EmailConfigException("“$from” isn't a valid email address.") }
-        if (name != null && name.any { it == '\r' || it == '\n' }) throw EmailConfigException("The From name can't contain line breaks.")
+            ?: throw EmailConfigException(AgentErrorPhrase.EMAIL_NEEDS_FROM)
+        runCatching { InternetAddress(from, true) }.getOrElse { throw EmailConfigException(AgentErrorPhrase.EMAIL_BAD_ADDRESS, from) }
+        if (name != null && name.any { it == '\r' || it == '\n' }) throw EmailConfigException(AgentErrorPhrase.EMAIL_NAME_LINE_BREAKS)
         return EmailAccount(smtp, imap, user, pass, from, name?.take(100))
     }
 
@@ -152,9 +160,9 @@ object EmailConfig {
             "imaps" -> MailSecurity.SSL to 993
             "imap" -> MailSecurity.STARTTLS to 143
             "imap+insecure" -> MailSecurity.NONE to 143
-            else -> throw EmailConfigException("$kind URL must start with ${if (smtp) "smtps:// or smtp://" else "imaps:// or imap://"}.")
+            else -> throw EmailConfigException(AgentErrorPhrase.EMAIL_BAD_SCHEME, kind, if (smtp) "smtps://" else "imaps://", if (smtp) "smtp://" else "imap://")
         }
-        if (scheme.startsWith("smtp") != smtp) throw EmailConfigException("Expected an $kind URL but found $scheme://.")
+        if (scheme.startsWith("smtp") != smtp) throw EmailConfigException(AgentErrorPhrase.EMAIL_WRONG_KIND, kind, scheme)
         val rest = url.substringAfter("://").trimEnd('/')
         // The password may itself contain '@', so the host starts after the last one.
         val at = rest.lastIndexOf('@')
@@ -162,7 +170,7 @@ object EmailConfig {
         val userInfo = if (at >= 0) rest.substring(0, at) else null
         val (host, port) = hostAndPort(hostPort, defaultPort, kind)
         if (security == MailSecurity.NONE && !isLoopback(host)) {
-            throw EmailConfigException("$kind without TLS is only allowed for a server on this phone (localhost). Use ${if (smtp) "smtps://" else "imaps://"} or ${if (smtp) "smtp://" else "imap://"} (STARTTLS).")
+            throw EmailConfigException(AgentErrorPhrase.EMAIL_NEEDS_TLS, kind, if (smtp) "smtps://" else "imaps://", if (smtp) "smtp://" else "imap://")
         }
         val user = userInfo?.substringBefore(':')?.let(::percentDecode)?.takeIf { it.isNotEmpty() }
         val pass = userInfo?.takeIf { ':' in it }?.substringAfter(':')?.let(::percentDecode)?.takeIf { it.isNotEmpty() }
@@ -181,9 +189,9 @@ object EmailConfig {
         }
         val valid = if (text.startsWith("[")) Regex("^[0-9A-Fa-f:]*:[0-9A-Fa-f:]*$").matches(host) else Regex("^[A-Za-z0-9][A-Za-z0-9.-]*$").matches(host)
         if (!valid) {
-            throw EmailConfigException("$kind host “${host.take(80)}” isn't a valid host name.")
+            throw EmailConfigException(AgentErrorPhrase.EMAIL_BAD_HOST, kind, host.take(80))
         }
-        val port = portText?.toIntOrNull()?.takeIf { it in 1..65535 } ?: if (portText == null) defaultPort else throw EmailConfigException("$kind port “$portText” isn't a valid port.")
+        val port = portText?.toIntOrNull()?.takeIf { it in 1..65535 } ?: if (portText == null) defaultPort else throw EmailConfigException(AgentErrorPhrase.EMAIL_BAD_PORT, kind, portText)
         return host.lowercase() to port
     }
 
@@ -245,9 +253,15 @@ object EmailFormat {
      * How [text]'s recipients are shown on an approval card: only the parsed addresses the mail would go
      * to, never display names. A list that doesn't parse says so (sending it would fail anyway).
      */
-    fun shownRecipients(text: String?, field: String): String =
+    fun shownRecipients(text: String?, field: String): String = shownRecipientsText(text, field).let { if (it is ApprovalLineText) it.english else it.toString() }
+
+    /**
+     * [shownRecipients] for the approval line ([ApprovalLineText]): the addresses as a String, or Locus's
+     * own words, as an [ApprovalLineText], when they can't be read.
+     */
+    fun shownRecipientsText(text: String?, field: String): Any =
         runCatching { recipients(text, field, addressLikeNames = true).joinToString { it.address } }
-            .getOrElse { "(an invalid address list, which won't be sent)" }
+            .getOrElse { ApprovalLineText(ApprovalPhrase.EMAIL_INVALID_ADDRESSES) }
 
     fun subject(s: String?): String = s.orEmpty().replace(Regex("[\\r\\n\\t]+"), " ").trim().take(250)
 
@@ -412,14 +426,18 @@ private class EmailSend(private val mail: MailClient) : Tool {
             .build(),
     )
 
-    override fun describe(args: JsonObject): String {
-        val cc = args.str("cc")?.takeIf { it.isNotBlank() }?.let { " (cc ${EmailFormat.shownRecipients(it, "cc")})" }.orEmpty()
-        val subject = EmailFormat.subject(args.str("subject")).ifEmpty { if (args.str("reply_to_message_id") != null) "reply" else "(no subject)" }
+    override fun describe(args: JsonObject) = describeText(args).english
+
+    override fun describeText(args: JsonObject): ApprovalLineText {
+        val cc = args.str("cc")?.takeIf { it.isNotBlank() }?.let { EmailFormat.shownRecipientsText(it, "cc") }
+        val subject: Any = EmailFormat.subject(args.str("subject")).takeIf { it.isNotEmpty() }
+            ?: ApprovalLineText(if (args.str("reply_to_message_id") != null) ApprovalPhrase.EMAIL_REPLY_SUBJECT else ApprovalPhrase.EMAIL_NO_SUBJECT)
         val preview = args.str("body").orEmpty().replace(Regex("\\s+"), " ").take(80)
-        return "Send email to ${EmailFormat.shownRecipients(args.str("to"), "to")}$cc: “$subject” — $preview"
+        val to = EmailFormat.shownRecipientsText(args.str("to"), "to")
+        return if (cc != null) ApprovalLineText(ApprovalPhrase.EMAIL_SEND_CC, to, cc, subject, preview) else ApprovalLineText(ApprovalPhrase.EMAIL_SEND, to, subject, preview)
     }
 
-    override suspend fun mustConfirm(args: JsonObject) = "Sends a real email to ${EmailFormat.shownRecipients(args.str("to"), "to")} from the agent's mailbox."
+    override suspend fun mustConfirmText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.REASON_EMAIL_SEND, EmailFormat.shownRecipientsText(args.str("to"), "to"))
 
     override suspend fun isObservation(args: JsonObject) = false
 

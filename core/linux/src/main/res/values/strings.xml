@@ -40,7 +40,10 @@
     <string name="linux_health_files_damaged_missing">Linux is missing %1$s. Only a reinstall puts them back; your workspace files stay.</string>
     <string name="linux_health_files_damaged_missing_and_db">Linux is missing %1$s; the package database can\'t be read. Only a reinstall puts them back; your workspace files stay.</string>
     <string name="linux_health_files_damaged_db">Linux is the package database can\'t be read. Only a reinstall puts them back; your workspace files stay.</string>
-    <string name="linux_health_files_more">%1$s and %2$d more</string>
+    <plurals name="linux_health_files_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
     <string name="linux_health_files_ok_title">System files intact</string>
     <string name="linux_health_files_ok_detail">Key files and the package database are in place.</string>
     <string name="linux_health_storage_full_title">Phone storage is almost full</string>
@@ -60,7 +63,10 @@
     <string name="linux_health_phantom_off_title">Background limit is off</string>
     <string name="linux_health_phantom_off_detail">Child process restrictions are turned off, so Android won\'t stop Linux for that reason.</string>
     <string name="linux_health_phantom_warning_title">Android may stop Linux in the background</string>
-    <string name="linux_health_phantom_warning_detail">Android 12+ stops apps\' extra processes (%1$d running for Locus now). You can turn this off.</string>
+    <plurals name="linux_health_phantom_warning_detail">
+        <item quantity="one">Android 12+ stops apps\' extra processes (%1$d running for Locus now). You can turn this off.</item>
+        <item quantity="other">Android 12+ stops apps\' extra processes (%1$d running for Locus now). You can turn this off.</item>
+    </plurals>
     <string name="linux_health_phantom_killed_command">Android stopped a command while Locus was in the background.</string>
     <string name="linux_health_phantom_killed_service">Android stopped service %1$s while Locus was in the background.</string>
     <string name="linux_health_phantom_killed_terminal">Android stopped a terminal while Locus was in the background.</string>
@@ -119,4 +125,26 @@
     <string name="linux_kill_what_command">A command</string>
     <string name="linux_kill_what_service">Service %1$s</string>
     <string name="linux_kill_what_terminal">A terminal</string>
+
+    <!-- Errors Linux throws that screens show (EngineTextError); the exception keeps the English for the model and logs -->
+    <string name="linux_error_not_installed">Locus\'s Linux system isn\'t installed. Install it from Home → Files → Linux.</string>
+    <string name="linux_error_not_installed_short">Linux isn\'t installed.</string>
+    <string name="linux_error_still_installing">Linux is still being installed.</string>
+    <string name="linux_error_unsupported_cpu">Unsupported CPU: %1$s</string>
+    <string name="linux_error_damaged">Linux\'s own files are damaged or missing. Reinstall it to fix this.</string>
+    <string name="linux_error_repair_timed_out">Linux still doesn\'t start (timed out). Reinstall it to fix this.</string>
+    <string name="linux_error_repair_exit">Linux still doesn\'t start (exit code %1$s). Reinstall it to fix this.</string>
+    <string name="linux_error_with_output" translatable="false">%1$s\n%2$s</string>
+    <string name="linux_error_checksum">Downloaded Linux image failed its checksum (got %1$s).</string>
+
+    <!-- The packages screen's errors (LinuxProbe); apk's own words stay as they are -->
+    <string name="linux_packages_not_a_name">“%1$s” isn\'t a package name.</string>
+    <string name="linux_packages_base_system">%1$s is part of Alpine itself and can\'t be removed here.</string>
+    <string name="linux_packages_remove_timed_out">Removing %1$s took longer than 2 minutes.</string>
+    <string name="linux_packages_updates_timed_out">Checking for updates took longer than 2 minutes.</string>
+    <string name="linux_packages_index_failed">Couldn\'t refresh the package index: %1$s</string>
+    <string name="linux_packages_index_failed_plain">Couldn\'t refresh the package index:</string>
+
+    <!-- Where Linux is installed (LINUX_INSTALL_PATH, the English the agent quotes), in the app's own labels -->
+    <string name="linux_install_path">Home → Files → Linux</string>
 </resources>

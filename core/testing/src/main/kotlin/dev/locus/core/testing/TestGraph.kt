@@ -29,6 +29,8 @@ import dev.locus.core.data.repository.UsageLog
 import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.data.script.SandboxScriptEngine
 import dev.locus.core.data.ssh.SshService
+import dev.locus.core.data.tasks.DailySlot
+import dev.locus.core.data.tasks.DailySlots
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.linux.LinuxEnvironment
@@ -84,8 +86,11 @@ class TestGraph(
     /** Answers every HTTP request; replace it to script a provider. Unscripted requests get a 404. */
     var http: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { respond("", HttpStatusCode.NotFound) }
 
-    /** Requests made so far, oldest first. */
-    val requests = mutableListOf<HttpRequestData>()
+    /**
+     * Requests made so far, oldest first. Thread-safe: the engine runs [http] outside its own lock, so
+     * requests made together (every provider's model list at once) are recorded from several threads.
+     */
+    val requests: MutableList<HttpRequestData> = java.util.concurrent.CopyOnWriteArrayList()
 
     /**
      * The scripted engine answers on [dispatcher] when one is given, like everything else here. On its
@@ -175,7 +180,11 @@ class TestGraph(
     val memorySuggest by lazy { dev.locus.core.data.repository.MemorySuggestRepository(home, helper, settingsRepository, conversations, memoryTidy, io) }
     /** WorkManager for tasks, in memory. */
     val taskWork = FakeTaskWork()
-    val tasks = TaskRepository(database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets)
+    val tasks = TaskRepository(
+        database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets,
+        // The time of day the fake was asked for, as the real one records it.
+        DailySlots { id -> taskWork.timesOfDay[id]?.let { DailySlot(it, null) } },
+    )
 
     /** remind_me's alarms and notifications, recorded instead of set (docs/design/phone-integrations.md). */
     val reminderAlarms = FakeReminderAlarms()
@@ -188,7 +197,7 @@ class TestGraph(
     val reachMe = dev.locus.core.data.integrations.ReachMeSetup(httpClient, secrets)
     val email = dev.locus.core.data.integrations.EmailSetup(httpClient, secrets)
     val deferred = dev.locus.core.data.agent.DeferredWork(scope, conditions, settingsRepository)
-    val directory = ModelDirectory(settingsRepository, httpClient, context, scope, deferred, onDeviceModels, ggufModels)
+    val directory = ModelDirectory(settingsRepository, httpClient, context, scope, deferred, onDeviceModels, ggufModels, database.conversationDao, database.projectDao)
 
     /** Remote execution for projects linked to an SSH machine (docs/design/remote-execution.md). */
     val remote = dev.locus.core.data.remote.RemoteExecution(settingsRepository, ssh, workspace, changes, secrets, context)

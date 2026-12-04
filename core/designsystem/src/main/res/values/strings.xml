@@ -31,6 +31,105 @@
     <string name="designsystem_tool_write_present">Write %1$s</string>
     <string name="designsystem_tool_edit_past">Edited %1$s</string>
     <string name="designsystem_tool_edit_present">Edit %1$s</string>
+    <!-- Approval lines (ApprovalLines.kt): the English is each tool's describe(), word for word (the audit log's). A plural whose English says the plural for one too keeps it. -->
+    <plurals name="designsystem_approval_create_file">
+        <item quantity="one">Create %1$s (%2$d characters)</item>
+        <item quantity="other">Create %1$s (%2$d characters)</item>
+    </plurals>
+    <plurals name="designsystem_approval_overwrite_file">
+        <item quantity="one">Overwrite %1$s (%2$d characters)</item>
+        <item quantity="other">Overwrite %1$s (%2$d characters)</item>
+    </plurals>
+    <string name="designsystem_approval_edit_file">Edit %1$s</string>
+    <plurals name="designsystem_approval_edit_file_changes">
+        <item quantity="one">Edit %1$s (%2$d changes)</item>
+        <item quantity="other">Edit %1$s (%2$d changes)</item>
+    </plurals>
+    <string name="designsystem_approval_move">Move %1$s → %2$s</string>
+    <string name="designsystem_approval_copy">Copy %1$s → %2$s</string>
+    <string name="designsystem_approval_delete_to_trash">Delete %1$s (recoverable from trash)</string>
+    <string name="designsystem_approval_make_folder">Create folder %1$s</string>
+    <string name="designsystem_approval_remember">Remember “%1$s”</string>
+    <string name="designsystem_approval_forget">Forget “%1$s”</string>
+    <string name="designsystem_approval_draft_provider">Draft provider “%1$s” for your review</string>
+    <string name="designsystem_approval_draft_provider_at">Draft provider “%1$s” at %2$s for your review</string>
+    <string name="designsystem_approval_run_command">Run: %1$s</string>
+    <string name="designsystem_approval_start_service">Start “%1$s”: %2$s</string>
+    <string name="designsystem_approval_commit">Commit %1$s: “%2$s”</string>
+    <string name="designsystem_approval_commit_all_changes">all changes</string>
+    <string name="designsystem_approval_ssh_run">On %1$s: %2$s</string>
+    <string name="designsystem_approval_ssh_job_start">Start a background job on %1$s: %2$s</string>
+    <string name="designsystem_approval_ssh_job_stop">Stop job %1$s on %2$s</string>
+    <string name="designsystem_approval_sftp_download">Download %1$s:%2$s → %3$s</string>
+    <string name="designsystem_approval_sftp_upload">Upload %1$s → %2$s:%3$s</string>
+    <string name="designsystem_approval_browser_open">Open %1$s</string>
+    <string name="designsystem_approval_browser_open_new_tab">Open %1$s in a new tab</string>
+    <string name="designsystem_approval_browser_click">Click %1$s</string>
+    <string name="designsystem_approval_browser_type">Type “%1$s” into %2$s</string>
+    <string name="designsystem_approval_browser_type_submit">Type “%1$s” into %2$s and submit</string>
+    <string name="designsystem_approval_browser_choose">Choose “%1$s” in %2$s</string>
+    <plurals name="designsystem_approval_browser_fill_fields">
+        <item quantity="one">Fill %1$d fields</item>
+        <item quantity="other">Fill %1$d fields</item>
+    </plurals>
+    <string name="designsystem_approval_browser_press">Press %1$s</string>
+    <string name="designsystem_approval_browser_dialog_accept">Answer OK to the page\'s dialog</string>
+    <string name="designsystem_approval_browser_dialog_cancel">Cancel the page\'s dialog</string>
+    <string name="designsystem_approval_browser_upload">Upload %1$s</string>
+    <string name="designsystem_approval_browser_login">Fill your saved login for %1$s</string>
+    <string name="designsystem_approval_browser_login_this_page">Fill your saved login for this page</string>
+    <string name="designsystem_approval_email_send">Send email to %1$s: “%2$s” — %3$s</string>
+    <string name="designsystem_approval_email_send_cc">Send email to %1$s (cc %2$s): “%3$s” — %4$s</string>
+    <string name="designsystem_approval_email_no_subject">(no subject)</string>
+    <string name="designsystem_approval_email_reply_subject">reply</string>
+    <string name="designsystem_approval_email_invalid_addresses">(an invalid address list, which won\'t be sent)</string>
+    <string name="designsystem_approval_github_create_issue">Open issue “%1$s” in %2$s</string>
+    <string name="designsystem_approval_github_comment">Comment on %1$s#%2$s</string>
+    <string name="designsystem_approval_vercel_deploy_production">Deploy %1$s to Vercel project %2$s (production)</string>
+    <string name="designsystem_approval_vercel_deploy_preview">Deploy %1$s to Vercel project %2$s (preview)</string>
+    <string name="designsystem_approval_vercel_redeploy_production">Redeploy %1$s to Vercel project %2$s (production)</string>
+    <string name="designsystem_approval_vercel_redeploy_preview">Redeploy %1$s to Vercel project %2$s (preview)</string>
+    <string name="designsystem_approval_vercel_env_set">Set %1$s on Vercel project %2$s</string>
+    <string name="designsystem_approval_netlify_deploy_production">Deploy %1$s to Netlify site %2$s (production)</string>
+    <string name="designsystem_approval_netlify_deploy_draft">Deploy %1$s to Netlify site %2$s (draft)</string>
+    <string name="designsystem_approval_netlify_env_set">Set %1$s on Netlify site %2$s</string>
+    <string name="designsystem_approval_render_deploy">Deploy Render service %1$s</string>
+    <string name="designsystem_approval_render_deploy_clear_cache">Deploy Render service %1$s (clear cache)</string>
+    <string name="designsystem_approval_render_deploy_at">Deploy Render service %1$s at %2$s</string>
+    <string name="designsystem_approval_render_deploy_at_clear_cache">Deploy Render service %1$s at %2$s (clear cache)</string>
+    <string name="designsystem_approval_render_env_set">Set %1$s on Render service %2$s</string>
+    <string name="designsystem_approval_render_resume">Resume Render service %1$s</string>
+    <string name="designsystem_approval_render_suspend">Suspend Render service %1$s</string>
+    <string name="designsystem_approval_supabase_sql">Run SQL on %1$s: %2$s</string>
+    <string name="designsystem_approval_supabase_function_deploy">Deploy %1$s as Edge Function %2$s on %3$s</string>
+    <string name="designsystem_approval_cloudflare_dns_set">Set DNS %1$s %2$s → %3$s in %4$s</string>
+    <string name="designsystem_approval_cloudflare_dns_delete">Delete DNS record %1$s from %2$s</string>
+    <string name="designsystem_approval_cloudflare_pages_deploy_branch">Deploy Pages project %1$s from %2$s</string>
+    <string name="designsystem_approval_cloudflare_pages_deploy_production">Deploy Pages project %1$s (production)</string>
+    <string name="designsystem_approval_cloudflare_publish">Publish %1$s to Cloudflare as %2$s.workers.dev</string>
+    <string name="designsystem_approval_cloudflare_publish_spa">Publish %1$s to Cloudflare as %2$s.workers.dev (single-page app)</string>
+    <plurals name="designsystem_approval_read_calendar_days">
+        <item quantity="one">Read your calendar for the next %1$d days</item>
+        <item quantity="other">Read your calendar for the next %1$d days</item>
+    </plurals>
+    <plurals name="designsystem_approval_read_calendar_days_query">
+        <item quantity="one">Read your calendar for the next %1$d days (“%2$s”)</item>
+        <item quantity="other">Read your calendar for the next %1$d days (“%2$s”)</item>
+    </plurals>
+    <string name="designsystem_approval_pick_contact">Ask you to pick a contact</string>
+    <string name="designsystem_approval_pick_contact_reason">Ask you to pick a contact: %1$s</string>
+    <plurals name="designsystem_approval_pick_photos">
+        <item quantity="one">Ask you to pick up to %1$d photo</item>
+        <item quantity="other">Ask you to pick up to %1$d photos</item>
+    </plurals>
+    <plurals name="designsystem_approval_pick_photos_reason">
+        <item quantity="one">Ask you to pick up to %1$d photo: %2$s</item>
+        <item quantity="other">Ask you to pick up to %1$d photos: %2$s</item>
+    </plurals>
+    <string name="designsystem_approval_add_to_calendar">Add “%1$s” to your calendar</string>
+    <string name="designsystem_approval_change_event">Change a calendar event</string>
+    <string name="designsystem_approval_delete_event">Delete a calendar event</string>
+    <string name="designsystem_approval_cancel_reminder">Cancel a reminder</string>
     <string name="designsystem_tool_move_past">Moved %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">Move %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">Copied %1$s → %2$s</string>
@@ -517,6 +616,10 @@
     <string name="designsystem_duration_ms">%1$dms</string>
     <string name="designsystem_duration_seconds">%1$ss</string>
     <string name="designsystem_duration_minutes_seconds">%1$dm %2$02ds</string>
+    <!-- Money (LocaleFormats.kt); %1$s is an amount already written the language's way, such as $0.04. About: an estimate. Under: less than. Or more: a floor, some requests had no price. -->
+    <string name="designsystem_money_about">≈%1$s</string>
+    <string name="designsystem_money_under">&lt;%1$s</string>
+    <string name="designsystem_money_or_more">%1$s+</string>
     <!-- An amount of time: %1$d minutes, or whole hours. -->
     <string name="designsystem_amount_minutes">%1$d min</string>
     <string name="designsystem_amount_hours">%1$d h</string>
@@ -546,6 +649,7 @@
     <string name="designsystem_settings_ssh">SSH machines</string>
     <string name="designsystem_settings_logins">Saved logins</string>
     <string name="designsystem_settings_backup">Backup &amp; restore</string>
+    <string name="designsystem_settings_import_chats">Import from ChatGPT or Claude</string>
     <string name="designsystem_settings_about">About &amp; privacy</string>
     <string name="designsystem_settings_diagnostics">Diagnostics</string>
     <string name="designsystem_settings_self_test">Self-test</string>
@@ -676,4 +780,71 @@
     <string name="designsystem_check_check_finished">Check finished</string>
     <string name="designsystem_tool_project_rule_past">Ran project rule “%1$s”</string>
     <string name="designsystem_tool_project_rule_present">Run project rule “%1$s”</string>
+
+    <!-- Attachments' counters and the ChatGPT sign-in button -->
+    <string name="designsystem_attachments_more">+%1$d</string>
+    <string name="designsystem_attachments_position">%1$d / %2$d</string>
+    <string name="designsystem_chatgpt_continue">Continue with ChatGPT</string>
+    <string name="designsystem_chatgpt_waiting">Waiting for the browser…</string>
+    <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
+    <string name="designsystem_approval_reason_sources_more">%1$s and %2$d more</string>
+    <string name="designsystem_approval_reason_taint_keeps">Tainted run: it has read outside content (from %1$s), which could be steering it. This would keep something for later chats.</string>
+    <string name="designsystem_approval_reason_taint_opens_chosen">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens an address it chose.</string>
+    <string name="designsystem_approval_reason_taint_opens_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens %2$s, which you haven\'t named; the address itself can carry data out.</string>
+    <string name="designsystem_approval_reason_taint_page_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This acts on a page on %2$s, which you haven\'t named.</string>
+    <string name="designsystem_approval_reason_taint_outward">Tainted run: it has read outside content (from %1$s), which could be steering it. This sends or changes something outside the phone.</string>
+    <string name="designsystem_approval_reason_taint_off_phone">Tainted run: it has read outside content (from %1$s), which could be steering it. This runs on %2$s and copies the project\'s files there first.</string>
+    <string name="designsystem_approval_reason_typing_private">This task has read your private data (with %1$s). This types text it chose into a page on %2$s, which could post or send it on.</string>
+    <string name="designsystem_approval_reason_connector_destructive">This deletes or irreversibly changes data in %1$s.</string>
+    <string name="designsystem_approval_reason_connector_outward">This publishes or sends something from your %1$s account that other people can see.</string>
+    <string name="designsystem_approval_reason_connector_write">This changes data in %1$s.</string>
+    <string name="designsystem_approval_reason_connected_move_out">This moves %1$s out of the connected folder %2$s, which deletes it there. Deleting from a connected folder always asks.</string>
+    <string name="designsystem_approval_reason_connected_replace">This may replace %1$s in a connected folder. Deleting from a connected folder always asks.</string>
+    <string name="designsystem_approval_reason_connected_delete">This deletes %1$s from the connected folder %2$s (a copy is kept in Locus\'s trash). Deleting from a connected folder always asks.</string>
+    <string name="designsystem_approval_reason_email_send">Sends a real email to %1$s from the agent\'s mailbox.</string>
+    <string name="designsystem_approval_reason_cloudflare_publish">This publishes the folder on a public workers.dev address and replaces any earlier version of this site.</string>
+    <string name="designsystem_approval_reason_netlify_production">This replaces the live Netlify site.</string>
+    <string name="designsystem_approval_reason_netlify_draft">This creates a new Netlify deploy.</string>
+    <string name="designsystem_approval_reason_vercel_production">This publishes to the live production site on Vercel.</string>
+    <string name="designsystem_approval_reason_vercel_preview">This creates a new Vercel deployment.</string>
+    <string name="designsystem_approval_reason_render_deploy">This starts a new deploy of %1$s on Render, which replaces the live version when it succeeds.</string>
+    <string name="designsystem_approval_reason_render_resume">This starts %1$s again on Render, and Render bills it while it runs.</string>
+    <string name="designsystem_approval_reason_render_suspend">This takes %1$s offline on Render until it is resumed.</string>
+    <string name="designsystem_approval_reason_supabase_sql_destructive">This SQL can delete or overwrite data in %1$s (%2$s). It can\'t be undone.</string>
+    <string name="designsystem_approval_reason_supabase_sql">This SQL runs with full rights and can change the database of %1$s.</string>
+    <string name="designsystem_approval_reason_supabase_function">This deploys Edge Function %1$s to %2$s and it goes live immediately.</string>
+    <string name="designsystem_approval_reason_supabase_function_open">This deploys Edge Function %1$s to %2$s and it goes live immediately, callable by anyone without a key.</string>
+    <string name="designsystem_approval_reason_dns_change">This changes an existing DNS record; a wrong value can take the site or email offline.</string>
+    <string name="designsystem_approval_reason_dns_delete">Deleting a DNS record can take a site or email offline and can\'t be undone.</string>
+    <string name="designsystem_approval_reason_pages_deploy_live">This builds and deploys the Cloudflare Pages project, updating the live site.</string>
+    <string name="designsystem_approval_reason_pages_deploy">This builds and deploys the Cloudflare Pages project.</string>
+    <string name="designsystem_approval_reason_calendar_invites">Invites %1$s: the calendar\'s server emails each of them an invitation.</string>
+    <string name="designsystem_approval_reason_calendar_delete">Deleting an event always needs your confirmation; it\'s removed on the calendar\'s server too.</string>
+    <string name="designsystem_approval_reason_browser_long_query">This address carries a lot of data in it.</string>
+    <string name="designsystem_approval_reason_browser_upload">Uploads %1$s to %2$s.</string>
+    <string name="designsystem_approval_row_calendar">Calendar</string>
+    <string name="designsystem_approval_row_event">Event</string>
+    <string name="designsystem_approval_row_applies_to">Applies to</string>
+    <string name="designsystem_approval_row_new_title">New title</string>
+    <string name="designsystem_approval_row_new_time">New time</string>
+    <string name="designsystem_approval_row_new_place">New place</string>
+    <string name="designsystem_approval_row_new_notes">New notes</string>
+    <string name="designsystem_approval_row_new_repeat">New repeat</string>
+    <string name="designsystem_approval_row_invites">Invites</string>
+    <string name="designsystem_approval_row_deletes">Deletes</string>
+    <string name="designsystem_approval_row_when">When</string>
+    <string name="designsystem_approval_row_repeats">Repeats</string>
+    <string name="designsystem_approval_row_where">Where</string>
+    <string name="designsystem_approval_row_guests">Guests</string>
+    <string name="designsystem_approval_row_title">Title</string>
+    <string name="designsystem_approval_row_notes">Notes</string>
+    <string name="designsystem_approval_row_reminder">Reminder</string>
+    <string name="designsystem_approval_row_value_no_title">(no title)</string>
+    <string name="designsystem_approval_row_value_cleared">(cleared)</string>
+    <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
+    <string name="designsystem_approval_row_value_every_occurrence">Every occurrence (%1$s)</string>
+    <string name="designsystem_approval_row_value_every_occurrence_goes">%1$s: every occurrence goes</string>
+    <string name="designsystem_approval_row_value_calendar_later">Asked once calendar access is allowed</string>
+    <string name="designsystem_approval_row_value_at_start">At the start</string>
+    <string name="designsystem_approval_row_value_minutes_before">%1$d min before</string>
 </resources>

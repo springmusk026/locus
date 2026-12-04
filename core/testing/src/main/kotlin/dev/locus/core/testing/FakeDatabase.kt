@@ -122,6 +122,8 @@ class FakeDatabase {
         override suspend fun touch(id: String, updatedAt: Long) = updateConversation(id) { it.copy(updatedAt = updatedAt) }
         override suspend fun setProvider(id: String, providerId: String) = updateConversation(id) { it.copy(providerId = providerId) }
         override suspend fun setModelOverride(id: String, model: String?) = updateConversation(id) { it.copy(modelOverride = model) }
+        override suspend fun modelOverrides(providerId: String) =
+            tables.value.conversations.values.filter { it.providerId == providerId }.mapNotNull { it.modelOverride?.takeIf(String::isNotEmpty) }.distinct()
         override suspend fun setEffort(id: String, effort: String?) = updateConversation(id) { it.copy(effort = effort) }
         override suspend fun keepEffort(providerId: String, orphans: Boolean, known: List<String>, effort: String): Int {
             var changed = 0
@@ -149,6 +151,11 @@ class FakeDatabase {
         }
         override suspend fun setActiveLeaf(id: String, leafId: String?) = updateConversation(id) { it.copy(activeLeafId = leafId) }
         override suspend fun rename(id: String, title: String) = updateConversation(id) { it.copy(title = title) }
+        override suspend fun renameIf(id: String, expected: String, title: String): Int = synchronized(this@FakeDatabase) {
+            if (tables.value.conversations[id]?.title != expected) return 0
+            updateConversation(id) { it.copy(title = title) }
+            1
+        }
         override suspend fun delete(id: String) = write { t ->
             // ON DELETE CASCADE for messages and tracked changes.
             t.copy(
@@ -246,6 +253,8 @@ class FakeDatabase {
     val auditDao: AuditDao = object : AuditDao {
         override fun observeRecent(limit: Int) = select { t -> t.audit.sortedByDescending { it.startedAt }.take(limit) }
         override suspend fun insert(entry: AuditEntity) = write { t -> t.copy(audit = t.audit + entry) }
+        override suspend fun forCalls(conversationId: String, callIds: List<String>) =
+            tables.value.audit.filter { it.conversationId == conversationId && it.callId in callIds }
         override suspend fun deleteForConversation(conversationId: String) = write { t -> t.copy(audit = t.audit.filterNot { it.conversationId == conversationId }) }
         override fun observeStats(since: Long) = select { t ->
             t.audit.filter { it.startedAt >= since }.map { AuditStatRow(it.conversationId, it.toolName, it.decision, it.isError, it.startedAt, it.finishedAt) }
@@ -262,6 +271,47 @@ class FakeDatabase {
                     (needle == null || e.toolName in textTools || needle in e.argumentsJson || needle in e.resultPreview)
             }.sortedByDescending { it.startedAt }.take(limit)
         }
+        /** The text a `LIKE '%…%'` pattern looks for, with its `\` escapes undone. */
+        private fun needle(pattern: String) = Regex("\\\\(.)").replace(pattern.removePrefix("%").removeSuffix("%"), "$1")
+
+        /** [AuditDao.observeSearch] and [AuditDao.observeSearchScan]: the same rows, as the SQL's LIKE recheck decides them. */
+        private fun search(
+            pattern: String, textTools: List<String>, titleChats: List<String>, allChats: Boolean, chats: List<String>, since: Long, until: Long,
+            allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int,
+        ) = select { t ->
+            val text = needle(pattern)
+            t.audit.filter { e ->
+                e.startedAt >= since && e.startedAt <= until && (allChats || e.conversationId in chats) &&
+                    (allTools || e.toolName in tools) && (allDecisions || e.decision in decisions) && (!onlyErrors || e.isError) &&
+                    (e.toolName in textTools || e.conversationId in titleChats || e.argumentsJson.contains(text, ignoreCase = true) ||
+                        e.resultPreview.contains(text, ignoreCase = true))
+            }.sortedByDescending { it.startedAt }.take(limit)
+        }
+        override fun observeSearch(
+            match: String, pattern: String, textTools: List<String>, titleChats: List<String>, allChats: Boolean, chats: List<String>, since: Long,
+            until: Long, allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int,
+        ) = search(pattern, textTools, titleChats, allChats, chats, since, until, allTools, tools, allDecisions, decisions, onlyErrors, limit)
+        override fun observeSearchScan(
+            pattern: String, textTools: List<String>, titleChats: List<String>, allChats: Boolean, chats: List<String>, since: Long,
+            until: Long, allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int,
+        ) = search(pattern, textTools, titleChats, allChats, chats, since, until, allTools, tools, allDecisions, decisions, onlyErrors, limit)
+        override fun observeTitleMatches(pattern: String) = select { t ->
+            t.conversations.values.filter { it.title.contains(needle(pattern), ignoreCase = true) }.map { it.id }.sorted()
+        }
+        override fun observeHelperChats(conversationId: String) = select { t ->
+            t.conversations.values.filter { it.parentConversationId == conversationId }.map { it.id }.sorted()
+        }
+        /** The no-text browse queries: [observeFiltered] with no pattern. */
+        private fun browse(
+            since: Long, until: Long, conversationId: String?, withHelpers: Boolean, allTools: Boolean, tools: List<String>,
+            allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int,
+        ) = observeFiltered(since, conversationId, allTools, tools, allDecisions, decisions, onlyErrors, null, emptyList(), limit, until, withHelpers)
+        override fun observeBrowse(since: Long, until: Long, allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int) =
+            browse(since, until, null, false, allTools, tools, allDecisions, decisions, onlyErrors, limit)
+        override fun observeBrowseChat(conversationId: String, since: Long, until: Long, allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int) =
+            browse(since, until, conversationId, false, allTools, tools, allDecisions, decisions, onlyErrors, limit)
+        override fun observeBrowseChatAndHelpers(conversationId: String, since: Long, until: Long, allTools: Boolean, tools: List<String>, allDecisions: Boolean, decisions: List<String>, onlyErrors: Boolean, limit: Int) =
+            browse(since, until, conversationId, true, allTools, tools, allDecisions, decisions, onlyErrors, limit)
         override fun observeToolNames() = select { t -> t.audit.map { it.toolName }.distinct() }
         override fun observeCounts(since: Long, conversationId: String?) = select { t ->
             val rows = t.audit.filter { it.startedAt >= since && (conversationId == null || it.conversationId == conversationId) }

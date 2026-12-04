@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
@@ -49,6 +50,8 @@ data class ConversationRow(
      * "Locked chat"; it has no search hit, and renaming it waits for the unlock.
      */
     val redacted: Boolean = false,
+    /** What the user typed in this chat and hasn't sent (#319); null when nothing. */
+    val draft: String? = null,
 ) {
     /** A read-only chat imported from ChatGPT or Claude (docs/design/import-chats.md); null for Locus's own. */
     val imported: dev.locus.core.model.ChatImportSource? get() = dev.locus.core.model.ImportedChats.sourceOf(conversation.id)
@@ -65,6 +68,7 @@ internal fun redactedRow(row: ConversationRow, lock: dev.locus.core.model.AppLoc
         locked = lock.isLockedChat(id),
         redacted = redact,
         conversation = if (redact) row.conversation.copy(title = "") else row.conversation,
+        draft = if (redact) null else row.draft,
     )
 }
 
@@ -180,6 +184,11 @@ sealed interface ConversationsUiState {
         val setup: List<dev.locus.core.model.SetupItem> = emptyList(),
         /** The phone has a screen lock, so a chat can be locked (docs/design/app-lock.md). */
         val chatLockAvailable: Boolean = false,
+        /**
+         * Home has no chats and the import card wasn't dismissed: it offers "Bring your ChatGPT or Claude
+         * chats" (docs/design/import-chats.md). Gone once chats are imported.
+         */
+        val offerImport: Boolean = false,
     ) : ConversationsUiState
 }
 
@@ -200,6 +209,10 @@ class ConversationsViewModel @Inject constructor(
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
     /** Needs you (docs/design/needs-you.md); null in tests that don't need it (the section is then empty). */
     private val needsYou: dev.locus.core.data.needsyou.NeedsYou? = null,
+    /** The agent's browser, whose tabs and state for a deleted chat go with it (#338); null in tests that don't need it. */
+    private val browser: dev.locus.core.browser.AgentBrowser? = null,
+    /** Each chat's unsent composer text, shown as "Draft:" in its row (#319); null in tests that don't need it. */
+    private val drafts: dev.locus.core.data.repository.ChatDrafts? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -248,6 +261,17 @@ class ConversationsViewModel @Inject constructor(
         // A deferred step set up anywhere (Settings, the Workspace, the agent) is cleared for good, so its
         // card doesn't come back if, say, the machine is later removed.
         checklist?.let { c -> viewModelScope.launch { c.settled.collect { c.clear(it) } } }
+        // Chats were imported (from the card, onboarding or Settings): the import card is done for good,
+        // even if those chats are deleted later.
+        viewModelScope.launch {
+            conversations.all.first { list -> list.any { dev.locus.core.model.ImportedChats.isImported(it.id) } }
+            settings.closeImportOffer()
+        }
+    }
+
+    /** The import card's close button: it doesn't come back. */
+    fun dismissImportOffer() {
+        viewModelScope.launch { settings.closeImportOffer() }
     }
 
     /** The close button on a setup card: that step's card doesn't come back. */
@@ -322,7 +346,7 @@ class ConversationsViewModel @Inject constructor(
                 ),
                 temporaryExplained = s.temporaryChatExplained,
                 connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
-                picker = ModelPickerData(m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog }),
+                picker = ModelPickerData(m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog }, yours = pickerChoices(s, m)),
             ),
             attachments = d.attachments,
         )
@@ -388,6 +412,14 @@ class ConversationsViewModel @Inject constructor(
 
     fun toggleFavorite(ref: ModelRef) = viewModelScope.launch { settings.toggleFavoriteModel(ref) }
 
+    /** Adds or removes one of [providerId]'s models in "your models", or lists them all (docs/design/model-picker.md). */
+    fun changePickerModels(providerId: String, change: dev.locus.core.model.PickerChange) = viewModelScope.launch {
+        settings.changePickerModels(providerId, (directory.lists.value[providerId] as? dev.locus.core.data.repository.ModelList.Loaded)?.ids, change)
+    }
+
+    /** Retry after [providerId]'s list failed to load. */
+    fun reloadModels(providerId: String) = directory.reload(providerId)
+
     fun enableCatalog() = directory.enableCatalog()
 
     /** Re-read after chats change (that's when the agent writes files), at most once a second. */
@@ -424,7 +456,7 @@ class ConversationsViewModel @Inject constructor(
     val uiState: StateFlow<ConversationsUiState> = combine(
         // Chats with no messages (a "New chat" opened and left) are hidden, unless a run just started in one.
         combine(chats, conversations.emptyIds.distinctUntilChanged(), matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
-        runs,
+        combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), ::Pair),
         settings.settings,
         combine(
             counts,
@@ -432,7 +464,7 @@ class ConversationsViewModel @Inject constructor(
             appLock?.status ?: kotlinx.coroutines.flow.flowOf(null),
             ::Triple,
         ),
-    ) { (everything, empty, ids, q), states, s, (counts, setup, lockStatus) ->
+    ) { (everything, empty, ids, q), (states, unsent), s, (counts, setup, lockStatus) ->
         val lock = lockStatus ?: dev.locus.core.model.AppLockStatus()
         val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true }
         val default = s.provider(s.defaultProviderId) ?: s.providers.firstOrNull()
@@ -458,6 +490,7 @@ class ConversationsViewModel @Inject constructor(
                         provider?.name.orEmpty(), provider?.baseUrl.orEmpty(), provider?.format == ApiFormat.ON_DEVICE,
                         interrupted = state?.interrupted == true && state.running != true,
                         model = provider?.effectiveModel(c.modelOverride) ?: c.modelOverride.orEmpty(),
+                        draft = unsent[c.id],
                     ),
                     lock,
                 )
@@ -469,6 +502,8 @@ class ConversationsViewModel @Inject constructor(
             counts = counts,
             setup = setup,
             chatLockAvailable = lock.available,
+            // Not while searching: an empty result isn't an empty Home.
+            offerImport = !s.importOfferClosed && q.isNullOrBlank() && all.isEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationsUiState.Loading)
 
@@ -513,8 +548,15 @@ class ConversationsViewModel @Inject constructor(
         if (clean.isNotEmpty()) viewModelScope.launch { conversations.rename(id, clean) }
     }
 
+    /**
+     * Deletes chat [id]. Its run and helpers stop first, and nothing about it stays in the runner, the browser
+     * or the drafts (#338): a running task would otherwise keep spending tokens and acting for a chat that's gone.
+     */
     fun delete(id: String) {
         viewModelScope.launch {
+            runner.forget(id)
+            browser?.forget(id)
+            drafts?.clear(id)
             conversations.delete(id)
             appLock?.forgetChat(id)
         }

@@ -86,9 +86,9 @@ internal enum class ControlSheet { Model, Effort, Mode, Tools, More, Budget, Tem
 internal fun budgetSubtitle(resources: Resources, controls: ChatControls): String {
     val own = controls.ownBudget
     return when {
-        own != null -> resources.getString(R.string.chat_budget_subtitle_own, dev.locus.core.designsystem.TaskBudgetPresets.summary(own))
+        own != null -> resources.getString(R.string.chat_budget_subtitle_own, dev.locus.core.designsystem.TaskBudgetPresets.summary(resources, own))
         controls.defaultBudget.isOff -> resources.getString(R.string.chat_composer_off)
-        else -> resources.getString(R.string.chat_budget_subtitle_default, dev.locus.core.designsystem.TaskBudgetPresets.summary(controls.defaultBudget))
+        else -> resources.getString(R.string.chat_budget_subtitle_default, dev.locus.core.designsystem.TaskBudgetPresets.summary(resources, controls.defaultBudget))
     }
 }
 
@@ -316,9 +316,9 @@ internal fun checklistLine(resources: Resources, todos: List<TodoItem>): String 
     val done = todos.count { it.status == TodoStatus.COMPLETED }
     val current = todos.firstOrNull { it.status == TodoStatus.IN_PROGRESS } ?: todos.firstOrNull { it.status == TodoStatus.PENDING }
     return if (current == null) {
-        resources.getString(R.string.chat_checklist_progress, done, todos.size)
+        resources.getQuantityString(R.plurals.chat_checklist_progress, done, done, todos.size)
     } else {
-        resources.getString(R.string.chat_checklist_progress_current, done, todos.size, current.shown)
+        resources.getQuantityString(R.plurals.chat_checklist_progress_current, done, done, todos.size, current.shown)
     }
 }
 

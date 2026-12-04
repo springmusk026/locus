@@ -227,6 +227,7 @@
     <string name="library_workflows_schedule_read_only">定时运行是只读的，而且没有人在场批准任何操作。</string>
     <string name="library_workflows_schedule_need_you">需要你的批准，因此定时运行时会被拒绝：%1$s。</string>
     <string name="library_workflows_schedule_changes">会更改内容，因此定时运行时会被拒绝：%1$s。</string>
+    <string name="library_workflows_schedule_no_tools">未列出任何工具，因此定时运行时会拒绝任何会更改内容的步骤。</string>
     <string name="library_workflows_schedule_only_reads">此工作流所做的一切都只是读取，因此可以无人值守地运行。</string>
     <string name="library_workflows_schedule_run_from_chat">请在对话中运行它以执行这些步骤。</string>
     <string name="library_mcp_picker_subtitle">选择已知的服务器，或添加任意其他服务器。密钥会加密保存在这部手机上；AI 永远看不到。</string>
@@ -322,6 +323,7 @@
     <string name="library_rules_extra_hint">域、实体 ID、操作或名称，以逗号分隔。</string>
     <string name="library_rules_sheet_subtitle">适用于 %1$s。Locus 对你家中的每项更改都会先询问；这些操作同样不能被记住，也不能远程回复。</string>
     <string name="library_toolchanges_badge_changed">工具已更改</string>
+    <string name="library_toolchanges_badge_duplicate">工具重复列出</string>
     <string name="library_toolchanges_summary_both">自你批准此服务器以来，%1$s，%2$s。在你审核并批准之前，对话不会获得这些工具。</string>
     <string name="library_toolchanges_review">查看更改</string>
     <string name="library_toolchanges_sheet_title">审核工具更改</string>
@@ -331,6 +333,8 @@
     <string name="library_toolchanges_chip_hints_changed">提示已更改</string>
     <string name="library_toolchanges_chip_changed">已更改</string>
     <string name="library_toolchanges_chip_check_again">重新检查</string>
+    <string name="library_toolchanges_chip_duplicate">重复列出</string>
+    <string name="library_toolchanges_duplicate">服务器列出了多个同名工具，因此 Locus 无法判断调用会到达哪一个。在服务器只列出一次之前，所有副本都会被暂扣；批准也不会改变这一点。</string>
     <string name="library_toolchanges_record_changed">Locus 对此工具的记录在 Locus 之外被修改过，因此无法为其担保。</string>
     <string name="library_toolchanges_only_hints">只有它的提示发生了变化：即它声明自己是读取、写入还是删除。这决定了调用前是否会先询问你。</string>
     <string name="library_toolchanges_diff_description">描述</string>
@@ -340,6 +344,9 @@
     </plurals>
     <plurals name="library_toolchanges_summary_changed">
         <item quantity="other">自你批准此服务器以来，有 %1$d 个工具发生了更改。在你审核并批准之前，对话不会获得这些工具。</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_duplicate">
+        <item quantity="other">此服务器有 %1$d 个工具名称被列出了不止一次，因此所有副本都被暂扣。在服务器每个只列出一次之前，对话无法使用它们。</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
         <item quantity="other">自你批准此服务器以来，新增了 %1$d 个工具。在你审核并批准之前，对话不会获得这些工具。</item>
@@ -544,4 +551,11 @@
     <plurals name="library_suggest_skipped">
         <item quantity="other">跳过 %1$d 条：其间已保存了同名笔记</item>
     </plurals>
+
+    <!-- Local MCP examples' names and needs, and the custom server's cleartext warning (LocalNetwork.cleartextWarning is the English) -->
+    <string name="library_localmcp_example_files">文件</string>
+    <string name="library_localmcp_example_memory">记忆</string>
+    <string name="library_localmcp_example_fetch">网页抓取</string>
+    <string name="library_localmcp_example_git_needs">uv 和 git：apk add uv git</string>
+    <string name="library_connectors_custom_cleartext">到公共地址的连接未加密：途中的任何人都能读取或篡改发送的内容，包括密钥。请使用 https://。</string>
 </resources>

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.providerName
 import androidx.compose.animation.AnimatedVisibility
 import android.content.res.Resources
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.agent.SentBlock
@@ -72,7 +74,7 @@ internal fun WhatWasSentSheet(state: SentState, onDismiss: () -> Unit) {
         }
         SentState.Missing -> LocusSheet(title = stringResource(R.string.chat_sent_title), onDismiss = onDismiss) {
             SupportingText(
-                stringResource(R.string.chat_sent_missing, dev.locus.core.agent.SentRequestLog.PER_CHAT),
+                pluralStringResource(R.plurals.chat_sent_missing, dev.locus.core.agent.SentRequestLog.PER_CHAT, dev.locus.core.agent.SentRequestLog.PER_CHAT),
                 style = LocusType.rowSupporting,
             )
         }
@@ -90,12 +92,12 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
     val systemChunks = remember(view) { SentView.chunks(view.system) }
     LocusSheet(
         title = stringResource(R.string.chat_sent_title),
-        subtitle = "${view.provider} · ${ModelNames.short(view.model)}",
+        subtitle = "${providerName(view.provider)} · ${ModelNames.short(view.model)}",
         onDismiss = onDismiss,
         action = stringResource(if (copied) R.string.chat_sent_copied else if (view.onDevice) R.string.chat_sent_copy_text else R.string.chat_sent_copy_json),
         onAction = {
             scope.launch {
-                clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus request", view.json)))
+                clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText(resources.getString(R.string.chat_clip_request), view.json)))
                 copied = true
             }
         },
@@ -248,7 +250,7 @@ private fun formatLabel(resources: Resources, format: ApiFormat, model: String) 
 
 /** The request card's rows: who it went to, then every setting sent besides the content. */
 internal fun requestRows(resources: Resources, view: SentView): List<Pair<String, String>> = buildList {
-    add(resources.getString(R.string.chat_sent_row_provider) to view.provider)
+    add(resources.getString(R.string.chat_sent_row_provider) to resources.providerName(view.provider))
     // The model by name; its exact id (what the request body carries) too when that reads differently.
     add(resources.getString(R.string.chat_sent_row_model) to ModelNames.short(view.model))
     ModelNames.idIfDifferent(view.model)?.let { add(resources.getString(R.string.chat_sent_row_model_id) to it) }
@@ -256,7 +258,7 @@ internal fun requestRows(resources: Resources, view: SentView): List<Pair<String
     add(resources.getString(R.string.chat_sent_row_format) to formatLabel(resources, view.format, view.model))
     // The settings are the request's own parameter names (temperature, max_tokens…), as sent.
     view.params.filter { it.first != "model" }.forEach { (k, v) -> add(k to v.take(400)) }
-    view.reportedInputTokens?.let { add(resources.getString(R.string.chat_sent_row_prompt_tokens) to resources.getString(R.string.chat_sent_reported, it)) }
+    view.reportedInputTokens?.let { add(resources.getString(R.string.chat_sent_row_prompt_tokens) to resources.getQuantityString(R.plurals.chat_sent_reported, it, it)) }
     // Old tool results this request sent as a short note, past a cold-cache gap (docs/design/cold-cache-clearing.md).
     view.cleared?.let { c ->
         add(resources.getString(R.string.chat_sent_row_cleared) to resources.getQuantityString(R.plurals.chat_sent_cleared, c.count, c.count, compactCount(resources, c.tokens.toLong())))

@@ -2,7 +2,9 @@ package dev.locus.feature.chat
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.asString
 import dev.locus.core.ui.largeFont
 import androidx.activity.compose.BackHandler
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -115,10 +118,10 @@ import dev.locus.core.designsystem.ShelfAddCard
 import dev.locus.core.designsystem.ShelfCard
 import dev.locus.core.model.Role
 import dev.locus.core.designsystem.localizedToolActivity
+import dev.locus.core.ui.providerName
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -183,6 +186,8 @@ fun ConversationsRoute(
             setModel = { id, model -> viewModel.setModel(id, model) },
             prepareModels = viewModel::prepareModels,
             toggleFavorite = { viewModel.toggleFavorite(it) },
+            changeModels = { id, change -> viewModel.changePickerModels(id, change) },
+            reloadModels = viewModel::reloadModels,
             enableCatalog = viewModel::enableCatalog,
             setEffort = viewModel::setEffort,
             setPlanMode = viewModel::setPlanMode,
@@ -237,6 +242,9 @@ fun ConversationsRoute(
                 }
             },
             onDismissSetup = viewModel::dismissSetup,
+            // The import on its own page, with how to get the export; back returns here.
+            onImportChats = { settingsLinks?.open(SettingsDestination.ImportChats) ?: onOpenSettings() },
+            onDismissImport = viewModel::dismissImportOffer,
             onSetLocked = { row, locked -> locker.toggle(row.conversation.id, locked, row.redacted) },
         ),
     )
@@ -268,6 +276,10 @@ internal class HomeActions(
     val onDismissSetup: (SetupItem) -> Unit = {},
     /** Lock this chat, or remove its lock (docs/design/app-lock.md). */
     val onSetLocked: (ConversationRow, Boolean) -> Unit = { _, _ -> },
+    /** The empty Home's import card: Settings → Backup & restore → Import from ChatGPT or Claude (docs/design/import-chats.md). */
+    val onImportChats: () -> Unit = {},
+    /** The import card's close button: it doesn't come back. */
+    val onDismissImport: () -> Unit = {},
 )
 
 /** The All chats filter value for chats outside any project. */
@@ -438,7 +450,7 @@ private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
         running > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), Tone.Live)
         else -> {
             val model = state.defaultModel
-            StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: model.providerName) else stringResource(R.string.chat_home_ready), Tone.Neutral)
+            StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
         }
     }
 }
@@ -518,15 +530,32 @@ private fun HomeList(
             item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenWorkspace) }
             item(key = "files") { RecentFiles(state, actions.onOpenWorkspaceFile, Modifier.entrance(3)) }
         }
-        if (state.rows.isEmpty()) {
-            item(key = "first") {
-                // On the same edge as the cards' text, like every note on the page.
-                SectionNote(
-                    stringResource(R.string.chat_home_no_chats),
-                    Modifier.padding(top = Spacing.xl).entrance(2),
-                )
-            }
+        if (state.rows.isEmpty()) emptyHomeItems(state.offerImport, actions)
+    }
+}
+
+/** Home with no chats yet: the import offer, while it stands, and the note that there are none. */
+private fun LazyListScope.emptyHomeItems(offerImport: Boolean, actions: HomeActions) {
+    // Someone switching from ChatGPT or Claude: their history, offered while Home has no chats.
+    if (offerImport) {
+        item(key = "import") {
+            SetupCard(
+                title = stringResource(R.string.chat_home_import_title),
+                body = stringResource(R.string.chat_home_import_body),
+                icon = LocusIcons.Chats,
+                action = stringResource(R.string.chat_home_import_action),
+                onAction = actions.onImportChats,
+                onDismiss = actions.onDismissImport,
+                modifier = Modifier.animateItem().padding(top = Spacing.md).entrance(2),
+            )
         }
+    }
+    item(key = "first") {
+        // On the same edge as the cards' text, like every note on the page.
+        SectionNote(
+            stringResource(R.string.chat_home_no_chats),
+            Modifier.padding(top = Spacing.xl).entrance(2),
+        )
     }
 }
 
@@ -642,7 +671,7 @@ private fun Launcher(counts: HomeCounts, actions: HomeActions, modifier: Modifie
             when {
                 counts.tasksTotal == 0 -> stringResource(R.string.chat_home_tasks_none)
                 counts.tasksActive == 0 -> stringResource(R.string.chat_home_tasks_paused)
-                else -> stringResource(R.string.chat_home_tasks_scheduled, counts.tasksActive)
+                else -> pluralStringResource(R.plurals.chat_home_tasks_scheduled, counts.tasksActive, counts.tasksActive)
             },
         ),
         Door(stringResource(R.string.chat_home_files), LocusIcons.Folder, actions.onOpenWorkspace, stringResource(R.string.chat_home_files_description)),
@@ -728,12 +757,17 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                     row.needsApproval -> StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution)
                     row.running -> StatusLine(stringResource(R.string.chat_home_working_status), Tone.Live)
                     row.interrupted -> StatusLine(stringResource(R.string.chat_home_stopped_early), Tone.Caution)
+                    // Unsent text left in the chat's composer (#319), on one line.
+                    row.draft != null -> SupportingText(
+                        stringResource(R.string.chat_home_draft, row.draft.replace(Regex("\\s+"), " ").trim()),
+                        maxLines = 1,
+                    )
                     row.imported != null -> SupportingText(
                         stringResource(R.string.chat_imported_row_meta, row.imported!!.displayName, relativeTime(row.conversation.updatedAt)),
                         maxLines = 1,
                     )
                     else -> SupportingText(
-                        listOf(relativeTime(row.conversation.updatedAt), if (row.isScheduledRun) stringResource(R.string.chat_home_scheduled_task) else row.providerName)
+                        listOf(relativeTime(row.conversation.updatedAt), if (row.isScheduledRun) stringResource(R.string.chat_home_scheduled_task) else providerName(row.providerName))
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         maxLines = 1,
                     )
@@ -833,7 +867,8 @@ private fun AllChats(
     }
     @Suppress("NAME_SHADOWING") val state = shown
     // Search results keep their own order (newest match first) instead of date sections.
-    val sections = remember(state.rows, searching) { if (searching) emptyList() else chatSections(state.rows, includePinned = true) }
+    val locale = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
+    val sections = remember(state.rows, searching, locale) { if (searching) emptyList() else chatSections(state.rows, includePinned = true, locale = locale) }
     val titlesOnly = remember(query) { searching && SearchQuery.parse(query).match == null }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -920,11 +955,17 @@ private fun AllChats(
     }
 }
 
-private fun chatSections(rows: List<ConversationRow>, includePinned: Boolean, now: Long = System.currentTimeMillis()): List<Pair<UiText, List<ConversationRow>>> {
-    val zone = ZoneId.systemDefault()
+internal fun chatSections(
+    rows: List<ConversationRow>,
+    includePinned: Boolean,
+    now: Long = System.currentTimeMillis(),
+    locale: Locale = Locale.getDefault(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<Pair<UiText, List<ConversationRow>>> {
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    val month = DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())
-    val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+    // Older chats go under their month: "November", "November 2025" ("2025年11月" in Chinese).
+    fun month(millis: Long, withYear: Boolean) =
+        formatDateTime(millis, if (withYear) DateSkeleton.MONTH_YEAR else DateSkeleton.MONTH, locale, zone)
     fun label(millis: Long): UiText {
         val day: LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         val ago = today.toEpochDay() - day.toEpochDay()
@@ -933,8 +974,8 @@ private fun chatSections(rows: List<ConversationRow>, includePinned: Boolean, no
             ago == 1L -> UiText.Res(R.string.chat_home_yesterday)
             ago < 7 -> UiText.Res(R.string.chat_home_previous_7)
             ago < 30 -> UiText.Res(R.string.chat_home_previous_30)
-            day.year == today.year -> UiText.Plain(day.format(month))
-            else -> UiText.Plain(day.format(monthYear))
+            day.year == today.year -> UiText.Plain(month(millis, withYear = false))
+            else -> UiText.Plain(month(millis, withYear = true))
         }
     }
     val pinned = if (includePinned) rows.filter { it.conversation.pinned } else emptyList()
@@ -1065,9 +1106,9 @@ private fun projectLine(p: HomeProject): ProjectLine {
     val chats = if (p.chats == 0) stringResource(R.string.chat_home_project_no_chats) else pluralStringResource(R.plurals.chat_home_chats, p.chats, p.chats)
     val (status, tone) = when {
         p.approvals == 1 -> stringResource(R.string.chat_home_project_needs_approval) to Tone.Caution
-        p.approvals > 1 -> stringResource(R.string.chat_home_project_n_need_approval, p.approvals) to Tone.Caution
+        p.approvals > 1 -> pluralStringResource(R.plurals.chat_home_project_n_need_approval, p.approvals, p.approvals) to Tone.Caution
         p.running == 1 -> stringResource(R.string.chat_home_working_status) to Tone.Live
-        p.running > 1 -> stringResource(R.string.chat_home_project_n_working, p.running) to Tone.Live
+        p.running > 1 -> pluralStringResource(R.plurals.chat_home_project_n_working, p.running, p.running) to Tone.Live
         else -> null to Tone.Neutral
     }
     val meta = if (p.chats == 0) chats else "$chats · ${shortRelativeTime(p.lastActive)}"
