@@ -218,6 +218,7 @@ internal fun BrowserScreen(
     startEditing: String? = null,
     startHandBack: String? = null,
     startDetails: String? = null,
+    startClear: Boolean = false,
 ) {
     val state = ui.page
     val feedback = Locus.feedback
@@ -236,7 +237,7 @@ internal fun BrowserScreen(
             onDismiss = actions.dismissLogin,
         )
     }
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(startClear) }
     var clearing by remember { mutableStateOf(false) }
     var clearError by remember { mutableStateOf<String?>(null) }
     var showTabs by remember { mutableStateOf(false) }
