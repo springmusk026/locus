@@ -94,7 +94,7 @@ enum class LinuxFix(@param:StringRes val labelRes: Int) {
 
 /**
  * One line of the checks list. [title] and [detail] are only shown (never given to the model), so they
- * are resources in the app's language. [target] is what the fix acts on (a service's name).
+ * are resources in the app's language. [target] is what the fix acts on (a service's [LinuxEnvironment.ServiceStatus.id]).
  */
 data class HealthCheck(
     val id: String,
@@ -268,21 +268,21 @@ object LinuxHealth {
      * Services list with a Start button, but they aren't problems: services end with Locus.
      */
     fun serviceCheck(s: LinuxEnvironment.ServiceStatus): HealthCheck? {
-        val id = "service:${s.name}"
+        val id = "service:${s.id}"
         return when (s.state) {
             LinuxEnvironment.ServiceState.Running -> null
             LinuxEnvironment.ServiceState.Crashed -> HealthCheck(
-                id, res(R.string.linux_health_service_crashed_title, s.name), HealthLevel.Problem,
-                res(R.string.linux_health_service_crashed_detail, exitText(s.exitCode)), LinuxFix.RestartService, s.name,
+                id, res(R.string.linux_health_service_crashed_title, s.id), HealthLevel.Problem,
+                res(R.string.linux_health_service_crashed_detail, exitText(s.exitCode)), LinuxFix.RestartService, s.id,
             )
             LinuxEnvironment.ServiceState.KilledByAndroid -> HealthCheck(
-                id, res(R.string.linux_health_service_killed_title, s.name), HealthLevel.Warning,
-                res(R.string.linux_health_service_killed_detail), LinuxFix.RestartService, s.name,
+                id, res(R.string.linux_health_service_killed_title, s.id), HealthLevel.Warning,
+                res(R.string.linux_health_service_killed_detail), LinuxFix.RestartService, s.id,
             )
             LinuxEnvironment.ServiceState.StoppedByRestart, LinuxEnvironment.ServiceState.Finished -> if (s.autostart) HealthCheck(
-                id, res(R.string.linux_health_service_not_running_title, s.name), HealthLevel.Warning,
+                id, res(R.string.linux_health_service_not_running_title, s.id), HealthLevel.Warning,
                 res(R.string.linux_health_service_not_running_detail),
-                LinuxFix.StartService, s.name,
+                LinuxFix.StartService, s.id,
             ) else null
         }
     }

@@ -365,8 +365,14 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         }
     }
 
-    /** A long-running process started with [startService], e.g. a dev server. */
-    class Service(val name: String, val command: String, val process: java.lang.Process, val log: File, val startedAt: Long) {
+    /**
+     * A long-running process started with [startService], e.g. a dev server. [folder] is the project
+     * folder it was started for (null outside projects); with [name] it makes its [id].
+     */
+    class Service(val name: String, val command: String, val process: java.lang.Process, val log: File, val startedAt: Long, val folder: String? = null) {
+        /** How the app addresses it: [ServiceNames.id] of its folder and name. */
+        val id: String get() = ServiceNames.id(folder, name)
+
         /** Locus is stopping it, so its exit (a SIGKILL after the grace period, too) isn't Android's doing. */
         @Volatile internal var stopping = false
 
@@ -429,7 +435,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         /** How it ended on its own; null while it runs and when a restart ended it. */
         val exitCode: Int? = null,
         val autostart: Boolean = false,
+        /** The project folder it was started for, or null outside projects; only that project's chats see it. */
+        val folder: String? = null,
     ) {
+        /** How the app's screens address it ([ServiceNames.id]); the agent uses [name] within its own scope. */
+        val id: String get() = ServiceNames.id(folder, name)
+
         val state: ServiceState get() = when {
             running -> ServiceState.Running
             killedByAndroid -> ServiceState.KilledByAndroid
@@ -440,9 +451,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         }
     }
 
-    /** Every service started since it was last stopped, including ones a restart of Locus ended. */
+    /**
+     * Every service started since it was last stopped, including ones a restart of Locus ended, in every
+     * project (the app's screens). The agent sees only its own scope's: [serviceStatusesIn].
+     */
     fun serviceStatuses(): List<ServiceStatus> {
-        val saved = records.all().associateBy { it.name }
+        val saved = records.all().associateBy { it.id }
         val live = services.values.map {
             val running = isAlive(it)
             val code = if (running) null else runCatching { it.process.exitValue() }.getOrNull()
@@ -450,11 +464,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 it.name, it.command, running, lostOnRestart = false, it.startedAt,
                 killedByAndroid = !running && it.killedByAndroid,
                 exitCode = code,
-                autostart = saved[it.name]?.autostart == true,
+                autostart = saved[it.id]?.autostart == true,
+                folder = it.folder,
             )
         }
         // A record without an exit is one a restart ended; one with an exit ended on its own before that.
-        val lost = saved.values.filter { !services.containsKey(it.name) }.map {
+        val lost = saved.values.filter { !services.containsKey(it.id) }.map {
             ServiceStatus(
                 it.name, it.command, running = false,
                 lostOnRestart = it.exitCode == null && !it.killedByAndroid,
@@ -462,17 +477,24 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 killedByAndroid = it.killedByAndroid,
                 exitCode = it.exitCode,
                 autostart = it.autostart,
+                folder = it.folder,
             )
         }
         return (live + lost).sortedBy { it.startedAt }
     }
 
     /**
-     * Turns "Start when Locus opens" on or off for service [name] (the health page's switch; the agent
-     * has no tool for it, since it runs a command without asking). False when there's no such service.
+     * The services of one scope: a project's ([folder], its workspace folder) or, for null, those started
+     * outside projects. A project chat's "web" and another project's "web" are different services.
      */
-    suspend fun setServiceAutostart(name: String, on: Boolean): Boolean =
-        withContext(Dispatchers.IO) { records.update(name) { it.copy(autostart = on) } }
+    fun serviceStatusesIn(folder: String?): List<ServiceStatus> = serviceStatuses().filter { it.folder == folder }
+
+    /**
+     * Turns "Start when Locus opens" on or off for service [id] ([ServiceStatus.id]; the health page's
+     * switch; the agent has no tool for it, since it runs a command without asking). False when there's no such service.
+     */
+    suspend fun setServiceAutostart(id: String, on: Boolean): Boolean =
+        withContext(Dispatchers.IO) { records.update(id) { it.copy(autostart = on) } }
 
     /**
      * Starts every service the user set to start automatically that isn't running, once Linux is
@@ -481,15 +503,15 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      */
     suspend fun startAutostartServices(): Map<String, String> {
         if (_status.value != LinuxStatus.Ready) return emptyMap()
-        val due = withContext(Dispatchers.IO) { records.all() }.filter { it.autostart && services[it.name]?.let(::isAlive) != true }
+        val due = withContext(Dispatchers.IO) { records.all() }.filter { it.autostart && services[it.id]?.let(::isAlive) != true }
         val failed = linkedMapOf<String, String>()
         for (record in due) {
             try {
-                restartService(record.name)
+                restartService(record.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed[record.name] = e.message ?: e.toString()
+                failed[record.id] = e.message ?: e.toString()
             }
         }
         return failed
@@ -497,39 +519,44 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
 
     /**
      * Starts [command] in the background and keeps it running until [stopService] or until Locus
-     * exits. Output goes to a log file; use [serviceLog] to read it.
+     * exits. Output goes to a log file; use [serviceLog] to read it. The service belongs to the
+     * current call's project ([ChatScope]), or to no project: a service of the same [name] elsewhere is
+     * another service. [name] must pass [ServiceNames.problem].
      */
-    suspend fun startService(name: String, command: String, cwd: String = "/workspace"): Service =
-        startServiceIn(name, command, cwd, ChatScope.current()?.folder)
+    suspend fun startService(name: String, command: String, cwd: String = "/workspace"): Service {
+        ServiceNames.problem(name)?.let { throw IllegalArgumentException(it) }
+        return startServiceIn(name, command, cwd, ChatScope.current()?.folder)
+    }
 
     /**
-     * Starts service [name] again with the command, directory and workspace folder it last ran with
-     * (the health screen's Restart, docs/design/linux-health.md). A project's service gets only its
-     * project's folder again, never the whole workspace. Null when there's no such service.
+     * Starts service [id] ([ServiceStatus.id]) again with the command, directory and workspace folder it
+     * last ran with (the health screen's Restart, docs/design/linux-health.md). A project's service gets
+     * only its project's folder again, never the whole workspace. Null when there's no such service.
      */
-    suspend fun restartService(name: String): Service? {
-        val record = withContext(Dispatchers.IO) { records.all().firstOrNull { it.name == name } } ?: return null
-        return startServiceIn(name, record.command, record.cwd, record.folder)
+    suspend fun restartService(id: String): Service? {
+        val record = withContext(Dispatchers.IO) { records.all().firstOrNull { it.id == id } } ?: return null
+        return startServiceIn(record.name, record.command, record.cwd, record.folder)
     }
 
     private suspend fun startServiceIn(name: String, command: String, cwd: String, folder: String?): Service {
         requireReady()
+        val id = ServiceNames.id(folder, name)
         return withContext(Dispatchers.IO) {
             linkSharedLibraries()
             tmp.mkdirs()
             workspace.mkdirs()
-            services.remove(name)?.let { stop(it) }
-            val log = File(base, "logs/$name.log").apply { parentFile?.mkdirs(); delete() }
+            services.remove(id)?.let { stop(it) }
+            val log = logFile(folder, name).apply { parentFile?.mkdirs(); delete() }
             val process = processFor(command, cwd, mount = folder?.let(::folderMount) ?: workspace)
                 .redirectErrorStream(true)
                 .redirectOutput(log)
                 .start()
             process.outputStream.close()
-            Service(name, command, process, log, System.currentTimeMillis()).also {
-                services[name] = it
+            Service(name, command, process, log, System.currentTimeMillis(), folder).also {
+                services[id] = it
                 // "Start when Locus opens" stays only for the same command in the same place: the user
                 // turned it on for what they saw, and a new command from the agent needs their say again.
-                val keep = records.all().firstOrNull { r -> r.name == name }
+                val keep = records.all().firstOrNull { r -> r.id == id }
                     ?.takeIf { r -> r.autostart && r.command == command && r.cwd == cwd && r.folder == folder } != null
                 records.add(ServiceRecords.Record(name, command, cwd, it.startedAt, folder, autostart = keep))
                 watchExit(it)
@@ -546,10 +573,10 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
             try {
                 val code = runCatching { service.process.waitFor() }.getOrNull()
                 if (!service.stopping) service.killedByAndroid = AndroidKill.applies(code, inBackground())
-                if (service.killedByAndroid) noteAndroidKill("Service ${service.name}", AndroidKillNotice.Kind.Service, service.name)
+                if (service.killedByAndroid) noteAndroidKill("Service ${service.id}", AndroidKillNotice.Kind.Service, service.id)
                 // Kept on disk, so after a restart a crash still reads as a crash, not as "a restart ended it".
-                if (!service.stopping && code != null && services[service.name] === service) {
-                    runCatching { records.update(service.name) { r -> if (r.startedAt == service.startedAt) r.copy(exitCode = code, killedByAndroid = service.killedByAndroid) else r } }
+                if (!service.stopping && code != null && services[service.id] === service) {
+                    runCatching { records.update(service.id) { r -> if (r.startedAt == service.startedAt) r.copy(exitCode = code, killedByAndroid = service.killedByAndroid) else r } }
                 }
             } finally {
                 service.noteExited()
@@ -567,10 +594,13 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
 
     fun isAlive(service: Service) = service.process.isAliveCompat()
 
-    /** The end of a service's output; also for one a restart ended, whose log file is still there. */
-    fun serviceLog(name: String, maxChars: Int = 4_000): String? =
-        (services[name]?.log ?: File(base, "logs/$name.log").takeIf { records.all().any { it.name == name } })
+    /** The end of service [id]'s output ([ServiceStatus.id]); also for one a restart ended, whose log file is still there. */
+    fun serviceLog(id: String, maxChars: Int = 4_000): String? =
+        (services[id]?.log ?: records.all().firstOrNull { it.id == id }?.let { logFile(it.folder, it.name) })
             ?.takeIf { it.exists() }?.let { tail(it, maxChars) }?.let(redactor::scrub)
+
+    /** Where service [name] of [folder] logs ([ServiceNames.logName]). */
+    private fun logFile(folder: String?, name: String): File = File(base, "logs/${ServiceNames.logName(folder, name)}.log")
 
     /** About the last [maxChars] characters of [file], read from its end so a large log isn't loaded whole. */
     private fun tail(file: File, maxChars: Int): String = java.io.RandomAccessFile(file, "r").use { raf ->
@@ -582,10 +612,10 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         String(bytes, Charsets.UTF_8).takeLast(maxChars)
     }
 
-    /** Stops a service, or forgets one a restart already ended. False if there's no such service. */
-    suspend fun stopService(name: String): Boolean {
-        val forgotten = withContext(Dispatchers.IO) { records.remove(name) }
-        val service = services.remove(name) ?: return forgotten
+    /** Stops service [id] ([ServiceStatus.id]), or forgets one a restart already ended. False if there's no such service. */
+    suspend fun stopService(id: String): Boolean {
+        val forgotten = withContext(Dispatchers.IO) { records.remove(id) }
+        val service = services.remove(id) ?: return forgotten
         withContext(Dispatchers.IO) { stop(service) }
         return true
     }
@@ -988,5 +1018,6 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         const val MAX_SAVED_BYTES = 8L * 1024 * 1024
         private const val ALPINE_VERSION = "3.24.3"
         private val FAKE_PROC = listOf("stat", "loadavg", "uptime", "vmstat")
+
     }
 }

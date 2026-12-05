@@ -49,7 +49,7 @@ class LinuxHeatAdvice @Inject constructor(
                 }
                 // Services start and stop without a signal; look again every few seconds while it's critical.
                 while (true) {
-                    val names = runCatching { linux.serviceStatuses().filter { it.running }.map { it.name } }.getOrDefault(emptyList())
+                    val names = runCatching { linux.serviceStatuses().filter { it.running }.map { it.id } }.getOrDefault(emptyList())
                     _running.value = if (dismissed || !PowerPolicy.suggestStoppingServices(conditions.state.value, names.size)) emptyList() else names
                     delay(POLL_MS)
                 }

@@ -49,7 +49,11 @@ val Locus.diff: DiffColors
 /** Kinds of line in a unified diff. */
 enum class DiffLineKind { Added, Removed, Context, Hunk, Header }
 
-/** Which kind [line] of a unified diff is. */
+/**
+ * Which kind [line] of a unified diff is, seen on its own. A line inside a hunk that starts with `--- ` or
+ * `+++ ` (a removed `-- comment` in SQL or Lua, an added `++ x`) reads as a header here; [diffLineKinds]
+ * tells them apart by counting the hunk's lines, so use it for a whole diff.
+ */
 fun diffLineKind(line: String): DiffLineKind = when {
     line.startsWith("+++ ") || line.startsWith("--- ") -> DiffLineKind.Header
     line.startsWith("@@") -> DiffLineKind.Hunk
@@ -59,13 +63,73 @@ fun diffLineKind(line: String): DiffLineKind = when {
 }
 
 /**
- * One line of a unified diff, monospace, tinted by kind. [wrap] false keeps each line on one row
- * (the caller scrolls sideways); true wraps long lines.
+ * The kind of each of [lines], a unified diff in order. A hunk header (`@@ -1,3 +1,4 @@`) says how many old
+ * and new lines follow, so a body line is never taken for a `---`/`+++` file header, whatever it starts
+ * with; only lines outside every hunk can be headers. A hunk header without counts means one line each, as
+ * in `diff -u`; one that can't be read ends the counting at the next `@@`.
+ */
+fun diffLineKinds(lines: List<String>): List<DiffLineKind> {
+    val hunk = HunkCounter()
+    return lines.map(hunk::kindOf)
+}
+
+/** Walks a diff's lines in order, counting what's left of the current hunk ([diffLineKinds]). */
+private class HunkCounter {
+    private var old = 0
+    private var new = 0
+
+    /** In a hunk whose header couldn't be read: body lines until the next @@. */
+    private var open = false
+
+    fun kindOf(line: String): DiffLineKind = when {
+        line.startsWith("@@") -> DiffLineKind.Hunk.also { start(line) }
+        !open && old == 0 && new == 0 -> if (line.startsWith("+++ ") || line.startsWith("--- ")) DiffLineKind.Header else diffLineKind(line)
+        // "\ No newline at end of file" counts as neither side.
+        line.startsWith("\\") -> DiffLineKind.Context
+        else -> body(line)
+    }
+
+    /** A line inside a hunk, counted against the side(s) it belongs to. */
+    private fun body(line: String): DiffLineKind {
+        val kind = when {
+            line.startsWith("+") -> DiffLineKind.Added
+            line.startsWith("-") -> DiffLineKind.Removed
+            else -> DiffLineKind.Context
+        }
+        if (kind != DiffLineKind.Added) old = (old - 1).coerceAtLeast(0)
+        if (kind != DiffLineKind.Removed) new = (new - 1).coerceAtLeast(0)
+        return kind
+    }
+
+    private fun start(header: String) {
+        val counts = HUNK.find(header)
+        open = counts == null
+        old = counts?.let { count(it.groupValues[1]) } ?: 0
+        new = counts?.let { count(it.groupValues[2]) } ?: 0
+    }
+
+    /** `,3` is 3; a count left out is 1. */
+    private fun count(group: String): Int = if (group.isEmpty()) 1 else group.drop(1).toIntOrNull() ?: 0
+}
+
+/** `@@ -a[,b] +c[,d] @@`: the old and new counts (`,b`, `,d`), empty when left out. */
+private val HUNK = Regex("^@@ -\\d+(,\\d+)? \\+\\d+(,\\d+)? @@")
+
+/**
+ * A diff's lines without its `---`/`+++` file headers, for a view whose title already names the file. Body
+ * lines that only look like headers (a removed `-- comment`) stay ([diffLineKinds]).
+ */
+fun diffWithoutFileHeaders(lines: List<String>): List<String> =
+    lines.zip(diffLineKinds(lines)).filter { it.second != DiffLineKind.Header }.map { it.first }
+
+/**
+ * One line of a unified diff, monospace, tinted by [kind]. Pass the kind from [diffLineKinds] when the
+ * line comes from a whole diff; on its own it's read from the line ([diffLineKind]). [wrap] false keeps
+ * each line on one row (the caller scrolls sideways); true wraps long lines.
  */
 @Composable
-fun DiffLine(line: String, modifier: Modifier = Modifier, wrap: Boolean = true) {
+fun DiffLine(line: String, modifier: Modifier = Modifier, wrap: Boolean = true, kind: DiffLineKind = diffLineKind(line)) {
     val colors = Locus.diff
-    val kind = diffLineKind(line)
     val background = when (kind) {
         DiffLineKind.Added -> colors.addedBackground
         DiffLineKind.Removed -> colors.removedBackground

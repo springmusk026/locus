@@ -4,6 +4,7 @@ import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
+import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
@@ -46,13 +47,15 @@ private class ServiceLog(private val linux: LinuxEnvironment, private val remote
             val filter = args.str("filter")?.let { f -> runCatching { Regex(f) }.getOrElse { return ToolResult.error("Invalid filter: ${it.message?.lineSequence()?.firstOrNull()}") } }
             return remote.serviceLog(target, name, (args.int("lines") ?: 100).coerceIn(1, 2000), filter).toResult()
         }
-        val status = linux.serviceStatuses().firstOrNull { it.name == name }
+        // Only this chat's scope: its project's services, or those started outside projects.
+        val scoped = linux.serviceStatusesIn(serviceScope())
+        val status = scoped.firstOrNull { it.name == name }
             ?: return ToolResult.error(
-                "No service “$name”. " + linux.serviceStatuses().joinToString { it.name }.let { if (it.isEmpty()) "No services have been started." else "Services: $it." },
+                "No service “$name”. " + scoped.joinToString { it.name }.let { if (it.isEmpty()) "No services have been started." else "Services: $it." },
             )
         val filter = args.str("filter")?.let { f -> runCatching { Regex(f) }.getOrElse { return ToolResult.error("Invalid filter: ${it.message?.lineSequence()?.firstOrNull()}") } }
-        val log = linux.serviceLog(name, LOG_WINDOW).orEmpty()
-        return ToolResult(describeService(status) + "\n" + lastLines(log, (args.int("lines") ?: 100).coerceIn(1, 2000), filter))
+        val log = linux.serviceLog(status.id, LOG_WINDOW).orEmpty()
+        return ToolResult(describeService(status) + "\n" + serviceOutput(lastLines(log, (args.int("lines") ?: 100).coerceIn(1, 2000), filter)))
     }
 
     private companion object {
@@ -77,7 +80,7 @@ private class GitInspect(private val linux: LinuxEnvironment, private val ws: Wo
         "git_inspect",
         "Look at a git repository in the workspace without changing it (runs git in Linux): " +
             "status (changed files and branch), diff (unstaged changes, or staged ones, or against a ref), log (recent commits), show (one commit), branches, blame (who changed each line of a file). " +
-            "Use it to review your own changes before saying a task is done. To commit, branch or push, use run_command, and only when the user asks.",
+            "Use it to review your own changes before saying a task is done. To commit, use git_commit; to branch or push, use run_command; either only when the user asks.",
         ObjectSchema()
             .string("action", "status, diff, log, show, branches or blame.")
             .string("repo", "The repository's folder, relative to the workspace root. Defaults to the root.", required = false)
@@ -90,6 +93,8 @@ private class GitInspect(private val linux: LinuxEnvironment, private val ws: Wo
 
     override fun describe(args: JsonObject) = "git ${args.str("action")}${args.str("path")?.let { " $it" }.orEmpty()}"
 
+    override suspend fun precheck(args: JsonObject): String? = connectedRepoProblem(ws, args.str("repo"), listOfNotNull(args.str("path")))
+
     override suspend fun execute(args: JsonObject): ToolResult {
         linuxNotReadyMessage(linux.status.value)?.let { return ToolResult.error(it) }
         val repo = ws.existing(args.str("repo") ?: ".")
@@ -101,13 +106,29 @@ private class GitInspect(private val linux: LinuxEnvironment, private val ws: Wo
         val command = gitCommand(args.str("action").orEmpty(), path, args.str("ref"), args.bool("staged") == true, args.int("max_count"))
         val rel = ws.relative(repo)
         val result = linux.run(command, cwd = if (rel == ".") "/workspace" else "/workspace/$rel", timeoutMs = 60_000)
-        val body = result.output.ifBlank { if (result.exitCode == 0) "(nothing to show)" else "(no output)" }
+        // Commit messages, author names and file contents can come from anyone who wrote to the repository
+        // (a cloned project), so they're marked like run_command's `git log` output (docs/design/taint.md).
+        val body = UntrustedContent.wrap(
+            result.output.ifBlank { if (result.exitCode == 0) "(nothing to show)" else "(no output)" },
+            UntrustedContent.note("git's output for this repository"),
+        )
         return when {
             result.timedOut -> ToolResult.error("git took too long and was stopped.\n$body")
             result.exitCode == 0 -> ToolResult(body)
             else -> ToolResult.error("git failed (exit code ${result.exitCode}).\n$body")
         }
     }
+}
+
+/**
+ * Why a git tool can't work on [repo] (or [paths] in it), or null when it can: a connected folder isn't in
+ * Linux, where git runs (docs/design/connected-folders.md), so it's refused before anyone is asked.
+ */
+internal fun connectedRepoProblem(ws: Workspace, repo: String?, paths: List<String>): String? {
+    val c = ws.connected ?: return null
+    val base = repo?.trim()?.removePrefix("/")?.trimEnd('/')?.takeIf { it.isNotEmpty() && it != "." }
+    return (listOfNotNull(base) + paths.map { p -> if (base == null) p else "$base/$p" })
+        .firstOrNull { c.claims(it) }?.let { c.notReachable(it) }
 }
 
 private val SAFE_REF = Regex("^[A-Za-z0-9_./~^@{}:+-]+$")
@@ -192,6 +213,10 @@ private class GitCommit(private val linux: LinuxEnvironment, private val ws: Wor
     )
 
     override fun describe(args: JsonObject): String = describeText(args).english
+
+    /** A repository in a connected folder can't be committed in Linux: refused before the user is asked. */
+    override suspend fun precheck(args: JsonObject): String? =
+        connectedRepoProblem(ws, args.str("repo"), (args["paths"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty())
 
     override fun describeText(args: JsonObject): ApprovalLineText {
         val paths = (args["paths"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()

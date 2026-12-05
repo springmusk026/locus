@@ -28,7 +28,7 @@ import kotlinx.serialization.json.JsonObject
  * project's folder around run_command when the project asks for it (docs/design/shell-snapshots.md).
  */
 fun linuxTools(linux: LinuxEnvironment, ws: Workspace, remote: RemoteBackend? = null, commandChanges: CommandChangeTracker? = null): List<Tool> =
-    listOf(RunCommand(linux, ws, remote, commandChanges), ServiceStart(linux, remote), ServiceStop(linux, remote), ServiceList(linux, remote))
+    listOf(RunCommand(linux, ws, remote, commandChanges), ServiceStart(linux, ws, remote), ServiceStop(linux, remote), ServiceList(linux, remote))
 
 /** The machine this call's project runs on, as [Tool.sendsOffPhone] reports it; null on the phone or when that can't be told. */
 internal suspend fun RemoteBackend?.offPhone(): String? = this?.let { runCatching { it.target() }.getOrNull()?.alias }
@@ -47,6 +47,25 @@ internal fun remoteNote(target: RemoteTarget, sync: String): String =
  */
 internal fun savedOutputNote(bytes: Long, capped: Boolean): String =
     "[Long output (${bytes / 1024} KB${if (capped) ", saving stopped at ${LinuxEnvironment.MAX_SAVED_BYTES / 1024 / 1024} MB" else ""}): only its start and end are shown.]"
+
+/**
+ * Why [cwd] (a Linux path, `/workspace/...`) can't be a command's directory, or null when it can: a connected
+ * folder isn't in Linux (docs/design/connected-folders.md), so a command or service can't start in one.
+ */
+internal fun connectedCwdProblem(ws: Workspace, cwd: String?): String? {
+    val rel = cwd?.trim()?.removePrefix("/workspace")?.removePrefix("/")
+    val c = ws.connected
+    return if (rel != null && c != null && c.claims(rel)) c.notReachable(rel) else null
+}
+
+/** The project folder of the running call, or null outside projects: whose services the agent sees ([LinuxEnvironment.serviceStatusesIn]). */
+internal fun serviceScope(): String? = dev.locus.core.agent.ChatScope.current()?.folder
+
+/** The id of the agent's service [name] in this call's scope ([ServiceNames.id]). */
+internal fun scopedServiceId(name: String): String = ServiceNames.id(serviceScope(), name)
+
+/** A service's output for the agent: what the program printed is marked as outside text, like run_command's. */
+internal fun serviceOutput(log: String): String = UntrustedContent.wrap(log, UntrustedContent.note("a service's output"))
 
 /**
  * Why a Linux tool can't run yet, worded for the agent, or null when Linux is ready. The agent must
@@ -91,12 +110,7 @@ private class RunCommand(
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
 
     /** A connected folder isn't in Linux: a command can't start in one (docs/design/connected-folders.md). */
-    override suspend fun precheck(args: JsonObject): String? {
-        val cwd = args.str("cwd")?.trim() ?: return null
-        val rel = cwd.removePrefix("/workspace").removePrefix("/")
-        val c = ws.connected ?: return null
-        return if (c.claims(rel)) c.notReachable(rel) else null
-    }
+    override suspend fun precheck(args: JsonObject): String? = connectedCwdProblem(ws, args.str("cwd"))
 
     /**
      * A remembered command rule matches a command run in a folder of the workspace (`cd app && npm test`,
@@ -184,7 +198,7 @@ private class RunCommand(
     }
 }
 
-private class ServiceStart(private val linux: LinuxEnvironment, private val remote: RemoteBackend?) : Tool {
+private class ServiceStart(private val linux: LinuxEnvironment, private val ws: Workspace, private val remote: RemoteBackend?) : Tool {
     override val risk = ToolRisk.EXECUTE
     override val spec = ToolSpec(
         "linux_service_start",
@@ -203,17 +217,30 @@ private class ServiceStart(private val linux: LinuxEnvironment, private val remo
 
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
 
+    /** A bad name, or a directory in a connected folder, is refused before the user is asked. */
+    override suspend fun precheck(args: JsonObject): String? =
+        ServiceNames.problem(nameOf(args)) ?: connectedCwdProblem(ws, args.str("cwd"))
+
+    private fun nameOf(args: JsonObject) = args.str("name").orEmpty().trim().ifBlank { "service" }
+
     override suspend fun execute(args: JsonObject): ToolResult {
+        val name = nameOf(args)
+        precheck(args)?.let { return ToolResult.error(it) }
         remote?.target()?.let { target ->
-            return remote.startService(target, args.str("name").orEmpty().ifBlank { "service" }, args.str("command").orEmpty(), args.str("cwd") ?: "/workspace").toResult()
+            return remote.startService(target, name, args.str("command").orEmpty(), args.str("cwd") ?: "/workspace").toResult()
         }
         linuxNotReadyMessage(linux.status.value)?.let { return ToolResult.error(it) }
-        val name = args.str("name").orEmpty().ifBlank { "service" }
         val service = linux.startService(name, args.str("command").orEmpty(), args.str("cwd") ?: "/workspace")
-        kotlinx.coroutines.delay(4_000)
-        val log = linux.serviceLog(name).orEmpty().ifBlank { "(no output yet)" }
-        return if (linux.isAlive(service)) ToolResult("Service “$name” is running.\n$log")
-        else ToolResult.error("Service “$name” exited right away.\n$log")
+        // The first output, after a few seconds or as soon as the service ends, whichever comes first.
+        val ended = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { service.process.waitFor(FIRST_OUTPUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val log = serviceOutput(linux.serviceLog(service.id).orEmpty().ifBlank { "(no output yet)" })
+        return if (!ended && linux.isAlive(service)) ToolResult("Service “$name” is running.\n$log")
+        else ToolResult.error("Service “$name” exited right away (exit code ${runCatching { service.process.exitValue() }.getOrNull()}).\n$log")
+    }
+
+    private companion object {
+        /** How long to wait for a service's first output. */
+        const val FIRST_OUTPUT_MS = 4_000L
     }
 }
 
@@ -224,7 +251,10 @@ private class ServiceStop(private val linux: LinuxEnvironment, private val remot
     override fun describe(args: JsonObject) = "Stop “${args.str("name")}”"
     override suspend fun execute(args: JsonObject): ToolResult {
         remote?.target()?.let { return remote.stopService(it, args.str("name").orEmpty()).toResult() }
-        return if (linux.stopService(args.str("name").orEmpty())) ToolResult("Stopped.") else ToolResult.error("No service “${args.str("name")}”.")
+        val name = args.str("name").orEmpty()
+        // Only this scope's service: another project's "web" isn't this chat's to stop.
+        return if (linux.stopService(scopedServiceId(name))) ToolResult("Stopped.")
+        else ToolResult.error("No service “$name”.")
     }
 }
 
@@ -252,9 +282,9 @@ private class ServiceList(private val linux: LinuxEnvironment, private val remot
     override fun describe(args: JsonObject) = "List services"
     override suspend fun execute(args: JsonObject): ToolResult {
         remote?.target()?.let { return remote.listServices(it).toResult() }
-        val services = linux.serviceStatuses()
+        val services = linux.serviceStatusesIn(serviceScope())
         if (services.isEmpty()) return ToolResult("No background services.")
-        return ToolResult(services.joinToString("\n\n") { s -> describeService(s) + "\n" + linux.serviceLog(s.name, 1_500).orEmpty().ifBlank { "(no output)" } })
+        return ToolResult(services.joinToString("\n\n") { s -> describeService(s) + "\n" + serviceOutput(linux.serviceLog(s.id, 1_500).orEmpty().ifBlank { "(no output)" }) })
     }
 }
 

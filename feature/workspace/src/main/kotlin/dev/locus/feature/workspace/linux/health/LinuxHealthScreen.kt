@@ -539,19 +539,19 @@ private fun Services(
             val view = serviceView(s)
             val label = view.label.asString()
             ListRow(
-                title = s.name,
+                title = s.id,
                 subtitle = s.command,
                 subtitleMaxLines = 2,
-                meta = { LocusChip(label, tone = view.tone, dot = s.running, contentDescription = stringResource(R.string.workspace_health_service_description, s.name, label)) },
+                meta = { LocusChip(label, tone = view.tone, dot = s.running, contentDescription = stringResource(R.string.workspace_health_service_description, s.id, label)) },
                 trailing = {
                     if (busy) {
-                        InlineSpinner(contentDescription = stringResource(R.string.workspace_health_service_working, s.name))
+                        InlineSpinner(contentDescription = stringResource(R.string.workspace_health_service_working, s.id))
                     } else {
                         val action = view.action
                         val actionLabel = stringResource(action.label)
-                        val actionDescription = stringResource(R.string.workspace_health_service_action_description, actionLabel, s.name)
+                        val actionDescription = stringResource(R.string.workspace_health_service_action_description, actionLabel, s.id)
                         TextButton(
-                            onClick = { if (action == ServiceAction.Stop) onStop(s.name) else onRestart(s.name) },
+                            onClick = { if (action == ServiceAction.Stop) onStop(s.id) else onRestart(s.id) },
                             enabled = enabled,
                             modifier = Modifier.heightIn(min = Sizes.touchTarget).semantics { contentDescription = actionDescription },
                         ) { Text(actionLabel) }
@@ -562,9 +562,9 @@ private fun Services(
                 title = stringResource(R.string.workspace_health_autostart),
                 subtitle = stringResource(R.string.workspace_health_autostart_summary),
                 checked = s.autostart,
-                onCheckedChange = { onAutostart(s.name, it) },
+                onCheckedChange = { onAutostart(s.id, it) },
                 enabled = enabled,
-                busy = autostartBusy == s.name,
+                busy = autostartBusy == s.id,
             )
         }
     }

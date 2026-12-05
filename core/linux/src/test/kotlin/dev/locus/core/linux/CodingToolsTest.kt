@@ -1,7 +1,12 @@
 package dev.locus.core.linux
 
 import dev.locus.core.agent.ToolException
+import dev.locus.core.agent.tools.ConnectedFolderSource
+import dev.locus.core.agent.tools.DocTree
+import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.model.ConnectedFolder
 import org.junit.Test
+import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -35,5 +40,42 @@ class CodingToolsTest {
         assertEquals("[1 earlier lines not shown]\nERROR 6\nERROR 9", lastLines(log, 2, Regex("ERROR")))
         assertEquals("(no lines match the filter)", lastLines(log, 2, Regex("panic")))
         assertEquals("(no output yet)", lastLines("", 5, null))
+    }
+
+    @Test
+    fun `service names are short and plain`() {
+        for (ok in listOf("web", "api-2", "my_app.v2", "a".repeat(ServiceNames.MAX))) {
+            assertEquals(null, ServiceNames.problem(ok), ok)
+        }
+        for (bad in listOf("", ".env", "..", "../x", "a/b", "a b", "a;b", "web\n", "caf\u00e9", "a".repeat(ServiceNames.MAX + 1))) {
+            assertTrue(ServiceNames.problem(bad) != null, bad)
+        }
+        assertEquals("web", ServiceNames.id(null, "web"))
+        assertEquals("projects/a/web", ServiceNames.id("projects/a", "web"))
+    }
+
+    @Test
+    fun `git and services refuse a connected folder before anyone is asked`() {
+        val base = Files.createTempDirectory("locus").toFile()
+        try {
+            val notes = ConnectedFolder("1", "notes", "content://tree/notes")
+            val ws = Workspace(
+                java.io.File(base, "workspace"), java.io.File(base, "trash"),
+                connectedFolders = object : ConnectedFolderSource {
+                    override fun folders() = listOf(notes)
+                    override fun tree(folder: ConnectedFolder): DocTree = error("not read")
+                },
+            )
+            assertTrue("connected folder" in connectedRepoProblem(ws, "folders/notes", emptyList()).orEmpty())
+            assertTrue("connected folder" in connectedRepoProblem(ws, ".", listOf("folders/notes/a.md")).orEmpty())
+            assertTrue("connected folder" in connectedRepoProblem(ws, "/folders/notes/", emptyList()).orEmpty())
+            assertEquals(null, connectedRepoProblem(ws, "app", listOf("folders/notes")), "a path inside another repo isn't the connected folder")
+            assertEquals(null, connectedRepoProblem(ws, null, listOf("src/a.kt")))
+            assertTrue("connected folder" in connectedCwdProblem(ws, "/workspace/folders/notes/site").orEmpty())
+            assertEquals(null, connectedCwdProblem(ws, "/workspace/site"))
+            assertEquals(null, connectedCwdProblem(ws, null))
+        } finally {
+            base.deleteRecursively()
+        }
     }
 }

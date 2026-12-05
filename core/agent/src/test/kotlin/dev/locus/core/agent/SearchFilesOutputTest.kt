@@ -186,6 +186,28 @@ class SearchFilesOutputTest {
     }
 
     @Test
+    fun `output=files with max_results keeps the newest files, wherever they sort by path`() = runTest {
+        write("a/old.txt", "match\n")
+        write("b/older-than-z.txt", "match\n")
+        write("z/newest.txt", "match\n")
+        assertEquals(
+            "z/newest.txt\n" +
+                "…stopped at 1 file; narrow the search.",
+            search("pattern" to "match", "output" to "files", "max_results" to 1),
+        )
+    }
+
+    @Test
+    fun `content output takes hidden characters out of the lines it shows, as read_file does`() = runTest {
+        // A zero-width space and a Unicode tag character hidden in a matching line and in its context.
+        write("notes.md", "before\u200B line\nTODO: ship\uDB40\uDC41 it\n")
+        val out = search("pattern" to "TODO", "context" to 1)
+        assertTrue("notes.md-1- before line" in out && "notes.md:2: TODO: ship it" in out, out)
+        assertTrue("\u200B" !in out && "\uDB40" !in out, out)
+        assertTrue("2 hidden characters" in out, out)
+    }
+
+    @Test
     fun `files and count modes`() = runTest {
         fixture()
         assertEquals(
@@ -216,9 +238,10 @@ class SearchFilesOutputTest {
                 "src/main.kt",
             search("pattern" to "TODO", "output" to "files", "include_ignored" to true),
         )
+        // The two newest matching files, not the newest two of the first files found by path (#454).
         assertEquals(
-            ".hidden/conf.txt\n" +
-                "docs/notes.md\n" +
+            "long.txt\n" +
+                ".hidden/conf.txt\n" +
                 "…stopped at 2 files; narrow the search.",
             search("pattern" to "TODO", "output" to "files", "max_results" to 2),
         )
@@ -248,8 +271,9 @@ class SearchFilesOutputTest {
         )
         assertEquals("No matches.", search("pattern" to "NOTHING_HERE", "output" to "count"))
         assertEquals("src/test_util.py: 1\n1 matching line in 1 file.", search("pattern" to "TODO", "output" to "count", "glob" to "*.py"))
+        // The newest matching file (#454); before, the first found by path.
         assertEquals(
-            ".hidden/conf.txt\n" +
+            "long.txt\n" +
                 "…stopped at 1 file; narrow the search.",
             search("pattern" to "TODO", "output" to "files", "max_results" to 1),
         )

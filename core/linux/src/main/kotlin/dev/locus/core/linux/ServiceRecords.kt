@@ -41,26 +41,29 @@ internal class ServiceRecords(private val file: File) {
         val exitCode: Int? = null,
         val killedByAndroid: Boolean = false,
         val autostart: Boolean = false,
-    )
+    ) {
+        /** Which service it is ([ServiceNames.id]): two projects' "web" are two records. */
+        val id: String get() = ServiceNames.id(folder, name)
+    }
 
     private val lock = Any()
 
     fun all(): List<Record> = synchronized(lock) { read() }.sortedBy { it.startedAt }
 
-    fun add(record: Record) = synchronized(lock) { write(read().filterNot { it.name == record.name } + record) }
+    fun add(record: Record) = synchronized(lock) { write(read().filterNot { it.id == record.id } + record) }
 
-    /** Replaces [name]'s record with [change] of it; false (and nothing written) when there's none. */
-    fun update(name: String, change: (Record) -> Record): Boolean = synchronized(lock) {
+    /** Replaces [id]'s record ([Record.id]) with [change] of it; false (and nothing written) when there's none. */
+    fun update(id: String, change: (Record) -> Record): Boolean = synchronized(lock) {
         val records = read()
-        if (records.none { it.name == name }) return@synchronized false
-        write(records.map { if (it.name == name) change(it) else it })
+        if (records.none { it.id == id }) return@synchronized false
+        write(records.map { if (it.id == id) change(it) else it })
         true
     }
 
-    /** True if there was a record for [name]. */
-    fun remove(name: String): Boolean = synchronized(lock) {
+    /** True if there was a record for [id] ([Record.id]). */
+    fun remove(id: String): Boolean = synchronized(lock) {
         val records = read()
-        val kept = records.filterNot { it.name == name }
+        val kept = records.filterNot { it.id == id }
         if (kept.size != records.size) write(kept)
         kept.size != records.size
     }

@@ -100,7 +100,7 @@ data class AgentProfile(
             type = "coder",
             label = "Coder",
             description = "Reads and writes workspace files and runs commands in the Linux shell; builds, fixes and tests code.",
-            tools = READ_FILES + listOf("write_file", "edit_file", "multi_edit", "make_directory", "move_path", "copy_path", "delete_path", "run_command", "linux_*", "git_inspect") +
+            tools = READ_FILES + listOf("write_file", "edit_file", "multi_edit", "make_directory", "move_path", "copy_path", "delete_path", "run_command", "linux_*", "git_inspect", "git_commit") +
                 READ_MEMORY + listOf("web_search", "web_read", "fetch_url"),
             instructions = "You write and change code in the workspace and run it in the Linux shell (Alpine, workspace at /workspace). Orient with " +
                 "project_info and code_outline, read before you edit, change code with edit_file or multi_edit, keep changes to what the task asks, " +

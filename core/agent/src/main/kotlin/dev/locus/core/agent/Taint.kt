@@ -64,10 +64,12 @@ object Taint {
      * Whether the result of [toolName] called with [args] is the workspace's own output rather than
      * outside content, for remembered approvals only (docs/design/remembered-approvals.md, "Taint"): a
      * run_command that ran one plain local command which fetches nothing ([CommandSafety.mayFetch]),
-     * such as `npm test` or `ls`. Its output is what the workspace's own files and programs printed, as
-     * a read_file of them is. It still counts for every other taint gate ([isSource]).
+     * such as `npm test` or `ls`, and git_inspect, which only ever runs git on the workspace's own repository
+     * (what `git log` through run_command would print). Its output is what the workspace's own files and
+     * programs printed, as a read_file of them is. It still counts for every other taint gate ([isSource]).
      */
     fun isLocalOutput(toolName: String, args: JsonObject?): Boolean {
+        if (toolName == "git_inspect") return true
         if (toolName != "run_command" || args == null) return false
         val call = ApprovalScopes.commandCall(args) ?: return false
         return !CommandSafety.mayFetch(call.command)
