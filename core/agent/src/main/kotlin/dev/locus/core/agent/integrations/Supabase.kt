@@ -43,14 +43,14 @@ import kotlinx.serialization.json.put
  * first, so it may be allowed without asking. `supabase_sql` uses POST /v1/projects/{ref}/database/query
  * and always confirms. API key values are never returned to the model.
  */
-internal fun supabaseTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?): List<Tool> {
+internal fun supabaseTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?, vault: VaultValues): List<Tool> {
     val api = SupabaseApi(http, secrets)
     return listOfNotNull(
         SupabaseProjects(api),
         SupabaseQuery(api),
         SupabaseSql(api),
         SupabaseFunctions(api),
-        workspace?.let { SupabaseFunctionDeploy(api, it) },
+        workspace?.let { SupabaseFunctionDeploy(api, it, vault) },
         SupabaseApiKeys(api),
         SupabaseBranches(api),
     )
@@ -277,7 +277,7 @@ private class SupabaseFunctions(private val api: SupabaseApi) : Tool {
     }
 }
 
-private class SupabaseFunctionDeploy(private val api: SupabaseApi, private val workspace: Workspace) : Tool {
+private class SupabaseFunctionDeploy(private val api: SupabaseApi, private val workspace: Workspace, private val vault: VaultValues) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ASK
     override val spec = ToolSpec(
@@ -305,7 +305,7 @@ private class SupabaseFunctionDeploy(private val api: SupabaseApi, private val w
     override suspend fun execute(args: JsonObject): ToolResult {
         val slug = args.str("slug")?.trim().orEmpty()
         if (!SupabaseApi.SLUG.matches(slug)) throw ToolException("slug must start with a letter and use only letters, digits, - and _.")
-        val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), maxFiles = 500, maxBytes = 20L * 1024 * 1024)
+        val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), maxFiles = 500, maxBytes = 20L * 1024 * 1024, vault = vault.get())
         val entry = args.str("entrypoint")?.trim()?.removePrefix("./")?.takeIf { it.isNotEmpty() } ?: "index.ts"
         if (folder.files.none { it.path == entry }) throw ToolException("No $entry in ${folder.path}. Set entrypoint to the function's main file.")
         folder.files.firstOrNull { f -> f.path.any { it == '"' || it == '\\' || it.isISOControl() } }?.let {

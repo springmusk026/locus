@@ -47,12 +47,12 @@ import kotlinx.serialization.json.putJsonObject
  * file's SHA-1 (POST /v13/deployments); if Vercel answers `missing_files`, upload exactly those
  * (POST /v2/files with x-vercel-digest) and create it again.
  */
-internal fun vercelTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?): List<Tool> {
+internal fun vercelTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?, vault: VaultValues): List<Tool> {
     val api = VercelApi(http, secrets)
     return listOfNotNull(
         VercelProjects(api),
         VercelDeployments(api),
-        workspace?.let { VercelDeploy(api, it) },
+        workspace?.let { VercelDeploy(api, it, vault) },
         VercelEnv(api),
         VercelEnvSet(api),
     )
@@ -230,7 +230,7 @@ private class VercelDeployments(private val api: VercelApi) : Tool {
     }
 }
 
-private class VercelDeploy(private val api: VercelApi, private val workspace: Workspace) : Tool {
+private class VercelDeploy(private val api: VercelApi, private val workspace: Workspace, private val vault: VaultValues) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ASK
     override val spec = ToolSpec(
@@ -270,7 +270,7 @@ private class VercelDeploy(private val api: VercelApi, private val workspace: Wo
         val framework = args.str("framework")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (framework != null && !Regex("^[a-z0-9-]{1,40}$").matches(framework)) throw ToolException("framework must be a Vercel preset name like nextjs, or static.")
         val folder = if (redeploy == null) {
-            collectSiteFiles(workspace, args.str("path") ?: throw ToolException("Give path (a workspace folder) or redeploy_id."))
+            collectSiteFiles(workspace, args.str("path") ?: throw ToolException("Give path (a workspace folder) or redeploy_id."), vault = vault.get())
         } else null
 
         val (created, uploaded) = vercelDeployFolder(api, project, production, redeploy, folder, framework)

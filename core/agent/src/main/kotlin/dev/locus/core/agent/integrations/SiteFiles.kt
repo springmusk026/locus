@@ -49,11 +49,26 @@ private val SKIPPED_DIRS = setOf(".git", "node_modules", ".vercel", ".netlify", 
  * Collects every file under a workspace folder for a deploy. Paths are resolved through [Workspace]
  * so nothing outside the workspace (via `..` or symlinks) can be uploaded. `/workspace/x` (the Linux
  * view of the same folder) is accepted too.
+ *
+ * Refuses, before anything is sent ([SiteSafety]): the workspace itself (or the project's folder in a
+ * project chat), files named like credentials, and text files holding a key shape or one of [vault]'s values.
  */
-internal fun collectSiteFiles(workspace: Workspace, path: String, maxFiles: Int = 5_000, maxBytes: Long = 100L * 1024 * 1024): SiteFolder {
+internal fun collectSiteFiles(
+    workspace: Workspace,
+    path: String,
+    maxFiles: Int = 5_000,
+    maxBytes: Long = 100L * 1024 * 1024,
+    vault: Collection<String>,
+): SiteFolder {
     val cleaned = path.trim().removePrefix("/workspace/").let { if (it == "/workspace") "." else it }
     val root = workspace.existing(cleaned)
     if (!root.isDirectory) throw ToolException("'$path' is not a folder. Deploy the folder that holds the site (e.g. dist or public).")
+    if (root.canonicalFile == workspace.root.canonicalFile || root.canonicalFile == workspace.base) {
+        throw ToolException(
+            "'$path' is the whole workspace, which holds more than the site (notes, keys, other projects). " +
+                "Deploy the folder that holds the site (e.g. dist or public).",
+        )
+    }
     val files = mutableListOf<SiteFile>()
     var total = 0L
     root.walkTopDown()
@@ -67,9 +82,11 @@ internal fun collectSiteFiles(workspace: Workspace, path: String, maxFiles: Int 
             total += f.length()
             if (files.size >= maxFiles) throw ToolException("Too many files (over $maxFiles). Deploy the build output folder, not the whole project.")
             if (total > maxBytes) throw ToolException("The folder is over ${maxBytes / 1024 / 1024} MB. Deploy the build output folder, not the whole project.")
+            SiteSafety.checkName(f, workspace.relative(f))
             files += SiteFile(rel, f, f.length(), sha1(f))
         }
     if (files.isEmpty()) throw ToolException("'$path' has no files to deploy.")
+    SiteSafety.checkContent(files.map { it.file }, vault) { workspace.relative(it) }
     return SiteFolder(workspace.relative(root), files.sortedBy { it.path })
 }
 

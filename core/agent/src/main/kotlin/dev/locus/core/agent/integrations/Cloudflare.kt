@@ -41,9 +41,9 @@ import kotlinx.serialization.json.put
  * ([CloudflareDeployStatic]). Pages Direct Upload is not used: its asset hash isn't documented, while
  * the Workers one is (see docs/design/cloudflare-deploy.md).
  */
-internal fun cloudflareTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace? = null): List<Tool> {
+internal fun cloudflareTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?, vault: VaultValues): List<Tool> {
     val api = CloudflareApi(http, secrets)
-    return listOfNotNull(CloudflareZones(api), CloudflareDns(api), CloudflareDnsSet(api), CloudflareDnsDelete(api), CloudflarePages(api), CloudflarePagesDeploy(api), workspace?.let { CloudflareDeployStatic(api, it) })
+    return listOfNotNull(CloudflareZones(api), CloudflareDns(api), CloudflareDnsSet(api), CloudflareDnsDelete(api), CloudflarePages(api), CloudflarePagesDeploy(api), workspace?.let { CloudflareDeployStatic(api, it, vault) })
 }
 
 internal class CloudflareApi(private val http: HttpClient, private val secrets: SecretResolver) {

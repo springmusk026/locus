@@ -238,11 +238,24 @@ object Integrations {
     val searchOrder = listOf(firecrawl, tavily, brave, exa)
 }
 
-/** [workspace] enables the deploy tools that upload workspace folders (Vercel, Netlify, Cloudflare, Supabase Edge Functions). */
-fun integrationTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace? = null): List<Tool> =
+/**
+ * [workspace] enables the deploy tools that upload workspace folders (Vercel, Netlify, Cloudflare, Supabase Edge Functions).
+ * [vault] gives the vault's values, so those tools refuse a folder holding one ([SiteSafety]).
+ */
+fun integrationTools(
+    http: HttpClient,
+    secrets: SecretResolver,
+    workspace: Workspace? = null,
+    vault: VaultValues = VaultValues { emptyList() },
+): List<Tool> =
     listOf(WebSearch(http, secrets), FirecrawlScrape(http, secrets), NotifyMe(http, secrets)) + gitHubTools(http, secrets) +
-        vercelTools(http, secrets, workspace) + netlifyTools(http, secrets, workspace) + cloudflareTools(http, secrets, workspace) +
-        supabaseTools(http, secrets, workspace) + renderTools(http, secrets)
+        vercelTools(http, secrets, workspace, vault) + netlifyTools(http, secrets, workspace, vault) + cloudflareTools(http, secrets, workspace, vault) +
+        supabaseTools(http, secrets, workspace, vault) + renderTools(http, secrets)
+
+/** Every value in the vault, only to check uploads for them; never shown, logged or sent. */
+fun interface VaultValues {
+    suspend fun get(): Collection<String>
+}
 
 private const val FIRECRAWL = "https://api.firecrawl.dev/v2"
 private val json = Json { ignoreUnknownKeys = true }

@@ -143,7 +143,7 @@ class PublishService(
     suspend fun publish(host: PublishHost, folder: File, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage?): PublishedPage {
         val target = existing?.takeIf { it.host == host.id }
         val site = withContext(Dispatchers.IO) {
-            publisher.publish(host, folder, target?.site ?: SitePublisher.newSiteName(title), update = target != null)
+            publisher.publish(host, folder, target?.site ?: SitePublisher.newSiteName(title), update = target != null, vault = vault())
         }
         return store.record(site, title, kind, source, target)
     }

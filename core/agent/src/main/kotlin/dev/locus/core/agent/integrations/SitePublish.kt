@@ -53,10 +53,11 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
 
     /**
      * Deploys every file under [folder] to [site] on [host]: a new site when [update] is false (its name is
-     * [site]), or the existing one it names. Throws [ToolException] with a message for the user.
+     * [site]), or the existing one it names. Throws [ToolException] with a message for the user, also when a
+     * file holds a key shape or one of the [vault]'s values ([SiteSafety], the deploy tools' guard).
      */
-    suspend fun publish(host: PublishHost, folder: File, site: String, update: Boolean): PublishedSite {
-        val files = collect(folder)
+    suspend fun publish(host: PublishHost, folder: File, site: String, update: Boolean, vault: Collection<String> = emptyList()): PublishedSite {
+        val files = collect(folder, vault)
         return when (host) {
             PublishHost.NETLIFY -> {
                 val d = netlifyDeployFolder(netlify, files, site, production = true, createSite = !update, title = "Published from Locus")
@@ -142,10 +143,10 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
             return (1..6).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
         }
 
-        /** Every file under [folder], through the same collector (and limits) the deploy tools use. */
-        internal fun collect(folder: File): SiteFolder {
+        /** Every file under [folder], through the same collector (limits and secret guard) the deploy tools use. */
+        internal fun collect(folder: File, vault: Collection<String> = emptyList()): SiteFolder {
             val parent = folder.canonicalFile.parentFile ?: throw ToolException("Nothing to publish.")
-            return collectSiteFiles(Workspace(parent, File(parent, ".publish-trash")), folder.name)
+            return collectSiteFiles(Workspace(parent, File(parent, ".publish-trash")), folder.name, vault = vault)
         }
     }
 }

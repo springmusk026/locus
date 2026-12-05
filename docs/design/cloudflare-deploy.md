@@ -80,6 +80,7 @@ createHash("sha256").update(fileContent.toString("base64") + extension).digest("
 
 **Files.**
 - `collectSiteFiles` (shared with Vercel and Netlify) walks the folder inside the workspace and skips `.git`, `node_modules` and `.wrangler`.
+- It runs the secret guard below before anything is sent.
 - Up to 20,000 files and 500 MB in total; each file up to 25 MiB. A clear error names the offending file.
 - With `spa`, the folder must have an `index.html` at the top.
 
@@ -105,6 +106,20 @@ createHash("sha256").update(fileContent.toString("base64") + extension).digest("
 **Secrets.**
 - The token is used only in Authorization headers. Error text has it scrubbed and the result never contains it.
 - The system prompt now tells the agent never to ask for keys in the chat and to name the missing setting instead. It only reaches new chats, because the prompt is frozen per conversation.
+
+## Secret guard (#462)
+
+`collectSiteFiles` serves every tool that uploads a workspace folder (`netlify_deploy`, `vercel_deploy`, `cloudflare_deploy_static`, `supabase_function_deploy`) and Publish ([publish](publish.md)). Before it returns, `SiteSafety` refuses the whole folder, so nothing is sent, when:
+
+- **The folder is the workspace itself** (or, in a project chat, the project's folder), as `.`, `/workspace` or `site/..`. It holds notes, keys and other projects; the agent is told to deploy `dist` or `public`.
+- **A file is named like credentials** (any case): `.env` and `.env.*`, `.npmrc`, `.netrc`/`_netrc`, `.pypirc`, `.git-credentials`, `credentials.json`, `id_rsa`/`id_dsa`/`id_ecdsa`/`id_ed25519`, and `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`. The `id_*.pub` halves are refused too: not secret, but never site content, they sit next to the private key, and a public key names its owner (GitHub lists every user's keys). Other `*.pub` files are left alone. `.env.example` is refused as well: a site never needs it, and copies often hold real values.
+- **A text file holds a key.** Files up to 2 MB without a NUL byte are read; bigger ones (video, huge bundles) and binaries are not. A hit is either a vault value (`PublishPage.vaultNeedles`, the same list Publish blocks on: each value and its parts, as is, HTML-escaped and URL-encoded) or a key shape from `SecretScrubber.TOKEN_SHAPES`, narrowed for whole files:
+  - Google API keys (`AIza…`) don't count: Maps and Firebase keys are browser keys, made to ship in a page. One the user saved is still caught as a vault value.
+  - A JWT counts only when its payload says `"role":"service_role"`: Supabase's anon key is a JWT a site is meant to carry; its service-role key bypasses row-level security.
+  - `sk-…`, `pk-…`/`rk-…`, `xapp-…` and Telegram's `<digits>:<text>` count only when the match has upper case, lower case and a digit, as generated keys do. In minified code they also match CSS class names (SpinKit's `sk-three-bounce`) and `12345678:some_identifier`.
+  - The rest (GitHub, GitLab, Slack, Groq, Hugging Face, Google OAuth tokens, AWS key IDs, private key blocks) have prefixes specific enough to use as they are.
+
+The error names the file (and, for content, the line) and says what to do: move the file out or deploy only the build output, and keep keys in the host's environment variables. It never quotes the value.
 
 ## Fix: "No such module: locus-static.js" (2026-11-02)
 

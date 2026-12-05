@@ -52,7 +52,7 @@ import java.util.Base64
  * is never replaced. The vault token is used only in the Authorization header of steps 1, 3 and 4. See
  * docs/design/cloudflare-deploy.md for the research behind this.
  */
-internal class CloudflareDeployStatic(private val api: CloudflareApi, private val workspace: Workspace) : Tool {
+internal class CloudflareDeployStatic(private val api: CloudflareApi, private val workspace: Workspace, private val vault: VaultValues) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ASK
     override val spec = ToolSpec(
@@ -84,7 +84,7 @@ internal class CloudflareDeployStatic(private val api: CloudflareApi, private va
             throw ToolException("name must be 1–63 lowercase letters, digits or dashes, starting and ending with a letter or digit.")
         }
         val spa = args.bool("spa") == true
-        val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), maxFiles = MAX_FILES, maxBytes = MAX_TOTAL_BYTES)
+        val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), maxFiles = MAX_FILES, maxBytes = MAX_TOTAL_BYTES, vault = vault.get())
         val d = deploy(api, name, spa, folder)
         val url = d.url
             ?: return ToolResult(

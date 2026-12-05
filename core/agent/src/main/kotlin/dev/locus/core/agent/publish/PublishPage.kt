@@ -137,10 +137,18 @@ object PublishPage {
      * vault value, as it is, HTML-escaped or URL-encoded. True blocks publishing.
      */
     fun leaksVaultValue(texts: Collection<String>, vault: Collection<String>): Boolean {
-        val needles = vault.flatMap { SecretScrubber.candidates(it) }.flatMap { listOf(it, escape(it), java.net.URLEncoder.encode(it, "UTF-8")) }
-            .filter { it.isNotBlank() }.distinct()
+        val needles = vaultNeedles(vault)
         return texts.any { text -> needles.any { text.contains(it) } }
     }
+
+    /**
+     * What a file must not contain for the [vault]'s values: each value and its parts (as
+     * [SecretScrubber.candidates] lists them), as they are, HTML-escaped and URL-encoded. Shared with the
+     * deploy tools' guard (integrations/SiteSafety.kt), so Publish and the agent block the same things.
+     */
+    fun vaultNeedles(vault: Collection<String>): List<String> =
+        vault.flatMap { SecretScrubber.candidates(it) }.flatMap { listOf(it, escape(it), java.net.URLEncoder.encode(it, "UTF-8")) }
+            .filter { it.isNotBlank() }.distinct()
 
     private fun String.occurrences(needle: String): Int {
         var n = 0

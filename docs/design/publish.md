@@ -66,6 +66,7 @@ The artifact's HTML goes as it is (it is the user's page, and may load its libra
 
 - **Removed**: whatever step 1 above finds. The Preview says "N secrets removed" and that they were replaced with `[secret]`.
 - **Blocked**: after building, `PublishPage.leaksVaultValue` looks for every vault value (and its parts, as `SecretScrubber.candidates` lists them) in the finished `index.html`, as it is, HTML-escaped and URL-encoded. Any hit blocks the page: Next and Publish do nothing, and the Preview says why. This is defence in depth: scrubbing should already have removed it.
+- **Checked again at upload**: `SitePublisher.publish` takes the vault's values and collects the folder through `collectSiteFiles`, so the deploy tools' secret guard ([Cloudflare deploy, "Secret guard"](cloudflare-deploy.md#secret-guard-462)) runs on the built files right before sending: a vault value (the same `PublishPage.vaultNeedles`) or a key shape stops the publish with the file named.
 - Pictures are bytes, not text, and aren't scanned. The Preview shows them.
 
 ## The preview

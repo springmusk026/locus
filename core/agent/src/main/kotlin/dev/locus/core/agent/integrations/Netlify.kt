@@ -46,12 +46,12 @@ import kotlinx.serialization.json.putJsonObject
  * then PUT /deploys/{id}/files/{path} for each SHA-1 listed in `required`. Netlify allows 3 API
  * deploys a minute and 100 a day, so the tool never retries a deploy on its own.
  */
-internal fun netlifyTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?): List<Tool> {
+internal fun netlifyTools(http: HttpClient, secrets: SecretResolver, workspace: Workspace?, vault: VaultValues): List<Tool> {
     val api = NetlifyApi(http, secrets)
     return listOfNotNull(
         NetlifySites(api),
         NetlifyDeploys(api),
-        workspace?.let { NetlifyDeploy(api, it) },
+        workspace?.let { NetlifyDeploy(api, it, vault) },
         NetlifyEnv(api),
         NetlifyEnvSet(api),
     )
@@ -181,7 +181,7 @@ private class NetlifyDeploys(private val api: NetlifyApi) : Tool {
     }
 }
 
-private class NetlifyDeploy(private val api: NetlifyApi, private val workspace: Workspace) : Tool {
+private class NetlifyDeploy(private val api: NetlifyApi, private val workspace: Workspace, private val vault: VaultValues) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ASK
     override val spec = ToolSpec(
@@ -211,7 +211,7 @@ private class NetlifyDeploy(private val api: NetlifyApi, private val workspace: 
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val production = args.bool("production") == true
-        val folder = collectSiteFiles(workspace, args.str("path").orEmpty())
+        val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), vault = vault.get())
         val d = netlifyDeployFolder(api, folder, args.str("site").orEmpty(), production, args.bool("create_site") == true, args.str("title"))
         return ToolResult(
             buildString {

@@ -87,28 +87,37 @@ class SecretScrubber(
             Regex("""(?i)\b(x-api-key|x-goog-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)(["']?\s*[:=]\s*["']?)(?!\[secret|\[redacted|(?:bearer|basic)\s)[^\s"',;&]{6,}""") to "$1$2$SECRET",
         )
 
+        // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
+        internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}""")
+        internal val XAPP = Regex("""\bxapp-[A-Za-z0-9\-]{10,}""")
+        internal val GOOGLE_API_KEY = Regex("""\bAIza[0-9A-Za-z_\-]{30,}""")
+
+        /** Telegram bot tokens: `<bot id>:<35 characters>`, also inside `https://api.telegram.org/bot<token>/…`. */
+        internal val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}""")
+        internal val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}""")
+        internal val JWT = Regex("""\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}""")
+
         /**
          * The shapes of well-known keys and tokens, where the whole match is the secret. Public so a scrubber
          * with its own wording (the chat export's `[redacted]`) uses the same list.
          */
         val TOKEN_SHAPES: List<Regex> = listOf(
-            Regex("""\bsk-[A-Za-z0-9_\-]{16,}"""),
+            SK_KEY,
             Regex("""\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"""),
             Regex("""\bgithub_pat_[A-Za-z0-9_]{20,}\b"""),
             Regex("""\bxox[abprs]-[A-Za-z0-9\-]{10,}"""),
-            Regex("""\bxapp-[A-Za-z0-9\-]{10,}"""),
+            XAPP,
             Regex("""https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_\-]{10,}"""),
-            Regex("""\bAIza[0-9A-Za-z_\-]{30,}"""),
+            GOOGLE_API_KEY,
             Regex("""\bya29\.[A-Za-z0-9_\-]{20,}"""),
-            // Telegram bot tokens: `<bot id>:<35 characters>`, also inside `https://api.telegram.org/bot<token>/…`.
-            Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}"""),
+            TELEGRAM,
             Regex("""\bgsk_[A-Za-z0-9]{20,}"""),
             Regex("""\bhf_[A-Za-z0-9]{20,}"""),
             Regex("""\bglpat-[A-Za-z0-9_\-]{20,}"""),
-            Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}"""),
+            PK_RK,
             // Private key blocks, JWTs and AWS access key ids.
             Regex("""(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"""),
-            Regex("""\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"""),
+            JWT,
             Regex("""\bAKIA[0-9A-Z]{16}\b"""),
         )
 
