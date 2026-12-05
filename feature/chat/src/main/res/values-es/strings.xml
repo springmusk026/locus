@@ -766,6 +766,7 @@
     <string name="chat_projecteditor_instructions">Instrucciones</string>
     <string name="chat_projecteditor_instructions_hint">Cómo trabajar en este proyecto: objetivos, convenciones, qué evitar. Como un archivo AGENTS.md.</string>
     <string name="chat_projecteditor_new_chats_note">Las instrucciones y la memoria se aplican a los chats nuevos; los chats existentes conservan sus ajustes.</string>
+    <string name="chat_projecteditor_repo_note">Los chats nuevos también leen AGENTS.md (o, si no está, CLAUDE.md) en la raíz de la carpeta del proyecto, como guía del propio repositorio para compilar, probar y dar estilo al código. Tus instrucciones de aquí tienen prioridad.</string>
     <string name="chat_projecteditor_memory">Memoria</string>
     <string name="chat_projecteditor_memory_both">Los chats leen primero la memoria de este proyecto y luego tu memoria general. Lo que aprenden se guarda en el proyecto.</string>
     <string name="chat_projecteditor_memory_only">Los chats solo ven la memoria y los chats de este proyecto, nada de fuera.</string>

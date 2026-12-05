@@ -59,14 +59,27 @@ object LineDiff {
         return Result(added, removed, text)
     }
 
-    /** The unified diff of [lines] (from [diff]), or null when it would be over [maxChars]. */
-    fun unified(path: String, lines: List<Line>, newFile: Boolean = false, deleted: Boolean = false, context: Int = 3, maxChars: Int = Int.MAX_VALUE): String? {
+    /**
+     * The unified diff of [lines] (from [diff]), or null when it would be over [maxChars]. [maxLines] stops it
+     * after that many lines below the header, hunk headers included (the approval card's preview); what was
+     * written so far is returned.
+     */
+    fun unified(
+        path: String,
+        lines: List<Line>,
+        newFile: Boolean = false,
+        deleted: Boolean = false,
+        context: Int = 3,
+        maxChars: Int = Int.MAX_VALUE,
+        maxLines: Int = Int.MAX_VALUE,
+    ): String? {
         val out = StringBuilder()
         out.append("--- ").append(if (newFile) "/dev/null" else "a/$path").append('\n')
         out.append("+++ ").append(if (deleted) "/dev/null" else "b/$path").append('\n')
         val changed = lines.indices.filter { lines[it].op != Op.EQUAL }
         if (changed.isEmpty()) return out.toString()
         // Each hunk spans its changes plus [context] lines either side; nearby hunks merge.
+        var written = 0
         var i = 0
         while (i < changed.size) {
             val start = (changed[i] - context).coerceAtLeast(0)
@@ -86,8 +99,11 @@ object LineDiff {
             val hunk = lines.subList(start, end + 1)
             val oldCount = hunk.count { it.op != Op.INSERT }
             val newCount = hunk.count { it.op != Op.DELETE }
+            if (written >= maxLines) return out.toString()
             out.append("@@ -").append(range(oldLine, oldCount)).append(" +").append(range(newLine, newCount)).append(" @@\n")
+            written++
             hunk.forEach { line ->
+                if (written >= maxLines) return out.toString()
                 out.append(
                     when (line.op) {
                         Op.EQUAL -> ' '
@@ -95,6 +111,7 @@ object LineDiff {
                         Op.INSERT -> '+'
                     },
                 ).append(line.text).append('\n')
+                written++
                 if (out.length > maxChars) return null
             }
             i = j

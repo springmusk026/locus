@@ -686,6 +686,7 @@
     <string name="chat_projecteditor_instructions">指令</string>
     <string name="chat_projecteditor_instructions_hint">如何在此项目中工作：目标、约定、需要避免的事项。类似 AGENTS.md 文件。</string>
     <string name="chat_projecteditor_new_chats_note">指令和记忆适用于新对话；现有对话保留各自的设置。</string>
+    <string name="chat_projecteditor_repo_note">新聊天还会读取项目文件夹顶层的 AGENTS.md（没有时读取 CLAUDE.md），作为仓库自带的构建、测试和代码风格指引。你在这里写的说明优先。</string>
     <string name="chat_projecteditor_memory">记忆</string>
     <string name="chat_projecteditor_memory_both">对话先读取此项目的记忆，再读取你的通用记忆。它们学到的内容会保存到项目中。</string>
     <string name="chat_projecteditor_memory_only">对话只能看到此项目的记忆和对话，看不到项目之外的内容。</string>

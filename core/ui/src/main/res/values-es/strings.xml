@@ -30,6 +30,29 @@
     <string name="ui_approval_memory_replaces">Reemplaza</string>
     <string name="ui_approval_memory_summary">Resumen</string>
     <string name="ui_approval_memory_note">Nota</string>
+    <string name="ui_approval_diff_empty_file">Un archivo nuevo y vacío.</string>
+    <string name="ui_approval_diff_loose">Solo coincidió al ignorar diferencias de espacios, comillas o sangría. Revisa las líneas de abajo.</string>
+    <string name="ui_approval_diff_no_match">El texto que se va a reemplazar no aparece una sola vez en el archivo tal como está ahora, así que esta edición fallaría y no cambiaría nada.</string>
+    <string name="ui_approval_diff_no_match_edit">La edición %1$d de %2$d no coincide con el archivo tal como está ahora, así que toda la llamada fallaría y no cambiaría nada.</string>
+    <string name="ui_approval_diff_no_change">Esto deja todas las líneas del archivo como están.</string>
+    <string name="ui_approval_diff_binary">Un archivo binario: no hay líneas que comparar.</string>
+    <string name="ui_approval_diff_too_large">Este archivo es demasiado grande para compararlo aquí.</string>
+    <string name="ui_approval_diff_unreadable">Locus no pudo leer este archivo para mostrar el cambio.</string>
+    <plurals name="ui_approval_diff_new_file">
+        <item quantity="one">Archivo nuevo · %1$s línea</item>
+        <item quantity="many">Archivo nuevo · %1$s líneas</item>
+        <item quantity="other">Archivo nuevo · %1$s líneas</item>
+    </plurals>
+    <plurals name="ui_approval_diff_more">
+        <item quantity="one">%1$s línea cambiada más sin mostrar</item>
+        <item quantity="many">%1$s líneas cambiadas más sin mostrar</item>
+        <item quantity="other">%1$s líneas cambiadas más sin mostrar</item>
+    </plurals>
+    <plurals name="ui_approval_diff_hidden">
+        <item quantity="one">Estas líneas contienen %1$s carácter oculto (texto que una persona no puede ver), que no se muestra arriba.</item>
+        <item quantity="many">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
+        <item quantity="other">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
+    </plurals>
     <string name="ui_save_login_title">¿Guardar este inicio de sesión para %1$s?</string>
     <string name="ui_save_login_title_update">¿Actualizar el inicio de sesión guardado de %1$s?</string>
     <string name="ui_save_login_subtitle">Así Locus podrá iniciar sesión en %1$s por ti, preguntándote antes. La IA nunca ve la contraseña.</string>

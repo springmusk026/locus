@@ -325,6 +325,9 @@ private fun ApprovalPreviewRows(preview: ApprovalPreview) {
         MemoryChangeRows(change)
         return
     }
+    // A file tool's change, as the unified diff it would make (docs/design/change-tracking.md).
+    preview.diff?.let { diff -> FileDiffRows(diff) }
+    if (preview.rows.isEmpty()) return
     val resources = LocalResources.current
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
         preview.rows.forEach { row ->

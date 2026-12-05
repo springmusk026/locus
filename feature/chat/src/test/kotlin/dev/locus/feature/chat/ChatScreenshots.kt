@@ -344,6 +344,60 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 3, approvals = listOf(request))))
     }
 
+    /** An edit asks with the diff it would make (#455): counts, the changed lines in the diff colours, and what's past the cap. */
+    @Test
+    fun approvalEditDiff() = snap("chat-approval-edit-diff", heightDp = 1000) {
+        val request = ApprovalRequest(
+            conversationId = "c",
+            callId = "e1",
+            toolName = "edit_file",
+            risk = ToolRisk.WRITE,
+            summary = "Edit src/garden/water.py",
+            argumentsJson = """{"path":"src/garden/water.py","old_text":"    return 1","new_text":"    return litres(bed)"}""",
+            flags = emptySet(),
+            preview = dev.locus.core.agent.ApprovalPreview(
+                emptyList(),
+                diff = dev.locus.core.agent.FileDiff(
+                    "src/garden/water.py",
+                    dev.locus.core.agent.FileDiff.State.CHANGE,
+                    lines = listOf(
+                        "@@ -12,7 +12,8 @@ def schedule(beds):",
+                        " def water(bed):",
+                        "     if bed.dry:",
+                        "-        return 1",
+                        "+        # Raised beds dry out faster than the lawn, so they get more water each morning.",
+                        "+        return litres(bed)",
+                        "     return 0",
+                    ),
+                    added = 14,
+                    removed = 3,
+                    moreChanged = 12,
+                    loose = true,
+                ),
+            ),
+        )
+        Chat(Fx.state(waitingItems, run = RunState(running = true, step = 4, approvals = listOf(request))))
+    }
+
+    /** An edit that wouldn't match the file says so, in caution, with no diff. */
+    @Test
+    fun approvalEditNoMatch() = snap("chat-approval-edit-no-match") {
+        val request = ApprovalRequest(
+            conversationId = "c",
+            callId = "e2",
+            toolName = "multi_edit",
+            risk = ToolRisk.WRITE,
+            summary = "Edit src/garden/water.py (3 changes)",
+            argumentsJson = """{"path":"src/garden/water.py","edits":[]}""",
+            flags = emptySet(),
+            preview = dev.locus.core.agent.ApprovalPreview(
+                emptyList(),
+                diff = dev.locus.core.agent.FileDiff("src/garden/water.py", dev.locus.core.agent.FileDiff.State.NO_MATCH, failedEdit = 2, edits = 3),
+            ),
+        )
+        Chat(Fx.state(waitingItems, run = RunState(running = true, step = 4, approvals = listOf(request))))
+    }
+
     /** A plain Ask to add an event: the event in full, with "Don't ask again" for this calendar. */
     @Test
     fun approvalCalendarAdd() = snap("chat-approval-calendar-add", heightDp = 1000) {

@@ -1,5 +1,7 @@
 package dev.locus.core.agent.tools
 
+import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.agent.FileDiff
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
@@ -180,21 +182,14 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         if (chat != null && (state == FileReads.State.NOT_READ || state == FileReads.State.REVERTED)) throw ToolException(readProblem(chat, file).orEmpty())
         val stale = state == FileReads.State.CHANGED
         val original = file.readText()
-        var content = original
-        val notes = mutableListOf<String>()
-        var replacements = 0
-        edits.forEachIndexed { i, edit ->
-            try {
-                val applied = TextEdits.apply(content, edit.oldText, edit.newText, edit.replaceAll, lenient = !stale)
-                content = applied.content
-                replacements += applied.replacements
-                applied.note?.let { notes += if (multi) "Edit ${i + 1}: $it" else it }
-            } catch (e: ToolException) {
-                val prefix = if (multi) "Edit ${i + 1} of ${edits.size} failed, so no changes were made. " else ""
-                val why = if (stale) "${file.display} has changed on disk since this chat read it, so only an exact match is used. " else ""
-                throw ToolException(prefix + why + e.message + if (stale) " Read the file again with read_file." else "")
-            }
+        val edited = edited(original, edits, stale) { i, e ->
+            val prefix = if (multi) "Edit ${i + 1} of ${edits.size} failed, so no changes were made. " else ""
+            val why = if (stale) "${file.display} has changed on disk since this chat read it, so only an exact match is used. " else ""
+            throw ToolException(prefix + why + e.message + if (stale) " Read the file again with read_file." else "")
         }
+        val content = edited.content
+        val replacements = edited.replacements
+        val notes = edited.notes.map { (i, note) -> if (multi) "Edit ${i + 1}: $note" else note }.toMutableList()
         val before = file.backup()
         file.write(content)
         changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id)
@@ -208,6 +203,48 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         return "Edited ${file.display}$what." + notes.joinToString("") { "\n$it" } + (if (notes.isEmpty()) " " else "\n") +
             "It now reads:\n${changedLines(original, content)}"
     }
+
+    /** [edits] applied to [original] in order, as [applyEdits] makes them; [failed] is told which edit didn't apply and why. */
+    protected fun edited(original: String, edits: List<Replacement>, stale: Boolean, failed: (Int, ToolException) -> Nothing): Edited {
+        var content = original
+        val notes = mutableListOf<Pair<Int, String>>()
+        var replacements = 0
+        edits.forEachIndexed { i, edit ->
+            val applied = try {
+                TextEdits.apply(content, edit.oldText, edit.newText, edit.replaceAll, lenient = !stale)
+            } catch (e: ToolException) {
+                failed(i, e)
+            }
+            content = applied.content
+            replacements += applied.replacements
+            applied.note?.let { notes += i to it }
+        }
+        return Edited(content, replacements, notes)
+    }
+
+    /**
+     * The approval card's diff ([FileDiff]): the change as [run] would make it, from the file as it is now. It
+     * only reads: nothing is written, kept in the trash or recorded as read. Null when the arguments are
+     * too broken to say (the call then fails with its own message).
+     */
+    override suspend fun preview(args: JsonObject): ApprovalPreview? {
+        val path = args.str("path") ?: return null
+        val chat = currentCoroutineContext()[ToolCallContext]?.conversationId
+        val diff = withContext(Dispatchers.IO) { safeDiff(args, path, chat) }
+        return diff?.let { ApprovalPreview(emptyList(), diff = it) }
+    }
+
+    private fun safeDiff(args: JsonObject, path: String, chat: String?): FileDiff? = try {
+        diffOf(args, path, chat)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // A path outside the folder, a file that vanished, an I/O error: the card says it can't show it.
+        FileDiff(path, FileDiff.State.UNREADABLE)
+    }
+
+    /** [preview]'s diff for this tool, run on the IO dispatcher. */
+    protected abstract fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff?
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val result = super.execute(args)
@@ -229,8 +266,78 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
     }
 }
 
+/** Why the file at [path] has no line diff to show (binary, too large) when it can't be edited, else unreadable. */
+private fun noDiffState(ws: Workspace, path: String): FileDiff.State {
+    val c = ws.connected
+    val t = c?.target(path)
+    return if (c != null && t != null) connectedNoDiff(c, t) else fileNoDiff(ws.resolve(path))
+}
+
+private fun connectedNoDiff(c: ConnectedFiles, t: ConnectedFiles.Target): FileDiff.State {
+    val e = c.stat(t, fresh = true)
+    return when {
+        e == null || e.isDirectory -> FileDiff.State.UNREADABLE
+        e.size > FileDiff.MAX_COMPARE_CHARS -> FileDiff.State.TOO_LARGE
+        !c.isText(t) -> FileDiff.State.BINARY
+        else -> FileDiff.State.UNREADABLE
+    }
+}
+
+private fun fileNoDiff(file: File): FileDiff.State = when {
+    !file.isFile -> FileDiff.State.UNREADABLE
+    file.length() > FileDiff.MAX_COMPARE_CHARS -> FileDiff.State.TOO_LARGE
+    !CodeFiles.isText(file) -> FileDiff.State.BINARY
+    else -> FileDiff.State.UNREADABLE
+}
+
 /** One replacement for [ChangingTool.applyEdits]. */
 private class Replacement(val oldText: String, val newText: String, val replaceAll: Boolean)
+
+/** [ChangingTool.edited]'s result: the new text, how many places changed, and each edit's lenient-match note by index. */
+private class Edited(val content: String, val replacements: Int, val notes: List<Pair<Int, String>>)
+
+/**
+ * edit_file and multi_edit: [replacements] from the arguments, applied by [ChangingTool.applyEdits]. The
+ * preview applies them the same way, lenient tiers and the exact-only rule for a changed file included.
+ */
+private abstract class EditingTool(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : ChangingTool(ws, reads, check) {
+    override val risk = ToolRisk.WRITE
+    override val staleAllowed = true
+
+    /** Whether this tool makes several edits, so messages name the edit. */
+    protected abstract val multi: Boolean
+
+    /** The call's replacements, or a [ToolException] saying what's wrong with them. */
+    protected abstract fun replacements(args: JsonObject): List<Replacement>
+
+    override fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff? {
+        val edits = try {
+            replacements(args)
+        } catch (_: ToolException) {
+            null
+        }
+        return edits?.let { diffOfEdits(it, path, chat) }
+    }
+
+    private fun diffOfEdits(edits: List<Replacement>, path: String, chat: String?): FileDiff {
+        val target = try {
+            editable(ws, reads, path)
+        } catch (_: ToolException) {
+            null
+        } ?: return FileDiff(path, noDiffState(ws, path))
+        val stale = chat != null && target.state(chat) == FileReads.State.CHANGED
+        val original = target.readText()
+        return try {
+            val result = edited(original, edits, stale) { i, e -> throw NoMatch(i, e) }
+            EditPreview.of(target.display, original, result.content, loose = result.notes.isNotEmpty())
+        } catch (e: NoMatch) {
+            FileDiff(target.display, FileDiff.State.NO_MATCH, failedEdit = if (multi) e.index + 1 else null, edits = edits.size)
+        }
+    }
+
+    /** An edit that wouldn't apply, in the preview. */
+    private class NoMatch(val index: Int, cause: ToolException) : Exception(cause)
+}
 
 private class ListFiles(ws: Workspace) : WorkspaceTool(ws) {
     override val risk = ToolRisk.READ
@@ -691,6 +798,35 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         return ToolResult("${if (existed) "Replaced" else "Created"} ${ws.relative(file)} (${file.length()} ${if (file.length() == 1L) "byte" else "bytes"}).")
     }
 
+    override fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff? {
+        val content = args.str("content") ?: return null
+        val c = ws.connected
+        val t = c?.target(path)
+        return if (c != null && t != null) connectedDiff(c, t, content) else fileDiff(ws.resolve(path), content)
+    }
+
+    private fun connectedDiff(c: ConnectedFiles, t: ConnectedFiles.Target, content: String): FileDiff {
+        val e = c.stat(t, fresh = true)
+        return when {
+            e == null -> EditPreview.of(t.path, null, content)
+            e.isDirectory -> FileDiff(t.path, FileDiff.State.UNREADABLE)
+            e.size > FileDiff.MAX_COMPARE_CHARS -> FileDiff(t.path, FileDiff.State.TOO_LARGE)
+            !c.isText(t) -> FileDiff(t.path, FileDiff.State.BINARY)
+            else -> EditPreview.of(t.path, c.readBytes(t).decodeToString(), content)
+        }
+    }
+
+    private fun fileDiff(file: File, content: String): FileDiff {
+        val shown = ws.relative(file)
+        return when {
+            file.isDirectory -> FileDiff(shown, FileDiff.State.UNREADABLE)
+            !file.exists() -> EditPreview.of(shown, null, content)
+            file.length() > FileDiff.MAX_COMPARE_CHARS -> FileDiff(shown, FileDiff.State.TOO_LARGE)
+            !CodeFiles.isText(file) -> FileDiff(shown, FileDiff.State.BINARY)
+            else -> EditPreview.of(shown, file.readText(), content)
+        }
+    }
+
     private fun writeConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val c = ws.connected!!
         c.requireWritable(t)
@@ -707,9 +843,8 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
     }
 }
 
-private class EditFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : ChangingTool(ws, reads, check) {
-    override val risk = ToolRisk.WRITE
-    override val staleAllowed = true
+private class EditFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : EditingTool(ws, reads, check) {
+    override val multi = false
     override val spec = ToolSpec(
         "edit_file",
         "Replace exact text in a text file. Read the file with read_file first: edits to a file this chat hasn't read are refused. " +
@@ -728,16 +863,17 @@ private class EditFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : C
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.EDIT_FILE, "${args.str("path")}")
 
+    override fun replacements(args: JsonObject) =
+        listOf(Replacement(arg(args, "old_text"), args.str("new_text") ?: throw ToolException("Missing 'new_text'."), args.bool("replace_all") == true))
+
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val file = editable(ws, reads, arg(args, "path"))
-        val edit = Replacement(arg(args, "old_text"), args.str("new_text") ?: throw ToolException("Missing 'new_text'."), args.bool("replace_all") == true)
-        return ToolResult(applyEdits(file, chat, listOf(edit), multi = false, changes))
+        return ToolResult(applyEdits(file, chat, replacements(args), multi = false, changes))
     }
 }
 
-private class MultiEdit(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : ChangingTool(ws, reads, check) {
-    override val risk = ToolRisk.WRITE
-    override val staleAllowed = true
+private class MultiEdit(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : EditingTool(ws, reads, check) {
+    override val multi = true
     override val spec = ToolSpec(
         "multi_edit",
         "Make several exact-text replacements in one file at once. Edits apply in order, each to the result of the one before, with the same rules as edit_file (read the file first). " +
@@ -767,20 +903,33 @@ private class MultiEdit(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         return ApprovalLineText.counted(ApprovalPhrase.EDIT_FILE_CHANGES, changes, "${args.str("path")}", changes)
     }
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
-        val edits = args["edits"] as? JsonArray ?: throw ToolException("Missing 'edits'.")
-        if (edits.isEmpty()) throw ToolException("'edits' is empty.")
-        if (edits.size > MAX_EDITS) throw ToolException("At most $MAX_EDITS edits per call.")
-        val file = editable(ws, reads, arg(args, "path"))
-        val replacements = edits.mapIndexed { i, element ->
-            val edit = element as? JsonObject ?: throw ToolException("Edit ${i + 1} is not an object with old_text and new_text.")
-            Replacement(
-                edit.str("old_text") ?: throw ToolException("Edit ${i + 1} is missing 'old_text'."),
-                edit.str("new_text") ?: throw ToolException("Edit ${i + 1} is missing 'new_text'."),
-                edit.bool("replace_all") == true,
-            )
+    /** The `edits` array, checked for its size. */
+    private fun edits(args: JsonObject): JsonArray {
+        val edits = args["edits"] as? JsonArray
+        val problem = when {
+            edits == null -> "Missing 'edits'."
+            edits.isEmpty() -> "'edits' is empty."
+            edits.size > MAX_EDITS -> "At most $MAX_EDITS edits per call."
+            else -> null
         }
-        return ToolResult(applyEdits(file, chat, replacements, multi = true, changes))
+        return edits?.takeIf { problem == null } ?: throw ToolException(problem.orEmpty())
+    }
+
+    private fun parse(edits: JsonArray): List<Replacement> = edits.mapIndexed { i, element ->
+        val edit = element as? JsonObject ?: throw ToolException("Edit ${i + 1} is not an object with old_text and new_text.")
+        Replacement(
+            edit.str("old_text") ?: throw ToolException("Edit ${i + 1} is missing 'old_text'."),
+            edit.str("new_text") ?: throw ToolException("Edit ${i + 1} is missing 'new_text'."),
+            edit.bool("replace_all") == true,
+        )
+    }
+
+    override fun replacements(args: JsonObject) = parse(edits(args))
+
+    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+        val edits = edits(args)
+        val file = editable(ws, reads, arg(args, "path"))
+        return ToolResult(applyEdits(file, chat, parse(edits), multi = true, changes))
     }
 
     companion object {

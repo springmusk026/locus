@@ -42,6 +42,26 @@
     <string name="ui_approval_memory_replaces">Replaces</string>
     <string name="ui_approval_memory_summary">Summary</string>
     <string name="ui_approval_memory_note">Note</string>
+    <string name="ui_approval_diff_empty_file">A new, empty file.</string>
+    <string name="ui_approval_diff_loose">Matched only after ignoring differences in spaces, quotes or indentation. Check the lines below.</string>
+    <string name="ui_approval_diff_no_match">The text to replace isn\'t in the file once as it is now, so this edit would fail and change nothing.</string>
+    <string name="ui_approval_diff_no_match_edit">Edit %1$d of %2$d doesn\'t match the file as it is now, so the whole call would fail and change nothing.</string>
+    <string name="ui_approval_diff_no_change">This leaves every line of the file as it is.</string>
+    <string name="ui_approval_diff_binary">A binary file: there are no lines to compare.</string>
+    <string name="ui_approval_diff_too_large">This file is too large to compare here.</string>
+    <string name="ui_approval_diff_unreadable">Locus couldn\'t read this file to show the change.</string>
+    <plurals name="ui_approval_diff_new_file">
+        <item quantity="one">New file · %1$s line</item>
+        <item quantity="other">New file · %1$s lines</item>
+    </plurals>
+    <plurals name="ui_approval_diff_more">
+        <item quantity="one">%1$s more changed line not shown</item>
+        <item quantity="other">%1$s more changed lines not shown</item>
+    </plurals>
+    <plurals name="ui_approval_diff_hidden">
+        <item quantity="one">These lines hold %1$s hidden character (text a person can\'t see), not shown above.</item>
+        <item quantity="other">These lines hold %1$s hidden characters (text a person can\'t see), not shown above.</item>
+    </plurals>
 
     <!-- Save login sheet (SaveLoginSheet.kt); %1$s is the site's host. -->
     <string name="ui_save_login_title">Save this login for %1$s?</string>

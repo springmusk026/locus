@@ -86,6 +86,19 @@ The row holds the net change; the sheet also lists each change to the file in th
 - **Limits.** 50,000 characters of diff per edit and 1,000,000 per turn (later edits keep only their counts), 500 edits per turn, 16 MB for all turns (oldest first). A turn's history goes when its records are pruned or its chat is deleted.
 - **Undo is unchanged.** It still puts the file back to how it was before the turn. Undoing one edit isn't offered: later edits in the turn were made on top of it, so taking it back alone would need a merge, and could leave a file the agent never wrote or tested (the same reason per-hunk undo was left out above).
 
+### Before the change: the diff on the approval card
+
+Status: unreleased (#455). Code: `FileDiff` and `ApprovalPreview.diff` (core/agent `Tool.kt`), `ChangingTool.preview` and `EditingTool.diffOf` (`tools/WorkspaceTools.kt`), `tools/EditPreview.kt`, `FileDiffRows` (core/ui `ApprovalCard.kt`). Tests: `EditPreviewTest`; renders `chat-approval-edit-diff` and `chat-approval-edit-no-match` in `ChatScreenshots`.
+
+With `write_file`, `edit_file` or `multi_edit` on Ask, the card used to show one line ("Edit src/app.py") and the raw arguments under Details, so a change was approved without seeing it. The card now shows the unified diff the call would make, in the changes sheet's colours (`DiffLine`, `Locus.diff`).
+
+- **Worked out the way the tool applies it.** The edit tools run their replacements through the same code as the change itself (`ChangingTool.edited` over `TextEdits.apply`): edits in order, the lenient tiers, and only exact matches when the file changed since the chat read it. `write_file` compares the file as it is with the new content. Both sides go through `LineDiff`, as the changes card does.
+- **Reads only.** The preview never writes, keeps nothing in the trash and records no read. It runs after `precheck`, so an edit to a file the chat hasn't read is still refused before anyone is asked.
+- **The card.** Line counts ("+14 −3"; "New file · 121 lines" for a new file), then the diff without its `---`/`+++` header, wrapped, at most 240 dp tall (`Sizes.inlineScroll`), scrolling in place. At most 200 lines (`FileDiff.MAX_LINES`, hunk headers included) and 400 characters a line are kept; "12 more changed lines not shown" counts the added and removed lines past the cap. A match that needed a lenient tier says so in caution ("Matched only after ignoring differences in spaces, quotes or indentation").
+- **Hidden characters.** Shown lines are cleaned with `HiddenText` (a right-to-left override could make the card read differently from the file), and a caution line says how many were left out.
+- **No diff, and why.** An edit that wouldn't match the file once says so in caution, naming the edit in a `multi_edit` ("Edit 2 of 3 doesn't match the file as it is now, so the whole call would fail and change nothing"). A rewrite that changes no line, a binary file (either side), a file over 2,000,000 characters, and one that can't be read (missing, a folder, outside the folder) each get one line instead.
+- **Where it shows.** The chat's approval card, the browser's Details sheet and the voice card (`FileDiffRows`). Notifications, Telegram and the audit log keep the one-line summary. A `write_file` proposal from an unattended run keeps its summary only: proposals store field rows, and a diff taken then could be days old when it's approved.
+
 ### Keeping the agent's view current
 
 An undo changes files under the agent. Two things keep it from working from a stale view.
