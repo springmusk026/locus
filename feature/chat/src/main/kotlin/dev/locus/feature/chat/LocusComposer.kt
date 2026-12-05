@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.CardGroup
@@ -177,6 +180,10 @@ internal fun LocusComposer(
     dock: (@Composable () -> Unit)? = null,
     /** Saved prompts (docs/design/saved-prompts.md): the `/` list and + → Prompts; null where they aren't offered. */
     prompts: ComposerPrompts? = null,
+    /** The `@` list of the chat's files; null where it isn't offered. */
+    mentions: ComposerMentions? = null,
+    /** Built-in `/` commands (`/diff`, `/review`, …) this chat offers; null where there are none (home). */
+    commands: ComposerCommands? = null,
 ) {
     val attach: (List<Uri>) -> Unit = { uris -> if (uris.isNotEmpty()) actions.onAttach(uris) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), attach)
@@ -223,8 +230,12 @@ internal fun LocusComposer(
             keyboard?.show()
         }
     }
-    // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw`) that match what follows it.
+    // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw` and the built-in commands) that match what follows it.
     val slash = if (prompts != null && enabled) dev.locus.core.agent.prompt.SlashQuery.of(text) else null
+    // The box's text and cursor: `@` at the cursor searches the chat's files.
+    val field = remember { androidx.compose.runtime.mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val mention = rememberMention(field.value, text, mentions, offered = enabled && slash == null)
+    val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
     ListenOnKey(listenKey, keys, canListen, speech)
 
     Column(
@@ -237,14 +248,62 @@ internal fun LocusComposer(
         }
         ComposerPending(attachments, picked, actions)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
-        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null)
-        ComposerFieldRow(text, onTextChange, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), onSend, focus, panels)
+        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand)
+        ComposerMentionList(mention, mentions, text) { after -> field.value = after; onTextChange(after.text) }
+        ComposerFieldRow(text, onTextChange, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), onSend, focus, panels, field.value) { field.value = it }
         ComposerControlRow(
             settings, actions, flags, onSheet, onAsideChange,
             ComposerSendActions(onSend, onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = actions.onVoiceMode),
         )
     }
 }
+
+/** The `@` search at the box's cursor while [mentions] are [offered], kept in step with the list's search. */
+@Composable
+private fun rememberMention(field: TextFieldValue, text: String, mentions: ComposerMentions?, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? {
+    val mention = composerMention(composerField(field, text), offered = mentions != null && offered)
+    val search = androidx.compose.runtime.rememberUpdatedState(mentions?.search)
+    androidx.compose.runtime.LaunchedEffect(mention?.query) { search.value?.invoke(mention?.query) }
+    return mention
+}
+
+/** The `@` list while [mention] is open; a pick puts the path at the `@` and the cursor after it ([onPick]). */
+@Composable
+private fun ComposerMentionList(
+    mention: dev.locus.core.agent.prompt.MentionQuery?,
+    mentions: ComposerMentions?,
+    text: String,
+    onPick: (TextFieldValue) -> Unit,
+) {
+    if (mention == null || mentions == null) return
+    MentionSuggestions(mentions.state, mentions.inProject) { path ->
+        val (after, cursor) = dev.locus.core.agent.prompt.MentionQuery.insert(text, mention, path)
+        onPick(TextFieldValue(after, TextRange(cursor)))
+    }
+}
+
+/**
+ * What a built-in command does when tapped: a prompt command fills the box (never sending it) and brings
+ * up the keyboard with [focus]; one that acts empties the box of its `/` search and runs.
+ */
+@Composable
+private fun slashCommandHandler(onTextChange: (String) -> Unit, commands: ComposerCommands?, focus: () -> Unit): (SlashCommand) -> Unit {
+    val resources = LocalResources.current
+    return { c ->
+        val prompt = c.prompt()
+        if (prompt != null) {
+            onTextChange(resources.getString(prompt))
+            focus()
+        } else {
+            onTextChange("")
+            commands?.run?.invoke(c)
+        }
+    }
+}
+
+/** The `@` search at the cursor of [field], when [offered] and the cursor isn't a selection. */
+internal fun composerMention(field: TextFieldValue, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? =
+    if (offered && field.selection.collapsed) dev.locus.core.agent.prompt.MentionQuery.of(field.text, field.selection.end) else null
 
 /**
  * What the empty text box says. While the agent works, what's typed goes into the running task at its
@@ -448,9 +507,9 @@ private const val SLASH_ROWS = 4
 
 /**
  * The `/` list over the text box (docs/design/saved-prompts.md): the saved prompts matching what's typed
- * after `/`, best first, and `/btw` in a chat. It only offers: the text stays as typed until a row is
- * tapped, so a message that starts with `/` (a path, `/btw question`) still sends as it is. With no
- * prompts saved yet, a bare `/` offers the picker, where one can be made.
+ * after `/`, best first, `/btw` in a chat, then the built-in [commands] that match. It only offers: the
+ * text stays as typed until a row is tapped, so a message that starts with `/` (a path, `/btw question`)
+ * still sends as it is. With no prompts saved yet, a bare `/` offers the picker, where one can be made.
  */
 @Composable
 internal fun SlashSuggestions(
@@ -460,14 +519,16 @@ internal fun SlashSuggestions(
     onPick: (dev.locus.core.model.SavedPrompt) -> Unit,
     onBtw: () -> Unit,
     onOpenPicker: () -> Unit,
+    commands: List<SlashCommand> = emptyList(),
+    onCommand: (SlashCommand) -> Unit = {},
 ) {
     val matches = remember(prompts, query) { dev.locus.core.agent.prompt.PromptSearch.filter(prompts, query).take(SLASH_ROWS) }
     val btw = showBtw && "btw".startsWith(query.lowercase())
     val empty = prompts.isEmpty() && query.isEmpty()
-    if (matches.isEmpty() && !btw && !empty) return
-    // The composer paints its own surface rather than being a Surface, so the rows get the content colour here.
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Column(Modifier.padding(top = Spacing.xs).testTag(SLASH_TAG)) {
+    val builtIns = remember(commands, query) { SlashCommands.matching(commands, query) }
+    val nothing = matches.isEmpty() && builtIns.isEmpty()
+    if (nothing && !btw && !empty) return
+    ComposerSuggestionList(SLASH_TAG) {
         matches.forEach { p ->
             ListRow(
                 title = p.name,
@@ -493,8 +554,33 @@ internal fun SlashSuggestions(
                 leading = { IconTile(LocusIcons.Prompt) },
             )
         }
-        GroupDivider(inset = Spacing.lg)
+        builtIns.forEach { c ->
+            ListRow(
+                title = stringResource(R.string.chat_command_title, c.word),
+                subtitle = stringResource(c.description()),
+                subtitleMaxLines = 2,
+                onClick = { onCommand(c) },
+                leading = { IconTile(c.icon()) },
+            )
+        }
     }
+}
+
+/**
+ * The lists that open over the text box (`/` and `@`): rows on the composer's own surface, scrolling
+ * past [ComposerSizes.suggestions] so a long list never pushes the box off screen, then a divider.
+ */
+@Composable
+internal fun ComposerSuggestionList(tag: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    // The composer paints its own surface rather than being a Surface, so the rows get the content colour here.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.padding(top = Spacing.xs).testTag(tag)) {
+            Column(
+                Modifier.heightIn(max = ComposerSizes.suggestions).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                content = content,
+            )
+            GroupDivider(inset = Spacing.lg)
+        }
     }
 }
 

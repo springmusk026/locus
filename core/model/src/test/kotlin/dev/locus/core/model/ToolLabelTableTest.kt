@@ -16,7 +16,7 @@ class ToolLabelTableTest {
         "agent_cancel", "agent_create", "agent_send", "agent_spawn", "agent_status", "agent_wait", "ask_user", "browser_ask_user", "browser_back",
         "browser_click", "browser_dialog", "browser_fill_form", "browser_login", "browser_logs", "browser_open", "browser_press_key", "browser_read",
         "browser_save", "browser_scroll", "browser_select", "browser_snapshot", "browser_tabs", "browser_type", "browser_upload", "browser_wait",
-        "calendar_create", "calendar_delete", "calendar_read", "calendar_update", "call_tool", "chat_history_read", "chat_history_search",
+        "calculate", "calendar_create", "calendar_delete", "calendar_read", "calendar_update", "call_tool", "chat_history_read", "chat_history_search",
         "cloudflare_deploy_static", "cloudflare_dns", "cloudflare_dns_delete", "cloudflare_dns_set", "cloudflare_pages", "cloudflare_pages_deploy",
         "cloudflare_zones", "code_outline", "connector_call", "connector_create", "contacts_pick", "copy_path", "delete_path", "device_alarm",
         "device_calendar_event", "device_contact_add", "device_copy", "device_dial", "device_directions", "device_email", "device_open_app",
@@ -84,6 +84,8 @@ class ToolLabelTableTest {
         "mcp__a__" to "{}",
         "List_files" to "{}",
         "list_files " to "{}",
+        "calculate" to "{\"expression\": \"15% of 82.40\"}",
+        "calculate" to "{\"expression\": \"days between 2026-12-05 and 2027-03-01, and then a lot more words than any label has room for\"}",
     )
 
     private val corpus: List<Pair<String, String>> =

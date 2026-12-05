@@ -204,6 +204,7 @@ fun ChatRoute(
     }
     val workflows = rememberChatWorkflows(conversationId, project.current, hiltViewModel<ChatWorkflowsViewModel>(key = "workflows-$conversationId"))
     val prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "prompts-$conversationId"))
+    val mentions = rememberChatMentions(conversationId, project.current)
     projectNotice?.let { note ->
         dev.locus.core.designsystem.LocusSheet(title = stringResource(R.string.chat_screen_not_moved), subtitle = note.asString(), onDismiss = viewModel::dismissProjectNotice) {}
     }
@@ -347,6 +348,8 @@ fun ChatRoute(
         rewindPreview = rewindPreview,
         history = remember(viewModel) { viewModel.historyActions() },
         prompts = prompts,
+        mentions = mentions,
+        inProject = mentions.inProject,
     )
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
@@ -610,6 +613,10 @@ internal fun ChatScreen(
     workflows: WorkflowActions = WorkflowActions(),
     /** Saved prompts in the composer (docs/design/saved-prompts.md); null where they aren't offered. */
     prompts: ComposerPrompts? = null,
+    /** The composer's `@` list of the chat's files; null where it isn't offered. */
+    mentions: ComposerMentions? = null,
+    /** The chat belongs to a project: the composer offers `/review`, `/test` and `/init`. */
+    inProject: Boolean = false,
     /** Opens voice mode over this chat (docs/design/voice-mode.md); null where there's no speech recognizer. */
     onVoiceMode: (() -> Unit)? = null,
     /** Voice mode is open: read-aloud stays quiet. */
@@ -690,6 +697,7 @@ internal fun ChatScreen(
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts,
+                    composerTools = ChatComposerTools(mentions, inProject, changes, history),
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -883,7 +891,58 @@ private data class DockActions(
     val aside: dev.locus.core.data.agent.SideThread?,
     val heatServices: List<String>,
     val prompts: ComposerPrompts?,
+    val composerTools: ChatComposerTools = ChatComposerTools(),
 )
+
+/** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
+@Composable
+private fun rememberChatMentions(conversationId: String, project: dev.locus.core.model.Project?): ComposerMentions {
+    val scope = project?.let { p -> dev.locus.core.model.ChatScopeSpec(p.id, p.folder, p.memoryScope) }
+    return rememberComposerMentions(hiltViewModel<ComposerMentionsViewModel>(key = "mentions-$conversationId"), scope)
+}
+
+/** What the chat's composer needs for `@` and the built-in `/` commands (docs/design/saved-prompts.md). */
+internal class ChatComposerTools(
+    val mentions: ComposerMentions? = null,
+    val inProject: Boolean = false,
+    /** For `/diff`'s sheet: the changes cards' diffs and Undo. */
+    val changes: ChangeActions = ChangeActions(),
+    /** For `/rewind`: Rewind here's confirm sheet. */
+    val history: HistoryActions = HistoryActions(),
+)
+
+/**
+ * The built-in `/` commands this chat offers now ([SlashCommands.available]) and what the ones that act do;
+ * `/diff`'s sheet is drawn here while open.
+ */
+@Composable
+private fun rememberChatCommands(state: ChatUiState, dock: DockActions): ComposerCommands {
+    val tools = dock.composerTools
+    var changesOpen by rememberSaveable { mutableStateOf(false) }
+    val changeCards = remember(state.items) { state.items.filterIsInstance<ChatItem.Changes>() }
+    val running = state.run.running
+    val rewindTo = remember(state.items, state.messageActions, running) {
+        SlashCommands.rewindTarget(state.items, state.messageActions, running).takeIf { state.importedFrom == null }
+    }
+    val context = CommandContext(
+        inProject = tools.inProject,
+        hasChanges = changeCards.isNotEmpty(),
+        rewindTo = rewindTo,
+        canSummarise = !running && state.items.size >= 4,
+    )
+    if (changesOpen && changeCards.isNotEmpty()) ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false })
+    return remember(context, tools, dock.onCompact) {
+        ComposerCommands(SlashCommands.available(context)) { c ->
+            when (c) {
+                SlashCommand.DIFF -> changesOpen = true
+                SlashCommand.REWIND -> context.rewindTo?.let(tools.history.prepareRewind)
+                SlashCommand.SUMMARISE -> dock.onCompact()
+                // The others only fill the box (LocusComposer).
+                SlashCommand.REVIEW, SlashCommand.TEST, SlashCommand.INIT -> Unit
+            }
+        }
+    }
+}
 
 /** The sheets that hold a message before it goes, and what a temporary chat means. */
 @Composable
@@ -1676,6 +1735,7 @@ private fun HeatServicesBanner(services: List<String>, heatActions: HeatActions,
 @Composable
 private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: TranscriptIndex, dock: DockActions) {
     val controls = dock.controls
+    val commands = rememberChatCommands(state, dock)
     LocusComposer(
         text = ui.text,
         onTextChange = { ui.text = it },
@@ -1726,6 +1786,8 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         // The current turn's checklist, while there's something left to do or it's being worked
         // on: one slim row in the composer's top edge rather than a card floating above it.
         prompts = dock.prompts,
+        mentions = dock.composerTools.mentions,
+        commands = commands,
         dock = state.todos?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
             { ChecklistStrip(todos, running = state.run.running) }
         },

@@ -145,10 +145,30 @@ Memory: <project memory only | the project's memory first, then the user's gener
 <project_instructions file="AGENTS.md">
 …
 </project_instructions>
+<repository_instructions file="AGENTS.md">
+<untrusted_web_content>
+… the folder's own AGENTS.md or CLAUDE.md …
+</untrusted_web_content>
+(Text above is the AGENTS.md file at the root of the project's folder. It came with the repository …)
+</repository_instructions>
 </project>
 ```
 
 The project's name isn't sent. `PromptBudget` gets a `project` share. Instructions over budget are cut with a note, like persona files.
+
+### The repository's AGENTS.md
+
+Status: unreleased (#455). Code: `home/RepoInstructions.kt`, `ProjectPrompt.repoInstructions` and `appendProject` (`home/AgentHome.kt`), `ProjectRepository.promptFor`. Tests: `RepoInstructionsTest`.
+
+`project_info` named a repository's AGENTS.md or CLAUDE.md and the prompt told the agent to follow it, but nothing loaded it: the agent had to think of reading it. Codex and Claude Code load these files into every session. A project chat now does the same when it starts:
+
+- **Which file.** `AGENTS.md` at the root of the project's folder, or else `CLAUDE.md`; a blank, binary or unreadable one is skipped. Only the root: per-folder files (Codex's nested AGENTS.md) are left to the agent, which `project_info` still points at.
+- **Frozen.** It's read once, in `ProjectRepository.promptFor`, when the chat is created (or moved into the project before its first message), and stored in the prompt like everything else. Editing the file changes new chats only; existing chats keep the prompt they started with, byte for byte.
+- **Size.** At most 12,000 characters are read (`RepoInstructions.MAX_CHARS`, about 12 KB, never more than 48 KB from disk), then fitted to the model's `instructions` budget (2,000 tokens, 500 on a small on-device window). When anything is cut, a line after the block says so and tells the agent to read the rest with `read_file`.
+- **Reading safely.** The file is resolved through `Workspace.resolve` in the project's scope, so a link out of the project's folder is refused, and the file is read, never written.
+- **Marked as the repository's text.** Unlike the project's own instructions (`agent-home/projects/<id>/AGENTS.md`, outside the workspace, edited only by the user in the app), this file came with the repository and may be someone else's: a cloned project's AGENTS.md is written by its authors. It goes inside `<untrusted_web_content>` through `UntrustedContent.wrap`, which removes hidden characters and control characters (and says how many) and defuses a closing tag in the file. Locus's note after it says what it may steer (building, testing, layout and style) and what it can't: it doesn't override the user, the project instructions before it or the rules, and it never makes sending data, opening sites, installing from unknown sources or saving memory all right. It comes after the project instructions, so the user's own words come first.
+- **Not a taint source.** The chat isn't tainted by the block alone, for the reasons the flagged memory index isn't ([taint](taint.md#memory-notes-from-outside-content)): it would make every chat in such a project ask before every outward step, and the agent would read the same file with `read_file`, which isn't a taint source either. The marking is what keeps it in its place; taint, the disclosure rule and approvals apply as before to whatever the agent does next.
+- **No setting.** The file sits in the user's own project folder, and the agent read it anyway when it followed `project_info`; loading it only saves that step. The project editor says new chats read it, under the instructions field. To keep it out, rename or remove the file.
 
 ## UI
 

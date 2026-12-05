@@ -59,6 +59,10 @@ internal object DataModule {
     fun applicationScope(diagnostics: dagger.Lazy<dev.locus.core.data.diagnostics.DiagnosticsRepository>): CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default + appScopeErrors { diagnostics.get().recordError(it) })
 
+    /** Locus in other apps' text-selection menu (docs/design/everyday-tools.md). */
+    @Provides
+    fun textActions(runner: dev.locus.core.data.agent.TextActionRunner): dev.locus.core.data.agent.TextActionEngine = runner
+
     @Provides
     @IoDispatcher
     fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO

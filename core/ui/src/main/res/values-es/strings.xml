@@ -30,6 +30,29 @@
     <string name="ui_approval_memory_replaces">Reemplaza</string>
     <string name="ui_approval_memory_summary">Resumen</string>
     <string name="ui_approval_memory_note">Nota</string>
+    <string name="ui_approval_diff_empty_file">Un archivo nuevo y vacío.</string>
+    <string name="ui_approval_diff_loose">Solo coincidió al ignorar diferencias de espacios, comillas o sangría. Revisa las líneas de abajo.</string>
+    <string name="ui_approval_diff_no_match">El texto que se va a reemplazar no aparece una sola vez en el archivo tal como está ahora, así que esta edición fallaría y no cambiaría nada.</string>
+    <string name="ui_approval_diff_no_match_edit">La edición %1$d de %2$d no coincide con el archivo tal como está ahora, así que toda la llamada fallaría y no cambiaría nada.</string>
+    <string name="ui_approval_diff_no_change">Esto deja todas las líneas del archivo como están.</string>
+    <string name="ui_approval_diff_binary">Un archivo binario: no hay líneas que comparar.</string>
+    <string name="ui_approval_diff_too_large">Este archivo es demasiado grande para compararlo aquí.</string>
+    <string name="ui_approval_diff_unreadable">Locus no pudo leer este archivo para mostrar el cambio.</string>
+    <plurals name="ui_approval_diff_new_file">
+        <item quantity="one">Archivo nuevo · %1$s línea</item>
+        <item quantity="many">Archivo nuevo · %1$s líneas</item>
+        <item quantity="other">Archivo nuevo · %1$s líneas</item>
+    </plurals>
+    <plurals name="ui_approval_diff_more">
+        <item quantity="one">%1$s línea cambiada más sin mostrar</item>
+        <item quantity="many">%1$s líneas cambiadas más sin mostrar</item>
+        <item quantity="other">%1$s líneas cambiadas más sin mostrar</item>
+    </plurals>
+    <plurals name="ui_approval_diff_hidden">
+        <item quantity="one">Estas líneas contienen %1$s carácter oculto (texto que una persona no puede ver), que no se muestra arriba.</item>
+        <item quantity="many">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
+        <item quantity="other">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
+    </plurals>
     <string name="ui_save_login_title">¿Guardar este inicio de sesión para %1$s?</string>
     <string name="ui_save_login_title_update">¿Actualizar el inicio de sesión guardado de %1$s?</string>
     <string name="ui_save_login_subtitle">Así Locus podrá iniciar sesión en %1$s por ti, preguntándote antes. La IA nunca ve la contraseña.</string>
@@ -480,6 +503,7 @@
     <string name="ui_workflow_tool_commit">hacer commit de cambios</string>
     <string name="ui_workflow_tool_look_at_changes">ver los cambios</string>
     <string name="ui_workflow_tool_ask_questions">hacerte preguntas</string>
+    <string name="ui_workflow_tool_calculate">hacer cálculos</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->
     <string name="ui_lock_app_title">Locus está bloqueado</string>
     <string name="ui_lock_app_body">Desbloquéalo con tu huella, tu cara, tu PIN, patrón o contraseña. Las tareas que iniciaste siguen en marcha mientras está bloqueado.</string>
@@ -789,4 +813,39 @@
     <string name="ui_agent_error_email_needs_tls">%1$s sin TLS solo se permite para un servidor en este teléfono (localhost). Usa %2$s o %3$s (STARTTLS).</string>
     <string name="ui_agent_error_email_bad_host">El host %1$s “%2$s” no es un nombre de host válido.</string>
     <string name="ui_agent_error_email_bad_port">El puerto %1$s “%2$s” no es un puerto válido.</string>
+    <string name="ui_text_action_title">¿Qué debe hacer Locus?</string>
+    <string name="ui_text_action_quote">«%1$s»</string>
+    <string name="ui_text_action_cut">Locus usa los primeros %1$s caracteres de los %2$s que seleccionaste.</string>
+    <string name="ui_text_action_rewrite">Reescribir</string>
+    <string name="ui_text_action_rewrite_sub">Más claro, con el mismo sentido y tono</string>
+    <string name="ui_text_action_fix">Corregir gramática</string>
+    <string name="ui_text_action_fix_sub">Solo ortografía, gramática y puntuación</string>
+    <string name="ui_text_action_shorter">Más corto</string>
+    <string name="ui_text_action_shorter_sub">Más o menos la mitad, con las mismas ideas clave</string>
+    <string name="ui_text_action_translate">Traducir</string>
+    <string name="ui_text_action_translate_into">Al %1$s</string>
+    <string name="ui_text_action_change_language">Cambiar</string>
+    <string name="ui_text_action_ask">Preguntar en un chat nuevo</string>
+    <string name="ui_text_action_ask_sub">Abre Locus con el texto, listo para enviar</string>
+    <string name="ui_text_action_note">Reescribir, Corregir gramática, Más corto y Traducir consultan una vez a tu modelo predeterminado, sin herramientas. El texto va al proveedor de ese modelo.</string>
+    <string name="ui_text_action_languages_title">Traducir al</string>
+    <string name="ui_text_action_app_language">Idioma de la app</string>
+    <string name="ui_text_action_working_rewrite">Reescribiendo…</string>
+    <string name="ui_text_action_working_fix">Corrigiendo la gramática…</string>
+    <string name="ui_text_action_working_shorter">Acortando…</string>
+    <string name="ui_text_action_working_translate">Traduciendo al %1$s…</string>
+    <string name="ui_text_action_working_note">Esperando a tu modelo predeterminado…</string>
+    <string name="ui_text_action_done_rewrite">Reescrito</string>
+    <string name="ui_text_action_done_fix">Gramática corregida</string>
+    <string name="ui_text_action_done_shorter">Acortado</string>
+    <string name="ui_text_action_done_translate">Traducido al %1$s</string>
+    <string name="ui_text_action_replace">Reemplazar</string>
+    <string name="ui_text_action_replace_off_cut">Reemplazar no está disponible: solo se usó la primera parte de tu selección, así que se perdería el resto.</string>
+    <string name="ui_text_action_another">Probar otra cosa</string>
+    <string name="ui_text_action_no_model_title">No hay ningún modelo</string>
+    <string name="ui_text_action_no_model_text">Primero agrega un modelo en los ajustes de Locus y vuelve a intentarlo.</string>
+    <string name="ui_text_action_open_settings">Abrir ajustes</string>
+    <string name="ui_text_action_failed_title">No se obtuvo respuesta</string>
+    <string name="ui_text_action_failed_text">La solicitud no terminó. Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="ui_text_action_copied">Copiado</string>
 </resources>

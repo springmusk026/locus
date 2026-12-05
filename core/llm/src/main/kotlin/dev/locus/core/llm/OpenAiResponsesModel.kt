@@ -523,6 +523,8 @@ class OpenAiResponsesModel(
             // provider_draft and view_image sit with connector_create; the namespace's line still counts only the
             // tools it had, so a chat's up-front namespaces (and its cached prefix) don't change.
             if (name in QUIET_IN_CONNECTOR) return "connector"
+            // calculate sits with weather and Wikipedia, whose one-line description has no count, so it doesn't change.
+            if (name == dev.locus.core.model.Calculations.TOOL) return "quick"
             return when (val family = name.substringBefore('_')) {
                 "sftp" -> "ssh"
                 "notify", "weather", "wikipedia" -> "quick"

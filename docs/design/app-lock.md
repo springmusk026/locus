@@ -49,7 +49,9 @@ Sources (read 2026-11-21):
 
 ## Every way in goes through the lock
 
-The lock wraps `MainActivity`'s content (`AppLockGate`), so everything that opens it is covered: the launcher, Share to Locus (text, links, files, Direct Share targets), "Ask Locus" on selected text, the assistant gesture, launcher shortcuts (New chat, Voice, Workspace), the quick settings tile, widget taps, notification taps (a chat, a task result, a reminder, Updates), and the browser sign-in return. The intent waits (the activity's replayed `SharedFlow`) and is handled after the unlock, so a share still lands in its chat.
+The lock wraps `MainActivity`'s content (`AppLockGate`), so everything that opens it is covered: the launcher, Share to Locus (text, links, files, Direct Share targets), Ask in a new chat from the text-selection sheet, the assistant gesture, launcher shortcuts (New chat, Voice, Workspace), the quick settings tile, widget taps, notification taps (a chat, a task result, a reminder, Updates), and the browser sign-in return. The intent waits (the activity's replayed `SharedFlow`) and is handled after the unlock, so a share still lands in its chat.
+
+The text-selection sheet (`ProcessTextActivity`, [everyday tools](everyday-tools.md)) is an activity of its own over the other app, and wraps its sheet in `AppLockGate` too: with the lock on, the lock screen comes first, and Back leaves without anything sent. Its Ask then opens MainActivity, which is behind the lock as above.
 
 While locked, nothing behind the lock screen is composed. Its saved state (the back stack, scroll positions, drafts) is kept by a `SaveableStateHolder` and comes back on unlock; screen view models may be rebuilt.
 

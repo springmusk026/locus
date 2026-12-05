@@ -313,6 +313,8 @@
     <string name="designsystem_tool_weather_present">Consultar el tiempo en %1$s</string>
     <string name="designsystem_tool_wikipedia_past">Buscó “%1$s” en Wikipedia</string>
     <string name="designsystem_tool_wikipedia_present">Buscar “%1$s” en Wikipedia</string>
+    <string name="designsystem_tool_calculate_past">Calculó %1$s</string>
+    <string name="designsystem_tool_calculate_present">Calcular %1$s</string>
     <string name="designsystem_tool_fetch_past">Descargó %1$s</string>
     <string name="designsystem_tool_fetch_present">Descargar %1$s</string>
     <string name="designsystem_tool_ssh_run_past">Ejecutó `%1$s` en %2$s</string>
@@ -504,6 +506,7 @@
     <string name="designsystem_tool_activity_reading_page">Leyendo una página</string>
     <string name="designsystem_tool_activity_checking_weather">Consultando el tiempo</string>
     <string name="designsystem_tool_activity_wikipedia">Buscándolo en Wikipedia</string>
+    <string name="designsystem_tool_activity_calculating">Calculando</string>
     <string name="designsystem_tool_activity_browsing">Navegando</string>
     <string name="designsystem_tool_activity_running_command">Ejecutando un comando</string>
     <string name="designsystem_tool_activity_checking_changes">Revisando los cambios del código</string>

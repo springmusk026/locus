@@ -49,6 +49,7 @@ internal object AppNavigation {
             LaunchActions.WORKSPACE -> openOnce(backStack, WorkspaceRoute())
             LaunchActions.INSIGHTS -> openOnce(backStack, AnalyticsRoute)
             LaunchActions.UPDATES -> openOnce(backStack, SettingsRoute(SettingsDestination.About))
+            LaunchActions.MODELS -> openOnce(backStack, SettingsRoute(SettingsDestination.Models))
         }
     }
 

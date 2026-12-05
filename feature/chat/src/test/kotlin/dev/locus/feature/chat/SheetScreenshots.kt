@@ -259,6 +259,44 @@ class SheetScreenshots : ScreenshotTest() {
         )
     }
 
+    /** `/` in a project chat with changes: the saved prompts and `/btw`, then the built-in commands (the list scrolls). */
+    @Test
+    fun composerSlashCommands() = snap("composer-slash-commands", heightDp = 800) {
+        LocusComposer(
+            text = "/", onTextChange = {}, settings = Fx.settings, actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
+            onAsideChange = {}, prompts = prompts(), commands = ComposerCommands(SlashCommand.entries.toList()) {},
+        )
+    }
+
+    /** `/re`: no prompt matches, so only the commands that start with it. */
+    @Test
+    fun composerSlashCommandsFiltered() = snap("composer-slash-commands-filtered", heightDp = 500) {
+        LocusComposer(
+            text = "/re", onTextChange = {}, settings = Fx.settings, actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
+            onAsideChange = {}, prompts = prompts(), commands = ComposerCommands(SlashCommand.entries.toList()) {},
+        )
+    }
+
+    /** `@retry` in a project chat: the best-matching files, each with its path. */
+    @Test
+    fun composerMention() = snap("composer-mention", heightDp = 600) {
+        val found = MentionState.Found(listOf("src/checkout/retry.ts", "src/checkout/retry.test.ts", "docs/retry-notes.md", "scripts/retry_failed.py"))
+        LocusComposer(
+            text = "Why does @retry", onTextChange = {}, settings = Fx.settings, actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
+            prompts = prompts(), mentions = ComposerMentions(found, inProject = true) {},
+        )
+    }
+
+    /** `@` with nothing to offer: no match in a folder too big to search whole, an empty project, the first listing, a failure. */
+    @Test
+    fun composerMentionStates() = snap("composer-mention-states", heightDp = 900) {
+        androidx.compose.foundation.layout.Column {
+            listOf(MentionState.NoMatch(capped = true), MentionState.NoFiles, MentionState.Loading, MentionState.Failed).forEach { state ->
+                MentionSuggestions(state, inProject = true) {}
+            }
+        }
+    }
+
     /** The + sheet with saved prompts offered: Insert a prompt, beside Run a workflow. */
     @Test
     fun morePrompts() = snap("sheet-more-prompts", heightDp = 1200) {

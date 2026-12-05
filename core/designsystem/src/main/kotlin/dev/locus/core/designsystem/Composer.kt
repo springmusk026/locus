@@ -39,6 +39,12 @@ object ComposerSizes {
     /** The text field's minimum height: one line of body text with its padding. */
     val field = 44.dp
 
+    /**
+     * The tallest the `/` and `@` lists over the text box get before they scroll: five two-line rows at the
+     * default font, so the keyboard, the list and the box still fit on a phone.
+     */
+    val suggestions = 320.dp
+
     /** A picked photo's thumbnail in the attachment strip. */
     val thumbnail = 40.dp
 

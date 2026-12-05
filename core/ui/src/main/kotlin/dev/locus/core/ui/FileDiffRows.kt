@@ -1,0 +1,93 @@
+package dev.locus.core.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.locus.core.agent.FileDiff
+import dev.locus.core.designsystem.DiffLine
+import dev.locus.core.designsystem.Emphasis
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.Sizes
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.diff
+
+/**
+ * What a write_file, edit_file or multi_edit call would do to its file ([FileDiff]), on the approval card:
+ * the line counts, then the unified diff in the changes sheet's colours, scrolling in place past
+ * [Sizes.inlineScroll], with a note for the changed lines past the cap. Without a diff, one line says why: the
+ * edit wouldn't match (caution), nothing would change, or the file is binary, too large or can't be read.
+ */
+@Composable
+fun FileDiffRows(diff: FileDiff, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+        when {
+            diff.state == FileDiff.State.NO_MATCH -> Text(
+                diff.failedEdit?.let { stringResource(R.string.ui_approval_diff_no_match_edit, it, diff.edits) } ?: stringResource(R.string.ui_approval_diff_no_match),
+                style = LocusType.rowSupporting,
+                color = Locus.colors.onCautionContainer,
+            )
+            diff.lines.isEmpty() -> SupportingText(stringResource(noDiffText(diff.state)), style = LocusType.rowSupporting)
+            else -> DiffBody(diff)
+        }
+    }
+}
+
+/** A diff with lines: the counts, a lenient-match note, the lines, then what's past the cap and hidden characters. */
+@Composable
+private fun DiffBody(diff: FileDiff) = Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+    if (diff.state == FileDiff.State.NEW_FILE) {
+        SupportingText(pluralStringResource(R.plurals.ui_approval_diff_new_file, diff.added, formatLines(diff.added)), style = LocusType.rowSupporting)
+    } else {
+        // Signs and digits, as the changes card writes them.
+        val added = "+" + formatLines(diff.added)
+        val removed = "−" + formatLines(diff.removed)
+        Row {
+            if (diff.added > 0) Text(added, style = LocusType.mono, color = Locus.diff.added, modifier = Modifier.padding(end = Spacing.sm))
+            if (diff.removed > 0) Text(removed, style = LocusType.mono, color = Locus.diff.removed)
+        }
+    }
+    if (diff.loose) Text(stringResource(R.string.ui_approval_diff_loose), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+    // The changes sheet's lines, wrapped; as tall as the card allows, then it scrolls.
+    Column(
+        Modifier.fillMaxWidth()
+            .heightIn(max = Sizes.inlineScroll)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
+            .verticalScroll(rememberScrollState()),
+    ) {
+        diff.lines.forEach { DiffLine(it) }
+    }
+    if (diff.moreChanged > 0) {
+        SupportingText(pluralStringResource(R.plurals.ui_approval_diff_more, diff.moreChanged, formatLines(diff.moreChanged)), style = LocusType.rowSupporting)
+    }
+    if (diff.hiddenChars > 0) {
+        Text(pluralStringResource(R.plurals.ui_approval_diff_hidden, diff.hiddenChars, formatLines(diff.hiddenChars)), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+    }
+}
+
+/** Why a call has no lines to show. */
+private fun noDiffText(state: FileDiff.State): Int = when (state) {
+    FileDiff.State.NEW_FILE -> R.string.ui_approval_diff_empty_file
+    FileDiff.State.BINARY -> R.string.ui_approval_diff_binary
+    FileDiff.State.TOO_LARGE -> R.string.ui_approval_diff_too_large
+    FileDiff.State.UNREADABLE -> R.string.ui_approval_diff_unreadable
+    FileDiff.State.NO_MATCH, FileDiff.State.NO_CHANGE, FileDiff.State.CHANGE -> R.string.ui_approval_diff_no_change
+}
+
+/** A line count in the user's locale's digits and grouping. */
+private fun formatLines(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)

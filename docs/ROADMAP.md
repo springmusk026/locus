@@ -375,6 +375,29 @@ Ranked by value over effort; sources, positioning and what not to copy are in [f
 - [ ] **Desktop agents reach the phone over a token-guarded MCP endpoint** (M–L), **Health Connect, read-only** (M).
 - [x] Small: usage and budget widget, "questions waiting" banner, a reason when the user denies an action. *Built: Deny with a reason on the in-app card (a long press on Deny), passed to the model in the call's result; the plain denial text is unchanged ([remembered approvals](design/remembered-approvals.md#deny-with-a-reason)). Memory approvals are tap-only in voice mode. A compact banner on home and in a chat for other chats waiting on an approval, a question or a budget pause, opening the oldest; locked chats counted, never named ([approvals waiting](design/approvals-waiting.md)). A second Glance widget, "Locus usage": today's spend and tokens as Insights counts them, and the running task's budget ([android bridge](design/android-bridge.md#the-usage-widget)). No Room change. Not yet tried on the phone.*
 
+## From the coding and everyday-use research (2026-12-05)
+
+Ranked by value over effort; sources and what Locus already has are in [coding and everyday use](research/coding-and-everyday-2026-12.md).
+
+**Coding**
+- [ ] **Coding-path fixes** (S): git commits through `git_commit`, diff lines starting with `--`, service names checked and kept per project, untrusted output wrapped, `search_files` ordering and hidden characters ([#454](https://github.com/springmusk026/locus/issues/454)).
+- [ ] **The diff on an edit's approval card; the repo's AGENTS.md or CLAUDE.md read at chat start** (S–M) ([#455](https://github.com/springmusk026/locus/issues/455)).
+- [ ] **@-mentions for files** (S–M): `@` in the composer opens a fuzzy search over the project's files and puts the path in the message.
+- [ ] **Built-in `/` commands** (S): diff, rewind, summarise, review the uncommitted changes, run the tests, write the project's instructions from `project_info`.
+- [ ] **Paste images from the keyboard or clipboard** (S).
+- [ ] **Git: a pull-request tool and undoing one file to its committed state** (S each; `git_checkout_file` is a [coding harness](design/coding-harness.md) follow-up).
+- [ ] **Syntax colours and line numbers in the diff sheet** (S).
+- [ ] **Edit a file by hand in the workspace viewer** (M).
+- [ ] **Ranked repo map** (M), the first [coding harness](design/coding-harness.md) follow-up.
+
+**Everyday**
+- [ ] **A `calculate` tool** (S): exact arithmetic, units, dates and percentages, offline, no new library.
+- [ ] **"Rewrite with Locus" in Android's text-selection menu** (S): `ACTION_PROCESS_TEXT`, editing text in any app.
+- [ ] **Starter prompts by role** (S): installable saved prompts for students, writers, small business and researchers.
+- [ ] **Repeating reminders** (S).
+- [ ] **Skills: receipts to a spreadsheet, flashcards and quizzes** (S each).
+- [ ] **QR codes and on-device OCR**: each needs a new library; **needs the owner's decision**.
+
 ## Phase 2b: Learns as it goes
 
 - [x] **Memory.** The agent saves facts and preferences as it works, recalls them in later chats, and shows you all of it to edit or forget.

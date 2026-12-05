@@ -217,7 +217,9 @@ class ToolCatalog @Inject constructor(
                 dev.locus.core.agent.tools.subagentTools(home, subagents) +
                 dev.locus.core.agent.tools.ProviderDraftTool(dev.locus.core.data.providers.SettingsProviderDrafts(settings, conversations, knownSecrets)) +
                 // Its copies live outside the workspace, so a chat's history never changes (docs/design/view-image.md).
-                dev.locus.core.agent.tools.ViewImage(workspace, imagePreparer, dev.locus.core.agent.tools.ToolImageStore { java.io.File(context.filesDir, TOOL_IMAGES_DIR) })
+                dev.locus.core.agent.tools.ViewImage(workspace, imagePreparer, dev.locus.core.agent.tools.ToolImageStore { java.io.File(context.filesDir, TOOL_IMAGES_DIR) }) +
+                // Exact sums, conversions and dates (docs/design/everyday-tools.md); found on demand.
+                dev.locus.core.agent.tools.Calculate()
 
         /**
          * When memory writes ask (Settings → Agent → "Ask before saving to memory"), read for each call, and project

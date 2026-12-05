@@ -18,10 +18,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -61,9 +57,20 @@ internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?
     }
 }
 
-/** The `/` list ([SlashSuggestions]) while the box holds a `/` query ([slash]) and saved prompts are offered. */
+/**
+ * The `/` list ([SlashSuggestions]) while the box holds a `/` query ([slash]) and saved prompts are offered,
+ * with the built-in [commands] where the chat has them.
+ */
 @Composable
-internal fun ComposerSlash(slash: String?, prompts: ComposerPrompts?, text: String, onTextChange: (String) -> Unit, showBtw: Boolean) {
+internal fun ComposerSlash(
+    slash: String?,
+    prompts: ComposerPrompts?,
+    text: String,
+    onTextChange: (String) -> Unit,
+    showBtw: Boolean,
+    commands: ComposerCommands? = null,
+    onCommand: (SlashCommand) -> Unit = {},
+) {
     if (slash != null && prompts != null) {
         SlashSuggestions(
             query = slash,
@@ -72,9 +79,18 @@ internal fun ComposerSlash(slash: String?, prompts: ComposerPrompts?, text: Stri
             onPick = { p -> prompts.pick(p, text, true) },
             onBtw = { onTextChange("/btw ") },
             onOpenPicker = { prompts.open("") },
+            commands = commands?.available.orEmpty(),
+            onCommand = onCommand,
         )
     }
 }
+
+/**
+ * What the text box shows: [field] (with the cursor where the user left it) while it holds [text], else
+ * [text] set from outside (a picked prompt, a suggestion, dictation) with the cursor at its end.
+ */
+internal fun composerField(field: TextFieldValue, text: String): TextFieldValue =
+    if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
 
 /**
  * The text box, with the panel toggles beside it so it never runs under them. They give way while there
@@ -89,15 +105,17 @@ internal fun ComposerFieldRow(
     onSend: () -> Unit,
     focus: FocusRequester,
     panels: List<ComposerPanel>,
+    /** The box's text and cursor, hoisted so the `@` list can read the cursor and put a path at it. */
+    field: TextFieldValue,
+    onFieldChange: (TextFieldValue) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.Top) {
         // Text set from outside (a picked prompt, a suggestion, dictation) puts the cursor at its end;
         // typing keeps it where it is.
-        var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
-        val shown = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
+        val shown = composerField(field, text)
         BasicTextField(
             value = shown,
-            onValueChange = { field = it; if (it.text != text) onTextChange(it.text) },
+            onValueChange = { onFieldChange(it); if (it.text != text) onTextChange(it.text) },
             enabled = flags.enabled,
             maxLines = 6,
             textStyle = LocusType.body.copy(color = MaterialTheme.colorScheme.onSurface),

@@ -52,6 +52,10 @@ class AppNavigationTest {
             listOf(ConversationsRoute, WorkspaceRoute(), AnalyticsRoute, SettingsRoute(SettingsDestination.About)),
             backStack,
         )
+        // The text-selection sheet's "Set up a model" opens Settings → Models.
+        repeat(2) { launch(backStack, LaunchActions.MODELS) }
+        assertEquals(SettingsRoute(SettingsDestination.Models), backStack.last())
+        assertEquals(5, backStack.size)
         // A Workspace opened on a file is another screen: the shortcut's plain Workspace goes on top of it.
         val onFile = stack(ConversationsRoute, WorkspaceRoute(openPath = "notes.md"))
         launch(onFile, LaunchActions.WORKSPACE)

@@ -49,6 +49,11 @@ data class ApprovalPreview(
      * Null for every other call. See docs/design/memory-approval.md.
      */
     val memory: MemoryChange? = null,
+    /**
+     * What a file tool's call would do to the file (write_file, edit_file, multi_edit), worked out the way
+     * the tool applies it, without writing anything. Null for every other call. See docs/design/change-tracking.md.
+     */
+    val diff: FileDiff? = null,
 ) {
     /**
      * [label] and [value] are the English the audit log and a proposal keep; [labelText] and [valueText], when
@@ -85,6 +90,58 @@ data class MemoryChange(
     val replacedSummary: String? = null,
 ) {
     enum class Kind { NEW, REPLACE, FORGET }
+}
+
+/**
+ * The change a write_file, edit_file or multi_edit call would make, for its approval card
+ * ([ApprovalPreview.diff]): the unified diff against the file as it is now, or why there is none.
+ */
+data class FileDiff(
+    /** The file as the agent names it. */
+    val path: String,
+    val state: State,
+    /** The unified diff's lines without its `---`/`+++` header: at most [MAX_LINES], each at most [MAX_LINE_CHARS]. */
+    val lines: List<String> = emptyList(),
+    val added: Int = 0,
+    val removed: Int = 0,
+    /** Added and removed lines that [lines] leaves out, past [MAX_LINES]. */
+    val moreChanged: Int = 0,
+    /** [State.NO_MATCH] in a multi_edit: the edit (1-based) that wouldn't apply, of [edits]. */
+    val failedEdit: Int? = null,
+    val edits: Int = 1,
+    /** An edit matched only after ignoring spaces, quotes or a uniform indentation (edit_file's lenient tiers). */
+    val loose: Boolean = false,
+    /** Hidden characters (text a person can't see) in the shown lines, left out of [lines] and counted here. */
+    val hiddenChars: Int = 0,
+) {
+    enum class State {
+        /** A file that doesn't exist yet: every line is added. */
+        NEW_FILE,
+
+        /** A change to an existing text file. */
+        CHANGE,
+
+        /** The call would leave every line as it is. */
+        NO_CHANGE,
+
+        /** The text to replace isn't in the file once, so the call would fail and change nothing. */
+        NO_MATCH,
+
+        /** The file, or what would be written, is binary: no line diff. */
+        BINARY,
+
+        /** Too large to compare on the card (over [MAX_COMPARE_CHARS]). */
+        TOO_LARGE,
+
+        /** The file can't be read here (missing, a folder, outside the folder, an I/O error). */
+        UNREADABLE,
+    }
+
+    companion object {
+        const val MAX_LINES = 200
+        const val MAX_LINE_CHARS = 400
+        const val MAX_COMPARE_CHARS = 2_000_000
+    }
 }
 
 /** Who may approve a call that asks ([Tool.reviewerClearance]). */

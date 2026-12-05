@@ -15,6 +15,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +28,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.device.CalendarData
 import dev.locus.core.data.device.Reminders
+import dev.locus.core.data.device.TextSelectionMenu
 import dev.locus.core.data.device.WritableCalendar
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.designsystem.CardGroup
@@ -38,6 +40,7 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.Tone
@@ -117,6 +120,8 @@ internal fun PhoneRoute(onBack: () -> Unit, viewModel: PhoneViewModel = hiltView
     val context = LocalContext.current
     val activity = androidx.activity.compose.LocalActivity.current
     var rationale by rememberSaveable { mutableStateOf(false) }
+    // Android keeps it (the component's enabled state); read again on resume, as it isn't a setting of Locus's.
+    var textMenu by remember { mutableStateOf(TextSelectionMenu.isOn(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result.values.all { it }
         // Android shows no prompt again after two denials; then only App info can turn it on.
@@ -125,6 +130,7 @@ internal fun PhoneRoute(onBack: () -> Unit, viewModel: PhoneViewModel = hiltView
     }
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
+        textMenu = TextSelectionMenu.isOn(context)
         onPauseOrDispose { }
     }
     if (rationale) {
@@ -141,6 +147,11 @@ internal fun PhoneRoute(onBack: () -> Unit, viewModel: PhoneViewModel = hiltView
         onAppInfo = { PhoneSystemPages.appInfo(context) },
         onExactAlarms = { PhoneSystemPages.exactAlarms(context) },
         onNotifications = { PhoneSystemPages.notifications(context) },
+        textMenu = textMenu,
+        onTextMenu = { on ->
+            TextSelectionMenu.set(context, on)
+            textMenu = TextSelectionMenu.isOn(context)
+        },
     )
 }
 
@@ -212,6 +223,8 @@ internal fun PhoneSettings(
     onAppInfo: () -> Unit,
     onExactAlarms: () -> Unit,
     onNotifications: () -> Unit,
+    textMenu: Boolean = true,
+    onTextMenu: (Boolean) -> Unit = {},
 ) {
     val probe = state.probe
     SettingsPageScaffold(stringResource(R.string.settings_phone_title), onBack) {
@@ -309,5 +322,19 @@ internal fun PhoneSettings(
                 NotePadding,
             )
         }
+        // "Locus" in other apps' text-selection menu (docs/design/everyday-tools.md).
+        item { SectionLabel(stringResource(R.string.settings_phone_text_section), SectionPadding) }
+        item {
+            CardGroup {
+                SwitchRow(
+                    title = stringResource(R.string.settings_phone_text_title),
+                    subtitle = stringResource(R.string.settings_phone_text_subtitle),
+                    checked = textMenu,
+                    onCheckedChange = onTextMenu,
+                    icon = LocusIcons.Edit,
+                )
+            }
+        }
+        item { SectionNote(stringResource(R.string.settings_phone_text_note), NotePadding) }
     }
 }

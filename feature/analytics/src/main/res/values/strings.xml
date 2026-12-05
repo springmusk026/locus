@@ -77,6 +77,7 @@
     <string name="analytics_source_side_question">Side questions</string>
     <string name="analytics_source_memory_tidy">Memory tidy-ups</string>
     <string name="analytics_source_memory_suggest">Memory suggestions</string>
+    <string name="analytics_source_text_action">Text selection</string>
     <string name="analytics_source_other">Other</string>
 
     <!-- Tools card -->

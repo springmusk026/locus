@@ -44,6 +44,13 @@ class WorkspaceRepository @Inject constructor(
             .sortedWith(compareByDescending<WorkspaceEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
+    /**
+     * The files the composer's `@` list searches: the project's folder for a project chat ([scope]), else
+     * the whole workspace, named as the agent's file tools name them (docs/design/saved-prompts.md).
+     */
+    suspend fun mentionFiles(scope: ChatScopeSpec?): dev.locus.core.agent.tools.FileMentions.Listing =
+        withContext(io + ChatScope.element(scope)) { dev.locus.core.agent.tools.FileMentions.list(workspace) }
+
     /** Text preview, or null for binary files. */
     /** The most recently changed files, for home. Skips hidden folders and dependency trees. */
     suspend fun recent(limit: Int): List<WorkspaceEntry> = withContext(io) {

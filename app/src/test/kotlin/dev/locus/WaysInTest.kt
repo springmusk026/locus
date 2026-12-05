@@ -40,11 +40,28 @@ class WaysInTest {
     }
 
     @Test
-    fun `selected text and the assist gesture reach their aliases`() {
+    fun `selected text reaches its sheet and the assist gesture its alias`() {
+        // Selected text opens the text-selection sheet (Rewrite, Fix grammar, Shorter, Translate, Ask),
+        // which replaced the "Ask Locus" alias; its Ask does what the alias did (docs/design/everyday-tools.md).
         val selected = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").addCategory(Intent.CATEGORY_DEFAULT)
-        assertEquals(listOf("dev.locus.AskLocusText"), activitiesFor(selected))
+        assertEquals(listOf(ProcessTextActivity::class.java.name), activitiesFor(selected))
+        assertEquals(dev.locus.core.data.device.TextSelectionMenu.ACTIVITY, ProcessTextActivity::class.java.name)
+        assertTrue(pm.getActivityInfo(ComponentName(app, ProcessTextActivity::class.java), 0).exported)
         val assist = Intent(Intent.ACTION_ASSIST).addCategory(Intent.CATEGORY_DEFAULT)
         assertEquals(listOf("dev.locus.AssistLocus"), activitiesFor(assist))
+    }
+
+    @Test
+    fun `turning the text-selection entry off takes it out of the menu`() {
+        val menu = dev.locus.core.data.device.TextSelectionMenu
+        val selected = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").addCategory(Intent.CATEGORY_DEFAULT)
+        assertTrue(menu.isOn(app))
+        menu.set(app, false)
+        assertEquals(false, menu.isOn(app))
+        assertEquals(emptyList(), activitiesFor(selected))
+        menu.set(app, true)
+        assertTrue(menu.isOn(app))
+        assertEquals(listOf(ProcessTextActivity::class.java.name), activitiesFor(selected))
     }
 
     @Test

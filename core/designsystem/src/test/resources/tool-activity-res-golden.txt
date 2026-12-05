@@ -5,6 +5,7 @@ SEARCHING_WEB => string/designsystem_tool_activity_searching_web
 READING_PAGE => string/designsystem_tool_activity_reading_page
 CHECKING_WEATHER => string/designsystem_tool_activity_checking_weather
 WIKIPEDIA => string/designsystem_tool_activity_wikipedia
+CALCULATING => string/designsystem_tool_activity_calculating
 BROWSING => string/designsystem_tool_activity_browsing
 RUNNING_COMMAND => string/designsystem_tool_activity_running_command
 CHECKING_CHANGES => string/designsystem_tool_activity_checking_changes

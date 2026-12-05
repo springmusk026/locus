@@ -24,12 +24,16 @@ internal object CodeFiles {
      * Every file below [start] (or [start] itself when it is a file), skipping [IGNORED_DIRS] and
      * `.gitignore`d paths unless [includeIgnored]. Never follows a symlink: one could point outside the
      * workspace, and the workspace is all the agent may read.
+     *
+     * [visit] is called for every file and folder the walk reaches, before it's filtered; returning false
+     * stops the walk there (the composer's `@` list caps how much of a huge tree it reads).
      */
-    fun walk(ws: Workspace, start: File, includeIgnored: Boolean = false): Sequence<File> {
+    fun walk(ws: Workspace, start: File, includeIgnored: Boolean = false, visit: () -> Boolean = { true }): Sequence<File> {
         if (start.isFile) return sequenceOf(start)
         val ignore = if (includeIgnored) null else GitIgnore.load(ws.resolve("."), start)
         return start.walkTopDown()
             .onEnter { dir -> dir == start || (!isLink(dir) && (ignore == null || (dir.name !in IGNORED_DIRS && !ignore.ignores(ws.relative(dir), true)))) }
+            .takeWhile { visit() }
             .filter { it.isFile && !isLink(it) && (ignore == null || !ignore.ignores(ws.relative(it), false)) }
     }
 

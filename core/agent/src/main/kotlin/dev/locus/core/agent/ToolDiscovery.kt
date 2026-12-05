@@ -32,7 +32,8 @@ object ToolDiscovery {
      * chat created before it declares every tool it had then, so it never sees these: its tool list,
      * and with it the provider's cached prefix, stays exactly as it was (docs/design/android-bridge.md).
      */
-    val DISCOVERY_ONLY: Set<String> = dev.locus.core.model.DeviceIntegrations.ALL + dev.locus.core.model.ProviderDrafts.TOOL + dev.locus.core.model.ViewImages.TOOL
+    val DISCOVERY_ONLY: Set<String> = dev.locus.core.model.DeviceIntegrations.ALL + dev.locus.core.model.ProviderDrafts.TOOL + dev.locus.core.model.ViewImages.TOOL +
+        dev.locus.core.model.Calculations.TOOL
 
     /**
      * The tools a v1 chat declares up front. Chosen by evidence, not taste (see the design doc):
@@ -91,7 +92,8 @@ object ToolDiscovery {
      */
     const val PROMPT_NOTE =
         "Tools on demand: only the tools you use most are loaded. The rest, including the browser actions beyond open, snapshot, " +
-            "click, type and read, device_* (the phone's own apps), weather and wikipedia, notify_me, git_commit, skill_create, " +
+            "click, type and read, device_* (the phone's own apps), weather and wikipedia, calculate (exact arithmetic, unit " +
+            "conversions and date maths: use it rather than working numbers out yourself), notify_me, git_commit, skill_create, " +
             "connector_create, the integrations (GitHub, Vercel, Netlify, Cloudflare, Supabase, Render, email, SSH) and the tools of " +
             "the user's MCP servers, are found with find_tools and run with call_tool, which works exactly like calling the tool " +
             "directly. Search before telling the user you can't do something."
@@ -113,9 +115,11 @@ object ToolDiscovery {
     /**
      * Deferred tools left out of the list: they joined chats that already had a find_tools description,
      * and no group's wording fits them. The model finds them by their own description ("image",
-     * "screenshot", "look", "see", "picture" find view_image), so the description stays as it was.
+     * "screenshot", "look", "see", "picture" find view_image; "calculate", "convert", "percent", "days
+     * between" find calculate), so the description stays as it was. Chats made since name calculate in
+     * [PROMPT_NOTE] (docs/design/everyday-tools.md).
      */
-    private val UNLISTED = setOf(dev.locus.core.model.ViewImages.TOOL)
+    private val UNLISTED = setOf(dev.locus.core.model.ViewImages.TOOL, dev.locus.core.model.Calculations.TOOL)
 
     private val GROUPS: List<Pair<String, (String) -> Boolean>> = listOf(
         "more browser actions (scroll, tabs, forms, keys, uploads, dialogs, saving pages, waiting, back, logs)" to { n: String -> n.startsWith("browser_") },

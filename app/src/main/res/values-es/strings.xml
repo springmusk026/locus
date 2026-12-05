@@ -6,7 +6,7 @@
     <string name="shortcut_voice_long">Hablar con Locus (modo de voz)</string>
     <string name="shortcut_workspace">Espacio de trabajo</string>
     <string name="tile_ask">Preguntar a Locus</string>
-    <string name="process_text_label">Preguntar a Locus</string>
+    <string name="process_text_label">Locus</string>
     <string name="automation_label">Automatización de Locus</string>
     <string name="permission_run_task_label">iniciar tareas de Locus</string>
     <string name="permission_run_task_description">Permite que la app pida a Locus iniciar chats, flujos de trabajo y tareas programadas. Se ejecutan con tus aprobaciones habituales, y Locus trata lo que envía la app como no confiable.</string>

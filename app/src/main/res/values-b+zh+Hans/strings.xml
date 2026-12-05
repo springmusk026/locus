@@ -6,7 +6,7 @@
     <string name="shortcut_voice_long">与 Locus 通话（语音模式）</string>
     <string name="shortcut_workspace">工作区</string>
     <string name="tile_ask">询问 Locus</string>
-    <string name="process_text_label">询问 Locus</string>
+    <string name="process_text_label">Locus</string>
     <string name="automation_label">Locus 自动化</string>
     <string name="permission_run_task_label">启动 Locus 任务</string>
     <string name="permission_run_task_description">允许该应用请求 Locus 启动对话、工作流和定时任务。它们会按你一贯的批准规则运行，Locus 会将该应用发送的内容视为不可信。</string>

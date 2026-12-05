@@ -333,6 +333,10 @@
     <string name="settings_phone_notifications_on">Ativadas: os lembretes aparecem com Soneca e Concluído.</string>
     <string name="settings_phone_notifications_off">Desativadas: os lembretes não serão exibidos até você permitir as notificações do Locus.</string>
     <string name="settings_phone_reminders_note">Um lembrete é uma notificação do Locus: nada é executado quando ele aparece. O horário exato usa o acesso “Alarmes e lembretes” do Android; sem ele, o Android pode segurar um lembrete por até 10 minutos para economizar bateria.</string>
+    <string name="settings_phone_text_section">Seleção de texto</string>
+    <string name="settings_phone_text_title">Locus no menu de seleção de texto</string>
+    <string name="settings_phone_text_subtitle">Selecione texto em qualquer app e escolha Locus para reescrevê-lo, corrigi-lo, encurtá-lo, traduzi-lo ou perguntar sobre ele.</string>
+    <string name="settings_phone_text_note">Reescrever, Corrigir gramática, Mais curto e Traduzir enviam o texto selecionado uma vez ao seu modelo padrão, sem ferramentas; Perguntar em um novo chat abre um com ele como rascunho. Nada é enviado até você escolher uma ação.</string>
     <plurals name="settings_phone_reminders_note_upcoming">
         <item quantity="one">%1$d lembrete pendente; veja e cancele em Tarefas agendadas. Um lembrete é uma notificação do Locus: nada é executado quando ele aparece. O horário exato usa o acesso “Alarmes e lembretes” do Android; sem ele, o Android pode segurar um lembrete por até 10 minutos para economizar bateria.</item>
         <item quantity="many">%1$d lembretes pendentes; veja e cancele em Tarefas agendadas. Um lembrete é uma notificação do Locus: nada é executado quando ele aparece. O horário exato usa o acesso “Alarmes e lembretes” do Android; sem ele, o Android pode segurar um lembrete por até 10 minutos para economizar bateria.</item>
