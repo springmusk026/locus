@@ -32,6 +32,18 @@ class ServiceRecordsTest {
     }
 
     @Test
+    fun `two projects' services of the same name are two records`() {
+        val records = ServiceRecords(file)
+        records.add(ServiceRecords.Record("web", "serve a", "/workspace", 1, folder = "projects/a"))
+        records.add(ServiceRecords.Record("web", "serve b", "/workspace", 2, folder = "projects/b"))
+        records.add(ServiceRecords.Record("web", "serve", "/workspace", 3))
+        assertEquals(listOf("projects/a/web", "projects/b/web", "web"), records.all().map { it.id })
+        assertTrue(records.update("projects/a/web") { it.copy(autostart = true) })
+        assertTrue(records.remove("projects/b/web"))
+        assertEquals(listOf("projects/a/web" to true, "web" to false), ServiceRecords(file).all().map { it.id to it.autostart })
+    }
+
+    @Test
     fun `stopping forgets a record, and a broken file reads as empty`() {
         val records = ServiceRecords(file)
         records.add(ServiceRecords.Record("web", "x", "/workspace", 1))

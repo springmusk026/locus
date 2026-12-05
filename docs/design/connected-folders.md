@@ -78,6 +78,7 @@ Why: a project is a scope (docs/design/projects.md). A vault the user connected 
 | A read-only folder | Every change is refused in `precheck`, before anyone is asked |
 | Hidden files and folders (any segment starting with `.`, e.g. `.obsidian`, `.git`, `.trash`) | Read-only unless the folder's "Edit hidden folders" is on |
 | `run_command` | A `cwd` in a connected folder is refused before asking. A command that names `folders/<name>` gets a note in its result: Linux can't see connected folders, use `copy_path` |
+| `linux_service_start`, `git_inspect`, `git_commit` | A `cwd`, repository or path in a connected folder is refused before asking, with the same message (#454) |
 
 - Disconnecting removes every FOLDER rule under `folders/<name>`, so a different folder connected later under the same name doesn't inherit "Always" answers.
 - The workspace's own `DocumentsProvider` doesn't expose connected folders. Locus never re-shares a grant to other apps through its provider. Open with… and Share in the viewer hand over the original provider's document URI with a read grant.

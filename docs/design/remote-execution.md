@@ -5,7 +5,7 @@ Status: designed and built 2026-11-01 (v1). Roadmap: "Optional remote execution"
 The phone is a poor place for a Gradle build or a test suite that runs for ten minutes. Many users have a PC or a server they can reach over SSH, and Locus already has SSH machines (`ssh_exec`, `ssh_job_*`, keyless login since #50). This feature lets a project run its commands on one of those machines:
 
 - the project folder is synced there;
-- `run_command`, services and logs, and verification run there;
+- `run_command`, services and logs, and verification run there (the syntax check after an edit doesn't run on the phone for such a project, #454);
 - the phone keeps control, approvals and results.
 
 It's opt-in per project, because the project's files and commands leave the phone. There is no Locus server in between: the phone talks to the user's machine over SSH, and nothing else.

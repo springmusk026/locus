@@ -13,15 +13,33 @@ import java.io.File
  * Only checkers that parse without running the file's code are used, from the system's PATH (never a
  * project's node_modules/.bin), run from `/` and with Python in isolated mode, so a project's own
  * files can't change what runs.
+ *
+ * A project linked to one of the user's machines ([remote], docs/design/remote-execution.md) builds there,
+ * with that machine's toolchain, so it isn't checked in Linux on the phone: the phone's checker may be
+ * missing or another version, and its verdict wouldn't be about the code as it runs.
  */
-class LinuxSyntaxCheck(private val linux: LinuxEnvironment, private val ws: Workspace) : SyntaxCheck {
+class LinuxSyntaxCheck(
+    private val linux: LinuxEnvironment,
+    private val ws: Workspace,
+    private val remote: dev.locus.core.agent.tools.RemoteBackend? = null,
+) : SyntaxCheck {
     override suspend fun problems(file: File, path: String): String? {
         if (linux.status.value != LinuxStatus.Ready) return null
+        if (remote != null && linked(remote)) return null
         val firstLine = runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()
         val check = syntaxCheckFor(path, firstLine, typeScriptProject = hasTsconfig(file)) ?: return null
         val result = linux.run(check.command, cwd = "/", timeoutMs = check.timeoutMs, maxChars = 8_000)
         if (result.timedOut || result.exitCode == 0 || result.exitCode == NO_CHECKER) return null
         return describeProblems(check.name, result.output)
+    }
+
+    /** Whether this call's project runs on a machine; also when that machine is gone ([RemoteBackend.target] throws). */
+    private suspend fun linked(remote: dev.locus.core.agent.tools.RemoteBackend): Boolean = try {
+        remote.target() != null
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        true
     }
 
     /** A tsconfig.json in the file's folder or one above it, within the workspace. */

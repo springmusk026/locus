@@ -33,7 +33,7 @@ Sources reviewed: Claude Code sub-agents and prompt-caching docs; the Claude Age
 ## Profiles
 - Built-in:
   - `researcher`: web_search, web_read/fetch, memory_read, no WebView.
-  - `coder`: workspace and linux.
+  - `coder`: workspace and linux, with `git_inspect` and `git_commit` (an Ask tool, so its commits still come to the user; since #454, as it could already commit through `run_command`).
   - `explorer`: read, list and search only.
   - `ops`: ssh, where read-style commands are allowed and everything else asks. Don't call it read-only in the UI.
   - `browser`: holds the WebView lease.

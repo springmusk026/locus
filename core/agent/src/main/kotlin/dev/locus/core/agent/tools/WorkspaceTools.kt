@@ -672,7 +672,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             else -> "\n…stopped at ${counted(query.max, "match", "matches")}; narrow the search."
         }
         val more = stop + capped
-        return if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(out.toString().trimEnd('\n') + more)
+        return if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(out.toString().trimEnd('\n') + more + ReadFile.hiddenNote(content.hidden))
     }
 
     /** Matching lines as `path:line: text` with their context as `path-line- text`, groups split by `--`. */
@@ -687,6 +687,10 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
 
         /** Matches counted so far, including those shown only as another match's context. */
         var hits = 0
+            private set
+
+        /** Hidden characters taken out of the lines shown, as read_file does (docs/design/taint.md). */
+        var hidden = 0
             private set
 
         /** Adds one file's [matched] lines (indexes into [lines]), stopping at [max] matches or [MAX_CHARS]. */
@@ -712,7 +716,11 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             var last = printedTo
             for (i in from..minOf(m + context, lines.lastIndex)) {
                 val sep = if (i in matchSet) ':' else '-'
-                out.append(path).append(sep).append(i + 1).append(sep).append(' ').append(lines[i].take(MAX_LINE_CHARS)).append('\n')
+                // A file may come from anyone: hidden characters (Unicode tags, bidi controls, zero-width text)
+                // are taken out of what the model reads, as read_file does.
+                val cleaned = dev.locus.core.model.HiddenText.clean(lines[i])
+                hidden += cleaned.removed
+                out.append(path).append(sep).append(i + 1).append(sep).append(' ').append(cleaned.text.take(MAX_LINE_CHARS)).append('\n')
                 last = i
             }
             return last
@@ -727,7 +735,10 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
     private fun listResult(items: Sequence<Item>, query: Query, capped: String): ToolResult {
         var stopped = false
         val counts = mutableListOf<Pair<Item, Int>>()
-        for (file in items) {
+        // output=files lists the newest first, so files are searched newest first: the first max_results that
+        // match are then the newest ones, not the newest of the first ones found by path.
+        val ordered = if (query.mode == "files") items.sortedWith(compareByDescending<Item> { it.modified }.thenBy { it.display }) else items
+        for (file in ordered) {
             if (stopped) break
             val lines = file.lines() ?: continue
             val matched = lines.indices.filter { query.regex.containsMatchIn(lines[it]) }
@@ -738,7 +749,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
         if (counts.isEmpty()) return ToolResult("No matches.$capped")
         val more = (if (stopped) "\n…stopped at ${counted(query.max, "file", "files")}; narrow the search." else "") + capped
         return if (query.mode == "files") {
-            ToolResult(counts.sortedWith(compareByDescending<Pair<Item, Int>> { it.first.modified }.thenBy { it.first.display }).joinToString("\n") { it.first.display } + more)
+            ToolResult(counts.joinToString("\n") { it.first.display } + more)
         } else {
             ToolResult(counts.joinToString("\n") { "${it.first.display}: ${it.second}" } + "\n${counted(counts.sumOf { it.second }, "matching line", "matching lines")} in ${counted(counts.size, "file", "files")}." + more)
         }

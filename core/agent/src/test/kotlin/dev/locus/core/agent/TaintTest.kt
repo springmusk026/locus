@@ -121,6 +121,16 @@ class TaintTest {
     private fun Store.resultOf(name: String) = messages.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.single { it.toolName == name }
 
     @Test
+    fun `git_inspect's marked output counts as outside text, but as the workspace's own for remembered approvals`() {
+        val log = "Exit code 0.\n" + UntrustedContent.wrap("abc123 2026-12-01 someone  Fix it", UntrustedContent.note("git's output for this repository"))
+        assertTrue(Taint.isSource("git_inspect", log))
+        assertTrue(Taint.isPrivateRead("git_inspect"))
+        // Like `git log` through run_command, a plain local command: still offered "Don't ask again".
+        assertTrue(Taint.isLocalOutput("git_inspect", null))
+        assertFalse(Taint.isLocalOutput("linux_service_log", null))
+    }
+
+    @Test
     fun `an untainted run sends without asking`() = runTest {
         val gate = Gate()
         val store = run(listOf(calls("read_file" to "{}", "email_send" to "{}")), listOf(readFile, send), gate)

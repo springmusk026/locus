@@ -113,6 +113,16 @@ class SubagentsTest {
     }
 
     @Test
+    fun `the coder commits with git_commit, which still asks like any change`() {
+        // git_inspect tells the model to commit with git_commit; a coder that could only use run_command for it
+        // would lose git_commit's hardening (no hooks, no signing, no push).
+        assertTrue(AgentProfile.CODER.allows("git_commit") && AgentProfile.CODER.allows("git_inspect"))
+        assertTrue("git_commit" in AgentProfile.WRITE_TOOLS)
+        assertEquals(ToolPolicy.ASK, SubagentPolicy.effective("git_commit", ToolPolicy.ASK, AgentProfile.CODER))
+        AgentProfile.BUILT_IN.filter { it.looksOnly }.forEach { assertFalse(it.allows("git_commit"), it.type) }
+    }
+
+    @Test
     fun `ops asks before commands that may change a machine`() {
         fun reason(cmd: String) = AgentProfile.OPS.confirmReason("ssh_exec", buildJsonObject { put("command", cmd) })
         assertNull(reason("df -h && uptime"))

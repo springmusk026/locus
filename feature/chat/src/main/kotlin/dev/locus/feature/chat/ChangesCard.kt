@@ -15,7 +15,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
+import dev.locus.core.designsystem.DiffLineKind
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.diffLineKinds
+import dev.locus.core.designsystem.diffWithoutFileHeaders
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -424,9 +427,15 @@ internal fun unbreakable(text: String): String = text.replace(' ', ' ')
 /** "New · 121 lines · Edited 2 times" that wraps only at its " · " separators, each phrase kept whole. */
 internal fun keepPhrases(text: String): String = text.split(" · ").joinToString(" · ") { unbreakable(it) }
 
-/** A diff's lines without the `---`/`+++` header (the sheet's title already names the file). */
-private fun diffBody(diff: String?): List<String> =
-    diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty().filterNot { it.startsWith("--- ") || it.startsWith("+++ ") }
+/**
+ * A diff's lines without the `---`/`+++` file header (the sheet's title already names the file), each with its
+ * kind. Only the file header goes: a removed `-- comment` (SQL, Lua) starts with `--- ` too, and stays a
+ * removed line ([diffLineKinds]).
+ */
+internal fun diffBody(diff: String?): List<Pair<String, DiffLineKind>> {
+    val body = diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty())
+    return body.zip(diffLineKinds(body))
+}
 
 /** "write_file" → "Wrote the file", a command → "Changed by a command or you". */
 internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repository.FileEdit): String = resources.getString(
@@ -488,7 +497,7 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
                         style = LocusType.rowSupporting,
                     )
                 }
-                else -> items(lines) { line -> DiffLine(line, Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))) }
+                else -> items(lines) { (line, kind) -> DiffLine(line, Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)), kind = kind) }
             }
             item(key = "history") {
                 Text(
@@ -549,7 +558,7 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
                         }
                         if (open) {
                             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))) {
-                                diffBody(edit.diff).forEach { DiffLine(it) }
+                                diffBody(edit.diff).forEach { (line, kind) -> DiffLine(line, kind = kind) }
                             }
                         }
                     }
