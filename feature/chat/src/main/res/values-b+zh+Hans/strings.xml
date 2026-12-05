@@ -1731,4 +1731,28 @@
     <string name="chat_run_backups_skipped">已跳过的备用模型：%1$s。</string>
     <string name="chat_run_skipped_model">%1$s：%2$s</string>
     <string name="chat_run_skipped_join">%1$s；%2$s</string>
+
+    <!-- Composer: @ mentions and built-in / commands (docs/design/saved-prompts.md) -->
+    <string name="chat_mention_loading">正在查找文件…</string>
+    <string name="chat_mention_no_files">这里还没有文件</string>
+    <string name="chat_mention_no_files_project">此项目的文件夹是空的。可以在“工作区”中添加文件，或让智能体创建。</string>
+    <string name="chat_mention_no_files_workspace">工作区是空的。可以在“工作区”中添加文件，或让智能体创建。</string>
+    <string name="chat_mention_no_match">没有匹配的文件</string>
+    <string name="chat_mention_no_match_body">输入文件名或所在文件夹的一部分。</string>
+    <string name="chat_mention_no_match_capped">只搜索了前 %1$s 个文件。请多输入一些路径，或输入完整路径。</string>
+    <string name="chat_mention_failed">无法列出文件</string>
+    <string name="chat_mention_failed_body">请自己输入路径；智能体仍然可以读取它。</string>
+    <string name="chat_command_diff">此聊天的更改：每轮的文件、差异和撤销</string>
+    <string name="chat_command_rewind">回退到你最后一条消息之前，文件也一起恢复</string>
+    <string name="chat_command_summarise">立即总结对话，腾出上下文空间</string>
+    <string name="chat_command_review">请求审查尚未提交的更改</string>
+    <string name="chat_command_test">请求运行项目的测试并修复失败项</string>
+    <string name="chat_command_init">请求编写或更新项目的 AGENTS.md</string>
+    <string name="chat_command_review_prompt">审查此项目中尚未提交的更改：先用 git_inspect 查看，再按严重程度从高到低列出发现的问题（缺陷、缺少的测试、不清楚的代码），每项注明文件和行号。暂时不要做任何修改。</string>
+    <string name="chat_command_test_prompt">用 project_info 找到此项目的测试并运行。如果有失败，找出原因并修复，然后重新运行测试直到全部通过，最后告诉我你改了什么。</string>
+    <string name="chat_command_init_prompt">编写此项目的说明：用 project_info、code_outline 和仓库里的文件了解它，然后在项目文件夹根目录编写或更新 AGENTS.md，写明如何构建、测试和运行、代码如何组织，以及要遵循的约定。已有 AGENTS.md 中仍然正确的内容请保留。</string>
+    <string name="chat_changes_sheet_title">此聊天的更改</string>
+    <plurals name="chat_changes_sheet_turns">
+        <item quantity="other">来自 %1$d 轮，最新的在前</item>
+    </plurals>
 </resources>

@@ -1877,4 +1877,30 @@
     <string name="chat_run_backups_skipped">Backup models skipped: %1$s.</string>
     <string name="chat_run_skipped_model">%1$s: %2$s</string>
     <string name="chat_run_skipped_join">%1$s; %2$s</string>
+
+    <!-- Composer: @ mentions and built-in / commands (docs/design/saved-prompts.md) -->
+    <string name="chat_mention_loading">Looking for files…</string>
+    <string name="chat_mention_no_files">No files here yet</string>
+    <string name="chat_mention_no_files_project">This project\'s folder is empty. Add files from Workspace, or ask the agent to make them.</string>
+    <string name="chat_mention_no_files_workspace">The workspace is empty. Add files from Workspace, or ask the agent to make them.</string>
+    <string name="chat_mention_no_match">No file matches</string>
+    <string name="chat_mention_no_match_body">Type part of the file\'s name or its folder.</string>
+    <string name="chat_mention_no_match_capped">Only the first %1$s files were searched. Type more of the path, or all of it.</string>
+    <string name="chat_mention_failed">Couldn\'t list the files</string>
+    <string name="chat_mention_failed_body">Type the path yourself; the agent can still read it.</string>
+    <string name="chat_command_title" translatable="false">/%1$s</string>
+    <string name="chat_command_diff">This chat\'s changes: each turn\'s files, diffs and Undo</string>
+    <string name="chat_command_rewind">Rewind to before your last message, files included</string>
+    <string name="chat_command_summarise">Summarise the conversation now to free up context</string>
+    <string name="chat_command_review">Ask for a review of the uncommitted changes</string>
+    <string name="chat_command_test">Ask to run the project\'s tests and fix what fails</string>
+    <string name="chat_command_init">Ask to write or update the project\'s AGENTS.md</string>
+    <string name="chat_command_review_prompt">Review the uncommitted changes in this project: look at them with git_inspect, then list the problems you find (bugs, missing tests, unclear code), most serious first, each with its file and line. Don\'t change anything yet.</string>
+    <string name="chat_command_test_prompt">Find this project\'s tests with project_info and run them. If any fail, find the cause, fix it and run the tests again until they pass, then tell me what you changed.</string>
+    <string name="chat_command_init_prompt">Write this project\'s instructions: read the repository with project_info, code_outline and its files, then write or update AGENTS.md at the top of the project folder with how to build, test and run it, how the code is laid out, and the conventions to follow. Keep whatever is still true in an existing AGENTS.md.</string>
+    <string name="chat_changes_sheet_title">This chat\'s changes</string>
+    <plurals name="chat_changes_sheet_turns">
+        <item quantity="one">From %1$d turn</item>
+        <item quantity="other">From %1$d turns, newest first</item>
+    </plurals>
 </resources>

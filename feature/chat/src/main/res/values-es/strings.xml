@@ -1917,4 +1917,30 @@
     <string name="chat_run_backups_skipped">Modelos de respaldo omitidos: %1$s.</string>
     <string name="chat_run_skipped_model">%1$s: %2$s</string>
     <string name="chat_run_skipped_join">%1$s; %2$s</string>
+
+    <!-- Composer: @ mentions and built-in / commands (docs/design/saved-prompts.md) -->
+    <string name="chat_mention_loading">Buscando archivos…</string>
+    <string name="chat_mention_no_files">Aún no hay archivos aquí</string>
+    <string name="chat_mention_no_files_project">La carpeta de este proyecto está vacía. Añade archivos desde Espacio de trabajo o pide al agente que los cree.</string>
+    <string name="chat_mention_no_files_workspace">El espacio de trabajo está vacío. Añade archivos desde Espacio de trabajo o pide al agente que los cree.</string>
+    <string name="chat_mention_no_match">Ningún archivo coincide</string>
+    <string name="chat_mention_no_match_body">Escribe parte del nombre del archivo o de su carpeta.</string>
+    <string name="chat_mention_no_match_capped">Solo se buscó en los primeros %1$s archivos. Escribe más de la ruta, o la ruta completa.</string>
+    <string name="chat_mention_failed">No se pudieron listar los archivos</string>
+    <string name="chat_mention_failed_body">Escribe la ruta tú mismo; el agente puede leerla igualmente.</string>
+    <string name="chat_command_diff">Los cambios de este chat: archivos, diferencias y Deshacer de cada turno</string>
+    <string name="chat_command_rewind">Volver a antes de tu último mensaje, archivos incluidos</string>
+    <string name="chat_command_summarise">Resumir la conversación ahora para liberar contexto</string>
+    <string name="chat_command_review">Pedir una revisión de los cambios sin confirmar</string>
+    <string name="chat_command_test">Pedir que ejecute las pruebas del proyecto y corrija lo que falle</string>
+    <string name="chat_command_init">Pedir que escriba o actualice el AGENTS.md del proyecto</string>
+    <string name="chat_command_review_prompt">Revisa los cambios sin confirmar de este proyecto: míralos con git_inspect y luego enumera los problemas que encuentres (errores, pruebas que faltan, código poco claro), de más a menos grave, cada uno con su archivo y línea. No cambies nada todavía.</string>
+    <string name="chat_command_test_prompt">Encuentra las pruebas de este proyecto con project_info y ejecútalas. Si alguna falla, busca la causa, corrígela y vuelve a ejecutar las pruebas hasta que pasen; luego dime qué cambiaste.</string>
+    <string name="chat_command_init_prompt">Escribe las instrucciones de este proyecto: lee el repositorio con project_info, code_outline y sus archivos, y luego escribe o actualiza AGENTS.md en la raíz de la carpeta del proyecto con cómo compilarlo, probarlo y ejecutarlo, cómo está organizado el código y las convenciones que hay que seguir. Conserva lo que siga siendo cierto de un AGENTS.md existente.</string>
+    <string name="chat_changes_sheet_title">Cambios de este chat</string>
+    <plurals name="chat_changes_sheet_turns">
+        <item quantity="one">De %1$d turno</item>
+        <item quantity="many">De %1$d turnos, del más reciente al más antiguo</item>
+        <item quantity="other">De %1$d turnos, del más reciente al más antiguo</item>
+    </plurals>
 </resources>
