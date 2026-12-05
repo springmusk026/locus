@@ -118,7 +118,7 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
 - **ViewModels**: chat, home, settings and onboarding, end to end over the real data layer.
 - **Database**: the v7→v8 migration and the full-text search SQL, on a real SQLite.
 - **The app module** (`app/src/test`, Robolectric): where each way in lands according to the merged
-  manifest (shares, "Ask Locus" on selected text, the assist gesture, the four automation actions,
+  manifest (shares, the text-selection sheet and its on/off switch, the assist gesture, the four automation actions,
   the quick settings tile) and the static shortcuts' actions (`WaysInTest`); the tile's tap, locked
   and unlocked (`AskTileServiceTest`: Android 14's PendingIntent form, kept by a small shadow since
   Robolectric's TileService doesn't take one; every Robolectric test stays on SDK 36, so CI caches one

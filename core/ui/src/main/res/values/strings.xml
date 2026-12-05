@@ -543,6 +543,7 @@
     <string name="ui_workflow_tool_commit">commit changes</string>
     <string name="ui_workflow_tool_look_at_changes">look at changes</string>
     <string name="ui_workflow_tool_ask_questions">ask you questions</string>
+    <string name="ui_workflow_tool_calculate">calculate</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->
     <string name="ui_lock_app_title">Locus is locked</string>
     <string name="ui_lock_app_body">Unlock with your fingerprint, face, PIN, pattern or password. Tasks you started keep running while it\'s locked.</string>
@@ -846,4 +847,39 @@
     <string name="ui_agent_error_email_needs_tls">%1$s without TLS is only allowed for a server on this phone (localhost). Use %2$s or %3$s (STARTTLS).</string>
     <string name="ui_agent_error_email_bad_host">%1$s host “%2$s” isn\'t a valid host name.</string>
     <string name="ui_agent_error_email_bad_port">%1$s port “%2$s” isn\'t a valid port.</string>
+    <string name="ui_text_action_title">What should Locus do?</string>
+    <string name="ui_text_action_quote">“%1$s”</string>
+    <string name="ui_text_action_cut">Locus uses the first %1$s characters of the %2$s you selected.</string>
+    <string name="ui_text_action_rewrite">Rewrite</string>
+    <string name="ui_text_action_rewrite_sub">Clearer, with the same meaning and tone</string>
+    <string name="ui_text_action_fix">Fix grammar</string>
+    <string name="ui_text_action_fix_sub">Spelling, grammar and punctuation only</string>
+    <string name="ui_text_action_shorter">Shorter</string>
+    <string name="ui_text_action_shorter_sub">About half as long, with the same key points</string>
+    <string name="ui_text_action_translate">Translate</string>
+    <string name="ui_text_action_translate_into">Into %1$s</string>
+    <string name="ui_text_action_change_language">Change</string>
+    <string name="ui_text_action_ask">Ask in a new chat</string>
+    <string name="ui_text_action_ask_sub">Opens Locus with the text, ready to send</string>
+    <string name="ui_text_action_note">Rewrite, Fix grammar, Shorter and Translate ask your default model once, without tools. The text goes to that model’s provider.</string>
+    <string name="ui_text_action_languages_title">Translate into</string>
+    <string name="ui_text_action_app_language">App language</string>
+    <string name="ui_text_action_working_rewrite">Rewriting…</string>
+    <string name="ui_text_action_working_fix">Fixing grammar…</string>
+    <string name="ui_text_action_working_shorter">Shortening…</string>
+    <string name="ui_text_action_working_translate">Translating into %1$s…</string>
+    <string name="ui_text_action_working_note">Waiting for your default model…</string>
+    <string name="ui_text_action_done_rewrite">Rewritten</string>
+    <string name="ui_text_action_done_fix">Grammar fixed</string>
+    <string name="ui_text_action_done_shorter">Shortened</string>
+    <string name="ui_text_action_done_translate">Translated into %1$s</string>
+    <string name="ui_text_action_replace">Replace</string>
+    <string name="ui_text_action_replace_off_cut">Replace is off: only the first part of your selection was used, so replacing it would drop the rest.</string>
+    <string name="ui_text_action_another">Try something else</string>
+    <string name="ui_text_action_no_model_title">No model to use</string>
+    <string name="ui_text_action_no_model_text">Add a model in Locus’s settings first, then try again.</string>
+    <string name="ui_text_action_open_settings">Open settings</string>
+    <string name="ui_text_action_failed_title">Couldn’t get an answer</string>
+    <string name="ui_text_action_failed_text">The request didn’t finish. Check your connection and try again.</string>
+    <string name="ui_text_action_copied">Copied</string>
 </resources>

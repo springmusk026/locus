@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 class ToolActivityTableTest {
     /** Every name the `when` matched exactly, taken from its source. */
     private val exactNames = listOf(
-        "ask_user", "calendar_create", "calendar_delete", "calendar_read", "calendar_update", "call_tool", "code_outline", "contacts_pick",
+        "ask_user", "calculate", "calendar_create", "calendar_delete", "calendar_read", "calendar_update", "call_tool", "code_outline", "contacts_pick",
         "device_copy", "device_save_file", "fetch_url", "find_files", "find_tools", "git_commit", "git_inspect", "photos_pick", "project_info",
         "project_rule", "remind_me", "reminder_cancel", "reminders_list", "run_command", "search_files", "weather", "web_read", "web_search",
         "wikipedia",

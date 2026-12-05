@@ -480,6 +480,7 @@
     <string name="ui_workflow_tool_commit">fazer commit de alterações</string>
     <string name="ui_workflow_tool_look_at_changes">ver as alterações</string>
     <string name="ui_workflow_tool_ask_questions">fazer perguntas a você</string>
+    <string name="ui_workflow_tool_calculate">fazer cálculos</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->
     <string name="ui_lock_app_title">O Locus está bloqueado</string>
     <string name="ui_lock_app_body">Desbloqueie com sua digital, rosto, PIN, padrão ou senha. As tarefas que você iniciou continuam rodando enquanto ele está bloqueado.</string>
@@ -789,4 +790,39 @@
     <string name="ui_agent_error_email_needs_tls">%1$s sem TLS só é permitido para um servidor neste telefone (localhost). Use %2$s ou %3$s (STARTTLS).</string>
     <string name="ui_agent_error_email_bad_host">O host %1$s “%2$s” não é um nome de host válido.</string>
     <string name="ui_agent_error_email_bad_port">A porta %1$s “%2$s” não é uma porta válida.</string>
+    <string name="ui_text_action_title">O que o Locus deve fazer?</string>
+    <string name="ui_text_action_quote">“%1$s”</string>
+    <string name="ui_text_action_cut">O Locus usa os primeiros %1$s caracteres dos %2$s que você selecionou.</string>
+    <string name="ui_text_action_rewrite">Reescrever</string>
+    <string name="ui_text_action_rewrite_sub">Mais claro, com o mesmo sentido e tom</string>
+    <string name="ui_text_action_fix">Corrigir gramática</string>
+    <string name="ui_text_action_fix_sub">Só ortografia, gramática e pontuação</string>
+    <string name="ui_text_action_shorter">Mais curto</string>
+    <string name="ui_text_action_shorter_sub">Cerca da metade, com os mesmos pontos principais</string>
+    <string name="ui_text_action_translate">Traduzir</string>
+    <string name="ui_text_action_translate_into">Para %1$s</string>
+    <string name="ui_text_action_change_language">Mudar</string>
+    <string name="ui_text_action_ask">Perguntar em um novo chat</string>
+    <string name="ui_text_action_ask_sub">Abre o Locus com o texto, pronto para enviar</string>
+    <string name="ui_text_action_note">Reescrever, Corrigir gramática, Mais curto e Traduzir consultam uma vez o seu modelo padrão, sem ferramentas. O texto vai para o provedor desse modelo.</string>
+    <string name="ui_text_action_languages_title">Traduzir para</string>
+    <string name="ui_text_action_app_language">Idioma do app</string>
+    <string name="ui_text_action_working_rewrite">Reescrevendo…</string>
+    <string name="ui_text_action_working_fix">Corrigindo a gramática…</string>
+    <string name="ui_text_action_working_shorter">Encurtando…</string>
+    <string name="ui_text_action_working_translate">Traduzindo para %1$s…</string>
+    <string name="ui_text_action_working_note">Aguardando o seu modelo padrão…</string>
+    <string name="ui_text_action_done_rewrite">Reescrito</string>
+    <string name="ui_text_action_done_fix">Gramática corrigida</string>
+    <string name="ui_text_action_done_shorter">Encurtado</string>
+    <string name="ui_text_action_done_translate">Traduzido para %1$s</string>
+    <string name="ui_text_action_replace">Substituir</string>
+    <string name="ui_text_action_replace_off_cut">Substituir não está disponível: só a primeira parte da sua seleção foi usada, então o resto seria perdido.</string>
+    <string name="ui_text_action_another">Tentar outra coisa</string>
+    <string name="ui_text_action_no_model_title">Nenhum modelo para usar</string>
+    <string name="ui_text_action_no_model_text">Primeiro adicione um modelo nas configurações do Locus e tente de novo.</string>
+    <string name="ui_text_action_open_settings">Abrir configurações</string>
+    <string name="ui_text_action_failed_title">Não foi possível obter uma resposta</string>
+    <string name="ui_text_action_failed_text">A solicitação não terminou. Verifique sua conexão e tente de novo.</string>
+    <string name="ui_text_action_copied">Copiado</string>
 </resources>

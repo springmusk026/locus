@@ -32,7 +32,7 @@ Variables are written in double braces. Spaces inside the braces and the case of
 | `{{clipboard}}` | The clipboard's text |
 | `{{date}}` | Today's date, written out ("Saturday, November 21, 2026") |
 | `{{time}}` | The time now ("14:05" or "2:05 PM") |
-| `{{selection}}` | The text that was in the box when the prompt was picked: text shared to Locus, an "Ask Locus" selection, or what the user typed |
+| `{{selection}}` | The text that was in the box when the prompt was picked: text shared to Locus, a selection sent with Ask in a new chat from the text-selection menu, or what the user typed |
 | `{{field:Label}}` | A box in a form, titled Label, that must be filled |
 | `{{field:Label\|default}}` | The same, filled with default and allowed to stay as it is (an empty default makes it optional) |
 | `\{{` | A literal `{{` |

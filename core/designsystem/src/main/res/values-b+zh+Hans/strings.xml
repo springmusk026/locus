@@ -297,6 +297,8 @@
     <string name="designsystem_tool_weather_present">查看 %1$s 的天气</string>
     <string name="designsystem_tool_wikipedia_past">已在维基百科上查找“%1$s”</string>
     <string name="designsystem_tool_wikipedia_present">在维基百科上查找“%1$s”</string>
+    <string name="designsystem_tool_calculate_past">已计算 %1$s</string>
+    <string name="designsystem_tool_calculate_present">计算 %1$s</string>
     <string name="designsystem_tool_fetch_past">已获取 %1$s</string>
     <string name="designsystem_tool_fetch_present">获取 %1$s</string>
     <string name="designsystem_tool_ssh_run_past">已在 %2$s 上运行 `%1$s`</string>
@@ -476,6 +478,7 @@
     <string name="designsystem_tool_activity_reading_page">正在阅读网页</string>
     <string name="designsystem_tool_activity_checking_weather">正在查看天气</string>
     <string name="designsystem_tool_activity_wikipedia">正在维基百科上查找</string>
+    <string name="designsystem_tool_activity_calculating">正在计算</string>
     <string name="designsystem_tool_activity_browsing">正在浏览</string>
     <string name="designsystem_tool_activity_running_command">正在运行命令</string>
     <string name="designsystem_tool_activity_checking_changes">正在查看代码更改</string>

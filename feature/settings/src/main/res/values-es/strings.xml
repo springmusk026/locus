@@ -333,6 +333,10 @@
     <string name="settings_phone_notifications_on">Activadas: los recordatorios aparecen con Posponer y Hecho.</string>
     <string name="settings_phone_notifications_off">Desactivadas: los recordatorios no se mostrarán hasta que permitas las notificaciones de Locus.</string>
     <string name="settings_phone_reminders_note">Un recordatorio es una notificación de Locus: no se ejecuta nada al mostrarse. La hora exacta usa el acceso “Alarmas y recordatorios” de Android; sin él, Android puede retener un recordatorio hasta 10 minutos para ahorrar batería.</string>
+    <string name="settings_phone_text_section">Selección de texto</string>
+    <string name="settings_phone_text_title">Locus en el menú de selección de texto</string>
+    <string name="settings_phone_text_subtitle">Selecciona texto en cualquier app y elige Locus para reescribirlo, corregirlo, acortarlo, traducirlo o preguntar sobre él.</string>
+    <string name="settings_phone_text_note">Reescribir, Corregir gramática, Más corto y Traducir envían el texto seleccionado una vez a tu modelo predeterminado, sin herramientas; Preguntar en un chat nuevo abre uno con él como borrador. No se envía nada hasta que eliges una acción.</string>
     <plurals name="settings_phone_reminders_note_upcoming">
         <item quantity="one">%1$d recordatorio pendiente; míralo y cancélalo en Tareas programadas. Un recordatorio es una notificación de Locus: no se ejecuta nada al mostrarse. La hora exacta usa el acceso “Alarmas y recordatorios” de Android; sin él, Android puede retener un recordatorio hasta 10 minutos para ahorrar batería.</item>
         <item quantity="many">%1$d recordatorios pendientes; míralos y cancélalos en Tareas programadas. Un recordatorio es una notificación de Locus: no se ejecuta nada al mostrarse. La hora exacta usa el acceso “Alarmas y recordatorios” de Android; sin él, Android puede retener un recordatorio hasta 10 minutos para ahorrar batería.</item>

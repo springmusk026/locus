@@ -325,6 +325,10 @@
     <string name="settings_phone_notifications_on">On: reminders appear with Snooze and Done.</string>
     <string name="settings_phone_notifications_off">Off: reminders won\'t show until you allow notifications for Locus.</string>
     <string name="settings_phone_reminders_note">A reminder is a notification from Locus: nothing runs when it shows. Exact timing uses Android\'s “Alarms &amp; reminders” access; without it Android may hold a reminder for up to 10 minutes to save battery.</string>
+    <string name="settings_phone_text_section">Text selection</string>
+    <string name="settings_phone_text_title">Locus in the text-selection menu</string>
+    <string name="settings_phone_text_subtitle">Select text in any app, then choose Locus to rewrite, fix, shorten, translate or ask about it.</string>
+    <string name="settings_phone_text_note">Rewrite, Fix grammar, Shorter and Translate send the selected text to your default model once, without tools; Ask in a new chat opens one with it as a draft. Nothing is sent until you pick an action.</string>
     <plurals name="settings_phone_reminders_note_upcoming">
         <item quantity="one">%1$d reminder to come; see and cancel them in Scheduled tasks. A reminder is a notification from Locus: nothing runs when it shows. Exact timing uses Android\'s “Alarms &amp; reminders” access; without it Android may hold a reminder for up to 10 minutes to save battery.</item>
         <item quantity="other">%1$d reminders to come; see and cancel them in Scheduled tasks. A reminder is a notification from Locus: nothing runs when it shows. Exact timing uses Android\'s “Alarms &amp; reminders” access; without it Android may hold a reminder for up to 10 minutes to save battery.</item>

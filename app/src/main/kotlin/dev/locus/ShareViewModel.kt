@@ -64,7 +64,7 @@ class ShareViewModel @Inject constructor(
     }
 
     fun handle(intent: Intent, open: (conversationId: String, draft: String) -> Unit) {
-        // "Ask Locus" in another app's text selection menu: the selected text as a new chat's draft.
+        // Ask in a new chat, from the text-selection sheet (ProcessTextActivity): the selected text as a new chat's draft.
         if (intent.action == Intent.ACTION_PROCESS_TEXT) {
             val selected = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
             if (!selected.isNullOrEmpty()) viewModelScope.launch { open(conversations.create(settings.current().defaultProviderId).id, selected) }

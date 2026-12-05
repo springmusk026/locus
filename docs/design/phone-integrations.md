@@ -6,7 +6,7 @@ Code:
 - Calendar: `core/data/.../device/CalendarWriteTools.kt` (tools, parsing, the one-calendar rule), `AndroidCalendar.kt` (CalendarContract), `AndroidPhone.calendarWriteAccess` and `PhoneRequest.Permissions` (the rationale and Android's prompt), `PhoneRequestHost` in `app/.../MainActivity.kt`.
 - Reminders: `core/data/.../device/Reminders.kt` (store, tools), `AndroidReminders.kt` (AlarmManager, the notification, `ReminderReceiver`), `RemindersUi.kt` in feature/tasks.
 - Hand-offs: `core/data/.../device/PhoneHandoffTools.kt`, `PhoneIntents.kt`.
-- Settings → Phone: `feature/settings/.../PhoneSettings.kt`.
+- Settings → Phone: `feature/settings/.../PhoneSettings.kt`. Its Text selection section turns Locus's entry in other apps' text-selection menu on or off ([everyday tools](everyday-tools.md)).
 - Approval card fields: `Tool.preview` and `ApprovalPreview` (core/agent), `ApprovalPreviewRows` in `feature/chat/.../ChatScreen.kt`. "This calendar": `Tool.rememberScope`, `ApprovalMemory.matchScope`, `ApprovalScopeKind.CALENDAR`.
 
 Tests: `CalendarWriteToolsTest`, `RemindersTest`, `PhoneHandoffToolsTest` (JVM, fakes), `PhoneAndroidTest` (Robolectric, in core/ui where Robolectric already is, since its BouncyCastle breaks core/data's in-process SSH tests: the intents, the clip flag, the provider's ContentValues through a stand-in provider, the alarms). Renders: `settings-phone*`, `tasks-reminders*`, `chat-approval-calendar-*`.

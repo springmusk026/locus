@@ -327,13 +327,13 @@ class SettingsScreenshots : ScreenshotTest() {
         dev.locus.core.data.device.WritableCalendar(4, "Nextcloud", "ana@cloud.example"),
     )
 
-    private fun phone(state: PhoneUiState) = @androidx.compose.runtime.Composable {
-        PhoneSettings(state, onBack = {}, onAllowCalendar = {}, onPick = {}, onAppInfo = {}, onExactAlarms = {}, onNotifications = {})
+    private fun phone(state: PhoneUiState, textMenu: Boolean = true) = @androidx.compose.runtime.Composable {
+        PhoneSettings(state, onBack = {}, onAllowCalendar = {}, onPick = {}, onAppInfo = {}, onExactAlarms = {}, onNotifications = {}, textMenu = textMenu)
     }
 
     /** Settings → Phone with access: the writable calendars, Work picked, exact timing on, reminders to come. */
     @Test
-    fun phone() = snap("settings-phone", heightDp = 1000, content = phone(PhoneUiState(PhoneProbe(CalendarAccess.ALLOWED, calendars, exactAlarms = true, notifications = true, loaded = true), chosenId = 3, chosenName = "Work (Exchange)", upcoming = 2)))
+    fun phone() = snap("settings-phone", heightDp = 1400, content = phone(PhoneUiState(PhoneProbe(CalendarAccess.ALLOWED, calendars, exactAlarms = true, notifications = true, loaded = true), chosenId = 3, chosenName = "Work (Exchange)", upcoming = 2)))
 
     /** Before calendar access: one row to allow it; exact timing off. */
     @Test
@@ -342,6 +342,14 @@ class SettingsScreenshots : ScreenshotTest() {
     /** Android won't ask again, and notifications are off: both say what to do. */
     @Test
     fun phoneBlocked() = snap("settings-phone-blocked", content = phone(PhoneUiState(PhoneProbe(CalendarAccess.BLOCKED, exactAlarms = false, notifications = false, loaded = true))))
+
+    /** "Locus" taken out of other apps' text-selection menu (docs/design/everyday-tools.md). */
+    @Test
+    fun phoneTextMenuOff() = snap(
+        "settings-phone-text-menu-off",
+        heightDp = 1400,
+        content = phone(PhoneUiState(PhoneProbe(CalendarAccess.NOT_ASKED, exactAlarms = true, notifications = true, loaded = true)), textMenu = false),
+    )
 
     /** Access, but every calendar is read-only. */
     @Test

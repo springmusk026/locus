@@ -1,5 +1,6 @@
 [] => FILES => Working with files => Working with files
 [ ask_user] => FILES => Working with files => Working with files
+[ calculate] => FILES => Working with files => Working with files
 [ calendar_create] => FILES => Working with files => Working with files
 [ calendar_delete] => FILES => Working with files => Working with files
 [ calendar_read] => FILES => Working with files => Working with files
@@ -29,6 +30,7 @@
 [AGENT_x] => FILES => Working with files => Working with files
 [ASK_USER] => FILES => Working with files => Working with files
 [BROWSER_x] => FILES => Working with files => Working with files
+[CALCULATE] => FILES => Working with files => Working with files
 [CALENDAR_CREATE] => FILES => Working with files => Working with files
 [CALENDAR_DELETE] => FILES => Working with files => Working with files
 [CALENDAR_READ] => FILES => Working with files => Working with files
@@ -111,6 +113,11 @@
 [browser_upload] => BROWSING => Browsing => Browsing
 [browser_wait] => BROWSING => Browsing => Browsing
 [browser_x] => BROWSING => Browsing => Browsing
+[calculat] => FILES => Working with files => Working with files
+[calculate] => CALCULATING => Calculating => Calculating
+[calculate ] => FILES => Working with files => Working with files
+[calculate_x] => FILES => Working with files => Working with files
+[calculatex] => FILES => Working with files => Working with files
 [calendar_creat] => FILES => Working with files => Working with files
 [calendar_create] => UPDATING_CALENDAR => Updating your calendar => Updating your calendar
 [calendar_create ] => FILES => Working with files => Working with files

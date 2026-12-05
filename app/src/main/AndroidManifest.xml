@@ -63,19 +63,23 @@
             </intent-filter>
         </activity>
 
-        <!-- "Ask Locus" in other apps' text selection menu: the selected text as a new chat's draft. An
-             alias, so the menu shows "Ask Locus" rather than the app's name. -->
-        <activity-alias
-            android:name=".AskLocusText"
+        <!-- "Locus" in other apps' text-selection menu (docs/design/everyday-tools.md): a sheet over the
+             other app that rewrites, fixes, shortens or translates the selection and can put the result
+             back, or opens a new chat with it (Ask). Settings → Phone can turn the entry off, which
+             disables this component. Not noHistory: the result is read as it finishes. -->
+        <activity
+            android:name=".ProcessTextActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/process_text_label"
-            android:targetActivity=".MainActivity">
+            android:taskAffinity=""
+            android:theme="@style/Theme.Locus.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <!-- The default digital assistant (docs/design/android-bridge.md): an exported activity handling
              ACTION_ASSIST is enough for Android to list Locus under Settings → Default apps → Digital

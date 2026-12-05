@@ -65,6 +65,8 @@ object SkillScope {
         AgentControlTools.TODO_WRITE, AgentControlTools.PLAN_PROPOSE, AgentControlTools.ASK_USER,
         "chat_history_search", "chat_history_read",
         SubagentTools.WAIT, SubagentTools.STATUS, SubagentTools.CANCEL,
+        // Pure: works its argument out and touches nothing.
+        dev.locus.core.model.Calculations.TOOL,
     )
 
     /** Calls whose address Locus sees, so `network` applies to them. */

@@ -311,6 +311,10 @@
     <string name="settings_phone_notifications_on">已开启：提醒会带有“稍后提醒”和“完成”按钮。</string>
     <string name="settings_phone_notifications_off">已关闭：在你允许 Locus 发送通知之前，不会显示提醒。</string>
     <string name="settings_phone_reminders_note">提醒只是 Locus 发出的一条通知：显示时不会运行任何内容。准点提醒依赖 Android 的“闹钟和提醒”权限；没有该权限时，Android 为省电可能会将提醒延后最多 10 分钟。</string>
+    <string name="settings_phone_text_section">文本选择</string>
+    <string name="settings_phone_text_title">在文本选择菜单中显示 Locus</string>
+    <string name="settings_phone_text_subtitle">在任意应用中选择文本，然后选择 Locus 来改写、纠正、缩短、翻译或提问。</string>
+    <string name="settings_phone_text_note">改写、修正语法、缩短和翻译会将所选文本发送给你的默认模型一次，不使用工具；“在新对话中提问”会打开一个以该文本为草稿的新对话。在你选择操作之前不会发送任何内容。</string>
     <plurals name="settings_phone_reminders_note_upcoming">
         <item quantity="other">还有 %1$d 个提醒待触发；可在“定时任务”中查看和取消。提醒只是 Locus 发出的一条通知：显示时不会运行任何内容。准点提醒依赖 Android 的“闹钟和提醒”权限；没有该权限时，Android 为省电可能会将提醒延后最多 10 分钟。</item>
     </plurals>

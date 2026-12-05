@@ -196,6 +196,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("web_read") { say(ToolPhrase.READ, site(arg("url"))) }
     on("weather") { say(ToolPhrase.WEATHER, arg("place")) }
     on("wikipedia") { say(ToolPhrase.WIKIPEDIA, arg("query")) }
+    on(Calculations.TOOL) { say(ToolPhrase.CALCULATE, arg(Calculations.EXPRESSION).take(QUOTE_MEDIUM)) }
     on("fetch_url") { say(ToolPhrase.FETCH, site(arg("url"))) }
 
     // Remote machines.
@@ -315,6 +316,7 @@ private val activityByName: Map<String, ToolActivity> = buildMap {
     on(ToolActivity.READING_PAGE, "web_read", "fetch_url")
     on(ToolActivity.CHECKING_WEATHER, "weather")
     on(ToolActivity.WIKIPEDIA, "wikipedia")
+    on(ToolActivity.CALCULATING, Calculations.TOOL)
     on(ToolActivity.RUNNING_COMMAND, "run_command", ProjectRules.ENTRY)
     on(ToolActivity.CHECKING_CHANGES, "git_inspect")
     on(ToolActivity.COMMITTING, "git_commit")

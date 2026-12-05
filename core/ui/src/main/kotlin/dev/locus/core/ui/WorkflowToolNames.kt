@@ -41,5 +41,6 @@ internal fun workflowToolNameRes(name: String): Int? = when (name) {
     "git_commit" -> R.string.ui_workflow_tool_commit
     "git_inspect" -> R.string.ui_workflow_tool_look_at_changes
     "ask_user" -> R.string.ui_workflow_tool_ask_questions
+    dev.locus.core.model.Calculations.TOOL -> R.string.ui_workflow_tool_calculate
     else -> null
 }

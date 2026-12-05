@@ -533,6 +533,9 @@ enum class UsageSource(val wire: String) {
 
     /** "Suggest memories from imported chats": a few helper-model requests proposing new notes (docs/design/import-chats.md). */
     MEMORY_SUGGEST("memory_suggest"),
+
+    /** Locus in another app's text-selection menu: one request that rewrites, fixes, shortens or translates the selection (docs/design/everyday-tools.md). */
+    TEXT_ACTION("text_action"),
     OTHER("other"),
     ;
 
