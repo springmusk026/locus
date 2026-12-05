@@ -30,6 +30,23 @@
     <string name="ui_approval_memory_replaces">替换</string>
     <string name="ui_approval_memory_summary">摘要</string>
     <string name="ui_approval_memory_note">笔记</string>
+    <string name="ui_approval_diff_empty_file">一个新的空文件。</string>
+    <string name="ui_approval_diff_loose">忽略空格、引号或缩进的差异后才匹配上。请检查下面的行。</string>
+    <string name="ui_approval_diff_no_match">要替换的文本在文件当前内容中没有恰好出现一次，所以这次编辑会失败，不会改动任何内容。</string>
+    <string name="ui_approval_diff_no_match_edit">第 %1$d 处编辑（共 %2$d 处）与文件当前内容不匹配，所以整个调用会失败，不会改动任何内容。</string>
+    <string name="ui_approval_diff_no_change">这不会改动文件的任何一行。</string>
+    <string name="ui_approval_diff_binary">二进制文件：没有可比较的行。</string>
+    <string name="ui_approval_diff_too_large">此文件太大，无法在这里比较。</string>
+    <string name="ui_approval_diff_unreadable">Locus 无法读取此文件来显示改动。</string>
+    <plurals name="ui_approval_diff_new_file">
+        <item quantity="other">新文件 · %1$s 行</item>
+    </plurals>
+    <plurals name="ui_approval_diff_more">
+        <item quantity="other">另有 %1$s 行改动未显示</item>
+    </plurals>
+    <plurals name="ui_approval_diff_hidden">
+        <item quantity="other">这些行中有 %1$s 个隐藏字符（人眼看不到的文字），上面没有显示。</item>
+    </plurals>
     <string name="ui_save_login_title">保存 %1$s 的登录信息？</string>
     <string name="ui_save_login_title_update">更新已保存的 %1$s 登录信息？</string>
     <string name="ui_save_login_subtitle">这样 Locus 就能替你登录 %1$s，并会先征求你的同意。AI 永远看不到密码。</string>

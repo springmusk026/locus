@@ -402,6 +402,8 @@ private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAns
         request.preview?.memory?.let { change ->
             Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) { dev.locus.core.ui.MemoryChangeRows(change) }
         }
+        // A file edit shows the change it would make; the diff scrolls in place.
+        request.preview?.diff?.let { diff -> dev.locus.core.ui.FileDiffRows(diff) }
         Text(
             when {
                 reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)

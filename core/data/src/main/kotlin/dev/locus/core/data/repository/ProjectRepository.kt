@@ -2,7 +2,9 @@ package dev.locus.core.data.repository
 
 import dev.locus.core.data.di.IoDispatcher
 import dev.locus.core.agent.home.AgentHome
+import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.home.ProjectPrompt
+import dev.locus.core.agent.home.RepoInstructions
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.ProjectDao
@@ -122,8 +124,15 @@ class ProjectRepository @Inject constructor(
     /** The scope a new chat in [project] is frozen with. */
     fun scopeFor(project: Project): ChatScopeSpec = ChatScopeSpec(project.id, project.folder, project.memoryScope)
 
-    /** What a new chat's prompt needs from [project]. */
-    suspend fun promptFor(project: Project): ProjectPrompt = ProjectPrompt(scopeFor(project), policy(project.id).allowedConnectors)
+    /**
+     * What a new chat's prompt needs from [project], the repository's own AGENTS.md or CLAUDE.md in its folder
+     * included: read once here, so the chat keeps the copy it started with (docs/design/projects.md).
+     */
+    suspend fun promptFor(project: Project): ProjectPrompt {
+        val scope = scopeFor(project)
+        val repo = withContext(io) { runCatching { ChatScope.with(scope) { RepoInstructions.read(workspace) } }.getOrNull() }
+        return ProjectPrompt(scope, policy(project.id).allowedConnectors, repo)
+    }
 
     /**
      * The scope a chat runs with: its project's folder and the memory scope it started with. Null

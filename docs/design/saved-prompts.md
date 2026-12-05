@@ -1,6 +1,6 @@
 # Saved prompts
 
-Status: built 2026-11-21. Roadmap: "Saved prompts with variables" under "From the feature-opportunities research". Idea #2 in [feature opportunities](../research/feature-opportunities-2026-11.md), after Open WebUI's `/` prompts (read through search summaries only, so the syntax below is Locus's own, not a copy). Code: `core/model/SavedPrompt.kt`, `core/agent/prompt/` (`PromptTemplate`, `PromptStore`, `PromptSearch`, `SlashQuery`), `core/data/repository/PromptRepository.kt`, `core/ui/PromptSheets.kt`, `feature/chat/ComposerPrompts.kt` and `LocusComposer.kt`, `feature/library/LibraryPrompts.kt`.
+Status: built 2026-11-21. Roadmap: "Saved prompts with variables" under "From the feature-opportunities research". Idea #2 in [feature opportunities](../research/feature-opportunities-2026-11.md), after Open WebUI's `/` prompts (read through search summaries only, so the syntax below is Locus's own, not a copy). Code: `core/model/SavedPrompt.kt`, `core/agent/prompt/` (`PromptTemplate`, `PromptStore`, `PromptSearch`, `SlashQuery`), `core/data/repository/PromptRepository.kt`, `core/ui/PromptSheets.kt`, `feature/chat/ComposerPrompts.kt` and `LocusComposer.kt`, `feature/library/LibraryPrompts.kt`. The composer's built-in `/` commands and `@` mentions (#458, below): `feature/chat/ComposerCommands.kt`, `ComposerMentions.kt`, `core/agent/prompt/FileMention.kt` (`MentionQuery`, `FileMentionSearch`) and `core/agent/tools/FileMentions.kt`.
 
 A saved prompt is text the user sends often, kept under a name and put into the composer when picked. It never sends itself: the user reads the text, changes it if they like, and taps Send.
 
@@ -10,7 +10,7 @@ A prompt is not a skill (a how-to the agent may read) and not a workflow (a task
 
 - **Library → Skills → Prompts**, between Workflows and Skills: the list in the user's order, New prompt, and per prompt (tap to open) its full text, what it asks for, Move up, Move down, Remove and Edit. When the tab has nothing at all, its empty state offers New prompt beside Import a skill.
 - **The composer**, in a chat and on home:
-  - Typing `/` into an empty box shows a short list over the text box: up to 4 saved prompts matching what follows the `/`, best first, and `/btw` in a chat. With no prompts saved, a bare `/` offers "Saved prompts: none yet", which opens the picker where one can be made.
+  - Typing `/` into an empty box shows a short list over the text box: up to 4 saved prompts matching what follows the `/`, best first, `/btw` in a chat, then the chat's built-in commands that match ([below](#built-in-commands)). With no prompts saved, a bare `/` offers "Saved prompts: none yet", which opens the picker where one can be made. A list taller than five rows (`ComposerSizes.suggestions`, 320 dp) scrolls rather than pushing the box up.
   - **+ → Insert a prompt** opens the picker: a search box, every prompt, and New prompt. Its empty state explains prompts and offers New prompt. A prompt made there is saved and the picker comes back with it.
 
 ## The `/` list and `/btw`
@@ -22,6 +22,38 @@ The `/` list only offers. It shows while the box holds `/` and then at most 40 c
 - Send with `/tra` in the box sends `/tra`. Picking is always a tap.
 
 Search ignores case and accents and ranks names that start with the query, then names with a word that does, then names or texts containing it (`PromptSearch`).
+
+## Built-in commands
+
+Status: built 2026-12-05 (#458). From the coding research behind #458: typing paths and long prompts on a phone keyboard is the top friction for coding on a phone.
+
+After the saved prompts and `/btw`, the `/` list offers the built-in commands whose word (or another name for it) starts with what follows the `/`. The words stay English, like `/btw`; what each row says is translated. Each one is listed only where it does something (`SlashCommands.available`):
+
+| Command | Offered | Does |
+|---|---|---|
+| `/diff` (`/changes`) | In a chat whose shown branch has a changes card | Opens **This chat's changes**: every turn's changes card, newest first, with its diffs, edit history and Undo exactly as in the transcript ([change tracking](change-tracking.md)) |
+| `/rewind` | In a chat, while the agent isn't working, when Rewind here is offered on the last message the user sent (not the chat's first message, not an imported archive) | Opens Rewind here's confirm sheet on that message ([rewind](rewind.md)); confirming puts its text back in the box |
+| `/summarise` (`/summarize`, `/compact`) | In a chat, while the agent isn't working, once there are four or more transcript items: the same condition as + → Summarise | Summarises the conversation now, as + → Summarise does ([compaction](compaction.md)) |
+| `/review` | In a project chat | Fills the box: review the uncommitted changes with `git_inspect` and list the problems, most serious first, without changing anything |
+| `/test` (`/tests`) | In a project chat | Fills the box: find the tests with `project_info`, run them, fix failures and run them again |
+| `/init` | In a project chat | Fills the box: read the repository (`project_info`, `code_outline`, its files) and write or update `AGENTS.md` at the top of the project folder |
+
+- **Acting commands clear the box.** `/di` was a search, not a message, so picking `/diff` leaves the box empty.
+- **Prompt commands never send.** Like a saved prompt, the text goes in the box with the cursor at its end and the keyboard up, in the language Locus is shown in. It's an ordinary user message, so the system prompt and the tool list are untouched.
+- **Why the prompt commands need a project.** A review, a test run and a project's instructions are about one codebase; a chat outside projects has the whole workspace. Home starts chats outside projects, so it offers none of the commands.
+- **Why `/init` writes the folder's `AGENTS.md`.** A project's own instructions (`agent-home/projects/<id>/AGENTS.md`, [projects](projects.md)) sit outside the workspace on purpose: the agent can't change them. The repository's `AGENTS.md` is what `project_info` names and the system prompt tells the agent to follow, so that's the file a later chat in the project reads. The user can copy anything that should be frozen into every new chat into the project's instructions.
+- **Not offered:** "Summarise from here" on a chosen message stays in the message menus; a command can't say which message.
+
+## @ mentions
+
+Status: built 2026-12-05 (#458). Typing `@` at the start of the box or after a space or line break, with the cursor in that word, opens a list over the box styled like the `/` list (`MentionQuery`). An `@` after a letter (`me@example.com`), a selection, or a `/` search doesn't open it, and a space ends it.
+
+- **What it searches.** The chat's folder, as its file tools see it: the project's folder in a project chat, the workspace in other chats and on home. Paths are relative to that folder, so in a project chat `src/app.py` is the path `read_file` takes there. The walk is `find_files`' own (`CodeFiles.walk`): no dependency, build or tool folders (`node_modules`, `build`, `.git`, `.locus`, …), nothing `.gitignore`d, no links. Connected folders aren't listed (they aren't files on disk).
+- **Off the main thread, capped.** The folder is listed once when an `@` search opens (on the IO dispatcher, `WorkspaceRepository.mentionFiles`), newest first, stopping after 5,000 files or 20,000 files and folders looked at (`FileMentions`). Each change to the query is ranked on a background thread after a 120 ms pause. Closing the list drops the listing, so the next `@` sees new files.
+- **Ranking** (`FileMentionSearch`), ignoring case and accents: a file name starting with the query, a name containing it, a path containing it, then a path holding its letters in order, closest together first (`chkretry` finds `src/checkout/retry.ts`); ties go to the shallower, shorter path. A query with a `/` is matched against the whole path. A bare `@` shows the most recently changed files. Five rows; typing more narrows them.
+- **Picking** replaces the `@` word with the path in backticks (`` `src/app.py` ``) and a space, with the cursor after it. The `@` isn't kept: the backticked path is exactly what the model passes to its tools.
+- **States.** Looking for files (with a spinner, only while the first listing runs); No files here yet (the project's folder or the workspace is empty); No file matches (and, when the walk was capped, that only the first 5,000 files were searched, so type more of the path); Couldn't list the files (type the path; the agent can still read it).
+- **Nothing is attached.** Only file names are read. The message is ordinary text: the agent reads the file with its own tools, so the tool list, the frozen prompt and the cached prefix don't change, and the file is read under the chat's permissions like any other read. A locked chat needs no special case: its composer only shows once the chat is open, and the list shows paths, never content.
 
 ## Syntax
 
@@ -104,4 +136,4 @@ None ship. Starters would have to be written in the user's language when first c
 
 - Field boxes are text only; the workflow input types (number, choice, boolean) aren't offered for prompts yet.
 - Reordering is Move up and Move down, not drag and drop.
-- Not yet tried on the phone.
+- Not yet tried on the phone (nor the built-in commands and `@` mentions).

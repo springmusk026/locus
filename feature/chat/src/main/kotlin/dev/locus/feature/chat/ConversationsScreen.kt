@@ -205,6 +205,8 @@ fun ConversationsRoute(
         composer = composer,
         composerActions = composerActions,
         prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "prompts-home")),
+        // Home starts chats outside projects, so `@` searches the whole workspace.
+        mentions = rememberComposerMentions(hiltViewModel<ComposerMentionsViewModel>(key = "mentions-home"), scope = null),
         projects = projects,
         askFocusKey = askFocusKey,
         askListenKey = askListenKey,
@@ -328,6 +330,8 @@ internal fun ConversationsScreen(
     remoteModeUntil: Long? = null,
     /** Saved prompts in the ask bar (docs/design/saved-prompts.md); null where they aren't offered. */
     prompts: ComposerPrompts? = null,
+    /** The ask bar's `@` list of the workspace's files; null where it isn't offered. */
+    mentions: ComposerMentions? = null,
     /** What needs the user (docs/design/needs-you.md); empty shows nothing. */
     needsYou: dev.locus.core.data.needsyou.NeedsYouFeed = dev.locus.core.data.needsyou.NeedsYouFeed(),
     needsYouActions: NeedsYouActions = NeedsYouActions(),
@@ -374,7 +378,7 @@ internal fun ConversationsScreen(
                 )
             },
             bottomBar = {
-                if (ready != null && ready.hasProvider) AskBar(composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts)
+                if (ready != null && ready.hasProvider) AskBar(composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts, mentions = mentions)
             },
         ) { padding ->
             when {
@@ -990,7 +994,7 @@ internal fun chatSections(
  * and plan mode can be chosen before the chat exists; they apply to the chat the message starts.
  */
 @Composable
-private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (String) -> Unit, focusKey: Int = 0, listenKey: Int = 0, prompts: ComposerPrompts? = null) {
+private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (String) -> Unit, focusKey: Int = 0, listenKey: Int = 0, prompts: ComposerPrompts? = null, mentions: ComposerMentions? = null) {
     var text by rememberSaveable { mutableStateOf("") }
     var sheet by rememberSaveable { mutableStateOf<ControlSheet?>(null) }
     // In a dock, as in a chat: the list scrolls under a solid band that fades out above the composer,
@@ -1010,6 +1014,7 @@ private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (S
         focusKey = focusKey,
         listenKey = listenKey,
         prompts = prompts,
+        mentions = mentions,
     ) } }
 }
 

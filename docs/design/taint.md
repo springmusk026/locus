@@ -133,6 +133,10 @@ Status: unreleased. Code: `home/MemoryTrust.kt`, `MemoryRead` and `MemoryReads.f
 
 **Prompt cache.** The system prompt is built once, when a chat is created (`ConversationRepository` → `AgentHome.snapshot`), stored with the chat, and sent unchanged on every request. So the mark reaches only chats created after a note is flagged; existing chats keep the prompt they started with, byte for byte, until they end (`FlaggedMemoryPromptTest`). `MEMORY.md` itself is unchanged: the mark is added when the prompt is built (`MemoryStore.promptIndex`), and with no flagged note that is `MEMORY.md` exactly. Tool descriptions and the tool list don't change; only tool results of flagged notes do.
 
+## A repository's AGENTS.md in a project chat's prompt
+
+Status: unreleased (#455). Code: `home/RepoInstructions.kt`. A project chat's frozen prompt now carries the AGENTS.md or CLAUDE.md at the root of the project's folder ([projects](projects.md#the-repositorys-agentsmd)). Repository text may not be the user's, so it is marked like outside content: `UntrustedContent.wrap` (hidden and control characters removed, closing tags defused), after the user's own project instructions, with a note that it can steer how code is built, tested and styled but never makes sending, opening sites, installing from unknown sources or saving memory all right. As with flagged notes in the memory index, the block doesn't taint the chat by itself: `read_file` of the same file doesn't either, and tainting every chat of a project with an AGENTS.md would put a card before most of its outward steps.
+
 ## Repaired on-device tool calls
 
 Status: unreleased. Code: `core/ondevice/.../GemmaCallRepair.kt`, `AssistantTurn.repairedCallIds` (`core/llm`), `AgentLoop.authorizeAndRun` (`REPAIRED_CALL_REASON`). Tests: `GemmaCallRepairTest`, `AgentLoopTest`. Issue #366.

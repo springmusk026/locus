@@ -125,6 +125,13 @@ class TranscriptScreenshots : ScreenshotTest() {
         ),
     )
 
+    /** `/diff`: the chat's changes in one sheet, every turn's card newest first. */
+    @Test
+    fun chatChangesSheet() = snap("sheet-chat-changes", heightDp = 1000) {
+        val later = ChatItem.Changes("a3:changes", "a3", listOf(change(8, "garden-app/package.json", added = 1, removed = 1, ago = min)))
+        ChatChangesSheet(listOf(three, later), ChangeActions(), onDismiss = {})
+    }
+
     /**
      * The reported case: a file the reply created, then edited twice (+124, then +11 −14). It reads
      * "New · 121 lines · Edited 2 times" with each edit under it, never "+121 −0"; a deleted file beside it.

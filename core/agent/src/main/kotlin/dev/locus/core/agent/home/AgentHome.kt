@@ -704,6 +704,12 @@ class AgentHome(
             appendLine(PromptBudget.fit(instructions.take(PROJECT_INSTRUCTIONS_MAX), budget.instructions) { "[… cut to fit this model's prompt budget; the full project instructions are in the app]" })
             appendLine("</project_instructions>")
         }
+        // The folder's own AGENTS.md or CLAUDE.md, marked as the repository's text (docs/design/projects.md).
+        project.repoInstructions?.let { repo ->
+            appendLine("<repository_instructions file=\"${repo.fileName}\">")
+            appendLine(repo.promptText(budget.instructions))
+            appendLine("</repository_instructions>")
+        }
         appendLine("</project>")
         appendLine()
     }
@@ -1362,4 +1368,6 @@ data class ProjectPrompt(
     val scope: ChatScopeSpec,
     /** Connectors the project allows; null for all. Only these are listed in the prompt. */
     val allowedConnectors: Set<String>?,
+    /** The repository's own AGENTS.md or CLAUDE.md in the project's folder, as read when the chat started; null for none. */
+    val repoInstructions: RepoInstructions? = null,
 )

@@ -199,6 +199,11 @@ A read-only audit of the coding tools found nine rough edges. All were confirmed
 - **A `background` flag on `run_command`.** `linux_service_start` already starts a command in the background under a name, and `linux_service_log` reads its output, so the flag would only add a second way to do the same thing (the opposite of poka-yoke). Instead, when `run_command` times out, it now points to the service tools.
 - **`rg` in Linux.** The in-process search skips ignored folders and is quick on projects of phone size. `rg` would add a proot start-up of about half a second to every search, use Rust's regex dialect instead of the Java one the tool describes, and depend on Linux being installed. It isn't worth it until searches are slow in practice.
 
+## Third round: reviewing changes and the repository's instructions (#455)
+
+- **The diff before the change.** With Ask on `edit_file`, `multi_edit` or `write_file`, the approval card shows the unified diff the call would make, computed with the same matching the edit uses (lenient tiers and the exact-only rule for a changed file included), and says so when an edit wouldn't match. Nothing is written to show it. See [change tracking](change-tracking.md#before-the-change-the-diff-on-the-approval-card).
+- **AGENTS.md and CLAUDE.md are loaded.** Item 9 above, the instruction files: a project chat's prompt now carries the AGENTS.md (or else CLAUDE.md) at the root of the project's folder, read when the chat starts, cut to about 12 KB and the model's instructions budget, and marked as the repository's text. `project_info` still names it, and every other instruction file. See [projects](projects.md#the-repositorys-agentsmd).
+
 ## Follow-ups (ranked)
 
 1. **A ranked repo map.** Rank symbols by how often they're referenced (PageRank, as Aider does) to fit a token budget, instead of the alphabetical outline of each file.
