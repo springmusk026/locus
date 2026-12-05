@@ -58,10 +58,7 @@ internal object SiteSafety {
     fun checkContent(files: List<File>, vault: Collection<String>, shown: (File) -> String) {
         val needles = PublishPage.vaultNeedles(vault)
         for (f in files) {
-            if (f.length() > MAX_SCAN_BYTES) continue
-            val bytes = f.readBytes()
-            if (bytes.any { it == 0.toByte() }) continue // binary: images, fonts, archives
-            val text = String(bytes, Charsets.UTF_8)
+            val text = textOf(f) ?: continue
             val vaultAt = needles.asSequence().map { text.indexOf(it) }.firstOrNull { it >= 0 }
             if (vaultAt != null) {
                 throw ToolException(
@@ -96,10 +93,14 @@ internal object SiteSafety {
 
     /** A JWT whose payload grants Supabase's service role (bypasses row-level security). */
     private fun isSecretJwt(jwt: String): Boolean {
-        val payload = jwt.split('.').getOrNull(1) ?: return false
-        val json = runCatching { String(java.util.Base64.getUrlDecoder().decode(payload.trimEnd('=')), Charsets.UTF_8) }.getOrNull() ?: return false
-        return SERVICE_ROLE.containsMatchIn(json)
+        val payload = jwt.split('.').getOrNull(1)
+        val json = payload?.let { runCatching { String(java.util.Base64.getUrlDecoder().decode(it.trimEnd('=')), Charsets.UTF_8) }.getOrNull() }
+        return json != null && SERVICE_ROLE.containsMatchIn(json)
     }
+
+    /** [file]'s text, or null when it's too big to scan or binary (a NUL byte: images, fonts, archives). */
+    private fun textOf(file: File): String? =
+        file.takeIf { it.length() <= MAX_SCAN_BYTES }?.readBytes()?.takeIf { bytes -> bytes.none { it == 0.toByte() } }?.toString(Charsets.UTF_8)
 
     private fun lineOf(text: String, index: Int) = 1 + (0 until index).count { text[it] == '\n' }
 }
