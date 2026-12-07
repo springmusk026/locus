@@ -19,6 +19,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -328,11 +330,17 @@ private fun PaddingValues.withoutBottomGap(): PaddingValues {
     )
 }
 
-/** What to do about a failure: the fix it names first, and trying again. */
+/** What to do about a failure: the fix it names first, and trying again. Wraps (centred) when both don't fit, as at 200% font. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Unit) {
     val context = LocalContext.current
-    Row(Modifier.padding(top = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        Modifier.padding(top = Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         when (fix) {
             VoiceFix.RETRY -> Button(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
             VoiceFix.MIC_PERMISSION -> {

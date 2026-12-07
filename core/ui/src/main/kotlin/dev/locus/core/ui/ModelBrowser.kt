@@ -168,7 +168,8 @@ private fun LazyListScope.listState(list: ModelList?, onRetry: () -> Unit) {
             dev.locus.core.designsystem.Banner(
                 text = stringResource(R.string.ui_models_browser_failed_note),
                 tone = dev.locus.core.designsystem.Tone.Caution,
-                title = stringResource(R.string.ui_models_browser_failed, list.message),
+                // No connection is said in plain words; another failure keeps the provider's own reason.
+                title = if (list.unreachable) stringResource(R.string.ui_models_browser_failed_offline) else stringResource(R.string.ui_models_browser_failed, list.message),
                 actionsBelow = true,
             ) {
                 TextButton(onClick = onRetry) { Text(stringResource(dev.locus.core.designsystem.R.string.common_try_again)) }

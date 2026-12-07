@@ -337,7 +337,8 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
                 Text(
                     note,
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = LocusType.mono,
+                    // Prose, so the supporting style: mono is for figures and identifiers.
+                    style = LocusType.supporting,
                     color = if (prices == PricesSetup.Failed) Tone.Critical.onContainer() else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

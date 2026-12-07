@@ -655,6 +655,7 @@
     <string name="ui_models_browser_filter_free">Grátis</string>
     <string name="ui_models_browser_loading">Carregando os modelos do provedor…</string>
     <string name="ui_models_browser_failed">Não foi possível carregar a lista de modelos: %1$s</string>
+    <string name="ui_models_browser_failed_offline">Não foi possível acessar o provedor para carregar a lista de modelos.</string>
     <string name="ui_models_browser_failed_note">Os modelos que você escolheu continuam no seletor. Tente de novo quando estiver online.</string>
     <string name="ui_models_browser_empty_list">Este provedor não oferece nenhum modelo. Os chats ainda podem usar o padrão dele.</string>
     <string name="ui_models_browser_no_match">Nenhum modelo corresponde.</string>

@@ -631,6 +631,7 @@
     <string name="ui_models_browser_filter_free">免费</string>
     <string name="ui_models_browser_loading">正在加载提供商的模型…</string>
     <string name="ui_models_browser_failed">无法加载模型列表：%1$s</string>
+    <string name="ui_models_browser_failed_offline">无法连接到提供商，模型列表未能加载。</string>
     <string name="ui_models_browser_failed_note">你选择的模型仍在选择器中。联网后再试一次。</string>
     <string name="ui_models_browser_empty_list">此提供商没有列出任何模型。聊天仍可使用其默认模型。</string>
     <string name="ui_models_browser_no_match">没有匹配的模型。</string>

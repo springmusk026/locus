@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
@@ -318,18 +321,27 @@ val LocalSectionInset = staticCompositionLocalOf { Spacing.lg }
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    val hasAction = action != null && onAction != null
+    // The action is a full touch target (48dp tall); the row's own top and bottom gaps shrink to
+    // make room, so the label lands within a couple of dp of where it sits without one.
     Row(
-        modifier.fillMaxWidth().padding(start = LocalSectionInset.current, end = Spacing.sm, top = Spacing.xl, bottom = Spacing.sm),
+        modifier.fillMaxWidth().padding(
+            start = LocalSectionInset.current,
+            end = Spacing.sm,
+            top = if (hasAction) Spacing.md else Spacing.xl,
+            bottom = if (hasAction) Spacing.xxs else Spacing.sm,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
-            Text(
-                action,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clip(RoundedCornerShape(Radius.chip)).clickable(onClick = onAction).padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            )
+            Box(
+                Modifier.clip(RoundedCornerShape(Radius.chip)).clickable(onClick = onAction)
+                    .sizeIn(minWidth = Sizes.touchTarget, minHeight = Sizes.touchTarget).padding(horizontal = Spacing.sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
@@ -403,6 +415,7 @@ fun StatusLine(text: String, tone: Tone, modifier: Modifier = Modifier) {
  * move under text that is longer than two short lines, or at a large font, so the text keeps its width.
  * [onDismiss] adds a close button at the header's end.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Banner(
     text: String,
@@ -442,7 +455,12 @@ fun Banner(
                 body(Modifier.fillMaxWidth())
             }
             if (actions != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = actions)
+                // Wraps onto a second line rather than squeezing a label to a letter a line (200% font).
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -669,7 +687,8 @@ fun LocusSheet(
                 Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.lg, bottom = Spacing.sm),
                 gap = Spacing.sm,
                 // A subtitle of more than two short lines keeps the full width: the action goes under it.
-                mainShare = if ((subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
+                // So does a large font (from 150%), where a short subtitle beside the action was squeezed to a word a line.
+                mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
                 main = {
                     Column {
                         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)

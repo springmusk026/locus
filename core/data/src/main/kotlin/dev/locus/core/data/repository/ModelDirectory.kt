@@ -41,7 +41,8 @@ sealed interface ModelList {
     data class Loaded(val models: List<RemoteModel>) : ModelList {
         val ids: List<String> get() = models.map { it.id }
     }
-    data class Failed(val message: String) : ModelList
+    /** [unreachable]: the provider couldn't be reached at all (no connection, unknown host, timeout); the UI says so in plain words. */
+    data class Failed(val message: String, val unreachable: Boolean = false) : ModelList
 }
 
 /**
@@ -216,7 +217,7 @@ class ModelDirectory @Inject constructor(
         // A list already shown stays up while it's refreshed, unless the provider's settings changed.
         _lists.update { m -> if (sameProvider && m[p.id] is ModelList.Loaded) m else m + (p.id to ModelList.Loading) }
         scope.launch {
-            val result = runCatching { settings.listModels(p, null) }.fold({ ModelList.Loaded(it) }, { ModelList.Failed(it.message ?: "Couldn't load models.") })
+            val result = runCatching { settings.listModels(p, null) }.fold({ ModelList.Loaded(it) }, { ModelList.Failed(it.message ?: "Couldn't load models.", unreachable = isUnreachable(it)) })
             synchronized(fetched) {
                 inFlight -= p.id
                 if (result is ModelList.Loaded) fetched[p.id] = p to System.currentTimeMillis()
@@ -231,3 +232,11 @@ class ModelDirectory @Inject constructor(
         const val LIST_TTL_MS = 30 * 60 * 1000L
     }
 }
+
+/** True when [e] (or what it wraps) means the provider couldn't be reached at all, not that it answered with an error. */
+internal fun isUnreachable(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(UNREACHABLE_CAUSE_DEPTH).any {
+    it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.SocketTimeoutException ||
+        it is java.net.NoRouteToHostException
+}
+
+private const val UNREACHABLE_CAUSE_DEPTH = 5

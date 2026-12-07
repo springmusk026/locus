@@ -2517,7 +2517,8 @@ internal fun budgetPauseText(resources: Resources, message: String, meter: dev.l
 @Composable
 private fun ContextMeter(tokens: ChatTokens, onClick: () -> Unit) {
     Row(
-        Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.chat_tokens_title), onClick = onClick).padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+        Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.chat_tokens_title), onClick = onClick)
+            .heightIn(min = Sizes.touchTarget).padding(horizontal = Spacing.sm, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ContextRing(tokens.fraction, size = IconSize.small)
@@ -2598,9 +2599,13 @@ private fun TokensSheet(tokens: ChatTokens, provider: ChatProvider?, canCompact:
 
 @Composable
 private fun TokenStat(label: String, value: Long, note: String? = null) {
+    // The note sits under the label, not between label and figure: beside them, at 200% font it
+    // squeezed the label to a letter a line and ran into the figure.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = LocusType.rowTitle)
-        if (note != null) SupportingText(note, Modifier.padding(end = Spacing.sm))
+        Column(Modifier.weight(1f).padding(end = Spacing.sm)) {
+            Text(label, style = LocusType.rowTitle)
+            if (note != null) SupportingText(note)
+        }
         // One format for every count on the sheet: exact, with the app's language's separators.
         val locale = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
         Text(java.text.NumberFormat.getIntegerInstance(locale).format(value), style = LocusType.rowTitle.copy(fontFamily = LocusType.mono.fontFamily))
