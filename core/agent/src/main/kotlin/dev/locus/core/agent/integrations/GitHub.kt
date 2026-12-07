@@ -4,11 +4,13 @@ import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
+import dev.locus.core.agent.bool
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.GitTools
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -38,12 +40,13 @@ import kotlinx.serialization.json.putJsonArray
 
 /**
  * GitHub over its REST API with the user's fine-grained personal access token (vault secret
- * `integration-github`). Reads are allowed by default; creating issues and comments asks first.
- * Issue and file text is written by other people, so it comes back marked as untrusted.
+ * `integration-github`). Reads are allowed by default; creating issues, comments and pull requests
+ * asks first. Issue, pull request and file text is written by other people, so it comes back marked as
+ * untrusted.
  */
 internal fun gitHubTools(http: HttpClient, secrets: SecretResolver): List<Tool> {
     val api = GitHubApi(http, secrets)
-    return listOf(GitHubRepos(api), GitHubIssues(api), GitHubRead(api), GitHubCreateIssue(api), GitHubComment(api))
+    return listOf(GitHubRepos(api), GitHubIssues(api), GitHubRead(api), GitHubCreateIssue(api), GitHubComment(api), GitHubPullRequests(api), GitHubCreatePullRequest(api))
 }
 
 private class GitHubApi(private val http: HttpClient, private val secrets: SecretResolver) {
@@ -67,22 +70,23 @@ private class GitHubApi(private val http: HttpClient, private val secrets: Secre
         return parse(response)
     }
 
-    suspend fun post(path: String, body: JsonObject): JsonElement {
+    /** POSTs [body]; [hint] adds what to do next to an error's message (it gets the message, and returns "" for none). */
+    suspend fun post(path: String, body: JsonObject, hint: (String) -> String = { "" }): JsonElement {
         val key = key()
         val response = http.post("$BASE$path") {
             common(key)
             contentType(ContentType.Application.Json)
             setBody(body.toString())
         }
-        return parse(response)
+        return parse(response, hint)
     }
 
-    private suspend fun parse(response: HttpResponse): JsonElement {
+    private suspend fun parse(response: HttpResponse, hint: (String) -> String = { "" }): JsonElement {
         val text = response.bodyAsText()
         val status = response.status.value
         val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()
         if (status in 200..299 && parsed != null) return parsed
-        val message = ((parsed as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull ?: text.take(300)
+        val message = (((parsed as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull ?: text.take(300)) + validationDetails(parsed)
         throw ToolException(
             when (status) {
                 401 -> "GitHub rejected the token. Ask the user to check it in Settings → Integrations → GitHub."
@@ -90,12 +94,28 @@ private class GitHubApi(private val http: HttpClient, private val secrets: Secre
                 404 -> "Not found on GitHub ($message). The repository may be private and not covered by the token."
                 410 -> "Issues are turned off for this repository."
                 else -> "GitHub error $status: $message"
-            },
+            }.let { it + hint(it) },
         )
+    }
+
+    /**
+     * A 422's `errors`, which say what was wrong ("No commits between main and fix", "A pull request already
+     * exists for me:fix", or a field and code such as head / invalid); empty when there are none.
+     */
+    private fun validationDetails(parsed: JsonElement?): String {
+        val errors = ((parsed as? JsonObject)?.get("errors") as? JsonArray)?.mapNotNull { e ->
+            when (e) {
+                is JsonPrimitive -> e.contentOrNull
+                is JsonObject -> e.s("message") ?: listOfNotNull(e.s("field"), e.s("code")).joinToString(" ").ifEmpty { null }
+                else -> null
+            }
+        }.orEmpty()
+        return if (errors.isEmpty()) "" else " (" + errors.joinToString("; ").take(MAX_DETAILS) + ")"
     }
 
     companion object {
         const val BASE = "https://api.github.com"
+        private const val MAX_DETAILS = 500
         const val API_VERSION = "2026-03-10"
     }
 }
@@ -276,3 +296,175 @@ private class GitHubComment(private val api: GitHubApi) : Tool {
 }
 
 private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
+
+/** A branch name, or `owner:branch` for a fork's branch, checked so it can't add path segments or options. */
+private val BRANCH = Regex("^(?:[A-Za-z0-9-]+:)?[A-Za-z0-9._/-]+$")
+
+private fun branchArg(args: JsonObject, key: String): String {
+    val value = args.str(key)?.trim().orEmpty()
+    if (!BRANCH.matches(value) || value.startsWith("-") || ".." in value) throw ToolException("$key must be a branch name, e.g. main or fix-login (owner:branch for a fork's).")
+    return value
+}
+
+/** A pull request's state as one word: draft, open, merged or closed. */
+private fun prState(pr: JsonObject): String = when {
+    pr["merged"]?.toString() == "true" || pr.s("merged_at") != null -> "merged"
+    pr.s("state") == "open" && pr["draft"]?.toString() == "true" -> "draft"
+    else -> pr.s("state") ?: "unknown"
+}
+
+/**
+ * Lists a repository's pull requests, or shows one with its checks (check runs and commit statuses on its
+ * head commit). Titles, descriptions and check names are anyone's text, so they come back marked.
+ */
+private class GitHubPullRequests(private val api: GitHubApi) : Tool {
+    override val risk = ToolRisk.NETWORK
+    override val defaultPolicy = ToolPolicy.ALLOW
+    override val spec = ToolSpec(
+        GitTools.GITHUB_PR,
+        "List a repository's pull requests, or, with number, show one: its state, branches, whether it can be merged, " +
+            "and its checks (CI runs and statuses on its latest commit). Use it to watch a pull request after opening it.",
+        ObjectSchema()
+            .string("repo", "owner/name.")
+            .integer("number", "Pull request number to show with its checks.")
+            .string("state", "For the list: open (default), closed or all.", required = false)
+            .integer("limit", "For the list: 1–50, default 20.")
+            .build(),
+    )
+
+    override fun describe(args: JsonObject) =
+        args.int("number")?.let { "Check pull request #$it in ${args.str("repo")}" } ?: "Look at pull requests in ${args.str("repo")}"
+
+    override suspend fun isObservation(args: JsonObject) = true
+
+    override suspend fun execute(args: JsonObject): ToolResult {
+        val repo = repoPath(args)
+        val number = args.int("number")
+        return ToolResult(if (number != null) untrustedGitHub(show(repo, number)) else list(repo, args))
+    }
+
+    private suspend fun list(repo: String, args: JsonObject): String {
+        val state = args.str("state")?.takeIf { it in setOf("open", "closed", "all") } ?: "open"
+        val list = (api.get("/repos/$repo/pulls", mapOf("state" to state, "per_page" to (args.int("limit") ?: 20).coerceIn(1, 50))) as? JsonArray)
+            .orEmpty().mapNotNull { it.obj() }
+        return if (list.isEmpty()) {
+            "No ${if (state == "all") "" else "$state "}pull requests in $repo."
+        } else {
+            untrustedGitHub(
+                list.joinToString("\n") { pr ->
+                    "#${pr.i("number")} [${prState(pr)}] ${pr.s("title")} · ${pr["head"].obj()?.s("label")} → ${pr["base"].obj()?.s("ref")} · by ${pr["user"].obj()?.s("login")}"
+                },
+            )
+        }
+    }
+
+    private suspend fun show(repo: String, number: Int): String {
+        val pr = api.get("/repos/$repo/pulls/$number").obj() ?: throw ToolException("Unexpected response from GitHub.")
+        val sha = pr["head"].obj()?.s("sha")
+        val mergeable = when (pr["mergeable"]?.let { (it as? JsonPrimitive)?.contentOrNull }) {
+            "true" -> "yes (${pr.s("mergeable_state")})"
+            "false" -> "no (${pr.s("mergeable_state")}): it may have conflicts or failing required checks"
+            else -> "not worked out yet; GitHub computes it in the background, so ask again shortly"
+        }
+        val head = StringBuilder()
+            .append("Pull request #$number: ${pr.s("title")}\n")
+            .append("State: ${prState(pr)} · by ${pr["user"].obj()?.s("login")} · ${pr.s("html_url")}\n")
+            .append("Branches: ${pr["head"].obj()?.s("label")} → ${pr["base"].obj()?.s("ref")} · ${pr.i("commits") ?: 0} commits, ")
+            .append("${pr.i("changed_files") ?: 0} files, +${pr.i("additions") ?: 0} −${pr.i("deletions") ?: 0}\n")
+            .append("Mergeable: $mergeable\n")
+        if (sha != null && prState(pr) != "merged" && prState(pr) != "closed") head.append(checks(repo, sha)).append('\n')
+        return head.append("\n").append(pr.s("body").orEmpty().take(MAX_BODY)).toString().trimEnd()
+    }
+
+    /** The head commit's check runs and commit statuses, or why they couldn't be read (the token may not cover them). */
+    private suspend fun checks(repo: String, sha: String): String {
+        val lines = mutableListOf<String>()
+        val problems = mutableListOf<String>()
+        try {
+            val runs = (api.get("/repos/$repo/commits/$sha/check-runs", mapOf("per_page" to 50)).obj()?.get("check_runs") as? JsonArray).orEmpty().mapNotNull { it.obj() }
+            runs.forEach { r -> lines += "${r.s("name")}: ${if (r.s("status") == "completed") r.s("conclusion") ?: "completed" else r.s("status")}" }
+        } catch (e: ToolException) {
+            problems += "check runs: ${e.message}"
+        }
+        try {
+            val statuses = (api.get("/repos/$repo/commits/$sha/status").obj()?.get("statuses") as? JsonArray).orEmpty().mapNotNull { it.obj() }
+            statuses.forEach { st -> lines += "${st.s("context")}: ${st.s("state")}" }
+        } catch (e: ToolException) {
+            problems += "statuses: ${e.message}"
+        }
+        val summary = lines.map { it.substringAfterLast(": ") }.groupingBy { verdict(it) }.eachCount()
+        val tally = listOf("failed", "running", "passed", "other").mapNotNull { k -> summary[k]?.let { "$it $k" } }.joinToString(", ")
+        return buildString {
+            append(if (lines.isEmpty()) "Checks: none reported on the latest commit." else "Checks: $tally\n" + lines.joinToString("\n") { "- $it" })
+            if (problems.isNotEmpty()) append("\nSome checks couldn't be read (the token may need read access to checks and commit statuses): ${problems.joinToString("; ")}")
+        }
+    }
+
+    private companion object {
+        /** How much of a pull request's description is shown, as for an issue's. */
+        const val MAX_BODY = 8_000
+    }
+
+    private fun verdict(state: String?): String = when (state) {
+        "success" -> "passed"
+        "failure", "error", "timed_out", "cancelled", "action_required", "startup_failure", "stale" -> "failed"
+        "queued", "in_progress", "pending", "waiting", "requested" -> "running"
+        else -> "other"
+    }
+}
+
+/**
+ * Opens a pull request from a branch already on GitHub. Locus doesn't push (git_commit never does), so the
+ * branch has to be there first; GitHub's refusal then says so in words the agent can act on.
+ */
+private class GitHubCreatePullRequest(private val api: GitHubApi) : Tool {
+    override val risk = ToolRisk.NETWORK
+    override val defaultPolicy = ToolPolicy.ASK
+    override val spec = ToolSpec(
+        GitTools.GITHUB_CREATE_PR,
+        "Open a pull request on GitHub from a branch to another. Visible to everyone who can see the repository, so ask the user first. " +
+            "The head branch must already be on GitHub with its commits: git_commit never pushes, so the branch has to be pushed first " +
+            "(by the user, or with run_command when the user asks). Check it afterwards with github_pr.",
+        ObjectSchema()
+            .string("repo", "owner/name: the repository the pull request is opened in.")
+            .string("title", "Pull request title.")
+            .string("head", "The branch with the changes, e.g. fix-login; owner:branch for a branch in a fork.")
+            .string("base", "The branch to merge into, e.g. main.")
+            .string("body", "Description in Markdown.", required = false)
+            .boolean("draft", "Open it as a draft. Defaults to false.")
+            .build(),
+    )
+
+    override fun describe(args: JsonObject) = describeText(args).english
+    override fun describeText(args: JsonObject) =
+        ApprovalLineText(ApprovalPhrase.GITHUB_CREATE_PR, "${args.str("title")}", "${args.str("repo")}", "${args.str("head")}", "${args.str("base")}")
+
+    override suspend fun execute(args: JsonObject): ToolResult {
+        val repo = repoPath(args)
+        val title = args.str("title")?.trim().orEmpty()
+        val head = branchArg(args, "head")
+        val base = branchArg(args, "base")
+        when {
+            title.isEmpty() -> "title is required."
+            head == base -> "head and base are the same branch; a pull request needs two."
+            else -> null
+        }?.let { throw ToolException(it) }
+        val body = buildJsonObject {
+            put("title", title.take(256))
+            put("head", head)
+            put("base", base)
+            args.str("body")?.let { put("body", it) }
+            if (args.bool("draft") == true) put("draft", true)
+        }
+        val pr = api.post("/repos/$repo/pulls", body) { createHint(it, head) }.obj() ?: throw ToolException("Unexpected response from GitHub.")
+        return ToolResult("Opened pull request #${pr.i("number")}${if (pr["draft"]?.toString() == "true") " (draft)" else ""}: ${pr.s("html_url")}")
+    }
+
+    /** What to do about GitHub's 422 for a pull request: the usual causes are a branch that isn't pushed, or nothing to merge. */
+    private fun createHint(message: String, head: String): String = when {
+        !message.startsWith("GitHub error 422") -> ""
+        "already exists" in message -> " Look at it with github_pr instead of opening another."
+        "No commits between" in message -> " The head branch has no commits the base lacks: commit the work and push the branch first."
+        else -> " If the head branch ($head) isn't on GitHub yet, it has to be pushed first: Locus's git_commit never pushes, so ask the user to push it, or push with run_command if they ask you to."
+    }
+}

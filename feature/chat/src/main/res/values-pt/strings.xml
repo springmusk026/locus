@@ -690,6 +690,22 @@
     <string name="chat_composer_summarise_unavailable">Disponível quando o chat for mais longo e nada estiver em execução.</string>
     <string name="chat_composer_options_note">Modelo, raciocínio e ferramentas estão a um toque na barra abaixo da caixa de texto.</string>
     <string name="chat_composer_remove">Remover %1$s</string>
+    <string name="chat_composer_paste_busy">Você poderá adicionar imagens quando o Locus terminar: cole de novo nessa hora.</string>
+    <plurals name="chat_composer_paste_refused">
+        <item quantity="one">Aqui só dá para colar imagens: %1$d arquivo não foi adicionado. Anexe-o com +.</item>
+        <item quantity="many">Aqui só dá para colar imagens: %1$d arquivos não foram adicionados. Anexe-os com +.</item>
+        <item quantity="other">Aqui só dá para colar imagens: %1$d arquivos não foram adicionados. Anexe-os com +.</item>
+    </plurals>
+    <plurals name="chat_composer_attach_failed">
+        <item quantity="one">Não foi possível anexar %1$d arquivo: ele não pôde ser lido.</item>
+        <item quantity="many">Não foi possível anexar %1$d arquivos: eles não puderam ser lidos.</item>
+        <item quantity="other">Não foi possível anexar %1$d arquivos: eles não puderam ser lidos.</item>
+    </plurals>
+    <plurals name="chat_composer_attaching">
+        <item quantity="one">Adicionando %1$d arquivo…</item>
+        <item quantity="many">Adicionando %1$d arquivos…</item>
+        <item quantity="other">Adicionando %1$d arquivos…</item>
+    </plurals>
     <plurals name="chat_memory_read">
         <item quantity="one">Leu %1$d nota de memória</item>
         <item quantity="many">Leu %1$d notas de memória</item>
@@ -1216,6 +1232,7 @@
     <string name="chat_changes_edit_label_copied">Copiou</string>
     <string name="chat_changes_edit_label_created">Criou</string>
     <string name="chat_changes_edit_label_changed">Alterou</string>
+    <string name="chat_changes_edit_label_restored">Restaurou ao último commit</string>
 
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s neste chat</string>

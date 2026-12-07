@@ -1,0 +1,205 @@
+package dev.locus.feature.chat
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.Tone
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps the box's [TextFieldState] and the caller's text in step. The box reports each change ([typed]);
+ * the caller's text comes back a moment later, possibly after more typing, so a value the box reported is
+ * an echo, not text set from outside. Anything else the caller sets (a picked prompt, dictation, the box
+ * emptied after Send) replaces the box's text ([external]).
+ */
+internal class ComposerTextSync {
+    private val echoes = ArrayDeque<String>()
+
+    /** The box now holds [now] while the caller has [caller]: true when the caller should be told. */
+    fun typed(now: String, caller: String): Boolean {
+        if (now == caller) return false
+        echoes.addLast(now)
+        while (echoes.size > MAX_ECHOES) echoes.removeFirst()
+        return true
+    }
+
+    /** The caller's text is [text] while the box holds [box]: true when it was set from outside and the box should take it. */
+    fun external(text: String, box: String): Boolean {
+        val at = if (text == box) -1 else echoes.indexOf(text)
+        // An echo of what was typed: it and everything reported before it are settled.
+        if (at >= 0) repeat(at + 1) { echoes.removeFirst() } else echoes.clear()
+        return text != box && at < 0
+    }
+
+    private companion object {
+        /** A caller never lags more than a few keystrokes; older values are dropped. */
+        const val MAX_ECHOES = 32
+    }
+}
+
+/** The composer's text box state, kept in step with [text] both ways ([ComposerTextSync]). */
+@Composable
+internal fun rememberComposerTextState(text: String, onTextChange: (String) -> Unit): TextFieldState {
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(text)
+    val sync = remember { ComposerTextSync() }
+    val caller by rememberUpdatedState(text)
+    val change by rememberUpdatedState(onTextChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { now -> if (sync.typed(now, caller)) change(now) }
+    }
+    LaunchedEffect(text) {
+        if (sync.external(text, state.text.toString())) state.setTextAndPlaceCursorAtEnd(text)
+    }
+    return state
+}
+
+/** What Locus does with one item of a paste, a keyboard's image or a drop. */
+internal enum class PasteItem {
+    /** A picture: attached like one from the photo picker. */
+    Attach,
+
+    /** Text (or a link to text): left for the box to paste as text. */
+    Text,
+
+    /** A file that isn't a picture: not attached, and not pasted as its `content://` address either. */
+    Refuse,
+}
+
+/**
+ * How an item with [uri] and [text] is handled, its type being [mime] (the content provider's answer, else
+ * the clip's). Pictures are attached; text stays text; any other file is refused, since the box would
+ * otherwise show its address. A GIF counts as a picture: it is attached as the file it is.
+ */
+internal fun pasteItemKind(uri: Uri?, text: CharSequence?, mime: String?): PasteItem = when {
+    uri == null -> PasteItem.Text
+    mime != null && ClipDescription.compareMimeTypes(mime, "image/*") -> PasteItem.Attach
+    !text.isNullOrEmpty() -> PasteItem.Text
+    mime != null && ClipDescription.compareMimeTypes(mime, "text/*") -> PasteItem.Text
+    else -> PasteItem.Refuse
+}
+
+/**
+ * The type of [item]: what its content provider says, else the one image type the clip [description] names
+ * (a keyboard's sticker says `image/png` there), else its first type.
+ */
+internal fun pastedMime(item: ClipData.Item, description: ClipDescription?, providerType: (Uri) -> String?): String? {
+    val uri = item.uri ?: return null
+    val types = description?.let { d -> (0 until d.mimeTypeCount).map(d::getMimeType) }.orEmpty()
+    return runCatching { providerType(uri) }.getOrNull()
+        ?: types.firstOrNull { ClipDescription.compareMimeTypes(it, "image/*") }
+        ?: types.firstOrNull()
+}
+
+/**
+ * Receives pictures pasted into the composer, inserted from the keyboard (GIFs, stickers, screenshots
+ * from its clipboard) or dropped on it (developer.android.com/develop/ui/compose/touch-input/copy-and-paste,
+ * "Paste a rich content"). Pictures go to [onAttach], the same path as the photo picker: copied into
+ * `inbox/`, downscaled, a chip above the box. Text pastes into the box as before. Other files are
+ * refused with a message rather than pasted as their address.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberComposerPaste(onAttach: (List<Uri>) -> Unit, canAttach: Boolean): ReceiveContentListener {
+    val resolver = LocalContext.current.contentResolver
+    val resources = LocalResources.current
+    val feedback = Locus.feedback
+    val attach by rememberUpdatedState(onAttach)
+    val allowed by rememberUpdatedState(canAttach)
+    return remember(resolver, resources, feedback) {
+        ReceiveContentListener { content ->
+            val description = content.clipMetadata.clipDescription
+            val pictures = ArrayList<Uri>()
+            var refused = 0
+            val rest = content.consume { item ->
+                val kind = pasteItemKind(item.uri, item.text, pastedMime(item, description, resolver::getType))
+                if (kind == PasteItem.Attach) pictures += item.uri
+                if (kind == PasteItem.Refuse) refused++
+                kind != PasteItem.Text
+            }
+            when {
+                // While Locus works the + sheet is off too: pictures wait for the next message.
+                pictures.isNotEmpty() && !allowed -> feedback.show(resources.getString(R.string.chat_composer_paste_busy), Tone.Caution)
+                pictures.isNotEmpty() -> attach(pictures)
+            }
+            if (refused > 0) feedback.show(resources.getQuantityString(R.plurals.chat_composer_paste_refused, refused, refused), Tone.Caution)
+            rest
+        }
+    }
+}
+
+/**
+ * Attaching files from the + sheet, the camera or a paste: [importing] counts the ones still being copied
+ * in (a spinner chip each, above the box), and a file that couldn't be read is reported once it's known.
+ */
+@Stable
+internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importingState: MutableIntState) : (List<Uri>) -> Unit {
+    val importing: Int by importingState
+
+    override fun invoke(uris: List<Uri>) {
+        if (uris.isNotEmpty()) launch(uris)
+    }
+}
+
+/** [ComposerAttach] over [onAttach], which copies the files in and answers how many failed. */
+@Composable
+internal fun rememberComposerAttach(onAttach: (List<Uri>) -> Deferred<Int>): ComposerAttach {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val feedback = Locus.feedback
+    val attach by rememberUpdatedState(onAttach)
+    val importing = remember { mutableIntStateOf(0) }
+    return remember(scope, resources, feedback) {
+        ComposerAttach(
+            launch = { uris ->
+                scope.launch {
+                    importing.intValue += uris.size
+                    val failed = try {
+                        attach(uris).await()
+                    } finally {
+                        importing.intValue -= uris.size
+                    }
+                    if (failed > 0) feedback.show(resources.getQuantityString(R.plurals.chat_composer_attach_failed, failed, failed), Tone.Critical)
+                }
+            },
+            importingState = importing,
+        )
+    }
+}
+
+/**
+ * Copies each of [uris] in with [import], skipping the ones that fail; answers what was attached and how
+ * many failed (a file that can't be read, a picture whose permission the keyboard took back).
+ */
+internal suspend fun <T> importEach(uris: List<Uri>, import: suspend (Uri) -> T): Pair<List<T>, Int> {
+    var failed = 0
+    val done = uris.mapNotNull { uri ->
+        try {
+            import(uri)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed++
+            null
+        }
+    }
+    return done to failed
+}

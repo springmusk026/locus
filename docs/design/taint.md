@@ -25,7 +25,7 @@ Locus takes the cheap version: taint is tracked per run, not per value. Once the
 
 A run is **tainted** once any of these has happened:
 
-- A tool that brings in outside text ran: `fetch_url`, `web_search`, `web_read`, `wikipedia`, `mcp_call`, `mcp_list_tools`, `connector_call`, `email_list`, `email_read`, `github_issues`, `github_read`, `run_command`, `linux_service_start`, `linux_service_log`, `ssh_exec`, `ssh_job_status`, any `browser_*` tool, and helper reports (`agent_spawn`, `agent_wait`, `agent_send`).
+- A tool that brings in outside text ran: `fetch_url`, `web_search`, `web_read`, `wikipedia`, `mcp_call`, `mcp_list_tools`, `connector_call`, `email_list`, `email_read`, `github_issues`, `github_read`, `github_pr`, `run_command`, `linux_service_start`, `linux_service_log`, `ssh_exec`, `ssh_job_status`, any `browser_*` tool, and helper reports (`agent_spawn`, `agent_wait`, `agent_send`).
 - Any tool result held an `<untrusted_web_content>` block. This covers integrations that mark their output (deploy logs, DNS records, database rows, and since #454 `linux_service_list` and `git_inspect`, whose commit messages, authors and file contents come from whoever wrote to the repository) without listing them by name, and memory notes saved after reading outside content (see "Memory notes from outside content").
 
 The run also starts tainted when its history already holds such a result, or a helper's report, or the result of a call the user ran with "Run anyway". The model still has that text in its context, so a new user message doesn't make the run clean again. A helper starts with its parent's taint.

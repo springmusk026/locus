@@ -57,6 +57,7 @@
     <string name="designsystem_approval_start_service">Start “%1$s”: %2$s</string>
     <string name="designsystem_approval_commit">Commit %1$s: “%2$s”</string>
     <string name="designsystem_approval_commit_all_changes">all changes</string>
+    <string name="designsystem_approval_git_restore_file">Discard the uncommitted changes to %1$s (back to its last commit)</string>
     <string name="designsystem_approval_ssh_run">On %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_start">Start a background job on %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_stop">Stop job %1$s on %2$s</string>
@@ -85,6 +86,7 @@
     <string name="designsystem_approval_email_invalid_addresses">(an invalid address list, which won\'t be sent)</string>
     <string name="designsystem_approval_github_create_issue">Open issue “%1$s” in %2$s</string>
     <string name="designsystem_approval_github_comment">Comment on %1$s#%2$s</string>
+    <string name="designsystem_approval_github_create_pr">Open pull request “%1$s” in %2$s: %3$s → %4$s</string>
     <string name="designsystem_approval_vercel_deploy_production">Deploy %1$s to Vercel project %2$s (production)</string>
     <string name="designsystem_approval_vercel_deploy_preview">Deploy %1$s to Vercel project %2$s (preview)</string>
     <string name="designsystem_approval_vercel_redeploy_production">Redeploy %1$s to Vercel project %2$s (production)</string>
@@ -300,6 +302,8 @@
     <string name="designsystem_tool_git_blame_present">Look at the history of %1$s</string>
     <string name="designsystem_tool_git_status_past">Checked git status</string>
     <string name="designsystem_tool_git_status_present">Check git status</string>
+    <string name="designsystem_tool_git_restore_file_past">Restored %1$s to its last commit</string>
+    <string name="designsystem_tool_git_restore_file_present">Restore %1$s to its last commit</string>
     <string name="designsystem_tool_commit_past">Committed “%1$s”</string>
     <string name="designsystem_tool_commit_present">Commit “%1$s”</string>
     <string name="designsystem_tool_web_search_past">Searched the web for “%1$s”</string>
@@ -330,6 +334,12 @@
     <string name="designsystem_tool_github_issues_present">Look at issues in %1$s</string>
     <string name="designsystem_tool_github_create_issue_past">Opened issue “%1$s” in %2$s</string>
     <string name="designsystem_tool_github_create_issue_present">Open issue “%1$s” in %2$s</string>
+    <string name="designsystem_tool_github_prs_past">Looked at pull requests in %1$s</string>
+    <string name="designsystem_tool_github_prs_present">Look at pull requests in %1$s</string>
+    <string name="designsystem_tool_github_pr_past">Checked pull request #%1$s in %2$s</string>
+    <string name="designsystem_tool_github_pr_present">Check pull request #%1$s in %2$s</string>
+    <string name="designsystem_tool_github_create_pr_past">Opened pull request “%1$s” in %2$s</string>
+    <string name="designsystem_tool_github_create_pr_present">Open pull request “%1$s” in %2$s</string>
     <string name="designsystem_tool_github_comment_past">Commented on %1$s#%2$s</string>
     <string name="designsystem_tool_github_comment_present">Comment on %1$s#%2$s</string>
     <string name="designsystem_tool_email_reply_past">Replied to %1$s</string>
@@ -500,6 +510,7 @@
     <string name="designsystem_tool_activity_running_command">Running a command</string>
     <string name="designsystem_tool_activity_checking_changes">Checking the code\'s changes</string>
     <string name="designsystem_tool_activity_committing">Committing the changes</string>
+    <string name="designsystem_tool_activity_restoring_file">Restoring a file from git</string>
     <string name="designsystem_tool_activity_searching_files">Searching files</string>
     <string name="designsystem_tool_activity_reading_code">Looking over the code</string>
     <string name="designsystem_tool_activity_remote_machine">Working on a remote machine</string>

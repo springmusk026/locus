@@ -76,6 +76,8 @@ enum class ToolCapability {
             // Linux on the phone.
             classify(READ, "linux_service_list", "linux_service_log", "git_inspect")
             classify(LOCAL, "run_command", "linux_service_start", "linux_service_stop", "git_commit")
+            // Puts a workspace file back to its last commit, like an edit (and undoable like one).
+            classify(LOCAL, GitTools.RESTORE_FILE)
             // Memory, skills and connectors (definitions are local; calls reach the service).
             classify(READ, "memory_read", "memory_search", "skill_use", "skill_read_file")
             classify(LOCAL, "memory_save", "memory_forget", "skill_create", "connector_create")
@@ -86,6 +88,8 @@ enum class ToolCapability {
             // Integrations.
             classify(READ, "github_repos", "github_issues", "github_read")
             classify(OUTWARD, "github_create_issue", "github_comment")
+            classify(READ, GitTools.GITHUB_PR)
+            classify(OUTWARD, GitTools.GITHUB_CREATE_PR)
             classify(READ, "netlify_sites", "netlify_deploys", "netlify_env")
             classify(OUTWARD, "netlify_deploy", "netlify_env_set")
             classify(READ, "vercel_projects", "vercel_deployments", "vercel_env")

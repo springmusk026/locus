@@ -291,7 +291,7 @@
     <string name="ui_catalog_integration_exa_summary">神经网络网页搜索</string>
     <string name="ui_catalog_integration_exa_description">神经网络网页搜索。免费：每月 10 美元积分（约 1,400 次搜索），无需绑卡。</string>
     <string name="ui_catalog_integration_github_summary">仓库和议题</string>
-    <string name="ui_catalog_integration_github_description">读取仓库和议题；创建议题和评论（会先询问）。请使用细粒度个人访问令牌。</string>
+    <string name="ui_catalog_integration_github_description">读取仓库、议题和拉取请求及其检查；创建议题和拉取请求并评论（会先询问）。请使用细粒度个人访问令牌。</string>
     <string name="ui_catalog_integration_ntfy_summary">推送通知到你的设备</string>
     <string name="ui_catalog_integration_ntfy_description">通过你订阅的主题（ntfy.sh 或你自己的服务器）向你的其他设备推送通知。定时任务的结果也会发到那里（如已设置，也会发到 Telegram）。</string>
     <string name="ui_catalog_integration_telegram_summary">来自你自己机器人的消息</string>
@@ -496,6 +496,9 @@
     <string name="ui_workflow_tool_read_web">阅读网页</string>
     <string name="ui_workflow_tool_commit">提交更改</string>
     <string name="ui_workflow_tool_look_at_changes">查看更改</string>
+    <string name="ui_workflow_tool_restore_file">将文件恢复到上次提交</string>
+    <string name="ui_workflow_tool_create_pr">创建拉取请求</string>
+    <string name="ui_workflow_tool_check_prs">检查拉取请求</string>
     <string name="ui_workflow_tool_ask_questions">向你提问</string>
     <string name="ui_workflow_tool_calculate">计算</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->

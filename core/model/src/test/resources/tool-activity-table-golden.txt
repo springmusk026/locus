@@ -15,6 +15,7 @@
 [ find_tools] => FILES => Working with files => Working with files
 [ git_commit] => FILES => Working with files => Working with files
 [ git_inspect] => FILES => Working with files => Working with files
+[ git_restore_file] => FILES => Working with files => Working with files
 [ photos_pick] => FILES => Working with files => Working with files
 [ project_info] => FILES => Working with files => Working with files
 [ project_rule] => FILES => Working with files => Working with files
@@ -51,6 +52,7 @@
 [GITHUB_x] => FILES => Working with files => Working with files
 [GIT_COMMIT] => FILES => Working with files => Working with files
 [GIT_INSPECT] => FILES => Working with files => Working with files
+[GIT_RESTORE_FILE] => FILES => Working with files => Working with files
 [LINUX_x] => FILES => Working with files => Working with files
 [MCP__x] => FILES => Working with files => Working with files
 [MCP_x] => FILES => Working with files => Working with files
@@ -236,11 +238,18 @@
 [git_inspect ] => FILES => Working with files => Working with files
 [git_inspect_x] => FILES => Working with files => Working with files
 [git_inspectx] => FILES => Working with files => Working with files
+[git_restore_fil] => FILES => Working with files => Working with files
+[git_restore_file] => RESTORING_FILE => Restoring a file from git => Restoring a file from git
+[git_restore_file ] => FILES => Working with files => Working with files
+[git_restore_file_x] => FILES => Working with files => Working with files
+[git_restore_filex] => FILES => Working with files => Working with files
 [github] => FILES => Working with files => Working with files
 [github_] => GITHUB => Working on GitHub => Working on GitHub
 [github_comment] => GITHUB => Working on GitHub => Working on GitHub
 [github_create_issue] => GITHUB => Working on GitHub => Working on GitHub
+[github_create_pr] => GITHUB => Working on GitHub => Working on GitHub
 [github_issues] => GITHUB => Working on GitHub => Working on GitHub
+[github_pr] => GITHUB => Working on GitHub => Working on GitHub
 [github_read] => GITHUB => Working on GitHub => Working on GitHub
 [github_repos] => GITHUB => Working on GitHub => Working on GitHub
 [github_some_tool] => GITHUB => Working on GitHub => Working on GitHub

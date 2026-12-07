@@ -86,7 +86,7 @@ fun Shelf(modifier: Modifier = Modifier, bleed: Dp = 0.dp, content: @Composable 
 /**
  * A small card on a [Shelf]: a [title] and one line under it, either a muted [meta] ("12 chats · 2h
  * ago") or, when something in it needs a look, a [status] in its [statusTone] with the state dot, as a
- * chat row shows it. [Tone.Caution] also outlines the card. TalkBack reads it as one button:
+ * chat row shows it ([Tone.Live] is work in progress: the [WorkingStatusLine]). [Tone.Caution] also outlines the card. TalkBack reads it as one button:
  * [contentDescription] when given (say the name, the meta and the state), else the title and the line.
  */
 @Composable
@@ -118,6 +118,8 @@ fun ShelfCard(
         Text(title, style = LocusType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The second line may wrap once at a large font rather than lose its end ("Needs approv…").
         when {
+            // A live status on a shelf card is work in progress ("Working"): the working line, not a dot.
+            status != null && statusTone == Tone.Live -> WorkingStatusLine(status, Modifier.padding(top = Spacing.xxs), maxLines = 2)
             status != null -> WrappingStatusLine(status, statusTone, Modifier.padding(top = Spacing.xxs), maxLines = 2)
             meta != null -> SupportingText(meta, Modifier.padding(top = Spacing.xxs), maxLines = 2)
         }

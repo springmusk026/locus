@@ -541,10 +541,14 @@ class OpenAiResponsesModel(
             space == "discovery" -> "Locus's own tool finder; tool_search already does its job."
             space == "device" -> "The phone's own apps: calendar, alarms, timers, SMS and email drafts, calls, directions, sharing."
             space == "quick" -> "Weather, Wikipedia and push notifications."
-            else -> "Locus's ${space.replaceFirstChar { it.uppercase() }} tools (${tools.count { it !in QUIET_IN_CONNECTOR }})."
+            else -> "Locus's ${space.replaceFirstChar { it.uppercase() }} tools (${tools.count { it !in QUIET_IN_CONNECTOR && it !in dev.locus.core.model.GitTools.ALL }})."
         }
 
-        /** Tools added to existing chats' deferred sets after namespaces shipped: they join a namespace without changing its line. */
+        /**
+         * Tools added to existing chats' deferred sets after namespaces shipped: they join a namespace without changing its line.
+         * The git and GitHub tools ([dev.locus.core.model.GitTools]) stay in their own family's namespace (git, github) and
+         * aren't counted in its line either.
+         */
         private val QUIET_IN_CONNECTOR = setOf(dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.ViewImages.TOOL)
     }
 }

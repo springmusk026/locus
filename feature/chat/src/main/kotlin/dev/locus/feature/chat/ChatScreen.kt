@@ -7,6 +7,8 @@ import dev.locus.core.ui.asString
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
+import dev.locus.core.designsystem.WorkingStatusLine
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
 import dev.locus.core.designsystem.LocusFeedbackHost
@@ -128,7 +130,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -569,7 +570,7 @@ internal fun ChatScreen(
     onAnswerQuestion: (String, dev.locus.core.agent.tools.QuestionAnswer) -> Unit = { _, _ -> },
     onDismissMessages: () -> Unit,
     onResume: () -> Unit,
-    onAttach: (List<android.net.Uri>) -> Unit = {},
+    onAttach: (List<android.net.Uri>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(0) },
     onRemoveAttachment: (Part.Attachment) -> Unit = {},
     /** The composer's ✕ on the element picked in the browser for the next message. */
     onRemovePick: () -> Unit = {},
@@ -878,7 +879,7 @@ private data class DockActions(
     val onRemember: (String, dev.locus.core.agent.ApprovalAnswer) -> Unit,
     val onDenyWithReason: ((String, String) -> Unit)?,
     val onAnswerQuestion: (String, dev.locus.core.agent.tools.QuestionAnswer) -> Unit,
-    val onAttach: (List<android.net.Uri>) -> Unit,
+    val onAttach: (List<android.net.Uri>) -> kotlinx.coroutines.Deferred<Int>,
     val onRemoveAttachment: (Part.Attachment) -> Unit,
     val onRemovePick: () -> Unit,
     val onVoiceMode: (() -> Unit)?,
@@ -1602,7 +1603,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, dock.controls.answerBudget, bannerModifier) }
-        state.pendingApproval?.let { ApprovalCard(it, dock.onAnswer, dock.onRemember, bannerModifier, onDenyWithReason = dock.onDenyWithReason) }
+        state.pendingApproval?.let { ApprovalCard(it, dock.onAnswer, dock.onRemember, bannerModifier, onDenyWithReason = dock.onDenyWithReason, diffHighlighter = ChatDiffHighlighter) }
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)
@@ -1953,7 +1954,7 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
                 // One tile per kind of tool used, so the summary shows what sort of work it was.
                 AccentTileStack(allCalls.map { accentFor(it.name) }.distinctBy { it.first }.take(4))
                 Text(label, modifier = Modifier.padding(start = Spacing.sm).weight(1f), style = LocusType.rowSupporting)
-                if (anyRunning && !expanded) StatusDot(Tone.Live, Modifier.padding(end = Spacing.xs))
+                if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
                 if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.critical)
                 Icon(
                     LocusIcons.ChevronRight,
@@ -2311,7 +2312,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                running -> StatusDot(Tone.Live)
+                running -> WorkingMark(compact = true)
                 done -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
                 else -> Text(
                     stringResource(
@@ -2377,7 +2378,10 @@ private fun LiveTurn(state: ChatUiState, streamed: () -> String, reasoning: () -
         // Its own scope: only this reads the text, so a delta recomposes just the bubble.
         LiveText(streamed)
         val hasText by remember { derivedStateOf { streamed().isNotEmpty() } }
-        liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) -> StatusLine(text.asString(), tone) }
+        liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
+            // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
+            if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
+        }
     }
 }
 
@@ -2740,7 +2744,7 @@ private fun liveActivity(tool: String): UiText = when (tool) {
     else -> toolActivityText(tool)
 }
 
-private val TERMINAL_TOOLS = setOf("run_command", "ssh_exec", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "linux_service_start", "linux_service_stop", "linux_service_list", "linux_service_log", "git_inspect", "git_commit")
+private val TERMINAL_TOOLS = setOf("run_command", "ssh_exec", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "linux_service_start", "linux_service_stop", "linux_service_list", "linux_service_log", "git_inspect", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE)
 
 /**
  * A live view next to the chat: the browser the agent drives, or a terminal log of every Linux and
@@ -2827,6 +2831,7 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
                 "linux_service_log" -> "# log of ${arg("name")}"
                 "git_inspect" -> "git ${arg("action") ?: "status"}"
                 "git_commit" -> "git commit -m \"${arg("message")?.lineSequence()?.firstOrNull().orEmpty()}\""
+                dev.locus.core.model.GitTools.RESTORE_FILE -> "git restore --source=HEAD --staged --worktree -- ${arg("path").orEmpty()}"
                 else -> arg("command") ?: run.name
             }
             Column {

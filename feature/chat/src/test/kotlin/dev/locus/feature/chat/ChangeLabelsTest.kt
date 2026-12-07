@@ -140,6 +140,7 @@ class ChangeLabelsTest {
         assertEquals("Moved", label("move_path"))
         assertEquals("Copied", label("copy_path"))
         assertEquals("Created", label("make_directory"))
+        assertEquals("Restored to the last commit", label(dev.locus.core.model.GitTools.RESTORE_FILE))
         assertEquals("Changed", label("something_else"))
         assertEquals("Changed outside the file tools (a command, or you)", label("command", outside = true))
     }
