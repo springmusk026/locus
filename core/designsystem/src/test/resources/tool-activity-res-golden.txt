@@ -10,6 +10,7 @@ BROWSING => string/designsystem_tool_activity_browsing
 RUNNING_COMMAND => string/designsystem_tool_activity_running_command
 CHECKING_CHANGES => string/designsystem_tool_activity_checking_changes
 COMMITTING => string/designsystem_tool_activity_committing
+RESTORING_FILE => string/designsystem_tool_activity_restoring_file
 SEARCHING_FILES => string/designsystem_tool_activity_searching_files
 READING_CODE => string/designsystem_tool_activity_reading_code
 REMOTE_MACHINE => string/designsystem_tool_activity_remote_machine

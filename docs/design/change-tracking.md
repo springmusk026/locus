@@ -52,7 +52,8 @@ The trash already keeps a copy every time a tool replaces or deletes something:
 
 - `write_file`, `edit_file` and `multi_edit` copy the old file first (`Workspace.backup`, reason `OVERWRITTEN`);
 - `delete_path` and the user's deletes move the path there (`DELETED`);
-- `move_path --overwrite` moves the destination there (`MOVED_OVER`).
+- `move_path --overwrite` moves the destination there (`MOVED_OVER`);
+- `git_restore_file` copies the file first (`OVERWRITTEN`) before git puts it back to its last commit, and reports it like a file tool, so it shows on the card and Undo puts the file back ([coding harness](coding-harness.md#fourth-round-undoing-a-file-and-pull-requests)).
 
 Each entry is a folder in the app's private storage holding the payload and a small JSON record. **Nothing expires**: an entry stays until you restore it or delete it from Workspace → Trash. There is no size or age limit.
 

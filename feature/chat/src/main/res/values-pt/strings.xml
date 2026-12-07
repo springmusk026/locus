@@ -1216,6 +1216,7 @@
     <string name="chat_changes_edit_label_copied">Copiou</string>
     <string name="chat_changes_edit_label_created">Criou</string>
     <string name="chat_changes_edit_label_changed">Alterou</string>
+    <string name="chat_changes_edit_label_restored">Restaurou ao último commit</string>
 
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s neste chat</string>

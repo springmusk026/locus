@@ -449,6 +449,7 @@ internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repositor
             "copy_path" -> R.string.chat_changes_edit_label_copied
             "make_directory" -> R.string.chat_changes_edit_label_created
             ShellSnapshots.TOOL -> R.string.chat_changes_edit_label_command
+            dev.locus.core.model.GitTools.RESTORE_FILE -> R.string.chat_changes_edit_label_restored
             else -> R.string.chat_changes_edit_label_changed
         }
     },

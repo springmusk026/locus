@@ -151,7 +151,7 @@ The tool list doesn't change, and neither does the system prompt. The backend is
 | `linux_service_start` / `_stop` / `_list` | A detached job per service on the machine; stop syncs back. |
 | `linux_service_log` | Reads the job's log over SFTP; once the job has finished, syncs back. Also reads a long `run_command`'s job by its id. |
 | Verification card | Unchanged: `run_command`'s result keeps its status line (`Exit code 1 (61.0 s).`). The card adds "On build-server". |
-| File tools, `git_inspect`, `git_commit` | Stay on the phone; edits reach the machine at the next sync. |
+| File tools, `git_inspect`, `git_commit`, `git_restore_file` | Stay on the phone; edits reach the machine at the next sync. |
 
 **Why per call, not frozen per chat.** The other option was freezing the backend into the chat at creation, as projects freeze instructions. That would need a database column and would leave existing chats on the phone after linking. A chat's cached prefix doesn't depend on the backend, so the choice can be made per call. Every routed result says where it ran, on the line after the status:
 

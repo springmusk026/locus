@@ -350,7 +350,7 @@
     <string name="ui_catalog_integration_exa_summary">Neural web search</string>
     <string name="ui_catalog_integration_exa_description">Neural web search. Free: $10 of credits each month (about 1,400 searches), no card needed.</string>
     <string name="ui_catalog_integration_github_summary">Repositories and issues</string>
-    <string name="ui_catalog_integration_github_description">Read repositories and issues; open issues and comment (asks first). Use a fine-grained personal access token.</string>
+    <string name="ui_catalog_integration_github_description">Read repositories, issues and pull requests with their checks; open issues and pull requests and comment (asks first). Use a fine-grained personal access token.</string>
     <string name="ui_catalog_integration_ntfy_summary">Push notifications to your devices</string>
     <string name="ui_catalog_integration_ntfy_description">Push notifications to your other devices through a topic you subscribe to (ntfy.sh or your own server). Scheduled task results go there too (and to Telegram, if set up).</string>
     <string name="ui_catalog_integration_telegram_summary">Messages from your own bot</string>
@@ -562,6 +562,9 @@
     <string name="ui_workflow_tool_read_web">read web pages</string>
     <string name="ui_workflow_tool_commit">commit changes</string>
     <string name="ui_workflow_tool_look_at_changes">look at changes</string>
+    <string name="ui_workflow_tool_restore_file">restore files to their last commit</string>
+    <string name="ui_workflow_tool_create_pr">open pull requests</string>
+    <string name="ui_workflow_tool_check_prs">check pull requests</string>
     <string name="ui_workflow_tool_ask_questions">ask you questions</string>
     <string name="ui_workflow_tool_calculate">calculate</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->

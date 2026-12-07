@@ -1186,6 +1186,7 @@
     <string name="chat_changes_edit_label_copied">Copied</string>
     <string name="chat_changes_edit_label_created">Created</string>
     <string name="chat_changes_edit_label_changed">Changed</string>
+    <string name="chat_changes_edit_label_restored">Restored to the last commit</string>
 
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s for this chat</string>

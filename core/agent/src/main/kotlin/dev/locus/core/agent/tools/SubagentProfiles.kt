@@ -74,7 +74,7 @@ data class AgentProfile(
 
         val WRITE_TOOLS = setOf(
             "write_file", "edit_file", "multi_edit", "move_path", "copy_path", "delete_path", "make_directory",
-            "run_command", "linux_service_start", "linux_service_stop", "git_commit",
+            "run_command", "linux_service_start", "linux_service_stop", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE,
             "ssh_exec", "ssh_job_start", "ssh_job_stop", "sftp_upload", "sftp_download",
         )
 
@@ -82,7 +82,7 @@ data class AgentProfile(
         private val READ_MEMORY = listOf("memory_read", "memory_search", "skill_use", "skill_read_file")
         private val READ_WEB = listOf("web_search", "web_read", "fetch_url", "wikipedia", "weather")
 
-        val LOOK_TOOLS = (READ_FILES + READ_MEMORY + READ_WEB + listOf("chat_history_search", "chat_history_read", "github_repos", "github_issues", "github_read")).toSet()
+        val LOOK_TOOLS = (READ_FILES + READ_MEMORY + READ_WEB + listOf("chat_history_search", "chat_history_read", "github_repos", "github_issues", "github_read", dev.locus.core.model.GitTools.GITHUB_PR)).toSet()
 
         private const val REPORT_HINT = "Your report is all the main agent sees of your work, so make it specific."
 
@@ -90,7 +90,7 @@ data class AgentProfile(
             type = "researcher",
             label = "Researcher",
             description = "Searches and reads the web (no browser), memory and workspace files; returns findings with sources.",
-            tools = READ_WEB + READ_MEMORY + READ_FILES + listOf("chat_history_search", "chat_history_read", "github_repos", "github_issues", "github_read"),
+            tools = READ_WEB + READ_MEMORY + READ_FILES + listOf("chat_history_search", "chat_history_read", "github_repos", "github_issues", "github_read", dev.locus.core.model.GitTools.GITHUB_PR),
             model = MODEL_HELPER,
             instructions = "You research: search the web, read the best sources, and cross-check claims that matter. Prefer primary and recent " +
                 "sources, note dates, and say where sources disagree. Quote exact figures and give the URL for every finding. $REPORT_HINT",
@@ -100,7 +100,7 @@ data class AgentProfile(
             type = "coder",
             label = "Coder",
             description = "Reads and writes workspace files and runs commands in the Linux shell; builds, fixes and tests code.",
-            tools = READ_FILES + listOf("write_file", "edit_file", "multi_edit", "make_directory", "move_path", "copy_path", "delete_path", "run_command", "linux_*", "git_inspect", "git_commit") +
+            tools = READ_FILES + listOf("write_file", "edit_file", "multi_edit", "make_directory", "move_path", "copy_path", "delete_path", "run_command", "linux_*", "git_inspect", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE) +
                 READ_MEMORY + listOf("web_search", "web_read", "fetch_url"),
             instructions = "You write and change code in the workspace and run it in the Linux shell (Alpine, workspace at /workspace). Orient with " +
                 "project_info and code_outline, read before you edit, change code with edit_file or multi_edit, keep changes to what the task asks, " +

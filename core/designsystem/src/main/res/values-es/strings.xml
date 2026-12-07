@@ -57,6 +57,7 @@
     <string name="designsystem_approval_start_service">Iniciar “%1$s”: %2$s</string>
     <string name="designsystem_approval_commit">Hacer commit de %1$s: “%2$s”</string>
     <string name="designsystem_approval_commit_all_changes">todos los cambios</string>
+    <string name="designsystem_approval_git_restore_file">Descartar los cambios sin commit de %1$s (vuelve a su último commit)</string>
     <string name="designsystem_approval_ssh_run">En %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_start">Iniciar un trabajo en segundo plano en %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_stop">Detener el trabajo %1$s en %2$s</string>
@@ -86,6 +87,7 @@
     <string name="designsystem_approval_email_invalid_addresses">(una lista de direcciones no válida, que no se enviará)</string>
     <string name="designsystem_approval_github_create_issue">Abrir la incidencia “%1$s” en %2$s</string>
     <string name="designsystem_approval_github_comment">Comentar en %1$s#%2$s</string>
+    <string name="designsystem_approval_github_create_pr">Abrir la pull request “%1$s” en %2$s: %3$s → %4$s</string>
     <string name="designsystem_approval_vercel_deploy_production">Desplegar %1$s en el proyecto de Vercel %2$s (producción)</string>
     <string name="designsystem_approval_vercel_deploy_preview">Desplegar %1$s en el proyecto de Vercel %2$s (vista previa)</string>
     <string name="designsystem_approval_vercel_redeploy_production">Volver a desplegar %1$s en el proyecto de Vercel %2$s (producción)</string>
@@ -305,6 +307,8 @@
     <string name="designsystem_tool_git_blame_present">Mirar el historial de %1$s</string>
     <string name="designsystem_tool_git_status_past">Revisó el estado de git</string>
     <string name="designsystem_tool_git_status_present">Revisar el estado de git</string>
+    <string name="designsystem_tool_git_restore_file_past">Restauró %1$s a su último commit</string>
+    <string name="designsystem_tool_git_restore_file_present">Restaurar %1$s a su último commit</string>
     <string name="designsystem_tool_commit_past">Hizo commit de “%1$s”</string>
     <string name="designsystem_tool_commit_present">Hacer commit de “%1$s”</string>
     <string name="designsystem_tool_web_search_past">Buscó “%1$s” en la web</string>
@@ -335,6 +339,12 @@
     <string name="designsystem_tool_github_issues_present">Mirar las incidencias de %1$s</string>
     <string name="designsystem_tool_github_create_issue_past">Abrió la incidencia “%1$s” en %2$s</string>
     <string name="designsystem_tool_github_create_issue_present">Abrir la incidencia “%1$s” en %2$s</string>
+    <string name="designsystem_tool_github_prs_past">Miró las pull requests de %1$s</string>
+    <string name="designsystem_tool_github_prs_present">Mirar las pull requests de %1$s</string>
+    <string name="designsystem_tool_github_pr_past">Revisó la pull request #%1$s en %2$s</string>
+    <string name="designsystem_tool_github_pr_present">Revisar la pull request #%1$s en %2$s</string>
+    <string name="designsystem_tool_github_create_pr_past">Abrió la pull request “%1$s” en %2$s</string>
+    <string name="designsystem_tool_github_create_pr_present">Abrir la pull request “%1$s” en %2$s</string>
     <string name="designsystem_tool_github_comment_past">Comentó en %1$s#%2$s</string>
     <string name="designsystem_tool_github_comment_present">Comentar en %1$s#%2$s</string>
     <string name="designsystem_tool_email_reply_past">Respondió a %1$s</string>
@@ -511,6 +521,7 @@
     <string name="designsystem_tool_activity_running_command">Ejecutando un comando</string>
     <string name="designsystem_tool_activity_checking_changes">Revisando los cambios del código</string>
     <string name="designsystem_tool_activity_committing">Haciendo commit de los cambios</string>
+    <string name="designsystem_tool_activity_restoring_file">Restaurando un archivo desde git</string>
     <string name="designsystem_tool_activity_searching_files">Buscando en archivos</string>
     <string name="designsystem_tool_activity_reading_code">Revisando el código</string>
     <string name="designsystem_tool_activity_remote_machine">Trabajando en un equipo remoto</string>

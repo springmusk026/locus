@@ -542,6 +542,14 @@ git_inspect | <every argument> | true => Phrase(GIT_STATUS, done=true, args=[], 
 git_inspect | <every argument> | false => Phrase(GIT_STATUS, done=false, args=[], count=null) => Check git status => Check git status
 git_inspect | <every flag> | true => Phrase(GIT_STATUS, done=true, args=[], count=null) => Checked git status => Checked git status
 git_inspect | <every flag> | false => Phrase(GIT_STATUS, done=false, args=[], count=null) => Check git status => Check git status
+git_restore_file | {} | true => Phrase(GIT_RESTORE_FILE, done=true, args=[String:…], count=null) => Restored … to its last commit => Restored … to its last commit
+git_restore_file | {} | false => Phrase(GIT_RESTORE_FILE, done=false, args=[String:…], count=null) => Restore … to its last commit => Restore … to its last commit
+git_restore_file | not json | true => Phrase(GIT_RESTORE_FILE, done=true, args=[String:…], count=null) => Restored … to its last commit => Restored … to its last commit
+git_restore_file | not json | false => Phrase(GIT_RESTORE_FILE, done=false, args=[String:…], count=null) => Restore … to its last commit => Restore … to its last commit
+git_restore_file | <every argument> | true => Phrase(GIT_RESTORE_FILE, done=true, args=[String:v_path], count=null) => Restored v_path to its last commit => Restored v_path to its last commit
+git_restore_file | <every argument> | false => Phrase(GIT_RESTORE_FILE, done=false, args=[String:v_path], count=null) => Restore v_path to its last commit => Restore v_path to its last commit
+git_restore_file | <every flag> | true => Phrase(GIT_RESTORE_FILE, done=true, args=[String:true], count=null) => Restored true to its last commit => Restored true to its last commit
+git_restore_file | <every flag> | false => Phrase(GIT_RESTORE_FILE, done=false, args=[String:true], count=null) => Restore true to its last commit => Restore true to its last commit
 github_comment | {} | true => Phrase(GITHUB_COMMENT, done=true, args=[String:…, String:…], count=null) => Commented on …#… => Commented on …#…
 github_comment | {} | false => Phrase(GITHUB_COMMENT, done=false, args=[String:…, String:…], count=null) => Comment on …#… => Comment on …#…
 github_comment | not json | true => Phrase(GITHUB_COMMENT, done=true, args=[String:…, String:…], count=null) => Commented on …#… => Commented on …#…
@@ -558,6 +566,14 @@ github_create_issue | <every argument> | true => Phrase(GITHUB_CREATE_ISSUE, don
 github_create_issue | <every argument> | false => Phrase(GITHUB_CREATE_ISSUE, done=false, args=[String:v_title, String:v_repo], count=null) => Open issue “v_title” in v_repo => Open issue “v_title” in v_repo
 github_create_issue | <every flag> | true => Phrase(GITHUB_CREATE_ISSUE, done=true, args=[String:true, String:true], count=null) => Opened issue “true” in true => Opened issue “true” in true
 github_create_issue | <every flag> | false => Phrase(GITHUB_CREATE_ISSUE, done=false, args=[String:true, String:true], count=null) => Open issue “true” in true => Open issue “true” in true
+github_create_pr | {} | true => Phrase(GITHUB_CREATE_PR, done=true, args=[String:…, String:…], count=null) => Opened pull request “…” in … => Opened pull request “…” in …
+github_create_pr | {} | false => Phrase(GITHUB_CREATE_PR, done=false, args=[String:…, String:…], count=null) => Open pull request “…” in … => Open pull request “…” in …
+github_create_pr | not json | true => Phrase(GITHUB_CREATE_PR, done=true, args=[String:…, String:…], count=null) => Opened pull request “…” in … => Opened pull request “…” in …
+github_create_pr | not json | false => Phrase(GITHUB_CREATE_PR, done=false, args=[String:…, String:…], count=null) => Open pull request “…” in … => Open pull request “…” in …
+github_create_pr | <every argument> | true => Phrase(GITHUB_CREATE_PR, done=true, args=[String:v_title, String:v_repo], count=null) => Opened pull request “v_title” in v_repo => Opened pull request “v_title” in v_repo
+github_create_pr | <every argument> | false => Phrase(GITHUB_CREATE_PR, done=false, args=[String:v_title, String:v_repo], count=null) => Open pull request “v_title” in v_repo => Open pull request “v_title” in v_repo
+github_create_pr | <every flag> | true => Phrase(GITHUB_CREATE_PR, done=true, args=[String:true, String:true], count=null) => Opened pull request “true” in true => Opened pull request “true” in true
+github_create_pr | <every flag> | false => Phrase(GITHUB_CREATE_PR, done=false, args=[String:true, String:true], count=null) => Open pull request “true” in true => Open pull request “true” in true
 github_issues | {} | true => Phrase(GITHUB_ISSUES, done=true, args=[String:…], count=null) => Looked at issues in … => Looked at issues in …
 github_issues | {} | false => Phrase(GITHUB_ISSUES, done=false, args=[String:…], count=null) => Look at issues in … => Look at issues in …
 github_issues | not json | true => Phrase(GITHUB_ISSUES, done=true, args=[String:…], count=null) => Looked at issues in … => Looked at issues in …
@@ -566,6 +582,14 @@ github_issues | <every argument> | true => Phrase(GITHUB_ISSUE, done=true, args=
 github_issues | <every argument> | false => Phrase(GITHUB_ISSUE, done=false, args=[String:v_number, String:v_repo], count=null) => Look at #v_number in v_repo => Look at #v_number in v_repo
 github_issues | <every flag> | true => Phrase(GITHUB_ISSUE, done=true, args=[String:true, String:true], count=null) => Looked at #true in true => Looked at #true in true
 github_issues | <every flag> | false => Phrase(GITHUB_ISSUE, done=false, args=[String:true, String:true], count=null) => Look at #true in true => Look at #true in true
+github_pr | {} | true => Phrase(GITHUB_PRS, done=true, args=[String:…], count=null) => Looked at pull requests in … => Looked at pull requests in …
+github_pr | {} | false => Phrase(GITHUB_PRS, done=false, args=[String:…], count=null) => Look at pull requests in … => Look at pull requests in …
+github_pr | not json | true => Phrase(GITHUB_PRS, done=true, args=[String:…], count=null) => Looked at pull requests in … => Looked at pull requests in …
+github_pr | not json | false => Phrase(GITHUB_PRS, done=false, args=[String:…], count=null) => Look at pull requests in … => Look at pull requests in …
+github_pr | <every argument> | true => Phrase(GITHUB_PR, done=true, args=[String:v_number, String:v_repo], count=null) => Checked pull request #v_number in v_repo => Checked pull request #v_number in v_repo
+github_pr | <every argument> | false => Phrase(GITHUB_PR, done=false, args=[String:v_number, String:v_repo], count=null) => Check pull request #v_number in v_repo => Check pull request #v_number in v_repo
+github_pr | <every flag> | true => Phrase(GITHUB_PR, done=true, args=[String:true, String:true], count=null) => Checked pull request #true in true => Checked pull request #true in true
+github_pr | <every flag> | false => Phrase(GITHUB_PR, done=false, args=[String:true, String:true], count=null) => Check pull request #true in true => Check pull request #true in true
 github_read | {} | true => Phrase(READ, done=true, args=[String:…/], count=null) => Read …/ => Read …/
 github_read | {} | false => Phrase(READ, done=false, args=[String:…/], count=null) => Read …/ => Read …/
 github_read | not json | true => Phrase(READ, done=true, args=[String:…/], count=null) => Read …/ => Read …/
@@ -1802,6 +1826,14 @@ List_files | {} | true => Verbatim(List files) => List files => List files
 List_files | {} | false => Verbatim(List files) => List files => List files
 list_files  | {} | true => Verbatim(List files ) => List files  => List files 
 list_files  | {} | false => Verbatim(List files ) => List files  => List files 
+git_restore_file | {"path": "src/app.py"} | true => Phrase(GIT_RESTORE_FILE, done=true, args=[String:src/app.py], count=null) => Restored src/app.py to its last commit => Restored src/app.py to its last commit
+git_restore_file | {"path": "src/app.py"} | false => Phrase(GIT_RESTORE_FILE, done=false, args=[String:src/app.py], count=null) => Restore src/app.py to its last commit => Restore src/app.py to its last commit
+github_pr | {"repo": "me/app", "number": 7} | true => Phrase(GITHUB_PR, done=true, args=[String:7, String:me/app], count=null) => Checked pull request #7 in me/app => Checked pull request #7 in me/app
+github_pr | {"repo": "me/app", "number": 7} | false => Phrase(GITHUB_PR, done=false, args=[String:7, String:me/app], count=null) => Check pull request #7 in me/app => Check pull request #7 in me/app
+github_pr | {"repo": "me/app"} | true => Phrase(GITHUB_PRS, done=true, args=[String:me/app], count=null) => Looked at pull requests in me/app => Looked at pull requests in me/app
+github_pr | {"repo": "me/app"} | false => Phrase(GITHUB_PRS, done=false, args=[String:me/app], count=null) => Look at pull requests in me/app => Look at pull requests in me/app
+github_create_pr | {"repo": "me/app", "title": "Fix login", "head": "fix", "base": "main"} | true => Phrase(GITHUB_CREATE_PR, done=true, args=[String:Fix login, String:me/app], count=null) => Opened pull request “Fix login” in me/app => Opened pull request “Fix login” in me/app
+github_create_pr | {"repo": "me/app", "title": "Fix login", "head": "fix", "base": "main"} | false => Phrase(GITHUB_CREATE_PR, done=false, args=[String:Fix login, String:me/app], count=null) => Open pull request “Fix login” in me/app => Open pull request “Fix login” in me/app
 calculate | {"expression": "15% of 82.40"} | true => Phrase(CALCULATE, done=true, args=[String:15% of 82.40], count=null) => Calculated 15% of 82.40 => Calculated 15% of 82.40
 calculate | {"expression": "15% of 82.40"} | false => Phrase(CALCULATE, done=false, args=[String:15% of 82.40], count=null) => Calculate 15% of 82.40 => Calculate 15% of 82.40
 calculate | {"expression": "days between 2026-12-05 and 2027-03-01, and then a lot more words than any label has room for"} | true => Phrase(CALCULATE, done=true, args=[String:days between 2026-12-05 and 2027-03-01, and then a], count=null) => Calculated days between 2026-12-05 and 2027-03-01, and then a => Calculated days between 2026-12-05 and 2027-03-01, and then a

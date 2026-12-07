@@ -189,6 +189,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
             else -> say(ToolPhrase.GIT_STATUS)
         }
     }
+    on(GitTools.RESTORE_FILE) { say(ToolPhrase.GIT_RESTORE_FILE, arg("path")) }
     on("git_commit") { say(ToolPhrase.COMMIT, opt("message")?.lineSequence()?.firstOrNull()?.take(QUOTE_LONG) ?: "…") }
 
     // The web.
@@ -214,6 +215,8 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("github_read") { say(ToolPhrase.READ, "${arg("repo")}/${opt("path").orEmpty()}") }
     on("github_create_issue") { say(ToolPhrase.GITHUB_CREATE_ISSUE, arg("title"), arg("repo")) }
     on("github_comment") { say(ToolPhrase.GITHUB_COMMENT, arg("repo"), arg("number")) }
+    on(GitTools.GITHUB_PR) { opt("number")?.let { say(ToolPhrase.GITHUB_PR, it, arg("repo")) } ?: say(ToolPhrase.GITHUB_PRS, arg("repo")) }
+    on(GitTools.GITHUB_CREATE_PR) { say(ToolPhrase.GITHUB_CREATE_PR, arg("title"), arg("repo")) }
     on("email_send") { say(if (opt("reply_to_message_id") != null) ToolPhrase.EMAIL_REPLY else ToolPhrase.EMAIL_SEND, arg("to")) }
     on("email_list") {
         val unread = opt("unread_only") == "true"
@@ -320,6 +323,7 @@ private val activityByName: Map<String, ToolActivity> = buildMap {
     on(ToolActivity.RUNNING_COMMAND, "run_command", ProjectRules.ENTRY)
     on(ToolActivity.CHECKING_CHANGES, "git_inspect")
     on(ToolActivity.COMMITTING, "git_commit")
+    on(ToolActivity.RESTORING_FILE, GitTools.RESTORE_FILE)
     on(ToolActivity.SEARCHING_FILES, "search_files", "find_files")
     on(ToolActivity.READING_CODE, "code_outline", "project_info")
     on(ToolActivity.CHECKING_CALENDAR, DeviceIntegrations.CALENDAR_READ)

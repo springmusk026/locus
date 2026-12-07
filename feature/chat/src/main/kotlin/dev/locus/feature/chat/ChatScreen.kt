@@ -2740,7 +2740,7 @@ private fun liveActivity(tool: String): UiText = when (tool) {
     else -> toolActivityText(tool)
 }
 
-private val TERMINAL_TOOLS = setOf("run_command", "ssh_exec", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "linux_service_start", "linux_service_stop", "linux_service_list", "linux_service_log", "git_inspect", "git_commit")
+private val TERMINAL_TOOLS = setOf("run_command", "ssh_exec", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "linux_service_start", "linux_service_stop", "linux_service_list", "linux_service_log", "git_inspect", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE)
 
 /**
  * A live view next to the chat: the browser the agent drives, or a terminal log of every Linux and
@@ -2827,6 +2827,7 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
                 "linux_service_log" -> "# log of ${arg("name")}"
                 "git_inspect" -> "git ${arg("action") ?: "status"}"
                 "git_commit" -> "git commit -m \"${arg("message")?.lineSequence()?.firstOrNull().orEmpty()}\""
+                dev.locus.core.model.GitTools.RESTORE_FILE -> "git restore --source=HEAD --staged --worktree -- ${arg("path").orEmpty()}"
                 else -> arg("command") ?: run.name
             }
             Column {

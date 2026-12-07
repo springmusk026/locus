@@ -1092,6 +1092,7 @@
     <string name="chat_changes_edit_label_copied">已复制</string>
     <string name="chat_changes_edit_label_created">已创建</string>
     <string name="chat_changes_edit_label_changed">已更改</string>
+    <string name="chat_changes_edit_label_restored">已恢复到上次提交</string>
 
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">此对话 %1$s</string>
