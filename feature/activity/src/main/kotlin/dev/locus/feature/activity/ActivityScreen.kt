@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.AccentTile
+import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.EmptyState
@@ -330,10 +332,8 @@ private fun LazyListScope.runItems(
     }
     val last = index
     item(key = "${run.key}:footer", contentType = "footer") {
-        Row(
-            Modifier.cardSegment(last, count).fillMaxWidth().padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            horizontalArrangement = Arrangement.End,
-        ) {
+        // An ActionRow, so the two buttons wrap at 200% font instead of squeezing "Open chat" to a letter a line.
+        ActionRow(Modifier.cardSegment(last, count).padding(vertical = Spacing.xs)) {
             if (!inChat) TextButton(onClick = onViewChat) { Text(stringResource(R.string.activity_run_view_all)) }
             if (run.chat.exists) TextButton(onClick = onOpenChat) { Text(stringResource(R.string.activity_run_open_chat)) }
         }
@@ -391,18 +391,21 @@ private fun RunHeader(run: Run, expanded: Boolean, inChat: Boolean, modifier: Mo
     }
 }
 
-// design-exception: fixed columns keep the timeline's times and durations aligned from row to row
+// design-exception: fixed columns keep the timeline's times and durations aligned from row to row.
+// They grow with the font scale (up to 200%), or a large font cut the time to "7:1…".
 private val TimeColumnWidth = 64.dp
 private val DurationColumnWidth = 44.dp // design-exception: see TimeColumnWidth
+private const val MAX_COLUMN_SCALE = 2f
 
 /** One call in a run's timeline: time, kind, what it did, and only the outcomes worth noticing. */
 @Composable
 private fun CallRow(entry: AuditEntry, modifier: Modifier, onClick: () -> Unit) {
+    val columnScale = LocalDensity.current.fontScale.coerceIn(1f, MAX_COLUMN_SCALE)
     Row(
         modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable(onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SupportingText(timeOf(entry.startedAt), Modifier.width(TimeColumnWidth), style = LocusType.mono, maxLines = 1)
+        SupportingText(timeOf(entry.startedAt), Modifier.width(TimeColumnWidth * columnScale), style = LocusType.mono, maxLines = 1)
         val (accent, icon) = accentFor(entry.toolName)
         AccentTile(accent, icon, size = IconSize.medium)
         Text(
@@ -413,7 +416,7 @@ private fun CallRow(entry: AuditEntry, modifier: Modifier, onClick: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
         )
         decisionPill(entry)?.let { (label, tone) -> LocusChip(stringResource(label), Modifier.padding(end = Spacing.sm), tone = tone) }
-        SupportingText(durationLabel(entry.finishedAt - entry.startedAt), Modifier.widthIn(min = DurationColumnWidth), style = LocusType.mono, maxLines = 1)
+        SupportingText(durationLabel(entry.finishedAt - entry.startedAt), Modifier.widthIn(min = DurationColumnWidth * columnScale), style = LocusType.mono, maxLines = 1)
     }
 }
 

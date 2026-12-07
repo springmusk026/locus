@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
@@ -50,6 +52,7 @@ import dev.locus.core.designsystem.Tone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
@@ -329,7 +332,9 @@ private fun MemoryOrigin(origin: MemoryOriginView, onOpenChat: (String) -> Unit)
         origin.chat?.let { chat ->
             Text(
                 stringResource(R.string.library_memory_from_chat, chat.title),
-                Modifier.clickable(onClickLabel = stringResource(R.string.library_memory_open_chat)) { onOpenChat(chat.id) }.padding(vertical = Spacing.xs),
+                // A full 48dp touch target, the text centred in it.
+                Modifier.clickable(onClickLabel = stringResource(R.string.library_memory_open_chat)) { onOpenChat(chat.id) }
+                    .heightIn(min = Sizes.touchTarget).wrapContentHeight(Alignment.CenterVertically),
                 style = LocusType.supporting,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,

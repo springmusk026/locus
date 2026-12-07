@@ -706,6 +706,7 @@
     <string name="ui_models_browser_filter_free">Free</string>
     <string name="ui_models_browser_loading">Loading the provider\'s models…</string>
     <string name="ui_models_browser_failed">Couldn\'t load the model list: %1$s</string>
+    <string name="ui_models_browser_failed_offline">Couldn\'t reach the provider to load the model list.</string>
     <string name="ui_models_browser_failed_note">The models you chose stay in the picker. Try again when you\'re online.</string>
     <string name="ui_models_browser_empty_list">This provider lists no models. Chats can still use its default.</string>
     <string name="ui_models_browser_no_match">No model matches.</string>

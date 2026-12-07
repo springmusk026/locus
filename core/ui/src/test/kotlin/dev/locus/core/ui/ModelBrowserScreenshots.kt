@@ -36,6 +36,12 @@ class ModelBrowserScreenshots : ScreenshotTest() {
     @Test
     fun failed() = snap("model-browser-failed", heightDp = 1100) { sheet(ModelList.Failed("Unable to resolve host \"openrouter.ai\"")) }
 
+    /** No connection at all: plain words, not the exception's "Unable to resolve host". */
+    @Test
+    fun failedOffline() = snap("model-browser-failed-offline", heightDp = 1100) {
+        sheet(ModelList.Failed("Unable to resolve host \"openrouter.ai\"", unreachable = true))
+    }
+
     private fun models(): List<RemoteModel> {
         val named = listOf(
             RemoteModel("openai/gpt-5", "OpenAI: GPT-5", contextWindow = 400_000, tools = true, vision = true),

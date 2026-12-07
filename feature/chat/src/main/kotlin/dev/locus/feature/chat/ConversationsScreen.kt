@@ -97,6 +97,7 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SetupCard
 import dev.locus.core.model.SetupItem
+import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.StatusLine
@@ -1049,8 +1050,11 @@ private fun TaskResultCard(result: TaskResult, onOpen: () -> Unit, modifier: Mod
     LocusCard(modifier, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(LocusIcons.Clock, size = IconSize.large, tint = MaterialTheme.colorScheme.primary)
-            Text(result.title, Modifier.weight(1f).padding(start = Spacing.sm), style = LocusType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            SupportingText(relativeTime(result.at))
+            // The time goes under the title when beside it would cut the title short (a large font).
+            SideOrBelow(
+                Modifier.weight(1f).padding(start = Spacing.sm),
+                main = { Text(result.title, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            ) { SupportingText(relativeTime(result.at)) }
         }
         SupportingText(
             result.summary.lineSequence().filter { it.isNotBlank() }.joinToString(" ").replace(Regex("[*_#`]"), ""),

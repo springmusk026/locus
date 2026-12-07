@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import dev.locus.core.data.agent.RewindPreview
 import dev.locus.core.data.agent.SummaryDraft
 import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
@@ -38,6 +40,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.TextArea
@@ -281,8 +284,11 @@ private fun ColumnScope.FileList(files: List<RewindFile>, resources: Resources) 
 internal fun LaterBranchRow(onShow: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(LocusIcons.Branch, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.small))
-        SupportingText(stringResource(R.string.chat_later_branch), Modifier.weight(1f).padding(start = Spacing.sm), style = LocusType.rowSupporting)
-        TextButton(onClick = onShow) { Text(stringResource(R.string.chat_later_branch_show)) }
+        // The button goes under the note when beside it would squeeze the note to a word a line (a large font).
+        SideOrBelow(
+            Modifier.weight(1f).padding(start = Spacing.sm),
+            main = { SupportingText(stringResource(R.string.chat_later_branch), style = LocusType.rowSupporting) },
+        ) { TextButton(onClick = onShow) { Text(stringResource(R.string.chat_later_branch_show)) } }
     }
 }
 
@@ -363,7 +369,7 @@ internal fun PendingSummaryCard(draft: SummaryDraft, onReview: () -> Unit, onDis
             Text(stringResource(R.string.chat_summary_pending_title), Modifier.weight(1f).padding(start = Spacing.sm), style = LocusType.cardTitle)
         }
         SupportingText(pluralStringResource(R.plurals.chat_summary_pending_body, draft.replaced, draft.replaced))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        ActionRow(contentPadding = PaddingValues()) {
             TextButton(onClick = onDiscard) { Text(stringResource(R.string.chat_summary_discard)) }
             TextButton(onClick = onReview) { Text(stringResource(R.string.chat_summary_review)) }
         }
