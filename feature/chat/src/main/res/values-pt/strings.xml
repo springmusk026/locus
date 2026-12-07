@@ -2064,6 +2064,7 @@
     <string name="external_tool_show">Ver detalhes</string>
     <string name="external_tool_untitled">Chamada de ferramenta</string>
     <string name="external_tool_running">Em andamento</string>
+    <string name="external_working">%1$s está trabalhando…</string>
     <string name="external_tool_done">Concluído</string>
     <string name="external_tool_failed">Falhou</string>
     <string name="external_tool_terminal">Ele rodou isso num terminal próprio; a saída não aparece aqui.</string>

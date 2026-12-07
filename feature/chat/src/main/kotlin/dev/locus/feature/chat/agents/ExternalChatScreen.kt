@@ -131,7 +131,7 @@ internal fun ExternalChatScreen(
             )
             header == null -> LoadingState(Modifier.padding(padding))
             state.transcript.items.isEmpty() -> EmptyChat(header, Modifier.padding(padding))
-            else -> Transcript(state, changed, actions.changes, padding)
+            else -> Transcript(state, changed, actions.changes, header.spec.name, padding)
         }
     }
     if (confirmDelete) {

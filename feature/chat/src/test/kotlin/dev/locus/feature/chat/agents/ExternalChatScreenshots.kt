@@ -72,6 +72,13 @@ class ExternalChatScreenshots : ScreenshotTest() {
         ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, modes = modes), emptyMap(), null, ExternalChatActions())
     }
 
+    /** A turn running with nothing moving in it yet: the working line under the user's message. */
+    @Test
+    fun thinking() = snap("external-thinking", variants = two) {
+        val t = ExternalTranscript(items = transcript.items.take(1), next = 1)
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, modes = modes), emptyMap(), null, ExternalChatActions())
+    }
+
     @Test
     fun permission() = snap("external-permission", heightDp = 1200, variants = two + Variant.Font200) {
         val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = "rm -rf node_modules && npm install")

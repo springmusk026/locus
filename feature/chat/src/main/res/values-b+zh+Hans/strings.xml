@@ -1870,6 +1870,7 @@
     <string name="external_tool_show">显示详情</string>
     <string name="external_tool_untitled">工具调用</string>
     <string name="external_tool_running">进行中</string>
+    <string name="external_working">%1$s 正在工作…</string>
     <string name="external_tool_done">完成</string>
     <string name="external_tool_failed">失败</string>
     <string name="external_tool_terminal">它在自己的终端中运行了这个命令；输出不在这里显示。</string>

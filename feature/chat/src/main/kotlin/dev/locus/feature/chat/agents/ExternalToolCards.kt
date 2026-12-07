@@ -29,9 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
+import dev.locus.core.data.acp.AcpPermissionOption
 import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolContent
 import dev.locus.core.data.acp.AcpToolKind
@@ -43,7 +46,6 @@ import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -51,8 +53,11 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.ui.FileDiffRows
+import dev.locus.core.ui.largeFont
+import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.R
 
 /** The Locus tool whose colour and icon fit an ACP tool kind. */
@@ -101,7 +106,10 @@ internal fun ToolCallCard(call: AcpToolCall) {
 @Composable
 private fun ToolStatus(status: AcpToolStatus) {
     when (status) {
-        AcpToolStatus.PENDING, AcpToolStatus.IN_PROGRESS -> InlineSpinner(size = IconSize.small, contentDescription = stringResource(R.string.external_tool_running))
+        AcpToolStatus.PENDING, AcpToolStatus.IN_PROGRESS -> {
+            val running = stringResource(R.string.external_tool_running)
+            WorkingMark(Modifier.semantics { contentDescription = running }, compact = true)
+        }
         AcpToolStatus.COMPLETED -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.external_tool_done), tint = Locus.colors.live, modifier = Modifier.size(IconSize.small))
         AcpToolStatus.FAILED -> Icon(LocusIcons.Error, contentDescription = stringResource(R.string.external_tool_failed), tint = Locus.colors.critical, modifier = Modifier.size(IconSize.small))
     }
@@ -118,7 +126,7 @@ private fun ToolDetails(call: AcpToolCall) {
                 is AcpToolContent.Diff -> {
                     val diff = remember(c) { EditPreview.of(c.path, c.oldText, c.newText) }
                     SupportingText(c.path, maxLines = 1)
-                    FileDiffRows(diff)
+                    FileDiffRows(diff, highlighter = ChatDiffHighlighter)
                 }
                 is AcpToolContent.Terminal -> SupportingText(stringResource(R.string.external_tool_terminal))
             }
@@ -161,7 +169,7 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
             }
         }
         val diff = call.content.filterIsInstance<AcpToolContent.Diff>().firstOrNull()
-        if (diff != null) FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) })
+        if (diff != null) FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter)
         call.content.filterIsInstance<AcpToolContent.Text>().firstOrNull()?.takeIf { it.text.isNotBlank() }?.let { OutputBlock(it.text) }
         call.input?.takeIf { diff == null && it.trim() != call.title.trim() }?.let { CommandBlock(it, Modifier.padding(top = Spacing.sm)) }
         PermissionButtons(permission, onAnswer)
@@ -171,24 +179,46 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
 /** The agent's options; the first that allows once (else the first that allows) is the filled button. */
 @Composable
 private fun PermissionButtons(permission: ExternalPermission, onAnswer: (Long, String?) -> Unit) {
-    ActionRow(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues()) {
-        val options = permission.options
-        val primary = options.firstOrNull { it.kind == AcpOptionKind.ALLOW_ONCE } ?: options.firstOrNull { it.kind?.allows == true }
-        options.forEach { o ->
-            val label = when (o.id) {
-                ExternalAgentSession.ALLOW -> stringResource(R.string.external_permission_allow)
-                ExternalAgentSession.REJECT -> stringResource(R.string.external_permission_deny)
-                else -> o.name
-            }
-            if (o == primary) {
-                Button(onClick = { onAnswer(permission.id, o.id) }) { Text(label) }
-            } else {
-                OutlinedButton(onClick = { onAnswer(permission.id, o.id) }) { Text(label) }
-            }
+    val options = permission.options
+    val primary = options.firstOrNull { it.kind == AcpOptionKind.ALLOW_ONCE } ?: options.firstOrNull { it.kind?.allows == true }
+    val button = @Composable { o: AcpPermissionOption, modifier: Modifier ->
+        val label = when (o.id) {
+            ExternalAgentSession.ALLOW -> stringResource(R.string.external_permission_allow)
+            ExternalAgentSession.REJECT -> stringResource(R.string.external_permission_deny)
+            else -> o.name
+        }
+        if (o == primary) {
+            Button(onClick = { onAnswer(permission.id, o.id) }, modifier = modifier) { Text(label) }
+        } else {
+            OutlinedButton(onClick = { onAnswer(permission.id, o.id) }, modifier = modifier) { Text(label) }
+        }
+    }
+    if (options.size >= STACK_AT || largeFont()) {
+        // As Locus's own approval card at a large font: full width, stacked, so no label wraps alone onto a line.
+        Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            stackOrder(options, primary).forEach { button(it, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        ActionRow(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues()) {
+            // End-aligned, the primary last (nearest the thumb), as on Locus's approval card.
+            stackOrder(options, primary).reversed().forEach { button(it, Modifier) }
         }
     }
 }
 
+/** The primary first, the other allows, then the rejects last. */
+private fun stackOrder(options: List<AcpPermissionOption>, primary: AcpPermissionOption?): List<AcpPermissionOption> =
+    options.sortedBy { o ->
+        when {
+            o == primary -> 0
+            o.kind?.allows == false -> 2
+            else -> 1
+        }
+    }
+
 /** The details chevron's turn: pointing up when open, down when closed. */
 private const val CHEVRON_UP = -90f
 private const val CHEVRON_DOWN = 90f
+
+/** From this many options the buttons stack, full width. */
+private const val STACK_AT = 3

@@ -13,16 +13,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import dev.locus.core.data.acp.AcpAuthMethod
 import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AcpPlanEntry
@@ -47,6 +42,7 @@ import dev.locus.feature.chat.ChecklistStrip
 import dev.locus.feature.chat.ComposerFieldRow
 import dev.locus.feature.chat.ComposerFlags
 import dev.locus.feature.chat.ComposerPlaceholder
+import dev.locus.feature.chat.rememberComposerTextState
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.RoundAction
 
@@ -68,18 +64,19 @@ internal fun ExternalComposer(
     // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
     val flags = ComposerFlags(enabled, running = false, answering = false, aside = false, asking = false, canSend = canSend, canListen = false, imeSend = false)
     val focus = remember { FocusRequester() }
-    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val box = rememberComposerTextState(text, onTextChange)
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface()) {
         val plan = state.transcript.plan
         if (!plan.isNullOrEmpty()) {
             ChecklistStrip(plan.map(AcpPlanEntry::toTodo), running = state.working)
             GroupDivider(inset = Spacing.lg)
         }
+        // No pictures in v1 (docs/design/external-agents.md, "Not in v1"): a pasted one isn't attached.
         ComposerFieldRow(
-            text, onTextChange, flags,
+            text, flags,
             ComposerPlaceholder(stringResource(R.string.external_composer_placeholder, agentName), planMode = false),
-            onSend, focus, panels = emptyList(), field = field,
-        ) { field = it }
+            onSend, focus, panels = emptyList(), state = box, attach = {},
+        )
         Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             state.modes?.takeIf { it.available.size > 1 }?.let { ModePill(it, enabled = !busy, onModes) }
             Spacer(Modifier.weight(1f))

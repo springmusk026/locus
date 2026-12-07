@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.repository.TrackedChange
@@ -28,6 +29,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
+import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UserBubbleShape
 import dev.locus.feature.chat.AssistantMarkdown
@@ -49,6 +51,11 @@ private sealed interface Line {
     data class Changes(val turn: String, val files: List<TrackedChange>) : Line {
         override val key: String get() = "$turn:changes"
     }
+
+    /** The turn runs but nothing in it moves: no reply being written, no tool running. */
+    data object Working : Line {
+        override val key: String get() = "working"
+    }
 }
 
 /** The rows: each turn's items, then its changes once the turn is over (or as they come, for an earlier turn). */
@@ -67,11 +74,13 @@ private fun rows(state: ExternalChatState, changed: Map<String, List<TrackedChan
         out += Line.Item(item, streaming = state.working && i == items.lastIndex && item is ExternalItem.Agent)
     }
     close()
+    val toolRunning = items.any { it is ExternalItem.Tool && (it.call.status == AcpToolStatus.PENDING || it.call.status == AcpToolStatus.IN_PROGRESS) }
+    if (state.working && !toolRunning && items.lastOrNull() !is ExternalItem.Agent) out += Line.Working
     return out
 }
 
 @Composable
-internal fun Transcript(state: ExternalChatState, changed: Map<String, List<TrackedChange>>, changeActions: ChangeActions, padding: PaddingValues) {
+internal fun Transcript(state: ExternalChatState, changed: Map<String, List<TrackedChange>>, changeActions: ChangeActions, agentName: String, padding: PaddingValues) {
     val rows = remember(state.transcript, state.working, changed) { rows(state, changed) }
     val list = rememberLazyListState()
     // Follows the agent while it writes.
@@ -87,13 +96,14 @@ internal fun Transcript(state: ExternalChatState, changed: Map<String, List<Trac
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        items(rows, key = { it.key }) { row -> TranscriptLine(row, changeActions) }
+        items(rows, key = { it.key }) { row -> TranscriptLine(row, changeActions, agentName) }
     }
 }
 
 @Composable
-private fun TranscriptLine(row: Line, changeActions: ChangeActions) {
+private fun TranscriptLine(row: Line, changeActions: ChangeActions, agentName: String) {
     when (row) {
+        Line.Working -> WorkingStatusLine(stringResource(R.string.external_working, agentName), Modifier.fillMaxWidth())
         is Line.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), changeActions)
         is Line.Item -> when (val item = row.item) {
             is ExternalItem.User -> UserMessage(item.text)
