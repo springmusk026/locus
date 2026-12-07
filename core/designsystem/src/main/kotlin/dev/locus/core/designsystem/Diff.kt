@@ -193,7 +193,8 @@ private fun DiffGutter(numbers: DiffLineNumbers?, digits: Int) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val width = remember(digits, density, measurer) { with(density) { measurer.measure("0".repeat(digits), GutterStyle).size.width.toDp() } }
-    val color = Locus.diff.meta.copy(alpha = Emphasis.muted)
+    // Full meta colour, not muted: the numbers sit on the tinted added/removed rows and must reach 4.5:1 there.
+    val color = Locus.diff.meta
     Row(Modifier.padding(end = Spacing.xs).clearAndSetSemantics {}) {
         listOf(numbers?.old, numbers?.new).forEachIndexed { i, n ->
             Text(
