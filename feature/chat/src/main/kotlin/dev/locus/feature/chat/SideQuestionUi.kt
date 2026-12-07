@@ -26,15 +26,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.agent.SideThread
+import dev.locus.core.designsystem.ShimmerText
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.Tone
 
 /** What the composer's text asks for, when it's the `/btw` command. */
 internal sealed interface SideCommand {
@@ -104,8 +104,8 @@ internal fun SideQuestionCard(
                 when {
                     current.error != null -> Text(current.error!!, style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.error)
                     current.answer.isEmpty() && !current.done -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusDot(Tone.Live)
-                        SupportingText(stringResource(R.string.chat_side_answering), Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting)
+                        WorkingMark()
+                        ShimmerText(stringResource(R.string.chat_side_answering), Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting)
                     }
                     current.done -> SideAnswer(current.answer)
                     else -> Text(current.answer, style = LocusType.rowSupporting)

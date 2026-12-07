@@ -2,6 +2,7 @@ package dev.locus.feature.chat
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.formatDateTime
@@ -451,7 +452,7 @@ private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
         needsYou > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_you, needsYou, needsYou), Tone.Caution)
         // Wraps rather than cutting "needs your approval" at a large font.
         approvals > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_approval, approvals, approvals), Tone.Caution)
-        running > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), Tone.Live)
+        running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), maxLines = 2)
         else -> {
             val model = state.defaultModel
             StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
@@ -637,14 +638,11 @@ private fun ActiveChatCard(row: ConversationRow, activeTool: (String) -> String?
             ChatLeading(row)
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text(row.shownTitle(), style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                WrappingStatusLine(
-                    when {
-                        row.needsApproval -> stringResource(R.string.chat_home_waiting_approval)
-                        tool != null -> localizedToolActivity(tool)
-                        else -> stringResource(R.string.chat_home_thinking)
-                    },
-                    tone,
-                )
+                if (row.needsApproval) {
+                    WrappingStatusLine(stringResource(R.string.chat_home_waiting_approval), tone)
+                } else {
+                    WorkingStatusLine(tool?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_home_thinking), maxLines = 2)
+                }
             }
             Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -759,7 +757,7 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                 when {
                     match != null -> SearchMatch(match)
                     row.needsApproval -> StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution)
-                    row.running -> StatusLine(stringResource(R.string.chat_home_working_status), Tone.Live)
+                    row.running -> WorkingStatusLine(stringResource(R.string.chat_home_working_status))
                     row.interrupted -> StatusLine(stringResource(R.string.chat_home_stopped_early), Tone.Caution)
                     // Unsent text left in the chat's composer (#319), on one line.
                     row.draft != null -> SupportingText(

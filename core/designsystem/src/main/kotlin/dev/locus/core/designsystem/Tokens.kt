@@ -4,6 +4,10 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
@@ -119,8 +123,17 @@ object Motion {
     /** Between items that enter one after another. */
     const val STAGGER_MS = 40
 
-    /** The live dot's halo, the only motion that loops, and only while something runs. */
+    /** The live dot's halo. It loops, and only while something is up. */
     const val PULSE_MS = 1400
+
+    /**
+     * One pass of the working sweep ([WorkingMark], [ShimmerText]): the mark's dot crossing its track and
+     * the light crossing the label, left to right. It loops only while the work runs.
+     */
+    const val SWEEP_MS = 1800
+
+    /** The working sweep: constant speed, so the light reads as travelling, not easing in and out. */
+    fun <T> sweep(): InfiniteRepeatableSpec<T> = infiniteRepeatable(tween(SWEEP_MS, easing = LinearEasing), RepeatMode.Restart)
 
     val Easing: Easing = FastOutSlowInEasing
 

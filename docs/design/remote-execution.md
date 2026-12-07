@@ -211,7 +211,7 @@ Gaps:
 ### UI
 
 - **Project editor.** A "Where commands run" row (This phone (Linux), or "On build-server" with the folder) opens the sheet above. Choosing the phone again asks first, in a sheet, and leaves the copy on the machine.
-- **Chat header.** Next to the project chip: "Runs on build-server". It becomes "Syncing with build-server" or "Running on build-server" with a live dot while that's happening. Tapping it opens a sheet explaining what runs there, with a link to the project's settings.
+- **Chat header.** Next to the project chip: "Runs on build-server". It becomes "Syncing with build-server" or "Running on build-server" with the working mark while that's happening. Tapping it opens a sheet explaining what runs there, with a link to the project's settings.
 
 All confirmations are sheets.
 

@@ -7,6 +7,8 @@ import dev.locus.core.ui.asString
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
+import dev.locus.core.designsystem.WorkingStatusLine
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
 import dev.locus.core.designsystem.LocusFeedbackHost
@@ -128,7 +130,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -1953,7 +1954,7 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
                 // One tile per kind of tool used, so the summary shows what sort of work it was.
                 AccentTileStack(allCalls.map { accentFor(it.name) }.distinctBy { it.first }.take(4))
                 Text(label, modifier = Modifier.padding(start = Spacing.sm).weight(1f), style = LocusType.rowSupporting)
-                if (anyRunning && !expanded) StatusDot(Tone.Live, Modifier.padding(end = Spacing.xs))
+                if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
                 if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.critical)
                 Icon(
                     LocusIcons.ChevronRight,
@@ -2311,7 +2312,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                running -> StatusDot(Tone.Live)
+                running -> WorkingMark(compact = true)
                 done -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
                 else -> Text(
                     stringResource(
@@ -2377,7 +2378,10 @@ private fun LiveTurn(state: ChatUiState, streamed: () -> String, reasoning: () -
         // Its own scope: only this reads the text, so a delta recomposes just the bubble.
         LiveText(streamed)
         val hasText by remember { derivedStateOf { streamed().isNotEmpty() } }
-        liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) -> StatusLine(text.asString(), tone) }
+        liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
+            // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
+            if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
+        }
     }
 }
 

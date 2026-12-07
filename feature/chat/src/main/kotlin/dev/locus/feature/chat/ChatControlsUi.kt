@@ -3,6 +3,8 @@ package dev.locus.feature.chat
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.ShimmerText
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.descriptionRes
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.ui.largeFont
@@ -70,8 +72,6 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
-import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Effort
 import dev.locus.core.model.TodoItem
@@ -360,7 +360,7 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (running && current?.status == TodoStatus.IN_PROGRESS && !open) StatusDot(Tone.Live, Modifier.padding(horizontal = Spacing.xs))
+            if (running && current?.status == TodoStatus.IN_PROGRESS && !open) WorkingMark(Modifier.padding(horizontal = Spacing.xs), compact = true)
             Icon(
                 LocusIcons.ChevronRight,
                 contentDescription = null,
@@ -381,7 +381,7 @@ private fun TodoRow(item: TodoItem, running: Boolean) {
             when (item.status) {
                 TodoStatus.COMPLETED -> Icon(LocusIcons.Check, contentDescription = doneLabel, tint = Locus.colors.live, modifier = Modifier.size(IconSize.small))
                 TodoStatus.IN_PROGRESS -> if (running) {
-                    StatusDot(Tone.Live, Modifier.semantics { contentDescription = inProgress })
+                    WorkingMark(Modifier.semantics { contentDescription = inProgress }, compact = true)
                 } else {
                     Box(Modifier.size(TodoMark).border(Stroke.bold, MaterialTheme.colorScheme.primary, CircleShape).semantics { contentDescription = inProgress })
                 }
@@ -483,8 +483,13 @@ internal fun LiveThinking(reasoning: () -> String, since: Long, thoughtMs: Long?
                 .padding(vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (thinking) StatusDot(Tone.Live) else Icon(ChatGlyphs.Thought, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.small))
-            SupportingText(label, Modifier.padding(start = Spacing.xs), style = LocusType.chip)
+            if (thinking) {
+                WorkingMark()
+                ShimmerText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip)
+            } else {
+                Icon(ChatGlyphs.Thought, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.small))
+                SupportingText(label, Modifier.padding(start = Spacing.xs), style = LocusType.chip)
+            }
             ExpandChevron(open)
         }
         AnimatedVisibility(open) {

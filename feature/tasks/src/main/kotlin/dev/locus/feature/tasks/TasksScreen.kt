@@ -45,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
@@ -190,7 +191,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                         val running = tasks.count { it.active == RunNowStatus.RUNNING }
                         val active = tasks.count { it.task.enabled }
                         when {
-                            running > 0 -> StatusLine(pluralStringResource(R.plurals.tasks_list_status_running, running, running), Tone.Live)
+                            running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.tasks_list_status_running, running, running))
                             active == 0 -> StatusLine(stringResource(R.string.tasks_list_status_paused), Tone.Neutral)
                             else -> StatusLine(stringResource(R.string.tasks_list_status_on, active, tasks.size), Tone.Brand)
                         }
