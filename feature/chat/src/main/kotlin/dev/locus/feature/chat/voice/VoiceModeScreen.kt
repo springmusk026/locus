@@ -411,7 +411,7 @@ private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAns
             Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) { dev.locus.core.ui.MemoryChangeRows(change) }
         }
         // A file edit shows the change it would make; the diff scrolls in place.
-        request.preview?.diff?.let { diff -> dev.locus.core.ui.FileDiffRows(diff) }
+        request.preview?.diff?.let { diff -> dev.locus.core.ui.FileDiffRows(diff, highlighter = dev.locus.feature.chat.ChatDiffHighlighter) }
         Text(
             when {
                 reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)

@@ -19,6 +19,9 @@ import dev.locus.core.designsystem.DiffLineKind
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.diffLineKinds
 import dev.locus.core.designsystem.diffWithoutFileHeaders
+import dev.locus.core.designsystem.DiffLines
+import dev.locus.core.designsystem.diffLines
+import dev.locus.core.designsystem.rememberDiffCode
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -30,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -437,6 +439,21 @@ internal fun diffBody(diff: String?): List<Pair<String, DiffLineKind>> {
     return body.zip(diffLineKinds(body))
 }
 
+/** [diffBody] ready for the sheet: each line's kind and its old and new numbers ([diffLines]). */
+internal fun diffSheetLines(diff: String?): DiffLines =
+    diffLines(diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty()))
+
+/** A diff's lines in the sheet: numbered, and in the chat's code colours ([ChatDiffHighlighter]) for a language it knows. */
+@Composable
+private fun SheetDiffLines(diff: DiffLines, path: String, modifier: Modifier = Modifier) {
+    val code = rememberDiffCode(diff, path, ChatDiffHighlighter)
+    Column(modifier.fillMaxWidth()) {
+        diff.lines.forEachIndexed { i, line ->
+            DiffLine(line, kind = diff.kinds[i], numbers = diff.numbers[i], digits = diff.digits, code = code.getOrNull(i))
+        }
+    }
+}
+
 /** "write_file" → "Wrote the file", a command → "Changed by a command or you". */
 internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repository.FileEdit): String = resources.getString(
     when {
@@ -449,6 +466,7 @@ internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repositor
             "copy_path" -> R.string.chat_changes_edit_label_copied
             "make_directory" -> R.string.chat_changes_edit_label_created
             ShellSnapshots.TOOL -> R.string.chat_changes_edit_label_command
+            dev.locus.core.model.GitTools.RESTORE_FILE -> R.string.chat_changes_edit_label_restored
             else -> R.string.chat_changes_edit_label_changed
         }
     },
@@ -461,7 +479,8 @@ internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repositor
  */
 @Composable
 private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: () -> Unit, onUndo: () -> Unit) {
-    val lines = remember(change.diff) { diffBody(change.diff) }
+    val lines = remember(change.diff) { diffSheetLines(change.diff) }
+    val code = rememberDiffCode(lines, change.path, ChatDiffHighlighter)
     var openEdits by rememberSaveable(change.id) { mutableStateOf(emptySet<Int>()) }
     // Changed since the agent's last edit (a command, the user, a later turn): no per-edit detail for that.
     val changedSince by produceState(false, change.id, change.updatedAt) {
@@ -491,13 +510,22 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
             when {
                 change.isDirectory -> item { SupportingText(stringResource(R.string.chat_changes_folder), style = LocusType.rowSupporting) }
                 change.binary -> item { SupportingText(stringResource(R.string.chat_changes_binary), style = LocusType.rowSupporting) }
-                lines.isEmpty() -> item {
+                lines.size == 0 -> item {
                     SupportingText(
                         stringResource(if (change.diff == null) R.string.chat_changes_too_large else R.string.chat_changes_no_lines),
                         style = LocusType.rowSupporting,
                     )
                 }
-                else -> items(lines) { (line, kind) -> DiffLine(line, Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)), kind = kind) }
+                else -> items(lines.size) { i ->
+                    DiffLine(
+                        lines.lines[i],
+                        Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)),
+                        kind = lines.kinds[i],
+                        numbers = lines.numbers[i],
+                        digits = lines.digits,
+                        code = code.getOrNull(i),
+                    )
+                }
             }
             item(key = "history") {
                 Text(
@@ -557,9 +585,8 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
                             }
                         }
                         if (open) {
-                            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))) {
-                                diffBody(edit.diff).forEach { (line, kind) -> DiffLine(line, kind = kind) }
-                            }
+                            val editLines = remember(edit.diff) { diffSheetLines(edit.diff) }
+                            SheetDiffLines(editLines, change.path, Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)))
                         }
                     }
                 }

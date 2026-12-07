@@ -297,7 +297,7 @@
     <string name="ui_catalog_integration_exa_summary">Pesquisa neural na web</string>
     <string name="ui_catalog_integration_exa_description">Pesquisa neural na web. Grátis: US$ 10 em créditos por mês (cerca de 1.400 pesquisas), sem cartão.</string>
     <string name="ui_catalog_integration_github_summary">Repositórios e issues</string>
-    <string name="ui_catalog_integration_github_description">Lê repositórios e issues; abre issues e comenta (pergunta antes). Use um token de acesso pessoal refinado.</string>
+    <string name="ui_catalog_integration_github_description">Lê repositórios, issues e pull requests com suas verificações; abre issues e pull requests e comenta (pergunta antes). Use um token de acesso pessoal refinado.</string>
     <string name="ui_catalog_integration_ntfy_summary">Notificações push nos seus dispositivos</string>
     <string name="ui_catalog_integration_ntfy_description">Notificações push nos seus outros dispositivos por meio de um tópico que você assina (ntfy.sh ou seu próprio servidor). Os resultados das tarefas agendadas também vão para lá (e para o Telegram, se configurado).</string>
     <string name="ui_catalog_integration_telegram_summary">Mensagens do seu próprio bot</string>
@@ -502,6 +502,9 @@
     <string name="ui_workflow_tool_read_web">ler páginas da web</string>
     <string name="ui_workflow_tool_commit">fazer commit de alterações</string>
     <string name="ui_workflow_tool_look_at_changes">ver as alterações</string>
+    <string name="ui_workflow_tool_restore_file">restaurar arquivos ao último commit</string>
+    <string name="ui_workflow_tool_create_pr">abrir pull requests</string>
+    <string name="ui_workflow_tool_check_prs">verificar pull requests</string>
     <string name="ui_workflow_tool_ask_questions">fazer perguntas a você</string>
     <string name="ui_workflow_tool_calculate">fazer cálculos</string>
     <!-- Lock screen and the system prompt (LockScreen.kt, DeviceAuth.kt, docs/design/app-lock.md). -->

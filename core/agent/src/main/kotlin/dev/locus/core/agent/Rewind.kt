@@ -111,7 +111,7 @@ object Rewind {
     }
 
     /** The workspace file tools whose changes change tracking records, so a rewind puts them back. */
-    val TRACKED_FILE_TOOLS = setOf("write_file", "edit_file", "multi_edit", "move_path", "copy_path", "delete_path", "make_directory")
+    val TRACKED_FILE_TOOLS = setOf("write_file", "edit_file", "multi_edit", "move_path", "copy_path", "delete_path", "make_directory", dev.locus.core.model.GitTools.RESTORE_FILE)
 
     /** Decisions under which a call didn't run. */
     private val NOT_RUN = setOf(

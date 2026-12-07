@@ -40,6 +40,9 @@ internal fun workflowToolNameRes(name: String): Int? = when (name) {
     "web_read", "fetch_url" -> R.string.ui_workflow_tool_read_web
     "git_commit" -> R.string.ui_workflow_tool_commit
     "git_inspect" -> R.string.ui_workflow_tool_look_at_changes
+    dev.locus.core.model.GitTools.RESTORE_FILE -> R.string.ui_workflow_tool_restore_file
+    dev.locus.core.model.GitTools.GITHUB_CREATE_PR -> R.string.ui_workflow_tool_create_pr
+    dev.locus.core.model.GitTools.GITHUB_PR -> R.string.ui_workflow_tool_check_prs
     "ask_user" -> R.string.ui_workflow_tool_ask_questions
     dev.locus.core.model.Calculations.TOOL -> R.string.ui_workflow_tool_calculate
     else -> null

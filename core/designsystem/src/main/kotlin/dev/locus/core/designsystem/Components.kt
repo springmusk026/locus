@@ -362,7 +362,10 @@ fun SectionNote(text: String, modifier: Modifier = Modifier) {
 // State
 // ---------------------------------------------------------------------------------------------
 
-/** A state dot. Only a live dot moves, and only while something is actually running. */
+/**
+ * A state dot. Only a live dot moves, and only while something is up (a service, a mode). Locus doing
+ * something now is the [WorkingMark] or [WorkingStatusLine], not this dot.
+ */
 @Composable
 fun StatusDot(tone: Tone, modifier: Modifier = Modifier, size: Dp = IconSize.dot) {
     val color = tone.color()

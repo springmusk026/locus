@@ -34,7 +34,7 @@ object Taint {
         "fetch_url", "web_search", "web_read", "wikipedia",
         "mcp_call", "mcp_list_tools", "connector_call",
         "email_list", "email_read",
-        "github_issues", "github_read",
+        "github_issues", "github_read", dev.locus.core.model.GitTools.GITHUB_PR,
         "run_command", "linux_service_start", "linux_service_log", "ssh_exec", "ssh_job_status",
         // A helper's report is the helper's summary of whatever it read.
         SubagentTools.SPAWN, SubagentTools.WAIT, SubagentTools.SEND,

@@ -33,7 +33,7 @@ object ToolDiscovery {
      * and with it the provider's cached prefix, stays exactly as it was (docs/design/android-bridge.md).
      */
     val DISCOVERY_ONLY: Set<String> = dev.locus.core.model.DeviceIntegrations.ALL + dev.locus.core.model.ProviderDrafts.TOOL + dev.locus.core.model.ViewImages.TOOL +
-        dev.locus.core.model.Calculations.TOOL
+        dev.locus.core.model.Calculations.TOOL + dev.locus.core.model.GitTools.ALL
 
     /**
      * The tools a v1 chat declares up front. Chosen by evidence, not taste (see the design doc):
@@ -137,7 +137,8 @@ object ToolDiscovery {
         "Render" to { n: String -> n.startsWith("render_") },
         "email (list, read, send)" to { n: String -> n.startsWith("email_") },
         "SSH and SFTP on the user's machines" to { n: String -> n.startsWith("ssh_") || n.startsWith("sftp_") },
-        "Linux services and git commits" to { n: String -> n.startsWith("linux_service_") || n == "git_commit" },
+        // git_restore_file joins this group under its old wording, so a chat's find_tools description doesn't change.
+        "Linux services and git commits" to { n: String -> n.startsWith("linux_service_") || n == "git_commit" || n == dev.locus.core.model.GitTools.RESTORE_FILE },
         "memory_forget, skill_create, connector_create, agent_create" to { n: String ->
             // provider_draft joins this group under its old wording, so a chat's find_tools description doesn't change.
             n == "memory_forget" || n == "skill_create" || n == "connector_create" || n == SubagentTools.CREATE || n == dev.locus.core.model.ProviderDrafts.TOOL

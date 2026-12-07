@@ -12,11 +12,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.FileDiff
+import dev.locus.core.designsystem.DiffHighlighter
 import dev.locus.core.designsystem.DiffLine
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.Locus
@@ -25,15 +27,18 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.diff
+import dev.locus.core.designsystem.diffLines
+import dev.locus.core.designsystem.rememberDiffCode
 
 /**
  * What a write_file, edit_file or multi_edit call would do to its file ([FileDiff]), on the approval card:
- * the line counts, then the unified diff in the changes sheet's colours, scrolling in place past
+ * the line counts, then the unified diff in the changes sheet's colours, with line numbers and, where the
+ * screen passes a [highlighter], syntax colours, scrolling in place past
  * [Sizes.inlineScroll], with a note for the changed lines past the cap. Without a diff, one line says why: the
  * edit wouldn't match (caution), nothing would change, or the file is binary, too large or can't be read.
  */
 @Composable
-fun FileDiffRows(diff: FileDiff, modifier: Modifier = Modifier) {
+fun FileDiffRows(diff: FileDiff, modifier: Modifier = Modifier, highlighter: DiffHighlighter? = null) {
     Column(modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         when {
             diff.state == FileDiff.State.NO_MATCH -> Text(
@@ -42,14 +47,14 @@ fun FileDiffRows(diff: FileDiff, modifier: Modifier = Modifier) {
                 color = Locus.colors.onCautionContainer,
             )
             diff.lines.isEmpty() -> SupportingText(stringResource(noDiffText(diff.state)), style = LocusType.rowSupporting)
-            else -> DiffBody(diff)
+            else -> DiffBody(diff, highlighter)
         }
     }
 }
 
 /** A diff with lines: the counts, a lenient-match note, the lines, then what's past the cap and hidden characters. */
 @Composable
-private fun DiffBody(diff: FileDiff) = Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
     if (diff.state == FileDiff.State.NEW_FILE) {
         SupportingText(pluralStringResource(R.plurals.ui_approval_diff_new_file, diff.added, formatLines(diff.added)), style = LocusType.rowSupporting)
     } else {
@@ -70,7 +75,11 @@ private fun DiffBody(diff: FileDiff) = Column(verticalArrangement = Arrangement.
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
             .verticalScroll(rememberScrollState()),
     ) {
-        diff.lines.forEach { DiffLine(it) }
+        val shown = remember(diff.lines) { diffLines(diff.lines) }
+        val code = rememberDiffCode(shown, diff.path, highlighter)
+        shown.lines.forEachIndexed { i, line ->
+            DiffLine(line, kind = shown.kinds[i], numbers = shown.numbers[i], digits = shown.digits, code = code.getOrNull(i))
+        }
     }
     if (diff.moreChanged > 0) {
         SupportingText(pluralStringResource(R.plurals.ui_approval_diff_more, diff.moreChanged, formatLines(diff.moreChanged)), style = LocusType.rowSupporting)

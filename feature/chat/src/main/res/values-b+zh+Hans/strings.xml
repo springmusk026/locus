@@ -618,6 +618,16 @@
     <string name="chat_composer_summarise_unavailable">对话变长且没有任务在运行时可用。</string>
     <string name="chat_composer_options_note">模型、思考和工具就在文本框下方的栏中，点按即可。</string>
     <string name="chat_composer_remove">移除 %1$s</string>
+    <string name="chat_composer_paste_busy">Locus 完成后才能添加图片，届时请再粘贴一次。</string>
+    <plurals name="chat_composer_paste_refused">
+        <item quantity="other">这里只能粘贴图片：%1$d 个文件未添加。请用 + 附加。</item>
+    </plurals>
+    <plurals name="chat_composer_attach_failed">
+        <item quantity="other">无法附加 %1$d 个文件：无法读取。</item>
+    </plurals>
+    <plurals name="chat_composer_attaching">
+        <item quantity="other">正在添加 %1$d 个文件…</item>
+    </plurals>
     <plurals name="chat_memory_read">
         <item quantity="other">读取了 %1$d 条记忆笔记</item>
     </plurals>
@@ -1092,6 +1102,7 @@
     <string name="chat_changes_edit_label_copied">已复制</string>
     <string name="chat_changes_edit_label_created">已创建</string>
     <string name="chat_changes_edit_label_changed">已更改</string>
+    <string name="chat_changes_edit_label_restored">已恢复到上次提交</string>
 
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">此对话 %1$s</string>

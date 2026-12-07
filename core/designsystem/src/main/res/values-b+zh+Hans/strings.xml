@@ -51,6 +51,7 @@
     <string name="designsystem_approval_start_service">启动“%1$s”：%2$s</string>
     <string name="designsystem_approval_commit">提交 %1$s：“%2$s”</string>
     <string name="designsystem_approval_commit_all_changes">所有更改</string>
+    <string name="designsystem_approval_git_restore_file">丢弃 %1$s 中未提交的更改（恢复到上次提交）</string>
     <string name="designsystem_approval_ssh_run">在 %1$s 上：%2$s</string>
     <string name="designsystem_approval_ssh_job_start">在 %1$s 上启动后台作业：%2$s</string>
     <string name="designsystem_approval_ssh_job_stop">停止 %2$s 上的作业 %1$s</string>
@@ -78,6 +79,7 @@
     <string name="designsystem_approval_email_invalid_addresses">（无效的地址列表，不会发送）</string>
     <string name="designsystem_approval_github_create_issue">在 %2$s 中创建问题“%1$s”</string>
     <string name="designsystem_approval_github_comment">评论 %1$s#%2$s</string>
+    <string name="designsystem_approval_github_create_pr">在 %2$s 中创建拉取请求“%1$s”：%3$s → %4$s</string>
     <string name="designsystem_approval_vercel_deploy_production">将 %1$s 部署到 Vercel 项目 %2$s（生产环境）</string>
     <string name="designsystem_approval_vercel_deploy_preview">将 %1$s 部署到 Vercel 项目 %2$s（预览）</string>
     <string name="designsystem_approval_vercel_redeploy_production">将 %1$s 重新部署到 Vercel 项目 %2$s（生产环境）</string>
@@ -289,6 +291,8 @@
     <string name="designsystem_tool_git_blame_present">查看 %1$s 的历史</string>
     <string name="designsystem_tool_git_status_past">已查看 git 状态</string>
     <string name="designsystem_tool_git_status_present">查看 git 状态</string>
+    <string name="designsystem_tool_git_restore_file_past">已将 %1$s 恢复到上次提交</string>
+    <string name="designsystem_tool_git_restore_file_present">将 %1$s 恢复到上次提交</string>
     <string name="designsystem_tool_commit_past">已提交“%1$s”</string>
     <string name="designsystem_tool_commit_present">提交“%1$s”</string>
     <string name="designsystem_tool_web_search_past">已在网上搜索“%1$s”</string>
@@ -319,6 +323,12 @@
     <string name="designsystem_tool_github_issues_present">查看 %1$s 中的问题</string>
     <string name="designsystem_tool_github_create_issue_past">已在 %2$s 中创建问题“%1$s”</string>
     <string name="designsystem_tool_github_create_issue_present">在 %2$s 中创建问题“%1$s”</string>
+    <string name="designsystem_tool_github_prs_past">已查看 %1$s 的拉取请求</string>
+    <string name="designsystem_tool_github_prs_present">查看 %1$s 的拉取请求</string>
+    <string name="designsystem_tool_github_pr_past">已检查 %2$s 中的拉取请求 #%1$s</string>
+    <string name="designsystem_tool_github_pr_present">检查 %2$s 中的拉取请求 #%1$s</string>
+    <string name="designsystem_tool_github_create_pr_past">已在 %2$s 中创建拉取请求“%1$s”</string>
+    <string name="designsystem_tool_github_create_pr_present">在 %2$s 中创建拉取请求“%1$s”</string>
     <string name="designsystem_tool_github_comment_past">已评论 %1$s#%2$s</string>
     <string name="designsystem_tool_github_comment_present">评论 %1$s#%2$s</string>
     <string name="designsystem_tool_email_reply_past">已回复 %1$s</string>
@@ -483,6 +493,7 @@
     <string name="designsystem_tool_activity_running_command">正在运行命令</string>
     <string name="designsystem_tool_activity_checking_changes">正在查看代码更改</string>
     <string name="designsystem_tool_activity_committing">正在提交更改</string>
+    <string name="designsystem_tool_activity_restoring_file">正在从 git 恢复文件</string>
     <string name="designsystem_tool_activity_searching_files">正在搜索文件</string>
     <string name="designsystem_tool_activity_reading_code">正在查看代码</string>
     <string name="designsystem_tool_activity_remote_machine">正在远程机器上工作</string>

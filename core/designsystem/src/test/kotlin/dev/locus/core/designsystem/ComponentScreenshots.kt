@@ -113,6 +113,33 @@ class ComponentScreenshots : ScreenshotTest() {
         }
     }
 
+    /**
+     * The working family (Working.kt): the line, the label and the mark, still as a render shows them, then
+     * the sweep at four points of its loop (the phase a running clock would give), and the dot it replaced.
+     */
+    @Test
+    fun working() = snap("working", heightDp = 560) {
+        Page {
+            WorkingStatusLine("Thinking…")
+            WorkingStatusLine("Running the tests in the garden-app project before it says done", maxLines = 2)
+            ShimmerText("Answering…", style = LocusType.rowSupporting)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                WorkingMark()
+                WorkingMark(compact = true)
+                Text("Read notes.md", style = LocusType.rowSupporting)
+            }
+            for (p in listOf(0.15f, 0.4f, 0.65f, 0.9f)) {
+                WorkingStatusLine("Searching the web for flights", { p })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                WorkingMark({ 0.3f }, compact = true)
+                WorkingMark({ 0.6f }, compact = true)
+            }
+            // Before: the pulsing dot this replaces.
+            StatusLine("Thinking…", Tone.Live)
+        }
+    }
+
     @Test
     fun banners() = snap("banners", heightDp = 420) {
         Page {

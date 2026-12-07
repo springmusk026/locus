@@ -91,7 +91,7 @@ object Integrations {
         id = "github",
         name = "GitHub",
         summary = "Repositories and issues",
-        description = "Read repositories and issues; open issues and comment (asks first). Use a fine-grained personal access token.",
+        description = "Read repositories, issues and pull requests with their checks; open issues and pull requests and comment (asks first). Use a fine-grained personal access token.",
         signupUrl = "https://github.com/settings/personal-access-tokens/new",
         secret = "integration-github",
         keyLabel = "Personal access token",

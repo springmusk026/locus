@@ -109,7 +109,7 @@ object RuleHooks {
     fun beforeFinish(rules: List<ProjectRule>): List<ProjectRule> = rules.filter { it.active && it.trigger == RuleTrigger.BEFORE_FINISH }
 
     /** Tools whose successful call in a task makes BEFORE_FINISH rules fire: it changed or may have changed files. */
-    private val WORK = CompletionCheck.EDIT_TOOLS + setOf("run_command", "linux_service_start", "git_commit") +
+    private val WORK = CompletionCheck.EDIT_TOOLS + setOf("run_command", "linux_service_start", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE) +
         setOf(dev.locus.core.model.SubagentTools.SPAWN, dev.locus.core.model.SubagentTools.SEND)
 
     /** Whether [task] (the messages of the current task) did something BEFORE_FINISH rules should check. */

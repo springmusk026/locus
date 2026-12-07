@@ -15,7 +15,10 @@ package dev.locus.core.agent.integrations
 object McpFirst {
     /** Integration id → the built-in tools a chat leaves out when it uses that service's MCP server. */
     val leftOut: Map<String, Set<String>> = mapOf(
-        "github" to setOf("github_repos", "github_issues", "github_read", "github_create_issue", "github_comment"),
+        "github" to setOf(
+            "github_repos", "github_issues", "github_read", "github_create_issue", "github_comment",
+            dev.locus.core.model.GitTools.GITHUB_PR, dev.locus.core.model.GitTools.GITHUB_CREATE_PR,
+        ),
         // supabase_function_deploy uploads a workspace folder: kept.
         "supabase" to setOf(
             "supabase_projects", "supabase_query", "supabase_sql", "supabase_functions", "supabase_api_keys", "supabase_branches",

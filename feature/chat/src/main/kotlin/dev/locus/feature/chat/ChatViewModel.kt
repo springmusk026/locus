@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import dev.locus.core.agent.tools.Plans
 import dev.locus.core.agent.tools.Todos
@@ -1019,14 +1020,16 @@ class ChatViewModel @AssistedInject constructor(
     /** Throws away the messages still queued (after Stop, an error or a restart). */
     fun discardQueued() = runner.discardQueued(conversationId)
 
-    fun attach(uris: List<android.net.Uri>) = viewModelScope.launch {
+    /** Copies [uris] in as attachments (picked, shot or pasted); completes with how many couldn't be read. */
+    fun attach(uris: List<android.net.Uri>): kotlinx.coroutines.Deferred<Int> = viewModelScope.async {
         // Imported first, then added to what is pending now: reading pending before the (suspending) import
         // wrote back a stale list, bringing back attachments just sent or removed.
         // Into the folder this chat's tools are rooted at (a project chat's own folder), so the path the
         // model is told resolves with its read_file and Linux (docs/design/projects.md, "Attachments").
         val scope = projectRepository?.scopeOf(conversations.get(conversationId))
-        val added = uris.mapNotNull { runCatching { workspace.importAttachment(it, scope) }.getOrNull() }
+        val (added, failed) = importEach(uris) { workspace.importAttachment(it, scope) }
         pending.update { it + added }
+        failed
     }
 
     /**

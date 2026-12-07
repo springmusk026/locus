@@ -245,6 +245,18 @@ Tests: `DeviceIntegrationToolsTest` (core/data) with a fake phone: formatting an
 
 The + sheet now offers **Photos** (the Photo Picker, up to 10), **Camera** (`TakePicture` into a file in `cache/camera/` shared through the existing FileProvider, then attached, which copies it into `inbox/` downscaled like any picked photo) and **Files** (`OpenMultipleDocuments`, as before). Old camera files are cleared after a day.
 
+### Pasting pictures
+
+Pictures also come in without the + sheet: pasted from the clipboard (long-press → Paste, or Ctrl+V), inserted from the keyboard (Gboard's clipboard, GIFs and stickers), or dropped onto the box. Code: `ComposerPaste.kt` (feature:chat), `ComposerFieldRow` in `ComposerBar.kt`. Tests: `ComposerPasteTest`; render `composer-attaching` in `SheetScreenshots`.
+
+- **The API.** Compose's `Modifier.contentReceiver` with a `ReceiveContentListener` ([reference](https://developer.android.com/reference/kotlin/androidx/compose/foundation/content/contentReceiver.modifier), [copy and paste guide](https://developer.android.com/develop/ui/compose/touch-input/copy-and-paste), "Paste a rich content"). It covers all three sources in one listener: the keyboard's `commitContent` (Compose asks for the URI permission the keyboard grants), the clipboard's Paste and a drop. It is `@ExperimentalFoundationApi` in foundation 1.12 (BOM 2026.09.00), and "only the `TextFieldState` override of the text field supports being a content receiver", so the composer's box moved from the `value`/`onValueChange` `BasicTextField` to the `TextFieldState` one. The box's text stays hoisted: `rememberComposerTextState` reports typing to the screen and takes text the screen sets (a picked prompt, dictation, emptied after Send), telling the two apart with `ComposerTextSync` so a late echo of typing never puts the cursor back.
+- **The same path as the picker.** Each item whose type (from its content provider, else the clip's description) is `image/*` goes to the same `onAttach` as picked photos: copied into `inbox/` of the chat's folder, downscaled to 1568 px and saved as JPEG (a GIF is kept as it is), and shown as a chip with its thumbnail. A model without vision is warned about at Send, as for picked photos ([model picker](model-picker.md)).
+- **Text stays text.** Items with text, or a link to text, are left to the box, which pastes them as before.
+- **Other files are refused**, with "Only pictures can be pasted here. Attach other files with +." rather than pasting a `content://` address into the message.
+- **While Locus works** the + sheet is off, and a pasted picture isn't attached either: "Pictures can be added once Locus has finished: paste again then."
+- **Loading and errors, for every way in.** While files are copied in, a chip with a spinner says "Adding 2 files…" (it was silent before). A file that can't be read (the keyboard took its permission back, a provider failed) is reported as "Couldn't attach the file: it couldn't be read." instead of being dropped without a word.
+- **Too large.** A huge picture is decoded already subsampled toward the 1568 px edge (`photoSampleSize`), so a 50 MP photo no longer has to fit in memory at full size before it's scaled.
+
 ## Not done
 
 - A full `VoiceInteractionService` assistant (session over the current app, hotword); the assist gesture opening voice mode once that exists.

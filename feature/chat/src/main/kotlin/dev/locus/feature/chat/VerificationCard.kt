@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.onContainer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
@@ -118,7 +119,7 @@ internal fun CheckGroupRow(group: CheckGroup, running: (ChatItem.ToolCall) -> Bo
         ) {
             Box(Modifier.size(IconSize.medium), contentAlignment = Alignment.Center) {
                 when (state) {
-                    RunState.RUNNING -> StatusDot(Tone.Live)
+                    RunState.RUNNING -> WorkingMark(compact = true)
                     RunState.PASSED -> Icon(LocusIcons.Check, null, tint = tone.color(), modifier = Modifier.size(IconSize.medium))
                     RunState.FAILED -> Icon(LocusIcons.Close, null, tint = tone.color(), modifier = Modifier.size(IconSize.medium))
                     else -> StatusDot(tone)

@@ -58,6 +58,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     START_SERVICE("Start “%1\$s”: %2\$s"),
     COMMIT("Commit %1\$s: “%2\$s”"),
     COMMIT_ALL_CHANGES("all changes"),
+    GIT_RESTORE_FILE("Discard the uncommitted changes to %1\$s (back to its last commit)"),
     SSH_RUN("On %1\$s: %2\$s"),
     SSH_JOB_START("Start a background job on %1\$s: %2\$s"),
     SSH_JOB_STOP("Stop job %1\$s on %2\$s"),
@@ -89,6 +90,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     // Developer platforms (core/agent integrations)
     GITHUB_CREATE_ISSUE("Open issue “%1\$s” in %2\$s"),
     GITHUB_COMMENT("Comment on %1\$s#%2\$s"),
+    GITHUB_CREATE_PR("Open pull request “%1\$s” in %2\$s: %3\$s → %4\$s"),
     VERCEL_DEPLOY_PRODUCTION("Deploy %1\$s to Vercel project %2\$s (production)"),
     VERCEL_DEPLOY_PREVIEW("Deploy %1\$s to Vercel project %2\$s (preview)"),
     VERCEL_REDEPLOY_PRODUCTION("Redeploy %1\$s to Vercel project %2\$s (production)"),

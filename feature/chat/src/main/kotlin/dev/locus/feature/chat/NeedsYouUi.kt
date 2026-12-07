@@ -25,6 +25,7 @@ import dev.locus.core.data.needsyou.ProposalItem
 import dev.locus.core.data.needsyou.ProposalState
 import dev.locus.core.data.needsyou.ResultItem
 import dev.locus.core.data.needsyou.Waiting
+import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
@@ -123,6 +124,7 @@ private fun LiveApprovalCard(w: Waiting.Approval, actions: NeedsYouActions, modi
         modifier = modifier,
         byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, it) },
         bringIntoView = false,
+        diffHighlighter = ChatDiffHighlighter,
     )
 }
 
@@ -254,7 +256,7 @@ private fun SettledRow(item: ProposalItem, actions: NeedsYouActions) {
             }
         },
         meta = {
-            WrappingStatusLine(status, tone)
+            if (tone == Tone.Live) WorkingStatusLine(status, maxLines = 2) else WrappingStatusLine(status, tone)
             SupportingText(p.source, maxLines = 1)
         },
         trailing = if (item.state == ProposalState.RUNNING) null else {

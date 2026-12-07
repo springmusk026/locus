@@ -171,9 +171,10 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 | `standard()` / `STANDARD_MS` | 320ms | Content appearing: entrances, expanding rows |
 | `slow()` / `SLOW_MS` | 600ms | A value filling: meters, rings |
 | `STAGGER_MS` | 40ms | Between items that enter one after another |
-| `PULSE_MS` | 1400ms | The live dot's halo. It's the only looping motion, and it runs only while something is running. |
+| `PULSE_MS` | 1400ms | The live dot's halo, for something that is up (a service, a remote mode). It loops only while that lasts. |
+| `sweep()` / `SWEEP_MS` | 1800ms, linear, restarts | One pass of the working sweep ([Working](#working-locus-is-doing-something)): the mark's core crossing its track and the light crossing the label. Linear, so the light reads as travelling. It loops only while the work runs. |
 
-All of these use `FastOutSlowInEasing`. Compose scales them by the system's animation speed, so "Remove animations" turns them off.
+All but `sweep()` use `FastOutSlowInEasing`. Compose scales them by the system's animation speed, so "Remove animations" turns them off.
 
 ### Sizes (`Sizes`)
 
@@ -204,7 +205,7 @@ All of these use `FastOutSlowInEasing`. Compose scales them by the system's anim
 | A count on an icon button's corner | `CountBadge` | "9+" past nine. Say what it counts in the button's description. |
 | Voice mode's tap target | `VoiceOrb` | A halo and a solid core in the phase's colour, scaled with the voice. Sizes in `VoiceSizes`. |
 | A browser's top chrome | `BrowserToolbar` + `AddressField` | One row: close, the address pill, then actions (tab count, overflow). The pill takes the row while editing; the bottom edge is a hairline that becomes the load progress, so the page never moves. Pass it as `LocusScreen(topBar = …)`, which then uses `title` as the TalkBack pane title. `AddressField(security = SiteSecurity.Secure/NotSecure/Unknown)` leads with a padlock, a caution triangle or a globe and says so to TalkBack; `trailing` puts reload inside the pill; a long host is cut from its start. |
-| A few things to go back to, in one row | `Shelf` + `ShelfCard` (+ `ShelfAddCard`) | A row of small cards that scrolls sideways, every card as tall as the tallest; `bleed` runs it to the screen edges past a list's padding. A card is a title and one line: a muted `meta`, or a `status` in its tone with the state dot (caution also outlines it). `ShelfSizes.card` 148 dp, widening with the font up to 1.5×; `ShelfAddCard` (at least 72 dp) goes first. Give each card a `contentDescription` that says the name, the meta and the state. `shortRelativeTime` ("2h ago") fits the meta line; TalkBack gets `relativeTime`. Home's projects. |
+| A few things to go back to, in one row | `Shelf` + `ShelfCard` (+ `ShelfAddCard`) | A row of small cards that scrolls sideways, every card as tall as the tallest; `bleed` runs it to the screen edges past a list's padding. A card is a title and one line: a muted `meta`, or a `status` in its tone with the state dot (caution also outlines it; live is work in progress and draws the `WorkingStatusLine`). `ShelfSizes.card` 148 dp, widening with the font up to 1.5×; `ShelfAddCard` (at least 72 dp) goes first. Give each card a `contentDescription` that says the name, the meta and the state. `shortRelativeTime` ("2h ago") fits the meta line; TalkBack gets `relativeTime`. Home's projects. |
 | A secret: a password, an API key, a token, a header value | `PasswordField` | Masked with a show/hide button (to check a paste), a password keyboard with autocorrect and learning off, the password autofill hint, and a secure window (`SecretContent`). `placeholder` for "Leave blank to keep the saved one"; `compact = true` beside another field in a row (an environment variable's name and value): it doesn't fill the width and its show/hide is the small button. The `raw-secret-field` rule flags any other masked field. |
 | A time of day | `TimeSheet` | Material's clock dial (`TimePicker`) on a `LocusSheet`, in the phone's 12- or 24-hour format; Done picks, swiping away keeps the old time. `clearLabel` + `onClear` for a choice that isn't a time ("Right after saving"). Tasks' "Starting at" and an edited task's "Time of day" (no clear choice there). |
 | Search in a list | `SearchField` | The pill with a search icon, the query and Clear. Search IME action; `requestFocus` for a screen opened to search. |
@@ -242,6 +243,39 @@ All of these use `FastOutSlowInEasing`. Compose scales them by the system's anim
 | A screen's top bar | `LocusTopBar` | Drawn by `LocusScreen`; use it directly only inside the design system. `subtitle` for one muted line, `status` for a custom one. The title is a heading for TalkBack. |
 | Tabs or a 2 to 3 way choice | `Segmented` | |
 | A row that opens in place | `ExpandableRow` | |
+| Locus doing something now ("Thinking…", "Running tests") | `WorkingStatusLine`, `WorkingMark`, `ShimmerText` | See [Working](#working-locus-is-doing-something). Not for a service that is merely up: that keeps `StatusDot(Tone.Live)`. |
+
+### Working: Locus is doing something
+
+While the agent works, the line that says what it's doing moves, left to right: a small mark, then a light passing over the words. It replaces the pulsing green dot (`StatusDot(Tone.Live)`), which said "something is on" as much as "something is happening" and moved in place rather than along the line.
+
+**What others do (checked December 2026).**
+
+- *Claude.* Claude Code puts a coral asterisk glyph that cycles beside a rotating status word ("Sketching…") and a highlight that slides across the status text, a narrow sharp band rather than a soft wash, with the sweep scaled to the message's length ([spinner, reverse-engineered](https://medium.com/@kyletmartinez/reverse-engineering-claudes-ascii-spinner-animation-eec2804626e0); [a shimmer that copies it, with its timing](https://cdn.jsdelivr.net/npm/@kubex/zinc@1.1.54/docs/pages/getting-started/shimmer-text.md)). Users asked for a way to turn the shimmer off ([claude-code#6038](https://github.com/anthropics/claude-code/issues/6038)); the desktop app's glyph is the same asterisk ([report](https://claudeissues.com/issue/72341-gui-app-thinking-indicator-animation-can-freeze-while-the-session-is-still-activ)).
+- *Gemini.* Google's design team built Gemini's thinking state from gradients with "sharp, almost opaque leading edges that diffuse at the tail" and motion with "a defined start and end point, creating a sense of directional flow" ([Google Design](https://design.google/library/gemini-ai-visual-design)). AI Overviews' loading state badges "Searching…"/"Generating…" with the sparkle ([9to5Google](https://9to5google.com/2024/12/28/google-ai-overviews-new-gemini-loading/)).
+- *ChatGPT.* No official write-up; recreations describe a monochrome label where a light sweep passes across the status text ([Framer component](https://www.framer.com/marketplace/components/chatgpt-busy-state/), [SwiftUI write-up](https://mdo91.github.io/personal-blog/posts/building-ai-loading-animations-swiftui/)).
+- *Material 3 Expressive* adds `LoadingIndicator` (morphing shapes) and `LinearWavyProgressIndicator`, both experimental in Compose ([progress indicators](https://developer.android.com/develop/ui/compose/components/progress)). They are indicators on their own, not a mark beside a sentence, so Locus doesn't use them here (and adds no dependency).
+- *Reduced motion.* Shimmer libraries stop the light and fall back to solid text when reduced motion is asked for, and say the label must carry the meaning on its own ([Kubex](https://cdn.jsdelivr.net/npm/@kubex/zinc@1.1.54/docs/pages/getting-started/shimmer-text.md), [Tabler](https://docs.tabler.io/ui/components/text-shimmer.md)).
+
+**Locus's version** (`core/designsystem/Working.kt`). The common pattern is a brand mark beside the status and a light sweeping across the words. Locus's mark is its own: the core of the app icon travelling along a thin horizontal track (`WorkingMark`, 20×8 dp, `compact` 14×6 dp for a dense row where a state dot was; a full-height pill was tried first and read as a switch). The core, in the accent, crosses the track with a sharp leading edge and a soft tail (Gemini's leading-edge idea, in Locus's colour), and `ShimmerText` passes the same light over the label: muted text, `onSurface` at the light's head, drawn only on the glyphs. Both use one `Motion.sweep()` loop. `WorkingStatusLine` is the two in one line.
+
+- **Moves only while the work runs.** A caller shows it only then; nothing animates when it's gone.
+- **Still** with "Remove animations" (animator duration scale 0, followed while on screen) and in previews and screenshots (`rememberReduceMotion()`): no transition runs, the mark's core rests past the middle heading right, and the text is plain muted text, which reaches 4.5:1 on its own.
+- **Light and dark** come from the theme: the accent for the mark, `onSurfaceVariant` and `onSurface` for the text. No raw colours.
+- **TalkBack** reads the text as before; the mark is decorative unless the caller gives it a description (a checklist item's "In progress").
+
+**Where it's used, and where the dot stays.**
+
+| Place | Now |
+|---|---|
+| The chat's live line under the turn ("Thinking…", "Running a command", the agent's progress) | `WorkingStatusLine`; a wait on the user ("Waiting for your answer") keeps the caution dot |
+| The thinking block's header while it thinks | `WorkingMark` + `ShimmerText` |
+| A side question being answered, a helper's transcript while it runs | `WorkingMark` + `ShimmerText` |
+| A running tool call, a step group still running, a helper or a helper's call running, a verification check running, the checklist's current step and its in-progress item, the remote chip while it syncs or runs | `WorkingMark(compact = true)` |
+| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you, Tasks' "1 running" | `WorkingStatusLine` |
+| The composer's Terminal and Browser buttons while a tool uses them | `StatusDot(Tone.Live)` kept: a corner badge on a 36 dp button, too small for a track |
+| Connected/ready/on chips and lines (a connected folder, a service running in Linux, Telegram remote on, a key connected) | `StatusDot`/`LocusChip(dot = true)` kept: something up, not work |
+| Onboarding and Linux setup jobs (installing, checking, signing in) | `StatusLine(Tone.Live)` kept: the app's own setup, not the agent working |
 
 ### Feedback: one channel
 
