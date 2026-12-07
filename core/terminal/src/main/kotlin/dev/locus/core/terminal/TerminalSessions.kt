@@ -69,8 +69,11 @@ class TerminalSessions @Inject constructor(
      * Opens a tab running a login shell in /workspace and selects it. The process starts when the
      * view first knows its size. Throws [dev.locus.core.linux.LinuxNotInstalledException] when Linux
      * isn't installed, and [IllegalStateException] when [TabRegistry.MAX_TABS] are open.
+     *
+     * With [input], that line is typed into the shell once it has started (an external agent's sign-in
+     * command, docs/design/external-agents.md): the user sees it run and answers its questions there.
      */
-    suspend fun open(): Int {
+    suspend fun open(input: String? = null): Int {
         if (!registry.canOpen) throw tooManyTabs()
         val launch = linux.terminalLaunch()
         return withContext(Dispatchers.Main) {
@@ -84,8 +87,11 @@ class TerminalSessions @Inject constructor(
                     Client(id),
                 )
             } ?: throw tooManyTabs()
-        }
+        }.also { id -> if (input != null) pending[id] = input }
     }
+
+    /** Lines to type into a tab once its shell has started ([open]'s input), by tab id. */
+    private val pending = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     private fun tooManyTabs() = dev.locus.core.linux.EngineStateException(
         dev.locus.core.linux.EngineText.Plural(R.plurals.terminal_too_many_tabs, TabRegistry.MAX_TABS),
@@ -112,12 +118,15 @@ class TerminalSessions @Inject constructor(
     /** Callbacks from one session, on the main thread. Terminal text is never logged. */
     private inner class Client(private val id: Int) : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
+            // The shell has printed its prompt: type the line waiting for it, once.
+            if (started(changedSession)) pending.remove(id)?.let { changedSession.write(it.trimEnd('\n') + "\r") }
             onScreenUpdated?.invoke(changedSession)
         }
 
         override fun onTitleChanged(changedSession: TerminalSession) = registry.retitle(id, changedSession.title)
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
+            pending.remove(id)
             registry.finished(id, finishedSession.exitStatus)
             // Shown on the Workspace's Linux card with the fix (docs/design/linux-setup.md).
             if (dev.locus.core.linux.AndroidKill.applies(finishedSession.exitStatus, dev.locus.core.linux.AndroidKill.appInBackground())) linux.noteAndroidKill("A terminal", dev.locus.core.linux.AndroidKillNotice.Kind.Terminal)

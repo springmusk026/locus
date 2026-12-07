@@ -122,6 +122,8 @@ fun ProjectRoute(
     onBack: () -> Unit,
     onOpenChat: (String) -> Unit,
     onEdit: () -> Unit,
+    /** The Agents screen for this project: a chat with Claude, Codex or another coding agent in its folder. */
+    onOpenAgents: () -> Unit = {},
     viewModel: ProjectsViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
@@ -162,6 +164,12 @@ fun ProjectRoute(
                 Button(onClick = { viewModel.newChat(project.id, onOpenChat) }, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
                     Icon(LocusIcons.Add, contentDescription = null)
                     Text(stringResource(R.string.chat_project_screen_new_chat), Modifier.padding(start = Spacing.sm))
+                }
+            }
+            item(key = "agents") {
+                OutlinedButton(onClick = onOpenAgents, modifier = Modifier.fillMaxWidth()) {
+                    Icon(LocusIcons.Code, contentDescription = null)
+                    Text(stringResource(R.string.chat_project_screen_agents), Modifier.padding(start = Spacing.sm))
                 }
             }
             item(key = "setup") {

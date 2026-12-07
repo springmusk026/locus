@@ -1,0 +1,89 @@
+package dev.locus.core.data.acp
+
+/** Where an external agent runs. */
+sealed interface ExternalWhere {
+    /** The session's folder as the agent sees it (absolute). */
+    val cwd: String
+
+    /** In Locus's Linux on the phone; [folder] is the session's folder relative to the workspace ("" for all of it). */
+    data class Phone(val folder: String) : ExternalWhere {
+        override val cwd: String get() = if (folder.isEmpty()) "/workspace" else "/workspace/$folder"
+    }
+
+    /** On the user's machine [hostId] ([hostLabel] for the header), in the project's synced folder [cwd]. */
+    data class Ssh(val hostId: String, val hostLabel: String, override val cwd: String) : ExternalWhere
+}
+
+/** Why an external agent isn't running, in terms the chat can explain (docs/design/external-agents.md, "States"). */
+sealed interface ExternalProblem {
+    /** Locus's Linux isn't set up (or can't run: [reason]). */
+    data class LinuxMissing(val reason: String?) : ExternalProblem
+
+    /** The agent's program isn't there: [install] is what to run (on the phone, Install does it). */
+    data class NotInstalled(val install: String?) : ExternalProblem
+
+    /** proot stopped it: a system call Android's filter refuses (Bun's "Bad system call"). Run it over SSH instead. */
+    data class BadSystemCall(val stderr: String) : ExternalProblem
+
+    /** It exited by itself with [code]. */
+    data class Exited(val code: Int, val stderr: String) : ExternalProblem
+
+    /** It never answered the handshake in time. */
+    data class Timeout(val stderr: String) : ExternalProblem
+
+    /** The SSH machine couldn't be reached or refused ([message], SshService's words). */
+    data class SshFailed(val message: String) : ExternalProblem
+
+    /** The SSH connection dropped while the agent ran. */
+    data object SshDropped : ExternalProblem
+
+    /** It speaks another ACP version. */
+    data class Version(val version: Int) : ExternalProblem
+
+    /** Anything else: [message] from the agent or the transport. */
+    data class Failed(val message: String, val stderr: String = "") : ExternalProblem
+}
+
+/** What the chat is doing. */
+sealed interface ExternalPhase {
+    /** Not connected: never started, stopped, or ended with [problem]. */
+    data class Offline(val problem: ExternalProblem? = null) : ExternalPhase
+
+    data class Connecting(val step: Step) : ExternalPhase {
+        enum class Step { STARTING, HANDSHAKE, SESSION }
+    }
+
+    data object Ready : ExternalPhase
+
+    /** A prompt turn is running since [since]. */
+    data class Working(val since: Long, val stopping: Boolean = false) : ExternalPhase
+
+    /**
+     * The agent wants the user signed in first. [methods] are the agent's own; [terminal] is the command
+     * to run in Locus's terminal when it can be run there (an agent on the phone).
+     */
+    data class SignIn(val methods: List<AcpAuthMethod>, val terminal: String?) : ExternalPhase
+}
+
+/** A permission request waiting for the user: the tool call as it stands, and the agent's options. */
+data class ExternalPermission(
+    val id: Long,
+    val call: AcpToolCall,
+    val options: List<AcpPermissionOption>,
+    /** Locus's own question (a write to the agent's settings), not the agent's. */
+    val fromLocus: Boolean = false,
+)
+
+data class ExternalChatState(
+    val phase: ExternalPhase = ExternalPhase.Offline(),
+    val transcript: ExternalTranscript = ExternalTranscript(),
+    val modes: AcpModes? = null,
+    val permissions: List<ExternalPermission> = emptyList(),
+    val agent: AcpAgentInfo? = null,
+    val commands: List<AcpCommand> = emptyList(),
+    /** A message typed before the agent was ready, sent once it is. */
+    val queued: String? = null,
+) {
+    val working: Boolean get() = phase is ExternalPhase.Working
+    val connecting: Boolean get() = phase is ExternalPhase.Connecting
+}

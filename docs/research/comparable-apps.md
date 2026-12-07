@@ -67,3 +67,13 @@ OM = OpenMinis (Android), Op = Operit v1, AH = AndroidHarness, nM = nanoMuse (An
 | CI and published builds | yes | yes | yes | yes | yes |
 
 Not verified: OpenMinis's on-device model, branching and plan mode on Android; Operit's sub-agents and caching behaviour; AndroidHarness's ChatGPT sign-in method; nanoMuse's local MCP.
+
+## TermFold (added 2026-12-07)
+
+[TermFold](https://github.com/Bibarud/TermFold) (Apache-2.0, about 40 stars, v2.3 on 2026-10-01) is the closest app to Locus's [external agents](../design/external-agents.md). Most Android clients for the Agent Client Protocol (ACP) pair with a daemon or relay on the user's computer; TermFold runs the agents on the device itself. Researched from its [README](https://raw.githubusercontent.com/Bibarud/TermFold/main/README.md) and [release notes](https://github.com/Bibarud/TermFold/releases); nothing was copied.
+
+- **What it is:** a Kotlin/Compose terminal app with Debian 13 under PRoot in app storage and a Termux PTY. Projects live in Debian's home, so links, permissions and git behave as on a PC.
+- **Agents:** `claude`, `codex`, `gemini`, `opencode`, `pi` and `qwen` run in its terminal and install themselves the first time they're typed. Agents that speak ACP get a native chat: Markdown, a thinking ticker, tool calls with file names, plans, permission prompts, slash commands and a model, reasoning and mode picker. The user signs in once in a shell, and the chat reuses that sign-in. Google Antigravity's ACP server doesn't run on Android; its CLI does in a shell.
+- **Also:** a file manager and editor that reloads files an agent changes, a browser beside the chat that agents can drive (exposed to chat agents as MCP tools), and in-app updates checked by SHA-256 and signature.
+- **Lessons:** proot needs workarounds to run these agents (release 2.3 lists fixes for starting Codex on Android), so every agent needs trying on a real phone, and a way out (SSH to a desktop) when one can't run there. Reusing the agent's own sign-in, done in a terminal, keeps the app out of vendors' logins; Locus does the same.
+- **Where Locus differs:** Locus is an agent of its own first, with external agents as one kind of chat; it runs them on the phone or on the user's machine over SSH, keeps the agents' file writes in its change tracking with Undo, and never passes vault secrets to them. TermFold has no SSH mode for agents and a far bigger terminal and file-manager surface.

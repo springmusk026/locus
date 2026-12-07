@@ -27,6 +27,9 @@ internal object DatabaseModule {
     fun conversationDao(db: LocusDatabase) = db.conversationDao()
 
     @Provides
+    fun externalAgentChatDao(db: LocusDatabase) = db.externalAgentChatDao()
+
+    @Provides
     fun messageDao(db: LocusDatabase) = db.messageDao()
 
     @Provides

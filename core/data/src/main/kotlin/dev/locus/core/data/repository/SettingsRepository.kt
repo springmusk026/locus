@@ -180,6 +180,14 @@ class SettingsRepository @Inject constructor(
         it.copy(projectRemotes = if (remote == null) it.projectRemotes - projectId else it.projectRemotes + (projectId to remote))
     }
 
+    /** Adds, replaces (same id) or with [remove] deletes a custom external agent (docs/design/external-agents.md). Sealed with the permissions. */
+    suspend fun putCustomAgent(agent: dev.locus.core.model.CustomAgent, remove: Boolean = false) = store.updateData { s ->
+        val others = s.customAgents.filter { it.id != agent.id }
+        // An edited agent keeps its place in the list; a new one goes last.
+        val kept = if (s.customAgents.any { it.id == agent.id }) s.customAgents.map { if (it.id == agent.id) agent else it } else s.customAgents + agent
+        s.copy(customAgents = if (remove) others else kept)
+    }
+
     /**
      * A project's rules (docs/design/rules.md), in the order they run; empty removes them. Only the project's
      * Rules screen calls this: no tool writes rules. Sealed with the permissions.
@@ -344,6 +352,9 @@ class SettingsRepository @Inject constructor(
 
     /** The temporary-chat explanation was shown ([AppSettings.temporaryChatExplained]). */
     suspend fun setTemporaryChatExplained() = store.updateData { it.copy(temporaryChatExplained = true) }
+
+    /** The external-agent explanation was read ([AppSettings.externalAgentsExplained]). */
+    suspend fun setExternalAgentsExplained() = store.updateData { it.copy(externalAgentsExplained = true) }
 
     /** Settings → Battery & heat. */
     suspend fun setPower(transform: (dev.locus.core.model.PowerSettings) -> dev.locus.core.model.PowerSettings) =

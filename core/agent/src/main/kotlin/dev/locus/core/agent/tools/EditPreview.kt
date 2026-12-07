@@ -8,7 +8,7 @@ import dev.locus.core.model.HiddenText
  * now against what the call would leave, compared with [LineDiff] as the changes card does. Nothing is
  * written; the tools work out the new text the way they apply it ([TextEdits]) and pass both sides here.
  */
-internal object EditPreview {
+object EditPreview {
     /**
      * [before] → [after] for the file at [path]; [before] is null for a file that doesn't exist yet. [loose]
      * says an edit matched only through a lenient tier.

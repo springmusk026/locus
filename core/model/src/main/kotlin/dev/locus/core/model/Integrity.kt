@@ -124,6 +124,8 @@ object PolicySeal {
                 // Project rules (docs/design/rules.md): commands Locus runs and blocks for the user. Only when there are any.
                 val rules = s.projectRules.filterValues { it.isNotEmpty() }
                 if (rules.isNotEmpty()) put("projectRules", JsonObject(rules.toSortedMap().mapValues { (_, list) -> JsonArray(list.map(::projectRulePayload)) }))
+                // Custom external agents (docs/design/external-agents.md): commands Locus runs. Only when there are any.
+                if (s.customAgents.isNotEmpty()) put("customAgents", JsonArray(s.customAgents.sortedBy { it.id }.map(::customAgentPayload)))
             },
         )
         return obj.toString().encodeToByteArray()
@@ -157,6 +159,9 @@ object PolicySeal {
             "expiresAt" to (r.expiresAt?.let(::JsonPrimitive) ?: JsonNull),
         ),
     )
+
+    private fun customAgentPayload(c: CustomAgent) =
+        JsonObject(linkedMapOf("id" to JsonPrimitive(c.id), "name" to JsonPrimitive(c.name), "command" to JsonPrimitive(c.command)))
 
     private fun folderPayload(f: ConnectedFolder) = JsonObject(
         linkedMapOf(
@@ -201,7 +206,7 @@ object PolicySeal {
         s.toolPolicies.isEmpty() && s.reviewerMode == ReviewerMode.OFF && !s.reviewerApprovesOutward && s.projectPolicies.values.all { it.isEmpty } &&
             s.projectRemotes.isEmpty() && !s.automationEnabled && s.automationCallers.isEmpty() && s.telegramRemote.isDefault &&
             s.rememberedApprovals.isEmpty() && s.mcpToolPins.isEmpty && s.connectedFolders.isEmpty() && s.memoryApproval == MemoryApproval.OUTSIDE_CONTENT &&
-            s.projectRules.values.all { it.isEmpty() }
+            s.projectRules.values.all { it.isEmpty() } && s.customAgents.isEmpty()
 
     fun seal(s: AppSettings, key: IntegrityKey): String = PREFIX + Hex.of(key.mac(payload(s)))
 
@@ -260,6 +265,8 @@ object PolicySeal {
         telegramRemote = s.telegramRemote.copy(approvals = false, inbound = false, widened = false, chatId = null, since = 0L),
         // Every remembered approval allows something, so none survives a broken seal.
         rememberedApprovals = emptyList(),
+        // A custom agent is a command Locus runs: none survives a broken seal (docs/design/external-agents.md).
+        customAgents = emptyList(),
         // Approved MCP tool definitions can't be told from planted ones: every tool waits for review again.
         mcpToolPins = if (s.mcpToolPins.isEmpty) s.mcpToolPins else s.mcpToolPins.forReview(),
         // Connected folders stay connected (the grant is Android's), but the agent may only read them, and

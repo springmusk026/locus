@@ -98,6 +98,11 @@ data class AppSettings(
     val updateBeta: Boolean = false,
     /** The user has seen what a temporary chat is (the explanation shown the first time one is turned on). */
     val temporaryChatExplained: Boolean = false,
+    /**
+     * The user has read what an external agent chat is: the agent's own tools run outside Locus's checks
+     * (docs/design/external-agents.md, "Security"). Shown once, before the first such chat. Not sealed.
+     */
+    val externalAgentsExplained: Boolean = false,
     /** The user's own helper prompts (see [HelperPrompts]); null means the built-in default. */
     val titlePrompt: String? = null,
     val suggestionsPrompt: String? = null,
@@ -136,6 +141,11 @@ data class AppSettings(
      * files off the phone, so a change made outside Locus must not be able to switch it on.
      */
     val projectRemotes: Map<String, ProjectRemote> = emptyMap(),
+    /**
+     * Agents the user added by hand in Agents → Custom agent (docs/design/external-agents.md). Sealed with
+     * the permissions: each one is a command Locus runs, on the user's own machine over SSH too.
+     */
+    val customAgents: List<CustomAgent> = emptyList(),
     /**
      * Projects (by id) whose folder is snapshotted before each shell command, so the files a command
      * changes show on the changes card and can be undone (docs/design/shell-snapshots.md). Off by default.

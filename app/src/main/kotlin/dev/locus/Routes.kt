@@ -32,6 +32,15 @@ import kotlinx.serialization.Serializable
 /** Interactive terminals in the Linux workspace (docs/design/terminal.md). */
 @Serializable data object TerminalRoute : NavKey
 
+/** The terminal with [command] typed into a new tab (an external agent's sign-in, docs/design/external-agents.md). */
+@Serializable data class TerminalCommandRoute(val command: String) : NavKey
+
+/** Coding agents (docs/design/external-agents.md); [projectId] starts chats in that project. */
+@Serializable data class AgentsRoute(val projectId: String? = null) : NavKey
+
+/** A chat with an external agent. */
+@Serializable data class ExternalChatRoute(val chatId: String) : NavKey
+
 /** Linux health and inventory, from the Workspace's Linux card (docs/design/linux-health.md). */
 @Serializable data object LinuxHealthRoute : NavKey
 

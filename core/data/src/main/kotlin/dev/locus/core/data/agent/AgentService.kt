@@ -44,6 +44,9 @@ class AgentService : LifecycleService() {
 
     @Inject lateinit var runner: AgentRunner
 
+    /** External-agent turns (docs/design/external-agents.md): they keep the service up like Locus's own runs. */
+    @Inject lateinit var external: ExternalRuns
+
     @Inject lateinit var appLock: AppLock
 
     /** The tool and budget phrases the chat uses, in the app's language. */
@@ -65,10 +68,10 @@ class AgentService : LifecycleService() {
             // Redraw only when what the notifications show changes (not on every streamed token: each
             // notify() is a binder call on the main thread, and the system drops bursts anyway), and when
             // the app moves between foreground and background.
-            combine(runner.states, ProcessLifecycleOwner.get().lifecycle.currentStateFlow, appLock.status) { states, process, lockStatus ->
+            combine(runner.states, ProcessLifecycleOwner.get().lifecycle.currentStateFlow, appLock.status, external.active) { states, process, lockStatus, externalActive ->
                 val lock = lockStatus?.settings ?: AppLockSettings()
                 NotificationModel(
-                    active = runner.activeCount,
+                    active = runner.activeCount + externalActive.size,
                     status = agentStatus(states, runner.pendingQuestions, lock.lockedChats),
                     approval = runner.pendingApprovals.firstOrNull()?.callId,
                     question = runner.pendingQuestions.firstOrNull()?.callId,
@@ -94,7 +97,7 @@ class AgentService : LifecycleService() {
 
     /** While the app is on screen the approval and question cards are shown there, so no notification is posted. */
     private fun refreshNotifications(appVisible: Boolean) {
-        if (runner.activeCount == 0) {
+        if (runner.activeCount == 0 && external.active.value.isEmpty()) {
             NotificationManagerCompat.from(this).cancel(APPROVAL_NOTIFICATION_ID)
             NotificationManagerCompat.from(this).cancel(QUESTION_NOTIFICATION_ID)
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

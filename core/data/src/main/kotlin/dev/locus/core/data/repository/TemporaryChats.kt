@@ -68,7 +68,7 @@ class TemporaryChats @Inject constructor(
         if (open.containsKey(id)) return
         scope.launch {
             val chat = chats.get(id) ?: return@launch
-            if (chat.hidden && chat.parentConversationId == null) deleteWhenIdle(id)
+            if (chat.hidden && chat.parentConversationId == null && chat.agentType != dev.locus.core.model.Conversation.EXTERNAL_AGENT) deleteWhenIdle(id)
         }
     }
 
@@ -105,7 +105,7 @@ class TemporaryChats @Inject constructor(
      * there's no such chat, or it isn't temporary (a normal chat is never deleted here).
      */
     suspend fun delete(id: String): Boolean {
-        val root = chats.get(id)?.takeIf { it.hidden && it.parentConversationId == null } ?: return false
+        val root = chats.get(id)?.takeIf { it.hidden && it.parentConversationId == null && it.agentType != dev.locus.core.model.Conversation.EXTERNAL_AGENT } ?: return false
         val all = buildList {
             val queue = ArrayDeque(listOf(root.id))
             while (queue.isNotEmpty()) {

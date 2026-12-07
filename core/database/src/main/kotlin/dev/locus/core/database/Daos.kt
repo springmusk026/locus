@@ -36,9 +36,13 @@ interface ConversationDao {
 
     /**
      * Temporary chats: hidden like a helper's chat, but the user's own (no parent). See
-     * `Conversation.temporary` and docs/design/temporary-chats.md.
+     * `Conversation.temporary` and docs/design/temporary-chats.md. External-agent chats are hidden too
+     * (docs/design/external-agents.md) and aren't temporary.
      */
-    @Query("SELECT * FROM conversations WHERE hidden = 1 AND parentConversationId IS NULL")
+    @Query(
+        "SELECT * FROM conversations WHERE hidden = 1 AND parentConversationId IS NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM external_agent_chats e WHERE e.conversationId = conversations.id)",
+    )
     suspend fun temporaryChats(): List<ConversationEntity>
 
     @Query("SELECT COUNT(*) FROM conversations WHERE parentConversationId = :parentId AND agentType = :type")

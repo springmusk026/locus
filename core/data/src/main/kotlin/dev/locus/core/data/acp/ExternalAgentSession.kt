@@ -1,0 +1,472 @@
+package dev.locus.core.data.acp
+
+import dev.locus.core.agent.ToolException
+import dev.locus.core.linux.LinuxNotInstalledException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** Starts an agent's program: in Locus's Linux, over SSH, or a fake in tests. */
+fun interface ExternalLauncher {
+    suspend fun launch(command: String, where: ExternalWhere, scope: CoroutineScope): AcpTransport
+}
+
+/** Where an external chat's transcript and session id are kept. */
+interface ExternalChatStore {
+    suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript)
+    suspend fun saveSession(chatId: String, sessionId: String?)
+}
+
+/**
+ * The project's files, for an agent on the phone (fs/read_text_file, fs/write_text_file): confined to the
+ * session's folder, and writes recorded as the turn's changes. Throws [AcpException] to refuse.
+ */
+interface ExternalFiles {
+    suspend fun read(chatId: String, cwd: String, path: String, line: Int?, limit: Int?): String
+    suspend fun write(chatId: String, cwd: String, path: String, content: String, turnKey: String, callId: String)
+
+    /** A file that controls the agent or the project's tooling (hooks, agent settings, MCP config): Locus asks first. */
+    fun asksFirst(cwd: String, path: String): Boolean
+}
+
+/**
+ * One external-agent chat's connection: starts the agent, speaks ACP with it ([AcpClient]), and keeps the
+ * chat's [state]. Its own coroutine scope ends with [dispose].
+ *
+ * - [send] while offline starts the agent and sends once it's ready; [reconnect] picks the session up
+ *   again with session/load when the agent supports it, else starts a new one and says so.
+ * - [stop] sends session/cancel, answers waiting permission requests "cancelled" (the spec requires it),
+ *   and if the agent hasn't ended the turn within [stopGrace], stops its program.
+ * - [close] stops the program (the chat was left with nothing running, or deleted).
+ */
+// One object owns the chat's connection, turn and permission state so each change happens under one lock and one
+// state flow; splitting it would spread that state across classes that must stay in step.
+@Suppress("TooManyFunctions")
+class ExternalAgentSession(
+    val chatId: String,
+    val spec: ExternalAgentSpec,
+    val where: ExternalWhere,
+    initial: ExternalTranscript,
+    private var sessionId: String?,
+    private val launcher: ExternalLauncher,
+    private val store: ExternalChatStore,
+    private val files: ExternalFiles?,
+    parent: CoroutineScope,
+    /** Told when a turn starts (true) and ends (false): the foreground service holds the process meanwhile. */
+    private val onBusy: (Boolean) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val handshakeTimeout: Duration = 3.minutes,
+    private val stopGrace: Duration = 10.seconds,
+    private val persistDelayMs: Long = 1_500,
+) {
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    private val _state = MutableStateFlow(ExternalChatState(transcript = initial))
+    val state: StateFlow<ExternalChatState> = _state.asStateFlow()
+
+    private val lock = Mutex()
+    private var client: AcpClient? = null
+    private var connectJob: Job? = null
+    private var turnJob: Job? = null
+    private var persistJob: Job? = null
+    private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
+    private val permissionIds = AtomicLong(0)
+    private val writes = AtomicLong(0)
+
+    /** session/load replays the history as updates: Locus already has it, so they're not shown twice. */
+    @Volatile private var replaying = false
+
+    /** Set while Locus itself ends the connection, so its end isn't reported as a problem. */
+    @Volatile private var closing = false
+
+    /** Starts the agent if it isn't running or starting. */
+    fun connect() {
+        if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
+        connectJob = scope.launch { start() }
+    }
+
+    /** Stops the running agent and starts it again, resuming the session when it can. */
+    fun reconnect() {
+        scope.launch {
+            shutdown()
+            connect()
+        }
+    }
+
+    /**
+     * Sends [text] as the next prompt; starts the agent first when it isn't running. [preface] goes to the
+     * agent before it without showing in the transcript (Locus's note that the user undid some of its writes).
+     */
+    fun send(text: String, preface: String? = null) {
+        val prompt = text.trim()
+        if (prompt.isEmpty() || _state.value.working || _state.value.queued != null) return
+        _state.update { it.copy(transcript = it.transcript.user(prompt, clock())) }
+        persistSoon()
+        val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
+        if (_state.value.phase == ExternalPhase.Ready) {
+            runPrompt(wire)
+        } else {
+            _state.update { it.copy(queued = wire) }
+            connect()
+        }
+    }
+
+    /** Stop: cancels the turn; stops the program if the agent doesn't end it in time. */
+    fun stop() {
+        val phase = _state.value.phase
+        if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
+            _state.update { it.copy(queued = null) }
+            scope.launch { shutdown() }
+            return
+        }
+        if (phase !is ExternalPhase.Working || phase.stopping) return
+        _state.update { it.copy(phase = phase.copy(stopping = true)) }
+        cancelPermissions()
+        scope.launch {
+            val c = client ?: return@launch
+            val id = sessionId ?: return@launch
+            runCatching { c.cancel(id) }
+            val ended = withTimeoutOrNull(stopGrace) { turnJob?.join() }
+            if (ended == null && turnJob?.isActive == true) {
+                // The agent didn't end the turn: stop its program.
+                shutdown()
+                _state.update { it.copy(transcript = it.transcript.settle().notice(ExternalItem.Notice.Kind.STOPPED)) }
+                persistNow()
+            }
+        }
+    }
+
+    /** The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. */
+    fun answer(id: Long, optionId: String?) {
+        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return
+        _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
+        deferred.complete(optionId)
+    }
+
+    fun setMode(modeId: String) {
+        val c = client
+        val id = sessionId
+        val before = _state.value.modes
+        if (c == null || id == null || before == null) return
+        _state.update { it.copy(modes = before.with(modeId)) }
+        scope.launch {
+            // runCatching: whatever the agent answers short of success, the switcher goes back to the mode it was in.
+            runCatching { c.setMode(id, modeId) }.exceptionOrNull()?.let { e ->
+                if (e is CancellationException) throw e
+                _state.update { it.copy(modes = before) }
+            }
+        }
+    }
+
+    /** Signs in with an agent-handled method (the agent opens its own login), then starts the session. */
+    fun authenticate(methodId: String) {
+        val c = client ?: return
+        scope.launch {
+            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
+            // runCatching: any failure to sign in or open the session is shown as the chat's problem.
+            runCatching {
+                c.authenticate(methodId)
+                lock.withLock { openSession(c) }
+            }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e) }
+        }
+    }
+
+    /** Stops the agent's program; the chat stays as it is. */
+    suspend fun close() {
+        shutdown()
+        persistNow()
+    }
+
+    /** [close], then ends everything this session runs. */
+    suspend fun dispose() {
+        close()
+        scope.cancel()
+    }
+
+    private suspend fun start() = lock.withLock {
+        closing = false
+        _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING)) }
+        // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem.
+        val transport = runCatching { launcher.launch(spec.command, where, scope) }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            return@withLock offline(launchProblem(e, where))
+        }
+        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone)
+        client = c
+        c.start()
+        scope.launch {
+            val end = c.connection.awaitEnd()
+            if (client === c) ended(end, transport)
+        }
+        // runCatching: the handshake's failures (timeout, version, the agent ending) are all reported, not thrown.
+        runCatching {
+            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HANDSHAKE)) }
+            val info = c.initialize(handshakeTimeout)
+            _state.update { it.copy(agent = info) }
+            openSession(c)
+        }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, transport) }
+    }
+
+    /** session/load when there is one to resume and the agent can, else session/new; then the queued prompt. */
+    private suspend fun openSession(c: AcpClient) {
+        _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
+        val info = _state.value.agent
+        val previous = sessionId
+        val start = if (previous != null && info?.loadSession == true) {
+            replaying = true
+            try {
+                val loaded = runCatching { c.loadSession(previous, where.cwd, handshakeTimeout) }
+                loaded.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                loaded.getOrNull()?.also { add(ExternalItem.Notice.Kind.RESUMED) }
+            } finally {
+                replaying = false
+            }
+        } else {
+            null
+        } ?: try {
+            c.newSession(where.cwd, handshakeTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
+        } catch (e: AcpException) {
+            if (e.code != AcpException.AUTH_REQUIRED) throw e
+            return signIn(info)
+        }
+        sessionId = start.sessionId
+        store.saveSession(chatId, start.sessionId)
+        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes) }
+        persistNow()
+        _state.value.queued?.let { q ->
+            _state.update { it.copy(queued = null) }
+            runPrompt(q)
+        }
+    }
+
+    private fun signIn(info: AcpAgentInfo?) {
+        val methods = info?.authMethods.orEmpty()
+        val terminal = if (where is ExternalWhere.Phone) {
+            methods.firstOrNull { it.terminal }?.let { m -> (listOf(spec.command) + m.args.map(::shellWord)).joinToString(" ") } ?: spec.signIn
+        } else {
+            null
+        }
+        _state.update { it.copy(phase = ExternalPhase.SignIn(methods.filter { !it.terminal || where is ExternalWhere.Phone }, terminal)) }
+    }
+
+    private fun runPrompt(text: String) {
+        val c = client ?: return
+        val id = sessionId ?: return
+        _state.update { it.copy(phase = ExternalPhase.Working(clock())) }
+        onBusy(true)
+        turnJob = scope.launch {
+            try {
+                val stop = c.prompt(id, text)
+                val notice = noticeFor(stop)
+                _state.update { s -> s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t }) }
+                if (client === c) _state.update { it.copy(phase = ExternalPhase.Ready) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: AcpClosedException) {
+                // The connection's end is reported by its watcher.
+            } catch (e: AcpException) {
+                if (e.code == AcpException.AUTH_REQUIRED) {
+                    signIn(_state.value.agent)
+                } else {
+                    _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, e.message), phase = ExternalPhase.Ready) }
+                }
+            } finally {
+                onBusy(false)
+                withContext(NonCancellable) { persistNow() }
+            }
+        }
+    }
+
+    private fun ended(end: AcpEnd?, transport: AcpTransport) {
+        client = null
+        cancelPermissions()
+        if (closing || end == AcpEnd.Stopped) {
+            _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()) }
+        } else {
+            val problem = problemOf(end, transport.stderrTail())
+            _state.update { s ->
+                s.copy(
+                    phase = ExternalPhase.Offline(problem),
+                    transcript = if (s.transcript.items.isEmpty()) s.transcript else s.transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, endDetail(end)),
+                    queued = null,
+                )
+            }
+        }
+        scope.launch { persistNow() }
+    }
+
+    private suspend fun failed(e: Throwable, transport: AcpTransport? = null) {
+        val tail = transport?.stderrTail().orEmpty()
+        val problem = when (e) {
+            is TimeoutCancellationException -> ExternalProblem.Timeout(tail)
+            is AcpVersionException -> ExternalProblem.Version(e.version)
+            is AcpClosedException -> problemOf(e.end, e.stderrTail)
+            else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty(), tail)
+        }
+        shutdown()
+        offline(problem)
+    }
+
+    private fun offline(problem: ExternalProblem) {
+        _state.update { it.copy(phase = ExternalPhase.Offline(problem), queued = null) }
+    }
+
+    private suspend fun shutdown() {
+        val self = currentCoroutineContext()[Job]
+        connectJob?.takeIf { it != self }?.cancel()
+        val c = client ?: return
+        closing = true
+        client = null
+        cancelPermissions()
+        turnJob?.cancel()
+        withContext(NonCancellable) { runCatching { c.stop() } }
+        _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()) }
+    }
+
+    private fun cancelPermissions() {
+        val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
+        _state.update { it.copy(permissions = emptyList()) }
+        pending.forEach { it.complete(null) }
+    }
+
+    private fun add(kind: ExternalItem.Notice.Kind, detail: String? = null) {
+        _state.update { it.copy(transcript = it.transcript.notice(kind, detail)) }
+    }
+
+    private fun persistSoon() {
+        if (persistJob?.isActive == true) return
+        persistJob = scope.launch {
+            delay(persistDelayMs)
+            persistNow()
+        }
+    }
+
+    private suspend fun persistNow() {
+        runCatching { store.saveTranscript(chatId, _state.value.transcript) }
+    }
+
+    /** Asks the user; returns the chosen option id, or null when cancelled. */
+    private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
+        val id = permissionIds.incrementAndGet()
+        val deferred = CompletableDeferred<String?>()
+        synchronized(waiting) { waiting[id] = deferred }
+        _state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }
+        return try {
+            deferred.await()
+        } finally {
+            synchronized(waiting) { waiting.remove(id) }
+            _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
+        }
+    }
+
+    private inner class Host : AcpClientHost {
+        override fun onUpdate(sessionId: String, update: AcpUpdate) {
+            if (replaying) {
+                // Keep what the replay tells about the session's state, not its history.
+                if (update is AcpUpdate.ModeChanged) _state.update { s -> s.copy(modes = s.modes?.with(update.modeId)) }
+                return
+            }
+            _state.update { s ->
+                when (update) {
+                    is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))
+                    is AcpUpdate.Commands -> s.copy(commands = update.commands)
+                    else -> s.copy(transcript = s.transcript.apply(update))
+                }
+            }
+            if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate) persistSoon()
+        }
+
+        override suspend fun requestPermission(request: AcpPermissionRequest): String? {
+            // The card shows the call as it stands: what the agent already said about it, with this request's details.
+            var shown: AcpToolCall? = null
+            _state.update { s ->
+                val t = s.transcript.upsertTool(request.toolCall.id) { old -> (old?.apply(request.toolCall) ?: request.toolCall.toCall()).also { shown = it } }
+                s.copy(transcript = t)
+            }
+            return ask(shown ?: request.toolCall.toCall(), request.options, fromLocus = false)
+        }
+
+        override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?): String {
+            val f = files ?: throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/read_text_file")
+            return f.read(chatId, where.cwd, path, line, limit)
+        }
+
+        override suspend fun writeTextFile(sessionId: String, path: String, content: String) {
+            val f = files ?: throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/write_text_file")
+            if (f.asksFirst(where.cwd, path)) {
+                val call = AcpToolCall("locus-write-${writes.incrementAndGet()}", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(path))
+                val options = listOf(AcpPermissionOption(ALLOW, ALLOW, AcpOptionKind.ALLOW_ONCE), AcpPermissionOption(REJECT, REJECT, AcpOptionKind.REJECT_ONCE))
+                if (ask(call, options, fromLocus = true) != ALLOW) throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
+            }
+            val turn = _state.value.transcript.turnKey ?: "agent"
+            f.write(chatId, where.cwd, path, content, turn, "acp-write-${writes.incrementAndGet()}")
+        }
+    }
+
+    companion object {
+        /** Locus's own option ids, for the question it asks before a write to the agent's settings. */
+        const val ALLOW = "locus-allow"
+        const val REJECT = "locus-reject"
+
+        /** Exit status of a program the shell couldn't find. */
+        private const val NOT_FOUND = 127
+
+        /** 128 + SIGSYS (31): seccomp refused a system call ("Bad system call"). */
+        private const val SIGSYS_EXIT = 159
+
+        private fun noticeFor(stop: AcpStopReason): ExternalItem.Notice.Kind? = when (stop) {
+            AcpStopReason.CANCELLED -> ExternalItem.Notice.Kind.STOPPED
+            AcpStopReason.REFUSAL -> ExternalItem.Notice.Kind.REFUSED
+            AcpStopReason.MAX_TOKENS, AcpStopReason.MAX_TURN_REQUESTS -> ExternalItem.Notice.Kind.LIMIT
+            AcpStopReason.END_TURN -> null
+        }
+
+        /** Why the agent's program didn't start, for the user. */
+        private fun launchProblem(e: Throwable, where: ExternalWhere): ExternalProblem = when {
+            e is LinuxNotInstalledException -> ExternalProblem.LinuxMissing(e.unavailableReason)
+            e is ToolException && where is ExternalWhere.Ssh -> ExternalProblem.SshFailed(e.message.orEmpty())
+            e is ToolException -> ExternalProblem.Failed(e.message.orEmpty())
+            else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty())
+        }
+
+        private fun shellWord(s: String) = "'" + s.replace("'", "'\\''") + "'"
+
+        internal fun endDetail(end: AcpEnd?): String? = when (end) {
+            is AcpEnd.Exited -> "exit ${end.code}"
+            is AcpEnd.Signalled -> end.name
+            is AcpEnd.Disconnected -> end.reason
+            else -> null
+        }
+
+        /** What an agent's end means for the user. */
+        fun problemOf(end: AcpEnd?, stderr: String): ExternalProblem = when {
+            end is AcpEnd.Disconnected -> ExternalProblem.SshDropped
+            stderr.contains("Bad system call", ignoreCase = true) || (end as? AcpEnd.Exited)?.code == SIGSYS_EXIT || (end as? AcpEnd.Signalled)?.name == "SYS" ->
+                ExternalProblem.BadSystemCall(stderr)
+            (end as? AcpEnd.Exited)?.code == NOT_FOUND || (stderr.contains(": not found") || stderr.contains("command not found")) && (end as? AcpEnd.Exited)?.code != 0 ->
+                ExternalProblem.NotInstalled(null)
+            end is AcpEnd.Exited -> ExternalProblem.Exited(end.code, stderr)
+            end is AcpEnd.Signalled -> ExternalProblem.Failed("Stopped by signal ${end.name}", stderr)
+            else -> ExternalProblem.Failed("The agent's connection ended.", stderr)
+        }
+    }
+}

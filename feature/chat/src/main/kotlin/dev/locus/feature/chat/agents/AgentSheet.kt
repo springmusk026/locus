@@ -1,0 +1,143 @@
+package dev.locus.feature.chat.agents
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.ExternalAgentSpec
+import dev.locus.core.data.acp.InstallStep
+import dev.locus.core.designsystem.ActionRow
+import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.CriticalOutlinedButton
+import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.Tone
+import dev.locus.feature.chat.R
+
+/** One agent: where it runs, how to install it and sign in, and Start chat. */
+@Composable
+internal fun AgentSheet(
+    row: AgentRow,
+    canStart: Boolean,
+    onDismiss: () -> Unit,
+    onStart: () -> Unit,
+    onInstall: () -> Unit,
+    onSignIn: (String) -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    onOpenLinux: () -> Unit,
+) {
+    val spec = row.spec
+    val (label, _) = statusLabel(row.status)
+    LocusSheet(
+        title = spec.name,
+        subtitle = label,
+        onDismiss = onDismiss,
+        action = stringResource(R.string.agents_start_chat),
+        actionEnabled = canStart,
+        onAction = onStart,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            AgentLogo(spec, size = IconSize.hero)
+            SupportingText(if (spec.custom) stringResource(R.string.agents_custom_about) else stringResource(R.string.agents_about, spec.name), Modifier.weight(1f), style = LocusType.rowSupporting)
+        }
+        if (!canStart) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
+        PhoneSection(row, onInstall, onOpenLinux)
+        SignInSection(row, onSignIn)
+        if (spec.custom) {
+            ActionRow(contentPadding = PaddingValues()) {
+                OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.agents_edit)) }
+                CriticalOutlinedButton(stringResource(R.string.agents_remove), onClick = onRemove)
+            }
+        } else {
+            ComputerSection(spec)
+        }
+    }
+}
+
+/** On the phone: the custom command, or how the agent stands in Locus's Linux and its install steps. */
+@Composable
+private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -> Unit) {
+    val spec = row.spec
+    SectionLabel(stringResource(R.string.agents_on_phone))
+    when {
+        spec.custom -> {
+            SupportingText(stringResource(R.string.agents_custom_command))
+            CommandBlock(spec.command)
+        }
+        !spec.runsOnPhone -> SupportingText(stringResource(R.string.agents_no_phone_build, spec.name), style = LocusType.rowSupporting)
+        row.status == AgentPhoneStatus.LINUX_MISSING -> {
+            SupportingText(stringResource(R.string.agents_linux_missing_body), style = LocusType.rowSupporting)
+            OutlinedButton(onClick = onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
+        }
+        row.status == AgentPhoneStatus.NOT_INSTALLED || row.status == AgentPhoneStatus.CHECKING -> {
+            SupportingText(stringResource(R.string.agents_install_steps), style = LocusType.rowSupporting)
+            spec.phoneInstall.orEmpty().forEachIndexed { i, step -> InstallStepRow(i + 1, step) }
+            Button(onClick = onInstall, enabled = row.status == AgentPhoneStatus.NOT_INSTALLED) { Text(stringResource(R.string.agents_install)) }
+        }
+        else -> SupportingText(stringResource(R.string.agents_installed_body), style = LocusType.rowSupporting)
+    }
+    if (spec.prootRisk && spec.runsOnPhone) {
+        Banner(stringResource(R.string.agents_proot_risk), Tone.Caution, title = stringResource(R.string.agents_proot_risk_title))
+    }
+}
+
+/** Signing in on the phone: in the terminal at the agent's own command, or in the chat when the agent handles it. */
+@Composable
+private fun SignInSection(row: AgentRow, onSignIn: (String) -> Unit) {
+    val spec = row.spec
+    val signIn = spec.signIn
+    if (spec.runsOnPhone && signIn != null && phoneReady(row)) {
+        SectionLabel(stringResource(R.string.agents_sign_in))
+        SupportingText(stringResource(R.string.agents_sign_in_body, spec.name), style = LocusType.rowSupporting)
+        CommandBlock(signIn)
+        OutlinedButton(onClick = { onSignIn(signIn) }) {
+            Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
+            Text(stringResource(R.string.agents_sign_in_terminal))
+        }
+    } else if (spec.runsOnPhone && signIn == null && !spec.custom) {
+        SupportingText(stringResource(R.string.agents_sign_in_in_chat, spec.name), style = LocusType.rowSupporting)
+    }
+}
+
+/** On a computer: install and sign in there, then chat over the project's SSH link. */
+@Composable
+private fun ComputerSection(spec: ExternalAgentSpec) {
+    SectionLabel(stringResource(R.string.agents_on_computer))
+    SupportingText(stringResource(R.string.agents_computer_body), style = LocusType.rowSupporting)
+    CommandBlock(spec.desktopInstall)
+    spec.desktopSignIn?.let { cmd ->
+        SupportingText(stringResource(R.string.agents_computer_sign_in))
+        CommandBlock(cmd)
+    }
+    SupportingText(stringResource(R.string.agents_checked_against, spec.source))
+}
+
+@Composable
+private fun InstallStepRow(n: Int, step: InstallStep) {
+    val what = when (step.kind) {
+        InstallStep.Kind.PACKAGES -> stringResource(R.string.agents_step_packages, step.command.substringAfter("apk add ").removePrefix("--no-progress ").trim())
+        InstallStep.Kind.NPM -> stringResource(R.string.agents_step_npm, step.command.substringAfter("npm install -g ").trim())
+        InstallStep.Kind.DOWNLOAD -> stringResource(R.string.agents_step_download)
+    }
+    Row(verticalAlignment = Alignment.Top) {
+        Text(stringResource(R.string.agents_step_number, n), style = LocusType.rowSupporting, modifier = Modifier.padding(end = Spacing.sm))
+        SupportingText(what, Modifier.weight(1f), style = LocusType.rowSupporting)
+    }
+}

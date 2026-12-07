@@ -15,6 +15,8 @@ import dev.locus.feature.chat.ConversationsRoute as ConversationsScreen
 import dev.locus.feature.chat.ProjectEditorRoute as ProjectEditorScreen
 import dev.locus.feature.chat.ProjectRoute as ProjectScreen
 import dev.locus.feature.chat.ProjectsRoute as ProjectsScreen
+import dev.locus.feature.chat.agents.AgentsRoute as AgentsScreen
+import dev.locus.feature.chat.agents.ExternalChatRoute as ExternalChatScreen
 import dev.locus.feature.library.LibraryRoute as LibraryScreen
 import dev.locus.feature.onboarding.OnboardingRoute as OnboardingScreen
 import dev.locus.feature.onboarding.PersonaRoute as PersonaScreen
@@ -50,6 +52,7 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onOpenProject = { backStack.add(ProjectRoute(it)) },
             onNewProject = { backStack.add(ProjectEditRoute()) },
             onOpenAgentIdentity = { backStack.add(PersonaRoute) },
+            onOpenAgents = { backStack.add(AgentsRoute()) },
             askFocusKey = askFocus(),
         )
     }
@@ -70,6 +73,7 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
             onBack = pop,
             onOpenChat = { backStack.add(ChatRoute(it)) },
             onEdit = { backStack.add(ProjectEditRoute(key.projectId)) },
+            onOpenAgents = { backStack.add(AgentsRoute(key.projectId)) },
         )
     }
     entry<ProjectEditRoute> { key ->
@@ -193,12 +197,42 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
     entry<LinuxPackagesRoute> {
         LinuxPackagesScreen(onBack = pop, onOpenTerminal = { backStack.add(TerminalRoute) }, onSetUpLinux = backToLinuxCard)
     }
+    entry<TerminalCommandRoute> { key ->
+        TerminalScreen(
+            onBack = pop,
+            onAsk = { draft -> newChat { id -> backStack.add(ChatRoute(id, draft)) } },
+            onInstallLinux = { ScreenMoves.terminalToLinuxCard(backStack, pop) },
+            command = key.command,
+        )
+    }
     entry<TerminalRoute> {
         TerminalScreen(
             onBack = pop,
             // A new chat with the selection in its composer; the user decides whether to send it.
             onAsk = { draft -> newChat { id -> backStack.add(ChatRoute(id, draft)) } },
             onInstallLinux = { ScreenMoves.terminalToLinuxCard(backStack, pop) },
+        )
+    }
+}
+
+/** Coding agents and the chats with them (docs/design/external-agents.md). */
+internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavKey>, pop: () -> Unit) {
+    entry<AgentsRoute> { key ->
+        AgentsScreen(
+            projectId = key.projectId,
+            onBack = pop,
+            onOpenChat = { backStack.add(ExternalChatRoute(it)) },
+            onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
+            // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
+            onOpenLinux = { backStack.add(WorkspaceRoute()) },
+        )
+    }
+    entry<ExternalChatRoute> { key ->
+        ExternalChatScreen(
+            chatId = key.chatId,
+            onBack = pop,
+            onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
+            onOpenLinux = { backStack.add(WorkspaceRoute()) },
         )
     }
 }

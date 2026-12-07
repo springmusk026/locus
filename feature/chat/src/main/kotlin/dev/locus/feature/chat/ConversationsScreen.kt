@@ -146,6 +146,8 @@ fun ConversationsRoute(
     askListenKey: Int = 0,
     /** Settings → Agent identity, where the persona questionnaire lives (a Quick start setup card). */
     onOpenAgentIdentity: () -> Unit = {},
+    /** Coding agents (docs/design/external-agents.md): Claude, Codex, Gemini and others in a chat. */
+    onOpenAgents: () -> Unit = {},
     viewModel: ConversationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -225,6 +227,7 @@ fun ConversationsRoute(
             onRename = viewModel::rename,
             onSearch = viewModel::search,
             onOpenSettings = onOpenSettings,
+            onOpenAgents = onOpenAgents,
             onOpenLibrary = onOpenLibrary,
             onOpenTasks = onOpenTasks,
             onOpenWorkspace = onOpenWorkspace,
@@ -262,6 +265,8 @@ internal class HomeActions(
     val onRename: (String, String) -> Unit,
     val onSearch: (String?) -> Unit,
     val onOpenSettings: () -> Unit,
+    /** The Agents screen: coding agents such as Claude and Codex (docs/design/external-agents.md). */
+    val onOpenAgents: () -> Unit = {},
     val onOpenLibrary: () -> Unit,
     val onOpenTasks: () -> Unit,
     val onOpenWorkspace: () -> Unit,
@@ -373,6 +378,7 @@ internal fun ConversationsScreen(
                         if (ready != null && ready.rows.isNotEmpty()) {
                             IconButton(onClick = { allChats = true; focusSearch = true; actions.onSearch("") }) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
                         }
+                        IconButton(onClick = actions.onOpenAgents) { Icon(LocusIcons.Code, contentDescription = stringResource(R.string.chat_home_agents)) }
                         IconButton(onClick = actions.onOpenSettings) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.chat_home_settings)) }
                     },
                 )

@@ -208,3 +208,23 @@ points. `json.svg` uses a `0 -960 960 960` viewBox, so its path sits in a group 
 `ficon_toml_light` is the source's light-theme variant and is shown on light surfaces.
 Logos inside some icons (Docker, Node.js, npm, Git, language marks) belong to their owners and are used
 only to identify file types.
+
+## External agent logos (`logo_agent_*`)
+
+From the **ACP agent registry** (https://github.com/agentclientprotocol/registry, Apache-2.0), commit
+`1383681b` (2026-12-06), each agent's `icon.svg`:
+
+| Drawable | Source SVG |
+|---|---|
+| logo_agent_claude | claude-acp/icon.svg |
+| logo_agent_codex | codex-acp/icon.svg |
+| logo_agent_gemini | gemini/icon.svg |
+| logo_agent_opencode | opencode/icon.svg |
+| logo_agent_kiro | kiro/icon.svg |
+| logo_agent_copilot | github-copilot-cli/icon.svg |
+| logo_agent_antigravity | antigravity-acp/icon.svg |
+
+Conversion: path data is copied value for value and only re-tokenised with explicit separators; fill
+rules are kept. The marks are single-colour (`currentColor`), written black and tinted with the theme's
+content colour. The marks belong to their owners (Anthropic, OpenAI, Google, Anomaly/OpenCode, Amazon
+Web Services/Kiro, GitHub) and are used to identify their products.

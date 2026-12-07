@@ -87,6 +87,15 @@ enum class BrandLogo(@DrawableRes val res: Int, val mono: Boolean) {
     Google(R.drawable.logo_google, mono = false),
     Microsoft(R.drawable.logo_microsoft, mono = false),
     Aws(R.drawable.logo_aws, mono = true),
+
+    // External coding agents (Agents screen), from the ACP registry's icon.svg per agent (Apache-2.0).
+    AgentClaude(R.drawable.logo_agent_claude, mono = true),
+    AgentCodex(R.drawable.logo_agent_codex, mono = true),
+    AgentGemini(R.drawable.logo_agent_gemini, mono = true),
+    AgentOpenCode(R.drawable.logo_agent_opencode, mono = true),
+    AgentKiro(R.drawable.logo_agent_kiro, mono = true),
+    AgentCopilot(R.drawable.logo_agent_copilot, mono = true),
+    AgentAntigravity(R.drawable.logo_agent_antigravity, mono = true),
 }
 
 /** An integration's logo by its id ("github", "vercel"…), or null for ones without a brand mark (email). */

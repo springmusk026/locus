@@ -38,12 +38,13 @@ class TerminalViewModel @Inject constructor(val sessions: TerminalSessions) : Vi
         if (tabs.value.isEmpty() && linuxStatus.value == LinuxStatus.Ready) open()
     }
 
-    fun open() {
+    /** Opens a tab; with [input], that command is typed into it once the shell starts (an agent's sign-in). */
+    fun open(input: String? = null) {
         if (opening) return
         opening = true
         viewModelScope.launch {
             try {
-                sessions.open()
+                sessions.open(input)
             } catch (e: LinuxNotInstalledException) {
                 _message.value = if (e.unavailableReason != null) e.text.toUiText() else UiText.Res(R.string.workspace_terminal_install_first, UiText.Res(dev.locus.core.linux.R.string.linux_install_path))
             } catch (e: IllegalStateException) {

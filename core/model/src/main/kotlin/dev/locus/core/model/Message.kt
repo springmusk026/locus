@@ -451,7 +451,15 @@ data class Conversation(
      * it's deleted when the user leaves it. Decided when the chat is created and never changed, like its
      * prompt and tool list; stored in the existing `hidden` column, so the database schema is unchanged.
      */
-    val temporary: Boolean get() = hidden && parentConversationId == null
+    val temporary: Boolean get() = hidden && parentConversationId == null && agentType != EXTERNAL_AGENT
+
+    /** An external-agent chat (docs/design/external-agents.md): hidden too, but kept. */
+    val external: Boolean get() = agentType == EXTERNAL_AGENT
+
+    companion object {
+        /** [agentType] of an external-agent chat's conversation row (docs/design/external-agents.md). */
+        const val EXTERNAL_AGENT = "external-agent"
+    }
 }
 
 /**

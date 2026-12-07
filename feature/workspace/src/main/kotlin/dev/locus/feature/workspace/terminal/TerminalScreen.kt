@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,8 @@ fun TerminalRoute(
     onAsk: (draft: String) -> Unit,
     /** Opens the Workspace's Linux card, where Linux is installed (LINUX_INSTALL_PATH). */
     onInstallLinux: () -> Unit,
+    /** A command to run in a new tab (an external agent's sign-in, docs/design/external-agents.md); null for none. */
+    command: String? = null,
     viewModel: TerminalViewModel = hiltViewModel(),
 ) {
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
@@ -100,7 +103,16 @@ fun TerminalRoute(
     val feedback = rememberLocusFeedbackState()
     val currentFont by rememberUpdatedState(fontSp)
 
-    LaunchedEffect(linux) { viewModel.openIfNone() }
+    // The command gets its own tab once, not again when the screen comes back (rotation, back from another screen).
+    var commandRun by rememberSaveable(command) { mutableStateOf(false) }
+    LaunchedEffect(linux) {
+        if (command != null && !commandRun && linux == LinuxStatus.Ready) {
+            commandRun = true
+            viewModel.open(command)
+        } else {
+            viewModel.openIfNone()
+        }
+    }
     val resources = LocalResources.current
     LaunchedEffect(message) {
         message?.let { feedback.show(it.asString(resources)); viewModel.messageShown() }
