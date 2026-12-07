@@ -690,6 +690,22 @@
     <string name="chat_composer_summarise_unavailable">Disponible cuando el chat sea más largo y no haya nada en ejecución.</string>
     <string name="chat_composer_options_note">El modelo, el razonamiento y las herramientas están a un toque en la barra bajo el cuadro de texto.</string>
     <string name="chat_composer_remove">Quitar %1$s</string>
+    <string name="chat_composer_paste_busy">Podrás agregar imágenes cuando Locus termine: vuelve a pegar entonces.</string>
+    <plurals name="chat_composer_paste_refused">
+        <item quantity="one">Aquí solo se pueden pegar imágenes. Adjunta otros archivos con +.</item>
+        <item quantity="many">Aquí solo se pueden pegar imágenes: no se agregaron %1$d archivos. Adjúntalos con +.</item>
+        <item quantity="other">Aquí solo se pueden pegar imágenes: no se agregaron %1$d archivos. Adjúntalos con +.</item>
+    </plurals>
+    <plurals name="chat_composer_attach_failed">
+        <item quantity="one">No se pudo adjuntar el archivo: no se pudo leer.</item>
+        <item quantity="many">No se pudieron adjuntar %1$d archivos: no se pudieron leer.</item>
+        <item quantity="other">No se pudieron adjuntar %1$d archivos: no se pudieron leer.</item>
+    </plurals>
+    <plurals name="chat_composer_attaching">
+        <item quantity="one">Agregando un archivo…</item>
+        <item quantity="many">Agregando %1$d archivos…</item>
+        <item quantity="other">Agregando %1$d archivos…</item>
+    </plurals>
     <plurals name="chat_memory_read">
         <item quantity="one">Leyó %1$d nota de memoria</item>
         <item quantity="many">Leyó %1$d notas de memoria</item>

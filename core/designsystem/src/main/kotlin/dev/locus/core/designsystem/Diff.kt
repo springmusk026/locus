@@ -2,6 +2,12 @@ package dev.locus.core.designsystem
 
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,21 +131,23 @@ fun diffWithoutFileHeaders(lines: List<String>): List<String> =
 /**
  * One line of a unified diff, monospace, tinted by [kind]. Pass the kind from [diffLineKinds] when the
  * line comes from a whole diff; on its own it's read from the line ([diffLineKind]). [wrap] false keeps
- * each line on one row (the caller scrolls sideways); true wraps long lines.
+ * each line on one row (the caller scrolls sideways); true wraps long lines. With [digits] above 0 a
+ * gutter shows the line's old and new [numbers] ([diffLineNumbers]), each column [digits] wide, so every
+ * line of the diff lines up; [code] is the line's code in syntax colours ([rememberDiffCode]), else it is
+ * shown in the normal ink.
  */
 @Composable
-fun DiffLine(line: String, modifier: Modifier = Modifier, wrap: Boolean = true, kind: DiffLineKind = diffLineKind(line)) {
+fun DiffLine(
+    line: String,
+    modifier: Modifier = Modifier,
+    wrap: Boolean = true,
+    kind: DiffLineKind = diffLineKind(line),
+    numbers: DiffLineNumbers? = null,
+    digits: Int = 0,
+    code: AnnotatedString? = null,
+) {
     val colors = Locus.diff
-    val background = when (kind) {
-        DiffLineKind.Added -> colors.addedBackground
-        DiffLineKind.Removed -> colors.removedBackground
-        else -> Color.Transparent
-    }
-    val signColor = when (kind) {
-        DiffLineKind.Added -> colors.added
-        DiffLineKind.Removed -> colors.removed
-        else -> colors.meta
-    }
+    val (background, signColor) = colors.tintOf(kind)
     Row(modifier.fillMaxWidth().background(background).padding(horizontal = Spacing.sm)) {
         when (kind) {
             DiffLineKind.Hunk, DiffLineKind.Header -> Text(
@@ -151,13 +159,14 @@ fun DiffLine(line: String, modifier: Modifier = Modifier, wrap: Boolean = true, 
                 modifier = Modifier.padding(vertical = if (kind == DiffLineKind.Hunk) 2.dp else 0.dp),
             )
             else -> {
+                if (digits > 0) DiffGutter(numbers, digits)
                 Text(line.take(1).ifEmpty { " " }, style = CodeTextStyle, color = signColor, modifier = Modifier.width(14.dp))
-                val code = line.drop(1)
+                val text = code ?: AnnotatedString(line.drop(1))
                 Text(
-                    code,
+                    text,
                     // A wrapped line hangs two characters past its own indent, so its continuation never
                     // reads as the next line of the file.
-                    style = if (wrap) CodeTextStyle.copy(textIndent = hangingIndent(code)) else CodeTextStyle,
+                    style = if (wrap) CodeTextStyle.copy(textIndent = hangingIndent(text.text)) else CodeTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = if (wrap) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Clip,
@@ -166,6 +175,42 @@ fun DiffLine(line: String, modifier: Modifier = Modifier, wrap: Boolean = true, 
         }
     }
 }
+
+/** A line of [kind]'s background tint and the colour of its sign. */
+private fun DiffColors.tintOf(kind: DiffLineKind): Pair<Color, Color> = when (kind) {
+    DiffLineKind.Added -> addedBackground to added
+    DiffLineKind.Removed -> removedBackground to removed
+    else -> Color.Transparent to meta
+}
+
+/**
+ * A diff line's old and new numbers, quiet and end-aligned in columns [digits] wide. Screen readers skip
+ * them: the sign and the code say what the line is.
+ */
+@Composable
+private fun DiffGutter(numbers: DiffLineNumbers?, digits: Int) {
+    // Measured, not estimated: a font's digits can be a little wider than 0.6em, and a clipped number misleads.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val width = remember(digits, density, measurer) { with(density) { measurer.measure("0".repeat(digits), GutterStyle).size.width.toDp() } }
+    val color = Locus.diff.meta.copy(alpha = Emphasis.muted)
+    Row(Modifier.padding(end = Spacing.xs).clearAndSetSemantics {}) {
+        listOf(numbers?.old, numbers?.new).forEachIndexed { i, n ->
+            Text(
+                n?.toString().orEmpty(),
+                style = GutterStyle,
+                color = color,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                // The gap goes outside the column's width, or it would eat into the digits.
+                modifier = (if (i == 0) Modifier.padding(end = Spacing.xs) else Modifier).width(width),
+            )
+        }
+    }
+}
+
+/** The gutter's numbers: a step smaller than the code, on the code's line height so each sits on its line. */
+private val GutterStyle = CodeTextStyle.copy(fontSize = MonoCaption.fontSize)
 
 /** The continuation indent for a wrapped diff line: its leading whitespace plus two characters. */
 private fun hangingIndent(code: String): TextIndent {

@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,9 +31,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import dev.locus.core.designsystem.ChatGlyphs
 import dev.locus.core.designsystem.ComposerSizes
 import dev.locus.core.designsystem.Emphasis
@@ -43,16 +45,20 @@ import dev.locus.core.designsystem.labelRes
 import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Part
 
-/** What waits to go with the message, above the text box: the element picked in the browser, then the attachments. */
+/**
+ * What waits to go with the message, above the text box: the element picked in the browser, the
+ * attachments, then a spinner chip for each file still being copied in ([importing]).
+ */
 @Composable
-internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions) {
-    if (attachments.isNotEmpty() || picked != null) {
+internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions, importing: Int = 0) {
+    if (attachments.isNotEmpty() || picked != null || importing > 0) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             picked?.let { ComposerPick(it, onRemove = actions.onRemovePick) }
             attachments.forEach { a -> ComposerAttachment(a, onRemove = { actions.onRemoveAttachment(a) }) }
+            if (importing > 0) ComposerImporting(importing)
         }
     }
 }
@@ -86,47 +92,41 @@ internal fun ComposerSlash(
 }
 
 /**
- * What the text box shows: [field] (with the cursor where the user left it) while it holds [text], else
- * [text] set from outside (a picked prompt, a suggestion, dictation) with the cursor at its end.
- */
-internal fun composerField(field: TextFieldValue, text: String): TextFieldValue =
-    if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
-
-/**
  * The text box, with the panel toggles beside it so it never runs under them. They give way while there
  * is text (the field needs the room) and come back once it's empty.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ComposerFieldRow(
     text: String,
-    onTextChange: (String) -> Unit,
     flags: ComposerFlags,
     placeholder: ComposerPlaceholder,
     onSend: () -> Unit,
     focus: FocusRequester,
     panels: List<ComposerPanel>,
-    /** The box's text and cursor, hoisted so the `@` list can read the cursor and put a path at it. */
-    field: TextFieldValue,
-    onFieldChange: (TextFieldValue) -> Unit,
+    /** The box's text and cursor ([rememberComposerTextState]), hoisted so the `@` list can read the cursor and put a path at it. */
+    state: TextFieldState,
+    /** Attaches files ([rememberComposerAttach]): pictures pasted, inserted from the keyboard or dropped go there ([rememberComposerPaste]). */
+    attach: (List<android.net.Uri>) -> Unit,
 ) {
+    // Like picked ones; not while the + sheet is off.
+    val paste = rememberComposerPaste(attach, canAttach = flags.controlsEnabled)
     Row(verticalAlignment = Alignment.Top) {
-        // Text set from outside (a picked prompt, a suggestion, dictation) puts the cursor at its end;
-        // typing keeps it where it is.
-        val shown = composerField(field, text)
+        // The TextFieldState overload: only it receives content from the keyboard and the clipboard
+        // (developer.android.com/reference/kotlin/androidx/compose/foundation/content/contentReceiver.modifier).
         BasicTextField(
-            value = shown,
-            onValueChange = { onFieldChange(it); if (it.text != text) onTextChange(it.text) },
+            state = state,
             enabled = flags.enabled,
-            maxLines = 6,
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
             textStyle = LocusType.body.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = if (flags.imeSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-            keyboardActions = if (flags.imeSend) KeyboardActions(onSend = { if (flags.canSend) onSend() }) else KeyboardActions.Default,
+            onKeyboardAction = if (flags.imeSend) KeyboardActionHandler { if (flags.canSend) onSend() } else null,
             // The tag lets instrumentation tests type into the composer (app/src/androidTest).
             modifier = Modifier.weight(1f).heightIn(min = ComposerSizes.field).padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xs).testTag(COMPOSER_TAG)
-                .focusRequester(focus),
-            decorationBox = { inner ->
-                if (text.isEmpty()) {
+                .focusRequester(focus).contentReceiver(paste),
+            decorator = { inner ->
+                if (state.text.isEmpty()) {
                     SupportingText(
                         composerPlaceholder(LocalResources.current, flags.asking, flags.answering, flags.running, placeholder.planMode, idle = placeholder.idle),
                         style = LocusType.body,
@@ -337,3 +337,6 @@ private fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions) 
         )
     }
 }
+
+/** The box grows to this many lines, then scrolls. */
+private const val MAX_LINES = 6

@@ -290,3 +290,18 @@ private fun ArtifactFenceCard(code: String, language: String?) {
     val artifact = remember(code, fence) { Artifact(fence.kind, code, fence.title) }
     ArtifactCard(artifact)
 }
+
+/**
+ * Colours a diff's code ([dev.locus.core.designsystem.DiffHighlighter]) with the code blocks' own
+ * highlighter and theme, choosing the language by the file's extension (`.kt`, `.py`, `.ts`); null, so
+ * the diff stays plain, for a file whose language it doesn't know.
+ */
+internal object ChatDiffHighlighter : dev.locus.core.designsystem.DiffHighlighter {
+    private val light by lazy { SyntaxThemes.atom(darkMode = false) }
+    private val dark by lazy { SyntaxThemes.atom(darkMode = true) }
+
+    override fun highlight(path: String, code: String, dark: Boolean): AnnotatedString? =
+        path.substringAfterLast('/').substringAfterLast('.', "").takeIf { it.isNotEmpty() }
+            ?.let(::syntaxLanguageFor)
+            ?.let { language -> highlightCode(code, language, if (dark) this.dark else light) }
+}

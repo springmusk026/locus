@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
@@ -107,7 +108,8 @@ internal class ComposerActions(
     val setToolEnabled: (key: String, enabled: Boolean) -> Unit = { _, _ -> },
     /** The chat's own task budget; null for the default from Settings. */
     val setBudget: (dev.locus.core.model.TaskBudget?) -> Unit = {},
-    val onAttach: (List<Uri>) -> Unit = {},
+    /** Copies picked, shot or pasted files in as attachments; completes with how many couldn't be read. */
+    val onAttach: (List<Uri>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(0) },
     val onRemoveAttachment: (Part.Attachment) -> Unit = {},
     /** Removes the element picked in the browser from the next message. */
     val onRemovePick: () -> Unit = {},
@@ -144,6 +146,8 @@ internal class ComposerPanel(val icon: ImageVector, val label: String, val open:
  * is a 48 dp target. Sheets open from here ([sheet] is hoisted so the chat header's budget meter can
  * open the budget sheet too).
  */
+// contentReceiver (pasted pictures) is still marked experimental in Compose foundation 1.12.
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LocusComposer(
     text: String,
@@ -185,7 +189,7 @@ internal fun LocusComposer(
     /** Built-in `/` commands (`/diff`, `/review`, …) this chat offers; null where there are none (home). */
     commands: ComposerCommands? = null,
 ) {
-    val attach: (List<Uri>) -> Unit = { uris -> if (uris.isNotEmpty()) actions.onAttach(uris) }
+    val attach = rememberComposerAttach(actions.onAttach)
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), attach)
     // The system Photo Picker: no storage permission, and only what the user picks is shared
     // (developer.android.com/training/data-storage/shared/photo-picker).
@@ -194,7 +198,7 @@ internal fun LocusComposer(
     // attached like any picked file (copied into inbox/). No CAMERA permission: Locus doesn't declare it.
     val context = LocalContext.current
     val shot = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(saved, shot, actions.onAttach) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(saved, shot, attach) }
     // Voice input through Android's own speech recognizer; the words land in the box for review.
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
@@ -233,8 +237,8 @@ internal fun LocusComposer(
     // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw` and the built-in commands) that match what follows it.
     val slash = if (prompts != null && enabled) dev.locus.core.agent.prompt.SlashQuery.of(text) else null
     // The box's text and cursor: `@` at the cursor searches the chat's files.
-    val field = remember { androidx.compose.runtime.mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
-    val mention = rememberMention(field.value, text, mentions, offered = enabled && slash == null)
+    val box = rememberComposerTextState(text, onTextChange)
+    val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
     val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
     ListenOnKey(listenKey, keys, canListen, speech)
 
@@ -246,11 +250,11 @@ internal fun LocusComposer(
             dock()
             dev.locus.core.designsystem.GroupDivider(inset = Spacing.lg)
         }
-        ComposerPending(attachments, picked, actions)
+        ComposerPending(attachments, picked, actions, importing = attach.importing)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand)
-        ComposerMentionList(mention, mentions, text) { after -> field.value = after; onTextChange(after.text) }
-        ComposerFieldRow(text, onTextChange, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), onSend, focus, panels, field.value) { field.value = it }
+        ComposerMentionList(mention, mentions, text, box, onTextChange)
+        ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), onSend, focus, panels, box, attach)
         ComposerControlRow(
             settings, actions, flags, onSheet, onAsideChange,
             ComposerSendActions(onSend, onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = actions.onVoiceMode),
@@ -260,8 +264,8 @@ internal fun LocusComposer(
 
 /** The `@` search at the box's cursor while [mentions] are [offered], kept in step with the list's search. */
 @Composable
-private fun rememberMention(field: TextFieldValue, text: String, mentions: ComposerMentions?, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? {
-    val mention = composerMention(composerField(field, text), offered = mentions != null && offered)
+private fun rememberMention(field: TextFieldValue, mentions: ComposerMentions?, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? {
+    val mention = composerMention(field, offered = mentions != null && offered)
     val search = androidx.compose.runtime.rememberUpdatedState(mentions?.search)
     androidx.compose.runtime.LaunchedEffect(mention?.query) { search.value?.invoke(mention?.query) }
     return mention
@@ -273,12 +277,14 @@ private fun ComposerMentionList(
     mention: dev.locus.core.agent.prompt.MentionQuery?,
     mentions: ComposerMentions?,
     text: String,
-    onPick: (TextFieldValue) -> Unit,
+    box: androidx.compose.foundation.text.input.TextFieldState,
+    onTextChange: (String) -> Unit,
 ) {
     if (mention == null || mentions == null) return
     MentionSuggestions(mentions.state, mentions.inProject) { path ->
         val (after, cursor) = dev.locus.core.agent.prompt.MentionQuery.insert(text, mention, path)
-        onPick(TextFieldValue(after, TextRange(cursor)))
+        box.edit { replace(0, length, after); selection = TextRange(cursor) }
+        onTextChange(after)
     }
 }
 
@@ -764,6 +770,21 @@ internal fun ComposerPick(label: String, onRemove: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
         BarButton(LocusIcons.Close, stringResource(R.string.chat_composer_remove_pick, label), onClick = onRemove)
+    }
+}
+
+/** Files still being copied in ([ComposerAttach.importing]): a spinner and how many, until their chips take its place. */
+@Composable
+internal fun ComposerImporting(count: Int) {
+    val label = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_composer_attaching, count, count)
+    Row(
+        Modifier.height(Sizes.touchTarget).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+            .padding(horizontal = Spacing.md)
+            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        dev.locus.core.designsystem.InlineSpinner(size = IconSize.small, color = MaterialTheme.colorScheme.outline)
+        dev.locus.core.designsystem.SupportingText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip, maxLines = 1)
     }
 }
 

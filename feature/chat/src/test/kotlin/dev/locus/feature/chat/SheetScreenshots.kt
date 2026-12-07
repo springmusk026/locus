@@ -3,6 +3,8 @@ package dev.locus.feature.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import dev.locus.core.designsystem.floatingSurface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.UiText
@@ -275,6 +277,18 @@ class SheetScreenshots : ScreenshotTest() {
             text = "/re", onTextChange = {}, settings = Fx.settings, actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
             onAsideChange = {}, prompts = prompts(), commands = ComposerCommands(SlashCommand.entries.toList()) {},
         )
+    }
+
+    /** A file attached and two more (a paste of pictures) still being copied in: a spinner chip until their own chips come. */
+    @Test
+    fun composerAttaching() = snap("composer-attaching", heightDp = 160) {
+        // The composer sits on the screen's Surface, which gives its text the theme's ink.
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { Column(Modifier.padding(16.dp).fillMaxWidth().then(Modifier.floatingSurface())) {
+            ComposerPending(
+                listOf(Part.Attachment("watering-plan.pdf", "application/pdf", "/nonexistent/watering-plan.pdf", "inbox/watering-plan.pdf", 182_000)),
+                picked = null, actions = ComposerActions(), importing = 2,
+            )
+        } }
     }
 
     /** `@retry` in a project chat: the best-matching files, each with its path. */

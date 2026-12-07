@@ -666,6 +666,19 @@
     <string name="chat_composer_summarise_unavailable">Available once the chat is longer and nothing is running.</string>
     <string name="chat_composer_options_note">Model, thinking and tools are one tap away in the bar below the text box.</string>
     <string name="chat_composer_remove">Remove %1$s</string>
+    <string name="chat_composer_paste_busy">Pictures can be added once Locus has finished: paste again then.</string>
+    <plurals name="chat_composer_paste_refused">
+        <item quantity="one">Only pictures can be pasted here. Attach other files with +.</item>
+        <item quantity="other">Only pictures can be pasted here: %1$d files weren\'t added. Attach them with +.</item>
+    </plurals>
+    <plurals name="chat_composer_attach_failed">
+        <item quantity="one">Couldn\'t attach the file: it couldn\'t be read.</item>
+        <item quantity="other">Couldn\'t attach %1$d files: they couldn\'t be read.</item>
+    </plurals>
+    <plurals name="chat_composer_attaching">
+        <item quantity="one">Adding a file…</item>
+        <item quantity="other">Adding %1$d files…</item>
+    </plurals>
     <!-- MemoryReadUi -->
     <plurals name="chat_memory_read">
         <item quantity="one">Read %1$d memory note</item>

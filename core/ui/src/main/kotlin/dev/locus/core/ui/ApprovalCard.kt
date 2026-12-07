@@ -105,6 +105,8 @@ fun ApprovalCard(
      * [DenyReasonSheet] (TalkBack offers it as Deny's long-press action). Null: plain Deny only.
      */
     onDenyWithReason: ((String, String) -> Unit)? = null,
+    /** Colours an edit's diff by the file's language (the chat's code highlighter); null shows it plain. */
+    diffHighlighter: dev.locus.core.designsystem.DiffHighlighter? = null,
 ) {
     var showDetails by remember(request.callId) { mutableStateOf(false) }
     var reasonSheet by remember(request.callId) { mutableStateOf(false) }
@@ -144,7 +146,7 @@ fun ApprovalCard(
             }
         }
         // Exactly what the call writes or deletes, field by field (an event's title, time and guests); guests in caution.
-        request.preview?.let { preview -> ApprovalPreviewRows(preview) }
+        request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter) }
         if (onDetails == null) {
             AnimatedVisibility(showDetails) {
                 Column(Modifier.padding(top = Spacing.sm)) { ApprovalArguments(request) }
@@ -227,12 +229,12 @@ fun ApprovalCard(
  * the card, so the sheet only informs.
  */
 @Composable
-fun ApprovalDetailsSheet(request: ApprovalRequest, onDismiss: () -> Unit) {
+fun ApprovalDetailsSheet(request: ApprovalRequest, onDismiss: () -> Unit, diffHighlighter: dev.locus.core.designsystem.DiffHighlighter? = null) {
     LocusSheet(title = stringResource(R.string.ui_approval_details), subtitle = localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts), onDismiss = onDismiss) {
         // The sheet gives its content the title's left edge already.
         Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
             request.origin?.let { SupportingText(stringResource(R.string.ui_approval_asked_by, it.label), modifier = Modifier.padding(bottom = Spacing.sm)) }
-            request.preview?.let { preview -> ApprovalPreviewRows(preview) }
+            request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter) }
             request.reviewerNote?.let { note ->
                 Text(note, style = LocusType.supporting, color = Locus.colors.onCautionContainer, modifier = Modifier.padding(vertical = Spacing.sm))
             }
@@ -319,14 +321,14 @@ private fun ApprovalArguments(request: ApprovalRequest) {
 
 /** The approval card's field list ([dev.locus.core.agent.Tool.preview]): label and value, rows reaching other people in caution. */
 @Composable
-private fun ApprovalPreviewRows(preview: ApprovalPreview) {
+private fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: dev.locus.core.designsystem.DiffHighlighter?) {
     // A memory write is shown in the app's language, with its note in full (docs/design/memory-approval.md).
     preview.memory?.let { change ->
         MemoryChangeRows(change)
         return
     }
     // A file tool's change, as the unified diff it would make (docs/design/change-tracking.md).
-    preview.diff?.let { diff -> FileDiffRows(diff) }
+    preview.diff?.let { diff -> FileDiffRows(diff, highlighter = diffHighlighter) }
     if (preview.rows.isEmpty()) return
     val resources = LocalResources.current
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {

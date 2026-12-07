@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -398,9 +399,11 @@ class ConversationsViewModel @Inject constructor(
         draft.value = draft.value.copy(disabledTools = if (enabled) current - key else current + key)
     }
 
-    fun attach(uris: List<android.net.Uri>) = viewModelScope.launch {
-        val added = uris.mapNotNull { runCatching { workspace.importAttachment(it) }.getOrNull() }
+    /** Copies [uris] in as attachments (picked, shot or pasted); completes with how many couldn't be read. */
+    fun attach(uris: List<android.net.Uri>): kotlinx.coroutines.Deferred<Int> = viewModelScope.async {
+        val (added, failed) = importEach(uris) { workspace.importAttachment(it) }
         draft.value = draft.value.copy(attachments = draft.value.attachments + added)
+        failed
     }
 
     fun removeAttachment(a: dev.locus.core.model.Part.Attachment) {

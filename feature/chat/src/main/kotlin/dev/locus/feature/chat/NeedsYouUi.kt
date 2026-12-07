@@ -123,6 +123,7 @@ private fun LiveApprovalCard(w: Waiting.Approval, actions: NeedsYouActions, modi
         modifier = modifier,
         byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, it) },
         bringIntoView = false,
+        diffHighlighter = ChatDiffHighlighter,
     )
 }
 

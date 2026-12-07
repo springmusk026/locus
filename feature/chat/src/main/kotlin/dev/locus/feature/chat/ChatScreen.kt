@@ -569,7 +569,7 @@ internal fun ChatScreen(
     onAnswerQuestion: (String, dev.locus.core.agent.tools.QuestionAnswer) -> Unit = { _, _ -> },
     onDismissMessages: () -> Unit,
     onResume: () -> Unit,
-    onAttach: (List<android.net.Uri>) -> Unit = {},
+    onAttach: (List<android.net.Uri>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(0) },
     onRemoveAttachment: (Part.Attachment) -> Unit = {},
     /** The composer's ✕ on the element picked in the browser for the next message. */
     onRemovePick: () -> Unit = {},
@@ -878,7 +878,7 @@ private data class DockActions(
     val onRemember: (String, dev.locus.core.agent.ApprovalAnswer) -> Unit,
     val onDenyWithReason: ((String, String) -> Unit)?,
     val onAnswerQuestion: (String, dev.locus.core.agent.tools.QuestionAnswer) -> Unit,
-    val onAttach: (List<android.net.Uri>) -> Unit,
+    val onAttach: (List<android.net.Uri>) -> kotlinx.coroutines.Deferred<Int>,
     val onRemoveAttachment: (Part.Attachment) -> Unit,
     val onRemovePick: () -> Unit,
     val onVoiceMode: (() -> Unit)?,
@@ -1602,7 +1602,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, dock.controls.answerBudget, bannerModifier) }
-        state.pendingApproval?.let { ApprovalCard(it, dock.onAnswer, dock.onRemember, bannerModifier, onDenyWithReason = dock.onDenyWithReason) }
+        state.pendingApproval?.let { ApprovalCard(it, dock.onAnswer, dock.onRemember, bannerModifier, onDenyWithReason = dock.onDenyWithReason, diffHighlighter = ChatDiffHighlighter) }
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)

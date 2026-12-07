@@ -219,18 +219,21 @@ private fun DoneSheet(ui: TextActionUi, step: TextActionStep.Done, locale: Local
         modifier = modifier,
         title = doneTitle(step.action, ui.language, locale),
         onDismiss = on::dismiss,
-        action = stringResource(R.string.ui_text_action_replace).takeIf { ui.canReplace },
-        onAction = { on.replace(step.text) }.takeIf { ui.canReplace },
     ) {
         LocusCard {
             SelectionContainer { Text(step.text, style = LocusType.body) }
         }
         if (ui.editable && !ui.canReplace) SupportingText(stringResource(R.string.ui_text_action_replace_off_cut))
+        // What to do with the result, together and alike: Copy, Share and (when the field takes it back)
+        // Replace, last at the end where the thumb is. Going back is the wide button, as on the other steps.
         ActionRow {
             TextButton(onClick = { on.copy(step.text) }) { Text(stringResource(DesignR.string.common_copy), style = LocusType.label) }
             TextButton(onClick = { on.share(step.text) }) { Text(stringResource(DesignR.string.common_share), style = LocusType.label) }
-            TextButton(onClick = on::back) { Text(stringResource(R.string.ui_text_action_another), style = LocusType.label) }
+            if (ui.canReplace) {
+                TextButton(onClick = { on.replace(step.text) }) { Text(stringResource(R.string.ui_text_action_replace), style = LocusType.label) }
+            }
         }
+        WideOutlined(stringResource(R.string.ui_text_action_another), on::back)
     }
 }
 

@@ -134,9 +134,9 @@ class WorkspaceRepository @Inject constructor(
     suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null): Part.Attachment = withContext(io) {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
         if (mime.startsWith("image/") && mime != "image/gif") {
-            val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            val bitmap = decodePhoto(uri)
             if (bitmap != null) {
-                val scale = minOf(1f, 1568f / maxOf(bitmap.width, bitmap.height))
+                val scale = minOf(1f, PHOTO_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height))
                 val scaled = if (scale < 1f) bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt()) else bitmap
                 val name = (displayName(uri) ?: "photo").substringBeforeLast('.') + ".jpg"
                 return@withContext saveAttachment(name, "image/jpeg", scope) { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
@@ -146,6 +146,18 @@ class WorkspaceRepository @Inject constructor(
         val input = context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
         val finalMime = if (name.endsWith(".jpg") && mime.startsWith("image/")) "image/jpeg" else mime
         input.use { source -> saveAttachment(name, finalMime, scope) { source.copyTo(it) } }
+    }
+
+    /**
+     * The picture at [uri], decoded already subsampled toward [PHOTO_EDGE] ([photoSampleSize]): its size is
+     * read first, so a huge one (a pasted 50 MP photo) never has to fit in memory at full size. Null when it
+     * can't be decoded.
+     */
+    private fun decodePhoto(uri: Uri): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        val sampled = android.graphics.BitmapFactory.Options().apply { inSampleSize = photoSampleSize(bounds.outWidth, bounds.outHeight) }
+        return context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, sampled) }
     }
 
     /**
@@ -249,4 +261,19 @@ class WorkspaceRepository @Inject constructor(
         }
         return candidate
     }
+}
+
+/** An attached photo's long edge at most, in pixels ([WorkspaceRepository.importAttachment]). */
+internal const val PHOTO_EDGE = 1568
+
+/**
+ * The largest power-of-two subsampling that still leaves a [width] × [height] picture at least [PHOTO_EDGE]
+ * on its long edge, so the decode is small and the final downscale keeps full quality; 1 for a small
+ * picture or an unknown size.
+ */
+internal fun photoSampleSize(width: Int, height: Int): Int {
+    val edge = maxOf(width, height)
+    var sample = 1
+    while (edge / (sample * 2) >= PHOTO_EDGE) sample *= 2
+    return sample
 }
