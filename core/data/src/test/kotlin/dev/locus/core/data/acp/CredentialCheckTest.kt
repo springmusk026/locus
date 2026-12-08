@@ -1,0 +1,106 @@
+package dev.locus.core.data.acp
+
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/**
+ * Each agent's sign-in check ([ExternalAgentSpec.credentialCheck]) run by a real shell against a made-up
+ * home: 0 signed in, 1 not, anything else "can't tell". Stand-in programs play `kiro-cli` and `opencode`.
+ */
+class CredentialCheckTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun spec(id: String) = AgentCatalog.builtIn.first { it.id == id }
+
+    private fun check(id: String, env: Map<String, String> = emptyMap(), home: File = tmp.root): Int {
+        val bin = File(tmp.root, "bin")
+        val process = ProcessBuilder("sh", "-c", spec(id).credentialCheck!!)
+            .apply {
+                environment().clear()
+                environment()["HOME"] = home.path
+                environment()["PATH"] = "${bin.path}:/usr/bin:/bin"
+                environment().putAll(env)
+            }
+            .redirectErrorStream(true)
+            .start()
+        process.inputStream.readBytes()
+        return process.waitFor()
+    }
+
+    private fun file(path: String, text: String = "{}") = File(tmp.root, path).apply { parentFile.mkdirs(); writeText(text) }
+
+    /** A stand-in program on the PATH that prints [out] and exits [code]. */
+    private fun program(name: String, out: String, code: Int) {
+        File(tmp.root, "bin/$name").apply {
+            parentFile.mkdirs()
+            writeText("#!/bin/sh\nprintf '%s\\n' '$out'\nexit $code\n")
+            setExecutable(true)
+        }
+    }
+
+    @Test
+    fun `Codex is signed in with auth json in its home, or CODEX_HOME`() {
+        assertEquals(1, check("codex-acp"))
+        file(".codex/auth.json")
+        assertEquals(0, check("codex-acp"))
+        val other = tmp.newFolder("codex-home")
+        assertEquals(1, check("codex-acp", mapOf("CODEX_HOME" to other.path)))
+        File(other, "auth.json").writeText("{}")
+        assertEquals(0, check("codex-acp", mapOf("CODEX_HOME" to other.path)))
+    }
+
+    @Test
+    fun `an empty auth json isn't a sign-in`() {
+        file(".codex/auth.json", "")
+        assertEquals(1, check("codex-acp"))
+    }
+
+    @Test
+    fun `Claude is signed in with its credentials file, or under CLAUDE_CONFIG_DIR`() {
+        assertEquals(1, check("claude-acp"))
+        file(".claude/.credentials.json")
+        assertEquals(0, check("claude-acp"))
+        assertEquals(1, check("claude-acp", mapOf("CLAUDE_CONFIG_DIR" to tmp.newFolder("cc").path)))
+    }
+
+    @Test
+    fun `Gemini is signed in with Google's credentials, and can't tell when the user chose a key`() {
+        assertEquals(1, check("gemini"))
+        file(".gemini/settings.json", "{\n  \"security\": { \"auth\": { \"selectedType\": \"gemini-api-key\" } }\n}")
+        assertEquals(2, check("gemini"))
+        file(".gemini/settings.json", "{\"security\":{\"auth\":{\"selectedType\":\"oauth-personal\"}}}")
+        assertEquals(1, check("gemini"))
+        file(".gemini/oauth_creds.json")
+        assertEquals(0, check("gemini"))
+    }
+
+    @Test
+    fun `Kiro asks whoami`() {
+        program("kiro-cli", "Not logged in", 1)
+        assertEquals(1, check("kiro"))
+        program("kiro-cli", "Logged in with Builder ID", 0)
+        assertEquals(0, check("kiro"))
+        program("kiro-cli", "Bad system call", 159)
+        assertEquals(2, check("kiro"))
+    }
+
+    @Test
+    fun `OpenCode lists its integrations`() {
+        program("opencode", "No authenticated integrations", 0)
+        assertEquals(1, check("opencode"))
+        program("opencode", "GitHub Copilot              stored", 0)
+        assertEquals(0, check("opencode"))
+        program("opencode", "", 159)
+        assertEquals(2, check("opencode"))
+    }
+
+    @Test
+    fun `Copilot and Antigravity have no check`() {
+        assertNull(spec("github-copilot-cli").credentialCheck)
+        assertNull(spec("antigravity-acp").credentialCheck)
+    }
+}

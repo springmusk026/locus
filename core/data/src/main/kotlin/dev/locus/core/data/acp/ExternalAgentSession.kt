@@ -75,7 +75,17 @@ class ExternalAgentSession(
     /** Told when a turn starts (true) and ends (false): the foreground service holds the process meanwhile. */
     private val onBusy: (Boolean) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
-    private val handshakeTimeout: Duration = 3.minutes,
+    /** How long initialize may take: an agent that doesn't answer it at all is broken, not busy. */
+    private val handshakeTimeout: Duration = 30.seconds,
+    /** How long session/new and session/load may take. A turn itself has no limit. */
+    private val sessionTimeout: Duration = 45.seconds,
+    /** How long an agent-handled `authenticate` may take: the agent may be waiting for the user in a browser. */
+    private val authTimeout: Duration = 3.minutes,
+    /**
+     * Whether the agent's sign-in is in place where it runs ([ExternalAgentSpec.credentialCheck]): true,
+     * false, or null when Locus can't tell. Asked before session/new on the phone, and after a timeout anywhere.
+     */
+    private val signedIn: suspend () -> Boolean? = { null },
     private val stopGrace: Duration = 10.seconds,
     private val persistDelayMs: Long = 1_500,
 ) {
@@ -104,10 +114,18 @@ class ExternalAgentSession(
         connectJob = scope.launch { start() }
     }
 
-    /** Stops the running agent and starts it again, resuming the session when it can. */
-    fun reconnect() {
+    /** Set by [reconnect] with `anyway`: the next start doesn't ask [signedIn] first (Locus's check may be wrong). */
+    @Volatile private var skipCheck = false
+
+    /**
+     * Stops the running agent and starts it again, resuming the session when it can. A message waiting
+     * for a sign-in ([ExternalChatState.queued]) is sent once the session is open. [anyway]: start
+     * without checking the sign-in first, for when the user knows better than the check.
+     */
+    fun reconnect(anyway: Boolean = false) {
         scope.launch {
             shutdown()
+            skipCheck = anyway
             connect()
         }
     }
@@ -177,16 +195,22 @@ class ExternalAgentSession(
         }
     }
 
-    /** Signs in with an agent-handled method (the agent opens its own login), then starts the session. */
+    /**
+     * Signs in with an agent-handled method (the agent does the login itself), then starts the session.
+     * Starts the agent first when it was stopped (a sign-in found by Locus's check or a timeout stops it).
+     */
     fun authenticate(methodId: String) {
-        val c = client ?: return
-        scope.launch {
-            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
-            // runCatching: any failure to sign in or open the session is shown as the chat's problem.
-            runCatching {
-                c.authenticate(methodId)
-                lock.withLock { openSession(c) }
-            }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e) }
+        if (connectJob?.isActive == true) return
+        connectJob = scope.launch {
+            lock.withLock {
+                val c = client?.takeIf { it.connection.isOpen } ?: launchAndGreet() ?: return@withLock
+                _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SIGN_IN)) }
+                // runCatching: any failure to sign in or open the session is shown as the chat's problem.
+                runCatching {
+                    c.authenticate(methodId, authTimeout)
+                    openSession(c, check = false)
+                }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e) }
+            }
         }
     }
 
@@ -203,12 +227,22 @@ class ExternalAgentSession(
     }
 
     private suspend fun start() = lock.withLock {
+        val c = launchAndGreet() ?: return@withLock
+        val check = !skipCheck
+        skipCheck = false
+        // runCatching: opening the session fails in many ways (timeout, the agent ending); all are reported, not thrown.
+        runCatching { openSession(c, check) }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, c) }
+    }
+
+    /** Starts the agent's program and does the handshake; null (with the chat's problem shown) when either fails. */
+    private suspend fun launchAndGreet(): AcpClient? {
         closing = false
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING)) }
         // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem.
         val transport = runCatching { launcher.launch(spec.command, where, scope) }.getOrElse { e ->
             if (e is CancellationException) throw e
-            return@withLock offline(launchProblem(e, where))
+            offline(launchProblem(e, where))
+            return null
         }
         val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone)
         client = c
@@ -218,36 +252,34 @@ class ExternalAgentSession(
             if (client === c) ended(end, transport)
         }
         // runCatching: the handshake's failures (timeout, version, the agent ending) are all reported, not thrown.
-        runCatching {
+        return runCatching {
             _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HANDSHAKE)) }
             val info = c.initialize(handshakeTimeout)
             _state.update { it.copy(agent = info) }
-            openSession(c)
-        }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, transport) }
+            c
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            failed(e, c)
+            null
+        }
     }
 
-    /** session/load when there is one to resume and the agent can, else session/new; then the queued prompt. */
-    private suspend fun openSession(c: AcpClient) {
+    /**
+     * session/load when there is one to resume and the agent can, else session/new; then the queued prompt.
+     * With [check] on the phone, Locus first looks for the agent's sign-in, so an agent that would wait
+     * for one instead of answering (Codex) never leaves the chat hanging. A session/new that times out
+     * while the agent isn't signed in is a sign-in too, not a broken agent.
+     */
+    private suspend fun openSession(c: AcpClient, check: Boolean) {
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
         val info = _state.value.agent
         val previous = sessionId
-        val start = if (previous != null && info?.loadSession == true) {
-            replaying = true
-            try {
-                val loaded = runCatching { c.loadSession(previous, where.cwd, handshakeTimeout) }
-                loaded.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-                loaded.getOrNull()?.also { add(ExternalItem.Notice.Kind.RESUMED) }
-            } finally {
-                replaying = false
-            }
-        } else {
+        val start = if (check && where is ExternalWhere.Phone && signedIn() == false) {
+            signIn(info, ExternalPhase.SignIn.Why.NO_CREDENTIAL, stop = true)
             null
-        } ?: try {
-            c.newSession(where.cwd, handshakeTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
-        } catch (e: AcpException) {
-            if (e.code != AcpException.AUTH_REQUIRED) throw e
-            return signIn(info)
-        }
+        } else {
+            previous?.takeIf { info?.loadSession == true }?.let { resume(c, it) } ?: newSession(c, info, previous)
+        } ?: return
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
         _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes) }
@@ -258,14 +290,44 @@ class ExternalAgentSession(
         }
     }
 
-    private fun signIn(info: AcpAgentInfo?) {
+    /** session/load of [previous], replaying its history; null when the agent couldn't (a new session follows). */
+    private suspend fun resume(c: AcpClient, previous: String): AcpSessionStart? {
+        replaying = true
+        return try {
+            val loaded = runCatching { c.loadSession(previous, where.cwd, sessionTimeout) }
+            loaded.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            loaded.getOrNull()?.also { add(ExternalItem.Notice.Kind.RESUMED) }
+        } finally {
+            replaying = false
+        }
+    }
+
+    /** session/new; null when the agent needs a sign-in first (shown), including one that timed out while not signed in. */
+    private suspend fun newSession(c: AcpClient, info: AcpAgentInfo?, previous: String?): AcpSessionStart? = try {
+        c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
+    } catch (e: AcpException) {
+        if (e.code != AcpException.AUTH_REQUIRED) throw e
+        signIn(info)
+        null
+    } catch (e: AcpTimeoutException) {
+        if (signedIn() == true) throw e
+        signIn(info, ExternalPhase.SignIn.Why.TIMED_OUT, stop = true, stderr = c.stderrTail())
+        null
+    }
+
+    /**
+     * Shows the sign-in. [stop]: the agent's program is stopped first (it was waiting for a sign-in rather
+     * than answering, or Locus's check found none); signing in then starts it again. The queued message stays.
+     */
+    private suspend fun signIn(info: AcpAgentInfo?, why: ExternalPhase.SignIn.Why = ExternalPhase.SignIn.Why.AUTH_REQUIRED, stop: Boolean = false, stderr: String = "") {
+        if (stop) shutdown()
         val methods = info?.authMethods.orEmpty()
         val terminal = if (where is ExternalWhere.Phone) {
             methods.firstOrNull { it.terminal }?.let { m -> (listOf(spec.command) + m.args.map(::shellWord)).joinToString(" ") } ?: spec.signIn
         } else {
             null
         }
-        _state.update { it.copy(phase = ExternalPhase.SignIn(methods.filter { !it.terminal || where is ExternalWhere.Phone }, terminal)) }
+        _state.update { it.copy(phase = ExternalPhase.SignIn(methods.filter { !it.terminal || where is ExternalWhere.Phone }, terminal, why, stderr)) }
     }
 
     private fun runPrompt(text: String) {
@@ -285,6 +347,8 @@ class ExternalAgentSession(
                 // The connection's end is reported by its watcher.
             } catch (e: AcpException) {
                 if (e.code == AcpException.AUTH_REQUIRED) {
+                    // The message goes again once the user has signed in.
+                    _state.update { it.copy(transcript = it.transcript.settle(), queued = text) }
                     signIn(_state.value.agent)
                 } else {
                     _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, e.message), phase = ExternalPhase.Ready) }
@@ -314,9 +378,10 @@ class ExternalAgentSession(
         scope.launch { persistNow() }
     }
 
-    private suspend fun failed(e: Throwable, transport: AcpTransport? = null) {
-        val tail = transport?.stderrTail().orEmpty()
+    private suspend fun failed(e: Throwable, c: AcpClient? = client) {
+        val tail = c?.stderrTail().orEmpty()
         val problem = when (e) {
+            is AcpTimeoutException -> ExternalProblem.Timeout(tail, e.method)
             is TimeoutCancellationException -> ExternalProblem.Timeout(tail)
             is AcpVersionException -> ExternalProblem.Version(e.version)
             is AcpClosedException -> problemOf(e.end, e.stderrTail)

@@ -39,7 +39,7 @@ interface AcpClientHost {
  * "method not found", like any other method Locus doesn't implement.
  */
 class AcpClient(
-    transport: AcpTransport,
+    private val transport: AcpTransport,
     scope: CoroutineScope,
     private val host: AcpClientHost,
     private val files: Boolean,
@@ -91,8 +91,8 @@ class AcpClient(
     }
 
     /** `authenticate` with an agent-handled method (not a terminal one: those run in a terminal). */
-    suspend fun authenticate(methodId: String) {
-        connection.request("authenticate", buildJsonObject { put("methodId", methodId) })
+    suspend fun authenticate(methodId: String, timeout: Duration? = null) {
+        connection.request("authenticate", buildJsonObject { put("methodId", methodId) }, timeout)
     }
 
     /** `session/new` in [cwd] (absolute, as the agent sees it). No MCP servers: Locus's connectors stay in Locus. */
@@ -162,6 +162,9 @@ class AcpClient(
     }
 
     suspend fun stop() = connection.stop()
+
+    /** The end of what the agent wrote to stderr, for the chat's error details. */
+    fun stderrTail(): String = transport.stderrTail()
 
     private inner class Handler : AcpConnection.Handler {
         override suspend fun request(method: String, params: JsonObject): JsonElement = when (method) {

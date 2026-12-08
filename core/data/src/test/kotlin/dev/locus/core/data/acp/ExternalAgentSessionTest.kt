@@ -41,10 +41,12 @@ class ExternalAgentSessionTest {
         initial: ExternalTranscript = ExternalTranscript(),
         configure: (FakeAcpAgent) -> Unit = {},
         busy: MutableList<Boolean> = mutableListOf(),
+        where: ExternalWhere = ExternalWhere.Phone("projects/app"),
+        signedIn: suspend () -> Boolean? = { null },
     ): ExternalAgentSession = ExternalAgentSession(
         chatId = "c1",
         spec = spec,
-        where = ExternalWhere.Phone("projects/app"),
+        where = where,
         initial = initial,
         sessionId = previous,
         launcher = ExternalLauncher { _, _, scope: CoroutineScope -> FakeAcpAgent(scope).also { configure(it); agents += it } },
@@ -53,6 +55,7 @@ class ExternalAgentSessionTest {
         parent = backgroundScope,
         onBusy = { busy += it },
         persistDelayMs = 10,
+        signedIn = signedIn,
     )
 
     @Test
@@ -260,5 +263,115 @@ class ExternalAgentSessionTest {
         s.close()
         assertTrue(agents.single().closed)
         assertNull((s.state.value.phase as ExternalPhase.Offline).problem)
+    }
+
+    /** An agent that never answers session/new (Codex waiting for a sign-in it doesn't have). */
+    private fun FakeAcpAgent.hangOnNewSession() {
+        on["session/new"] = { _ ->
+            stderr = "Reloading auth: remote control requires ChatGPT authentication"
+            CompletableDeferred<Unit>().await()
+            null
+        }
+    }
+
+    @Test
+    fun `an agent that never opens a session times out with its output instead of hanging`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, configure = { it.hangOnNewSession() }, signedIn = { true })
+        s.send("hi")
+        val offline = s.state.first { (it.phase as? ExternalPhase.Offline)?.problem != null }
+        val problem = assertIs<ExternalProblem.Timeout>((offline.phase as ExternalPhase.Offline).problem)
+        assertEquals("session/new", problem.method)
+        assertTrue("remote control requires ChatGPT authentication" in problem.stderr)
+        // The program is stopped and the message isn't left waiting.
+        assertTrue(agents.single().closed)
+        assertNull(offline.queued)
+    }
+
+    @Test
+    fun `a session that times out while the agent isn't signed in asks for a sign-in and keeps the message`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        // Over SSH Locus doesn't check first: only after the agent stopped answering.
+        val s = session(agents, configure = { it.hangOnNewSession() }, where = ExternalWhere.Ssh("h1", "mac", "/Users/me/app"), signedIn = { false })
+        s.send("hi")
+        val phase = s.state.first { it.phase is ExternalPhase.SignIn }
+        assertEquals(ExternalPhase.SignIn.Why.TIMED_OUT, (phase.phase as ExternalPhase.SignIn).why)
+        assertEquals("hi", phase.queued)
+        assertTrue(agents.single().closed)
+    }
+
+    @Test
+    fun `on the phone a missing sign-in is found before session-new is sent`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, configure = { it.hangOnNewSession() }, signedIn = { false })
+        s.send("hi")
+        val phase = s.state.first { it.phase is ExternalPhase.SignIn }.phase as ExternalPhase.SignIn
+        assertEquals(ExternalPhase.SignIn.Why.NO_CREDENTIAL, phase.why)
+        assertTrue(agents.single().sent("session/new").isEmpty())
+    }
+
+    @Test
+    fun `after signing in the message waiting for it is sent by itself`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        var signed = false
+        val s = session(agents, signedIn = { signed })
+        s.send("hi")
+        s.state.first { it.phase is ExternalPhase.SignIn }
+        signed = true
+        s.reconnect()
+        val ready = s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        assertEquals("hi", (agents.last().sent("session/prompt").single().params()["prompt"] as kotlinx.serialization.json.JsonArray).let { (it[0] as kotlinx.serialization.json.JsonObject)["text"].let { t -> (t as JsonPrimitive).content } })
+        // The user's message shows once.
+        assertEquals(1, ready.transcript.items.count { it is ExternalItem.User })
+    }
+
+    @Test
+    fun `auth required in the middle of a chat asks for a sign-in, then sends the message again`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        var first = true
+        val s = session(agents, configure = { a ->
+            a.on["session/prompt"] = { _ ->
+                if (first) {
+                    first = false
+                    error(received.last()["id"]!!, -32000, "Authentication required")
+                    null
+                } else {
+                    update(text("Hello"))
+                    buildJsonObject { put("stopReason", "end_turn") }
+                }
+            }
+        })
+        s.send("hi")
+        val signIn = s.state.first { it.phase is ExternalPhase.SignIn }
+        assertEquals("hi", signIn.queued)
+        s.reconnect()
+        val done = s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        assertEquals(1, done.transcript.items.count { it is ExternalItem.User })
+        assertEquals(2, agents.sumOf { it.sent("session/prompt").size })
+    }
+
+    @Test
+    fun `Try anyway skips the sign-in check once`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, signedIn = { false })
+        s.send("hi")
+        s.state.first { it.phase is ExternalPhase.SignIn }
+        s.reconnect(anyway = true)
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        assertEquals(1, agents.last().sent("session/new").size)
+    }
+
+    @Test
+    fun `an initialize that never comes back is a timeout, not a hang`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, configure = { a ->
+            a.on["initialize"] = { _ ->
+                CompletableDeferred<Unit>().await()
+                null
+            }
+        })
+        s.connect()
+        val offline = s.state.first { (it.phase as? ExternalPhase.Offline)?.problem != null }
+        assertEquals("initialize", assertIs<ExternalProblem.Timeout>((offline.phase as ExternalPhase.Offline).problem).method)
     }
 }

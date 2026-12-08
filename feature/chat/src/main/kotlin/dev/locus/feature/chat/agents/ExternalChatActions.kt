@@ -11,6 +11,10 @@ internal class ExternalChatActions(
     val onMode: (String) -> Unit = {},
     val onAuthenticate: (String) -> Unit = {},
     val onReconnect: () -> Unit = {},
+    /** Starts without Locus's sign-in check (it found no sign-in file, the user knows better). */
+    val onTryAnyway: () -> Unit = {},
+    /** The sign-in sheet's actions (docs/design/external-agents.md, "Signing in"). */
+    val signIn: SignInActions = SignInActions(),
     val onInstall: () -> Unit = {},
     val onDismissInstall: () -> Unit = {},
     /** Opens Locus's terminal with this command typed in (a sign-in). */
@@ -19,3 +23,6 @@ internal class ExternalChatActions(
     val onDelete: () -> Unit = {},
     val changes: ChangeActions = ChangeActions(),
 )
+
+/** The chat's own sheets the dock's banners open: the sign-in sheet again, and the agent's output. */
+internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Unit = {})

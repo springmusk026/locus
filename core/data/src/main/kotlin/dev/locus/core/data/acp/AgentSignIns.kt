@@ -1,0 +1,327 @@
+package dev.locus.core.data.acp
+
+import dev.locus.core.data.agent.ExternalRuns
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.linux.LinuxEnvironment
+import dev.locus.core.linux.LinuxNotInstalledException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.InputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** A sign-in running (or just ended) in Locus's Linux, for the sign-in sheet. */
+data class AgentSignIn(
+    val agentId: String,
+    val phase: Phase = Phase.Starting,
+    /** What the command asked for so far: the page, a code to type there, or a code to paste back. */
+    val prompt: LoginPrompt = LoginPrompt(),
+    /** A code was pasted and sent to the command; it's checking it. */
+    val submitted: Boolean = false,
+    /** The command asked for the code again after one was pasted: it wasn't accepted. */
+    val refused: Boolean = false,
+    /** The end of the command's output, without colours: shown when it fails. */
+    val output: String = "",
+) {
+    sealed interface Phase {
+        /** The command is starting and hasn't printed a link yet. */
+        data object Starting : Phase
+
+        /** Waiting for the user: [prompt] says what to do. */
+        data object Waiting : Phase
+
+        /** The command finished or the sign-in file appeared: Locus checks it's there. */
+        data object Verifying : Phase
+
+        data object SignedIn : Phase
+
+        /** [message]: the command's own last words, or Locus's when it has none. */
+        data class Failed(val message: String, val code: Int? = null) : Phase
+
+        data object Cancelled : Phase
+    }
+
+    val running: Boolean get() = phase == Phase.Starting || phase == Phase.Waiting || phase == Phase.Verifying
+}
+
+/**
+ * Starts a login program for [AgentSignIns], in Locus's Linux or (tests) a fake. [env] is added to
+ * Linux's own environment: only flags such as NO_BROWSER, never a secret.
+ */
+interface LoginLauncher {
+    suspend fun start(command: String, env: Map<String, String>): LoginProcess
+
+    /** Runs a short shell command (a credential check, a sign-out); its exit code, or null when it couldn't run or timed out. */
+    suspend fun run(command: String, timeoutMs: Long): Int?
+}
+
+/** A running login program: its merged output, its input, and its end. */
+interface LoginProcess {
+    val output: InputStream
+    fun write(text: String)
+    fun exitCode(): Int?
+    suspend fun stop()
+}
+
+/**
+ * Signing agents in on the phone without the terminal (docs/design/external-agents.md, "Signing in"):
+ * runs the vendor's own login command hidden in Locus's Linux, reads the link and code it prints
+ * ([LoginOutput]), passes a pasted code to it, and knows it worked when the command exits 0 and the
+ * agent's sign-in file is there ([ExternalAgentSpec.credentialCheck]). Locus never reads the file or
+ * the tokens: it only asks the shell whether the file exists.
+ *
+ * One sign-in at a time. While it runs, the foreground service keeps Locus alive, so the command is
+ * still there (with its callback server on 127.0.0.1) when the user comes back from the browser.
+ */
+@Singleton
+class AgentSignIns internal constructor(
+    private val launcher: LoginLauncher,
+    private val runs: (String, Boolean) -> Unit,
+    private val scope: CoroutineScope,
+    private val pollMs: Long = 2_000,
+    private val limitMs: Long = LIMIT_MS,
+    private val exitGraceMs: Long = 5_000,
+) {
+    @Inject constructor(linux: LinuxEnvironment, runs: ExternalRuns, @ApplicationScope scope: CoroutineScope) :
+        this(LinuxLoginLauncher(linux), runs::busy, scope)
+
+    private val _current = MutableStateFlow<AgentSignIn?>(null)
+    val current: StateFlow<AgentSignIn?> = _current.asStateFlow()
+
+    /** Bumped when an agent's sign-in may have changed (signed in, signed out), so the Agents list checks again. */
+    private val _changes = MutableStateFlow(0)
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    private var job: Job? = null
+    @Volatile private var process: LoginProcess? = null
+    @Volatile private var tty = false
+
+    /** The question last answered: it stays on screen in the output until the command prints more. */
+    @Volatile private var answered: String? = null
+
+    /** The pasted code, kept out of the output shown when it fails (a terminal echoes what's typed). */
+    @Volatile private var pasted: String? = null
+
+    /** How much output there has been, and how much there was when the code was pasted. */
+    @Volatile private var total = 0L
+    @Volatile private var pasteMark = 0L
+
+    /** The output since the code was pasted, without the code itself (a terminal echoes it). */
+    private fun sincePaste(all: String): String {
+        val n = (total - pasteMark).coerceIn(0L, all.length.toLong()).toInt()
+        val tail = all.takeLast(n)
+        return pasted?.let { tail.replace(it, "") } ?: tail
+    }
+
+    /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
+    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? {
+        val check = spec.credentialCheck ?: return null
+        return when (launcher.run(check, CHECK_TIMEOUT_MS)) {
+            0 -> true
+            1 -> false
+            else -> null
+        }
+    }
+
+    /** Starts [spec]'s login; a running one for another agent is cancelled first. */
+    fun start(spec: ExternalAgentSpec) {
+        val login = spec.login ?: return
+        if (_current.value?.let { it.running && it.agentId == spec.id } == true) return
+        job?.cancel()
+        _current.value = AgentSignIn(spec.id)
+        val key = RUN_KEY + spec.id
+        job = scope.launch {
+            runs(key, true)
+            try {
+                run(spec, login)
+            } catch (e: CancellationException) {
+                _current.update { s -> s?.takeIf { it.agentId == spec.id }?.copy(phase = AgentSignIn.Phase.Cancelled) ?: s }
+                throw e
+            } catch (e: LinuxNotInstalledException) {
+                fail(spec.id, e.message.orEmpty())
+            } finally {
+                withContext(NonCancellable) {
+                    process?.stop()
+                    process = null
+                    runs(key, false)
+                    _changes.update { it + 1 }
+                }
+            }
+        }
+    }
+
+    /** Sends a code pasted from the vendor's page to the command waiting for it. */
+    fun submit(code: String) {
+        val text = code.trim().takeIf { it.isNotEmpty() && '\n' !in it }
+        val p = process
+        if (text == null || p == null || _current.value?.phase != AgentSignIn.Phase.Waiting) return
+        // A terminal (tty) reads Enter as a carriage return; a pipe as a line end.
+        scope.launch(Dispatchers.IO) { runCatching { p.write(text + if (tty) "\r" else "\n") } }
+        pasted = text
+        pasteMark = total
+        _current.update { it?.copy(submitted = true, refused = false) }
+    }
+
+    /** Answers the yes/no question the command is waiting on ([LoginPrompt.question]). */
+    fun answer(yes: Boolean) {
+        val p = process ?: return
+        if (_current.value?.prompt?.question == null) return
+        scope.launch(Dispatchers.IO) { runCatching { p.write((if (yes) "y" else "n") + if (tty) "\r" else "\n") } }
+        answered = _current.value?.prompt?.question
+        _current.update { it?.copy(prompt = it.prompt.copy(question = null)) }
+    }
+
+    /** Cancel: stops the command. */
+    fun cancel() {
+        job?.cancel()
+    }
+
+    /** Closes a finished sign-in's sheet. */
+    fun dismiss() {
+        if (_current.value?.running != true) _current.value = null
+    }
+
+    /**
+     * Signs [spec] out with the vendor's own command, or by removing its sign-in file where it has none
+     * ([ExternalAgentSpec.signOut]). True when that ran and the sign-in is gone.
+     */
+    suspend fun signOut(spec: ExternalAgentSpec): Boolean {
+        val command = spec.signOut ?: return false
+        launcher.run(command, SIGN_OUT_TIMEOUT_MS)
+        _changes.update { it + 1 }
+        return signedIn(spec) != true
+    }
+
+    private suspend fun run(spec: ExternalAgentSpec, login: AgentLogin) {
+        val before = signedIn(spec)
+        tty = login.tty
+        answered = null
+        pasted = null
+        total = 0L
+        pasteMark = 0L
+        val p = launcher.start(login.shellCommand(), login.env)
+        process = p
+        val text = StringBuilder()
+        val reader = scope.launch(Dispatchers.IO) { pump(p.output, spec.id, text) }
+        val outcome = withTimeoutOrNull(limitMs) {
+            while (isActive) {
+                p.exitCode()?.let { return@withTimeoutOrNull it }
+                // Polled only when it wasn't signed in before: a login that leaves the old file in place until it ends can't be told apart.
+                if (before == false && signedIn(spec) == true) {
+                    _current.update { it?.copy(phase = AgentSignIn.Phase.Verifying) }
+                    // The file is there: give the command a moment to finish by itself, then it's done either way.
+                    withTimeoutOrNull(exitGraceMs) { while (p.exitCode() == null) delay(POLL_EXIT_MS) }
+                    return@withTimeoutOrNull 0
+                }
+                delay(pollMs)
+            }
+            null
+        }
+        // Let the reader take the last of the output before it's judged.
+        withTimeoutOrNull(READ_GRACE_MS) { reader.join() }
+        reader.cancel()
+        val output = LoginOutput.clean(synchronized(text) { text.toString() }).let { o -> pasted?.let { o.replace(it, "…") } ?: o }.trim().takeLast(OUTPUT_CHARS)
+        _current.update { it?.copy(output = output) }
+        when (outcome) {
+            null -> fail(spec.id, "", timedOut = true)
+            0 -> {
+                _current.update { it?.copy(phase = AgentSignIn.Phase.Verifying) }
+                if (signedIn(spec) == false) fail(spec.id, lastWords(output)) else _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) }
+            }
+            else -> fail(spec.id, lastWords(output), outcome)
+        }
+    }
+
+    private fun pump(input: InputStream, agentId: String, text: StringBuilder) {
+        val chunk = ByteArray(BUFFER)
+        runCatching {
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                val all = synchronized(text) {
+                    text.append(String(chunk, 0, n, Charsets.UTF_8))
+                    total += n
+                    if (text.length > KEEP_CHARS) text.delete(0, text.length - KEEP_CHARS)
+                    text.toString()
+                }
+                val prompt = LoginOutput.read(all).let { p -> if (p.question != null && p.question == answered) p.copy(question = null) else p }
+                _current.update { s -> if (s != null && s.takesOutput(agentId)) s.seen(prompt) { LoginOutput.refused(sincePaste(all)) } else s }
+            }
+        }
+    }
+
+    private fun fail(agentId: String, message: String, code: Int? = null, timedOut: Boolean = false) {
+        _current.update { s ->
+            s?.takeIf { it.agentId == agentId }?.copy(phase = AgentSignIn.Phase.Failed(if (timedOut) TIMED_OUT else message, code)) ?: s
+        }
+    }
+
+    companion object {
+        /** [AgentSignIn.Phase.Failed]'s message when the 15 minutes ran out (device codes expire then). */
+        const val TIMED_OUT = "@@timed-out"
+        private const val RUN_KEY = "sign-in:"
+        private const val CHECK_TIMEOUT_MS = 15_000L
+        private const val SIGN_OUT_TIMEOUT_MS = 60_000L
+        private const val READ_GRACE_MS = 1_000L
+        private const val POLL_EXIT_MS = 100L
+        private const val BUFFER = 4_096
+        private const val KEEP_CHARS = 16_000
+        private const val OUTPUT_CHARS = 4_000
+        private const val LAST_LINES = 3
+
+        /** Device codes expire in 15 minutes; a sign-in can't outlast them. */
+        private const val LIMIT_MS = 15 * 60_000L
+
+        /** The command's last few lines, where its error is. */
+        internal fun lastWords(output: String): String = output.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(LAST_LINES).joinToString("\n")
+    }
+}
+
+/** Output still matters: it's [agentId]'s sign-in, running, and not already being checked. */
+private fun AgentSignIn.takesOutput(agentId: String) = this.agentId == agentId && running && phase != AgentSignIn.Phase.Verifying
+
+/** This sign-in after the command printed [prompt]; [refusedSincePaste] says whether it complained after the pasted code. */
+private fun AgentSignIn.seen(prompt: LoginPrompt, refusedSincePaste: () -> Boolean): AgentSignIn {
+    // An error after a pasted code, or a new link: the code wasn't accepted.
+    val again = submitted && (prompt.url != this.prompt.url || refusedSincePaste())
+    return copy(
+        prompt = prompt,
+        phase = if (prompt.url != null) AgentSignIn.Phase.Waiting else phase,
+        submitted = submitted && !again,
+        refused = again || (refused && !submitted),
+    )
+}
+
+/** [LoginLauncher] in Locus's Linux: the command through `/bin/sh -c` with stdout and stderr merged. */
+private class LinuxLoginLauncher(private val linux: LinuxEnvironment) : LoginLauncher {
+    override suspend fun start(command: String, env: Map<String, String>): LoginProcess {
+        // stderr into stdout: vendors print the link to either (Codex: stdout for the code, stderr for the rest).
+        val process = linux.startPiped("exec 2>&1; $command", env)
+        return object : LoginProcess {
+            override val output: InputStream = process.inputStream
+            override fun write(text: String) {
+                process.outputStream.write(text.toByteArray(Charsets.UTF_8))
+                process.outputStream.flush()
+            }
+            override fun exitCode(): Int? = runCatching { process.exitValue() }.getOrNull()
+            override suspend fun stop() = linux.stopPiped(process)
+        }
+    }
+
+    override suspend fun run(command: String, timeoutMs: Long): Int? = runCatching {
+        val result = linux.run(command, timeoutMs = timeoutMs, maxChars = 2_000)
+        result.exitCode.takeUnless { result.timedOut }
+    }.getOrElse { if (it is CancellationException) throw it else null }
+}

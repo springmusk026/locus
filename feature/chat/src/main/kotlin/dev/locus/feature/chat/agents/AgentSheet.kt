@@ -1,6 +1,7 @@
 package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,11 @@ internal fun AgentSheet(
     onDismiss: () -> Unit,
     onStart: () -> Unit,
     onInstall: () -> Unit,
-    onSignIn: (String) -> Unit,
+    /** Opens the sign-in sheet. */
+    onSignIn: () -> Unit,
+    /** Locus's terminal with this command typed in. */
+    onTerminal: (String) -> Unit,
+    onSignOut: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     onOpenLinux: () -> Unit,
@@ -59,7 +65,7 @@ internal fun AgentSheet(
         }
         if (!canStart) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
         PhoneSection(row, onInstall, onOpenLinux)
-        SignInSection(row, onSignIn)
+        SignInSection(row, onSignIn, onTerminal, onSignOut)
         if (spec.custom) {
             ActionRow(contentPadding = PaddingValues()) {
                 OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.agents_edit)) }
@@ -98,21 +104,59 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
     }
 }
 
-/** Signing in on the phone: in the terminal at the agent's own command, or in the chat when the agent handles it. */
+/**
+ * Signing in on the phone: Sign in opens the sheet that runs the agent's own sign-in hidden (the
+ * terminal stays a small link); signed in, Sign out. An agent without a sheet sign-in (OpenCode asks
+ * which provider in a picker) keeps the terminal.
+ */
 @Composable
-private fun SignInSection(row: AgentRow, onSignIn: (String) -> Unit) {
+private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (String) -> Unit, onSignOut: () -> Unit) {
     val spec = row.spec
-    val signIn = spec.signIn
-    if (spec.runsOnPhone && signIn != null && phoneReady(row)) {
-        SectionLabel(stringResource(R.string.agents_sign_in))
-        SupportingText(stringResource(R.string.agents_sign_in_body, spec.name), style = LocusType.rowSupporting)
-        CommandBlock(signIn)
-        OutlinedButton(onClick = { onSignIn(signIn) }) {
-            Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-            Text(stringResource(R.string.agents_sign_in_terminal))
+    val mode = signInMode(row) ?: return
+    val command = spec.signIn
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        if (mode != SignInMode.IN_CHAT) SectionLabel(stringResource(R.string.agents_sign_in))
+        when (mode) {
+            SignInMode.IN_CHAT -> SupportingText(stringResource(R.string.agents_sign_in_in_chat, spec.name), style = LocusType.rowSupporting)
+            SignInMode.SIGNED_IN -> {
+                SupportingText(stringResource(R.string.agents_signed_in_body, spec.name), style = LocusType.rowSupporting)
+                if (spec.signOut != null) OutlinedButton(onClick = onSignOut) { Text(stringResource(R.string.agents_sign_out)) }
+            }
+            SignInMode.SHEET -> {
+                SupportingText(stringResource(R.string.agents_sign_in_sheet_body, spec.name), style = LocusType.rowSupporting)
+                Button(onClick = onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+                if (command != null) {
+                    TextButton(onClick = { onTerminal(command) }) {
+                        Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
+                        Text(stringResource(R.string.signin_terminal), style = LocusType.label)
+                    }
+                }
+            }
+            SignInMode.TERMINAL -> {
+                SupportingText(stringResource(R.string.agents_sign_in_body, spec.name), style = LocusType.rowSupporting)
+                CommandBlock(command.orEmpty())
+                OutlinedButton(onClick = { onTerminal(command.orEmpty()) }) {
+                    Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
+                    Text(stringResource(R.string.agents_sign_in_terminal))
+                }
+            }
         }
-    } else if (spec.runsOnPhone && signIn == null && !spec.custom) {
-        SupportingText(stringResource(R.string.agents_sign_in_in_chat, spec.name), style = LocusType.rowSupporting)
+    }
+}
+
+private enum class SignInMode { IN_CHAT, SIGNED_IN, SHEET, TERMINAL }
+
+/** What the sheet says about signing in: nothing (null), "it asks in the chat", signed in, the sheet, or the terminal. */
+private fun signInMode(row: AgentRow): SignInMode? {
+    val spec = row.spec
+    val onPhone = spec.runsOnPhone && phoneReady(row)
+    val nothingToRun = spec.login == null && spec.signIn == null
+    return when {
+        !onPhone -> SignInMode.IN_CHAT.takeIf { spec.runsOnPhone && nothingToRun && !spec.custom }
+        nothingToRun -> null
+        row.status == AgentPhoneStatus.READY && spec.credentialCheck != null -> SignInMode.SIGNED_IN
+        spec.login != null -> SignInMode.SHEET
+        else -> SignInMode.TERMINAL
     }
 }
 

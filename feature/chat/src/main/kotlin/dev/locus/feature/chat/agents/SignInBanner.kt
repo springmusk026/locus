@@ -1,0 +1,81 @@
+package dev.locus.feature.chat.agents
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalWhere
+import dev.locus.core.designsystem.ActionRow
+import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.Tone
+import dev.locus.feature.chat.R
+
+/**
+ * The agent needs a sign-in: why (Locus found no sign-in file, the agent said so, or it stopped
+ * answering), and the way on. On the phone that's the sign-in sheet (it opens by itself; Sign in opens
+ * it again); an agent without one keeps its ACP methods and the terminal. On a computer, how to sign in there.
+ * The message that was waiting goes once signed in.
+ */
+@Composable
+internal fun SignInBanner(header: ExternalChatHeader, phase: ExternalPhase.SignIn, waiting: Boolean, actions: ExternalChatActions, sheets: DockSheets, modifier: Modifier = Modifier) {
+    val name = header.spec.name
+    val ssh = header.where as? ExternalWhere.Ssh
+    val sheet = ssh == null && header.spec.login != null
+    val why = signInWhy(header, phase)
+    val body = if (waiting) why + " " + stringResource(R.string.external_sign_in_then_sends) else why
+    Column(modifier) {
+        Banner(
+            text = body,
+            tone = Tone.Caution,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+            title = stringResource(R.string.external_sign_in_title, name),
+            actionsBelow = true,
+        ) {
+            SignInBannerActions(ssh != null, sheet, phase, actions, sheets)
+        }
+    }
+}
+
+/** Why the agent needs a sign-in, in a sentence. */
+@Composable
+private fun signInWhy(header: ExternalChatHeader, phase: ExternalPhase.SignIn): String {
+    val name = header.spec.name
+    val ssh = header.where as? ExternalWhere.Ssh
+    return when {
+        ssh != null -> stringResource(R.string.external_sign_in_machine, name, ssh.hostLabel)
+        phase.why == ExternalPhase.SignIn.Why.NO_CREDENTIAL -> stringResource(R.string.external_sign_in_missing, name)
+        phase.why == ExternalPhase.SignIn.Why.TIMED_OUT -> stringResource(R.string.external_sign_in_timed_out, name)
+        header.spec.login != null || phase.terminal == null -> stringResource(R.string.external_sign_in_methods, name)
+        else -> stringResource(R.string.external_sign_in_terminal_body, name)
+    }
+}
+
+/** How to sign in ([machine]: on the computer; [sheet]: the phone's sheet; else ACP methods and the terminal), then go on. */
+@Composable
+private fun SignInBannerActions(machine: Boolean, sheet: Boolean, phase: ExternalPhase.SignIn, actions: ExternalChatActions, sheets: DockSheets) {
+    ActionRow(contentPadding = PaddingValues()) {
+        when {
+            machine -> Button(onClick = sheets.onSignIn) { Text(stringResource(R.string.external_sign_in_how)) }
+            sheet -> Button(onClick = sheets.onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+            else -> {
+                phase.methods.filter { !it.terminal }.forEach { m -> OutlinedButton(onClick = { actions.onAuthenticate(m.id) }) { Text(m.name) } }
+                phase.terminal?.let { t -> Button(onClick = { actions.onOpenTerminal(t) }) { Text(stringResource(R.string.external_open_terminal)) } }
+            }
+        }
+        if (phase.why == ExternalPhase.SignIn.Why.NO_CREDENTIAL) {
+            // Locus only looked for the usual sign-in file: the user may be signed in another way.
+            TextButton(onClick = actions.onTryAnyway) { Text(stringResource(R.string.external_try_anyway)) }
+        } else {
+            TextButton(onClick = actions.onReconnect) { Text(stringResource(R.string.external_signed_in)) }
+        }
+        if (phase.stderr.isNotBlank()) TextButton(onClick = sheets.onOutput) { Text(stringResource(R.string.external_show_output)) }
+    }
+}

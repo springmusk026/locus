@@ -123,17 +123,19 @@ class ExternalChatScreenshots : ScreenshotTest() {
     @Test
     fun signIn() = snap("external-sign-in", variants = two + Variant.Font200) {
         val methods = listOf(AcpAuthMethod("chatgpt", "Sign in with ChatGPT"), AcpAuthMethod("api-key", "Use OPENAI_API_KEY"))
-        ExternalChatScreen(phone.copy(spec = codex), true, ExternalChatState(phase = ExternalPhase.SignIn(methods, null)), emptyMap(), null, ExternalChatActions())
+        val custom = dev.locus.core.data.acp.ExternalAgentSpec.custom(dev.locus.core.model.CustomAgent("custom-1", "Goose", "goose acp"))
+        ExternalChatScreen(phone.copy(spec = custom), true, ExternalChatState(phase = ExternalPhase.SignIn(methods, null)), emptyMap(), null, ExternalChatActions())
     }
 
     @Test
     fun signInTerminal() = snap("external-sign-in-terminal", variants = two) {
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.SignIn(emptyList(), claude.signIn)), emptyMap(), null, ExternalChatActions())
+        val opencode = AgentCatalog.builtIn.first { it.id == "opencode" }
+        ExternalChatScreen(phone.copy(spec = opencode), true, ExternalChatState(phase = ExternalPhase.SignIn(emptyList(), opencode.signIn)), emptyMap(), null, ExternalChatActions())
     }
 
     @Test
     fun signInMachine() = snap("external-sign-in-machine", variants = two) {
-        ExternalChatScreen(mac.copy(spec = claude), true, ExternalChatState(phase = ExternalPhase.SignIn(emptyList(), null)), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(mac.copy(spec = claude), true, ExternalChatState(phase = ExternalPhase.SignIn(emptyList(), null)), emptyMap(), null, ExternalChatActions(), signInSheet = false)
     }
 
     @Test

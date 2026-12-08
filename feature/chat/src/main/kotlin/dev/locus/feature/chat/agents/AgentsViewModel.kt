@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalAgents
 import dev.locus.core.data.repository.ProjectRepository
@@ -48,6 +49,9 @@ data class AgentsUiState(
 )
 
 /** The Agents screen (docs/design/external-agents.md, "The screens"). */
+// One small function per user action on the screen (install, sign in and out, custom agents); each only forwards to
+// [ExternalAgents], so grouping them elsewhere would add a layer without removing any.
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class AgentsViewModel @Inject constructor(
     private val external: ExternalAgents,
@@ -79,6 +83,13 @@ class AgentsViewModel @Inject constructor(
 
     val install: StateFlow<AgentInstall?> = external.install
 
+    /** The sign-in running in Locus's Linux, if any (docs/design/external-agents.md, "Signing in"). */
+    val signIn: StateFlow<AgentSignIn?> = external.signIns.current
+
+    /** A sign-out that just finished: the agent's name and whether it worked, for a message. */
+    private val _signedOut = MutableStateFlow<Pair<String, Boolean>?>(null)
+    val signedOut: StateFlow<Pair<String, Boolean>?> = _signedOut
+
     /** A chat being created: Start is pressed once. */
     private val _starting = MutableStateFlow(false)
     val starting: StateFlow<Boolean> = _starting
@@ -88,6 +99,27 @@ class AgentsViewModel @Inject constructor(
     }
 
     fun refresh() = external.refresh()
+
+    fun startSignIn(agentId: String) = external.signIn(agentId)
+
+    fun submitSignIn(code: String) = external.signIns.submit(code)
+
+    fun answerSignIn(yes: Boolean) = external.signIns.answer(yes)
+
+    fun cancelSignIn() = external.signIns.cancel()
+
+    fun dismissSignIn() = external.signIns.dismiss()
+
+    fun signOut(agentId: String) {
+        viewModelScope.launch {
+            val name = state.value.agents.firstOrNull { it.spec.id == agentId }?.spec?.name ?: agentId
+            _signedOut.value = name to external.signOut(agentId)
+        }
+    }
+
+    fun signedOutShown() {
+        _signedOut.value = null
+    }
 
     fun install(agentId: String) = external.install(agentId)
 

@@ -7,7 +7,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -38,6 +37,12 @@ class AcpException(val code: Int, message: String, val data: JsonElement? = null
         const val RESOURCE_NOT_FOUND = -32002
     }
 }
+
+/**
+ * The agent didn't answer [method] within [timeout]. Not a [kotlinx.coroutines.CancellationException]
+ * (as `withTimeout`'s is), so a caller's `runCatching` reports it instead of silently ending the coroutine.
+ */
+class AcpTimeoutException(val method: String, val timeout: Duration) : Exception("The agent didn't answer $method within $timeout.")
 
 /** The agent's side ended (exited, dropped, stopped) while a request waited for its answer. */
 class AcpClosedException(val end: AcpEnd?, val stderrTail: String) : Exception("The agent's connection ended (${end ?: "unknown"}).")
@@ -100,7 +105,10 @@ class AcpConnection(
 
     val isOpen: Boolean get() = !finished.isCompleted
 
-    /** Calls [method] on the agent and returns its result; throws [AcpException] or [AcpClosedException]. */
+    /**
+     * Calls [method] on the agent and returns its result; throws [AcpException], [AcpClosedException], or
+     * [AcpTimeoutException] when [timeout] passes first (the request is then abandoned: a late answer is dropped).
+     */
     suspend fun request(method: String, params: JsonObject, timeout: Duration? = null): JsonElement {
         if (finished.isCompleted) throw AcpClosedException(transport.ended(), transport.stderrTail())
         val id = nextId.incrementAndGet()
@@ -115,7 +123,8 @@ class AcpConnection(
                     put("params", params)
                 },
             )
-            return if (timeout == null) answer.await() else withTimeout(timeout) { answer.await() }
+            if (timeout == null) return answer.await()
+            return withTimeoutOrNull(timeout) { answer.await() } ?: throw AcpTimeoutException(method, timeout)
         } finally {
             pending.remove(id)
         }

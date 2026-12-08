@@ -28,8 +28,8 @@ sealed interface ExternalProblem {
     /** It exited by itself with [code]. */
     data class Exited(val code: Int, val stderr: String) : ExternalProblem
 
-    /** It never answered the handshake in time. */
-    data class Timeout(val stderr: String) : ExternalProblem
+    /** It didn't answer [method] (initialize, session/new, …) in time; [stderr] is the end of its output. */
+    data class Timeout(val stderr: String, val method: String? = null) : ExternalProblem
 
     /** The SSH machine couldn't be reached or refused ([message], SshService's words). */
     data class SshFailed(val message: String) : ExternalProblem
@@ -50,7 +50,14 @@ sealed interface ExternalPhase {
     data class Offline(val problem: ExternalProblem? = null) : ExternalPhase
 
     data class Connecting(val step: Step) : ExternalPhase {
-        enum class Step { STARTING, HANDSHAKE, SESSION }
+        enum class Step {
+            STARTING,
+            HANDSHAKE,
+            SESSION,
+
+            /** An agent-handled `authenticate` is running. */
+            SIGN_IN,
+        }
     }
 
     data object Ready : ExternalPhase
@@ -60,9 +67,26 @@ sealed interface ExternalPhase {
 
     /**
      * The agent wants the user signed in first. [methods] are the agent's own; [terminal] is the command
-     * to run in Locus's terminal when it can be run there (an agent on the phone).
+     * to run in Locus's terminal when it can be run there (an agent on the phone). [why] says how Locus
+     * knows; [stderr] is the end of the agent's output when it stopped answering.
      */
-    data class SignIn(val methods: List<AcpAuthMethod>, val terminal: String?) : ExternalPhase
+    data class SignIn(
+        val methods: List<AcpAuthMethod>,
+        val terminal: String?,
+        val why: Why = Why.AUTH_REQUIRED,
+        val stderr: String = "",
+    ) : ExternalPhase {
+        enum class Why {
+            /** The agent answered "auth required" (-32000). */
+            AUTH_REQUIRED,
+
+            /** Before asking the agent: its sign-in file isn't there ([ExternalAgentSpec.credentialCheck]). */
+            NO_CREDENTIAL,
+
+            /** It didn't open a session in time and isn't signed in (Codex waits for a sign-in instead of answering). */
+            TIMED_OUT,
+        }
+    }
 }
 
 /** A permission request waiting for the user: the tool call as it stands, and the agent's options. */

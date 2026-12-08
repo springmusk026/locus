@@ -52,10 +52,10 @@ enum class AgentPhoneStatus {
     NOT_INSTALLED,
     INSTALLED,
 
-    /** Its last start asked the user to sign in. */
+    /** Its sign-in file isn't there, or its last start asked the user to sign in. */
     NEEDS_SIGN_IN,
 
-    /** Its last start opened a session. */
+    /** Signed in (its sign-in file is there), or its last start opened a session. */
     READY,
 
     /** A chat with it is connected now. */
@@ -93,10 +93,13 @@ data class AgentInstall(
  * External agents (docs/design/external-agents.md): the catalog with the user's custom agents, their
  * state in Locus's Linux, installs, and the chats with them. One [ExternalAgentSession] per open chat.
  */
+// The Agents screen's one entry point: catalog, install, sign-in state and chats share the status map and the
+// session table, so splitting them would mean several singletons that must stay in step.
+@Suppress("TooManyFunctions")
 @Singleton
 class ExternalAgents @Inject constructor(
     private val linux: LinuxEnvironment,
-    ssh: SshService,
+    private val ssh: SshService,
     private val settings: SettingsRepository,
     private val projects: ProjectRepository,
     private val conversations: ConversationDao,
@@ -104,6 +107,8 @@ class ExternalAgents @Inject constructor(
     workspace: Workspace,
     changes: ChangeRepository,
     private val runs: ExternalRuns,
+    /** Signing agents in on the phone, and checking whether they are. */
+    val signIns: AgentSignIns,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
@@ -118,11 +123,20 @@ class ExternalAgents @Inject constructor(
     val chats: Flow<List<ExternalChatInfo>> = dao.observeRows().map { rows -> rows.map(ExternalChatInfo::of) }
 
     private val installed = MutableStateFlow<Set<String>?>(null)
+
+    /** Each installed agent's sign-in in Locus's Linux by [ExternalAgentSpec.credentialCheck]: true, false, or null (can't tell). */
+    private val signedIn = MutableStateFlow<Map<String, Boolean?>>(emptyMap())
     private val outcomes = MutableStateFlow<Map<String, AgentPhoneStatus>>(emptyMap())
     private val _running = MutableStateFlow<Set<String>>(emptySet())
 
     /** Each agent's state on the phone, from the last [refresh] and the chats since. */
-    val statuses: Flow<Map<String, AgentPhoneStatus>> = combine(agents, installed, outcomes, _running, linux.status) { list, found, outcome, running, linuxStatus ->
+    val statuses: Flow<Map<String, AgentPhoneStatus>> = combine(
+        combine(agents, installed, ::Pair),
+        outcomes,
+        _running,
+        linux.status,
+        signedIn,
+    ) { (list, found), outcome, running, linuxStatus, signed ->
         list.associate { a ->
             a.id to when {
                 !a.runsOnPhone -> AgentPhoneStatus.DESKTOP_ONLY
@@ -130,7 +144,9 @@ class ExternalAgents @Inject constructor(
                 a.id in running -> AgentPhoneStatus.RUNNING
                 found == null -> AgentPhoneStatus.CHECKING
                 a.binary !in found -> AgentPhoneStatus.NOT_INSTALLED
-                else -> outcome[a.id] ?: AgentPhoneStatus.INSTALLED
+                // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
+                signed[a.id] == false -> AgentPhoneStatus.NEEDS_SIGN_IN
+                else -> outcome[a.id] ?: if (signed[a.id] == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED
             }
         }
     }
@@ -147,7 +163,55 @@ class ExternalAgents @Inject constructor(
             val binaries = list.filter { it.runsOnPhone }.map { it.binary }.filter { SAFE_NAME.matches(it) }.distinct()
             val script = binaries.joinToString("; ") { "command -v '$it' >/dev/null 2>&1 && echo '$it'" } + "; true"
             val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000).output }.getOrNull() ?: return@launch
-            installed.value = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val present = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            installed.value = present
+            // Then whether each installed agent is signed in: its own sign-in file, nothing read from it.
+            signedIn.value = list.filter { it.binary in present && it.credentialCheck != null }.associate { it.id to signIns.signedIn(it) }
+        }
+    }
+
+    init {
+        // A sign-in that finished (or a sign-out) changes the list's status: look again, and forget the old "asked to sign in".
+        scope.launch {
+            signIns.changes.collect { n ->
+                if (n == 0) return@collect
+                signIns.current.value?.takeIf { it.phase == AgentSignIn.Phase.SignedIn }?.let { done -> outcomes.update { it - done.agentId } }
+                refresh()
+            }
+        }
+    }
+
+    /** Starts signing [agentId] in on the phone ([AgentSignIns]). */
+    fun signIn(agentId: String) {
+        scope.launch {
+            val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: return@launch
+            signIns.start(spec)
+        }
+    }
+
+    /** Signs [agentId] out on the phone with the vendor's own command (or by removing its sign-in file); true when it's gone. */
+    suspend fun signOut(agentId: String): Boolean {
+        val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: return false
+        outcomes.update { it - agentId }
+        return signIns.signOut(spec)
+    }
+
+    /**
+     * Whether [spec] is signed in where [where] runs it: in Locus's Linux, or on the machine (asked over
+     * SSH only after the agent stopped answering, to tell a missing sign-in from a broken agent).
+     */
+    private suspend fun signedIn(spec: ExternalAgentSpec, where: ExternalWhere): Boolean? {
+        val check = spec.credentialCheck ?: return null
+        return when (where) {
+            is ExternalWhere.Phone -> signIns.signedIn(spec)
+            is ExternalWhere.Ssh -> runCatching {
+                val out = ssh.exec(where.hostId, AgentLauncher.remoteCommand("($check); echo \"$CHECK_MARK\$?\"", where.cwd), timeoutMs = CHECK_TIMEOUT_MS, maxChars = CHECK_CHARS)
+                when (out.substringAfterLast(CHECK_MARK, "").trim().substringBefore('\n').trim()) {
+                    "0" -> true
+                    "1" -> false
+                    else -> null
+                }
+            }.getOrElse { if (it is CancellationException) throw it else null }
         }
     }
 
@@ -278,6 +342,7 @@ class ExternalAgents @Inject constructor(
             files = if (where is ExternalWhere.Phone) files else null,
             parent = scope,
             onBusy = { on -> runs.busy(chatId, on) },
+            signedIn = { signedIn(spec, where) },
         )
         sessions[chatId] = session
         if (where is ExternalWhere.Phone) watch(spec.id, session)
@@ -289,7 +354,8 @@ class ExternalAgents @Inject constructor(
         val session = sessions[chatId] ?: return
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
-            session.state.first { !it.working && it.permissions.isEmpty() && it.queued == null && !it.connecting }
+            // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
+            session.state.first { !it.working && it.permissions.isEmpty() && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
             session.close()
             leaving.remove(chatId, coroutineContext[Job])
         }
@@ -336,6 +402,11 @@ class ExternalAgents @Inject constructor(
     }
 
     companion object {
+        /** Marks the credential check's exit status in an SSH command's output. */
+        private const val CHECK_MARK = "@@locus-signed-in "
+        private const val CHECK_TIMEOUT_MS = 15_000L
+        private const val CHECK_CHARS = 2_000
+
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
 

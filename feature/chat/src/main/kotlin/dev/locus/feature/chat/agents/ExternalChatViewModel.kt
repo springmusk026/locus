@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.acp.AgentInstall
+import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalAgents
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -30,6 +32,9 @@ import kotlinx.coroutines.launch
 data class ExternalChatHeader(val title: String, val spec: ExternalAgentSpec, val where: ExternalWhere)
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
+// One small function per action in the chat (send, stop, permissions, sign-in); each forwards to the session or
+// [ExternalAgents], so grouping them elsewhere would add a layer without removing any.
+@Suppress("TooManyFunctions")
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = ExternalChatViewModel.Factory::class)
 class ExternalChatViewModel @AssistedInject constructor(
@@ -55,6 +60,10 @@ class ExternalChatViewModel @AssistedInject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val install: StateFlow<AgentInstall?> = external.install
+
+    /** The sign-in running in Locus's Linux, when it's this chat's agent's. */
+    val signIn: StateFlow<AgentSignIn?> = combine(external.signIns.current, session) { current, s -> current?.takeIf { s != null && it.agentId == s.spec.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Files the user undid since the last message: the agent is told before the next one, as Locus's own agent is. */
     private val undone = linkedSetOf<String>()
@@ -87,6 +96,28 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun authenticate(methodId: String) = session.value?.authenticate(methodId)
 
     fun reconnect() = session.value?.reconnect()
+
+    /** Starts the agent without Locus's sign-in check, for when the user knows it's signed in another way. */
+    fun tryAnyway() = session.value?.reconnect(anyway = true)
+
+    fun startSignIn() {
+        val s = session.value ?: return
+        external.signIn(s.spec.id)
+    }
+
+    fun submitSignIn(code: String) = external.signIns.submit(code)
+
+    fun answerSignIn(yes: Boolean) = external.signIns.answer(yes)
+
+    fun cancelSignIn() = external.signIns.cancel()
+
+    fun dismissSignIn() = external.signIns.dismiss()
+
+    /** Signed in: the agent starts again and the message that was waiting goes by itself. */
+    fun signedIn() {
+        external.signIns.dismiss()
+        session.value?.reconnect()
+    }
 
     fun install() {
         val s = session.value ?: return

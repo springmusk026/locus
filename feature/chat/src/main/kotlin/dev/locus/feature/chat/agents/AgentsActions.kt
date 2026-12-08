@@ -6,8 +6,14 @@ internal class AgentsActions(
     val onInstall: (String) -> Unit = {},
     val onCancelInstall: () -> Unit = {},
     val onDismissInstall: () -> Unit = {},
-    /** Opens Locus's terminal with this command typed in (a sign-in). */
+    /** Opens Locus's terminal with this command typed in (a sign-in, the way out of the sign-in sheet). */
     val onSignIn: (String) -> Unit = {},
+    /** Opens the sign-in sheet for this agent (after an install). */
+    val onSignInAgent: (String) -> Unit = {},
+    /** The sign-in sheet's own actions, for agent id. */
+    val signIn: (String) -> SignInActions = { SignInActions() },
+    /** Signs this agent out with its vendor's own command. */
+    val onSignOut: (String) -> Unit = {},
     val onStart: (agentId: String, projectId: String?, hostId: String?) -> Unit = { _, _, _ -> },
     val onExplained: () -> Unit = {},
     val onOpenChat: (String) -> Unit = {},

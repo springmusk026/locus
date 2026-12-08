@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.acp.AcpAuthMethod
 import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AcpPlanEntry
 import dev.locus.core.data.acp.ExternalChatState
@@ -42,9 +40,9 @@ import dev.locus.feature.chat.ChecklistStrip
 import dev.locus.feature.chat.ComposerFieldRow
 import dev.locus.feature.chat.ComposerFlags
 import dev.locus.feature.chat.ComposerPlaceholder
-import dev.locus.feature.chat.rememberComposerTextState
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.RoundAction
+import dev.locus.feature.chat.rememberComposerTextState
 
 /** The bar: the plan docked on top, the text box, the mode, and Send or Stop. */
 @Composable
@@ -58,7 +56,8 @@ internal fun ExternalComposer(
     onModes: () -> Unit,
 ) {
     val phase = state.phase
-    val busy = state.working || state.connecting || state.queued != null
+    // A message waiting for a sign-in isn't running: the banner above says what to do, not Stop.
+    val busy = state.working || state.connecting || (state.queued != null && phase !is ExternalPhase.SignIn)
     val enabled = phase !is ExternalPhase.SignIn && !(phase is ExternalPhase.Offline && phase.problem is ExternalProblem.Version)
     val canSend = enabled && !busy && text.isNotBlank()
     // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
@@ -124,11 +123,11 @@ private fun AcpPlanEntry.toTodo() = TodoItem(content, TodoStatus.parse(status) ?
 
 /** What stands between the user and the agent right now: starting, signing in, or why it isn't running. */
 @Composable
-internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions) {
+internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sheets: DockSheets = DockSheets()) {
     when (val phase = state.phase) {
         is ExternalPhase.Connecting -> ConnectingLine(header, phase.step, actions.onStop)
-        is ExternalPhase.SignIn -> SignInBanner(header, phase.methods, phase.terminal, actions)
-        is ExternalPhase.Offline -> phase.problem?.let { ProblemBanner(header, it, actions) }
+        is ExternalPhase.SignIn -> SignInBanner(header, phase, state.queued != null, actions, sheets)
+        is ExternalPhase.Offline -> phase.problem?.let { ProblemBanner(header, it, actions, sheets) }
         else -> Unit
     }
 }
@@ -143,6 +142,7 @@ private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Conne
                 ExternalPhase.Connecting.Step.STARTING -> machine?.let { stringResource(R.string.external_connecting_machine, name, it) } ?: stringResource(R.string.external_connecting_start, name)
                 ExternalPhase.Connecting.Step.HANDSHAKE -> stringResource(R.string.external_connecting_handshake, name)
                 ExternalPhase.Connecting.Step.SESSION -> stringResource(R.string.external_connecting_session)
+                ExternalPhase.Connecting.Step.SIGN_IN -> stringResource(R.string.external_connecting_sign_in, name)
             },
             Tone.Live,
             Modifier.weight(1f),
@@ -152,45 +152,20 @@ private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Conne
 }
 
 @Composable
-private fun SignInBanner(header: ExternalChatHeader, methods: List<AcpAuthMethod>, terminal: String?, actions: ExternalChatActions, modifier: Modifier = Modifier) {
-    val name = header.spec.name
-    val ssh = header.where as? ExternalWhere.Ssh
-    Column(modifier) {
-        Banner(
-            text = when {
-                ssh != null -> stringResource(R.string.external_sign_in_machine, name, ssh.hostLabel)
-                terminal != null -> stringResource(R.string.external_sign_in_terminal_body, name)
-                else -> stringResource(R.string.external_sign_in_methods, name)
-            },
-            tone = Tone.Caution,
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-            title = stringResource(R.string.external_sign_in_title, name),
-            actionsBelow = true,
-        ) {
-            ActionRow(contentPadding = PaddingValues()) {
-                methods.filter { !it.terminal }.forEach { m -> OutlinedButton(onClick = { actions.onAuthenticate(m.id) }) { Text(m.name) } }
-                if (terminal != null) Button(onClick = { actions.onOpenTerminal(terminal) }) { Text(stringResource(R.string.external_open_terminal)) }
-                TextButton(onClick = actions.onReconnect) { Text(stringResource(R.string.external_signed_in)) }
-            }
-        }
-        if (ssh != null) header.spec.desktopSignIn?.let { CommandBlock(it, Modifier.padding(horizontal = Spacing.lg)) }
-    }
-}
-
-@Composable
-private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, modifier: Modifier = Modifier) {
+private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, sheets: DockSheets, modifier: Modifier = Modifier) {
     val onPhone = header.where is ExternalWhere.Phone
     val (title, body) = problemText(header, problem)
     val stderr = problemStderr(problem)
     val tone = if (problem is ExternalProblem.BadSystemCall || problem is ExternalProblem.Version) Tone.Caution else Tone.Critical
     Column(modifier) {
         Banner(body, tone, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs), title = title, actionsBelow = true) {
-            ProblemActions(header, problem, actions)
+            ProblemActions(header, problem, actions, sheets)
         }
         if (problem is ExternalProblem.NotInstalled && !onPhone && header.spec.desktopInstall.isNotBlank()) {
             CommandBlock(header.spec.desktopInstall, Modifier.padding(horizontal = Spacing.lg))
         }
-        if (stderr.isNotBlank()) {
+        // A timeout's output is in its own sheet (Show agent output): it's the log of a program that hung, often long.
+        if (stderr.isNotBlank() && problem !is ExternalProblem.Timeout) {
             CommandBlock(stderr.trim().lines().takeLast(STDERR_LINES).joinToString("\n"), Modifier.padding(horizontal = Spacing.lg))
         }
     }
@@ -207,12 +182,20 @@ private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): P
             if (header.where is ExternalWhere.Phone) stringResource(R.string.external_problem_missing_phone, name) else stringResource(R.string.external_problem_missing_machine, name, machine)
         is ExternalProblem.BadSystemCall -> stringResource(R.string.external_problem_syscall_title, name) to stringResource(R.string.external_problem_syscall_body, name)
         is ExternalProblem.Exited -> stringResource(R.string.external_problem_exited_title, name) to stringResource(R.string.external_problem_exited_body, problem.code)
-        is ExternalProblem.Timeout -> stringResource(R.string.external_problem_timeout_title, name) to stringResource(R.string.external_problem_timeout_body, name)
+        is ExternalProblem.Timeout -> stringResource(R.string.external_problem_timeout_title, name) to timeoutBody(name, problem.method)
         is ExternalProblem.SshFailed -> stringResource(R.string.external_problem_ssh_title, machine) to problem.message
         ExternalProblem.SshDropped -> stringResource(R.string.external_problem_dropped_title, machine) to stringResource(R.string.external_problem_dropped_body, name)
         is ExternalProblem.Version -> stringResource(R.string.external_problem_version_title) to stringResource(R.string.external_problem_version_body, name, problem.version)
         is ExternalProblem.Failed -> stringResource(R.string.external_problem_failed_title, name) to problem.message
     }
+}
+
+/** What hung: the agent's start (initialize), opening the session, or another request. */
+@Composable
+private fun timeoutBody(name: String, method: String?): String = when (method) {
+    "initialize" -> stringResource(R.string.external_problem_timeout_start, name)
+    "session/new", "session/load" -> stringResource(R.string.external_problem_timeout_session, name)
+    else -> stringResource(R.string.external_problem_timeout_body, name)
 }
 
 /** What the agent wrote to stderr before the problem, when it's known. */
@@ -226,12 +209,16 @@ private fun problemStderr(problem: ExternalProblem): String = when (problem) {
 
 /** Set up Linux, Install (an agent missing from the phone), and Reconnect where trying again can help. */
 @Composable
-private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions) {
+private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, sheets: DockSheets) {
     val installable = problem is ExternalProblem.NotInstalled && header.where is ExternalWhere.Phone && header.spec.runsOnPhone && !header.spec.custom
     ActionRow(contentPadding = PaddingValues()) {
         if (problem is ExternalProblem.LinuxMissing) Button(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
         if (installable) Button(onClick = actions.onInstall) { Text(stringResource(R.string.agents_install)) }
-        if (problem !is ExternalProblem.Version && problem !is ExternalProblem.LinuxMissing) {
+        if (problem is ExternalProblem.Timeout) {
+            // Retry first: a slow start can pass the second time. The output says what the agent was doing.
+            Button(onClick = actions.onReconnect) { Text(stringResource(R.string.external_retry)) }
+            if (problemStderr(problem).isNotBlank()) TextButton(onClick = sheets.onOutput) { Text(stringResource(R.string.external_show_output)) }
+        } else if (problem !is ExternalProblem.Version && problem !is ExternalProblem.LinuxMissing) {
             TextButton(onClick = actions.onReconnect) { Text(stringResource(R.string.external_reconnect)) }
         }
     }

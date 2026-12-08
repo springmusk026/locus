@@ -18,7 +18,7 @@ import dev.locus.feature.chat.R
 
 /** An install in progress: the step it's on and the end of its output; then Done, or what failed. */
 @Composable
-internal fun InstallSheet(spec: ExternalAgentSpec, install: AgentInstall, actions: AgentsActions) {
+internal fun InstallSheet(spec: ExternalAgentSpec, install: AgentInstall, actions: AgentsActions, onSignInAgent: (() -> Unit)? = null) {
     val result = install.result
     LocusSheet(
         title = installTitle(spec, result),
@@ -29,7 +29,10 @@ internal fun InstallSheet(spec: ExternalAgentSpec, install: AgentInstall, action
         onAction = { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
     ) {
         InstallOutcome(spec, install, actions)
-        if (result == AgentInstall.Result.DONE && spec.signIn != null) {
+        if (result == AgentInstall.Result.DONE && spec.login != null && onSignInAgent != null) {
+            // The sign-in sheet, not the terminal.
+            Button(onClick = { actions.onDismissInstall(); onSignInAgent() }) { Text(stringResource(R.string.agents_sign_in)) }
+        } else if (result == AgentInstall.Result.DONE && spec.signIn != null && spec.login == null) {
             Button(onClick = { actions.onDismissInstall(); actions.onSignIn(spec.signIn.orEmpty()) }) {
                 Text(stringResource(R.string.agents_sign_in_terminal))
             }
@@ -55,7 +58,7 @@ private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actio
     when (install.result) {
         null -> Meter(install.step.toFloat() / install.total.coerceAtLeast(1), contentDescription = stringResource(R.string.agents_install_step, install.step, install.total))
         AgentInstall.Result.DONE -> SupportingText(
-            if (spec.signIn != null) stringResource(R.string.agents_install_done_sign_in, spec.name) else stringResource(R.string.agents_install_done, spec.name),
+            if (spec.signIn != null || spec.login != null) stringResource(R.string.agents_install_done_sign_in, spec.name) else stringResource(R.string.agents_install_done, spec.name),
             style = LocusType.rowSupporting,
         )
         AgentInstall.Result.LINUX_MISSING -> Banner(stringResource(R.string.agents_linux_missing_body), Tone.Critical) {
