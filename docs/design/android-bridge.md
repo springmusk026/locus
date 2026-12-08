@@ -159,6 +159,12 @@ All the widgets' text is in string resources (`widget_*`, app module) with Spani
 
 `WidgetFeedTest` and `UsageWidgetTest` (core/data) cover what each state shows, cleaning, the next run, the week's bars, the lock and the midnight start; `WidgetLayoutTest` (app) what each size shows; `WidgetWordsTest` the words; `AnalyticsViewModelTest` that `today()` prices requests in a process where nothing else loaded the catalogue. Glance has no screenshot rendering in Locus's tests, so the widgets aren't in the screenshot set and the sizes are worked out, not measured: check them on a phone. A balance from the provider (OpenRouter's credits and the like) needs a per-provider API and isn't shown.
 
+## Live Update
+
+While a run the user started is working, Locus's ongoing notification (`AgentService.statusNotification`) asks to be promoted on Android 16+ (`setRequestPromotedOngoing`): it sits at the top of the shade and the lock screen with a short chip in the status bar ("Working", "Step 4", "Asks"), and carries Deny / Allow or a question's answers while one waits. On Android 17+ a wait's status line is styled CAUTION.
+
+**The plan as progress.** When the working chat has a checklist (`todo_write`, kept in `RunState.todos` once the call has run), the notification uses Android 16's `Notification.ProgressStyle` instead of plain text: one segment per step, filled to the steps done and half into the one being worked on (`PlanProgress`, unit-tested). Android draws at most 10 segments, so a longer list is one segment that still fills step by step. NotificationCompat has no ProgressStyle, so the built notification goes through `Notification.Builder.recoverBuilder` with the style set, keeping its text, chip, promotion request, actions and public version. It stays the plain notification below Android 16, with no checklist or a single item, for a locked chat (`lockedChats`), and while an approval, a question or a budget pause waits: then the BigTextStyle says what's asked. ProgressStyle is one of the styles a promoted notification may have ([progress-centric notifications](https://developer.android.com/develop/ui/compose/notifications/progress-centric)). *Not yet tried on the phone.*
+
 ## The intent API (for Tasker, Automate, scripts)
 
 ### Contract

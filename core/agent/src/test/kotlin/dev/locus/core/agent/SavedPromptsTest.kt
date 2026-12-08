@@ -232,6 +232,21 @@ class SavedPromptsTest {
     }
 
     @Test
+    fun `a list's preview reads fields and variables by name, never as template syntax`() {
+        val names: (PromptVariable) -> String = { it.key.replaceFirstChar(Char::uppercase) }
+        assertEquals(
+            "Translate into [Language], keeping the tone:",
+            PromptSearch.preview("Translate into {{field:Language|Spanish}}, keeping the tone:\n\n{{selection}}", names),
+        )
+        assertEquals("Write my standup for [Date] in a [Tone] voice", PromptSearch.preview("Write my standup for {{ date }} in a {{field: Tone }} voice", names))
+        // A line that is only a variable still reads as words.
+        assertEquals("[Clipboard]", PromptSearch.preview("\n{{clipboard}}\nmore", names))
+        // An escaped brace is the prompt's own text; a broken variable stays as written, as the editor shows it.
+        assertEquals("Use {{ like this", PromptSearch.preview("Use \\{{ like this", names))
+        assertEquals("Hi {{nope}}", PromptSearch.preview("Hi {{nope}}", names))
+    }
+
+    @Test
     fun `slash search is a slash and one word, nothing else`() {
         assertEquals("", SlashQuery.of("/"))
         assertEquals("tra", SlashQuery.of("/tra"))

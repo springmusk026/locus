@@ -1244,6 +1244,7 @@
     <string name="chat_reply_meta_in">%1$s in</string>
     <string name="chat_reply_meta_out">%1$s out</string>
     <string name="chat_reply_meta_cached">%1$d%% cached</string>
+    <string name="chat_reply_speed">Speed</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">The connection dropped before the reply finished.</string>

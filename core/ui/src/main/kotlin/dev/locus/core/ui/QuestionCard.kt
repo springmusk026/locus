@@ -64,7 +64,12 @@ fun QuestionCard(
     val hasOptions = question.options.isNotEmpty()
     // With no composer below, an open question gets its own answer field from the start.
     val typing = other || (!composerBelow && !hasOptions)
-    fun send() = onAnswer(question.callId, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
+    // An answer sent confirms, like the composer's Send (docs/design/design-system.md, "Haptics").
+    val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
+    fun send() {
+        haptics.confirm()
+        onAnswer(question.callId, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
+    }
 
     val large = largeFont()
     // Send (or the hint under the choices) scrolls into view in the dock when the card is taller than its room.
@@ -91,7 +96,7 @@ fun QuestionCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 question.options.forEach { option ->
-                    LocusChip(option, tone = Tone.Brand, onClick = { onAnswer(question.callId, QuestionAnswer(chosen = listOf(option))) })
+                    LocusChip(option, tone = Tone.Brand, onClick = { haptics.confirm(); onAnswer(question.callId, QuestionAnswer(chosen = listOf(option))) })
                 }
                 if (question.allowOther) LocusChip(stringResource(R.string.ui_question_other), variant = ChipVariant.Filter, selected = other, onClick = { other = !other })
             }

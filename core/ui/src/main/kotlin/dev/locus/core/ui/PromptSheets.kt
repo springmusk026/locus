@@ -169,12 +169,34 @@ fun PromptPickerSheet(prompts: List<SavedPrompt>, onPick: (SavedPrompt) -> Unit,
     }
 }
 
-/** One saved prompt in a list: its name, and its first line. */
+/**
+ * A saved prompt's first line as a list shows it: fields as their labels and variables by name, in
+ * brackets ("Translate into [Language]", "Standup for [Date]"), never `{{field:…}}` syntax.
+ */
+@Composable
+fun promptPreview(text: String): String {
+    val clipboard = stringResource(R.string.ui_prompt_var_clipboard)
+    val date = stringResource(R.string.ui_prompt_var_date)
+    val time = stringResource(R.string.ui_prompt_var_time)
+    val selection = stringResource(R.string.ui_prompt_var_selection)
+    return remember(text, clipboard, date, time, selection) {
+        PromptSearch.preview(text) { v ->
+            when (v) {
+                PromptVariable.CLIPBOARD -> clipboard
+                PromptVariable.DATE -> date
+                PromptVariable.TIME -> time
+                PromptVariable.SELECTION -> selection
+            }
+        }
+    }
+}
+
+/** One saved prompt in a list: its name, and its first line ([promptPreview]). */
 @Composable
 fun PromptRow(prompt: SavedPrompt, onClick: () -> Unit) {
     ListRow(
         title = prompt.name,
-        subtitle = PromptSearch.preview(prompt.text),
+        subtitle = promptPreview(prompt.text),
         onClick = onClick,
         leading = { IconTile(LocusIcons.Prompt) },
     )

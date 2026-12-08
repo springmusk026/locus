@@ -57,6 +57,11 @@ internal data class AgentStatus(
      * or pause isn't described ([detail] is null) and the notification offers no actions, only a tap.
      */
     val lockedChat: Boolean = false,
+    /**
+     * The working chat's checklist as the Live Update's progress bar; null with no plan, or when that chat is
+     * locked (nothing of a locked chat is shown).
+     */
+    val plan: PlanProgress? = null,
 ) {
     /** An approval, a question or a budget pause is waiting for the user. */
     val needsUser: Boolean get() = approval != null || question != null || pausedChat != null
@@ -195,6 +200,8 @@ internal fun agentStatus(states: Map<String, RunState>, questions: List<UserQues
         pause = paused?.let { userChats[it]?.budgetPause },
         chatId = approval?.conversationId ?: question?.chatId ?: paused ?: userChats.entries.firstOrNull { it.value.running }?.key,
         lockedChat = (approval?.conversationId ?: question?.chatId ?: paused)?.let { it in lockedChats } == true,
+        // The chat the status line is about: the first one working.
+        plan = userChats.entries.firstOrNull { it.value.running }?.takeIf { it.key !in lockedChats }?.let { PlanProgress.of(it.value.todos) },
     )
 }
 

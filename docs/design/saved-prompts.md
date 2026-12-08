@@ -15,6 +15,8 @@ A prompt is not a skill (a how-to the agent may read) and not a workflow (a task
 
 ## The `/` list and `/btw`
 
+A prompt's row shows its name and its first line as a person reads it, never as template syntax (`promptPreview` in core/ui, `PromptTemplate.readable`): each field is its label in brackets and each variable its name, in the app's language ("Translate into [Language], keeping a [Tone] tone:", "Write my standup for [Date] from these notes:"). A broken variable stays as written, as the editor shows it. The picker and Library's list use the same preview; Library's expanded row and the editor still show the text itself.
+
 The `/` list only offers. It shows while the box holds `/` and then at most 40 characters with no space or line break (`SlashQuery`), and it never changes the text unless a row is tapped. So:
 
 - `/btw question` still asks a side question, and `/btw` alone still reopens the last one (`SideCommand`); `/btw` is listed in the `/` list in a chat, and tapping it puts `/btw ` in the box.

@@ -14,7 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.locus.core.agent.prompt.PromptSearch
+import dev.locus.core.ui.promptPreview
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.data.repository.PromptRepository
 import dev.locus.core.designsystem.ActionRow
@@ -155,7 +155,7 @@ private fun PromptLibraryRow(prompt: SavedPrompt, first: Boolean, last: Boolean,
     val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
     ExpandableRow(
         title = prompt.name,
-        subtitle = PromptSearch.preview(prompt.text),
+        subtitle = promptPreview(prompt.text),
         icon = LocusIcons.Prompt,
         iconDescription = stringResource(R.string.library_prompts_icon),
     ) {

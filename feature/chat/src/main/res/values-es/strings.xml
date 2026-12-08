@@ -1280,6 +1280,7 @@
     <string name="chat_reply_meta_in">%1$s de entrada</string>
     <string name="chat_reply_meta_out">%1$s de salida</string>
     <string name="chat_reply_meta_cached">%1$d%% en caché</string>
+    <string name="chat_reply_speed">Velocidad</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">Se cortó la conexión antes de que terminara la respuesta.</string>

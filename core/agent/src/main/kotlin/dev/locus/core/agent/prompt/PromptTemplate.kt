@@ -120,6 +120,21 @@ class PromptTemplate private constructor(
         }
     }
 
+    /**
+     * The text as a person reads it in a list, never as template syntax: each field is its label in brackets
+     * ("Translate into [Language]") and each variable its name from [variableName] ("[Date]"). A broken
+     * variable stays as written, as the editor shows it.
+     */
+    fun readable(variableName: (PromptVariable) -> String): String = buildString {
+        parts.forEach { p ->
+            when (p) {
+                is Part.Literal -> append(p.text)
+                is Part.Variable -> append('[').append(variableName(p.variable)).append(']')
+                is Part.Field -> append('[').append(fields.firstOrNull { it.key == p.key }?.label ?: p.key).append(']')
+            }
+        }
+    }
+
     companion object {
         const val MAX_LABEL = 40
         const val MAX_DEFAULT = 500

@@ -110,14 +110,18 @@ fun ApprovalCard(
 ) {
     var showDetails by remember(request.callId) { mutableStateOf(false) }
     var reasonSheet by remember(request.callId) { mutableStateOf(false) }
+    // Allow confirms and Deny rejects (docs/design/design-system.md, "Haptics").
+    val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     if (reasonSheet && onDenyWithReason != null) {
         DenyReasonSheet(
             request,
-            onDeny = { reason -> reasonSheet = false; onDenyWithReason(request.callId, reason) },
+            onDeny = { reason -> reasonSheet = false; haptics.reject(); onDenyWithReason(request.callId, reason) },
             onDismiss = { reasonSheet = false },
         )
     }
     val openReason: (() -> Unit)? = onDenyWithReason?.let { { reasonSheet = true } }
+    val answer: (Boolean) -> Unit = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.callId, allowed) }
+    val rememberAnswer: (ApprovalAnswer) -> Unit = { a -> haptics.confirm(); onRemember(request.callId, a) }
     val caution = Locus.colors.caution
     val large = largeFont()
     // The caution outline marks it; no glow, which would be decoration on top.
@@ -168,16 +172,16 @@ fun ApprovalCard(
         } else if (large) {
             // Stacked at a large font, full width, so no label breaks inside its button.
             Column(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Button(onClick = { onAnswer(request.callId, true) }, modifier = Modifier.fillMaxWidth()) { Text(allow) }
-                DenyButton(onDeny = { onAnswer(request.callId, false) }, onDenyWithReason = openReason, label = deny, modifier = Modifier.fillMaxWidth())
+                Button(onClick = { answer(true) }, modifier = Modifier.fillMaxWidth()) { Text(allow) }
+                DenyButton(onDeny = { answer(false) }, onDenyWithReason = openReason, label = deny, modifier = Modifier.fillMaxWidth())
                 details()
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalAlignment = Alignment.CenterVertically) {
                 details()
                 Box(Modifier.weight(1f))
-                DenyButton(onDeny = { onAnswer(request.callId, false) }, onDenyWithReason = openReason, label = deny)
-                Button(onClick = { onAnswer(request.callId, true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(allow) }
+                DenyButton(onDeny = { answer(false) }, onDenyWithReason = openReason, label = deny)
+                Button(onClick = { answer(true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(allow) }
             }
         }
         if (answerable) footer?.invoke()
@@ -190,12 +194,12 @@ fun ApprovalCard(
             }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        onClick = { onRemember(request.callId, ApprovalAnswer.ALLOW_FOR_CHAT) },
+                        onClick = { rememberAnswer(ApprovalAnswer.ALLOW_FOR_CHAT) },
                         contentPadding = PaddingValues(horizontal = Spacing.sm),
                     ) { Text(stringResource(R.string.ui_approval_this_chat)) }
                     if (offer.always) {
                         TextButton(
-                            onClick = { onRemember(request.callId, ApprovalAnswer.ALLOW_ALWAYS) },
+                            onClick = { rememberAnswer(ApprovalAnswer.ALLOW_ALWAYS) },
                             contentPadding = PaddingValues(horizontal = Spacing.sm),
                         ) { Text(stringResource(R.string.ui_approval_always)) }
                     }
@@ -215,7 +219,7 @@ fun ApprovalCard(
                 SupportingText(siteForTaskText(host), modifier = Modifier.padding(start = Spacing.sm))
             }) {
                 TextButton(
-                    onClick = { onRemember(request.callId, ApprovalAnswer.ALLOW_SITE_FOR_TASK) },
+                    onClick = { rememberAnswer(ApprovalAnswer.ALLOW_SITE_FOR_TASK) },
                     contentPadding = PaddingValues(horizontal = Spacing.sm),
                 ) { Text(stringResource(R.string.ui_approval_allow_site)) }
             }

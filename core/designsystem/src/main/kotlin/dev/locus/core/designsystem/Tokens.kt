@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 // Tokens beyond Spacing and Radius (Theme.kt). Values come from what the code already used most; the
@@ -241,6 +242,40 @@ fun SupportingText(
  * without the sentence's letter spacing, which would spread a monospace run apart.
  */
 val InlineCode: SpanStyle = SpanStyle(fontFamily = CodeTextStyle.fontFamily, letterSpacing = 0.sp)
+
+/**
+ * Inline code in rendered Markdown (a chat reply's `payment_method_types`): a tight rounded chip around the
+ * code's own glyphs, not a block as tall as the line, so a paragraph with several spans has no grey bars and
+ * its lines keep their rhythm. The code is mono at [scale] of the sentence's size (13sp mono in 16sp prose
+ * read as smaller type, not as code); the chip sits [padH] beyond the glyphs at the sides and [padV] above
+ * and below, with [radius] corners, in [fill]. Drawn by core/markdown's inline-code painter.
+ */
+object InlineCodeChip {
+    /** The code's size against the sentence's: mono runs wide, so a little under 1 matches the prose. */
+    const val scale = 0.9f
+
+    /** 2dp: enough to clear the glyphs without pushing into the words beside them. */
+    val padH = 2.dp
+
+    /** 1dp: the chip hugs the glyphs, so it stays inside the line's height and lines never touch. */
+    val padV = 1.dp
+
+    /** 4dp: a chip about 20dp tall reads as rounded, not as a pill. Smaller than [Radius.chip] (8dp), which makes it a capsule. */
+    val radius = 4.dp
+
+    /**
+     * The renderer pads inline code with a space at each end; at this size a mono space is about 3.6sp wide,
+     * just past [padH], so the chip clears the words beside it without a whole word gap ("`foo` , so").
+     */
+    val edgeSpace = 6.sp
+
+    /** A neutral fill, the same as [CodeSurface]'s, so inline and block code read as one thing. */
+    val fill: androidx.compose.ui.graphics.Color
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
+
+    /** The span style: mono at [scale], without the sentence's letter spacing. */
+    val style: TextStyle = TextStyle(fontFamily = CodeTextStyle.fontFamily, fontSize = scale.em, letterSpacing = 0.sp)
+}
 
 /**
  * [text] with each `backticked` run set in [InlineCode] and its backticks dropped, for Locus's own

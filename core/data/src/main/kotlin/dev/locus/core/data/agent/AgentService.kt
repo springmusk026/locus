@@ -170,11 +170,12 @@ class AgentService : LifecycleService() {
             .setContentIntent(openAppIntent(status.chatId))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         val promoted = canPromote(status)
+        var detail: String? = null
         if (promoted) {
-            // Eligible: ongoing, a title, standard or BigTextStyle, no custom views, not colorized,
-            // not a group summary, and a channel above IMPORTANCE_MIN.
+            // Eligible: ongoing, a title, standard, BigTextStyle or ProgressStyle, no custom views, not
+            // colorized, not a group summary, and a channel above IMPORTANCE_MIN.
             builder.setRequestPromotedOngoing(true).setShortCriticalText(status.chip(::words))
-            val detail = status.detail(::label) { phrases.budgetReached(resources, it) }?.let(::words)
+            detail = status.detail(::label) { phrases.budgetReached(resources, it) }?.let(::words)
                 ?: LockedNotifications.lockedChatText(this).takeIf { status.lockedChat }
             detail?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(waitingStyled(status, line, line + "\n" + it))) }
         }
@@ -193,7 +194,26 @@ class AgentService : LifecycleService() {
                 paused != null -> budgetActions(paused).forEach { builder.addAction(it) }
             }
         }
-        return builder.build()
+        // A plan's steps as a progress bar (Android 16+), while nothing waits on the user: a wait keeps the
+        // BigTextStyle above, which says what is asked.
+        val plan = status.plan?.takeIf { promoted && detail == null }
+        return if (plan != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            withPlanProgress(builder.build(), plan)
+        } else {
+            builder.build()
+        }
+    }
+
+    /**
+     * [notification] with the plan's steps as a `ProgressStyle` bar: one segment per step, filled to the steps
+     * done. NotificationCompat has no ProgressStyle, so the platform builder takes over the built notification
+     * (its text, chip, promotion request, actions and public version stay as they are).
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.BAKLAVA)
+    private fun withPlanProgress(notification: Notification, plan: PlanProgress): Notification {
+        val style = Notification.ProgressStyle().setStyledByProgress(true).setProgress(plan.progress)
+        plan.segments.forEach { style.addProgressSegment(Notification.ProgressStyle.Segment(it)) }
+        return Notification.Builder.recoverBuilder(this, notification).setStyle(style).build()
     }
 
     /** Android 16+, a user-started run, and the user hasn't turned Live Updates off for Locus. */

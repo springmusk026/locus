@@ -1144,6 +1144,7 @@
     <string name="chat_reply_meta_in">输入 %1$s</string>
     <string name="chat_reply_meta_out">输出 %1$s</string>
     <string name="chat_reply_meta_cached">缓存 %1$d%%</string>
+    <string name="chat_reply_speed">速度</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">回复结束前连接已断开。</string>
