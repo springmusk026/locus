@@ -328,6 +328,8 @@ data class ModelPickerData(
     val backups: List<ModelRef> = emptyList(),
     /** Each provider's "your models" as the sheet uses it ([dev.locus.core.model.PickerModels.view]; docs/design/model-picker.md). */
     val yours: Map<String, dev.locus.core.model.PickerChoice> = emptyMap(),
+    /** The provider new chats start on ([dev.locus.core.model.AppSettings.defaultProviderId]). */
+    val defaultProviderId: String? = null,
 )
 
 /** Each provider's "your models" for the sheet, from the settings and the lists loaded so far. */
@@ -915,6 +917,7 @@ class ChatViewModel @AssistedInject constructor(
                 needs = savedNeeds.withComposer(attachments, conversation?.effort).let { if (conversation?.chatOnly == true) it.copy(tools = false) else it },
                 backups = s.fallbackModels,
                 yours = pickerChoices(s, extras.models),
+                defaultProviderId = s.defaultProviderId,
             ),
             items = items.markWaitingPlan(waiting = !run.running).markCompare(conversationId, s.compareTurns),
             rows = rows.markWaitingPlanRows(waiting = !run.running).markCompareRows(conversationId, s.compareTurns),
@@ -1173,7 +1176,8 @@ class ChatViewModel @AssistedInject constructor(
     /** Retry after [providerId]'s list failed to load. */
     fun reloadModels(providerId: String) = directory.reload(providerId)
 
-    fun enableCatalog() = directory.enableCatalog()
+    /** New chats start on [providerId] (its default model); this chat keeps its own. */
+    fun setDefaultProvider(providerId: String) = viewModelScope.launch { settings.setDefaultProvider(providerId) }
 
     fun setEffort(effort: Effort?) = viewModelScope.launch { conversations.setEffort(conversationId, effort) }
 

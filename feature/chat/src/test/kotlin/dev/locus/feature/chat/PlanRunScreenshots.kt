@@ -55,7 +55,7 @@ class PlanRunScreenshots : ScreenshotTest() {
             controls = Fx.controls.copy(empty = false, planRun = choice),
             picker = Fx.picker.copy(needs = dev.locus.core.llm.ModelRequirements(tools = true, contextTokens = 12_000)),
         )
-        ModelSheet(settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {}, planRun = true)
+        ModelSheet(settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {}, planRun = true)
     }
 
     /** Approve on a provider the chat doesn't use: where it goes, both estimates (one unknown), and the way back. */

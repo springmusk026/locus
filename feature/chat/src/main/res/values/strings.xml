@@ -703,7 +703,6 @@
     <string name="chat_modelsheet_recent">Recent</string>
     <string name="chat_modelsheet_all">By provider</string>
     <string name="chat_modelsheet_no_match">No model matches “%1$s”.</string>
-    <string name="chat_modelsheet_get_on_device">Get an on-device model</string>
     <string name="chat_modelsheet_cache_note">Switching model starts a fresh prompt cache for this chat, so the next reply reads the whole conversation again.</string>
     <string name="chat_modelsheet_hide">Hide models</string>
     <string name="chat_modelsheet_show">Show models</string>
@@ -716,35 +715,59 @@
         <item quantity="other">%1$d more; search to narrow.</item>
     </plurals>
     <string name="chat_modelsheet_chat_only_started">This chat started on a model that can\'t use tools, so it has none. Switching model keeps it that way; start a new chat for tools.</string>
-    <string name="chat_modelsheet_chat_only_new">Models marked Chat only start this chat without tools: they\'re too small, or not built, to use them.</string>
+    <string name="chat_modelsheet_chat_only_new">Models with a crossed-out tool can\'t use tools: picking one starts this chat without them.</string>
     <string name="chat_modelsheet_default">Default</string>
     <string name="chat_modelsheet_in_use_unlisted">In use; not in the provider\'s list</string>
     <string name="chat_modelsheet_in_use">In use</string>
-    <string name="chat_modelsheet_chat_only">Chat only</string>
-    <string name="chat_modelsheet_unfavourite">Remove %1$s from favourites</string>
-    <string name="chat_modelsheet_favourite">Add %1$s to favourites</string>
-    <string name="chat_modelsheet_catalog_title">Show context sizes and abilities?</string>
-    <string name="chat_modelsheet_catalog_body">Locus can download the public models.dev catalogue (about 0.6 MB, at most once a day) to show each model\'s context window and whether it sees images, calls tools and reasons. Nothing about you or your chats is sent. You can turn it off again under Model details.</string>
-    <string name="chat_modelsheet_turn_on">Turn on</string>
-    <string name="chat_modelsheet_default_is">Default: %1$s</string>
-    <string name="chat_modelsheet_not_set">not set</string>
-    <plurals name="chat_modelsheet_status_models">
-        <item quantity="one">%1$s · %2$d model</item>
-        <item quantity="other">%1$s · %2$d models</item>
-    </plurals>
-    <plurals name="chat_modelsheet_status_chosen">
-        <item quantity="one">%1$s · %2$d of %3$d model</item>
-        <item quantity="other">%1$s · %2$d of %3$d models</item>
-    </plurals>
     <string name="chat_modelsheet_others">Other models</string>
     <string name="chat_modelsheet_others_note">Not in your models. Pick one for this chat, or add it so it\'s always listed.</string>
     <string name="chat_modelsheet_add_to_yours">Add %1$s to your models</string>
-    <string name="chat_modelsheet_add_models">Add models</string>
-    <string name="chat_modelsheet_choose_models">Choose which models are listed</string>
-    <string name="chat_modelsheet_only_default">Only the default is listed. Add the models you use, or search to find any model.</string>
+    <string name="chat_modelsheet_only_default">Only the default is listed. Search to find any model, or choose yours under Manage models.</string>
     <string name="chat_modelsheet_unlisted">Not in the provider\'s list</string>
     <string name="chat_modelsheet_load_failed_yours">Couldn\'t load the model list: %1$s. Your models are still listed.</string>
-    <string name="chat_modelsheet_manage">Choose the models each provider lists</string>
+    <string name="chat_modelsheet_manage">Manage models</string>
+    <string name="chat_modelsheet_subtitle_home">For the chat your next message starts.</string>
+    <string name="chat_modelsheet_search_all">Search models and agents</string>
+    <string name="chat_modelsheet_tab_models">Models</string>
+    <string name="chat_modelsheet_tab_count">%1$s · %2$d</string>
+    <string name="chat_modelsheet_current_next">Next chat</string>
+    <string name="chat_modelsheet_context_cd">%1$s context window</string>
+    <string name="chat_modelsheet_no_tools">Chat only: can\'t use tools</string>
+    <string name="chat_modelsheet_no_vision">Can\'t see images</string>
+    <string name="chat_modelsheet_options">Options for %1$s</string>
+    <string name="chat_modelsheet_menu_favourite">Add to favourites</string>
+    <string name="chat_modelsheet_menu_unfavourite">Remove from favourites</string>
+    <string name="chat_modelsheet_menu_details">Details</string>
+    <string name="chat_modelsheet_menu_make_default">Make default for new chats</string>
+    <string name="chat_modelsheet_made_default">New chats start on %1$s</string>
+    <string name="chat_modelsheet_favourites_hint">Long-press a model to add it to favourites.</string>
+    <string name="chat_modelsheet_details_id">Model ID</string>
+    <string name="chat_modelsheet_details_file">File</string>
+    <string name="chat_modelsheet_details_context">Context window</string>
+    <string name="chat_modelsheet_details_yes">Yes</string>
+    <string name="chat_modelsheet_details_no">No</string>
+    <string name="chat_modelsheet_details_unknown">Not known</string>
+    <string name="chat_modelsheet_details_catalog">To fill in what isn\'t known, turn on model details from models.dev in</string>
+    <string name="chat_modelsheet_none_title">No models yet</string>
+    <string name="chat_modelsheet_none_body">Add a provider with your own API key, or get a model that runs on this phone.</string>
+    <string name="chat_modelsheet_none_action">Add a model</string>
+    <string name="chat_modelsheet_no_match_any">No model or agent matches “%1$s”.</string>
+    <plurals name="chat_modelsheet_show_agents">
+        <item quantity="one">Show %1$d coding agent</item>
+        <item quantity="other">Show %1$d coding agents</item>
+    </plurals>
+    <plurals name="chat_modelsheet_show_models">
+        <item quantity="one">Show %1$d model</item>
+        <item quantity="other">Show %1$d models</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count_chosen">
+        <item quantity="one">%1$d of %2$d model</item>
+        <item quantity="other">%1$d of %2$d models</item>
+    </plurals>
     <!-- ProjectEditorScreen -->
     <string name="chat_projecteditor_new">New project</string>
     <string name="chat_projecteditor_edit">Edit project</string>
@@ -2176,6 +2199,10 @@
     <string name="agents_pick_needs_computer">Needs a computer linked to this project</string>
     <string name="agents_pick_failed">This chat can\'t become a coding agent\'s chat.</string>
     <string name="agents_pick_failed_because">Couldn\'t start the coding agent: %1$s</string>
+    <string name="agents_pick_more">More agents</string>
+    <string name="agents_pick_unavailable">Can\'t run here</string>
+    <string name="agents_pick_current">Coding agent · %1$s</string>
+    <string name="agents_pick_no_match">No coding agent matches “%1$s”.</string>
     <string name="agents_pill_description">Coding agent: %1$s</string>
     <string name="agents_slash_acp">Pick a coding agent for this chat</string>
     <string name="agents_unadopt">Use Locus instead</string>

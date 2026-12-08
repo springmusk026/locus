@@ -1,18 +1,25 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.ListRow
@@ -22,6 +29,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.agents.AgentLogo
 import dev.locus.feature.chat.agents.AgentMachine
@@ -29,13 +37,13 @@ import dev.locus.feature.chat.agents.statusLabel
 
 
 /**
- * The model sheet's "Coding agents" card: each agent with its logo, its state and where it runs; disabled with the
- * reason where it can't run (no Linux, no linked computer) and in a temporary chat; Install for one not on the phone yet.
- * With nowhere for any agent to run, one row offers setting up.
+ * The model sheet's Coding agents tab (docs/design/model-picker.md, "Coding agents"): what a pick does here, as its
+ * caption; agents that can be picked, ready ones first; agents not on the phone yet behind "More agents", with Install;
+ * agents that can't run here last, each saying why. With nowhere for any agent to run, it offers setting one up.
  */
 @Composable
-internal fun AgentsCard(
-    rows: List<AgentPickRow>,
+internal fun AgentsTab(
+    tab: AgentTab,
     data: AgentPickerData,
     temporary: Boolean,
     searching: Boolean,
@@ -43,17 +51,84 @@ internal fun AgentsCard(
     onInstall: (AgentPickRow) -> Unit,
     actions: AgentPickActions,
 ) {
-    SectionLabel(stringResource(R.string.agents_title))
-    if (temporary) SectionNote(stringResource(R.string.agents_pick_temporary))
     val setUp = data.nowhere && !searching
-    LocusCard(Modifier.padding(bottom = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
-        if (setUp) AgentsSetUpRows(temporary, actions) else AgentsPickRows(rows, data, temporary, searching, onPick, onInstall, actions)
+    val caption = when {
+        temporary -> R.string.agents_pick_temporary
+        setUp || tab.count == 0 -> null
+        else -> agentPickNote(data)
     }
-    val note = agentPickNote(data).takeUnless { temporary || setUp || rows.isEmpty() }
-    if (note != null) SectionNote(stringResource(note))
+    if (caption != null) SectionNote(stringResource(caption))
+    if (setUp) {
+        LocusCard(contentPadding = PaddingValues(0.dp)) { AgentsSetUpRows(temporary, actions) }
+        return
+    }
+    val row: @Composable (AgentPickRow) -> Unit = { r ->
+        AgentPickListRow(r, data.machine, enabled = !temporary, onPick = { onPick(r) }, onInstall = { onInstall(r) })
+    }
+    if (tab.ready.isNotEmpty()) AgentCard(tab.ready, row)
+    if (tab.more.isNotEmpty()) MoreAgents(tab.more, open = searching, row)
+    if (tab.unavailable.isNotEmpty()) {
+        SectionLabel(stringResource(R.string.agents_pick_unavailable))
+        AgentCard(tab.unavailable, row)
+    }
+    if (!temporary && !searching) {
+        LocusCard(contentPadding = PaddingValues(0.dp)) {
+            // One link for every agent that waits on Linux: a link inside a row that can't be picked would read as part of it.
+            if (tab.unavailable.any { it.access == AgentAccess.NEEDS_LINUX }) {
+                AddRow(stringResource(R.string.agents_set_up_linux), icon = LocusIcons.Terminal, onClick = actions.openLinux)
+                GroupDivider(inset = 0.dp)
+            }
+            AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents)
+        }
+    }
 }
 
-/** What a pick does here, said under the card. */
+@Composable
+private fun AgentCard(rows: List<AgentPickRow>, row: @Composable (AgentPickRow) -> Unit) {
+    LocusCard(contentPadding = PaddingValues(0.dp)) {
+        rows.forEachIndexed { i, r ->
+            if (i > 0) GroupDivider(inset = Spacing.lg)
+            row(r)
+        }
+    }
+}
+
+/** Agents not on the phone yet, folded under one row (open while searching, so a match is never hidden). */
+@Composable
+private fun MoreAgents(rows: List<AgentPickRow>, open: Boolean, row: @Composable (AgentPickRow) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val shown = open || expanded
+    val names = rows.joinToString(", ") { it.row.spec.name }
+    val stateLabel = stringResource(if (shown) R.string.chat_modelsheet_expanded else R.string.chat_modelsheet_collapsed)
+    LocusCard(contentPadding = PaddingValues(0.dp)) {
+        ListRow(
+            title = stringResource(R.string.agents_pick_more),
+            subtitle = names,
+            subtitleMaxLines = if (shown) 3 else 1,
+            onClick = if (open) null else ({ expanded = !expanded }),
+            modifier = Modifier.semantics { stateDescription = stateLabel },
+            leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Import, size = IconSize.tileSmall) },
+            trailing = {
+                if (!open) {
+                    Icon(
+                        LocusIcons.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.rotate(if (shown) CHEVRON_UP else CHEVRON_DOWN),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
+        if (shown) {
+            rows.forEach { r ->
+                GroupDivider(inset = 0.dp)
+                row(r)
+            }
+        }
+    }
+}
+
+/** What a pick does here, said at the top of the tab. */
 private fun agentPickNote(data: AgentPickerData): Int = when {
     data.home -> R.string.agents_pick_note_home
     data.startsNew -> R.string.agents_pick_note_new
@@ -78,54 +153,51 @@ private fun AgentsSetUpRows(temporary: Boolean, actions: AgentPickActions) {
     }
 }
 
-/** Each agent, then Set up Linux when some wait on it, then the Agents screen. */
+/** The agent picked on home, pinned on top of the sheet: its logo, its name, and where it runs. */
 @Composable
-private fun AgentsPickRows(
-    rows: List<AgentPickRow>,
-    data: AgentPickerData,
-    temporary: Boolean,
-    searching: Boolean,
-    onPick: (AgentPickRow) -> Unit,
-    onInstall: (AgentPickRow) -> Unit,
-    actions: AgentPickActions,
-) {
-    rows.forEachIndexed { i, r ->
-        if (i > 0) GroupDivider(inset = Spacing.lg)
-        AgentPickListRow(r, data.machine, enabled = !temporary, onPick = { onPick(r) }, onInstall = { onInstall(r) })
-    }
-    // One link for every agent that waits on Linux: a link inside a disabled row would be dimmed with it.
-    if (!temporary && rows.any { it.access == AgentAccess.NEEDS_LINUX }) {
-        GroupDivider(inset = 0.dp)
-        AddRow(stringResource(R.string.agents_set_up_linux), icon = LocusIcons.Terminal, onClick = actions.openLinux)
-    }
-    if (!searching) {
-        GroupDivider(inset = 0.dp)
-        AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents)
+internal fun CurrentAgentCard(r: AgentPickRow, machine: AgentMachine?) {
+    LocusCard(contentPadding = PaddingValues(0.dp)) {
+        ListRow(
+            title = r.row.spec.name,
+            subtitle = stringResource(R.string.agents_pick_current, agentWhere(r.access, machine)),
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
+            leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
+        )
     }
 }
 
-/** One agent: logo, name, where it runs (or why it can't), its state, and Install or Set up Linux where that's next. */
+/**
+ * One agent on one line: logo, name, where it runs (or why it can't, at full contrast), and its state or Install at
+ * the end. The picked one (home) has the check and the accent outline. One that can't run here isn't a button.
+ */
 @Composable
 private fun AgentPickListRow(r: AgentPickRow, machine: AgentMachine?, enabled: Boolean, onPick: () -> Unit, onInstall: () -> Unit) {
     val (label, tone) = agentChip(r)
     val inUse = stringResource(R.string.chat_modelsheet_in_use)
+    val usable = r.access.usable
     ListRow(
         title = r.row.spec.name,
         subtitle = agentWhere(r.access, machine),
-        subtitleMaxLines = 3,
+        subtitleMaxLines = 2,
         titleMaxLines = 2,
-        onClick = onPick,
-        enabled = enabled && r.access.usable,
-        modifier = Modifier.semantics { selected = r.chosen },
+        onClick = onPick.takeIf { usable },
+        enabled = enabled,
+        modifier = Modifier
+            .then(if (r.chosen) Modifier.border(Stroke.regular, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier)
+            .semantics {
+                selected = r.chosen
+                if (r.chosen) stateDescription = inUse
+            },
         leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
-        meta = {
-            ChipFlow {
-                if (r.chosen) LocusChip(inUse, tone = Tone.Brand)
-                // One that can't run here says why in its subtitle; a chip would say it again.
-                if (r.access.usable) LocusChip(label, tone = tone, dot = r.row.status == AgentPhoneStatus.RUNNING)
-                // In the chips rather than at the end, so a long name keeps the row's width (as the on-device library's Get).
-                if (enabled && r.installable) LocusChip(stringResource(R.string.agents_install), tone = Tone.Brand, icon = LocusIcons.Import, onClick = onInstall)
+        trailing = {
+            when {
+                // One that can't run here says why in its line; a chip would say it again.
+                !usable -> Unit
+                enabled && r.installable -> LocusChip(stringResource(R.string.agents_install), tone = Tone.Brand, icon = LocusIcons.Import, onClick = onInstall)
+                else -> LocusChip(label, tone = tone, dot = r.row.status == AgentPhoneStatus.RUNNING)
             }
+            if (r.chosen) Icon(LocusIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IconSize.medium))
         },
     )
 }

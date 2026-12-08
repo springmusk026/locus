@@ -93,6 +93,8 @@ internal data class ComposerSettings(
     val temporaryExplained: Boolean = true,
     /** Coding agents the model sheet offers (docs/design/unified-agent-chats.md); null where they aren't offered. */
     val agents: AgentPickerData? = null,
+    /** Home's composer: what's picked applies to the chat the next message starts, not to a chat that exists. */
+    val home: Boolean = false,
 )
 
 /** What the composer can change. Shared by a chat (applies to it) and home (applies to the chat it starts). */
@@ -105,7 +107,8 @@ internal class ComposerActions(
     val changeModels: (providerId: String, dev.locus.core.model.PickerChange) -> Unit = { _, _ -> },
     /** Load a provider's model list again after it failed. */
     val reloadModels: (providerId: String) -> Unit = {},
-    val enableCatalog: () -> Unit = {},
+    /** Make a provider the one new chats start on (its default model), from a model row's long press. */
+    val setDefaultProvider: ((providerId: String) -> Unit)? = null,
     val setEffort: (Effort?) -> Unit = {},
     val setPlanMode: (Boolean) -> Unit = {},
     val setMode: (ChatMode) -> Unit = {},
@@ -336,6 +339,8 @@ private fun ComposerModelSheet(
     /** A coding agent's row (or its Install) was tapped; null where agents aren't offered (Compare, Run with). */
     onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
     agentsFirst: Boolean = false,
+    /** The pinned row's thinking chip: the composer's thinking sheet. */
+    onEffort: (() -> Unit)? = null,
 ) {
     ModelSheet(
         settings,
@@ -344,7 +349,6 @@ private fun ComposerModelSheet(
         onToggleFavorite = actions.toggleFavorite,
         onChangeModels = actions.changeModels,
         onRetryModels = actions.reloadModels,
-        onEnableCatalog = actions.enableCatalog,
         onDismiss = close,
         compare = compare,
         onClearCompare = onClearCompare,
@@ -353,6 +357,8 @@ private fun ComposerModelSheet(
         agentActions = actions.agents,
         onAgent = onAgent,
         agentsFirst = agentsFirst,
+        onEffort = onEffort,
+        onMakeDefault = actions.setDefaultProvider,
     )
 }
 
@@ -463,6 +469,7 @@ private fun ComposerSheets(
             onPick = { id, model -> actions.setModel(id, model) },
             onAgent = { id, install -> close(); onAgent(id, install) },
             agentsFirst = sheet == ControlSheet.Agents,
+            onEffort = { onSheet(ControlSheet.Effort) },
         )
         ControlSheet.Compare -> ComposerModelSheet(
             settings, actions, close,

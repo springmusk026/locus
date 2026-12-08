@@ -90,15 +90,10 @@ internal data class PickerSection(
     val total: Int = 0,
     /** Choosing, with nothing chosen beyond the default: the sheet suggests adding some. */
     val onlyDefault: Boolean = false,
-    /** [AGENTS_KEY]: the coding agents listed (docs/design/unified-agent-chats.md). */
-    val agents: List<AgentPickRow> = emptyList(),
 )
 
 internal const val FAVORITES_KEY = "favorites"
 internal const val RECENT_KEY = "recent"
-
-/** The coding agents' card (docs/design/unified-agent-chats.md, "Picking an agent"). */
-internal const val AGENTS_KEY = "agents"
 
 /** Search matches from outside every provider's "your models" (docs/design/model-picker.md). */
 internal const val OTHERS_KEY = "others"
@@ -106,8 +101,8 @@ internal const val OTHERS_KEY = "others"
 /**
  * The model sheet's contents.
  *
- * Without a [query]: favourites (in the order starred), then recent picks not already starred,
- * then each provider's models (default first, as [providerRows] orders them). A provider with a
+ * Without a [query]: favourites (in the order starred), then up to [MAX_RECENT] recent picks that are
+ * neither starred nor the [pinned] model (the sheet shows that one on top already), then each provider's models (default first, as [providerRows] orders them). A provider with a
  * choice in [yours] that isn't "all" lists only its chosen models ("your models",
  * docs/design/model-picker.md), in its list's order, besides its default and the chat's own model.
  *
@@ -133,38 +128,14 @@ internal fun buildModelPicker(
     yours: Map<String, PickerChoice> = emptyMap(),
     /** A model the sheet must list even when it isn't one of "your models": Compare's second model, the plan's run model. */
     keep: ModelRef? = null,
-    /**
-     * Coding agents, offered after favourites and recents (before the providers), matched by name while searching;
-     * null where they aren't offered. With nowhere for one to run, the card stays (empty) to offer setting up.
-     */
-    agents: AgentPickerData? = null,
-    /** `/acp`: the agents' card first. */
-    agentsFirst: Boolean = false,
+    /** The model pinned on top of the sheet (the chat's own): not repeated under Recent. */
+    pinned: ModelRef? = null,
 ): List<PickerSection> {
     val byId = providers.associateBy { it.id }
-    val remote: Map<String, Map<String, RemoteModel>> = lists.mapValues { (_, l) -> (l as? ModelList.Loaded)?.models?.associateBy { it.id }.orEmpty() }
     val favoriteSet = favorites.toSet()
-
-    fun row(p: ChatProvider, id: String, isDefault: Boolean, inUseOnly: Boolean = false, unlisted: Boolean = false): PickerRow {
-        val listed = remote[p.id]?.get(id)
-        val known = catalog(p, id)
-        val name = listed?.displayName?.takeIf { it.isNotBlank() && it != id } ?: known?.name
-        val ref = ModelRef(p.id, id)
-        val caps = ModelCapabilityResolver.resolve(p.format, p.baseUrl, id, listed, known, p.contextWindow?.takeIf { id == p.model })
-        return PickerRow(
-            ref = ref,
-            title = name ?: id,
-            providerName = p.name,
-            isDefault = isDefault,
-            selected = p.id == currentProviderId && id == controls.model,
-            favorite = ref in favoriteSet,
-            inUseOnly = inUseOnly,
-            caps = caps,
-            fit = needs?.let(caps::fit) ?: Fit.OK,
-            detail = listed?.detail,
-            unlisted = unlisted,
-        )
-    }
+    val maker = PickerRows(lists, currentProviderId, controls, favoriteSet, catalog, needs)
+    fun row(p: ChatProvider, id: String, isDefault: Boolean, inUseOnly: Boolean = false, unlisted: Boolean = false) =
+        maker.row(p, id, isDefault, inUseOnly, unlisted)
 
     fun refRow(ref: ModelRef): PickerRow? = byId[ref.providerId]?.let { p -> row(p, ref.model, isDefault = ref.model == p.model) }
 
@@ -213,12 +184,12 @@ internal fun buildModelPicker(
     val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (terms.isEmpty()) {
         val favoriteRows = favorites.mapNotNull(::refRow)
-        val recentRows = recents.filterNot { it in favoriteSet }.mapNotNull(::refRow)
-        val sections = listOfNotNull(
+        // Recent never repeats a favourite or the pinned model, and stays short: it's a shortcut, not a history.
+        val recentRows = recents.filterNot { it in favoriteSet || it == pinned }.mapNotNull(::refRow).take(MAX_RECENT)
+        return listOfNotNull(
             PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() },
             PickerSection(RECENT_KEY, "Recent", recentRows).takeIf { recentRows.isNotEmpty() },
         ) + providers.map { p -> providerSection(p, yourRows(p)) }
-        return withAgents(sections, agents, query, agentsFirst)
     }
 
     fun PickerRow.matches(): Boolean {
@@ -244,25 +215,72 @@ internal fun buildModelPicker(
         allRows(p).filter { it.id !in listedHere && it.matches() && !it.favorite }.sortedWith(ranking).map { it.copy(outside = true) }
     }
     val othersShown = others.take(perProvider)
-    val all = listOfNotNull(PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() }) + sections +
+    return listOfNotNull(PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() }) + sections +
         listOfNotNull(PickerSection(OTHERS_KEY, "Other models", othersShown, more = others.size - othersShown.size).takeIf { othersShown.isNotEmpty() })
-    return withAgents(all, agents, query, agentsFirst)
+}
+
+/** How the sheet makes a [PickerRow]: the listed name and caps, then the catalogue's, and how the model fits the chat. */
+private class PickerRows(
+    lists: Map<String, ModelList>,
+    private val currentProviderId: String?,
+    private val controls: ChatControls,
+    private val favorites: Set<ModelRef>,
+    private val catalog: (ChatProvider, String) -> CatalogModel?,
+    private val needs: ModelRequirements?,
+) {
+    private val remote: Map<String, Map<String, RemoteModel>> = lists.mapValues { (_, l) -> (l as? ModelList.Loaded)?.models?.associateBy { it.id }.orEmpty() }
+
+    fun row(p: ChatProvider, id: String, isDefault: Boolean, inUseOnly: Boolean = false, unlisted: Boolean = false): PickerRow {
+        val listed = remote[p.id]?.get(id)
+        val known = catalog(p, id)
+        val name = listed?.displayName?.takeIf { it.isNotBlank() && it != id } ?: known?.name
+        val ref = ModelRef(p.id, id)
+        val caps = ModelCapabilityResolver.resolve(p.format, p.baseUrl, id, listed, known, p.contextWindow?.takeIf { id == p.model })
+        return PickerRow(
+            ref = ref,
+            title = name ?: id,
+            providerName = p.name,
+            isDefault = isDefault,
+            selected = p.id == currentProviderId && id == controls.model,
+            favorite = ref in favorites,
+            inUseOnly = inUseOnly,
+            caps = caps,
+            fit = needs?.let(caps::fit) ?: Fit.OK,
+            detail = listed?.detail,
+            unlisted = unlisted,
+        )
+    }
 }
 
 /**
- * [sections] with the coding agents' card ([AGENTS_KEY]) after favourites and recents, before the providers (first
- * with [agentsFirst]): the agents matching [query], or, with nowhere for one to run and no query, the card alone to
- * offer setting up. Unchanged where [agents] aren't offered or none matches.
+ * The row pinned on top of the sheet: the chat's model ([ChatControls.model]) on [provider], named and described as
+ * its row in the list would be. Null without a provider or a model.
  */
-private fun withAgents(sections: List<PickerSection>, agents: AgentPickerData?, query: String, agentsFirst: Boolean): List<PickerSection> {
-    val card = agents?.let { a ->
-        agentPickRows(a, query).takeIf { it.isNotEmpty() || (a.nowhere && query.isBlank()) }
-    }?.let { rows -> PickerSection(AGENTS_KEY, "Coding agents", emptyList(), agents = rows) } ?: return sections
-    val at = if (agentsFirst) 0 else sections.indexOfFirst { it.key != FAVORITES_KEY && it.key != RECENT_KEY }.let { if (it < 0) sections.size else it }
-    return sections.take(at) + card + sections.drop(at)
+internal fun currentPickerRow(
+    provider: ChatProvider?,
+    lists: Map<String, ModelList>,
+    controls: ChatControls,
+    favorites: List<ModelRef>,
+    catalog: (ChatProvider, String) -> CatalogModel? = { _, _ -> null },
+): PickerRow? {
+    val p = provider ?: return null
+    val id = controls.model.ifBlank { p.model }.takeIf { it.isNotBlank() } ?: return null
+    return PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null).row(p, id, isDefault = id == p.model)
 }
 
+/**
+ * The titles that more than one provider gives a model ("Claude Sonnet 5.5" from Anthropic and from a proxy): only
+ * those rows name their provider, so a row stays one line unless the name alone is ambiguous.
+ */
+internal fun ambiguousTitles(rows: List<PickerRow>): Set<String> =
+    rows.groupBy { it.title.trim().lowercase() }
+        .filterValues { same -> same.map { it.ref.providerId }.distinct().size > 1 }
+        .keys
+
 internal const val MAX_MODELS_PER_PROVIDER = 40
+
+/** How many recent picks the sheet lists under its favourites. */
+internal const val MAX_RECENT = 3
 
 /** "200K", "1M": a context window in the sheet's capability chips. */
 internal fun contextLabel(tokens: Int): String = Fit.tokensLabel(tokens)

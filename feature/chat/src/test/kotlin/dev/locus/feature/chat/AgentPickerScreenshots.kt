@@ -44,13 +44,16 @@ class AgentPickerScreenshots : ScreenshotTest() {
 
     @androidx.compose.runtime.Composable
     private fun sheet(data: AgentPickerData, settings: ComposerSettings = Fx.settings, first: Boolean = false) = ModelSheet(
-        settings.copy(agents = data), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {},
+        settings.copy(agents = data), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {},
         agents = data, agentActions = AgentPickActions(), onAgent = { _, _ -> }, agentsFirst = first,
     )
 
-    /** An empty chat: ready, needs sign-in, not installed (Install), checking, and Antigravity, which needs a computer. */
+    /**
+     * An empty chat's Coding agents tab: ready first, then needs sign-in and checking, OpenCode under More agents, and
+     * Antigravity, which needs a computer, last. (The agents are a tab of their own now, so the case opens on it.)
+     */
     @Test
-    fun card() = snap("sheet-model-agents", heightDp = 2600, variants = two + Variant.Font200) { sheet(data) }
+    fun card() = snap("sheet-model-agents", heightDp = 1600, variants = two + Variant.Font200) { sheet(data, first = true) }
 
     /** `/acp` in a project linked to a computer: the card first; agents run on the phone or the Mac. */
     @Test

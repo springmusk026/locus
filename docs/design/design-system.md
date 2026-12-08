@@ -301,7 +301,7 @@ A haptic says what just happened, the same everywhere (`Haptics.kt`: `rememberLo
 | Confirm | `CONFIRM` | The composer's Send (button and keyboard), an approval's Allow and "Don't ask again" choices, answering a question, Continue at a task budget |
 | Reject | `REJECT` | Deny (and Deny with a reason), the composer's Stop, Stop at a task budget |
 | ToggleOn / ToggleOff | `TOGGLE_ON` / `TOGGLE_OFF` | `SwitchRow`, `InlineSwitch` |
-| Tick | `SEGMENT_TICK` | `Segmented`, when the choice moves |
+| Tick | `SEGMENT_TICK` | `Segmented`, when the choice moves; picking a model or a coding agent in the model sheet |
 
 Sheets get none: `LocusSheet` has one stop (`skipPartiallyExpanded`), so there's no snap to mark. Long-press keeps Compose's own `LongPress` (Home's chat rows).
 

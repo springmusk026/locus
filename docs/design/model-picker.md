@@ -2,8 +2,9 @@
 
 Status: unreleased. Code: `PickerModels.kt` (core/model), `AppSettings.pickerModels`, `SettingsRepository.changePickerModels`
 and `seedPickerModels`, `ModelDirectory.seedPicker` and `reload` (core/data), `ModelBrowser.kt` (core/ui),
-`ModelPick.kt` `buildModelPicker` and `ModelSheet.kt` (feature/chat), `ModelsSettings.kt` (feature/settings). No
-database change; one new read-only query (`ConversationDao.modelOverrides`).
+`ModelPick.kt` `buildModelPicker`, `ModelSheet.kt` and `ModelSheetRows.kt` (feature/chat), `ModelsSettings.kt`
+(feature/settings). No database change; one new read-only query (`ConversationDao.modelOverrides`). The sheet's layout
+was redesigned on 2026-12-08 ([The sheet](#the-sheet-redesign-2026-12-08)).
 
 ## The problem
 
@@ -23,25 +24,84 @@ in the provider's list order. Nothing else is listed until searched.
   models. Pick one for this chat, or add it so it's always listed."). A row there can be picked for this chat
   directly (it becomes a recent pick, as any pick), and its trailing **+** adds it to your models (TalkBack: "Add
   GPT-5 to your models"). At most 40 show, with "N more; search to narrow."
-- **The provider line** reads "Default: gpt-5 · 12 of 534 models" while choosing, "· 534 models" while listing all.
-- **Add models** (choosing) or **Choose which models are listed** (listing all, hosted providers only) at the foot
-  of an open provider card opens the browser below over the sheet.
-- **Nothing chosen beyond the default:** the card says "Only the default is listed. Add the models you use, or
-  search to find any model."
+- **The provider header** shows how many models it lists ("12", read as "12 of 534 models" while choosing, "534
+  models" while listing all), once the list has loaded. It no longer names the default's id; the default's row says
+  Default.
+- **Choosing the listed models** happens in Settings → Models → a provider → **Models in the picker** (the browser
+  below), reached from the sheet's one **Manage models** row. The sheet's own "Add models" and "Choose which models
+  are listed" rows were folded into it in the redesign.
+- **Nothing chosen beyond the default:** the card says "Only the default is listed. Search to find any model, or
+  choose yours under Manage models."
 - **Loading / failed / offline:** your models are listed from the stored ids even before the list loads or when
   it can't (offline): "Loading models…", or "Couldn't load the model list: …. Your models are still listed." with
   **Try again** (`ModelDirectory.reload`, which fetches whatever the list's age). A chosen model the loaded list no
   longer has is still listed, marked "Not in the provider's list".
-- **Footer:** "Choose the models each provider lists" opens Settings → Models; it shares one card with "Get an
-  on-device model".
+- **Footer:** one **Manage models** row opens Settings → Models (listing, on-device models, models.dev details).
 
 Compare's second model and the plan's "Run with" model are listed under their provider in those modes even when
 they aren't your models (`keep`), and the Compare / Run with rules (the chat's own model, models that can't serve
 the chat) apply to Other models rows the same way.
 
+## The sheet (redesign, 2026-12-08)
+
+An audit of the renders found rows four to six lines tall (name, raw id · provider, wrapping Tools / Vision /
+Reasoning chips), the model in use buried in an open provider card, the same model up to three times, a star on every
+row, the Coding agents card pushing every provider below the fold, and four similar links and a models.dev card at
+the foot. The sheet now reads top to bottom:
+
+1. **Title and subtitle.** In a chat: "For this chat only; other chats keep their own." On home
+   (`ComposerSettings.home`): "For the chat your next message starts." Compare and Run with keep their own.
+2. **Current** (`CurrentModelCard`, `currentPickerRow`): the model in use, pinned: logo, name, "In use · provider"
+   ("Next chat · provider" on home), its context window, and the chat's thinking level as a chip where the provider
+   has effort (`onEffort` opens the composer's own `EffortSheet`; no second copy of the state). From 150% font the
+   chip goes under the name. On home with an agent picked, the agent is pinned instead (`CurrentAgentCard`). Not in
+   Compare or Run with, whose header says what's picked.
+3. **Search**, "Search models and agents" when there are tabs.
+4. **Models | Coding agents** (`Segmented`), only where agents are offered and there are some or a computer
+   (`agentsTabShown`). It opens on Coding agents for `/acp` and when home has an agent picked (`initialPickerTab`).
+   While searching each tab says how many matched ("Models · 0", "Coding agents · 1").
+5. **Models tab**: the chat-only note when it applies; "Long-press a model to add it to favourites." while there are
+   none; **Favourites**; **Recent** (at most `MAX_RECENT` = 3, never a favourite or the pinned model); then **By
+   provider**, each provider a card whose header is its badge, its name, the count and a chevron. The chat's
+   provider starts open (in Compare and Run with, the picked model's provider too).
+6. **Manage models** (one row), then the cache note (not on home: a new chat has no cache).
+
+**Rows** (`PickerModelRow`): logo, name (wraps to a second line rather than cutting; above 130% font the design
+system lets a two-line title wrap further), and a quiet line only when it says something: the provider when another
+provider lists a model by the same name (`ambiguousTitles`), Default, an on-device file's details, "In use; not in
+the provider's list", "Not in the provider's list", Compare's "This chat's model", why it can't serve this chat, or
+what couldn't be confirmed. The trailing column holds only exceptions (a crossed-out tool, `LocusIcons.ToolOff`, for a
+model known not to call tools; a crossed-out eye for one known not to see images), the context window in mono ("1M",
+read as "1M context window") and the check on the picked row, which is also outlined in the accent
+(`Stroke.regular`). Tools, vision and reasoning when known yes are no longer chips: almost every model has them.
+Picking plays the `Tick` haptic and closes the sheet.
+
+**Long press** (`modelRowActions`, a `DropdownMenu` as Home's chat rows): Add to / Remove from favourites; Details;
+and **Make default for new chats** on a provider's default model when that provider isn't already new chats' one
+(`SettingsRepository.setDefaultProvider`; "New chats start on …"). New chats start on a provider's default model, so
+that is the one thing "default for new chats" can mean without changing the provider's own default, which every chat
+that follows it would pick up. **Details** (`ModelDetailsSheet`) shows the model id in mono (an on-device file's
+details instead of its `gguf:` key), the context window, and Tools, Vision and Reasoning as Yes / No / Not known,
+how it fits this chat, and, with models.dev off, a link to turn it on in Settings → Models.
+
+**Coding agents tab** (`AgentsTab`, `agentTab`): what a pick does here as its caption (or why agents can't be used in
+a temporary chat); agents that can be picked, connected or signed in first (`readiness`); agents not on the phone yet
+folded under **More agents** with Install (open while searching); agents that can't run here last under "Can't run
+here", at full contrast with the reason as their line and no chip; then Set up Linux (when some wait on it) and Set
+up coding agents. With nowhere for any agent to run, the set-up row as before. The picked agent (home) has the check
+and outline.
+
+**States**: a provider's list loading ("Loading models…") or failed (the message, "Your models are still listed",
+Try again) inside its card; offline is the failed state, with your models still listed; no provider at all: "No
+models yet" with **Add a model** (Settings → Models) and nothing else; an empty search: "No model or agent matches
+“…”", or, when only the other tab has matches, "No model matches “…”" with "Show 1 coding agent".
+
+**models.dev** moved out of the sheet: its opt-in card is gone, the switch is in Settings → Models as before, and a
+model's Details links there when what it can do isn't known.
+
 ## The browser: "Models in the picker"
 
-`ModelBrowserSheet` (core/ui), opened from the model sheet's card and from Settings → Models → a provider →
+`ModelBrowserSheet` (core/ui), opened from Settings → Models → a provider →
 **Models in the picker** (its line: "Every model the provider lists", "12 of 534 models", or "12 models chosen"
 before the list has loaded), placed under the model and context window fields. Changes apply at once; Done closes it.
 
@@ -93,7 +153,10 @@ choice only filters the sheet.
 ## Screens
 
 Screenshot cases (rendered locally, never committed): `ModelPickerScreenshots` (feature/chat: `sheet-model-chosen`,
-`sheet-model-only-default`, `sheet-model-search-other`, `sheet-model-list-failed`), `ModelBrowserScreenshots` (core/ui:
+`sheet-model-only-default`, `sheet-model-search-other`, `sheet-model-list-failed`), `ModelSheetScreenshots`
+(`sheet-model-redesign-chat`, `-home`, `-home-agent`, `-empty-search`, `-search-agent`, `-no-providers`, `-details`,
+`-details-ondevice`), `AgentPickerScreenshots` (`sheet-model-agents*`: the Coding agents tab in each state),
+`sheet-compare-picker`, `sheet-plan-run-picker`, `ModelBrowserScreenshots` (core/ui:
 `model-browser`, `model-browser-filtered`, `model-browser-loading`, `model-browser-failed`) and
 `settings-models-provider-picker-row` (feature/settings), with an aggregator listing 300 models.
 
@@ -104,7 +167,9 @@ the count, JSON compatibility), `PickerModelsStoreTest` (core/datastore: an old 
 rewritten until a change), `PickerSeedTest` (core/data: a long list seeds with chats' and projects' models, a short
 one stores nothing, removing a provider forgets its choice), `ModelBrowserTest` (core/ui: rows, search, filters,
 free), `YourModelsPickerTest` (feature/chat: grouping, onlyDefault, the chat's model kept, offline listing, Other
-models, its cap, Compare and Run with rules, the provider line).
+models, its cap, Compare and Run with rules, the provider header's count), `ModelPickerTest` (Recent's dedupe and
+cap, the pinned row, ambiguous names, the long-press actions), `AgentPickerTest` (the tab: shown, which opens,
+grouping and order, search).
 
 ## Not done
 

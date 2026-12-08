@@ -47,7 +47,7 @@ class CompareScreenshots : ScreenshotTest() {
             controls = Fx.controls.copy(empty = false, compare = choice),
             picker = Fx.picker.copy(lists = lists, needs = dev.locus.core.llm.ModelRequirements(tools = true, contextTokens = 12_000)),
         )
-        ModelSheet(settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {}, compare = true, onClearCompare = {})
+        ModelSheet(settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {}, compare = true, onClearCompare = {})
     }
 
     /** The composer with a second model picked: "vs OpenAI: GPT-5" in the bar. */

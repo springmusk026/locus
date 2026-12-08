@@ -1,19 +1,8 @@
 package dev.locus.feature.chat
 
-import android.content.res.Resources
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,47 +12,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.locus.core.data.repository.ModelList
+import dev.locus.core.designsystem.AddRow
+import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.ModelLogo
-import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
-import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.rememberLocusHaptics
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.PickerChange
-import dev.locus.core.ui.providerName
+import dev.locus.core.model.SettingsDestination
 
 /**
- * Pick the model for this chat: one search over every provider, favourites and recent picks on
- * top, then each provider's models ("your models" where the provider's list is long,
- * docs/design/model-picker.md; search still finds the rest). Rows show the model's logo, its display
- * name where the provider (or the catalogue) has one, and what's known of its context window and
- * abilities. "Add models" opens the provider's whole list ([dev.locus.core.ui.ModelBrowserSheet]).
+ * Pick the model for this chat (docs/design/model-picker.md): the model in use pinned on top, one search, then
+ * favourites, a few recent picks and each provider's models as one-line rows; "Models | Coding agents" where agents
+ * are offered. A long press on a row favourites it, shows its details or makes it new chats' default.
  */
 @Composable
 internal fun ModelSheet(
@@ -71,9 +47,8 @@ internal fun ModelSheet(
     onPick: (providerId: String, model: String?) -> Unit,
     onOpen: () -> Unit,
     onToggleFavorite: (ModelRef) -> Unit,
-    onEnableCatalog: () -> Unit,
     onDismiss: () -> Unit,
-    /** "Your models": add or remove one of a provider's models, or list them all. */
+    /** "Your models": add one of a provider's models (a search match from outside them). */
     onChangeModels: (providerId: String, PickerChange) -> Unit = { _, _ -> },
     /** Load a provider's list again after it failed. */
     onRetryModels: (providerId: String) -> Unit = {},
@@ -95,8 +70,12 @@ internal fun ModelSheet(
     agentActions: AgentPickActions? = null,
     /** An agent's row was tapped, or its Install ([install]). */
     onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
-    /** `/acp`: Coding agents first. */
+    /** `/acp`: open on Coding agents. */
     agentsFirst: Boolean = false,
+    /** The pinned row's thinking chip: the composer's thinking sheet; null where the provider has no effort. */
+    onEffort: (() -> Unit)? = null,
+    /** A long press's "Make default for new chats" on a provider's default model; null where it isn't offered. */
+    onMakeDefault: ((providerId: String) -> Unit)? = null,
 ) {
     // Both pick a model for something other than the chat itself, with the same requirements.
     val other = compare || planRun
@@ -104,47 +83,35 @@ internal fun ModelSheet(
         onOpen()
         agentActions?.refresh?.invoke()
     }
-    val current = state.provider
     val picker = state.picker
     var query by rememberSaveable { mutableStateOf("") }
-    // Only the chat's provider starts open; the rest open on tap (or all while searching).
-    var expanded by rememberSaveable { mutableStateOf(listOfNotNull(current?.id)) }
-    // The provider whose whole list is open over the sheet ("Add models"), if any.
-    var browsing by rememberSaveable { mutableStateOf<String?>(null) }
+    // The model whose details are open over the sheet ([PickerRow.key]), if any.
+    var details by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    // What an agent's row does here; the card is offered only with it.
     val agentPick = if (onAgent != null && agentActions != null) onAgent to agentActions else null
     val offeredAgents = agents?.takeIf { !other && agentPick != null }
-    val sections = remember(state.providers, picker, current?.id, state.controls, query, compare, planRun, offeredAgents, agentsFirst) {
-        val catalog = picker.catalog
-        val built = buildModelPicker(
-            providers = state.providers,
-            lists = picker.lists,
-            currentProviderId = current?.id,
-            controls = state.controls,
-            favorites = picker.favorites,
-            recents = picker.recents,
-            query = query,
-            catalog = { p, id -> catalog?.lookup(p.baseUrl, p.format, id) },
-            needs = if (other) compareNeeds(picker.needs, state.controls.chatOnly) else picker.needs,
-            yours = picker.yours,
-            // The second model or the plan's stays listed under its provider, like the chat's own.
-            keep = when {
-                compare -> state.controls.compare?.ref
-                planRun -> state.controls.planRun?.ref
-                else -> null
-            },
-            agents = offeredAgents,
-            agentsFirst = agentsFirst,
-        )
-        when {
-            compare -> built.forCompare(state.controls.compare?.ref)
-            planRun -> built.forPlanRun(state.controls.planRun?.ref)
-            else -> built
-        }
+    val tabs = agentsTabShown(offeredAgents)
+    var tab by rememberSaveable { mutableStateOf(initialPickerTab(offeredAgents, agentsFirst)) }
+    val current = remember(state.provider, picker.lists, state.controls, picker.favorites, picker.catalog, other) {
+        if (other) null else currentPickerRow(state.provider, picker.lists, state.controls, picker.favorites) { p, id -> picker.catalog?.lookup(p.baseUrl, p.format, id) }
     }
-    // A pick of the provider's default stores no override, so the chat follows the default.
-    val pick = { row: PickerRow -> onPick(row.ref.providerId, row.id) }
+    val sections = rememberSections(state, query, compare, planRun, pinned = current?.ref)
+    val agentRows = remember(offeredAgents, query) { offeredAgents?.let { agentTab(it, query) } }
+    val haptics = rememberLocusHaptics()
+    val feedback = Locus.feedback
+    val resources = LocalResources.current
+    val menu = ModelRowMenu(
+        onToggleFavorite = { onToggleFavorite(it.ref) },
+        onDetails = { details = it.key },
+        onMakeDefault = onMakeDefault?.let { make ->
+            { row: PickerRow ->
+                make(row.ref.providerId)
+                feedback.show(resources.getString(R.string.chat_modelsheet_made_default, row.title))
+            }
+        },
+        defaultProviderId = picker.defaultProviderId,
+    )
+    val home = state.home
 
     LocusSheet(
         title = stringResource(
@@ -158,6 +125,7 @@ internal fun ModelSheet(
             when {
                 compare -> R.string.chat_compare_sheet_subtitle
                 planRun -> R.string.chat_plan_run_sheet_subtitle
+                home -> R.string.chat_modelsheet_subtitle_home
                 else -> R.string.chat_modelsheet_subtitle
             },
         ),
@@ -165,195 +133,251 @@ internal fun ModelSheet(
     ) {
         if (compare) CompareSheetHeader(onClearCompare)
         if (planRun) PlanRunSheetHeader()
-        SearchField(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.chat_modelsheet_search), modifier = Modifier.padding(vertical = Spacing.xs))
-        val anyChatOnly = sections.any { s -> s.rows.any { it.caps.tools == dev.locus.core.llm.Support.NO } }
-        if (!other) chatOnlyNote(state.controls, anyChatOnly)?.let { SectionNote(it.asString(), Modifier.padding(bottom = Spacing.sm)) }
-        val firstProvider = sections.indexOfFirst { it.provider != null }
-        sections.forEachIndexed { index, section ->
-            val provider = section.provider
-            if (section.key == AGENTS_KEY && offeredAgents != null && agentPick != null) {
-                val (pick, pickActions) = agentPick
-                AgentsCard(
-                    section.agents, offeredAgents, temporary = state.controls.temporary, searching = searching,
-                    onPick = { pick(it.id, false) }, onInstall = { pick(it.id, true) },
-                    actions = pickActions.closing(onDismiss),
-                )
-            } else if (provider == null) {
-                SectionLabel(
-                    when (section.key) {
-                        FAVORITES_KEY -> stringResource(R.string.chat_modelsheet_favourites)
-                        RECENT_KEY -> stringResource(R.string.chat_modelsheet_recent)
-                        OTHERS_KEY -> stringResource(R.string.chat_modelsheet_others)
-                        else -> section.title
-                    },
-                )
-                LocusCard(contentPadding = PaddingValues(0.dp)) {
-                    section.rows.forEachIndexed { i, row ->
-                        if (i > 0) GroupDivider(inset = Spacing.lg)
-                        PickerModelRow(
-                            row, showProvider = true, onPick = { pick(row) }, onToggleFavorite = { onToggleFavorite(row.ref) }, inUseRes = inUseLabel(compare, planRun),
-                            onAdd = { onChangeModels(row.ref.providerId, PickerChange.Add(row.id)) },
-                        )
-                    }
-                }
-                // Under the rows, as the sheet's other notes: what these are, then how many more matched.
-                if (section.key == OTHERS_KEY) SectionNote(stringResource(R.string.chat_modelsheet_others_note), Modifier.padding(top = Spacing.sm))
-                if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more), Modifier.padding(top = Spacing.sm))
-            } else {
-                val open = searching || provider.id in expanded
-                // Under favourites and recents, a label marks where the providers' own lists begin.
-                if (index == firstProvider && index > 0) SectionLabel(stringResource(R.string.chat_modelsheet_all))
-                ProviderCard(
-                    section = section,
-                    provider = provider,
-                    isCurrent = provider.id == current?.id,
-                    open = open,
-                    canCollapse = !searching,
-                    onToggle = { expanded = if (provider.id in expanded) expanded - provider.id else expanded + provider.id },
-                    onPick = pick,
-                    onToggleFavorite = onToggleFavorite,
-                    inUse = inUseLabel(compare, planRun),
-                    searching = searching,
-                    onBrowse = { browsing = provider.id },
-                    onRetry = { onRetryModels(provider.id) },
-                )
-            }
+        val chosenAgent = offeredAgents?.chosenAgent
+        when {
+            chosenAgent != null && offeredAgents != null -> CurrentAgentCard(agentPickRows(offeredAgents, "").first { it.id == chosenAgent.spec.id }, offeredAgents.machine)
+            current != null -> CurrentModelCard(current, state.controls, home, onEffort?.takeIf { state.provider?.supportsEffort == true })
         }
-        if (searching && sections.none { it.rows.isNotEmpty() }) SectionNote(stringResource(R.string.chat_modelsheet_no_match, query.trim()), Modifier.padding(top = Spacing.md))
-        if (!picker.catalogOn) CatalogOffer(onEnableCatalog)
-        // Settings links (the app routes them): every provider's "Models in the picker", and on-device models, in one card.
-        dev.locus.core.designsystem.Locus.settings?.let { links ->
-            LocusCard(Modifier.padding(top = Spacing.md), contentPadding = PaddingValues(0.dp)) {
-                dev.locus.core.designsystem.AddRow(stringResource(R.string.chat_modelsheet_manage), icon = LocusIcons.Settings) {
-                    onDismiss()
-                    links.open(dev.locus.core.model.SettingsDestination.Models)
-                }
-                if (!other) {
-                    GroupDivider(inset = Spacing.lg)
-                    dev.locus.core.designsystem.AddRow(stringResource(R.string.chat_modelsheet_get_on_device), icon = LocusIcons.Phone) {
-                        onDismiss()
-                        links.open(dev.locus.core.model.SettingsDestination.OnDeviceModels)
-                    }
-                }
-            }
+        // With no provider and no agents there is nothing to search; the empty state says what to do.
+        val noProviders = state.providers.isEmpty()
+        if (!noProviders || tabs) {
+            SearchField(
+                query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(if (tabs) R.string.chat_modelsheet_search_all else R.string.chat_modelsheet_search),
+            )
         }
-        SectionNote(
-            stringResource(
-                when {
-                    compare -> R.string.chat_compare_cache_note
-                    planRun -> R.string.chat_plan_run_cache_note
-                    else -> R.string.chat_modelsheet_cache_note
+        val modelCount = sections.sumOf { it.rows.size }
+        if (tabs) {
+            val models = stringResource(R.string.chat_modelsheet_tab_models)
+            val coding = stringResource(R.string.agents_title)
+            Segmented(
+                // While searching, each tab says how many matched, so a match in the other tab isn't missed.
+                options = if (searching) {
+                    listOf(
+                        stringResource(R.string.chat_modelsheet_tab_count, models, modelCount),
+                        stringResource(R.string.chat_modelsheet_tab_count, coding, agentRows?.count ?: 0),
+                    )
+                } else {
+                    listOf(models, coding)
                 },
-            ),
-            Modifier.padding(top = Spacing.md),
-        )
+                selected = tab.ordinal,
+                onSelect = { tab = PickerTab.entries[it] },
+            )
+        }
+        if (tab == PickerTab.Agents && tabs && offeredAgents != null && agentRows != null && agentPick != null) {
+            val (pickAgent, pickActions) = agentPick
+            AgentsTab(
+                agentRows, offeredAgents, temporary = state.controls.temporary, searching = searching,
+                onPick = { haptics.tick(); pickAgent(it.id, false) },
+                onInstall = { pickAgent(it.id, true) },
+                actions = pickActions.closing(onDismiss),
+            )
+            if (searching && agentRows.count == 0) {
+                NoMatch(query, tabs = true, otherCount = modelCount, otherIsAgents = false) { tab = PickerTab.Models }
+            }
+        } else {
+            ModelsTab(
+                state, sections, searching, other, menu,
+                inUseRes = inUseLabel(compare, planRun),
+                onPick = { row -> haptics.tick(); onPick(row.ref.providerId, row.id) },
+                onAdd = { row -> onChangeModels(row.ref.providerId, PickerChange.Add(row.id)) },
+                onRetry = onRetryModels,
+                onDismiss = onDismiss,
+            )
+            if (searching && modelCount == 0 && state.providers.isNotEmpty()) {
+                NoMatch(query, tabs, otherCount = agentRows?.count ?: 0, otherIsAgents = true) { tab = PickerTab.Agents }
+            }
+            // The empty state's button already leads to Settings → Models, and there's no cache to talk about.
+            if (!noProviders) ModelsFooter(other, home, compare, planRun, onDismiss)
+        }
     }
-    val browsed = state.providers.firstOrNull { it.id == browsing }
-    if (browsed != null) {
-        dev.locus.core.ui.ModelBrowserSheet(
-            provider = dev.locus.core.ui.BrowserProvider(browsed.id, browsed.name, browsed.baseUrl, browsed.format, browsed.model, browsed.contextWindow),
-            list = picker.lists[browsed.id],
-            choice = picker.yours[browsed.id] ?: dev.locus.core.model.PickerChoice.ALL,
-            catalog = picker.catalog,
-            onChange = { onChangeModels(browsed.id, it) },
-            onRetry = { onRetryModels(browsed.id) },
-            onDismiss = { browsing = null },
+    val shown = details?.split('\u0000', limit = 2)?.takeIf { it.size == 2 }?.let { (p, m) -> detailsRow(state, sections, current, ModelRef(p, m)) }
+    if (shown != null) ModelDetailsSheet(shown, catalogOn = picker.catalogOn, onDismiss = { details = null })
+}
+
+/** The sheet's sections for [query], in the mode it's open in. */
+@Composable
+private fun rememberSections(state: ComposerSettings, query: String, compare: Boolean, planRun: Boolean, pinned: ModelRef?): List<PickerSection> {
+    val picker = state.picker
+    val current = state.provider
+    return remember(state.providers, picker, current?.id, state.controls, query, compare, planRun, pinned) {
+        val catalog = picker.catalog
+        val built = buildModelPicker(
+            providers = state.providers,
+            lists = picker.lists,
+            currentProviderId = current?.id,
+            controls = state.controls,
+            favorites = picker.favorites,
+            recents = picker.recents,
+            query = query,
+            catalog = { p, id -> catalog?.lookup(p.baseUrl, p.format, id) },
+            needs = if (compare || planRun) compareNeeds(picker.needs, state.controls.chatOnly) else picker.needs,
+            yours = picker.yours,
+            // The second model or the plan's stays listed under its provider, like the chat's own.
+            keep = when {
+                compare -> state.controls.compare?.ref
+                planRun -> state.controls.planRun?.ref
+                else -> null
+            },
+            pinned = pinned,
         )
+        when {
+            compare -> built.forCompare(state.controls.compare?.ref)
+            planRun -> built.forPlanRun(state.controls.planRun?.ref)
+            else -> built
+        }
     }
 }
 
-/** What the marked row's chip says: the chat's model, the second model (Compare), or the plan's ("Runs the plan"). */
+/** The row [ref] has in the sheet (or the pinned one), for its details. */
+private fun detailsRow(state: ComposerSettings, sections: List<PickerSection>, current: PickerRow?, ref: ModelRef): PickerRow? =
+    sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.ref == ref } }
+        ?: current?.takeIf { it.ref == ref }
+        ?: state.providers.firstOrNull { it.id == ref.providerId }?.let { p ->
+            currentPickerRow(p, state.picker.lists, state.controls.copy(model = ref.model), state.picker.favorites)
+        }
+
+/** The Models tab: notes, favourites, recent picks, other models (search) and each provider's group. */
+@Composable
+private fun ModelsTab(
+    state: ComposerSettings,
+    sections: List<PickerSection>,
+    searching: Boolean,
+    other: Boolean,
+    menu: ModelRowMenu,
+    inUseRes: Int,
+    onPick: (PickerRow) -> Unit,
+    onAdd: (PickerRow) -> Unit,
+    onRetry: (providerId: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (state.providers.isEmpty()) {
+        NoProviders(onDismiss)
+        return
+    }
+    val anyChatOnly = sections.any { s -> s.rows.any { it.caps.tools == dev.locus.core.llm.Support.NO } }
+    if (!other) chatOnlyNote(state.controls, anyChatOnly)?.let { SectionNote(it.asString()) }
+    if (!other && !searching && state.picker.favorites.isEmpty()) SectionNote(stringResource(R.string.chat_modelsheet_favourites_hint))
+    // Only a name more than one provider uses says whose it is.
+    val ambiguous = remember(sections) { ambiguousTitles(sections.flatMap { it.rows }) }
+    val row: @Composable (PickerRow) -> Unit = { r ->
+        PickerModelRow(r, showProvider = r.title.trim().lowercase() in ambiguous, onPick = { onPick(r) }, menu = menu, inUseRes = inUseRes, onAdd = { onAdd(r) })
+    }
+    // The chat's provider starts open, and in Compare or Run with the picked model's too, so the marked row shows.
+    var expanded by rememberSaveable {
+        val picked = if (other) listOfNotNull(state.controls.compare?.ref?.providerId, state.controls.planRun?.ref?.providerId) else emptyList()
+        mutableStateOf((listOfNotNull(state.provider?.id) + picked).distinct())
+    }
+    val firstProvider = sections.indexOfFirst { it.provider != null }
+    sections.forEachIndexed { index, section ->
+        val provider = section.provider
+        if (provider == null) {
+            ListSection(section, row)
+        } else {
+            // Under favourites and recents, a label marks where the providers' own lists begin.
+            if (index == firstProvider && index > 0) SectionLabel(stringResource(R.string.chat_modelsheet_all))
+            ProviderCard(
+                section = section,
+                provider = provider,
+                open = searching || provider.id in expanded,
+                canCollapse = !searching,
+                onToggle = { expanded = if (provider.id in expanded) expanded - provider.id else expanded + provider.id },
+                row = row,
+                searching = searching,
+                onRetry = { onRetry(provider.id) },
+            )
+        }
+    }
+}
+
+/** Favourites, Recent or Other models: a label, a card of rows, and what the rows are and how many more matched. */
+@Composable
+private fun ListSection(section: PickerSection, row: @Composable (PickerRow) -> Unit) {
+    SectionLabel(
+        when (section.key) {
+            FAVORITES_KEY -> stringResource(R.string.chat_modelsheet_favourites)
+            RECENT_KEY -> stringResource(R.string.chat_modelsheet_recent)
+            OTHERS_KEY -> stringResource(R.string.chat_modelsheet_others)
+            else -> section.title
+        },
+    )
+    LocusCard(contentPadding = PaddingValues(0.dp)) {
+        section.rows.forEachIndexed { i, r ->
+            if (i > 0) GroupDivider(inset = Spacing.lg)
+            row(r)
+        }
+    }
+    if (section.key == OTHERS_KEY) SectionNote(stringResource(R.string.chat_modelsheet_others_note))
+    if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more))
+}
+
+/** No provider yet: nothing to pick, and the way to add one. */
+@Composable
+private fun NoProviders(onDismiss: () -> Unit) {
+    val links = Locus.settings
+    EmptyState(
+        title = stringResource(R.string.chat_modelsheet_none_title),
+        body = stringResource(R.string.chat_modelsheet_none_body),
+        icon = LocusIcons.Layers,
+        action = links?.let {
+            {
+                Button(onClick = { onDismiss(); it.open(SettingsDestination.Models) }) {
+                    Text(stringResource(R.string.chat_modelsheet_none_action))
+                }
+            }
+        },
+    )
+}
+
+/** Nothing in this tab matches: say so, and offer the other tab's matches. */
+@Composable
+private fun NoMatch(query: String, tabs: Boolean, otherCount: Int, otherIsAgents: Boolean, onShowOther: () -> Unit) {
+    val said = when {
+        !tabs -> R.string.chat_modelsheet_no_match
+        otherCount == 0 -> R.string.chat_modelsheet_no_match_any
+        // This tab has nothing; the other does, and says how many on its button.
+        otherIsAgents -> R.string.chat_modelsheet_no_match
+        else -> R.string.agents_pick_no_match
+    }
+    SectionNote(stringResource(said, query.trim()))
+    if (tabs && otherCount > 0) {
+        TextButton(onClick = onShowOther) {
+            Text(pluralStringResource(if (otherIsAgents) R.plurals.chat_modelsheet_show_agents else R.plurals.chat_modelsheet_show_models, otherCount, otherCount))
+        }
+    }
+}
+
+/** One way to Settings → Models (listing, on-device models, model details), then what a switch does to the cache. */
+@Composable
+private fun ModelsFooter(other: Boolean, home: Boolean, compare: Boolean, planRun: Boolean, onDismiss: () -> Unit) {
+    Locus.settings?.let { links ->
+        LocusCard(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
+            AddRow(stringResource(R.string.chat_modelsheet_manage), icon = LocusIcons.Settings) {
+                onDismiss()
+                links.open(SettingsDestination.Models)
+            }
+        }
+    }
+    // A new chat has no cache to lose.
+    if (home && !other) return
+    SectionNote(
+        stringResource(
+            when {
+                compare -> R.string.chat_compare_cache_note
+                planRun -> R.string.chat_plan_run_cache_note
+                else -> R.string.chat_modelsheet_cache_note
+            },
+        ),
+    )
+}
+
+/** What the marked row's state says: the chat's model, the second model (Compare), or the plan's ("Runs the plan"). */
 @androidx.annotation.StringRes
 private fun inUseLabel(compare: Boolean, planRun: Boolean): Int = when {
     compare -> R.string.chat_compare_second_chip
     planRun -> R.string.chat_plan_run_chip
     else -> R.string.chat_modelsheet_in_use
-}
-
-@Composable
-private fun ProviderCard(
-    section: PickerSection,
-    provider: ChatProvider,
-    isCurrent: Boolean,
-    open: Boolean,
-    canCollapse: Boolean,
-    onToggle: () -> Unit,
-    onPick: (PickerRow) -> Unit,
-    onToggleFavorite: (ModelRef) -> Unit,
-    @androidx.annotation.StringRes inUse: Int = R.string.chat_modelsheet_in_use,
-    searching: Boolean = false,
-    /** Opens the provider's whole list to choose "your models". */
-    onBrowse: () -> Unit = {},
-    onRetry: () -> Unit = {},
-) {
-    val hideShowLabel = stringResource(if (open) R.string.chat_modelsheet_hide else R.string.chat_modelsheet_show)
-    val expandedLabel = stringResource(if (open) R.string.chat_modelsheet_expanded else R.string.chat_modelsheet_collapsed)
-    LocusCard(Modifier.padding(bottom = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
-        Row(
-            Modifier.fillMaxWidth()
-                .then(
-                    if (canCollapse) {
-                        Modifier
-                            .clickable(onClickLabel = hideShowLabel, onClick = onToggle)
-                            .semantics { stateDescription = expandedLabel }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ProviderBadge(provider.name, provider.baseUrl, provider.onDevice, size = IconSize.tileSmall, model = provider.model)
-            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(providerName(provider.name), style = LocusType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // Up to three lines: the default and the model count ("8 of 300 models") are both worth reading, at 200% too.
-                SupportingText(providerStatus(LocalResources.current, section.list, provider.model, section.takeIf { it.choosing }?.let { it.shown to it.total }), maxLines = 3)
-            }
-            if (isCurrent) StatusDot(Tone.Brand)
-            // The row says Show or Hide models to TalkBack (onClickLabel); the chevron shows which way it goes.
-            if (canCollapse) Icon(LocusIcons.ChevronRight, contentDescription = null, modifier = Modifier.padding(start = Spacing.sm).rotate(if (open) -90f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (open) {
-            section.rows.forEach { row ->
-                GroupDivider(inset = 0.dp)
-                PickerModelRow(row, showProvider = false, onPick = { onPick(row) }, onToggleFavorite = { onToggleFavorite(row.ref) }, inUseRes = inUse)
-            }
-            ProviderCardFooter(section, provider, searching, onBrowse, onRetry)
-        }
-    }
-}
-
-/**
- * Under an open provider card's models: the "only the default" hint, the list's state (loading, failed with
- * Try again, how many more), and the way into the provider's whole list ("Add models").
- */
-@Composable
-private fun ProviderCardFooter(section: PickerSection, provider: ChatProvider, searching: Boolean, onBrowse: () -> Unit, onRetry: () -> Unit) {
-    // Inside the card: the notes take the rows' inset rather than the card's edge.
-    val note = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
-    Column(Modifier.fillMaxWidth()) {
-        if (section.onlyDefault && !searching) SectionNote(stringResource(R.string.chat_modelsheet_only_default), note)
-        when (val list = section.list) {
-            is ModelList.Failed -> {
-                SectionNote(
-                    stringResource(if (section.choosing) R.string.chat_modelsheet_load_failed_yours else R.string.chat_modelsheet_load_failed, list.message),
-                    Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm),
-                )
-                TextButton(onClick = onRetry, modifier = Modifier.padding(start = Spacing.sm)) {
-                    Text(stringResource(dev.locus.core.designsystem.R.string.common_try_again))
-                }
-            }
-            null, ModelList.Loading -> SectionNote(stringResource(R.string.chat_modelsheet_loading), note)
-            is ModelList.Loaded -> if (section.more > 0) SectionNote(pluralStringResource(R.plurals.chat_modelsheet_more, section.more, section.more), note)
-        }
-        // The whole list, to choose what's listed: for any provider already choosing, and for a hosted one whose list
-        // has loaded with more than its default (nothing to choose otherwise).
-        val canChoose = !provider.onDevice && ((section.list as? ModelList.Loaded)?.models?.size ?: 0) > 1
-        if (!searching && (section.choosing || canChoose)) {
-            GroupDivider(inset = 0.dp)
-            dev.locus.core.designsystem.AddRow(stringResource(if (section.choosing) R.string.chat_modelsheet_add_models else R.string.chat_modelsheet_choose_models), onClick = onBrowse)
-        }
-    }
 }
 
 /**
@@ -364,111 +388,6 @@ internal fun chatOnlyNote(controls: ChatControls, anyChatOnly: Boolean): UiText?
     controls.chatOnly && !controls.empty -> UiText.Res(R.string.chat_modelsheet_chat_only_started)
     controls.empty && anyChatOnly -> UiText.Res(R.string.chat_modelsheet_chat_only_new)
     else -> null
-}
-
-/**
- * The provider card's line: "Default: Claude Opus 5.5 · 3 models", or with "your models" ([chosen]: how many
- * of how many the sheet lists) "Default: … · 12 of 534 models". The listed name where there is one (an
- * on-device default is a "gguf:…" key, not a name); the model count only once the list has loaded.
- */
-internal fun providerStatus(resources: Resources, list: ModelList?, default: String, chosen: Pair<Int, Int>? = null): String {
-    val shown = (list as? ModelList.Loaded)?.models?.firstOrNull { it.id == default }?.takeIf { it.detail != null }?.displayName ?: default
-    val base = resources.getString(R.string.chat_modelsheet_default_is, shown.ifBlank { resources.getString(R.string.chat_modelsheet_not_set) })
-    return when {
-        list !is ModelList.Loaded -> base
-        chosen != null -> resources.getQuantityString(R.plurals.chat_modelsheet_status_chosen, chosen.second, base, chosen.first, chosen.second)
-        else -> resources.getQuantityString(R.plurals.chat_modelsheet_status_models, list.models.size, base, list.models.size)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PickerModelRow(
-    row: PickerRow,
-    showProvider: Boolean,
-    onPick: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    @androidx.annotation.StringRes inUseRes: Int = R.string.chat_modelsheet_in_use,
-    /** A row from outside "your models" ([PickerRow.outside]): its trailing button adds it instead of starring it. */
-    onAdd: () -> Unit = {},
-) {
-    val resources = LocalResources.current
-    // Picking the second model (Compare) or the plan's: the marked row is that one, and the chat's own model says so.
-    val inUse = stringResource(inUseRes)
-    val subtitle = listOfNotNull(
-        row.detail ?: row.id.takeIf { it != row.title },
-        resources.providerName(row.providerName).takeIf { showProvider },
-        stringResource(R.string.chat_modelsheet_default).takeIf { row.isDefault },
-        stringResource(R.string.chat_modelsheet_in_use_unlisted).takeIf { row.inUseOnly },
-        stringResource(R.string.chat_modelsheet_unlisted).takeIf { row.unlisted },
-        // Unknown never disqualifies a model, but the sheet says what couldn't be checked for this chat.
-        unconfirmedLabel(resources, row.fit),
-    ).joinToString(" · ").ifEmpty { null }
-    // The chat's model says so in its chips, not with a check in the trailing column, so the name
-    // and detail keep the row's width beside the star (at 200% font too).
-    val chips = listOfNotNull((inUse to Tone.Brand).takeIf { row.selected }, (stringResource(R.string.chat_compare_chat_chip) to Tone.Neutral).takeIf { row.chatModel }) +
-        capabilityChips(resources, row.caps).map { it to Tone.Neutral } +
-        listOfNotNull(chatOnlyChip(row.caps, row.fit)?.let { it to Tone.Caution }, cantUseLabel(resources, row.fit)?.let { it to Tone.Caution })
-    ListRow(
-        title = row.title,
-        subtitle = subtitle,
-        // The name and detail ("Q4_K_M · 0.5 GB · llama.cpp") wrap rather than hide behind the star.
-        titleMaxLines = 2,
-        subtitleMaxLines = 3,
-        onClick = onPick,
-        enabled = row.pickable,
-        modifier = Modifier.semantics {
-            selected = row.selected
-            if (row.selected) stateDescription = inUse
-        },
-        leading = { ModelLogo(row.id, size = IconSize.tileSmall) },
-        meta = if (chips.isEmpty()) {
-            null
-        } else {
-            {
-                dev.locus.core.designsystem.ChipFlow {
-                    chips.forEach { (label, tone) -> LocusChip(label, tone = tone) }
-                }
-            }
-        },
-        trailing = {
-            if (row.outside) {
-                IconButton(onClick = onAdd) {
-                    Icon(
-                        LocusIcons.Add,
-                        contentDescription = stringResource(R.string.chat_modelsheet_add_to_yours, row.title),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(IconSize.medium),
-                    )
-                }
-            } else {
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        if (row.favorite) LocusIcons.StarFilled else LocusIcons.Star,
-                        contentDescription = stringResource(if (row.favorite) R.string.chat_modelsheet_unfavourite else R.string.chat_modelsheet_favourite, row.title),
-                        tint = if (row.favorite) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(IconSize.medium),
-                    )
-                }
-            }
-        },
-    )
-}
-
-/** Asks once per sheet whether to fill in model details from models.dev; off until the user says yes. */
-@Composable
-private fun CatalogOffer(onEnable: () -> Unit) {
-    LocusCard(Modifier.padding(top = Spacing.md)) {
-        Text(stringResource(R.string.chat_modelsheet_catalog_title), style = LocusType.rowTitle)
-        SupportingText(
-            stringResource(R.string.chat_modelsheet_catalog_body),
-            Modifier.padding(top = Spacing.xs),
-        )
-        dev.locus.core.designsystem.ActionRow(contentPadding = PaddingValues(0.dp)) {
-            dev.locus.core.designsystem.SettingsLink(dev.locus.core.model.SettingsDestination.Models)
-            TextButton(onClick = onEnable) { Text(stringResource(R.string.chat_modelsheet_turn_on)) }
-        }
-    }
 }
 
 @androidx.compose.ui.tooling.preview.Preview(name = "On-device", widthDp = 360, heightDp = 900)
@@ -489,7 +408,7 @@ private fun ModelSheetOnDevicePreview() {
     dev.locus.core.designsystem.LocusTheme {
         ModelSheet(
             ComposerSettings(provider = phone, providers = listOf(phone, anthropic), controls = ChatControls(model = "gguf:qwen3.5-0.8b-q4_k_m", chatOnly = true), picker = ModelPickerData(lists = lists)),
-            onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {},
+            onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {},
         )
     }
 }

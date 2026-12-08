@@ -283,8 +283,8 @@ slowest thread, so on big.LITTLE phones the fast cores are the useful ones.
 
 ### Screens
 
-Settings → Models has one **On-device models** row ("2 installed · 3.1 GB"); the chat's model sheet
-has **Get an on-device model…**. Both open the on-device screens, which are app routes of their own
+Settings → Models has one **On-device models** row ("2 installed · 3.1 GB"), which the chat's model sheet
+reaches through its **Manage models** row. It opens the on-device screens, which are app routes of their own
 (`OnDeviceModelsRoute`, `OnDeviceSearchRoute`, `OnDeviceModelRoute`), code in
 `feature/settings/…/ondevice/`:
 

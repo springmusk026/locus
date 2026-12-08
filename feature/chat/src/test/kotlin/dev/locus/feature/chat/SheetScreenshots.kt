@@ -51,25 +51,25 @@ class SheetScreenshots : ScreenshotTest() {
 
     @Test
     fun model() = snap("sheet-model", heightDp = 1500) {
-        ModelSheet(Fx.settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {})
+        ModelSheet(Fx.settings, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {})
     }
 
     @Test
     fun modelLoading() = snap("sheet-model-loading", heightDp = 700) {
         val picker = Fx.picker.copy(lists = mapOf("a" to Fx.lists.getValue("a"), "r" to dev.locus.core.data.repository.ModelList.Loading), favorites = emptyList(), recents = emptyList())
-        ModelSheet(Fx.settings.copy(picker = picker), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {})
+        ModelSheet(Fx.settings.copy(picker = picker), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {})
     }
 
     /** A new chat on the phone: a model too small for tools is marked Chat only, and the sheet says what that means. */
     @Test
     fun modelChatOnly() = snap("sheet-model-chat-only", heightDp = 1100) {
-        ModelSheet(onPhone(Fx.controls.copy(model = SMALL_MODEL, chatOnly = true)), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {})
+        ModelSheet(onPhone(Fx.controls.copy(model = SMALL_MODEL, chatOnly = true)), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {})
     }
 
     /** A chat-only chat that has started: it stays without tools whatever model it switches to. */
     @Test
     fun modelChatOnlyStarted() = snap("sheet-model-chat-only-started", heightDp = 1100) {
-        ModelSheet(onPhone(Fx.controls.copy(model = SMALL_MODEL, chatOnly = true, empty = false)), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {})
+        ModelSheet(onPhone(Fx.controls.copy(model = SMALL_MODEL, chatOnly = true, empty = false)), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {})
     }
 
     @Test

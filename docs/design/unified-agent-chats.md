@@ -42,12 +42,12 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 
 ### Picking an agent
 
-- **The card.** `buildModelPicker(agents = AgentPickerData)` adds an `AGENTS_KEY` section after favourites and recent and before the providers. `/acp` (`agentsFirst`) puts it first. Search matches agents by name or id, and the card goes when none match. Each row (`AgentsCard`, `AgentPicker.kt`) shows:
+- **The tab.** Since the sheet's redesign (docs/design/model-picker.md, "The sheet") agents are the sheet's **Coding agents** tab (`agentTab`, `AgentsTab`) rather than a card between Recent and the providers. `/acp` (`agentsFirst`) opens on it. Search matches agents by name or id and the tab says how many matched. Ready agents come first, agents not on the phone yet fold under More agents, and ones that can't run here go last. Each row shows:
   - the agent's logo;
   - where it would run, from `agentAccess`: "This phone", "This phone or mac-mini", "On mac-mini", or why it can't ("Needs Linux on this phone", "Needs a computer linked to this project");
   - its state chip (Ready, Needs sign-in, Not installed, Checking…, Runs over SSH);
   - an Install chip for a built-in agent missing on the phone.
-- **Rows that can't run.** They are disabled. Their reason is the subtitle, so they get no chip. One "Set up Linux" row at the end of the card covers every agent waiting on Linux; a link inside a disabled row would be dimmed with it. With neither Linux nor any computer, the card is a single "Use Claude Code, Codex and others here" row that opens the Agents screen.
+- **Rows that can't run.** They can't be tapped, but keep full contrast under "Can't run here". Their reason is the subtitle, so they get no chip. One "Set up Linux" row at the end of the tab covers every agent waiting on Linux. With neither Linux nor any computer, the tab is a single "Use Claude Code, Codex and others here" row that opens the Agents screen.
 - **Not offered** in Compare, Run with, and the places listed in phase 7.
 - **Where it shows.** The card is in a chat's model sheet and in the home composer's. A temporary chat shows it disabled, with the reason above it.
 - **Freshness.** Opening the sheet calls `ExternalAgents.refreshIfStale` (at most once a minute).
@@ -93,7 +93,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 ### Tests
 
 - `AgentAdoptionTest` (core/data): conversion and its guards, a send racing the conversion both ways, unadopt rules, and the unreadable transcript. With the `appendLocus` guard removed, the two send-race tests fail.
-- `AgentPickerTest`: card placement, search, `/acp` first, the nowhere state, `agentAccess`, Install, `agentStep`, and `agentPickerData`.
+- `AgentPickerTest`: the tab (shown, which tab opens, grouping and order), search, `/acp` first, the nowhere state, `agentAccess`, Install, `agentStep`, and `agentPickerData`.
 - `AgentSlashTest`: words, slugs, collisions, and every match form, including in an agent chat.
 - `AgentPickFlowTest`: conversion from `ChatViewModel`, a chat with history, a temporary chat, and home's agent pick and start.
 - `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the Where sheet.

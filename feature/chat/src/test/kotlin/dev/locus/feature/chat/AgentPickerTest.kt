@@ -48,43 +48,78 @@ class AgentPickerTest {
         ),
     )
 
-    private fun build(agents: AgentPickerData?, query: String = "", recents: List<ModelRef> = emptyList(), agentsFirst: Boolean = false) =
-        buildModelPicker(listOf(anthropic), lists, "a", inUse, emptyList(), recents, query, agents = agents, agentsFirst = agentsFirst)
+    private fun build(recents: List<ModelRef> = emptyList(), query: String = "") =
+        buildModelPicker(listOf(anthropic), lists, "a", inUse, emptyList(), recents, query)
+
+    private fun AgentTab.ids() = (ready + more + unavailable).map { it.id }
 
     @Test
-    fun `the card comes after recents and before the providers, with every agent`() {
-        val sections = build(data, recents = listOf(ModelRef("a", "claude-haiku-5")))
-
-        assertEquals(listOf(RECENT_KEY, AGENTS_KEY, "a"), sections.map { it.key })
-        assertEquals(listOf("claude-acp", "codex-acp", "opencode", "custom-1"), sections[1].agents.map { it.id })
+    fun `agents have their own tab with every agent, and the models keep theirs`() {
+        // Before the tabs the agents were a card between Recent and the providers; now no model section holds them.
+        assertEquals(listOf(RECENT_KEY, "a"), build(recents = listOf(ModelRef("a", "claude-haiku-5"))).map { it.key })
+        assertEquals(listOf("claude-acp", "codex-acp", "opencode", "custom-1"), agentPickRows(data, "").map { it.id })
+        assertEquals(setOf("claude-acp", "codex-acp", "opencode", "custom-1"), agentTab(data, "").ids().toSet())
     }
 
     @Test
-    fun `without recents the card comes first, and slash acp puts it first anyway`() {
-        assertEquals(listOf(AGENTS_KEY, "a"), build(data).map { it.key })
-        assertEquals(listOf(AGENTS_KEY, RECENT_KEY, "a"), build(data, recents = listOf(ModelRef("a", "claude-haiku-5")), agentsFirst = true).map { it.key })
+    fun `the sheet opens on Models, and on Coding agents for slash acp or a picked agent`() {
+        assertEquals(PickerTab.Models, initialPickerTab(data, agentsFirst = false))
+        assertEquals(PickerTab.Agents, initialPickerTab(data, agentsFirst = true))
+        assertEquals(PickerTab.Agents, initialPickerTab(data.copy(chosen = "codex-acp", home = true), agentsFirst = false))
+        // Where agents aren't offered (Compare, Run with) there is no tab to open, `/acp` or not.
+        assertEquals(PickerTab.Models, initialPickerTab(null, agentsFirst = true))
     }
 
     @Test
-    fun `no agents data, no card`() {
-        assertTrue(build(null).none { it.key == AGENTS_KEY })
+    fun `no agents data, no tab`() {
+        assertFalse(agentsTabShown(null))
+        assertFalse(agentsTabShown(AgentPickerData()))
+        assertTrue(agentsTabShown(AgentPickerData(hasMachines = true)))
+        assertTrue(agentsTabShown(data))
     }
 
     @Test
-    fun `search matches agents by name or id, and drops the card when none match`() {
-        assertEquals(listOf("codex-acp"), build(data, query = "codex").single { it.key == AGENTS_KEY }.agents.map { it.id })
-        assertEquals(listOf("custom-1"), build(data, query = "goose").single { it.key == AGENTS_KEY }.agents.map { it.id })
-        assertTrue(build(data, query = "opus").none { it.key == AGENTS_KEY })
+    fun `search matches agents by name or id, and leaves the tab empty when none match`() {
+        assertEquals(listOf("codex-acp"), agentTab(data, "codex").ids())
+        assertEquals(listOf("custom-1"), agentTab(data, "goose").ids())
+        assertEquals(0, agentTab(data, "opus").count)
+        // Models never match an agent's name.
+        assertTrue(build(query = "codex").all { it.rows.isEmpty() })
     }
 
     @Test
-    fun `with nowhere to run, the card stays to offer setting up, but not while searching`() {
+    fun `with nowhere to run, the tab stays to offer setting up, but not while searching`() {
         val nowhere = data.copy(agents = data.agents.filterNot { it.spec.custom }.map { it.copy(status = AgentPhoneStatus.LINUX_MISSING) })
         assertTrue(nowhere.nowhere)
-        assertTrue(build(nowhere).any { it.key == AGENTS_KEY })
+        assertTrue(agentsTabShown(nowhere))
         assertFalse(nowhere.copy(hasMachines = true).nowhere)
         assertFalse(data.nowhere)
-        assertTrue(build(nowhere.copy(agents = emptyList()), query = "x").none { it.key == AGENTS_KEY })
+        assertEquals(0, agentTab(nowhere.copy(agents = emptyList()), "x").count)
+    }
+
+    @Test
+    fun `ready agents come first, missing ones fold under More agents, and ones that can't run here go last`() {
+        val tab = agentTab(
+            data.copy(
+                agents = listOf(
+                    AgentRow(spec("codex-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
+                    AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY),
+                    AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED),
+                    AgentRow(spec("kiro"), AgentPhoneStatus.CHECKING),
+                    AgentRow(spec("claude-acp"), AgentPhoneStatus.READY),
+                    AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.INSTALLED),
+                ),
+            ),
+            "",
+        )
+        assertEquals(listOf("claude-acp", "github-copilot-cli", "codex-acp", "kiro"), tab.ready.map { it.id })
+        assertEquals(listOf("opencode"), tab.more.map { it.id })
+        assertTrue(tab.more.single().installable)
+        assertEquals(listOf("antigravity-acp"), tab.unavailable.map { it.id })
+        assertEquals(AgentAccess.NEEDS_COMPUTER, tab.unavailable.single().access)
+        // With the project linked to a computer, Antigravity runs there and joins the ready ones.
+        val linked = agentTab(data.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY)), machine = mac), "")
+        assertEquals(listOf("antigravity-acp"), linked.ready.map { it.id })
     }
 
     @Test

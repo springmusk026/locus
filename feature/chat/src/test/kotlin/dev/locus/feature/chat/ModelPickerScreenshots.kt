@@ -40,7 +40,7 @@ class ModelPickerScreenshots : ScreenshotTest() {
     )
 
     @androidx.compose.runtime.Composable
-    private fun sheet(s: ComposerSettings) = ModelSheet(s, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onEnableCatalog = {}, onDismiss = {})
+    private fun sheet(s: ComposerSettings) = ModelSheet(s, onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {})
 
     /** A chat on the big provider: favourites, recents, then its default and seven chosen models ("8 of 300 models"). */
     @Test

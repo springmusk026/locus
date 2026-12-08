@@ -30,7 +30,8 @@ class MessageResourcesTest {
     }
 
     @Test fun `a provider's models and the lines added agree with their count`() {
-        assertEquals("Default: x · 1 model", plural(R.plurals.chat_modelsheet_status_models, 1, "Default: x", 1))
+        assertEquals("1 model", plural(R.plurals.chat_modelsheet_count, 1))
+        assertEquals("1 of 1 model", plural(R.plurals.chat_modelsheet_count_chosen, 1, 1, 1))
         assertEquals("1 line added", plural(R.plurals.chat_changes_lines_added, 1, "1"))
         assertEquals("1,284 lines added", plural(R.plurals.chat_changes_lines_added, 1_284, "1,284"))
     }

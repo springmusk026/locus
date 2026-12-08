@@ -729,7 +729,6 @@
     <string name="chat_modelsheet_recent">Recientes</string>
     <string name="chat_modelsheet_all">Por proveedor</string>
     <string name="chat_modelsheet_no_match">Ningún modelo coincide con “%1$s”.</string>
-    <string name="chat_modelsheet_get_on_device">Obtener un modelo en el dispositivo</string>
     <string name="chat_modelsheet_cache_note">Cambiar de modelo inicia una caché de prompt nueva para este chat, así que la siguiente respuesta vuelve a leer toda la conversación.</string>
     <string name="chat_modelsheet_hide">Ocultar modelos</string>
     <string name="chat_modelsheet_show">Mostrar modelos</string>
@@ -743,37 +742,63 @@
         <item quantity="other">%1$d más; busca para acotar.</item>
     </plurals>
     <string name="chat_modelsheet_chat_only_started">Este chat empezó con un modelo que no puede usar herramientas, así que no tiene ninguna. Cambiar de modelo lo mantiene así; inicia un chat nuevo para tener herramientas.</string>
-    <string name="chat_modelsheet_chat_only_new">Los modelos marcados como Solo chat inician este chat sin herramientas: son demasiado pequeños, o no están preparados, para usarlas.</string>
+    <string name="chat_modelsheet_chat_only_new">Los modelos con la herramienta tachada no pueden usar herramientas: si eliges uno, este chat empieza sin ellas.</string>
     <string name="chat_modelsheet_default">Predeterminado</string>
     <string name="chat_modelsheet_in_use_unlisted">En uso; no está en la lista del proveedor</string>
     <string name="chat_modelsheet_in_use">En uso</string>
-    <string name="chat_modelsheet_chat_only">Solo chat</string>
-    <string name="chat_modelsheet_unfavourite">Quitar %1$s de favoritos</string>
-    <string name="chat_modelsheet_favourite">Agregar %1$s a favoritos</string>
-    <string name="chat_modelsheet_catalog_title">¿Mostrar tamaños de contexto y capacidades?</string>
-    <string name="chat_modelsheet_catalog_body">Locus puede descargar el catálogo público de models.dev (unos 0,6 MB, como máximo una vez al día) para mostrar la ventana de contexto de cada modelo y si ve imágenes, usa herramientas y razona. No se envía nada sobre ti ni sobre tus chats. Puedes desactivarlo de nuevo en Detalles del modelo.</string>
-    <string name="chat_modelsheet_turn_on">Activar</string>
-    <string name="chat_modelsheet_default_is">Predeterminado: %1$s</string>
-    <string name="chat_modelsheet_not_set">sin definir</string>
-    <plurals name="chat_modelsheet_status_models">
-        <item quantity="one">%1$s · %2$d modelo</item>
-        <item quantity="many">%1$s · %2$d modelos</item>
-        <item quantity="other">%1$s · %2$d modelos</item>
-    </plurals>
-    <plurals name="chat_modelsheet_status_chosen">
-        <item quantity="one">%1$s · %2$d de %3$d modelo</item>
-        <item quantity="many">%1$s · %2$d de %3$d modelos</item>
-        <item quantity="other">%1$s · %2$d de %3$d modelos</item>
-    </plurals>
     <string name="chat_modelsheet_others">Otros modelos</string>
     <string name="chat_modelsheet_others_note">No están en tus modelos. Elige uno para este chat o añádelo para que aparezca siempre.</string>
     <string name="chat_modelsheet_add_to_yours">Añadir %1$s a tus modelos</string>
-    <string name="chat_modelsheet_add_models">Añadir modelos</string>
-    <string name="chat_modelsheet_choose_models">Elegir qué modelos aparecen</string>
-    <string name="chat_modelsheet_only_default">Solo aparece el predeterminado. Añade los modelos que usas o busca para encontrar cualquier modelo.</string>
+    <string name="chat_modelsheet_only_default">Solo aparece el predeterminado. Busca para encontrar cualquier modelo o elige los tuyos en Gestionar modelos.</string>
     <string name="chat_modelsheet_unlisted">No está en la lista del proveedor</string>
     <string name="chat_modelsheet_load_failed_yours">No se pudo cargar la lista de modelos: %1$s. Tus modelos siguen apareciendo.</string>
-    <string name="chat_modelsheet_manage">Elegir los modelos que muestra cada proveedor</string>
+    <string name="chat_modelsheet_manage">Gestionar modelos</string>
+    <string name="chat_modelsheet_subtitle_home">Para el chat que empiece tu próximo mensaje.</string>
+    <string name="chat_modelsheet_search_all">Buscar modelos y agentes</string>
+    <string name="chat_modelsheet_tab_models">Modelos</string>
+    <string name="chat_modelsheet_tab_count">%1$s · %2$d</string>
+    <string name="chat_modelsheet_current_next">Próximo chat</string>
+    <string name="chat_modelsheet_context_cd">Ventana de contexto de %1$s</string>
+    <string name="chat_modelsheet_no_tools">Solo chat: no puede usar herramientas</string>
+    <string name="chat_modelsheet_no_vision">No puede ver imágenes</string>
+    <string name="chat_modelsheet_options">Opciones de %1$s</string>
+    <string name="chat_modelsheet_menu_favourite">Añadir a favoritos</string>
+    <string name="chat_modelsheet_menu_unfavourite">Quitar de favoritos</string>
+    <string name="chat_modelsheet_menu_details">Detalles</string>
+    <string name="chat_modelsheet_menu_make_default">Usar por defecto en chats nuevos</string>
+    <string name="chat_modelsheet_made_default">Los chats nuevos empiezan con %1$s</string>
+    <string name="chat_modelsheet_favourites_hint">Mantén pulsado un modelo para añadirlo a favoritos.</string>
+    <string name="chat_modelsheet_details_id">ID del modelo</string>
+    <string name="chat_modelsheet_details_file">Archivo</string>
+    <string name="chat_modelsheet_details_context">Ventana de contexto</string>
+    <string name="chat_modelsheet_details_yes">Sí</string>
+    <string name="chat_modelsheet_details_no">No</string>
+    <string name="chat_modelsheet_details_unknown">Se desconoce</string>
+    <string name="chat_modelsheet_details_catalog">Para completar lo que se desconoce, activa los detalles de modelos de models.dev en</string>
+    <string name="chat_modelsheet_none_title">Aún no hay modelos</string>
+    <string name="chat_modelsheet_none_body">Añade un proveedor con tu propia clave de API o consigue un modelo que funcione en este teléfono.</string>
+    <string name="chat_modelsheet_none_action">Añadir un modelo</string>
+    <string name="chat_modelsheet_no_match_any">Ningún modelo ni agente coincide con “%1$s”.</string>
+    <plurals name="chat_modelsheet_show_agents">
+        <item quantity="one">Ver %1$d agente de código</item>
+        <item quantity="many">Ver %1$d agentes de código</item>
+        <item quantity="other">Ver %1$d agentes de código</item>
+    </plurals>
+    <plurals name="chat_modelsheet_show_models">
+        <item quantity="one">Ver %1$d modelo</item>
+        <item quantity="many">Ver %1$d modelos</item>
+        <item quantity="other">Ver %1$d modelos</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count">
+        <item quantity="one">%1$d modelo</item>
+        <item quantity="many">%1$d modelos</item>
+        <item quantity="other">%1$d modelos</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count_chosen">
+        <item quantity="one">%1$d de %2$d modelo</item>
+        <item quantity="many">%1$d de %2$d modelos</item>
+        <item quantity="other">%1$d de %2$d modelos</item>
+    </plurals>
     <string name="chat_projecteditor_new">Proyecto nuevo</string>
     <string name="chat_projecteditor_edit">Editar proyecto</string>
     <string name="chat_projecteditor_save">Guardar</string>
@@ -2216,6 +2241,10 @@
     <string name="agents_pick_needs_computer">Necesita un ordenador vinculado a este proyecto</string>
     <string name="agents_pick_failed">Este chat no puede pasar a ser el chat de un agente de código.</string>
     <string name="agents_pick_failed_because">No se pudo iniciar el agente de código: %1$s</string>
+    <string name="agents_pick_more">Más agentes</string>
+    <string name="agents_pick_unavailable">No pueden ejecutarse aquí</string>
+    <string name="agents_pick_current">Agente de código · %1$s</string>
+    <string name="agents_pick_no_match">Ningún agente de código coincide con “%1$s”.</string>
     <string name="agents_pill_description">Agente de código: %1$s</string>
     <string name="agents_slash_acp">Elige un agente de código para este chat</string>
     <string name="agents_unadopt">Usar Locus en su lugar</string>

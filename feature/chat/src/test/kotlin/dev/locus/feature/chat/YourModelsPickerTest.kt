@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -141,10 +142,12 @@ class YourModelsPickerTest {
     }
 
     @Test
-    fun `the provider line counts your models of the list`() {
+    fun `the provider header counts your models of the list`() {
         val res = ApplicationProvider.getApplicationContext<android.content.Context>().resources
-        assertEquals("Default: openai/gpt-5 · 2 of 534 models", providerStatus(res, lists["r"], "openai/gpt-5", 2 to 534))
-        assertEquals("Default: openai/gpt-5 · 534 models", providerStatus(res, lists["r"], "openai/gpt-5"))
-        assertEquals("Default: openai/gpt-5", providerStatus(res, ModelList.Loading, "openai/gpt-5", 2 to 534))
+        // The header shows the figure and says the whole count to TalkBack; the default's raw id is no longer in it.
+        assertEquals(2 to "2 of 534 models", providerCount(res, lists["r"], 2 to 534))
+        assertEquals(534 to "534 models", providerCount(res, lists["r"], null))
+        // Before the list has loaded there's nothing to count, as the old line had no count then.
+        assertNull(providerCount(res, ModelList.Loading, 2 to 534))
     }
 }

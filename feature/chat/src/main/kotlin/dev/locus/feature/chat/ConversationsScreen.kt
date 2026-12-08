@@ -194,7 +194,7 @@ fun ConversationsRoute(
             toggleFavorite = { viewModel.toggleFavorite(it) },
             changeModels = { id, change -> viewModel.changePickerModels(id, change) },
             reloadModels = viewModel::reloadModels,
-            enableCatalog = viewModel::enableCatalog,
+            setDefaultProvider = { viewModel.setDefaultProvider(it) },
             setEffort = viewModel::setEffort,
             setPlanMode = viewModel::setPlanMode,
             setToolEnabled = viewModel::setToolEnabled,

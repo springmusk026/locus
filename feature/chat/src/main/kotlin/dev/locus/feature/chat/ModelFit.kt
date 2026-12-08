@@ -2,8 +2,6 @@ package dev.locus.feature.chat
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.repository.ModelList
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.Fit
@@ -182,14 +180,6 @@ internal fun capabilityChips(resources: Resources, caps: ModelCapabilities): Lis
     resources.getString(R.string.chat_modelsheet_chip_vision).takeIf { caps.vision == Support.YES },
     resources.getString(R.string.chat_modelsheet_chip_reasoning).takeIf { caps.reasoning == Support.YES },
 )
-
-/**
- * "Chat only" for a model known not to call tools, where the row doesn't already say it can't be used
- * for that: a chat started on it declares no tools ([dev.locus.core.data.repository.ChatOnlyRule]).
- */
-@Composable
-internal fun chatOnlyChip(caps: ModelCapabilities, fit: Fit): String? =
-    stringResource(R.string.chat_modelsheet_chat_only).takeIf { caps.tools == Support.NO && fit.lacks.none { it.hard } }
 
 /** The picker's line for a model that can't serve this chat: "Can't use here: no vision". */
 internal fun cantUseLabel(resources: Resources, fit: Fit): String? =

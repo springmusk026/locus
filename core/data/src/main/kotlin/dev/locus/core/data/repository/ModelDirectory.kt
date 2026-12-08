@@ -176,14 +176,6 @@ class ModelDirectory @Inject constructor(
         settings.seedPickerModels(p, listed, extra)
     }
 
-    /** Turns the catalogue on (from the sheet) and fetches it. */
-    fun enableCatalog() {
-        scope.launch {
-            settings.setModelCatalog(true)
-            prepare()
-        }
-    }
-
     /**
      * Turns the catalogue on and waits for it, for a screen that shows whether it worked (Insights'
      * "Turn on prices"). True once a copy is in memory: freshly fetched, or the one cached on disk.

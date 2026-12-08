@@ -159,8 +159,76 @@ class ModelPickerTest {
             .flatMap { it.rows }.first()
         assertEquals("Qwen3.5 0.8B", row.title)
         assertEquals("Q4_K_M · 0.5 GB · llama.cpp", row.detail)
-        assertEquals("Default: Qwen3.5 0.8B · 1 model", providerStatus(testResources, list, "gguf:qwen3.5-0.8b-q4_k_m"))
-        // A cloud provider's default stays its id, as before.
-        assertEquals("Default: claude-opus-5-5 · 3 models", providerStatus(testResources, lists.getValue("a"), "claude-opus-5-5"))
+        // The provider's header counts the model; its name is the default row's title, never the gguf key.
+        assertEquals(1 to "1 model", providerCount(testResources, list, null))
+        assertTrue(row.isDefault)
+        // A cloud provider's header no longer shows its default's id: the default row carries the name and "Default".
+        assertEquals(3 to "3 models", providerCount(testResources, lists.getValue("a"), null))
+        val opus = build().single { it.key == "a" }.rows.first()
+        assertEquals("Claude Opus 5.5", opus.title)
+        assertTrue(opus.isDefault)
+    }
+
+    @Test
+    fun `recent never repeats a favourite or the pinned model, and lists at most three`() {
+        val many = mapOf(
+            "a" to ModelList.Loaded((1..6).map { RemoteModel("claude-$it") } + RemoteModel("claude-opus-5-5")),
+            "r" to lists.getValue("r"),
+        )
+        val recents = listOf(
+            ModelRef("a", "claude-opus-5-5"), // the chat's model, pinned on top
+            ModelRef("a", "claude-1"), // a favourite
+            ModelRef("a", "claude-2"), ModelRef("a", "claude-3"), ModelRef("a", "claude-4"), ModelRef("a", "claude-5"),
+        )
+        val sections = buildModelPicker(
+            providers, many, "a", inUse, favorites = listOf(ModelRef("a", "claude-1")), recents = recents, pinned = ModelRef("a", "claude-opus-5-5"),
+        )
+        assertEquals(listOf("a:claude-1"), sections.single { it.key == FAVORITES_KEY }.rows.map { "${it.ref.providerId}:${it.id}" })
+        assertEquals(listOf("claude-2", "claude-3", "claude-4"), sections.single { it.key == RECENT_KEY }.rows.map { it.id })
+        assertEquals(3, MAX_RECENT)
+        // Without a pinned model (Compare, Run with) the chat's model can be a recent pick like any other.
+        val unpinned = buildModelPicker(providers, many, "a", inUse, emptyList(), recents)
+        assertEquals(listOf("claude-opus-5-5", "claude-1", "claude-2"), unpinned.single { it.key == RECENT_KEY }.rows.map { it.id })
+    }
+
+    @Test
+    fun `the pinned row is the chat's model, named as its row is`() {
+        val current = currentPickerRow(anthropic, lists, inUse, favorites = listOf(ModelRef("a", "claude-opus-5-5")))!!
+        assertEquals(ModelRef("a", "claude-opus-5-5"), current.ref)
+        assertEquals("Claude Opus 5.5", current.title)
+        assertEquals(1_000_000, current.caps.contextWindow)
+        assertTrue(current.selected && current.isDefault && current.favorite)
+        // A chat following the provider's default (no model of its own yet) pins the default.
+        assertEquals("claude-opus-5-5", currentPickerRow(anthropic, lists, ChatControls(), emptyList())!!.id)
+        assertEquals(null, currentPickerRow(null, lists, inUse, emptyList()))
+    }
+
+    @Test
+    fun `a row names its provider only when another provider lists the same name`() {
+        val named = mapOf(
+            "a" to lists.getValue("a"),
+            "r" to ModelList.Loaded(listOf(RemoteModel("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5"), RemoteModel("openai/gpt-5", "GPT-5"))),
+        )
+        val rows = buildModelPicker(providers, named, "a", inUse, emptyList(), emptyList()).flatMap { it.rows }
+        assertEquals(setOf("claude sonnet 5.5"), ambiguousTitles(rows))
+    }
+
+    @Test
+    fun `a long press offers favourite or unfavourite, details, and make default only on another provider's default`() {
+        val rows = build(favorites = listOf(ModelRef("r", "google/gemini-3-pro"))).flatMap { it.rows }.associateBy { it.ref }
+        val opus = rows.getValue(ModelRef("a", "claude-opus-5-5"))
+        val gpt = rows.getValue(ModelRef("r", "openai/gpt-5"))
+        val gemini = rows.getValue(ModelRef("r", "google/gemini-3-pro"))
+        // New chats start on Anthropic: its default is already theirs; OpenRouter's default can become it.
+        assertEquals(listOf(ModelRowAction.Favourite, ModelRowAction.Details), modelRowActions(opus, defaultProviderId = "a", canSetDefault = true))
+        assertEquals(
+            listOf(ModelRowAction.Favourite, ModelRowAction.Details, ModelRowAction.MakeDefault),
+            modelRowActions(gpt, defaultProviderId = "a", canSetDefault = true),
+        )
+        // Not the provider's default: making it new chats' model would need changing the provider, so it isn't offered.
+        assertEquals(listOf(ModelRowAction.Unfavourite, ModelRowAction.Details), modelRowActions(gemini, defaultProviderId = "a", canSetDefault = true))
+        // Where the default can't be set from here (a preview, a test), never.
+        assertEquals(listOf(ModelRowAction.Favourite, ModelRowAction.Details), modelRowActions(gpt, defaultProviderId = "a", canSetDefault = false))
+        assertTrue(ModelRowAction.MakeDefault !in modelRowActions(gpt.copy(outside = true), defaultProviderId = "a", canSetDefault = true))
     }
 }

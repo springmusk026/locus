@@ -649,7 +649,6 @@
     <string name="chat_modelsheet_recent">最近</string>
     <string name="chat_modelsheet_all">按提供商</string>
     <string name="chat_modelsheet_no_match">没有与“%1$s”匹配的模型。</string>
-    <string name="chat_modelsheet_get_on_device">获取设备端模型</string>
     <string name="chat_modelsheet_cache_note">切换模型会为此对话重新开始提示词缓存，因此下一次回复会重新读取整个对话。</string>
     <string name="chat_modelsheet_hide">隐藏模型</string>
     <string name="chat_modelsheet_show">显示模型</string>
@@ -661,33 +660,55 @@
         <item quantity="other">还有 %1$d 个；请搜索以缩小范围。</item>
     </plurals>
     <string name="chat_modelsheet_chat_only_started">此对话开始时使用的模型无法使用工具，因此没有工具。切换模型后仍然如此；要使用工具，请开始新对话。</string>
-    <string name="chat_modelsheet_chat_only_new">标有“仅聊天”的模型会让此对话没有工具：它们太小，或不支持使用工具。</string>
+    <string name="chat_modelsheet_chat_only_new">带有划掉的工具图标的模型无法使用工具：选择后此对话将没有工具。</string>
     <string name="chat_modelsheet_default">默认</string>
     <string name="chat_modelsheet_in_use_unlisted">使用中；不在提供商的列表中</string>
     <string name="chat_modelsheet_in_use">使用中</string>
-    <string name="chat_modelsheet_chat_only">仅聊天</string>
-    <string name="chat_modelsheet_unfavourite">将 %1$s 从收藏中移除</string>
-    <string name="chat_modelsheet_favourite">将 %1$s 加入收藏</string>
-    <string name="chat_modelsheet_catalog_title">显示上下文大小和能力？</string>
-    <string name="chat_modelsheet_catalog_body">Locus 可以下载公开的 models.dev 目录（约 0.6 MB，每天最多一次），以显示每个模型的上下文窗口，以及它是否能看图、调用工具和推理。不会发送任何关于你或你的对话的信息。你可以随时在“模型详情”中再次关闭。</string>
-    <string name="chat_modelsheet_turn_on">开启</string>
-    <string name="chat_modelsheet_default_is">默认：%1$s</string>
-    <string name="chat_modelsheet_not_set">未设置</string>
-    <plurals name="chat_modelsheet_status_models">
-        <item quantity="other">%1$s · %2$d 个模型</item>
-    </plurals>
-    <plurals name="chat_modelsheet_status_chosen">
-        <item quantity="other">%1$s · %2$d / %3$d 个模型</item>
-    </plurals>
     <string name="chat_modelsheet_others">其他模型</string>
     <string name="chat_modelsheet_others_note">不在你的模型中。可为此聊天选择一个，或将其添加以便始终列出。</string>
     <string name="chat_modelsheet_add_to_yours">将 %1$s 添加到你的模型</string>
-    <string name="chat_modelsheet_add_models">添加模型</string>
-    <string name="chat_modelsheet_choose_models">选择要列出的模型</string>
-    <string name="chat_modelsheet_only_default">只列出了默认模型。添加你常用的模型，或通过搜索找到任何模型。</string>
+    <string name="chat_modelsheet_only_default">只列出了默认模型。搜索可找到任何模型，或在“管理模型”中选择你的模型。</string>
     <string name="chat_modelsheet_unlisted">不在提供商的列表中</string>
     <string name="chat_modelsheet_load_failed_yours">无法加载模型列表：%1$s。你的模型仍会列出。</string>
-    <string name="chat_modelsheet_manage">选择每个提供商列出的模型</string>
+    <string name="chat_modelsheet_manage">管理模型</string>
+    <string name="chat_modelsheet_subtitle_home">用于你的下一条消息开始的对话。</string>
+    <string name="chat_modelsheet_search_all">搜索模型和智能体</string>
+    <string name="chat_modelsheet_tab_models">模型</string>
+    <string name="chat_modelsheet_tab_count">%1$s · %2$d</string>
+    <string name="chat_modelsheet_current_next">下一个对话</string>
+    <string name="chat_modelsheet_context_cd">%1$s 上下文窗口</string>
+    <string name="chat_modelsheet_no_tools">仅聊天：无法使用工具</string>
+    <string name="chat_modelsheet_no_vision">无法查看图片</string>
+    <string name="chat_modelsheet_options">%1$s 的选项</string>
+    <string name="chat_modelsheet_menu_favourite">加入收藏</string>
+    <string name="chat_modelsheet_menu_unfavourite">从收藏中移除</string>
+    <string name="chat_modelsheet_menu_details">详情</string>
+    <string name="chat_modelsheet_menu_make_default">设为新对话的默认模型</string>
+    <string name="chat_modelsheet_made_default">新对话将使用 %1$s</string>
+    <string name="chat_modelsheet_favourites_hint">长按模型即可加入收藏。</string>
+    <string name="chat_modelsheet_details_id">模型 ID</string>
+    <string name="chat_modelsheet_details_file">文件</string>
+    <string name="chat_modelsheet_details_context">上下文窗口</string>
+    <string name="chat_modelsheet_details_yes">是</string>
+    <string name="chat_modelsheet_details_no">否</string>
+    <string name="chat_modelsheet_details_unknown">未知</string>
+    <string name="chat_modelsheet_details_catalog">要补全未知信息，请在此开启 models.dev 的模型详情：</string>
+    <string name="chat_modelsheet_none_title">还没有模型</string>
+    <string name="chat_modelsheet_none_body">使用你自己的 API 密钥添加提供商，或获取一个在这台手机上运行的模型。</string>
+    <string name="chat_modelsheet_none_action">添加模型</string>
+    <string name="chat_modelsheet_no_match_any">没有与“%1$s”匹配的模型或智能体。</string>
+    <plurals name="chat_modelsheet_show_agents">
+        <item quantity="other">查看 %1$d 个编程智能体</item>
+    </plurals>
+    <plurals name="chat_modelsheet_show_models">
+        <item quantity="other">查看 %1$d 个模型</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count">
+        <item quantity="other">%1$d 个模型</item>
+    </plurals>
+    <plurals name="chat_modelsheet_count_chosen">
+        <item quantity="other">%2$d 个模型中的 %1$d 个</item>
+    </plurals>
     <string name="chat_projecteditor_new">新建项目</string>
     <string name="chat_projecteditor_edit">编辑项目</string>
     <string name="chat_projecteditor_save">保存</string>
@@ -2022,6 +2043,10 @@
     <string name="agents_pick_needs_computer">需要与此项目关联的电脑</string>
     <string name="agents_pick_failed">此对话无法变成编程智能体的对话。</string>
     <string name="agents_pick_failed_because">无法启动编程智能体：%1$s</string>
+    <string name="agents_pick_more">更多智能体</string>
+    <string name="agents_pick_unavailable">无法在此运行</string>
+    <string name="agents_pick_current">编程智能体 · %1$s</string>
+    <string name="agents_pick_no_match">没有与“%1$s”匹配的编程智能体。</string>
     <string name="agents_pill_description">编程智能体：%1$s</string>
     <string name="agents_slash_acp">为此对话选择一个编程智能体</string>
     <string name="agents_unadopt">改用 Locus</string>

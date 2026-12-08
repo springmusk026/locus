@@ -381,7 +381,11 @@ class ConversationsViewModel @Inject constructor(
                 ),
                 temporaryExplained = s.temporaryChatExplained,
                 connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
-                picker = ModelPickerData(m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog }, yours = pickerChoices(s, m)),
+                picker = ModelPickerData(
+                    m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog },
+                    yours = pickerChoices(s, m), defaultProviderId = s.defaultProviderId,
+                ),
+                home = true,
                 agents = agentState?.let { (specs, statuses, install) ->
                     agentPickerData(specs, statuses, s, project = null, install).copy(chosen = d.agentId, home = true)
                 },
@@ -481,7 +485,8 @@ class ConversationsViewModel @Inject constructor(
     /** Retry after [providerId]'s list failed to load. */
     fun reloadModels(providerId: String) = directory.reload(providerId)
 
-    fun enableCatalog() = directory.enableCatalog()
+    /** New chats start on [providerId] (its default model). */
+    fun setDefaultProvider(providerId: String) = viewModelScope.launch { settings.setDefaultProvider(providerId) }
 
     /** Re-read after chats change (that's when the agent writes files), at most once a second. */
     @OptIn(FlowPreview::class)

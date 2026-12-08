@@ -140,6 +140,12 @@ object LocusIcons {
         moveTo(14.5f, 4.5f); arcTo(4.5f, 4.5f, 0f, false, false, 19.5f, 9.5f); lineTo(17f, 9.5f); lineTo(14.5f, 7f); close()
         moveTo(15.5f, 8.5f); lineTo(5f, 19f)
     }
+    /** A tool crossed out: a model that can't call tools (the model sheet's rows). */
+    val ToolOff = icon("tool_off") {
+        moveTo(14.5f, 4.5f); arcTo(4.5f, 4.5f, 0f, false, false, 19.5f, 9.5f); lineTo(17f, 9.5f); lineTo(14.5f, 7f); close()
+        moveTo(15.5f, 8.5f); lineTo(5f, 19f)
+        moveTo(4f, 4f); lineTo(20f, 20f)
+    }
     val Copy = icon("copy") {
         moveTo(9f, 8.5f); lineTo(19.5f, 8.5f); lineTo(19.5f, 20f); lineTo(9f, 20f); close()
         moveTo(15f, 8.5f); lineTo(15f, 4f); lineTo(4.5f, 4f); lineTo(4.5f, 15.5f); lineTo(9f, 15.5f)
