@@ -140,7 +140,9 @@ fun WorkspaceRoute(
         feedback.show(message, action = undo?.let { undoLabel }, onAction = undo?.let { id -> { viewModel.restore(id) } })
         viewModel.messageShown()
     }
-    BackHandler { if (!viewModel.up()) onBack() }
+    // Only while back stays in the Workspace (a file, the trash, a folder): at the top, back is the app's,
+    // whose predictive back shows the screen underneath as the finger moves.
+    BackHandler(enabled = viewModel.canGoUp(state)) { if (!viewModel.up()) onBack() }
     state.confirmingDelete?.let { pending -> ConfirmConnectedDelete(pending, viewModel::confirmDelete, viewModel::cancelDelete) }
 
     // Per-file viewer state: source/preview toggle and the top bar's fact (pages, dimensions, language).

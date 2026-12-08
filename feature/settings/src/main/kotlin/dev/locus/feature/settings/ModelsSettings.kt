@@ -118,6 +118,8 @@ internal fun ModelsSettings(
     /** Each provider's "Models in the picker" (docs/design/model-picker.md). */
     pickerModels: PickerModelsState = PickerModelsState(),
     pickerActions: PickerModelsActions = PickerModelsActions.None,
+    /** The Agents screen: coding agents are picked per chat, not set here (docs/design/unified-agent-chats.md). */
+    onOpenAgents: (() -> Unit)? = null,
 ) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     LaunchedEffect(openDraft, state.providerDrafts) {
@@ -178,6 +180,20 @@ internal fun ModelsSettings(
                 stringResource(if (state.providerDrafts.isNotEmpty()) R.string.settings_models_providers_note_drafts else R.string.settings_models_providers_note),
                 NotePadding,
             )
+        }
+        // Coding agents aren't a default model: each chat picks one in its model sheet.
+        if (onOpenAgents != null) {
+            item {
+                CardGroup(Modifier.padding(top = Spacing.lg)) {
+                    ListRow(
+                        title = stringResource(R.string.settings_models_agents_title),
+                        subtitle = stringResource(R.string.settings_models_agents_note),
+                        subtitleMaxLines = 3,
+                        onClick = onOpenAgents,
+                        leading = { IconTile(LocusIcons.Terminal) },
+                    )
+                }
+            }
         }
 
         if (state.providers.any { it.config.format != ApiFormat.ON_DEVICE }) {

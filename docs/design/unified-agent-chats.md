@@ -71,6 +71,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 
   It stops the agent, deletes the row and clears `agentType` and `hidden`. The gate then shows Locus's chat again, keyed on a new agent turn if the user picks again.
 - **A chat with history.** It stays as it is. A new agent chat opens in the same project (and on the same computer when one was picked), with the box's text as its draft, and the old box empties. The handoff digest is phase 5.
+- **Settings → Models.** A "Coding agents" row under the providers says they're picked per chat, in the model sheet, and opens the Agents screen. They are never a default model.
 - **Home.** `Draft.agentId`: the bar shows the agent's pill instead of the model's. Send calls `ExternalAgents.startWith`: a new agent chat on the phone in the whole workspace, whose first message is the text, with pictures as pictures and other files as links. Turning Temporary on clears the agent.
 
 ### Slash commands
@@ -104,7 +105,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 4. **One composer and header:** the agent chat uses `LocusComposer` in an agent variant (the ACP model and thought level as the model and effort pills; plan, tools, budget, compare, voice and aside hidden) and the normal top bar.
 5. **Handoff:** picking an agent in a chat with history starts a new agent chat with a local digest of the chat's text (scrubbed of secrets, previewed and editable) as an `ExternalItem.Handoff`; the reverse attaches the agent transcript's digest to a new Locus chat as outside content. The source chat is never edited.
 6. **Agents screen, setup only:** its chats list and home's top-bar button go; entry points from the picker, Settings and projects; "Start a chat" after install or sign-in.
-7. **Leftovers:** the Settings → Models note, hiding Locus-only actions in agent chats, Needs you entries for agent permission questions.
+7. **Leftovers:** hiding Locus-only actions in agent chats, Needs you entries for agent permission questions.
 
 ## 6. Risks
 

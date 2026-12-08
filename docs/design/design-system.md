@@ -176,6 +176,12 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 
 All but `sweep()` use `FastOutSlowInEasing`. Compose scales them by the system's animation speed, so "Remove animations" turns them off.
 
+### Page motion (`PageMotion`)
+
+Moving between pages uses `PageMotion.forward()` (the new page comes in from the end, a fifth of the width, over `Motion.standard()`) and `PageMotion.back()` (the page underneath comes in from the start while the one being left slides towards the edge, shrinks to `PEEK_SCALE` 0.9 and fades). The app's screens use them through Nav3's `transitionSpec`, `popTransitionSpec` and `predictivePopTransitionSpec` (`MainActivity`), so Android's predictive back gesture peeks at the screen underneath.
+
+Pages inside one screen use the same two, and their back is predictive too: a `SeekableTransitionState` drives the `AnimatedContent`, and `PredictiveBackHandler` seeks it towards the page underneath as the finger moves, goes there on release and animates back on cancel (Settings' pages, Onboarding's steps; [Nav3: animate destinations](https://developer.android.com/guide/navigation/navigation-3/animate-destinations)). A screen whose back would leave it turns its handler off rather than calling `onBack` itself, so the app's predictive pop takes the gesture (Settings at the hub or on a linked page, Onboarding's first step, Workspace at its top, the agent identity screen). Workspace's folders and Activity's scope keep a plain `BackHandler`: what back shows there is loaded when it's reached, so there's no page to peek at. `android:enableOnBackInvokedCallback="true"` in the manifest turns the system animations on for Android 13 to 15; from Android 16 they're on for apps targeting it.
+
 ### Sizes (`Sizes`)
 
 `touchTarget` 48dp is the minimum for anything tappable. `row` 56dp is a `ListRow`'s minimum height. `readable` 320dp is the widest a paragraph gets in a centred state or info card (`EmptyState`, `ErrorState`, the file info card). `inlineScroll` 240dp is the tallest a list or preview gets inside a card or sheet before it scrolls on its own (the model suggestions under a field). `policySegmented` 156dp is the width of the compact Allow / Ask / Deny `Segmented` beside a tool's name. `contentMax` 840dp (Material's expanded breakpoint) is the widest the app's content gets on a tablet or in landscape; `MainActivity` centres it beyond that.

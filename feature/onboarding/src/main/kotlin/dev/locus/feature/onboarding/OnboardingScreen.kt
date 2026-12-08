@@ -10,11 +10,9 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.IconSize
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.rememberTransition
+import dev.locus.core.designsystem.PageMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +77,7 @@ fun OnboardingRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val step = viewModel.step
-    BackHandler { if (!viewModel.back()) onExit() }
+    val transition = rememberStepTransition(step) { viewModel.back() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -96,7 +94,10 @@ fun OnboardingRoute(
         },
         bottomBar = { BottomAction(step, state, viewModel, onFinish) },
     ) { padding ->
-        AnimatedContent(step, Modifier.padding(padding), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "step") { current ->
+        rememberTransition(transition, label = "step").AnimatedContent(
+            Modifier.padding(padding),
+            transitionSpec = { if (targetState.ordinal < initialState.ordinal) PageMotion.back() else PageMotion.forward() },
+        ) { current ->
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),

@@ -244,6 +244,15 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     /** Returns false when already at the root (or closing a file opened from outside), so the screen can pop instead. */
+    /**
+     * Whether [up] stays in the Workspace. When it doesn't, the screen leaves its back to the app, so the
+     * back gesture peeks at the screen underneath (predictive back) instead of being caught here.
+     */
+    fun canGoUp(state: WorkspaceUiState = _uiState.value): Boolean = when {
+        state.openFile != null -> !openedFromOutside
+        else -> state.showTrash || state.folder != "."
+    }
+
     fun up(): Boolean {
         val state = _uiState.value
         when {

@@ -1802,7 +1802,7 @@
     <string name="agents_no_phone_build">%1$s 暂时还不能在手机上的 Locus Linux 中运行。请在项目关联的电脑上使用它。</string>
     <string name="agents_install_steps">安装会在 Locus 的 Linux 中执行以下步骤：</string>
     <string name="agents_step_packages">添加所需的软件包：%1$s</string>
-    <string name="agents_step_npm">用 npm 安装 %1$s</string>
+    <string name="agents_step_npm">用 npm 安装 %1$s，并用公布的校验和校验</string>
     <string name="agents_step_download">下载发布版本，用公布的校验和校验后解压</string>
     <string name="agents_step_setting">更改它的一项设置：%1$s</string>
     <string name="agents_step_node_launcher">用 Alpine 的 Node.js 运行它：它自带的单文件版本无法在 Locus 的 Linux 中运行</string>
@@ -2011,14 +2011,14 @@
     <string name="external_previous_sessions_hint">继续代理在此文件夹中的某个会话</string>
     <string name="agents_pick_temporary">编程智能体会保存自己的会话文件，因此不能在临时对话中使用。</string>
     <string name="agents_pick_setup_title">在这里使用 Claude Code、Codex 等</string>
-    <string name="agents_pick_setup_body">它们在本机的 Linux 中运行，或在通过 SSH 关联的电脑上运行。请先设置一个。</string>
+    <string name="agents_pick_setup_body">它们在这部手机的 Linux 中运行，或在通过 SSH 关联的电脑上运行。请先设置一个。</string>
     <string name="agents_pick_manage">设置编程智能体</string>
-    <string name="agents_pick_note_home">你的消息会在本机上与它开始对话，工作范围是整个工作区。</string>
+    <string name="agents_pick_note_home">你的消息会在这部手机上与它开始对话，工作范围是整个工作区。</string>
     <string name="agents_pick_note_new">在此对话所在的项目中与它开始新对话，并带上你输入的内容。此对话保持不变。</string>
     <string name="agents_pick_note_convert">这个空对话会变成与它的对话。它使用自己的工具，而不是 Locus 的。</string>
     <string name="agents_pick_over_ssh">通过 SSH 运行</string>
-    <string name="agents_pick_phone_or">本机或 %1$s</string>
-    <string name="agents_pick_needs_linux">需要在本机设置 Linux</string>
+    <string name="agents_pick_phone_or">这部手机或 %1$s</string>
+    <string name="agents_pick_needs_linux">需要在这部手机上设置 Linux</string>
     <string name="agents_pick_needs_computer">需要与此项目关联的电脑</string>
     <string name="agents_pick_failed">此对话无法变成编程智能体的对话。</string>
     <string name="agents_pick_failed_because">无法启动编程智能体：%1$s</string>

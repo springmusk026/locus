@@ -136,6 +136,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: MutableList<N
             onOpenLinux = { backStack.add(LinuxHealthRoute) },
             onOpenOnDeviceModels = { backStack.add(OnDeviceModelsRoute) },
             onOpenActivity = { backStack.add(ActivityRoute()) },
+            onOpenAgents = { backStack.add(AgentsRoute()) },
             // After an import: Library → Memory with the suggestion sheet open (docs/design/import-chats.md).
             onSuggestMemories = { backStack.add(LibraryRoute(tab = 0, suggestMemories = true)) },
         )
@@ -224,8 +225,11 @@ private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = Ch
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
     onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
+<<<<<<< HEAD
     // The model sheet's coding agents (docs/design/unified-agent-chats.md): set them up there.
     onOpenAgents = { backStack.add(AgentsRoute(it)) },
+=======
+>>>>>>> origin/main
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */

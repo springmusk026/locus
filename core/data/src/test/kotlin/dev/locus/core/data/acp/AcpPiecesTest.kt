@@ -2,6 +2,7 @@ package dev.locus.core.data.acp
 
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** The small parts: line framing, the install scripts and the SSH command line. */
@@ -71,7 +72,40 @@ class AcpPiecesTest {
         // The single executable unpacks the package on its first run; then `copilot` becomes the launcher script.
         assertTrue(script.indexOf("copilot --version") < script.indexOf("cat > /usr/local/bin/copilot"))
         assertTrue("exec /usr/bin/node \"\${d}index.js\" \"\$@\"" in script)
-        assertTrue("rm -f /usr/local/bin/copilot; npm install -g @github/copilot" in script)
+        // npm's own `copilot` link goes first, then the pinned package goes in (it was `npm install -g @github/copilot`).
+        assertTrue(script.indexOf("rm -f /usr/local/bin/copilot") < script.indexOf("npm install -g"))
+        assertTrue("/usr/local/lib/node_modules/@github/copilot/npm-loader.js" in script)
+    }
+
+    @Test
+    fun `npm agents install one pinned version, checked against its SHA-512 first`() {
+        val npmAgents = (AgentCatalog.builtIn + AgentCatalog.legacy).filter { spec -> spec.phoneInstall.orEmpty().any { it.kind == InstallStep.Kind.NPM } }
+        assertEquals(setOf("codex-acp", "github-copilot-cli", "gemini"), npmAgents.map { it.id }.toSet())
+        for (spec in npmAgents) {
+            val script = spec.installScript()!!
+            val install = script.lines().filter { "npm install" in it }
+            // One install, of a downloaded tarball, never a registry name that floats to whatever is newest.
+            assertEquals(1, install.size, spec.id)
+            assertTrue(install.single().startsWith("npm install -g --ignore-scripts ") && install.single().trimEnd().endsWith(".tgz\""), install.single())
+            val check = script.indexOf("| sha512sum -c -")
+            assertTrue(check in 0 until script.indexOf(install.single()), spec.id)
+            assertTrue(script.indexOf("curl -fsSL -o") in 0 until check, spec.id)
+            // Node, npm and curl come first.
+            assertTrue("nodejs npm curl" in spec.phoneInstall!!.first().command, spec.id)
+        }
+        val copilot = AgentCatalog.COPILOT
+        assertEquals("https://registry.npmjs.org/@github/copilot/-/copilot-1.0.122.tgz", copilot.tarball)
+        // sha512 of that tarball, computed from the file itself (2026-12-08).
+        assertEquals(
+            "16129753622144da449bd1d6cd6f05983d9aa2c395d335512b70edd379cdd23e8aaa877d59e87a2b3ef71cf7fa8ce854f8d0f4947e031c7bacb1e48522ea67aa",
+            copilot.sha512,
+        )
+        assertTrue("echo \"${copilot.sha512}  " in AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!)
+        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.13.0.tgz", AgentCatalog.CODEX_ACP.tarball)
+        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.13.0", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
+        // The install sheet names the package and version, not the script.
+        assertEquals("@github/copilot@1.0.122", AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.phoneInstall!!.first { it.kind == InstallStep.Kind.NPM }.subject)
+        assertFailsWith<IllegalArgumentException> { AgentCatalog.NpmPackage("x", "1.0.0", "sha1-abc").sha512 }
     }
 
     @Test

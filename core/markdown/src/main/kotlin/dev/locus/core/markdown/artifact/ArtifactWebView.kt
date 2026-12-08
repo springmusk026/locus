@@ -49,6 +49,8 @@ interface ArtifactEvents {
  *   refused there anyway.
  * - **No storage, files or bridges.** DOM storage and databases off, no file or content access, no
  *   JavaScript interface, no WebChromeClient (so no permission prompts, pop-ups or file pickers).
+ * - **No WebRTC.** The prelude runs in the artifact's document and, through `addDocumentStartJavaScript`, in
+ *   every document of every frame it makes ([ArtifactSandbox.DOCUMENT_START]).
  * - **No network.** Every request goes through [ArtifactSandbox.decide]: this preview's two documents
  *   come from memory through [WebViewAssetLoader]; data: and blob: stay local; the rest gets a 403.
  *   WebSockets, which shouldInterceptRequest doesn't see, are covered by the CSP's connect-src.
@@ -113,6 +115,13 @@ fun createArtifactWebView(context: Context, artifact: Artifact, background: Int,
     // The page decides its own dark styling (its color-scheme, see ArtifactSandbox.hostDocument); no automatic darkening.
     if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
         WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, false)
+    }
+    // The prelude in every document of every frame as it starts, so a frame's own document (srcdoc, about:blank)
+    // has no WebRTC before its scripts run, wherever the frame is (#370). Before the first load: the WebView
+    // only injects into frames that begin loading after this call. Without the feature, the inline prelude
+    // in the artifact's own document is all there is.
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        runCatching { WebViewCompat.addDocumentStartJavaScript(view, ArtifactSandbox.DOCUMENT_START, ArtifactSandbox.DOCUMENT_START_ORIGINS) }
     }
     view.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

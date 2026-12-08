@@ -490,6 +490,43 @@ class SettingsScreenshots : ScreenshotTest() {
         snap("settings-about", heightDp = 1600) { AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState()) }
     }
 
+    // ---- Where your data goes, the privacy map (docs/design/privacy-map.md): set up, and nothing set up
+
+    private val privacyConfigured: PrivacyMap by lazy {
+        val settings = dev.locus.core.model.AppSettings(
+            providers = listOf(anthropic, openRouter, ollama, ProviderConfig("phone", "On this phone", ApiFormat.ON_DEVICE, "", "gemma-4-e2b")),
+            defaultProviderId = "anthropic",
+            helperProviderId = "openrouter",
+            fallbackModels = listOf(ModelRef("openrouter", "deepseek/deepseek-chat-v3.1")),
+            reviewerMode = ReviewerMode.REVIEW_ASKS,
+            modelCatalog = true,
+            network = network,
+            sshHosts = populated.sshHosts,
+            customAgents = listOf(dev.locus.core.model.CustomAgent("custom-1", "Aider", "aider --acp")),
+            telegramRemote = dev.locus.core.model.TelegramRemoteSettings(approvals = true),
+        )
+        val connectors = listOf(
+            dev.locus.core.agent.home.Connector(id = "ha", kind = "mcp", name = "Home Assistant", description = "", baseUrl = "https://ha.okafor.home:8123/api/mcp"),
+            dev.locus.core.agent.home.Connector(id = "fs", kind = "mcp", name = "Filesystem", description = "", local = dev.locus.core.agent.home.Connector.Local("npx -y @modelcontextprotocol/server-filesystem /workspace")),
+        )
+        val keyed = setOf("firecrawl", "brave", "github", "vercel", "telegram", "ntfy", "email")
+        privacyMap(
+            settings,
+            { it.id in keyed },
+            PrivacyExtras(connectors = connectors, emailHosts = listOf("imap.fastmail.com", "smtp.fastmail.com")),
+            UpdateInfo(UpdateAvailability.Available, enabled = true, checkedAt = 0, installedVersion = "0.2.0"),
+            now,
+        )
+    }
+
+    private val privacyEmpty: PrivacyMap by lazy {
+        privacyMap(dev.locus.core.model.AppSettings(), { false }, PrivacyExtras(), UpdateInfo(UpdateAvailability.Available, enabled = false, checkedAt = 0, installedVersion = "0.2.0"), now)
+    }
+
+    @Test fun privacy() = snap("settings-privacy", heightDp = 3900) { PrivacySettings(privacyConfigured, onBack = {}) }
+    @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 2900) { PrivacySettings(privacyEmpty, onBack = {}) }
+    @Test fun privacyLoading() = snap("settings-privacy-loading", variants = listOf(dev.locus.core.screenshot.Variant.Light360)) { PrivacySettings(null, onBack = {}) }
+
     // ---- Lock Locus (docs/design/app-lock.md): off, on with Lock after, no screen lock, and suspended
 
     private fun lockSection(state: AppLockSectionState) = @androidx.compose.runtime.Composable {

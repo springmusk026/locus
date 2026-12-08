@@ -1996,7 +1996,7 @@
     <string name="agents_no_phone_build">%1$s ainda não roda no Linux do Locus no telefone. Use-o num computador ligado a um projeto.</string>
     <string name="agents_install_steps">A instalação roda estes passos no Linux do Locus:</string>
     <string name="agents_step_packages">Adicionar os pacotes de que precisa: %1$s</string>
-    <string name="agents_step_npm">Instalar %1$s com o npm</string>
+    <string name="agents_step_npm">Instalar %1$s com o npm, conferido com a soma de verificação publicada</string>
     <string name="agents_step_download">Baixar a versão publicada, conferir com a soma de verificação publicada e descompactar</string>
     <string name="agents_step_setting">Alterar uma das configurações dele: %1$s</string>
     <string name="agents_step_node_launcher">Rodá-lo com o Node.js do Alpine: o executável de arquivo único dele não roda no Linux do Locus</string>
@@ -2205,14 +2205,14 @@
     <string name="external_previous_sessions_hint">Retome uma sessão que o agente teve nesta pasta</string>
     <string name="agents_pick_temporary">Os agentes de código guardam os próprios arquivos de sessão, por isso não podem ser usados em um chat temporário.</string>
     <string name="agents_pick_setup_title">Use Claude Code, Codex e outros aqui</string>
-    <string name="agents_pick_setup_body">Eles rodam no Linux deste celular ou em um computador vinculado por SSH. Configure um primeiro.</string>
+    <string name="agents_pick_setup_body">Eles rodam no Linux deste telefone ou em um computador vinculado por SSH. Configure um primeiro.</string>
     <string name="agents_pick_manage">Configurar agentes de código</string>
-    <string name="agents_pick_note_home">Sua mensagem inicia um chat com ele neste celular, em todo o espaço de trabalho.</string>
+    <string name="agents_pick_note_home">Sua mensagem inicia um chat com ele neste telefone, em todo o espaço de trabalho.</string>
     <string name="agents_pick_note_new">Inicia um novo chat com ele no projeto deste chat, com o que você digitou. Este chat fica como está.</string>
     <string name="agents_pick_note_convert">Este chat vazio vira um chat com ele. Ele trabalha com as próprias ferramentas, não com as do Locus.</string>
     <string name="agents_pick_over_ssh">Roda por SSH</string>
-    <string name="agents_pick_phone_or">Este celular ou %1$s</string>
-    <string name="agents_pick_needs_linux">Precisa do Linux neste celular</string>
+    <string name="agents_pick_phone_or">Este telefone ou %1$s</string>
+    <string name="agents_pick_needs_linux">Precisa do Linux neste telefone</string>
     <string name="agents_pick_needs_computer">Precisa de um computador vinculado a este projeto</string>
     <string name="agents_pick_failed">Este chat não pode virar o chat de um agente de código.</string>
     <string name="agents_pick_failed_because">Não foi possível iniciar o agente de código: %1$s</string>

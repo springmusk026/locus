@@ -77,6 +77,10 @@ object ArtifactSandbox {
      * the document itself or from data: and blob: URLs, and nothing else; no fetch, XHR, WebSocket or
      * EventSource anywhere but data:/blob:; no frames, plugins, forms, <base> or manifests. Sent as a
      * response header and repeated as a <meta> tag.
+     *
+     * `webrtc 'block'` is CSP3's switch for WebRTC (w3.org/TR/CSP3/#directive-webrtc). Chromium doesn't ship it
+     * yet and ignores it with a console warning; once it does, it closes WebRTC for the artifact and, since an
+     * `about:blank` or `srcdoc` frame inherits its parent's policy, for every frame it makes (#370).
      */
     const val CONTENT_CSP = "default-src 'none'; " +
         "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
@@ -84,7 +88,7 @@ object ArtifactSandbox {
         "img-src data: blob:; font-src data: blob:; media-src data: blob:; " +
         "connect-src data: blob:; worker-src blob: data:; " +
         "frame-src 'none'; child-src 'none'; object-src 'none'; manifest-src 'none'; " +
-        "base-uri 'none'; form-action 'none'"
+        "base-uri 'none'; form-action 'none'; webrtc 'block'"
 
     /**
      * The artifact's response header adds `sandbox allow-scripts`, which only works as a header: the
@@ -121,11 +125,12 @@ object ArtifactSandbox {
      * could load and run its own scripts. Natives are captured first and called through `Reflect.apply`,
      * so the artifact can't break this by replacing `Function.prototype.call` or `Array` methods.
      *
-     * Best effort, not a wall (docs/design/artifacts.md, "Known limits"): `window[i]` of a frame inserted
-     * with a `src` is reachable in the same script turn, and a frame in a declarative shadow root is not
-     * seen.
+     * The WebView also runs it in every document of every frame as that document starts ([DOCUMENT_START]),
+     * so a `srcdoc` or `about:blank` document the observer can't see (in a declarative shadow root) loses
+     * WebRTC before its own scripts run. What script can't close (docs/design/artifacts.md, "Known limits"):
+     * `window[i]` of a frame inserted with a `src` in the same script turn, before the observer removes it.
      */
-    private val PRELUDE = """
+    internal val PRELUDE = """
         (function(){
         var apply=Reflect.apply,def=Object.defineProperty,desc=Object.getOwnPropertyDescriptor,WS=WeakSet.prototype,
         seen=new WeakSet(),has=WS.has,add=WS.add,FRAMES='iframe,frame,object,embed',
@@ -164,6 +169,19 @@ object ArtifactSandbox {
         harden(window);
         })();
     """.trimIndent()
+
+    /**
+     * What [ArtifactWebView] registers with `addDocumentStartJavaScript` for every origin ([DOCUMENT_START_ORIGINS]):
+     * the [PRELUDE] in each document whose origin is opaque, i.e. the sandboxed artifact and every frame it makes
+     * (an `about:blank`, `srcdoc` or `data:` document in a sandboxed frame is opaque too), before that document's
+     * own scripts (#370). The host page has a real origin and is skipped: the prelude removes frames, and the host
+     * page's only content is the artifact's frame. Runs before any of the document's scripts, so `self.origin` is
+     * still the browser's own.
+     */
+    val DOCUMENT_START: String = "if(self.origin==='null')$PRELUDE"
+
+    /** `*` is the only rule that matches opaque origins (androidx.webkit `addWebMessageListener` rules). */
+    val DOCUMENT_START_ORIGINS: Set<String> = setOf("*")
 
     /**
      * The host page: [background] (the card's colour) around the frame, and the artifact filling it.
