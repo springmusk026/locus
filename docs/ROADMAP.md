@@ -398,6 +398,32 @@ Ranked by value over effort; sources and what Locus already has are in [coding a
 - [ ] **Skills: receipts to a spreadsheet, flashcards and quizzes** (S each).
 - [ ] **QR codes and on-device OCR**: each needs a new library; **needs the owner's decision**.
 
+## December 2026 opportunities
+
+Researched 2026-12-08: features, design, security, distribution and growth, ranked with security first. Sources, efforts, principle checks, items needing the owner's yes and what not to copy are in [December 2026 opportunities](research/2026-12-opportunities.md).
+
+In progress, not repeated here: haptics, plan progress in the Live Update notification, a shorter message footer, saved prompts in the `/` list without raw template syntax, inline code chips (`feat/feel-polish`); external-agent chats matching Locus's own (`feat/acp-chat-parity`); starter prompts and repeating reminders (`feat/everyday-starters-reminders`).
+
+1. [ ] **External-agent sign-ins isolated per agent in Linux** (M): each agent's home bound only into its own launch; a tainted run asks before reading a credential path or fetching ([1](research/2026-12-opportunities.md#security-and-reliability-first)).
+2. [ ] **Pin the npm-installed agents** (S): fixed versions, recorded with the registry commit, "Update available" as an explicit action ([2](research/2026-12-opportunities.md#security-and-reliability-first)).
+3. [ ] **Cap external transcript storage** (S–M): one unbounded row can pass the 2 MB CursorWindow and make the chat unopenable ([3](research/2026-12-opportunities.md#security-and-reliability-first)).
+4. [ ] **Repo instruction files as untrusted** (S) when #455 reads AGENTS.md or CLAUDE.md at chat start ([4](research/2026-12-opportunities.md#security-and-reliability-first)).
+5. [ ] **Close #371, #376 and #370** (S–M) ([5](research/2026-12-opportunities.md#security-and-reliability-first)).
+6. [ ] **Developer verification for `dev.locus`** (S, owner-only), before the F-Droid resubmission ([7](research/2026-12-opportunities.md#distribution-and-growth)).
+7. [ ] **Growth batch** (S): the ACP client directory listing, Discussions, a Pages site (with the interim F-Droid repo), a launch post on external agents ([8–11](research/2026-12-opportunities.md#distribution-and-growth)).
+8. [ ] **Model name, not id, in the composer and Home** (S) ([15](research/2026-12-opportunities.md#features-and-design)).
+9. [ ] **Schedule this from a chat** (S–M): "Repeat as a task" from a message, and a deferred `task_draft` the user approves ([16](research/2026-12-opportunities.md#features-and-design)).
+10. [ ] **Context breakdown, `/context`** (S) ([17](research/2026-12-opportunities.md#features-and-design)).
+11. [ ] **Plan usage for the ChatGPT-plan sign-in** (S–M), and provider balances where an API exists ([18](research/2026-12-opportunities.md#features-and-design)).
+12. [ ] **Predictive back inside screens and app-wide transitions** (M) ([19](research/2026-12-opportunities.md#features-and-design)).
+13. [ ] **Approval card as one split button** (M; a BOM bump **needs the owner's yes**, or hand-built) ([20](research/2026-12-opportunities.md#features-and-design)).
+14. [ ] **Privacy map** (S–M): what leaves the phone, per provider, connector and channel ([21](research/2026-12-opportunities.md#features-and-design)).
+15. [ ] **TalkBack custom actions and turn headings** (M) ([22](research/2026-12-opportunities.md#features-and-design)).
+16. [ ] **APK size check and "which file?" in the release notes** (S) ([12–13](research/2026-12-opportunities.md#distribution-and-growth)).
+17. [ ] **Record and transcribe** (M; on-device Whisper **needs the owner's yes**) and **image generation with your key** (M), both as deferred tools ([30–31](research/2026-12-opportunities.md#features-and-design)).
+
+Needing the owner's yes before any work: screen reading through the assist screenshot, notification reading, Health Connect, Wear OS, a local server library, dynamic colour and expressive motion theming ([list](research/2026-12-opportunities.md#needs-the-owners-yes)).
+
 ## Phase 2b: Learns as it goes
 
 - [x] **Memory.** The agent saves facts and preferences as it works, recalls them in later chats, and shows you all of it to edit or forget.
