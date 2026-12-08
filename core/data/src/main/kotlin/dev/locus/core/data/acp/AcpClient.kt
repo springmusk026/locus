@@ -27,16 +27,33 @@ interface AcpClientHost {
 
     /** fs/write_text_file. Only called when the client was built with files on. */
     suspend fun writeTextFile(sessionId: String, path: String, content: String)
+
+    /** terminal/create: starts [request]'s command; returns the terminal's id. Only called when the client was built with terminals on. */
+    suspend fun createTerminal(sessionId: String, request: AcpTerminalRequest): String = notOffered("terminal/create")
+
+    /** terminal/output: what it printed so far, and its exit once it has ended. */
+    suspend fun terminalOutput(sessionId: String, terminalId: String): AcpTerminalOutput = notOffered("terminal/output")
+
+    /** terminal/wait_for_exit: returns once the command has ended. */
+    suspend fun waitForTerminalExit(sessionId: String, terminalId: String): AcpTerminalExit = notOffered("terminal/wait_for_exit")
+
+    /** terminal/kill: stops the command; the terminal stays until released. */
+    suspend fun killTerminal(sessionId: String, terminalId: String): Unit = notOffered("terminal/kill")
+
+    /** terminal/release: stops the command if it still runs and forgets the terminal. */
+    suspend fun releaseTerminal(sessionId: String, terminalId: String): Unit = notOffered("terminal/release")
 }
+
+private fun notOffered(method: String): Nothing = throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
 
 /**
  * Locus as an ACP client, protocol version 1 (agentclientprotocol.com/protocol/v1; schema-v1.35.0).
  *
  * Capabilities are what Locus really does for this agent: [files] (fs/read_text_file and
- * fs/write_text_file) only for an agent on the phone, where the project's folder is Locus's to guard;
- * [terminalAuth] (AuthMethodTerminal, where Locus opens its terminal) likewise. The terminal methods are never
- * advertised (docs/design/external-agents.md, "Protocol subset"), so a request for it is answered
- * "method not found", like any other method Locus doesn't implement.
+ * fs/write_text_file) and [terminals] (terminal/create and the other terminal methods, run in Locus's
+ * Linux in the session's folder) only for an agent on the phone, where the project's folder is Locus's to
+ * guard; [terminalAuth] (AuthMethodTerminal, where Locus opens its terminal) likewise. Boolean session
+ * options are taken (session.configOptions.boolean). A method Locus doesn't offer is answered "method not found".
  */
 class AcpClient(
     private val transport: AcpTransport,
@@ -45,6 +62,7 @@ class AcpClient(
     private val files: Boolean,
     private val terminalAuth: Boolean,
     private val clientVersion: String = "1",
+    private val terminals: Boolean = false,
 ) {
     val connection = AcpConnection(transport, scope, Handler())
 
@@ -70,8 +88,10 @@ class AcpClient(
                                 put("writeTextFile", files)
                             },
                         )
-                        put("terminal", false)
+                        put("terminal", terminals)
                         put("auth", buildJsonObject { put("terminal", terminalAuth) })
+                        // Boolean options (fast mode…) are shown as switches (ClientSessionCapabilities.configOptions).
+                        put("session", buildJsonObject { put("configOptions", buildJsonObject { put("boolean", JsonObject(emptyMap())) }) })
                     },
                 )
                 put(
@@ -107,7 +127,7 @@ class AcpClient(
         )
         val o = result.obj() ?: throw AcpException(AcpException.INTERNAL_ERROR, "session/new returned no session")
         val id = o["sessionId"].str() ?: throw AcpException(AcpException.INTERNAL_ERROR, "session/new returned no session id")
-        return AcpSessionStart(id, AcpModes.parse(o["modes"]))
+        return AcpSessionStart.of(id, o)
     }
 
     /** `session/load`: the agent replays the conversation as session/update notifications, then answers. */
@@ -121,30 +141,23 @@ class AcpClient(
             },
             timeout,
         )
-        return AcpSessionStart(sessionId, AcpModes.parse(result.obj()?.get("modes")))
+        return AcpSessionStart.of(sessionId, result.obj())
     }
 
-    /** `session/prompt` with one text block; returns when the turn ends. */
-    suspend fun prompt(sessionId: String, text: String): AcpStopReason {
+    /** `session/prompt` with [blocks] (text first, then files and pictures); returns when the turn ends. */
+    suspend fun prompt(sessionId: String, blocks: List<AcpPromptBlock>): AcpStopReason {
         val result = connection.request(
             "session/prompt",
             buildJsonObject {
                 put("sessionId", sessionId)
-                put(
-                    "prompt",
-                    buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("type", "text")
-                                put("text", text)
-                            },
-                        )
-                    },
-                )
+                put("prompt", buildJsonArray { blocks.forEach { add(it.toJson()) } })
             },
         )
         return AcpStopReason.of(result.obj()?.get("stopReason").str())
     }
+
+    /** `session/prompt` with one text block. */
+    suspend fun prompt(sessionId: String, text: String): AcpStopReason = prompt(sessionId, listOf(AcpPromptBlock.Text(text)))
 
     /** `session/cancel` (a notification): the agent ends the turn with stopReason "cancelled". */
     suspend fun cancel(sessionId: String) {
@@ -169,7 +182,7 @@ class AcpClient(
     private inner class Handler : AcpConnection.Handler {
         override suspend fun request(method: String, params: JsonObject): JsonElement = when (method) {
             "session/request_permission" -> {
-                val request = AcpPermissionRequest.parse(params) ?: throw AcpException(AcpException.INVALID_PARAMS, "Malformed permission request")
+                val request = AcpPermissionRequest.parse(params) ?: invalid("Malformed permission request")
                 val choice = host.requestPermission(request)
                 buildJsonObject {
                     put(
@@ -185,23 +198,44 @@ class AcpClient(
                     )
                 }
             }
-            "fs/read_text_file" -> {
-                if (!files) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
-                val session = params["sessionId"].str() ?: throw AcpException(AcpException.INVALID_PARAMS, "sessionId is required")
-                val path = params["path"].str() ?: throw AcpException(AcpException.INVALID_PARAMS, "path is required")
-                val text = host.readTextFile(session, path, params["line"].long()?.toInt(), params["limit"].long()?.toInt())
-                buildJsonObject { put("content", text) }
-            }
-            "fs/write_text_file" -> {
-                if (!files) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
-                val session = params["sessionId"].str() ?: throw AcpException(AcpException.INVALID_PARAMS, "sessionId is required")
-                val path = params["path"].str() ?: throw AcpException(AcpException.INVALID_PARAMS, "path is required")
-                val content = params["content"].str() ?: throw AcpException(AcpException.INVALID_PARAMS, "content is required")
-                host.writeTextFile(session, path, content)
-                JsonObject(emptyMap())
-            }
-            else -> throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
+            "fs/read_text_file", "fs/write_text_file" -> file(method, params)
+            "terminal/create", "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release" -> terminal(method, params)
+            else -> notFound(method)
         }
+
+        private suspend fun file(method: String, params: JsonObject): JsonElement {
+            if (!files) notFound(method)
+            val session = params.required("sessionId")
+            val path = params.required("path")
+            if (method == "fs/read_text_file") {
+                val text = host.readTextFile(session, path, params["line"].long()?.toInt(), params["limit"].long()?.toInt())
+                return buildJsonObject { put("content", text) }
+            }
+            host.writeTextFile(session, path, params.required("content"))
+            return JsonObject(emptyMap())
+        }
+
+        private suspend fun terminal(method: String, params: JsonObject): JsonElement {
+            if (!terminals) notFound(method)
+            val session = params.required("sessionId")
+            if (method == "terminal/create") {
+                val request = AcpTerminalRequest.parse(params) ?: invalid("command is required")
+                return buildJsonObject { put("terminalId", host.createTerminal(session, request)) }
+            }
+            val id = params.required("terminalId")
+            return when (method) {
+                "terminal/output" -> host.terminalOutput(session, id).toJson()
+                "terminal/wait_for_exit" -> host.waitForTerminalExit(session, id).toJson()
+                "terminal/kill" -> JsonObject(emptyMap()).also { host.killTerminal(session, id) }
+                else -> JsonObject(emptyMap()).also { host.releaseTerminal(session, id) }
+            }
+        }
+
+        private fun JsonObject.required(name: String): String = this[name].str() ?: invalid("$name is required")
+
+        private fun invalid(message: String): Nothing = throw AcpException(AcpException.INVALID_PARAMS, message)
+
+        private fun notFound(method: String): Nothing = throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
 
         override suspend fun notification(method: String, params: JsonObject) {
             val session = params["sessionId"].str()
@@ -215,8 +249,6 @@ class AcpClient(
         const val PROTOCOL_VERSION = 1
     }
 }
-
-data class AcpSessionStart(val sessionId: String, val modes: AcpModes?)
 
 /** The agent only speaks another protocol version. */
 class AcpVersionException(val version: Int) : Exception("The agent speaks ACP version $version; Locus speaks version ${AcpClient.PROTOCOL_VERSION}.")

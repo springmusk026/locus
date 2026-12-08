@@ -264,7 +264,7 @@ internal fun LocusComposer(
 
 /** The `@` search at the box's cursor while [mentions] are [offered], kept in step with the list's search. */
 @Composable
-private fun rememberMention(field: TextFieldValue, mentions: ComposerMentions?, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? {
+internal fun rememberMention(field: TextFieldValue, mentions: ComposerMentions?, offered: Boolean): dev.locus.core.agent.prompt.MentionQuery? {
     val mention = composerMention(field, offered = mentions != null && offered)
     val search = androidx.compose.runtime.rememberUpdatedState(mentions?.search)
     androidx.compose.runtime.LaunchedEffect(mention?.query) { search.value?.invoke(mention?.query) }
@@ -273,7 +273,7 @@ private fun rememberMention(field: TextFieldValue, mentions: ComposerMentions?, 
 
 /** The `@` list while [mention] is open; a pick puts the path at the `@` and the cursor after it ([onPick]). */
 @Composable
-private fun ComposerMentionList(
+internal fun ComposerMentionList(
     mention: dev.locus.core.agent.prompt.MentionQuery?,
     mentions: ComposerMentions?,
     text: String,
@@ -595,7 +595,7 @@ internal const val SLASH_TAG = "composer-slash"
 
 /** One action in the + sheet: a [ListRow] with its icon on a tile; [enabled] false fades it and TalkBack says it's disabled. */
 @Composable
-private fun SheetRow(
+internal fun SheetRow(
     icon: ImageVector,
     title: String,
     subtitle: String,

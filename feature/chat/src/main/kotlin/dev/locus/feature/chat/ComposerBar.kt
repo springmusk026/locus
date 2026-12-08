@@ -313,7 +313,7 @@ private fun ComposerToolsButton(controls: ChatControls, flags: ComposerFlags, on
 
 /** Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside). */
 @Composable
-private fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions) {
+internal fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions) {
     val canSend = flags.canSend
     when {
         flags.running && !canSend -> RoundAction(LocusIcons.Stop, stringResource(R.string.chat_composer_stop), MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, onClick = send.onStop)

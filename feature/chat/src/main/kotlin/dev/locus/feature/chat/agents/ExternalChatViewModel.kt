@@ -17,6 +17,20 @@ import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.feature.chat.ChangeActions
+import dev.locus.core.data.acp.AcpSessionInfo
+import dev.locus.core.data.acp.ExternalAttachment
+import dev.locus.core.data.acp.ExternalFile
+import dev.locus.core.data.acp.ExternalFileView
+import dev.locus.core.data.acp.LocalFileRefs
+import dev.locus.core.data.acp.ProjectFiles
+import dev.locus.core.data.repository.WorkspaceRepository
+import dev.locus.core.model.Part
+import dev.locus.feature.chat.importEach
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,8 +42,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** What the chat's header and empty state say about the agent: its name, logo and where it runs. */
-data class ExternalChatHeader(val title: String, val spec: ExternalAgentSpec, val where: ExternalWhere)
+/** What the chat's header and empty state say about the agent: its name, logo and where it runs ([projectId]'s folder). */
+data class ExternalChatHeader(val title: String, val spec: ExternalAgentSpec, val where: ExternalWhere, val projectId: String? = null)
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
 // One small function per action in the chat (send, stop, permissions, sign-in); each forwards to the session or
@@ -41,6 +55,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     @Assisted private val chatId: String,
     private val external: ExternalAgents,
     private val changes: ChangeRepository,
+    private val workspace: WorkspaceRepository,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -52,7 +67,14 @@ class ExternalChatViewModel @AssistedInject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
 
     val header: StateFlow<ExternalChatHeader?> = session.flatMapLatest { s ->
-        if (s == null) emptyFlow() else external.chats.map { rows -> ExternalChatHeader(rows.firstOrNull { it.id == chatId }?.title ?: s.spec.name, s.spec, s.where) }
+        if (s == null) {
+            emptyFlow()
+        } else {
+            external.chats.map { rows ->
+                val row = rows.firstOrNull { it.id == chatId }
+                ExternalChatHeader(row?.title ?: s.spec.name, s.spec, s.where, row?.projectId)
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** The files the agent wrote through Locus, by turn (a user message's key). */
@@ -76,15 +98,126 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
+    /** Pictures waiting to go with the next message (Locus's copies in the workspace's inbox). */
+    private val _attachments = MutableStateFlow<List<Part.Attachment>>(emptyList())
+    val attachments: StateFlow<List<Part.Attachment>> = _attachments.asStateFlow()
+
+    /**
+     * Sends [text] with what goes with it: the project files it names (`@` mentions, as links or their text,
+     * docs/design/external-agents.md, "Files and pictures") on the phone, and the pictures waiting.
+     */
     fun send(text: String) {
         val s = session.value ?: return
         if (s.state.value.transcript.items.none { it is ExternalItem.User }) {
             // The chat is named after its first message, as a Locus chat is.
-            viewModelScope.launch { external.rename(chatId, text.trim().lineSequence().first().take(TITLE_CHARS)) }
+            val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }
+            if (title != null) viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
         }
         val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
         undone.clear()
-        s.send(text, preface)
+        val pictures = _attachments.value
+        _attachments.value = emptyList()
+        val agent = s.state.value.agent
+        viewModelScope.launch {
+            val where = s.where
+            val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
+            val images = if (agent?.promptImage == false) emptyList() else pictures.mapNotNull { a ->
+                external.pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
+            }
+            val sent = mentioned + images
+            s.send(text, sent.map { it.first }, sent.map { it.second }, preface)
+        }
+    }
+
+    /** Copies picked, shot or pasted pictures in; completes with how many couldn't be (not pictures, or unreadable). */
+    fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
+        val (added, failed) = importEach(uris) { uri ->
+            workspace.importAttachment(uri).also { if (!it.mimeType.startsWith("image/")) error("Not a picture") }
+        }
+        _attachments.update { it + added }
+        failed
+    }
+
+    fun removeAttachment(a: Part.Attachment) = _attachments.update { it - a }
+
+    /** Sets one of the agent's options ([dev.locus.core.data.acp.AcpConfigOption]); a switch takes "true" or "false". */
+    fun setOption(id: String, value: String) = session.value?.setOption(id, value)
+
+    /** Stops the agent's command in terminal [id]. */
+    fun killTerminal(id: String) = session.value?.killTerminal(id)
+
+    /**
+     * The files the agent sent or named, as the chat shows them ([ExternalFileView]), by [fileKey]: looked up
+     * again when a new one appears and when a turn ends (a file it named may have been written since).
+     */
+    val files: StateFlow<Map<String, ExternalFileView>> = session.flatMapLatest { s ->
+        if (s == null) {
+            emptyFlow()
+        } else {
+            s.state.map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
+                val onPhone = s.where is ExternalWhere.Phone
+                refs.mapValues { (_, ref) ->
+                    when (ref) {
+                        is ExternalFile -> external.fileView(chatId, ref, onPhone)
+                        else -> external.fileView(chatId, (ref as LocalFileRefs.Ref).path, ref.path.substringAfterLast('/'), onPhone)
+                    }
+                }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** The workspace path of a file the agent names on the phone (`/workspace/…`), for Locus's viewer; null for anything else. */
+    fun workspacePathOf(path: String): String? {
+        val onPhone = session.value?.where is ExternalWhere.Phone
+        val rel = path.removePrefix(ProjectFiles.GUEST_ROOT + "/").takeIf { onPhone && path.startsWith(ProjectFiles.GUEST_ROOT + "/") }
+        return rel?.takeIf { r -> r.split('/').none { it == ".." || it.isEmpty() } }
+    }
+
+    /** The agent's earlier sessions sheet; null while closed. */
+    private val _sessions = MutableStateFlow<SessionsUi?>(null)
+    internal val sessions: StateFlow<SessionsUi?> = _sessions.asStateFlow()
+
+    fun showSessions() {
+        _sessions.value = SessionsUi.Loading
+        loadSessions(null)
+    }
+
+    fun moreSessions() {
+        val loaded = _sessions.value as? SessionsUi.Loaded ?: return
+        if (loaded.next == null || loaded.loadingMore) return
+        _sessions.value = loaded.copy(loadingMore = true)
+        loadSessions(loaded.next)
+    }
+
+    fun hideSessions() {
+        _sessions.value = null
+    }
+
+    private fun loadSessions(cursor: String?) {
+        val s = session.value ?: return
+        viewModelScope.launch {
+            // An agent that can't list says why, with Retry; leaving the chat cancels the ask.
+            val asked = runCatching { s.listSessions(cursor) }
+            asked.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            // The chat's own session is open already: it isn't listed.
+            val own = s.sessionIdNow
+            _sessions.update { now ->
+                val before = (now as? SessionsUi.Loaded)?.sessions.takeIf { cursor != null }.orEmpty()
+                asked.fold(
+                    onSuccess = { page -> SessionsUi.Loaded((before + page.sessions).filter { it.sessionId != own }.distinctBy { it.sessionId }, page.next) },
+                    onFailure = { e -> SessionsUi.Failed(e.message ?: e.javaClass.simpleName) },
+                ).takeIf { now != null }
+            }
+        }
+    }
+
+    /** Opens earlier session [info] as its own chat; [onOpen] gets the chat's id. */
+    fun openSession(info: AcpSessionInfo, onOpen: (String) -> Unit) {
+        viewModelScope.launch {
+            val id = external.openSession(chatId, info.sessionId, info.title) ?: return@launch
+            _sessions.value = null
+            onOpen(id)
+        }
     }
 
     fun stop() = session.value?.stop()
@@ -166,3 +299,20 @@ class ExternalChatViewModel @AssistedInject constructor(
         const val TITLE_CHARS = 60
     }
 }
+
+/** Every file in [state]'s transcript the chat shows a card for, by [fileKey]: the ones the agent sent, and the local files its replies name. */
+internal fun fileRefs(state: ExternalChatState): Map<String, Any> {
+    val out = LinkedHashMap<String, Any>()
+    state.transcript.items.forEach { item ->
+        when (item) {
+            is ExternalItem.Agent -> {
+                item.files.forEach { out[fileKey(it)] = it }
+                if ('[' in item.text) LocalFileRefs.extract(item.text).refs.forEach { out[fileKey(it)] = it }
+            }
+            is ExternalItem.Tool -> item.call.content.forEach { c -> if (c is dev.locus.core.data.acp.AcpToolContent.File) out[fileKey(c.file)] = c.file }
+            else -> Unit
+        }
+    }
+    return out
+}
+

@@ -102,7 +102,12 @@ internal fun sentFileOpen(info: SentFileInfo, inAppAvailable: Boolean): SentFile
  * grantUriPermissions) with a one-off read grant, so no FileProvider is needed.
  */
 @Composable
-internal fun SentFileCard(item: ChatItem.SentFile, modifier: Modifier = Modifier) {
+internal fun SentFileCard(
+    item: ChatItem.SentFile,
+    modifier: Modifier = Modifier,
+    /** What the card says when there's no file to open ([ChatItem.SentFile.file] null); "No longer in the workspace" by default. */
+    missingNote: String? = null,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -120,8 +125,13 @@ internal fun SentFileCard(item: ChatItem.SentFile, modifier: Modifier = Modifier
             if (ok) feedback.show(resources.getString(R.string.chat_sentfile_saved, info.name)) else feedback.show(resources.getString(R.string.chat_sentfile_save_failed, info.name), Tone.Critical)
         }
     }
-    val thumb by produceState<ImageBitmap?>(null, info?.absolutePath, info?.size) {
-        if (info != null && info.mimeType.startsWith("image/")) value = withContext(Dispatchers.IO) { decodeThumb(info.absolutePath) }
+    // Previews and screenshots decode at once (as rememberAttachmentThumbnail does); the app off the main thread.
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
+    val thumb by produceState(
+        if (preview && info != null && info.mimeType.startsWith("image/")) decodeThumb(info.absolutePath) else null,
+        info?.absolutePath, info?.size,
+    ) {
+        if (!preview && info != null && info.mimeType.startsWith("image/")) value = withContext(Dispatchers.IO) { decodeThumb(info.absolutePath) }
     }
 
     // An .html or .svg file runs as an artifact preview above the file row (docs/design/artifacts.md).
@@ -169,7 +179,7 @@ internal fun SentFileCard(item: ChatItem.SentFile, modifier: Modifier = Modifier
                 )
                 SupportingText(
                     when {
-                        info == null -> stringResource(R.string.chat_sentfile_gone)
+                        info == null -> missingNote ?: stringResource(R.string.chat_sentfile_gone)
                         item.note != null -> "${SendFile.readableSize(info.size)} · ${item.note}"
                         else -> "${SendFile.readableSize(info.size)} · ${info.relativePath}"
                     },

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
@@ -69,6 +70,18 @@ class AgentsScreenshots : ScreenshotTest() {
     @Test
     fun antigravity() = snap("agents-sheet-antigravity", heightDp = 1200, variants = two) {
         AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
+    }
+
+    @Test
+    fun earlierSessions() = snap("agents-sheet-sessions", heightDp = 900, variants = two) {
+        val sessions = SessionsUi.Loaded(
+            listOf(
+                AcpSessionInfo("s1", "/workspace/projects/garden-app", "Port the API routes to Hono", "2026-12-07T14:20:00Z"),
+                AcpSessionInfo("s2", "/workspace/projects/garden-app", null, "2026-12-05T09:02:00Z"),
+            ),
+            next = "c2",
+        )
+        AgentsScreen(state, null, "p1", AgentsActions(), sessions = sessions, initialSheet = "sessions:claude-acp")
     }
 
     @Test

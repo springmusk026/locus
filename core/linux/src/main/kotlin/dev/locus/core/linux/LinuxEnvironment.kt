@@ -140,6 +140,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     private val proot = File(nativeDir, "libproot.so")
     private val marker = File(base, ".installed-$ALPINE_VERSION")
 
+    /** The Linux system's own folder (its `/`), for reading a file a program in it names. Read only. */
+    val systemRoot: File get() = rootfs
+
+    /** What Linux sees as `/tmp`. */
+    val tempRoot: File get() = tmp
+
     init {
         // LocusApplication already did this; it's repeated here so no process can start Linux without it.
         ProcIsolation.makeNotDumpable()

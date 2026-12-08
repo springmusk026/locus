@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,17 +21,21 @@ import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.InstallStep
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SheetRow
 
 /** One agent: where it runs, how to install it and sign in, and Start chat. */
 @Composable
@@ -48,6 +53,8 @@ internal fun AgentSheet(
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     onOpenLinux: () -> Unit,
+    /** The agent's earlier sessions here; null when it doesn't run on the phone yet. */
+    onSessions: (() -> Unit)? = null,
 ) {
     val spec = row.spec
     val (label, _) = statusLabel(row.status)
@@ -65,6 +72,11 @@ internal fun AgentSheet(
         }
         if (!canStart) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
         PhoneSection(row, onInstall, onOpenLinux)
+        if (onSessions != null) {
+            CardGroup {
+                SheetRow(LocusIcons.Chats, stringResource(R.string.external_sessions_title), stringResource(R.string.external_previous_sessions_hint), onClick = onSessions) { RowChevron() }
+            }
+        }
         SignInSection(row, onSignIn, onTerminal, onSignOut)
         if (spec.custom) {
             ActionRow(contentPadding = PaddingValues()) {
@@ -186,4 +198,35 @@ private fun InstallStepRow(n: Int, step: InstallStep) {
         Text(stringResource(R.string.agents_step_number, n), style = LocusType.rowSupporting, modifier = Modifier.padding(end = Spacing.sm))
         SupportingText(what, Modifier.weight(1f), style = LocusType.rowSupporting)
     }
+}
+
+/** Signing out of an agent, or removing a custom one: asked first. */
+@Composable
+internal fun ConfirmAgentSheet(signOut: Boolean, row: AgentRow, actions: AgentsActions, close: () -> Unit) {
+    ConfirmSheet(
+        title = if (signOut) stringResource(R.string.agents_sign_out_title, row.spec.name) else stringResource(R.string.agents_remove_title, row.spec.name),
+        message = if (signOut) stringResource(R.string.agents_sign_out_body, row.spec.name) else stringResource(R.string.agents_remove_body),
+        confirmLabel = stringResource(if (signOut) R.string.agents_sign_out else R.string.agents_remove),
+        onConfirm = {
+            close()
+            if (signOut) actions.onSignOut(row.spec.id) else actions.onRemoveCustom(row.spec.id)
+        },
+        onDismiss = close,
+        tone = Tone.Critical,
+    )
+}
+
+/** The agent's earlier sessions in the screen's folder (session/list), from its sheet. */
+@Composable
+internal fun AgentSessionsSheet(row: AgentRow, sessions: SessionsUi?, actions: AgentsActions, close: () -> Unit) {
+    // Asked for when the sheet opens, and again when it comes back after the app was away.
+    LaunchedEffect(row.spec.id) { if (sessions == null) actions.onShowSessions(row.spec.id) }
+    SessionsSheet(
+        agentName = row.spec.name,
+        state = sessions ?: SessionsUi.Loading,
+        onOpen = { close(); actions.onOpenSession(it) },
+        onMore = actions.onMoreSessions,
+        onRetry = { actions.onShowSessions(row.spec.id) },
+        onDismiss = { actions.onHideSessions(); close() },
+    )
 }

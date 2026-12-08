@@ -124,3 +124,41 @@ class AgentLauncher(
         }
     }
 }
+
+/**
+ * Runs an agent's terminal commands in Locus's Linux (terminal/create): `/bin/sh -c` in the folder the
+ * agent asked for, with only the variables it named added to Linux's own; stdout and stderr read together.
+ */
+class LinuxTerminalStarter(private val linux: LinuxEnvironment) : TerminalStarter {
+    override suspend fun start(commandLine: String, cwd: String, env: Map<String, String>): TerminalProcess {
+        val process = linux.startPiped(commandLine, env, cwd)
+        runCatching { process.outputStream.close() }
+        return object : TerminalProcess {
+            override suspend fun pump(onText: (String) -> Unit) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.coroutineScope {
+                    listOf(process.inputStream, process.errorStream).forEach { stream ->
+                        launch {
+                            stream.reader(Charsets.UTF_8).use { reader ->
+                                val chunk = CharArray(BUFFER)
+                                while (true) {
+                                    val n = runCatching { reader.read(chunk) }.getOrDefault(-1)
+                                    if (n < 0) break
+                                    onText(String(chunk, 0, n))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            override suspend fun awaitExit(): Int = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { process.waitFor() }
+
+            override suspend fun kill() = linux.stopPiped(process, graceMs = KILL_GRACE_MS)
+        }
+    }
+
+    private companion object {
+        const val BUFFER = 4_096
+        const val KILL_GRACE_MS = 300L
+    }
+}

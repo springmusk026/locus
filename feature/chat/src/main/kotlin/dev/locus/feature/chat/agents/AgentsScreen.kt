@@ -24,7 +24,6 @@ import dev.locus.core.data.acp.AgentSignIn
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
@@ -57,6 +56,7 @@ fun AgentsRoute(
     val install by viewModel.install.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     val signedOut by viewModel.signedOut.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val feedback = Locus.feedback
     val signedOutText = signedOut?.let { (name, ok) -> stringResource(if (ok) R.string.agents_signed_out else R.string.agents_sign_out_failed, name) }
     // Each time the screen shows (back from the terminal, a chat or the browser): installs and sign-ins may have changed.
@@ -75,6 +75,7 @@ fun AgentsRoute(
         install = install,
         signIn = signIn,
         projectId = projectId,
+        sessions = sessions?.ui,
         actions = AgentsActions(
             onBack = onBack,
             onInstall = viewModel::install,
@@ -98,21 +99,31 @@ fun AgentsRoute(
             onSaveCustom = viewModel::saveCustom,
             onRemoveCustom = viewModel::removeCustom,
             onOpenLinux = onOpenLinux,
+            onShowSessions = { viewModel.showSessions(it, projectId) },
+            onMoreSessions = viewModel::moreSessions,
+            onHideSessions = viewModel::hideSessions,
+            onOpenSession = { viewModel.openSession(it, onOpenChat) },
         ),
     )
 }
 
 /** The sheets the screen opens, one at a time. */
 private sealed interface AgentsSheet {
-    data class Details(val agentId: String) : AgentsSheet
-    data class Start(val agentId: String) : AgentsSheet
-    data class Explain(val agentId: String) : AgentsSheet
-    data class Custom(val agentId: String?) : AgentsSheet
-    data class Remove(val agentId: String) : AgentsSheet
+    /** The agent the sheet is about; null only for a new custom agent. */
+    val agentId: String?
+
+    data class Details(override val agentId: String) : AgentsSheet
+    data class Start(override val agentId: String) : AgentsSheet
+    data class Explain(override val agentId: String) : AgentsSheet
+    data class Custom(override val agentId: String?) : AgentsSheet
+    data class Remove(override val agentId: String) : AgentsSheet
 
     /** Signing in; [start] is the chat to start once signed in ("project|host", empty parts for none). */
-    data class SignIn(val agentId: String, val start: String?) : AgentsSheet
-    data class SignOut(val agentId: String) : AgentsSheet
+    data class SignIn(override val agentId: String, val start: String?) : AgentsSheet
+    data class SignOut(override val agentId: String) : AgentsSheet
+
+    /** The agent's earlier sessions in the screen's folder. */
+    data class Sessions(override val agentId: String) : AgentsSheet
 }
 
 @Composable
@@ -122,6 +133,8 @@ internal fun AgentsScreen(
     projectId: String?,
     actions: AgentsActions,
     signIn: AgentSignIn? = null,
+    /** The earlier-sessions sheet's state, once asked for. */
+    sessions: SessionsUi? = null,
     /** Opens on this sheet, "details:<agent id>", "start:…", "explain:…", "signin:…" or "custom:" (screenshots). */
     initialSheet: String? = null,
 ) {
@@ -146,7 +159,7 @@ internal fun AgentsScreen(
         agentItems(state.agents, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
         chatItems(state.chats, actions.onOpenChat)
     }
-    sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn) { sheetKey = it } }
+    sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn, sessions) { sheetKey = it } }
     if (install != null) {
         val spec = state.agents.firstOrNull { it.spec.id == install.agentId }?.spec
         // After an install, Sign in goes straight to the sign-in sheet.
@@ -198,47 +211,38 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
 
 /** The open sheet; [go] opens another by its key, or none with null. */
 @Composable
-private fun AgentsSheetHost(sheet: AgentsSheet, state: AgentsUiState, projectId: String?, actions: AgentsActions, signIn: AgentSignIn?, go: (String?) -> Unit) {
+private fun AgentsSheetHost(
+    sheet: AgentsSheet,
+    state: AgentsUiState,
+    projectId: String?,
+    actions: AgentsActions,
+    signIn: AgentSignIn?,
+    sessions: SessionsUi?,
+    go: (String?) -> Unit,
+) {
     val close = { go(null) }
-    val agentOf = { id: String -> state.agents.firstOrNull { it.spec.id == id } }
-    when (sheet) {
-        is AgentsSheet.Details -> agentOf(sheet.agentId)?.let { row -> DetailsSheet(row, state, projectId, actions, go) }
-        is AgentsSheet.Explain -> agentOf(sheet.agentId)?.let { row ->
-            ExplainSheet(row.spec, onDismiss = close) {
-                actions.onExplained()
-                go("start:${row.spec.id}")
-            }
-        }
-        is AgentsSheet.Start -> agentOf(sheet.agentId)?.let { row ->
-            StartSheet(row, state, projectId, onDismiss = close) { project, host -> start(row, project, host, actions, go) }
-        }
-        is AgentsSheet.Custom -> CustomAgentSheet(existing = sheet.agentId?.let(agentOf)?.spec, onDismiss = close) { name, command ->
+    val row = sheet.agentId?.let { id -> state.agents.firstOrNull { it.spec.id == id } }
+    if (sheet is AgentsSheet.Custom) {
+        CustomAgentSheet(existing = row?.spec, onDismiss = close) { name, command ->
             close()
             actions.onSaveCustom(name, command, sheet.agentId)
         }
-        is AgentsSheet.SignIn -> agentOf(sheet.agentId)?.let { row ->
-            AgentSignInSheet(row.spec, sheet.start, signIn?.takeIf { it.agentId == row.spec.id }, actions, close)
+        return
+    }
+    // The agent is gone (a custom one removed meanwhile): no sheet.
+    if (row == null) return
+    when (sheet) {
+        is AgentsSheet.Details -> DetailsSheet(row, state, projectId, actions, go)
+        is AgentsSheet.Explain -> ExplainSheet(row.spec, onDismiss = close) {
+            actions.onExplained()
+            go("start:${row.spec.id}")
         }
-        is AgentsSheet.SignOut -> agentOf(sheet.agentId)?.let { row ->
-            ConfirmSheet(
-                title = stringResource(R.string.agents_sign_out_title, row.spec.name),
-                message = stringResource(R.string.agents_sign_out_body, row.spec.name),
-                confirmLabel = stringResource(R.string.agents_sign_out),
-                onConfirm = { close(); actions.onSignOut(row.spec.id) },
-                onDismiss = close,
-                tone = Tone.Critical,
-            )
-        }
-        is AgentsSheet.Remove -> agentOf(sheet.agentId)?.let { row ->
-            ConfirmSheet(
-                title = stringResource(R.string.agents_remove_title, row.spec.name),
-                message = stringResource(R.string.agents_remove_body),
-                confirmLabel = stringResource(R.string.agents_remove),
-                onConfirm = { close(); actions.onRemoveCustom(row.spec.id) },
-                onDismiss = close,
-                tone = Tone.Critical,
-            )
-        }
+        is AgentsSheet.Start -> StartSheet(row, state, projectId, onDismiss = close) { project, host -> start(row, project, host, actions, go) }
+        is AgentsSheet.SignIn -> AgentSignInSheet(row.spec, sheet.start, signIn?.takeIf { it.agentId == row.spec.id }, actions, close)
+        is AgentsSheet.SignOut -> ConfirmAgentSheet(signOut = true, row, actions, close)
+        is AgentsSheet.Remove -> ConfirmAgentSheet(signOut = false, row, actions, close)
+        is AgentsSheet.Sessions -> AgentSessionsSheet(row, sessions, actions, close)
+        is AgentsSheet.Custom -> Unit
     }
 }
 
@@ -258,6 +262,8 @@ private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?
         onEdit = { go("custom:${row.spec.id}") },
         onRemove = { go("remove:${row.spec.id}") },
         onOpenLinux = { close(); actions.onOpenLinux() },
+        // Only an agent that runs here can be asked; one that can't list sessions says so in the sheet.
+        onSessions = { go("sessions:${row.spec.id}") }.takeIf { phoneReady(row) },
     )
 }
 
@@ -281,6 +287,7 @@ private fun sheetOf(key: String): AgentsSheet? {
         "explain" -> AgentsSheet.Explain(id)
         "custom" -> AgentsSheet.Custom(id.ifEmpty { null })
         "remove" -> AgentsSheet.Remove(id)
+        "sessions" -> AgentsSheet.Sessions(id)
         else -> null
     }
 }

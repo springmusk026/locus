@@ -1,6 +1,12 @@
 package dev.locus.feature.chat.agents
 
+import android.net.Uri
+import dev.locus.core.data.acp.AcpConfigOption
+import dev.locus.core.data.acp.ExternalFileView
+import dev.locus.core.model.Part
 import dev.locus.feature.chat.ChangeActions
+import dev.locus.feature.chat.ComposerMentions
+import kotlinx.coroutines.Deferred
 
 /** What the chat can do; the route wires it to [ExternalChatViewModel]. */
 internal class ExternalChatActions(
@@ -25,7 +31,62 @@ internal class ExternalChatActions(
     val onOpenLinux: () -> Unit = {},
     val onDelete: () -> Unit = {},
     val changes: ChangeActions = ChangeActions(),
+    /** Sets one of the agent's options to a value ("true" / "false" for a switch). */
+    val onOption: (id: String, value: String) -> Unit = { _, _ -> },
+    /** Copies pictures in for the next message; null when the agent takes none. */
+    val onAttach: ((List<android.net.Uri>) -> kotlinx.coroutines.Deferred<Int>)? = null,
+    val onRemoveAttachment: (dev.locus.core.model.Part.Attachment) -> Unit = {},
+    /** Stops the agent's command in a terminal. */
+    val onStopTerminal: (String) -> Unit = {},
+    /** Opens a project file the agent names (`/workspace/…`) in Locus's viewer at a line. */
+    val onOpenFile: ((path: String, line: Int?) -> Unit)? = null,
+    /** The agent's earlier sessions: open the sheet, load more, close it, open one as its own chat. */
+    val sessions: SessionsActions = SessionsActions(),
+)
+
+/** The earlier sessions sheet's actions. */
+internal class SessionsActions(
+    val onShow: () -> Unit = {},
+    val onMore: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onHide: () -> Unit = {},
+    val onOpen: (dev.locus.core.data.acp.AcpSessionInfo) -> Unit = {},
 )
 
 /** The chat's own sheets the dock's banners open: the sign-in sheet again, and the agent's output. */
 internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Unit = {})
+
+/** [this] for an agent that takes no pictures: the composer offers none. */
+internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
+    onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
+    onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
+)
+
+/** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */
+internal class ComposerOffer(
+    /** Pictures waiting to go with the next message. */
+    val attachments: List<Part.Attachment> = emptyList(),
+    /** Copies picked, shot or pasted pictures in; null when the agent takes no pictures (promptCapabilities.image). */
+    val onAttach: ((List<Uri>) -> Deferred<Int>)? = null,
+    val onRemoveAttachment: (Part.Attachment) -> Unit = {},
+    /** The `@` list of the session folder's files; null where the files aren't on the phone. */
+    val mentions: ComposerMentions? = null,
+    /** Opens the sheet of one of the agent's options ([AcpConfigOption]) or, with null, its modes. */
+    val onOption: (AcpConfigOption?) -> Unit = {},
+    /** Turns a switch option on or off. */
+    val onToggle: (AcpConfigOption, Boolean) -> Unit = { _, _ -> },
+)
+
+/** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */
+internal class ExternalToolActions(
+    /** Stops terminal [id] (the agent's command), as Stop does for Locus's own commands. */
+    val onStopTerminal: (String) -> Unit = {},
+    /** Opens a project file in Locus's code viewer at a line; null where the files aren't on the phone. */
+    val onOpenFile: ((path: String, line: Int?) -> Unit)? = null,
+)
+
+/** What the transcript shows beyond the items: live terminals, the files the agent named or sent, and what a row can do. */
+internal class TranscriptExtras(
+    val files: Map<String, ExternalFileView> = emptyMap(),
+    val tools: ExternalToolActions = ExternalToolActions(),
+)

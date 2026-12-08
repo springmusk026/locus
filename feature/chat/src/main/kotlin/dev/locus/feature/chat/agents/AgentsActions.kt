@@ -21,4 +21,9 @@ internal class AgentsActions(
     val onRemoveCustom: (String) -> Unit = {},
     /** Files → Linux, where Linux is set up. */
     val onOpenLinux: () -> Unit = {},
+    /** The agent's earlier sessions (session/list) in the screen's folder: show for agent id, more, hide, open one. */
+    val onShowSessions: (String) -> Unit = {},
+    val onMoreSessions: () -> Unit = {},
+    val onHideSessions: () -> Unit = {},
+    val onOpenSession: (dev.locus.core.data.acp.AcpSessionInfo) -> Unit = {},
 )
