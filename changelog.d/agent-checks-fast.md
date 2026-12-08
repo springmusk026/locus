@@ -1,2 +1,0 @@
-### Changed
-- **The Agents list knows who's signed in much sooner.** Its sign-in checks ran one after another and the list waited for all of them: 15 s or more on a phone, as Antigravity's and OpenCode's checks start the agent (one asks Google). Now what's installed shows at once, the checks run side by side and each agent's status updates as its own answer comes; an agent keeps its last status while it's checked again. Antigravity and OpenCode are looked up by their sign-in file first, so a signed-in one answers at once. (#474)

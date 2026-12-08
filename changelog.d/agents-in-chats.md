@@ -1,5 +1,0 @@
-### Added
-- **Coding agents' chats are with your other chats.** Chats with Claude, Codex, Kiro and the other coding agents are on home, in All chats and search (found by what you and the agent wrote), on their project's page and among the launcher shortcuts, with the agent's logo and name where a Locus chat shows its model, and Working or a waiting question while the agent works. Pin, rename, lock and delete work as for any chat; deleting one stops its agent. A chat nobody wrote in stays out of the list, as a new Locus chat does. Locus's own agent still never sees them: they stay out of its recent chats, chat history and memory suggestions. See [unified agent chats](docs/design/unified-agent-chats.md). *Not yet tried on the phone.*
-
-### Changed
-- **Every chat opens the same way.** Shortcuts, links and the Agents screen open agent chats through the normal chat route, which now asks to unlock a locked agent chat like any other, and says "This chat is gone" for one that was deleted. *Not yet tried on the phone.*
