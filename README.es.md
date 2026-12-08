@@ -14,6 +14,7 @@ Usa tu propia clave, tu plan de ChatGPT, un servidor local o un modelo en el tel
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)](#descarga-y-actualizaciones)
 
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
+[![Google Play: closed test](https://img.shields.io/badge/Google%20Play-%C3%9Anete%20a%20la%20prueba-01875F?logo=googleplay&logoColor=white)](#descarga-y-actualizaciones)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#descarga-y-actualizaciones)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
@@ -27,6 +28,9 @@ Usa tu propia clave, tu plan de ChatGPT, un servidor local o un modelo en el tel
 <p align="center">
   <img src="docs/poster.png" alt="Tres pantallas de Locus: ayudantes investigando en paralelo, una respuesta con código que el agente escribió y ejecutó, y el navegador del agente sobre un chat" width="860" />
 </p>
+
+> [!TIP]
+> **Locus está en Google Play en una prueba cerrada y necesita testers.** Google pide 12 personas que lo mantengan instalado 14 días antes de publicarlo. Son dos minutos: [únete al grupo de testers](https://groups.google.com/g/locus-ai-testers), [hazte tester](https://play.google.com/apps/testing/dev.locus) e [instálalo desde Google Play](https://play.google.com/store/apps/details?id=dev.locus). Detalles, y qué saber si usas el APK de GitHub: [Descarga y actualizaciones](#descarga-y-actualizaciones).
 
 Locus le da a un modelo capaz manos en tu teléfono: una shell de Linux, un navegador que puedes observar, tus archivos, tu calendario y tus propios servidores. Planifica, trabaja a lo largo de muchos pasos y pregunta antes de cualquier cosa importante. Tus claves se guardan cifradas en el dispositivo, y las solicitudes van directamente al proveedor que elegiste, o a ninguna parte si el modelo se ejecuta en el teléfono.
 

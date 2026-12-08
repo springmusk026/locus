@@ -14,6 +14,7 @@ Bring your own key, ChatGPT plan, local server or on-device model. No Locus acco
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)](#download-and-updates)
 
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
+[![Google Play: Join the test](https://img.shields.io/badge/Google%20Play-Join%20the%20test-01875F?logo=googleplay&logoColor=white)](#download-and-updates)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#download-and-updates)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
@@ -24,6 +25,9 @@ Bring your own key, ChatGPT plan, local server or on-device model. No Locus acco
 <p align="center">
   <img src="docs/poster.png" alt="Three Locus screens: helpers researching in parallel, a reply with code the agent wrote and ran, and the agent's browser above a chat" width="860" />
 </p>
+
+> [!TIP]
+> **Locus is on Google Play in a closed test, and needs testers.** Google wants 12 people who keep it installed for 14 days before it can go public. It takes two minutes: [join the testers group](https://groups.google.com/g/locus-ai-testers), [become a tester](https://play.google.com/apps/testing/dev.locus), then [install from Google Play](https://play.google.com/store/apps/details?id=dev.locus). Details and what to know if you use the GitHub APK: [Download and updates](#download-and-updates).
 
 Locus gives a capable model hands on your phone: a Linux shell, a browser you can watch, your files, your calendar and your own servers. It plans, works through many steps and asks before anything that matters. Your keys stay encrypted on the device, and requests go straight to the provider you picked, or nowhere at all if the model runs on the phone.
 

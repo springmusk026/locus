@@ -14,6 +14,7 @@
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)](#下载与更新)
 
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
+[![Google Play: closed test](https://img.shields.io/badge/Google%20Play-%E5%8A%A0%E5%85%A5%E6%B5%8B%E8%AF%95-01875F?logo=googleplay&logoColor=white)](#下载与更新)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#下载与更新)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
@@ -27,6 +28,9 @@
 <p align="center">
   <img src="docs/poster.png" alt="Locus 的三个界面：多个助手并行研究、一条包含智能体编写并运行的代码的回复，以及位于对话上方的智能体浏览器" width="860" />
 </p>
+
+> [!TIP]
+> **Locus 正在 Google Play 封闭测试，需要测试者。** Google 要求 12 人连续安装 14 天后才能正式上架。只需两分钟：[加入测试者群组](https://groups.google.com/g/locus-ai-testers)、[成为测试者](https://play.google.com/apps/testing/dev.locus)，然后[从 Google Play 安装](https://play.google.com/store/apps/details?id=dev.locus)。详细说明以及使用 GitHub APK 时需要注意的事项：[下载与更新](#下载与更新)。
 
 Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、一个你可以旁观的浏览器、你的文件、你的日历和你自己的服务器。它会做计划，分多步完成工作，遇到重要的事先问你。你的密钥加密保存在设备上，请求直接发往你选择的提供商；如果模型在手机上运行，请求哪里也不去。
 

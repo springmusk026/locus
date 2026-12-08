@@ -14,6 +14,7 @@ Use sua própria chave, seu plano do ChatGPT, um servidor local ou um modelo no 
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)](#download-e-atualizações)
 
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
+[![Google Play: closed test](https://img.shields.io/badge/Google%20Play-Participe%20do%20teste-01875F?logo=googleplay&logoColor=white)](#download-e-atualizações)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#download-e-atualizações)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
@@ -27,6 +28,9 @@ Use sua própria chave, seu plano do ChatGPT, um servidor local ou um modelo no 
 <p align="center">
   <img src="docs/poster.png" alt="Três telas do Locus: ajudantes pesquisando em paralelo, uma resposta com código que o agente escreveu e executou, e o navegador do agente acima de um chat" width="860" />
 </p>
+
+> [!TIP]
+> **O Locus está no Google Play em teste fechado e precisa de testadores.** O Google pede 12 pessoas que o mantenham instalado por 14 dias antes de publicá-lo. Leva dois minutos: [entre no grupo de testadores](https://groups.google.com/g/locus-ai-testers), [torne-se testador](https://play.google.com/apps/testing/dev.locus) e [instale pelo Google Play](https://play.google.com/store/apps/details?id=dev.locus). Detalhes, e o que saber se você usa o APK do GitHub: [Download e atualizações](#download-e-atualizações).
 
 O Locus dá a um modelo capaz mãos no seu telefone: um shell Linux, um navegador que você pode acompanhar, seus arquivos, sua agenda e seus próprios servidores. Ele planeja, trabalha ao longo de muitas etapas e pergunta antes de qualquer coisa importante. Suas chaves ficam criptografadas no aparelho, e as solicitações vão direto para o provedor que você escolheu, ou para lugar nenhum se o modelo roda no telefone.
 
