@@ -151,6 +151,14 @@ Get the latest APK from [**Releases**](https://github.com/springmusk026/locus/re
 
 On first launch, choose a model and tap **Quick start**, or go through the full setup to name your agent and install the Linux workspace.
 
+**Google Play (closed test).** Locus is in a closed test on Google Play, and Google needs testers who keep it installed for 14 days before it can go public. You can help:
+
+1. Join the testers group: [groups.google.com/g/locus-ai-testers](https://groups.google.com/g/locus-ai-testers) (sign in with the Google account you use on your phone).
+2. Open [play.google.com/apps/testing/dev.locus](https://play.google.com/apps/testing/dev.locus) and tap **Become a tester**.
+3. Install Locus from [Google Play](https://play.google.com/store/apps/details?id=dev.locus). It can take a few hours after joining before the app shows up for you.
+
+Keep it installed for 14 days, use it now and then, and leave feedback on its Play page. The Play build updates through Play and has no GitHub update check. It's signed by Google, so it can't install over an APK from Releases: back up first (Settings → Backup & restore), uninstall the GitHub version, then install from Play and restore.
+
 **Staying up to date.** Pick one:
 
 - **In the app:** turn on **Check GitHub for new versions** (setup, or Settings → About & privacy). It's off by default. Locus then asks GitHub about once a day on Wi-Fi, verifies a new APK against `SHA256SUMS.txt` and the installed app's signing key, and hands it to Android's installer for you to confirm. **Include beta versions** also offers pre-releases ([updates](docs/design/updates.md)).

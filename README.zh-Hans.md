@@ -156,6 +156,14 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 
 首次启动时，选择一个模型并点按**快速开始**，或者走完整设置流程，为你的智能体命名并安装 Linux 工作区。
 
+**Google Play（封闭测试）。** Locus 正在 Google Play 进行封闭测试，Google 要求测试者连续安装 14 天后才能正式上架。你可以这样帮忙：
+
+1. 加入测试者群组：[groups.google.com/g/locus-ai-testers](https://groups.google.com/g/locus-ai-testers)（请使用手机上的 Google 帐号登录）。
+2. 打开 [play.google.com/apps/testing/dev.locus](https://play.google.com/apps/testing/dev.locus)，点按**成为测试者**。
+3. 从 [Google Play](https://play.google.com/store/apps/details?id=dev.locus) 安装 Locus。加入后可能需要几个小时应用才会出现。
+
+请保持安装 14 天，时不时用一用，并在 Play 页面上留下反馈。Play 版本通过 Play 更新，不会检查 GitHub 更新。它由 Google 签名，因此不能覆盖安装 Releases 中的 APK：请先备份（设置 → 备份与恢复），卸载 GitHub 版本，再从 Play 安装并恢复。
+
 **保持更新。** 任选一种方式：
 
 - **在应用内：** 打开**在 GitHub 检查更新**（在初始设置中，或在“设置 → 关于与隐私”中）。默认关闭。开启后，Locus 大约每天在 Wi-Fi 下询问一次 GitHub，用 `SHA256SUMS.txt` 和已安装应用的签名密钥校验新的 APK，再交给 Android 安装程序由你确认。**包含测试版**还会提供预发布版本（[更新](docs/design/updates.md)）。
