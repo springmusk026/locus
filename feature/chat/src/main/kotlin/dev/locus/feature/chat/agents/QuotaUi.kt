@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentQuota
 import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentQuotas
+import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.QuotaProblem
 import dev.locus.core.data.acp.QuotaSupport
 import dev.locus.core.data.acp.QuotaWindow
@@ -30,6 +32,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
+import dev.locus.feature.chat.ContextMeter
 import dev.locus.feature.chat.R
 
 /**
@@ -146,4 +149,18 @@ private fun problemText(problem: QuotaProblem, agentName: String): String = when
     QuotaProblem.TIMED_OUT -> stringResource(R.string.quota_problem_timed_out, agentName)
     QuotaProblem.LINUX_MISSING -> stringResource(R.string.quota_problem_linux)
     QuotaProblem.FAILED -> stringResource(R.string.quota_problem_failed, agentName)
+}
+
+/**
+ * The header's usage button: the context meter once the agent reports its context (usage_update); before that, when
+ * the agent has a plan section ([hasPlan], docs/design/external-agents.md, "Plan quota"), a gauge that opens the same sheet.
+ */
+@Composable
+internal fun UsageButton(state: ExternalChatState, hasPlan: Boolean, onClick: () -> Unit) {
+    val usage = state.transcript.usage
+    if (usage != null) {
+        ContextMeter(usage.fraction, usage.used, onClick = onClick)
+    } else if (hasPlan) {
+        IconButton(onClick = onClick) { Icon(LocusIcons.Gauge, contentDescription = stringResource(R.string.quota_open)) }
+    }
 }

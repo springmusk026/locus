@@ -51,4 +51,3 @@ internal fun quotaView(spec: ExternalAgentSpec, sshHost: String?, state: AgentQu
         else -> QuotaView.Known(support, state ?: AgentQuotaState())
     }
 }
-

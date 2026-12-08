@@ -263,20 +263,6 @@ internal fun ExternalChatScreen(
     }
 }
 
-/**
- * The header's usage button: the context meter once the agent reports its context (usage_update); before that, when
- * the agent has a plan section ([hasPlan], docs/design/external-agents.md, "Plan quota"), a gauge that opens the same sheet.
- */
-@Composable
-private fun UsageButton(state: ExternalChatState, hasPlan: Boolean, onClick: () -> Unit) {
-    val usage = state.transcript.usage
-    if (usage != null) {
-        ContextMeter(usage.fraction, usage.used, onClick = onClick)
-    } else if (hasPlan) {
-        IconButton(onClick = onClick) { Icon(LocusIcons.Gauge, contentDescription = stringResource(R.string.quota_open)) }
-    }
-}
-
 /** Deleting the chat: asked first. */
 @Composable
 private fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
