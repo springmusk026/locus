@@ -9,7 +9,7 @@ Coding agents such as Claude Code, Codex and Gemini CLI have their own tools, pr
 
 SSH works even when the agent can't run under proot, so it's the way out when the phone can't run an agent.
 
-An external agent's chat is a separate kind of chat. Locus's own agent, its system prompt and its tool list don't change, so its prompt cache doesn't either; nothing from an external chat goes into Locus's prompts (the chats are hidden from the chat list, search, history and the "recent chats" context).
+An external agent's chat is a separate kind of chat. Locus's own agent, its system prompt and its tool list don't change, so its prompt cache doesn't either; nothing from an external chat goes into Locus's prompts (the chats are kept out of chat_history, memory suggestions and the "recent chats" context). Since 2026-12-08 they are in the user's own lists: home, search, project pages and launcher shortcuts, and any chat id opens through one route ([unified agent chats](unified-agent-chats.md), phase 1).
 
 ## The agents
 
@@ -101,7 +101,7 @@ Reached from home's top bar and from a project. Each agent is a row: logo tile, 
 | Ready | Ready (installed and signed in) | Start chat, Sign out |
 | Running | Running | Start chat |
 
-**Install** runs the agent's steps in Locus's Linux in a sheet with the step it's on, the live end of the output (the last 12 lines of all steps, newest last, Show all and Copy; colours stripped, a line rewritten with `\r` shown at its last state) and Cancel; it ends with Failed (with the output), Cancelled, or done. Once done Locus runs the agent's sign-in check before saying so: the sheet's main action is then Sign in (with Done as a text button), or Start chat when it's signed in already, and the list shows Needs sign-in or Ready straight away, never Installed while the check is still running. The list asks again (installed? signed in?) every time the screen shows, and after every sign-in attempt. What's installed shows first; the sign-in checks then run side by side, each in its own Linux run, so each row updates as its own answer comes (file checks at once; `kiro-cli whoami` about 1.5 s; `opencode auth list` and `agy usage` about 6 s, so a sign-in file of theirs is looked for first). An agent keeps its last answer while it's checked again, and one with none shows Checking… (a chat can start meanwhile); a refresh asked for during one runs after it; a check that answered replaces what a chat last saw ("asked to sign in"), so a sign-in made in the terminal, or a `-32000` that wasn't about signing in, no longer leaves an agent on Needs sign-in. **Sign in** opens the sign-in sheet ([Signing in](#signing-in)); an agent without one (OpenCode, custom agents) opens Locus's terminal with the sign-in command typed in. **Start chat** asks where: the project's folder on the phone, or the machine the project is linked to; with no project, the whole workspace on the phone. **Custom agent** adds any ACP command (name and command), editable and removable. Recent external chats are listed under the agents.
+**Install** runs the agent's steps in Locus's Linux in a sheet with the step it's on, the live end of the output (the last 12 lines of all steps, newest last, Show all and Copy; colours stripped, a line rewritten with `\r` shown at its last state) and Cancel; it ends with Failed (with the output), Cancelled, or done. Once done Locus runs the agent's sign-in check before saying so: the sheet's main action is then Sign in (with Done as a text button), or Start chat when it's signed in already, and the list shows Needs sign-in or Ready straight away, never Installed while the check is still running. The list asks again (installed? signed in?) every time the screen shows, and after every sign-in attempt. What's installed shows first; the sign-in checks then run side by side, each in its own Linux run, so each row updates as its own answer comes (file checks at once; `kiro-cli whoami` about 1.5 s; `opencode auth list` and `agy usage` about 6 s, so a sign-in file of theirs is looked for first). An agent keeps its last answer while it's checked again, and one with none shows Checking… (a chat can start meanwhile); a refresh asked for during one runs after it; a check that answered replaces what a chat last saw ("asked to sign in"), so a sign-in made in the terminal, or a `-32000` that wasn't about signing in, no longer leaves an agent on Needs sign-in. **Sign in** opens the sign-in sheet ([Signing in](#signing-in)); an agent without one (OpenCode, custom agents) opens Locus's terminal with the sign-in command typed in. **Start chat** asks where: the project's folder on the phone, or the machine the project is linked to; with no project, the whole workspace on the phone. **Custom agent** adds any ACP command (name and command), editable and removable. Recent external chats are listed under the agents (until they move out for good, [unified agent chats](unified-agent-chats.md) phase 6); they open through the normal chat route.
 
 ### The chat
 
@@ -170,7 +170,7 @@ Checked on the owner's phone (Alpine 3.24 under proot, aarch64, fake root, Alpin
 
 ## Storage
 
-A chat is a hidden row in `conversations` (`agentType = "external-agent"`, empty system prompt), which keeps the change-tracking link and deletion; its own row in `external_agent_chats` (database version 22) holds the agent's id, the machine, the folder, the ACP session id and the transcript as JSON. Custom agents are in settings (sealed like other settings that change what runs).
+A chat is a hidden row in `conversations` (`agentType = "external-agent"`, empty system prompt), which keeps the change-tracking link and deletion, and keeps it out of `observeVisible` (what the model may read); the user's lists read `observeListed`, which adds it back ([unified agent chats](unified-agent-chats.md#2-data-model)); its own row in `external_agent_chats` (database version 22) holds the agent's id, the machine, the folder, the ACP session id and the transcript as JSON. Custom agents are in settings (sealed like other settings that change what runs).
 
 ## Not in v1
 
@@ -182,6 +182,5 @@ A chat is a hidden row in `conversations` (`agentType = "external-agent"`, empty
 - Remote transports (Streamable HTTP, WebSocket) and agents reached without SSH.
 - Installing agents on the machine over SSH.
 - More agents from the registry (Qwen Code, Goose, Mistral Vibe, Cursor…), and reading the registry live.
-- External chats in home's chat list and search.
 - Signing in through Custom Tabs (it would need `androidx.browser`, a new dependency): the page opens in the default browser.
 - A sheet sign-in for OpenCode (its provider picker needs a terminal) and for custom agents.

@@ -28,7 +28,9 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +55,11 @@ class ConversationRepository @Inject constructor(
     private val chatOnlyRule: ChatOnlyRule = ChatOnlyRule.Never,
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"): deleted with the chat. Null in tests without it. */
     private val browserPages: dev.locus.core.browser.BrowserPages? = null,
+    /**
+     * External-agent chats (docs/design/unified-agent-chats.md), for the user's lists only ([listed],
+     * [listedEmptyIds], [searchListed]); null in tests without them.
+     */
+    private val externalChats: dev.locus.core.database.ExternalAgentChatDao? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -64,14 +71,33 @@ class ConversationRepository @Inject constructor(
      */
     internal var discoveryForNewChats: String? = dev.locus.core.model.DiscoveryTools.CURRENT
 
-    /** The user's chats; helper (sub-agent) chats are hidden. */
+    /**
+     * The user's Locus chats; helper (sub-agent), temporary and external-agent chats are hidden. This is what
+     * the model may see (recent chats in a new chat's prompt, chat_history, memory suggestions) and what
+     * recovery walks, so agent chats must never be in it. Lists use [listed].
+     */
     val all: Flow<List<Conversation>> = conversations.observeVisible().map { list -> list.map { it.toModel() } }
+
+    /**
+     * The chats the user's lists show (home, search, projects, launcher shortcuts): [all] plus external-agent
+     * chats (docs/design/unified-agent-chats.md). Never for anything the model reads.
+     */
+    val listed: Flow<List<Conversation>> = conversations.observeListed().map { list -> list.map { it.toModel() } }
+
+    /** Ids of [listed] chats nobody wrote in yet: empty Locus chats and agent chats without a message from the user. */
+    val listedEmptyIds: Flow<Set<String>> = externalChats?.let { dao -> combine(emptyIds(), dao.observeEmptyIds()) { own, agents -> own + agents } } ?: emptyIds()
+
+    /** Each external-agent chat's agent ([dev.locus.core.database.ExternalAgentChatEntity.agentId]), by chat id. */
+    val agentOfChat: Flow<Map<String, String>> =
+        externalChats?.observeRows()?.map { rows -> rows.associate { it.conversationId to it.agentId } } ?: flowOf(emptyMap())
 
     /** Every chat, helpers included, for screens that account for work (Activity, Insights). */
     val allWithHelpers: Flow<List<Conversation>> = conversations.observeAll().map { list -> list.map { it.toModel() } }
 
     /** Ids of chats with no messages yet (opened and left), so lists can hide them. */
-    val emptyIds: Flow<Set<String>> = conversations.observeEmptyIds().map { it.toSet() }
+    val emptyIds: Flow<Set<String>> = emptyIds()
+
+    private fun emptyIds(): Flow<Set<String>> = conversations.observeEmptyIds().map { it.toSet() }
 
     fun observe(id: String): Flow<Conversation?> = conversations.observe(id).map { it?.toModel() }
 
@@ -389,7 +415,7 @@ class ConversationRepository @Inject constructor(
 
     suspend fun setPinned(id: String, pinned: Boolean) = conversations.setPinned(id, pinned)
 
-    private val chatSearch = ChatSearch(
+    private val chatSearchSource: SearchSource =
         object : SearchSource {
             override suspend fun chats() = allOnce()
 
@@ -400,8 +426,9 @@ class ConversationRepository @Inject constructor(
                 val tree = MessageTree(links.map { TreeNode(it.id, it.parentId) })
                 return tree.path(tree.leaf(links.firstOrNull()?.activeLeafId)).toSet()
             }
-        },
-    )
+        }
+
+    private val chatSearch = ChatSearch(chatSearchSource)
 
     /**
      * The user's chats matching [query] (words match as prefixes, "quoted phrases" exactly), one per
@@ -410,6 +437,42 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun search(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> =
         chatSearch.search(query, limit, snippetTokens)
+
+    /** [search] over [listed] chats instead: titles of agent chats match too. */
+    private val listedSearch = ChatSearch(
+        object : SearchSource by chatSearchSource {
+            override suspend fun chats() = listed.first()
+        },
+    )
+
+    /**
+     * Search for the user's lists (home's search; docs/design/unified-agent-chats.md): [search] over [listed]
+     * chats, plus external-agent chats whose transcript (the user's and the agent's words) has every term,
+     * as hits without a snippet. Never for the model: chat_history uses [search].
+     */
+    suspend fun searchListed(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> {
+        val hits = listedSearch.search(query, limit, snippetTokens)
+        val parsed = dev.locus.core.data.search.SearchQuery.parse(query)
+        // Like message text, transcripts are searched only for words of two letters or more.
+        val longest = parsed.terms.flatMap { it.words }.maxByOrNull { it.length }
+        val dao = externalChats
+        if (dao == null || longest == null) return hits
+        val found = hits.mapTo(HashSet()) { it.conversation.id }
+        val chats = listed.first().associateBy { it.id }
+        val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
+            .filter { it.conversationId !in found && parsed.matchesTitle(transcriptText(it.transcript)) }
+            .mapNotNull { row -> chats[row.conversationId]?.let { ChatSearchHit(it) } }
+        return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
+    }
+
+    /** What an agent chat's transcript says, the user's and the agent's words, for [searchListed]. */
+    private fun transcriptText(json: String): String = dev.locus.core.data.acp.ExternalTranscript.decode(json).items.joinToString("\n") { item ->
+        when (item) {
+            is dev.locus.core.data.acp.ExternalItem.User -> item.text
+            is dev.locus.core.data.acp.ExternalItem.Agent -> item.text
+            else -> ""
+        }
+    }
 
     // ---- Imported chats (docs/design/import-chats.md) -------------------------------------------------
 
@@ -487,6 +550,9 @@ class ConversationRepository @Inject constructor(
         }
 
         private const val FORK_TITLE_MAX = 40
+
+        /** Agent chats whose transcript has a search's longest word, looked at further by [searchListed]. */
+        private const val TRANSCRIPT_CANDIDATES = 200
 
         const val FORK_SUFFIX = " (fork)"
 

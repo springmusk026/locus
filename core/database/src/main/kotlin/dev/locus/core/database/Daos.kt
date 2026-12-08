@@ -15,9 +15,20 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
     fun observeAll(): Flow<List<ConversationEntity>>
 
-    /** The user's chats, without hidden helper chats: home, search and history. */
+    /**
+     * The user's Locus chats, without hidden helper, temporary and external-agent chats: what the model may
+     * see (recent chats, chat_history, memory suggestions, recovery). Lists use [observeListed].
+     */
     @Query("SELECT * FROM conversations WHERE hidden = 0 ORDER BY pinned DESC, updatedAt DESC")
     fun observeVisible(): Flow<List<ConversationEntity>>
+
+    /**
+     * The chats the user's lists show (home, search, projects, launcher shortcuts): [observeVisible]'s, plus
+     * external-agent chats (hidden, so model-facing paths never see them; docs/design/unified-agent-chats.md).
+     * Never for anything the model reads.
+     */
+    @Query(OBSERVE_LISTED)
+    fun observeListed(): Flow<List<ConversationEntity>>
 
     /** Helper chats started by [parentId], oldest first. Read-only. */
     @Query("SELECT * FROM conversations WHERE parentConversationId = :parentId ORDER BY createdAt")
@@ -350,6 +361,10 @@ interface ScheduledTaskDao {
  * [workId] itself holds it without a chat yet (it claimed, then died before sending anything). A claim
  * has no chat (`runConversationId` NULL) until [ScheduledTaskDao.setRunConversation] names one.
  */
+/** [ConversationDao.observeListed]; a constant so its SQL is tested on a real SQLite. */
+const val OBSERVE_LISTED = "SELECT * FROM conversations WHERE hidden = 0 OR (agentType = 'external-agent' " +
+    "AND EXISTS (SELECT 1 FROM external_agent_chats e WHERE e.conversationId = conversations.id)) ORDER BY pinned DESC, updatedAt DESC"
+
 const val CLAIM_RUN = "UPDATE scheduled_tasks SET runWorkId = :workId, runConversationId = NULL, runStartedAt = :now " +
     "WHERE id = :id AND (runWorkId IS NULL OR runStartedAt IS NULL OR runStartedAt <= :staleBefore " +
     "OR (runWorkId = :workId AND runConversationId IS NULL))"

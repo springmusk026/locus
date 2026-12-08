@@ -38,7 +38,10 @@ import kotlinx.serialization.Serializable
 /** Coding agents (docs/design/external-agents.md); [projectId] starts chats in that project. */
 @Serializable data class AgentsRoute(val projectId: String? = null) : NavKey
 
-/** A chat with an external agent. */
+/**
+ * A chat with an external agent: an alias of [ChatRoute], kept so saved back stacks still restore. It renders the
+ * same gate (docs/design/unified-agent-chats.md); new links use [ChatRoute].
+ */
 @Serializable data class ExternalChatRoute(val chatId: String) : NavKey
 
 /** Linux health and inventory, from the Workspace's Linux card (docs/design/linux-health.md). */

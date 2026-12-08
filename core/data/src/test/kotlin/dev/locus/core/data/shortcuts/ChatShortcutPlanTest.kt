@@ -32,6 +32,17 @@ class ChatShortcutPlanTest {
     }
 
     @Test
+    fun `an agent chat is a shortcut but never a share target`() {
+        val agent = chat("agent", 50, hidden = true).copy(agentType = Conversation.EXTERNAL_AGENT)
+        val plan = ChatShortcutPlan.plan(listOf(agent, chat("a", 10), chat("tmp", 60, hidden = true)))
+        assertEquals(listOf("agent", "a"), plan.map { it.conversationId })
+        assertEquals(listOf(false, true), plan.map { it.shareable })
+        // A share naming it lands in a new chat instead: Locus's composer can't take a draft into an agent's chat.
+        assertNull(ChatShortcutPlan.shareTarget("chat:agent", plan))
+        assertEquals("a", ChatShortcutPlan.shareTarget("chat:a", plan))
+    }
+
+    @Test
     fun `labels are bounded and never empty, and no room means no shortcuts`() {
         val plan = ChatShortcutPlan.plan(listOf(chat("a", 1, title = ""), chat("b", 2, title = "x".repeat(100))))
         assertEquals("x".repeat(40), plan[0].title)

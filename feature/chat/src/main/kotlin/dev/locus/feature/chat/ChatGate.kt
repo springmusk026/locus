@@ -1,0 +1,146 @@
+package dev.locus.feature.chat
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.repository.ConversationRepository
+import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.LoadingState
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.model.Conversation
+import dev.locus.feature.chat.agents.ExternalChatRoute
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.stateIn
+
+/** Which screen a chat id opens (docs/design/unified-agent-chats.md, "One route"). */
+enum class ChatKind {
+    /** Not looked up yet. */
+    LOADING,
+
+    /** No such chat: deleted before it was opened (a stale shortcut, link or notification). */
+    MISSING,
+
+    /** Locus's own chat. */
+    LOCUS,
+
+    /** An external coding agent's chat ([Conversation.external]). */
+    AGENT,
+}
+
+/**
+ * The kind after [conversation] was read, given the one shown so far. A chat deleted while open keeps its
+ * screen, which says so itself and goes back; only a chat that was never found is [ChatKind.MISSING]. Pure.
+ */
+internal fun nextChatKind(previous: ChatKind, conversation: Conversation?): ChatKind = when {
+    conversation == null -> if (previous == ChatKind.LOADING || previous == ChatKind.MISSING) ChatKind.MISSING else previous
+    conversation.external -> ChatKind.AGENT
+    else -> ChatKind.LOCUS
+}
+
+/** Decides, from the conversation row, whether a chat id is Locus's chat or an agent's; before any chat view model exists. */
+@HiltViewModel(assistedFactory = ChatGateViewModel.Factory::class)
+class ChatGateViewModel @AssistedInject constructor(
+    @Assisted conversationId: String,
+    conversations: ConversationRepository,
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(conversationId: String): ChatGateViewModel
+    }
+
+    val kind: StateFlow<ChatKind> = conversations.observe(conversationId)
+        .runningFold(ChatKind.LOADING, ::nextChatKind)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ChatKind.LOADING)
+}
+
+/** Where a chat's links go: the app's navigation, for either kind of chat. */
+class ChatGateNavigation(
+    val onBack: () -> Unit,
+    val onOpenBrowser: () -> Unit = {},
+    /** The interactive terminal (a Locus chat's terminal panel). */
+    val onOpenTerminal: () -> Unit = {},
+    /** The terminal with a command typed in (an agent's sign-in or install). */
+    val onOpenTerminalCommand: (String) -> Unit = {},
+    /** Workspace → Linux, to set it up. */
+    val onOpenLinux: () -> Unit = {},
+    /** Another chat, with a draft for its composer. */
+    val onOpenChat: (id: String, draft: String?) -> Unit = { _, _ -> },
+    val onOpenProject: (String) -> Unit = {},
+    val onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
+    /** A workspace file in Locus's viewer, at a line when given. */
+    val onOpenWorkspaceFile: (path: String, line: Int?) -> Unit = { _, _ -> },
+)
+
+/**
+ * Any chat by id (docs/design/unified-agent-chats.md): Locus's chat ([ChatRoute]) or an external agent's
+ * ([ExternalChatRoute]), decided from the conversation before either screen's view model is made, with
+ * loading and "this chat is gone" states of its own. The app wraps it in the chat lock gate, so a locked
+ * agent chat asks to unlock like any other.
+ */
+@Composable
+fun UnifiedChatRoute(
+    conversationId: String,
+    navigation: ChatGateNavigation,
+    draft: String? = null,
+    focusMessageId: String? = null,
+    startVoice: Boolean = false,
+    viewModel: ChatGateViewModel = hiltViewModel<ChatGateViewModel, ChatGateViewModel.Factory>(key = "chat-gate:$conversationId") { it.create(conversationId) },
+) {
+    val kind by viewModel.kind.collectAsStateWithLifecycle()
+    when (kind) {
+        ChatKind.LOCUS -> ChatRoute(
+            conversationId = conversationId,
+            draft = draft,
+            onBack = navigation.onBack,
+            onOpenBrowser = navigation.onOpenBrowser,
+            onOpenTerminal = navigation.onOpenTerminal,
+            onOpenChat = navigation.onOpenChat,
+            onOpenProject = navigation.onOpenProject,
+            focusMessageId = focusMessageId,
+            startVoice = startVoice,
+            onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },
+            onOpenActivity = navigation.onOpenActivity,
+        )
+        ChatKind.AGENT -> ExternalChatRoute(
+            chatId = conversationId,
+            onBack = navigation.onBack,
+            onOpenTerminal = navigation.onOpenTerminalCommand,
+            onOpenLinux = navigation.onOpenLinux,
+            onOpenWorkspaceFile = navigation.onOpenWorkspaceFile,
+            onOpenChat = { id -> navigation.onOpenChat(id, null) },
+        )
+        ChatKind.LOADING, ChatKind.MISSING -> ChatGateState(kind, navigation.onBack)
+    }
+}
+
+/** The gate's own states: a spinner while the chat is looked up, or that it's gone with Back. */
+@Composable
+internal fun ChatGateState(kind: ChatKind, onBack: () -> Unit) {
+    LocusScreen(title = "", onBack = onBack) { padding ->
+        if (kind == ChatKind.MISSING) {
+            ErrorState(
+                stringResource(R.string.external_gone_title),
+                stringResource(R.string.external_gone_body),
+                onRetry = null,
+                modifier = Modifier.padding(padding),
+                action = { OutlinedButton(onClick = onBack) { Text(stringResource(R.string.external_back)) } },
+            )
+        } else {
+            LoadingState(Modifier.padding(padding))
+        }
+    }
+}

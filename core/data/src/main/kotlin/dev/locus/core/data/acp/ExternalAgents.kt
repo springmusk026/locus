@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -79,6 +82,20 @@ data class ExternalChatInfo(
 ) {
     companion object {
         internal fun of(row: ExternalAgentChatRow) = ExternalChatInfo(row.conversationId, row.title, row.projectId, row.agentId, row.hostId, row.updatedAt)
+    }
+}
+
+/**
+ * What an external-agent chat's agent is doing now, for the chat lists (docs/design/unified-agent-chats.md):
+ * [working] on a turn, or [asking] the user something (a permission question, or a sign-in a waiting message needs).
+ */
+data class ExternalActivity(val working: Boolean, val asking: Boolean) {
+    companion object {
+        /** [state] as the lists show it; null when the agent is idle and needs nothing. */
+        fun of(state: ExternalChatState): ExternalActivity? {
+            val asking = state.permissions.isNotEmpty() || (state.phase is ExternalPhase.SignIn && state.queued != null)
+            return ExternalActivity(state.working, asking).takeIf { it.working || it.asking }
+        }
     }
 }
 
@@ -159,6 +176,26 @@ class ExternalAgents @Inject constructor(
         withContext(Dispatchers.IO) { agentFiles.resolve(chatId, path, name, null, stored = false, onPhone = onPhone) }
     private val sessions = ConcurrentHashMap<String, ExternalAgentSession>()
     private val sessionLock = Mutex()
+
+    /** [sessions] as a flow, for [activity]. */
+    private val opened = MutableStateFlow<Map<String, ExternalAgentSession>>(emptyMap())
+
+    /**
+     * What each open chat's agent is doing, by chat id, for home's rows and project counts: only chats whose
+     * agent works or waits for the user. A turn counts as working from [ExternalRuns] too.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val activity: Flow<Map<String, ExternalActivity>> = opened.flatMapLatest { open ->
+        if (open.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(open.map { (id, session) -> session.state.map { id to ExternalActivity.of(it) }.distinctUntilChanged() }) { pairs ->
+                pairs.mapNotNull { (id, a) -> a?.let { id to it } }.toMap()
+            }
+        }
+    }.combine(runs.active) { bySession, busy ->
+        bySession + busy.associateWith { id -> bySession[id]?.copy(working = true) ?: ExternalActivity(working = true, asking = false) }
+    }.distinctUntilChanged()
 
     /** Built-in agents, then the user's own. */
     val agents: Flow<List<ExternalAgentSpec>> = settings.settings.map { s -> AgentCatalog.builtIn + s.customAgents.map(ExternalAgentSpec::custom) }
@@ -436,6 +473,7 @@ class ExternalAgents @Inject constructor(
             media = media,
         )
         sessions[chatId] = session
+        opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
         session
     }
@@ -458,6 +496,7 @@ class ExternalAgents @Inject constructor(
     /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
     suspend fun delete(chatId: String) {
         sessions.remove(chatId)?.dispose()
+        opened.value = sessions.toMap()
         runs.busy(chatId, false)
         conversations.delete(chatId)
     }

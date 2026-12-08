@@ -10,13 +10,13 @@ import dev.locus.core.ui.providerName
 import dev.locus.feature.activity.ActivityRoute as ActivityScreen
 import dev.locus.feature.analytics.AnalyticsRoute as AnalyticsScreen
 import dev.locus.feature.browser.BrowserRoute as BrowserScreen
-import dev.locus.feature.chat.ChatRoute as ChatScreen
+import dev.locus.feature.chat.ChatGateNavigation
+import dev.locus.feature.chat.UnifiedChatRoute
 import dev.locus.feature.chat.ConversationsRoute as ConversationsScreen
 import dev.locus.feature.chat.ProjectEditorRoute as ProjectEditorScreen
 import dev.locus.feature.chat.ProjectRoute as ProjectScreen
 import dev.locus.feature.chat.ProjectsRoute as ProjectsScreen
 import dev.locus.feature.chat.agents.AgentsRoute as AgentsScreen
-import dev.locus.feature.chat.agents.ExternalChatRoute as ExternalChatScreen
 import dev.locus.feature.library.LibraryRoute as LibraryScreen
 import dev.locus.feature.onboarding.OnboardingRoute as OnboardingScreen
 import dev.locus.feature.onboarding.PersonaRoute as PersonaScreen
@@ -97,22 +97,16 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
 
 /** A chat, and what opens from it or lists chats: the browser, Library, Tasks and Insights. */
 internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
-    // A locked chat asks for authentication first, however it was opened (docs/design/app-lock.md).
+    // A locked chat asks for authentication first, however it was opened (docs/design/app-lock.md). Any chat id
+    // goes through the gate, which opens Locus's chat or a coding agent's (docs/design/unified-agent-chats.md).
     entry<ChatRoute> { key ->
         ChatLockGate(appLock, key.conversationId, onBack = pop) {
-            ChatScreen(
+            UnifiedChatRoute(
                 conversationId = key.conversationId,
+                navigation = chatNavigation(backStack, pop),
                 draft = key.draft,
-                onBack = pop,
-                onOpenBrowser = { backStack.add(BrowserRoute()) },
-                onOpenTerminal = { backStack.add(TerminalRoute) },
-                onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
-                onOpenProject = { backStack.add(ProjectRoute(it)) },
                 focusMessageId = key.focusMessageId,
                 startVoice = key.voice,
-                // A sent file's Open: the Workspace's viewer on that file; back from it returns here.
-                onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
-                onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
             )
         }
     }
@@ -216,29 +210,39 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
     }
 }
 
+/** Where a chat's links lead, for Locus's chats and agents' alike. */
+private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = ChatGateNavigation(
+    onBack = pop,
+    onOpenBrowser = { backStack.add(BrowserRoute()) },
+    onOpenTerminal = { backStack.add(TerminalRoute) },
+    onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
+    // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
+    onOpenLinux = { backStack.add(WorkspaceRoute()) },
+    onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
+    onOpenProject = { backStack.add(ProjectRoute(it)) },
+    onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
+    // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
+    onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
+)
+
 /** Coding agents and the chats with them (docs/design/external-agents.md). */
-internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavKey>, pop: () -> Unit) {
+internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
     entry<AgentsRoute> { key ->
         AgentsScreen(
             projectId = key.projectId,
             onBack = pop,
-            onOpenChat = { backStack.add(ExternalChatRoute(it)) },
+            // An agent chat opens like any chat: through the gate and the lock (docs/design/unified-agent-chats.md).
+            onOpenChat = { backStack.add(ChatRoute(it)) },
             onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
             // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
             onOpenLinux = { backStack.add(WorkspaceRoute()) },
         )
     }
+    // The old route of an agent chat, kept for saved back stacks: the same gate and lock as ChatRoute.
     entry<ExternalChatRoute> { key ->
-        ExternalChatScreen(
-            chatId = key.chatId,
-            onBack = pop,
-            onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
-            onOpenLinux = { backStack.add(WorkspaceRoute()) },
-            // A file the agent sent or a tool call is about: the Workspace's viewer, at its line; back returns here.
-            onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
-            // An earlier session of the agent's, opened as its own chat.
-            onOpenChat = { backStack.add(ExternalChatRoute(it)) },
-        )
+        ChatLockGate(appLock, key.chatId, onBack = pop) {
+            UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, pop))
+        }
     }
 }
 

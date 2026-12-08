@@ -311,10 +311,12 @@ private fun ConversationRow.shownTitle(): String = if (redacted) stringResource(
 /** A locked chat leads with the padlock instead of its model's logo. */
 @Composable
 private fun ChatLeading(row: ConversationRow) {
-    if (row.locked) {
-        IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
-    } else {
-        ProviderBadge(row.providerName, row.providerUrl, row.onDevice, size = IconSize.tile, model = row.model)
+    val agent = row.agent
+    when {
+        row.locked -> IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
+        // A coding agent's chat: its logo where a Locus chat shows its provider (docs/design/unified-agent-chats.md).
+        agent != null -> dev.locus.feature.chat.agents.AgentLogo(agent.id, size = IconSize.tile)
+        else -> ProviderBadge(row.providerName, row.providerUrl, row.onDevice, size = IconSize.tile, model = row.model)
     }
 }
 
@@ -799,7 +801,14 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                         maxLines = 1,
                     )
                     else -> SupportingText(
-                        listOf(relativeTime(row.conversation.updatedAt), if (row.isScheduledRun) stringResource(R.string.chat_home_scheduled_task) else providerName(row.providerName))
+                        listOf(
+                            relativeTime(row.conversation.updatedAt),
+                            when {
+                                row.agent != null -> row.agent.name
+                                row.isScheduledRun -> stringResource(R.string.chat_home_scheduled_task)
+                                else -> providerName(row.providerName)
+                            },
+                        )
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         maxLines = 1,
                     )

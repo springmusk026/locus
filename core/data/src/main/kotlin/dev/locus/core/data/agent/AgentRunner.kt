@@ -531,6 +531,7 @@ class AgentRunner @Inject constructor(
         // A new message moves on: earlier blocked calls are no longer offered.
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         val started = start(conversationId) {
+            if (refusesExternal(conversationId)) return@start
             // Before the context overflows, fold older turns into a summary (where the provider doesn't do it itself).
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId)
@@ -572,6 +573,7 @@ class AgentRunner @Inject constructor(
         if (nothing || dev.locus.core.model.ImportedChats.isImported(conversationId) || jobs.containsKey(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         return start(conversationId) {
+            if (refusesExternal(conversationId)) return@start
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId)
             val planMode = conversations.get(conversationId)?.planMode == true
@@ -608,6 +610,13 @@ class AgentRunner @Inject constructor(
     }
 
     /**
+     * An external-agent chat (docs/design/unified-agent-chats.md): its messages go to the agent through
+     * ExternalAgents, never into Locus's transcript or a provider request. A send that reaches the runner
+     * anyway (a stale screen, a share, automation) stores nothing and runs nothing.
+     */
+    private suspend fun refusesExternal(conversationId: String): Boolean = conversations.get(conversationId)?.external == true
+
+    /**
      * Starts a saved workflow as a new task (docs/design/workflows.md): its goal is the user's message
      * and its plan rides on it as a note, never in the system prompt. It isn't queued into a running
      * task, since it's a task of its own: false when the chat is busy.
@@ -616,6 +625,7 @@ class AgentRunner @Inject constructor(
         if (jobs.containsKey(conversationId)) return null
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         return startRun(conversationId) {
+            if (refusesExternal(conversationId)) return@startRun
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId)
             val planMode = conversations.get(conversationId)?.planMode == true
@@ -639,6 +649,7 @@ class AgentRunner @Inject constructor(
     fun sendFromApp(conversationId: String, text: String, note: String): String? {
         if (text.isBlank() || jobs.containsKey(conversationId)) return null
         return startRun(conversationId) {
+            if (refusesExternal(conversationId)) return@startRun
             val planMode = conversations.get(conversationId)?.planMode == true
             conversations.appendUserMessage(conversationId, text.trim(), modeNote = ModeNote.PLAN_MODE.takeIf { planMode }, extraNotes = listOf(note))
             run(conversationId)
@@ -1438,7 +1449,8 @@ class AgentRunner @Inject constructor(
      * Everything else (the frozen system prompt, the tool list, the path) is the chat's, as for any turn.
      */
     private suspend fun run(conversationId: String, background: Boolean = false, compare: dev.locus.core.model.ModelRef? = null) {
-        val conversation = conversations.get(conversationId) ?: return
+        // An external agent's chat is the agent's (docs/design/unified-agent-chats.md): Locus's loop never runs in it.
+        val conversation = conversations.get(conversationId)?.takeUnless { it.external } ?: return
         val turn = prepareTurn(conversationId, conversation, background, compare) ?: return
         val loop = turnLoop(conversationId, turn)
         val events = TurnEvents(conversationId, turn.provider)
