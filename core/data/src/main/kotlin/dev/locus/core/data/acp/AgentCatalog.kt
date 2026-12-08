@@ -11,8 +11,17 @@ data class InstallStep(val kind: Kind, val command: String) {
         /** `npm install -g …`. */
         NPM,
 
-        /** A release archive from the ACP registry, checked against its SHA-256, unpacked and linked. */
+        /** A release archive, checked against its published checksum, unpacked and linked. */
         DOWNLOAD,
+
+        /** One of the agent's own settings, changed with its own command for Locus's Linux. */
+        SETTING,
+
+        /**
+         * Its `command` made to run the agent's JavaScript package with Alpine's Node, where the vendor's own
+         * single-file build doesn't run under proot (Copilot).
+         */
+        NODE_LAUNCHER,
     }
 }
 
@@ -81,6 +90,11 @@ data class ExternalAgentSpec(
     val signOut: String? = null,
     /** Bun-built: may stop with "Bad system call" under proot on some phones. */
     val prootRisk: Boolean = false,
+    /**
+     * Variables the agent needs in Locus's Linux (not over SSH), set for its launch, its sign-in, its
+     * sign-in check and its sign-out ([onPhone]). Flags and paths only, never a secret.
+     */
+    val phoneEnv: Map<String, String> = emptyMap(),
     /** The source the commands were checked against. */
     val source: String,
     /** A custom agent the user added. */
@@ -88,10 +102,21 @@ data class ExternalAgentSpec(
 ) {
     val runsOnPhone: Boolean get() = phoneInstall != null
 
+    /** [command] as Locus's Linux runs it: [phoneEnv] exported first. */
+    fun onPhone(command: String): String = if (phoneEnv.isEmpty()) {
+        command
+    } else {
+        phoneEnv.entries.joinToString("; ", postfix = "; ") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" } + command
+    }
+
+    /** The launch line for [where]: with [phoneEnv] on the phone, as it is over SSH. */
+    fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(command) else command
+
     /** The install steps as one script: stops at the first failure, says which step it ran. */
     fun installScript(): String? = phoneInstall?.let { steps ->
         buildString {
             appendLine("set -e")
+            if (phoneEnv.isNotEmpty()) appendLine(onPhone("true"))
             steps.forEachIndexed { i, step ->
                 appendLine("echo '${STEP_MARK}${i + 1}'")
                 appendLine(step.command)
@@ -131,6 +156,36 @@ object AgentCatalog {
     private const val NODE = "apk add --no-progress nodejs npm"
 
     /**
+     * Sets `$@` to the Codex binary codex-acp bundles (`@openai/codex-linux-*`, a musl build: its `vendor/<target>/bin/codex`,
+     * next to codex-acp or hoisted beside it), else `codex` on the PATH, else `codex-acp cli` (codex-acp src/CodexCli.ts).
+     * Found, not hard-coded: the folder names carry the CPU and npm may hoist the package.
+     */
+    internal const val CODEX = "p=\$(readlink -f \"\$(command -v codex-acp)\" 2>/dev/null); set -- codex-acp cli; " +
+        "command -v codex >/dev/null 2>&1 && set -- codex; " +
+        "for f in \"\${p%/dist/*}\"/node_modules/@openai/codex-linux-*/vendor/*/bin/codex \"\${p%/@agentclientprotocol/*}\"/@openai/codex-linux-*/vendor/*/bin/codex; do " +
+        "[ -n \"\$p\" ] && [ -x \"\$f\" ] && { set -- \"\$f\"; break; }; done"
+
+    /**
+     * Copilot on Alpine's Node instead of its own single-file build. npm's `copilot` starts
+     * `@github/copilot-linuxmusl-arm64/copilot`, a Node single executable that under proot can't resolve Node-API
+     * symbols ("Node-API symbol napi_… has not been loaded", then SIGABRT; checked on the owner's phone, 1.0.122). That
+     * build unpacks its JavaScript package to `~/.cache/copilot/pkg/<platform>/<version>` on its first run, even for
+     * `--version` (2 s, offline), and that package runs fine on Alpine's `node`, login and `--acp` included. So: unpack it
+     * once, then make `copilot` a script that runs the newest unpacked version with `/usr/bin/node` (it updates itself
+     * into a new version folder), or npm's loader when there's none.
+     */
+    private const val COPILOT_ON_NODE = "copilot --version >/dev/null 2>&1 || true\n" +
+        "rm -f /usr/local/bin/copilot\n" +
+        "cat > /usr/local/bin/copilot <<'LOCUS_EOF'\n" +
+        "#!/bin/sh\n" +
+        "d=\$(ls -d \"\$HOME\"/.cache/copilot/pkg/linuxmusl-*/*/ 2>/dev/null | sort -V | tail -n 1)\n" +
+        "if [ -n \"\$d\" ] && [ -f \"\${d}index.js\" ]; then exec /usr/bin/node \"\${d}index.js\" \"\$@\"; fi\n" +
+        "exec /usr/bin/node /usr/local/lib/node_modules/@github/copilot/npm-loader.js \"\$@\"\n" +
+        "LOCUS_EOF\n" +
+        "chmod 755 /usr/local/bin/copilot\n" +
+        "ls -d \"\$HOME\"/.cache/copilot/pkg/linuxmusl-*/*/index.js >/dev/null"
+
+    /**
      * Sets `security.auth.selectedType` to "oauth-personal" in Gemini CLI's user settings, keeping the rest,
      * so its start-up runs the Google sign-in (with Node, which Gemini CLI itself needs). A settings file
      * that isn't plain JSON is left alone and the sign-in stops with that message (the terminal is the way then).
@@ -140,15 +195,18 @@ object AgentCatalog {
         "s.security=s.security||{};s.security.auth=s.security.auth||{};s.security.auth.selectedType=\"oauth-personal\";" +
         "fs.writeFileSync(f,JSON.stringify(s,null,2))' \"\$d/settings.json\" || exit 3"
 
-    /** Downloads a registry archive for this phone's CPU, checks it, unpacks it and links [link] -> [path]. */
-    private fun download(id: String, arm64: Pair<String, String>, x64: Pair<String, String>, path: String, link: String): String {
+    /**
+     * Downloads a release archive for this phone's CPU, checks it against its published checksum ([sum]:
+     * `sha256sum`, or `sha512sum` where the vendor publishes SHA-512), unpacks it and links [link] -> [path].
+     */
+    private fun download(id: String, arm64: Pair<String, String>, x64: Pair<String, String>, path: String, link: String, sum: String = "sha256sum"): String {
         val dir = "\$HOME/.locus-agents/$id"
         val unpack = if (arm64.first.endsWith(".zip")) "unzip -q -o \"$dir/pkg\" -d \"$dir\"" else "tar -xzf \"$dir/pkg\" -C \"$dir\""
         return listOf(
             "case \"\$(uname -m)\" in aarch64) U='${arm64.first}'; S='${arm64.second}' ;; x86_64) U='${x64.first}'; S='${x64.second}' ;; *) echo \"No build for \$(uname -m)\"; exit 1 ;; esac",
             "rm -rf \"$dir\" && mkdir -p \"$dir\"",
             "curl -fsSL -o \"$dir/pkg\" \"\$U\"",
-            "echo \"\$S  $dir/pkg\" | sha256sum -c -",
+            "echo \"\$S  $dir/pkg\" | $sum -c -",
             unpack,
             "rm -f \"$dir/pkg\"",
             "ln -sf \"$dir/$path\" /usr/local/bin/$link",
@@ -204,50 +262,21 @@ object AgentCatalog {
                 InstallStep(InstallStep.Kind.PACKAGES, NODE),
                 InstallStep(InstallStep.Kind.NPM, "npm install -g @agentclientprotocol/codex-acp"),
             ),
-            // `codex-acp cli …` runs the bundled Codex CLI (codex-acp src/index.ts, src/CodexCli.ts): its device-code login
-            // prints a link and a one-time code (codex-rs/login/src/device_code_auth.rs), for a phone without a localhost browser.
+            // The device-code login prints a link and a one-time code (codex-rs/login/src/device_code_auth.rs), for a phone
+            // without a localhost browser. Run by the Codex binary codex-acp bundles ([CODEX]): through `codex-acp cli` it
+            // printed nothing for 25 s on the phone, while the binary itself printed the link and code at once.
             signIn = "codex-acp cli login --device-auth",
             login = AgentLogin(
-                command = "codex-acp cli login --device-auth",
+                command = "\"\$@\" login --device-auth",
                 source = "https://github.com/openai/codex/blob/d280a5008143790a9bd682eea95ae4ada5fd4d1f/codex-rs/login/src/device_code_auth.rs#L149-L163",
+                setup = CODEX,
             ),
             // Credentials go to \$CODEX_HOME/auth.json by default (codex-rs/config/src/types.rs AuthCredentialsStoreMode::File).
             credentialCheck = "test -s \"\${CODEX_HOME:-\$HOME/.codex}/auth.json\"",
-            signOut = "codex-acp cli logout",
+            signOut = "$CODEX\nexec \"\$@\" logout",
             desktopInstall = "npm install -g @agentclientprotocol/codex-acp",
             desktopSignIn = "codex login",
             source = "https://github.com/agentclientprotocol/codex-acp",
-        ),
-        ExternalAgentSpec(
-            id = "gemini",
-            name = "Gemini CLI",
-            command = "gemini --acp",
-            binary = "gemini",
-            phoneInstall = listOf(
-                InstallStep(InstallStep.Kind.PACKAGES, NODE),
-                InstallStep(InstallStep.Kind.NPM, "npm install -g @google/gemini-cli"),
-            ),
-            signIn = "gemini",
-            // No login command: with NO_BROWSER the Google sign-in prints a link and reads the code the page shows
-            // (packages/core/src/code_assist/oauth2.ts, authWithUserCode). It runs at start-up once the settings pick
-            // "oauth-personal", before ACP begins (packages/cli/src/gemini.tsx); it stays running, so the sign-in
-            // file appearing is what says it worked.
-            login = AgentLogin(
-                command = "gemini --acp",
-                source = "https://github.com/google-gemini/gemini-cli/blob/47337ee168e88a99efc7a3f88fefcb539156d9e6/packages/core/src/code_assist/oauth2.ts#L441-L491",
-                tty = true,
-                env = mapOf("NO_BROWSER" to "true"),
-                pasteBack = true,
-                setup = GEMINI_PICK_GOOGLE,
-            ),
-            // oauth_creds.json under \$GEMINI_CLI_HOME or ~ (oauth2.ts, storage.ts); another method chosen in the settings: can't tell.
-            credentialCheck = "d=\"\${GEMINI_CLI_HOME:-\$HOME}/.gemini\"; test -s \"\$d/oauth_creds.json\" && exit 0; " +
-                "grep -qE '\"selectedType\"[[:space:]]*:[[:space:]]*\"(gemini-api-key|vertex-ai|gateway|compute-default-credentials)\"' \"\$d/settings.json\" 2>/dev/null && exit 2; exit 1",
-            // What the CLI's own `/auth signout` deletes (packages/cli/src/ui/commands/authCommand.ts); it has no command for it.
-            signOut = "rm -f \"\${GEMINI_CLI_HOME:-\$HOME}/.gemini/oauth_creds.json\"",
-            desktopInstall = "npm install -g @google/gemini-cli",
-            desktopSignIn = "gemini",
-            source = "https://github.com/google-gemini/gemini-cli",
         ),
         ExternalAgentSpec(
             id = "opencode",
@@ -284,7 +313,9 @@ object AgentCatalog {
             command = "kiro-cli acp",
             binary = "kiro-cli",
             phoneInstall = listOf(
-                InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl unzip"),
+                // nodejs: Kiro's ACP engine runs on Node, and the Node it downloads for itself is a glibc build that dies on
+                // Alpine ("terminate called after throwing an instance of 'std::system_error'"): Alpine's own is used ([phoneEnv]).
+                InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl unzip nodejs"),
                 InstallStep(
                     InstallStep.Kind.DOWNLOAD,
                     download(
@@ -297,6 +328,9 @@ object AgentCatalog {
                         "kiro-cli",
                     ),
                 ),
+                // Locus's Linux runs everything as a fake root, so Kiro warns about root on every start, on stderr, which
+                // would crowd the agent's own errors out of the chat's banner (`Hide this warning:` line in its binary).
+                InstallStep(InstallStep.Kind.SETTING, "kiro-cli settings app.warnOnElevatedPrivileges false || true"),
             ),
             // A device flow: a link and a one-time code (kiro.dev/docs/reference/cli-commands/, `--use-device-flow`).
             signIn = "kiro-cli login --use-device-flow",
@@ -309,6 +343,9 @@ object AgentCatalog {
             signOut = "kiro-cli logout",
             desktopInstall = "https://kiro.dev/docs/getting-started/installation/",
             desktopSignIn = "kiro-cli login",
+            // `KIRO_KAS_NODE_PATH` picks the Node its v3 engine runs on ("Cannot resolve the node binary for the v3 engine:
+            // KIRO_KAS_NODE_PATH is not set…", kiro-cli 3.8.2's binary). Replacing its own Node doesn't last: it fetches it again.
+            phoneEnv = mapOf("KIRO_KAS_NODE_PATH" to "/usr/bin/node"),
             source = "https://kiro.dev/docs/cli/acp/",
         ),
         ExternalAgentSpec(
@@ -318,7 +355,9 @@ object AgentCatalog {
             binary = "copilot",
             phoneInstall = listOf(
                 InstallStep(InstallStep.Kind.PACKAGES, NODE),
-                InstallStep(InstallStep.Kind.NPM, "npm install -g @github/copilot"),
+                // The launcher script below takes npm's place at /usr/local/bin/copilot, where npm won't write over it again.
+                InstallStep(InstallStep.Kind.NPM, "rm -f /usr/local/bin/copilot; npm install -g @github/copilot"),
+                InstallStep(InstallStep.Kind.NODE_LAUNCHER, COPILOT_ON_NODE),
             ),
             // `copilot login` with `--device-code` (docs.github.com …/cli-command-reference): a link and a code. It may
             // ask to keep the token in a plain file when there's no keyring, a question the sheet shows with Yes and No.
@@ -328,7 +367,10 @@ object AgentCatalog {
                 source = "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
                 tty = true,
             ),
-            // No check: its token may be in a keyring or in ~/.copilot/config.json beside its settings; its ACP says "auth required".
+            // `copilot login` lists the account under "loggedInUsers" in ~/.copilot/config.json (\$COPILOT_HOME), with the token
+            // there or in a keyring (seen on the phone after a device-code sign-in). No listed account is signed out.
+            credentialCheck = "f=\"\${COPILOT_HOME:-\$HOME/.copilot}/config.json\"; test -s \"\$f\" || exit 1; " +
+                "tr -d ' \\t\\r\\n' < \"\$f\" | grep -q '\"loggedInUsers\":\\[{' && exit 0; exit 1",
             desktopInstall = "npm install -g @github/copilot",
             desktopSignIn = "copilot login",
             source = "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server",
@@ -338,15 +380,82 @@ object AgentCatalog {
             name = "Antigravity",
             command = "agy acp",
             binary = "agy",
-            // The registry ships glibc builds only: not for Alpine's musl, so desktop only.
-            phoneInstall = null,
-            signIn = null,
-            desktopInstall = "https://antigravity.google/docs/install/?tab=cli",
-            desktopSignIn = "agy",
-            source = "https://antigravity.google/docs/ide/extensions",
+            phoneInstall = listOf(
+                InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl tar"),
+                // Google's own musl builds, as its installer picks them on Alpine (antigravity.google/cli/install.sh:
+                // "linux_${'$'}{arch}_musl" when /lib/libc.musl-*.so.1 is there): manifests/linux_arm64_musl.json and
+                // linux_amd64_musl.json, 1.5.26, checked 2026-12-08. A static binary; it updates itself afterwards.
+                InstallStep(
+                    InstallStep.Kind.DOWNLOAD,
+                    download(
+                        "agy",
+                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-arm-musl/cli_linux_arm64_musl.tar.gz" to
+                            "8e4fed4ceacc980cdaeafbaa94783073e5a6ce6e7e82dde276c03b35f5c7c7b853b19b88d9ec733c216c0f55968377fbb5becbb10a8f6bbad1d5c48e77e373a1",
+                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-x64-musl/cli_linux_x64_musl.tar.gz" to
+                            "5a4431a730ec72f8bd6e049bc921ca34d310eb6c785f0796c64c08e210cd529c9c6fedee9386653e2dc1820e819341988473114ccc4b597f2159907d00435cb6",
+                        "antigravity",
+                        "agy",
+                        sum = "sha512sum",
+                    ),
+                ),
+            ),
+            // ACP's own terminal sign-in: `agy acp --login` ("Log in with Google interactively, then exit (ACP terminal auth)",
+            // `agy acp --help`; the `terminal-login` method its initialize lists). It prints a Google link and reads back the
+            // code the page shows ("Then paste the authorization code, or the full URL of the page you land on").
+            signIn = "agy acp --login",
+            login = AgentLogin(
+                command = "agy acp --login",
+                source = "https://antigravity.google/docs/cli/acp",
+                pasteBack = true,
+            ),
+            // `agy usage` needs a sign-in: without one it says "Please sign in to view account usage" and exits 1. Its tokens
+            // are in the keyring or, without one (as here), in its own encrypted store: no file to look for.
+            credentialCheck = "out=\$(agy usage </dev/null 2>&1); c=\$?; [ \$c -eq 0 ] && exit 0; " +
+                "printf '%s' \"\$out\" | grep -qi 'sign in' && exit 1; exit 2",
+            desktopInstall = "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            desktopSignIn = "agy acp --login",
+            source = "https://antigravity.google/docs/cli/acp",
+        ),
+    )
+
+    /**
+     * Agents no longer offered but still found by id, so their chats stay readable and can go on: Gemini CLI, replaced
+     * by Antigravity (Google's successor to it) on 2026-12-08.
+     */
+    val legacy: List<ExternalAgentSpec> = listOf(
+        ExternalAgentSpec(
+            id = "gemini",
+            name = "Gemini CLI",
+            command = "gemini --acp",
+            binary = "gemini",
+            phoneInstall = listOf(
+                InstallStep(InstallStep.Kind.PACKAGES, NODE),
+                InstallStep(InstallStep.Kind.NPM, "npm install -g @google/gemini-cli"),
+            ),
+            signIn = "gemini",
+            // No login command: with NO_BROWSER the Google sign-in prints a link and reads the code the page shows
+            // (packages/core/src/code_assist/oauth2.ts, authWithUserCode). It runs at start-up once the settings pick
+            // "oauth-personal", before ACP begins (packages/cli/src/gemini.tsx); it stays running, so the sign-in
+            // file appearing is what says it worked.
+            login = AgentLogin(
+                command = "gemini --acp",
+                source = "https://github.com/google-gemini/gemini-cli/blob/47337ee168e88a99efc7a3f88fefcb539156d9e6/packages/core/src/code_assist/oauth2.ts#L441-L491",
+                tty = true,
+                env = mapOf("NO_BROWSER" to "true"),
+                pasteBack = true,
+                setup = GEMINI_PICK_GOOGLE,
+            ),
+            // oauth_creds.json under \$GEMINI_CLI_HOME or ~ (oauth2.ts, storage.ts); another method chosen in the settings: can't tell.
+            credentialCheck = "d=\"\${GEMINI_CLI_HOME:-\$HOME}/.gemini\"; test -s \"\$d/oauth_creds.json\" && exit 0; " +
+                "grep -qE '\"selectedType\"[[:space:]]*:[[:space:]]*\"(gemini-api-key|vertex-ai|gateway|compute-default-credentials)\"' \"\$d/settings.json\" 2>/dev/null && exit 2; exit 1",
+            // What the CLI's own `/auth signout` deletes (packages/cli/src/ui/commands/authCommand.ts); it has no command for it.
+            signOut = "rm -f \"\${GEMINI_CLI_HOME:-\$HOME}/.gemini/oauth_creds.json\"",
+            desktopInstall = "npm install -g @google/gemini-cli",
+            desktopSignIn = "gemini",
+            source = "https://github.com/google-gemini/gemini-cli",
         ),
     )
 
     fun find(id: String, custom: List<CustomAgent>): ExternalAgentSpec? =
-        builtIn.firstOrNull { it.id == id } ?: custom.firstOrNull { it.id == id }?.let(ExternalAgentSpec::custom)
+        builtIn.firstOrNull { it.id == id } ?: legacy.firstOrNull { it.id == id } ?: custom.firstOrNull { it.id == id }?.let(ExternalAgentSpec::custom)
 }

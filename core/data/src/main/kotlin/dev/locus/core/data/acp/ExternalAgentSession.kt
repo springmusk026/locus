@@ -137,7 +137,7 @@ class ExternalAgentSession(
     fun send(text: String, preface: String? = null) {
         val prompt = text.trim()
         if (prompt.isEmpty() || _state.value.working || _state.value.queued != null) return
-        _state.update { it.copy(transcript = it.transcript.user(prompt, clock())) }
+        _state.update { it.copy(transcript = it.transcript.user(prompt, clock()), failed = null) }
         persistSoon()
         val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
         if (_state.value.phase == ExternalPhase.Ready) {
@@ -239,7 +239,7 @@ class ExternalAgentSession(
         closing = false
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING)) }
         // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem.
-        val transport = runCatching { launcher.launch(spec.command, where, scope) }.getOrElse { e ->
+        val transport = runCatching { launcher.launch(spec.launchCommand(where), where, scope) }.getOrElse { e ->
             if (e is CancellationException) throw e
             offline(launchProblem(e, where))
             return null
@@ -306,13 +306,39 @@ class ExternalAgentSession(
     private suspend fun newSession(c: AcpClient, info: AcpAgentInfo?, previous: String?): AcpSessionStart? = try {
         c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
     } catch (e: AcpException) {
-        if (e.code != AcpException.AUTH_REQUIRED) throw e
+        if (!wantsSignIn(e)) throw e
         signIn(info)
         null
     } catch (e: AcpTimeoutException) {
         if (signedIn() == true) throw e
         signIn(info, ExternalPhase.SignIn.Why.TIMED_OUT, stop = true, stderr = c.stderrTail())
         null
+    }
+
+    /**
+     * Whether an error from the agent means "sign in": ACP's auth_required code, and either the agent's words
+     * say so ([AcpException.mentionsSignIn]) or Locus's check finds no sign-in. A -32000 about something else
+     * from an agent that is signed in (Kiro's "temporarily suspended") is the agent's error, not a sign-in.
+     */
+    private suspend fun wantsSignIn(e: AcpException): Boolean =
+        e.code == AcpException.AUTH_REQUIRED && (e.mentionsSignIn || signedIn() == false)
+
+    /** Sends the message the agent last answered with an error again ([ExternalChatState.failed]). */
+    fun retry() {
+        val failed = _state.value.failed ?: return
+        if (_state.value.working || _state.value.queued != null) return
+        _state.update { it.copy(failed = null) }
+        if (_state.value.phase == ExternalPhase.Ready) {
+            runPrompt(failed.prompt)
+        } else {
+            _state.update { it.copy(queued = failed.prompt) }
+            connect()
+        }
+    }
+
+    /** Closes the error banner ([ExternalChatState.failed]); the notice stays in the transcript. */
+    fun dismissFailure() {
+        _state.update { it.copy(failed = null) }
     }
 
     /**
@@ -346,12 +372,15 @@ class ExternalAgentSession(
             } catch (_: AcpClosedException) {
                 // The connection's end is reported by its watcher.
             } catch (e: AcpException) {
-                if (e.code == AcpException.AUTH_REQUIRED) {
+                if (wantsSignIn(e)) {
                     // The message goes again once the user has signed in.
                     _state.update { it.copy(transcript = it.transcript.settle(), queued = text) }
                     signIn(_state.value.agent)
                 } else {
-                    _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, e.message), phase = ExternalPhase.Ready) }
+                    // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help.
+                    val words = ExternalFailure.readable(e.message.orEmpty())
+                    val failure = ExternalFailure(words, text)
+                    _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, words.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure) }
                 }
             } finally {
                 onBusy(false)

@@ -1967,7 +1967,7 @@
     <string name="chat_home_agents">Agentes de código</string>
     <string name="chat_project_screen_agents">Chatear con un agente de código</string>
     <string name="agents_title">Agentes de código</string>
-    <string name="agents_intro">Claude, Codex, Gemini y otros agentes de código, en un chat aquí. Se ejecutan en Linux en este teléfono o en un ordenador vinculado a un proyecto por SSH.</string>
+    <string name="agents_intro">Claude, Codex, Antigravity y otros agentes de código, en un chat aquí. Se ejecutan en Linux en este teléfono o en un ordenador vinculado a un proyecto por SSH.</string>
     <string name="agents_section_agents">Agentes</string>
     <string name="agents_section_chats">Chats recientes con agentes</string>
     <string name="agents_add_custom">Añadir un agente personalizado</string>
@@ -1992,11 +1992,13 @@
     <string name="agents_cant_start_yet">Instálalo primero en el teléfono, o vincula un proyecto a un ordenador por SSH para ejecutarlo allí.</string>
     <string name="agents_on_phone">En este teléfono</string>
     <string name="agents_custom_command">Locus lo inicia con:</string>
-    <string name="agents_no_phone_build">%1$s no tiene versión para el Linux del teléfono. Ejecútalo en un ordenador vinculado a un proyecto.</string>
+    <string name="agents_no_phone_build">%1$s todavía no funciona en el Linux de Locus en el teléfono. Úsalo en un ordenador vinculado a un proyecto.</string>
     <string name="agents_install_steps">La instalación ejecuta estos pasos en el Linux de Locus:</string>
     <string name="agents_step_packages">Añadir los paquetes que necesita: %1$s</string>
     <string name="agents_step_npm">Instalar %1$s con npm</string>
-    <string name="agents_step_download">Descargar su versión, comprobarla con el SHA-256 publicado y descomprimirla</string>
+    <string name="agents_step_download">Descargar su versión, comprobarla con la suma de verificación publicada y descomprimirla</string>
+    <string name="agents_step_setting">Cambiar uno de sus ajustes: %1$s</string>
+    <string name="agents_step_node_launcher">Ejecutarlo con el Node.js de Alpine: su propio ejecutable de un solo archivo no funciona en el Linux de Locus</string>
     <string name="agents_install">Instalar</string>
     <string name="agents_installed_body">Instalado en el Linux de Locus.</string>
     <string name="agents_proot_risk_title">Puede no funcionar en todos los teléfonos</string>
@@ -2051,6 +2053,8 @@
     <string name="agents_try_again">Reintentar</string>
     <string name="agents_install_cancelled_body">No se terminó nada. Vuelve a instalar cuando quieras.</string>
     <string name="agents_install_output">Salida</string>
+    <string name="agents_output_show_all">Mostrar todo</string>
+    <string name="agents_output_show_less">Mostrar menos</string>
     <string name="external_more">Más opciones</string>
     <string name="external_reconnect">Reconectar</string>
     <string name="external_delete">Eliminar chat</string>
@@ -2148,6 +2152,7 @@
     <string name="signin_failed_title">El inicio de sesión no terminó</string>
     <string name="signin_failed_body">El inicio de sesión de %1$s se detuvo.</string>
     <string name="signin_failed_code">El inicio de sesión de %1$s se detuvo (salida %2$d).</string>
+    <string name="signin_failed_crash">El programa de %1$s se bloqueó (%2$s).</string>
     <string name="signin_timed_out">El inicio de sesión no terminó en 15 minutos, cuando caducan sus códigos. Reintenta para obtener uno nuevo.</string>
     <string name="signin_output">Lo que mostró</string>
     <string name="signin_terminal">Usar la terminal</string>
@@ -2169,6 +2174,8 @@
     <string name="external_sign_in_how">Cómo iniciar sesión</string>
     <string name="external_try_anyway">Intentar igualmente</string>
     <string name="external_show_output">Ver salida del agente</string>
+    <string name="external_failed_title">%1$s respondió con un error</string>
+    <string name="external_open_link">Abrir enlace</string>
     <string name="external_retry">Reintentar</string>
     <string name="external_problem_timeout_start">%1$s se inició pero no respondió en 30 segundos.</string>
     <string name="external_problem_timeout_session">%1$s no abrió una sesión en 45 segundos.</string>

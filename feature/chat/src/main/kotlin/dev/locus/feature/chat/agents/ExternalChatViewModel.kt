@@ -97,6 +97,10 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun reconnect() = session.value?.reconnect()
 
+    fun retry() = session.value?.retry()
+
+    fun dismissFailure() = session.value?.dismissFailure()
+
     /** Starts the agent without Locus's sign-in check, for when the user knows it's signed in another way. */
     fun tryAnyway() = session.value?.reconnect(anyway = true)
 

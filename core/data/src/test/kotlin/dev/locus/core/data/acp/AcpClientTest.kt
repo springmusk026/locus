@@ -5,6 +5,8 @@ import dev.locus.core.data.acp.FakeAcpAgent.Companion.params
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.s
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -192,5 +194,51 @@ class AcpClientTest {
         client.start()
         val e = assertFailsWith<AcpException> { client.newSession("/workspace") }
         assertEquals(AcpException.AUTH_REQUIRED, e.code)
+    }
+
+    /** Kiro 3.8.2 on the phone, answering a prompt from a suspended account (request id made up). */
+    private val kiroSuspended = "Your User ID is temporarily suspended. We detected unusual user activity and locked it as a security precaution. " +
+        "To restore access, please contact our support team to verify your identity: https://support.aws.amazon.com/#/contacts/kiro (Request ID: 00000000-0000-4000-8000-000000000000)"
+
+    @Test
+    fun `only a -32000 about signing in reads as one`() {
+        val data = buildJsonObject { put("errorType", "TemporarilySuspendedError"); put("retryErrorType", "CLIENT_ERROR"); put("requestId", "00000000-0000-4000-8000-000000000000") }
+        assertFalse(AcpException(AcpException.AUTH_REQUIRED, kiroSuspended, data).mentionsSignIn)
+        assertTrue(AcpException(AcpException.AUTH_REQUIRED, "Authentication required").mentionsSignIn)
+        assertTrue(AcpException(AcpException.AUTH_REQUIRED, "Not logged in. Run /login").mentionsSignIn)
+        assertTrue(AcpException(AcpException.AUTH_REQUIRED, "Error", buildJsonObject { put("reason", "auth_required") }).mentionsSignIn)
+        assertEquals("https://support.aws.amazon.com/#/contacts/kiro", ExternalFailure(kiroSuspended, "hi").link)
+        assertNull(ExternalFailure("Quota exceeded", "hi").link)
+    }
+
+    @Test
+    fun `an agent's last stderr is kept even when it comes after its stdout closed`() = kotlinx.coroutines.runBlocking {
+        // Kiro on the phone: the banner showed its start-up warning and not the line saying why it died, written last.
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        try {
+            val stderr = java.io.PipedOutputStream()
+            val process = object : dev.locus.core.data.mcp.StdioProcess {
+                override val stdin = java.io.ByteArrayOutputStream()
+                override val stdout = java.io.ByteArrayInputStream(ByteArray(0))
+                override val stderr = java.io.PipedInputStream(stderr)
+                override val isAlive = false
+                override val exitCode: Int? = 1
+                override suspend fun stop() = Unit
+            }
+            stderr.write("Warning: first\n".toByteArray())
+            val transport = StreamTransport(process, scope)
+            val client = AcpClient(transport, scope, Host(), files = false, terminalAuth = false)
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.delay(300)
+                stderr.write("terminate called after throwing an instance of 'std::system_error'\n".toByteArray())
+                stderr.close()
+            }
+            client.start()
+            val end = kotlinx.coroutines.withTimeout(5_000) { client.connection.awaitEnd() }
+            assertEquals(AcpEnd.Exited(1), end)
+            assertTrue("terminate called" in client.stderrTail(), client.stderrTail())
+        } finally {
+            scope.cancel()
+        }
     }
 }

@@ -70,15 +70,18 @@ internal fun whereLabel(where: ExternalWhere): String = when (where) {
     is ExternalWhere.Ssh -> stringResource(R.string.agents_where_on_machine, where.hostLabel)
 }
 
-/** A command to copy or run, in the code font on the code surface; scrolls sideways rather than wrapping. */
+/**
+ * A command to copy or run, in the code font on the code surface; scrolls sideways rather than wrapping.
+ * [wrap]: program output, read whole rather than scrolled.
+ */
 @Composable
-internal fun CommandBlock(command: String, modifier: Modifier = Modifier) {
+internal fun CommandBlock(command: String, modifier: Modifier = Modifier, wrap: Boolean = false) {
     CodeSurface(modifier.fillMaxWidth()) {
         SupportingText(
             command,
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            (if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(horizontal = Spacing.md, vertical = Spacing.sm),
             style = LocusType.code,
-            softWrap = false,
+            softWrap = wrap,
         )
     }
 }

@@ -32,7 +32,7 @@ class ExternalAgentSessionTest {
         }
     }
 
-    private val spec = AgentCatalog.builtIn.first { it.id == "gemini" }
+    private val spec = AgentCatalog.legacy.first { it.id == "gemini" }
 
     private fun TestScope.session(
         agents: MutableList<FakeAcpAgent>,
@@ -373,5 +373,54 @@ class ExternalAgentSessionTest {
         s.connect()
         val offline = s.state.first { (it.phase as? ExternalPhase.Offline)?.problem != null }
         assertEquals("initialize", assertIs<ExternalProblem.Timeout>((offline.phase as ExternalPhase.Offline).problem).method)
+    }
+
+    @Test
+    fun `a -32000 that isn't about signing in is the agent's error, with Retry, not a sign-in`() = runTest {
+        // Kiro on the phone, signed in, its account suspended: Locus opened the sign-in sheet, whose login said "Already logged in".
+        val message = "Your User ID is temporarily suspended. We detected unusual user activity and locked it as a security precaution. " +
+            "To restore access, please contact our support team to verify your identity: https://support.aws.amazon.com/#/contacts/kiro (Request ID: 00000000-0000-4000-8000-000000000000)"
+        val data = buildJsonObject { put("errorType", "TemporarilySuspendedError"); put("retryErrorType", "CLIENT_ERROR"); put("requestId", "00000000-0000-4000-8000-000000000000") }
+        val agents = mutableListOf<FakeAcpAgent>()
+        var fail = true
+        val s = session(agents, signedIn = { true }, configure = { a ->
+            a.on["session/prompt"] = { _ ->
+                if (fail) {
+                    error(received.last()["id"]!!, -32000, message, data)
+                    null
+                } else {
+                    update(text("Hello"))
+                    buildJsonObject { put("stopReason", "end_turn") }
+                }
+            }
+        })
+        s.send("hi")
+        val failed = s.state.first { it.failed != null }
+        assertEquals(ExternalPhase.Ready, failed.phase)
+        assertEquals(message.substringBefore(" (Request ID"), failed.failed?.message)
+        assertEquals("https://support.aws.amazon.com/#/contacts/kiro", failed.failed?.link)
+        assertNull(failed.queued)
+        fail = false
+        s.retry()
+        val done = s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        assertNull(done.failed)
+        assertEquals(1, done.transcript.items.count { it is ExternalItem.User })
+        assertEquals(2, agents.single().sent("session/prompt").size)
+    }
+
+    @Test
+    fun `a -32000 without words about signing in still asks for one when the check finds none`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        var checks = 0
+        // The check can't tell before the session opens, then finds no sign-in when the agent says -32000.
+        val s = session(agents, signedIn = { if (checks++ == 0) null else false }, configure = { a ->
+            a.on["session/prompt"] = { _ ->
+                error(received.last()["id"]!!, -32000, "Request failed")
+                null
+            }
+        })
+        s.send("hi")
+        val signIn = s.state.first { it.phase is ExternalPhase.SignIn }
+        assertEquals("hi", signIn.queued)
     }
 }

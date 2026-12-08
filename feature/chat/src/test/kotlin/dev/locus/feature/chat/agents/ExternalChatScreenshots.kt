@@ -172,6 +172,28 @@ class ExternalChatScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun kiroCrashed() = snap("external-exited-kiro", variants = two + Variant.Font200) {
+        val kiro = AgentCatalog.builtIn.first { it.id == "kiro" }
+        val stderr = "Warning: Kiro CLI is running as root. Tools and commands can create root-owned files or change permissions. Restart without sudo unless elevated access is intentional.\n" +
+            "Hide this warning: kiro-cli settings app.warnOnElevatedPrivileges false\nterminate called after throwing an instance of 'std::system_error'\n  what():  No error information"
+        ExternalChatScreen(phone.copy(spec = kiro), true, ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.Exited(1, stderr))), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun agentError() = snap("external-agent-error", heightDp = 1100, variants = two + Variant.Font200) {
+        val kiro = AgentCatalog.builtIn.first { it.id == "kiro" }
+        val raw = "Your User ID is temporarily suspended. We detected unusual user activity and locked it as a security precaution. " +
+            "To restore access, please contact our support team to verify your identity: https://support.aws.amazon.com/#/contacts/kiro (Request ID: 00000000-0000-4000-8000-000000000000)"
+        val message = dev.locus.core.data.acp.ExternalFailure.readable(raw)
+        val transcript = dev.locus.core.data.acp.ExternalTranscript().user("Add a dark mode toggle", 0L).notice(dev.locus.core.data.acp.ExternalItem.Notice.Kind.FAILED, message)
+        ExternalChatScreen(
+            phone.copy(spec = kiro), true,
+            ExternalChatState(phase = ExternalPhase.Ready, transcript = transcript, failed = dev.locus.core.data.acp.ExternalFailure(message, "Add a dark mode toggle")),
+            emptyMap(), null, ExternalChatActions(),
+        )
+    }
+
+    @Test
     fun gone() = snap("external-gone", variants = two) {
         ExternalChatScreen(null, false, ExternalChatState(), emptyMap(), null, ExternalChatActions())
     }

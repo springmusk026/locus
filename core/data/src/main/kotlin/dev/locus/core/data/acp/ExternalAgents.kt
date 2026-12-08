@@ -83,6 +83,8 @@ data class AgentInstall(
     val total: Int,
     val log: String,
     val result: Result? = null,
+    /** Once done: whether the agent is signed in already (its check), null when it can't tell or has no check. */
+    val signedIn: Boolean? = null,
 ) {
     enum class Result { DONE, FAILED, CANCELLED, LINUX_MISSING }
 
@@ -137,18 +139,7 @@ class ExternalAgents @Inject constructor(
         linux.status,
         signedIn,
     ) { (list, found), outcome, running, linuxStatus, signed ->
-        list.associate { a ->
-            a.id to when {
-                !a.runsOnPhone -> AgentPhoneStatus.DESKTOP_ONLY
-                linuxStatus != LinuxStatus.Ready -> AgentPhoneStatus.LINUX_MISSING
-                a.id in running -> AgentPhoneStatus.RUNNING
-                found == null -> AgentPhoneStatus.CHECKING
-                a.binary !in found -> AgentPhoneStatus.NOT_INSTALLED
-                // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
-                signed[a.id] == false -> AgentPhoneStatus.NEEDS_SIGN_IN
-                else -> outcome[a.id] ?: if (signed[a.id] == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED
-            }
-        }
+        list.associate { a -> a.id to statusOf(a, linuxStatus == LinuxStatus.Ready, a.id in running, found, signed[a.id], outcome[a.id]) }
     }
 
     private val _install = MutableStateFlow<AgentInstall?>(null)
@@ -164,9 +155,15 @@ class ExternalAgents @Inject constructor(
             val script = binaries.joinToString("; ") { "command -v '$it' >/dev/null 2>&1 && echo '$it'" } + "; true"
             val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000).output }.getOrNull() ?: return@launch
             val present = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            installed.value = present
             // Then whether each installed agent is signed in: its own sign-in file, nothing read from it.
-            signedIn.value = list.filter { it.binary in present && it.credentialCheck != null }.associate { it.id to signIns.signedIn(it) }
+            val signed = list.filter { it.binary in present && it.credentialCheck != null }.associate { it.id to signIns.signedIn(it) }
+            // A check that answered is newer than what a chat once saw ("asked to sign in"): that would otherwise outlive a sign-in
+            // in the terminal, or a -32000 that wasn't about signing in, and keep the list on Needs sign-in.
+            outcomes.update { o -> fresh(o, signed) }
+            // The checks first, then what's installed: a just-installed agent goes from Not installed straight to Needs sign-in
+            // or Ready, never through Installed (no check answer yet) while the other agents' checks run.
+            signedIn.value = signed
+            installed.value = present
         }
     }
 
@@ -237,7 +234,10 @@ class ExternalAgents @Inject constructor(
                     }
                 }
             }
-            _install.update { it?.copy(result = result) }
+            // Whether it's signed in already (a sign-in kept from before), so the sheet offers Sign in or Start chat, and the
+            // list shows Needs sign-in rather than Installed: asked before the sheet says Done.
+            val signed = if (result == AgentInstall.Result.DONE) signIns.signedIn(spec) else null
+            _install.update { it?.copy(result = result, signedIn = signed) }
             refresh()
         }
     }
@@ -252,32 +252,37 @@ class ExternalAgents @Inject constructor(
 
     private suspend fun runInstall(agentId: String, script: String, total: Int): AgentInstall.Result {
         val process = linux.startPiped(script, emptyMap())
-        val log = TextTail(6_000)
+        val log = InstallLog { line ->
+            when {
+                line.startsWith(ExternalAgentSpec.STEP_MARK) -> {
+                    line.removePrefix(ExternalAgentSpec.STEP_MARK).trim().toIntOrNull()?.let { n -> _install.update { it?.copy(step = n.coerceIn(1, total)) } }
+                    false
+                }
+                else -> !line.startsWith(ExternalAgentSpec.DONE_MARK)
+            }
+        }
         try {
             withContext(Dispatchers.IO) {
                 runCatching { process.outputStream.close() }
                 coroutineScope {
-                    val streams = listOf(process.inputStream, process.errorStream).map { stream ->
+                    // Read as it comes, not line by line: a progress line rewritten with \r shows its latest state ([InstallLog]).
+                    val streams = listOf(process.inputStream, process.errorStream).mapIndexed { i, stream ->
                         async {
-                            stream.bufferedReader().useLines { lines ->
-                                lines.forEach { line ->
-                                    when {
-                                        line.startsWith(ExternalAgentSpec.STEP_MARK) -> {
-                                            val n = line.removePrefix(ExternalAgentSpec.STEP_MARK).trim().toIntOrNull() ?: return@forEach
-                                            _install.update { it?.copy(step = n.coerceIn(1, total)) }
-                                        }
-                                        line.startsWith(ExternalAgentSpec.DONE_MARK) -> Unit
-                                        else -> {
-                                            log.append(line + "\n")
-                                            _install.update { it?.copy(log = log.text()) }
-                                        }
-                                    }
+                            stream.reader(Charsets.UTF_8).use { reader ->
+                                val chunk = CharArray(BUFFER)
+                                while (true) {
+                                    val n = reader.read(chunk)
+                                    if (n < 0) break
+                                    log.feed(i, String(chunk, 0, n))
+                                    _install.update { it?.copy(log = log.text()) }
                                 }
                             }
                         }
                     }
                     streams.forEach { it.await() }
                 }
+                log.close()
+                _install.update { it?.copy(log = log.text()) }
             }
             val code = withContext(Dispatchers.IO) { process.waitFor() }
             return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
@@ -406,10 +411,34 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_MARK = "@@locus-signed-in "
         private const val CHECK_TIMEOUT_MS = 15_000L
         private const val CHECK_CHARS = 2_000
+        private const val BUFFER = 4_096
 
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
 
         private fun live(phase: ExternalPhase) = phase is ExternalPhase.Ready || phase is ExternalPhase.Working
+
+        /** [outcomes] without those of agents whose sign-in check just answered (true or false): the check is newer. */
+        internal fun fresh(outcomes: Map<String, AgentPhoneStatus>, signed: Map<String, Boolean?>): Map<String, AgentPhoneStatus> =
+            outcomes - signed.filterValues { it != null }.keys
+
+        /** An agent's state on the phone from what's known of it ([statuses]). */
+        internal fun statusOf(
+            spec: ExternalAgentSpec,
+            linuxReady: Boolean,
+            running: Boolean,
+            installed: Set<String>?,
+            signedIn: Boolean?,
+            outcome: AgentPhoneStatus?,
+        ): AgentPhoneStatus = when {
+            !spec.runsOnPhone -> AgentPhoneStatus.DESKTOP_ONLY
+            !linuxReady -> AgentPhoneStatus.LINUX_MISSING
+            running -> AgentPhoneStatus.RUNNING
+            installed == null -> AgentPhoneStatus.CHECKING
+            spec.binary !in installed -> AgentPhoneStatus.NOT_INSTALLED
+            // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
+            signedIn == false -> AgentPhoneStatus.NEEDS_SIGN_IN
+            else -> outcome ?: if (signedIn == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED
+        }
     }
 }

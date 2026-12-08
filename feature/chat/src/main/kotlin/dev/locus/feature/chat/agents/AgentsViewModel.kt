@@ -3,6 +3,7 @@ package dev.locus.feature.chat.agents
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.AgentSignIn
@@ -64,7 +65,8 @@ class AgentsViewModel @Inject constructor(
         projects.all,
         settings.settings,
     ) { (agents, statuses), chats, projectList, s ->
-        val names = agents.associate { it.id to it.name }
+        // Chats with an agent no longer listed (Gemini CLI) keep its name.
+        val names = (AgentCatalog.legacy + agents).associate { it.id to it.name }
         val hosts = s.sshHosts.associateBy { it.id }
         val projectNames = projectList.associate { it.id to it.name }
         AgentsUiState(
@@ -94,9 +96,7 @@ class AgentsViewModel @Inject constructor(
     private val _starting = MutableStateFlow(false)
     val starting: StateFlow<Boolean> = _starting
 
-    init {
-        external.refresh()
-    }
+    // No refresh here: the screen asks for one each time it shows (LifecycleResumeEffect in AgentsRoute), the first time included.
 
     fun refresh() = external.refresh()
 

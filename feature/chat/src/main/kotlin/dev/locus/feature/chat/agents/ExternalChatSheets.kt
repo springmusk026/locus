@@ -126,7 +126,7 @@ private fun ChatInstallSheet(header: ExternalChatHeader, install: AgentInstall, 
             onSignIn = actions.onOpenTerminal,
             onOpenLinux = actions.onOpenLinux,
         ),
-        // Dismissing a finished install starts the agent again; its sign-in check then opens the sign-in sheet.
-        onSignInAgent = {},
+        // Done starts the agent again; its sign-in check then opens the sign-in sheet. No other next step here.
+        onSignInAgent = null,
     )
 }

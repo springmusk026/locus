@@ -120,4 +120,60 @@ class LoginOutputTest {
     fun `trailing punctuation isn't part of the link`() {
         assertEquals("https://example.com/device", LoginOutput.read("Open https://example.com/device.").url)
     }
+
+    /**
+     * Verbatim from the owner's phone (2026-12-08, Alpine aarch64 under proot): the Codex binary codex-acp bundles
+     * (`@openai/codex-linux-arm64`, 0.172.0) run as `codex login --device-auth` with its output piped, colours and all;
+     * only the one-time code is replaced by a made-up one.
+     */
+    private val codexOnPhone = "\nWelcome to Codex [v\u001B[90m0.172.0\u001B[0m]\n\u001B[90mOpenAI's command-line coding agent\u001B[0m\n\n" +
+        "Follow these steps to sign in with ChatGPT using device code authorization:\n\n" +
+        "1. Open this link in your browser and sign in to your account\n   \u001B[94mhttps://auth.openai.com/codex/device\u001B[0m\n\n" +
+        "2. Enter this one-time code \u001B[90m(expires in 15 minutes)\u001B[0m\n   \u001B[94mQZ7X-K4M2P\u001B[0m\n\n" +
+        "\u001B[90mContinue only if you started this login in Codex. If a website or another person gave you this code, cancel.\u001B[0m\n\n"
+
+    /**
+     * Verbatim from the phone (2026-12-08): `agy acp --login` (Antigravity CLI 1.5.26, linux-arm64-musl) with its output
+     * piped; the PKCE challenge and state are replaced, the scopes cut short.
+     */
+    private val antigravity = "Open this link in a browser to log in with Google:\n\n" +
+        "  https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com" +
+        "&code_challenge=X&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code" +
+        "&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+openid&state=X\n\n" +
+        "Then paste the authorization code, or the full URL of the page you land on, and press Enter:\n\n"
+
+    @Test
+    fun `Codex's prompt on the phone is read through its colours`() {
+        val p = LoginOutput.read(codexOnPhone)
+        assertEquals("https://auth.openai.com/codex/device", p.url)
+        assertEquals("QZ7X-K4M2P", p.code)
+        assertEquals(LoginPrompt.Flow.DEVICE_CODE, p.flow)
+        assertFalse('\u001B' in LoginOutput.clean(codexOnPhone))
+    }
+
+    @Test
+    fun `Antigravity's login gives the Google link and asks for the code back`() {
+        val p = LoginOutput.read(antigravity)
+        assertTrue(p.url!!.startsWith("https://accounts.google.com/o/oauth2/auth?access_type=offline"))
+        assertTrue(p.url!!.endsWith("state=X"))
+        assertEquals(LoginPrompt.Flow.PASTE_CODE, p.flow)
+    }
+
+    @Test
+    fun `a login that's signed in already says so`() {
+        assertTrue(LoginOutput.alreadySignedIn("error: Already logged in, please logout with kiro-cli logout first\n"))
+        assertTrue(LoginOutput.alreadySignedIn("\u001B[31mYou are already signed in.\u001B[0m"))
+        assertFalse(LoginOutput.alreadySignedIn("Logged in with Builder ID"))
+        assertFalse(LoginOutput.alreadySignedIn("Login cancelled"))
+    }
+
+    @Test
+    fun `the agent's last words skip blank lines, colours and Kiro's root warning`() {
+        // Kiro 3.8.2's ACP start on the phone, before Alpine's Node: its warning, then why it died.
+        val stderr = "Warning: Kiro CLI is running as root. Tools and commands can create root-owned files or change permissions. " +
+            "Restart without sudo unless elevated access is intentional.\nHide this warning: kiro-cli settings app.warnOnElevatedPrivileges false\n\n" +
+            "\u001B[31mterminate called after throwing an instance of 'std::system_error'\u001B[0m\n  what():  No error information\n"
+        assertEquals("terminate called after throwing an instance of 'std::system_error'\n  what():  No error information", AgentOutput.lastWords(stderr))
+        assertEquals("c\nd", AgentOutput.lastWords("a\nb\nc\nd", lines = 2))
+    }
 }
