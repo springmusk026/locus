@@ -17,6 +17,9 @@ import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import dev.locus.core.designsystem.CodeTextStyle
+import dev.locus.core.designsystem.InlineCodeChip
+import dev.locus.core.markdown.inlineCodeChips
+import androidx.compose.ui.graphics.Color
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.markdown.rememberMathText
 import kotlinx.coroutines.delay
@@ -34,8 +37,17 @@ private fun chatTypography(): MarkdownTypography = markdownTypography(
     text = LocusType.body,
     paragraph = LocusType.body,
     code = CodeTextStyle,
-    inlineCode = CodeTextStyle,
+    // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size.
+    inlineCode = InlineCodeChip.style,
 )
+
+/** The renderer's colours with inline code's chip fill ([InlineCodeChip.fill]); [text] for a muted block. */
+@Composable
+private fun chatColors(text: Color? = null) = if (text == null) {
+    com.mikepenz.markdown.m3.markdownColor(inlineCodeBackground = InlineCodeChip.fill)
+} else {
+    com.mikepenz.markdown.m3.markdownColor(text = text, inlineCodeBackground = InlineCodeChip.fill)
+}
 
 /**
  * GitHub-flavoured Markdown for a saved message. Parsed during composition (`immediate`) rather than
@@ -52,6 +64,8 @@ internal fun AssistantMarkdown(text: String) {
         Markdown(
             state,
             typography = chatTypography(),
+            colors = chatColors(),
+            extendedSpans = inlineCodeChips(),
             components = SavedChatComponents,
             annotator = math.annotator,
             inlineContent = math.inlineContent,
@@ -73,7 +87,8 @@ internal fun ThoughtMarkdown(text: String) {
             state,
             annotator = math.annotator,
             inlineContent = math.inlineContent,
-            colors = com.mikepenz.markdown.m3.markdownColor(text = MaterialTheme.colorScheme.onSurfaceVariant),
+            colors = chatColors(text = MaterialTheme.colorScheme.onSurfaceVariant),
+            extendedSpans = inlineCodeChips(),
             typography = markdownTypography(
                 h1 = LocusType.cardTitle,
                 h2 = LocusType.cardTitle,
@@ -84,7 +99,7 @@ internal fun ThoughtMarkdown(text: String) {
                 text = body,
                 paragraph = body,
                 code = CodeTextStyle,
-                inlineCode = CodeTextStyle,
+                inlineCode = InlineCodeChip.style,
             ),
             components = SavedChatComponents,
             modifier = Modifier.fillMaxWidth(),
@@ -121,7 +136,14 @@ internal fun StreamingAssistantMarkdown(text: String) {
         }
         GuardedLinks {
             SelectionContainer {
-                Markdown(streamingMarkdownState = state, typography = chatTypography(), components = StreamingChatComponents, modifier = Modifier.fillMaxWidth())
+                Markdown(
+                    streamingMarkdownState = state,
+                    typography = chatTypography(),
+                    colors = chatColors(),
+                    extendedSpans = inlineCodeChips(),
+                    components = StreamingChatComponents,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

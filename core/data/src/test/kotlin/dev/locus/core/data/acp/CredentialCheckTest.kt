@@ -95,6 +95,9 @@ class CredentialCheckTest {
         assertEquals(0, check("opencode"))
         program("opencode", "", 159)
         assertEquals(2, check("opencode"))
+        // A stored key answers without starting opencode.
+        file(".local/share/opencode/auth.json", "{\"openai\":{}}")
+        assertEquals(0, check("opencode"))
     }
 
     @Test
@@ -107,6 +110,10 @@ class CredentialCheckTest {
         // Offline, say: not a word about signing in, so Locus can't tell.
         program("agy", "Error: dial tcp: lookup cloudcode-pa.googleapis.com: no such host", 1)
         assertEquals(2, check("antigravity-acp"))
+        // Its sign-in kept in a file (the phone, no keyring) answers without asking Google.
+        program("agy", "Error: Please sign in to view account usage.", 1)
+        file(".gemini/antigravity-cli/antigravity-oauth-token", "x")
+        assertEquals(0, check("antigravity-acp"))
     }
 
     @Test

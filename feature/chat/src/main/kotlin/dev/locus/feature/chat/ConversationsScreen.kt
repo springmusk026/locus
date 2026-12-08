@@ -401,7 +401,10 @@ internal fun ConversationsScreen(
                     val settings = Locus.settings
                     Button(onClick = { settings?.open(SettingsDestination.Models) ?: actions.onOpenSettings() }) { Text(stringResource(R.string.chat_home_choose_model)) }
                 }
-                else -> HomeList(ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil, needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool)
+                else -> HomeList(
+                    ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil,
+                    needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool, onStarters = prompts?.openStarters,
+                )
             }
         }
     }
@@ -481,6 +484,8 @@ private fun HomeList(
     now: Long = System.currentTimeMillis(),
     waiting: List<WaitingEntry> = emptyList(),
     activeTool: (String) -> String? = { null },
+    /** Opens the starter prompts, offered while Home has no chats; null where prompts aren't offered. */
+    onStarters: (() -> Unit)? = null,
 ) {
     // The chat that needs the user most, featured on top while it's active. Once Needs you lists what's waiting
     // (answerable there), the featured card is the chat that's working.
@@ -542,12 +547,15 @@ private fun HomeList(
             item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenWorkspace) }
             item(key = "files") { RecentFiles(state, actions.onOpenWorkspaceFile, Modifier.entrance(3)) }
         }
-        if (state.rows.isEmpty()) emptyHomeItems(state.offerImport, actions)
+        if (state.rows.isEmpty()) emptyHomeItems(state.offerImport, actions, onStarters)
     }
 }
 
-/** Home with no chats yet: the import offer, while it stands, and the note that there are none. */
-private fun LazyListScope.emptyHomeItems(offerImport: Boolean, actions: HomeActions) {
+/**
+ * Home with no chats yet: the import offer, while it stands, starter prompts by role (docs/design/saved-prompts.md),
+ * and the note that there are none.
+ */
+private fun LazyListScope.emptyHomeItems(offerImport: Boolean, actions: HomeActions, onStarters: (() -> Unit)? = null) {
     // Someone switching from ChatGPT or Claude: their history, offered while Home has no chats.
     if (offerImport) {
         item(key = "import") {
@@ -560,6 +568,21 @@ private fun LazyListScope.emptyHomeItems(offerImport: Boolean, actions: HomeActi
                 onDismiss = actions.onDismissImport,
                 modifier = Modifier.animateItem().padding(top = Spacing.md).entrance(2),
             )
+        }
+    }
+    // What Locus is for, by what the user does: prompts to add, which `/` then offers in the ask bar.
+    onStarters?.let { open ->
+        item(key = "starters") {
+            LocusCard(Modifier.animateItem().padding(top = Spacing.md).entrance(2), onClick = open) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(LocusIcons.Sparkle, size = IconSize.tile, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
+                        Text(stringResource(R.string.chat_home_starters_title), style = LocusType.cardTitle)
+                        SupportingText(stringResource(R.string.chat_home_starters_body), style = LocusType.rowSupporting)
+                    }
+                    RowChevron()
+                }
+            }
         }
     }
     item(key = "first") {

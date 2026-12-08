@@ -14,7 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.locus.core.agent.prompt.PromptSearch
+import dev.locus.core.ui.promptPreview
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.data.repository.PromptRepository
 import dev.locus.core.designsystem.ActionRow
@@ -35,6 +35,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SavedPrompt
 import dev.locus.core.ui.PromptEditorSheet
+import dev.locus.core.ui.StarterPromptsSheet
 import dev.locus.core.ui.promptUses
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,9 @@ sealed interface LibraryPromptSheet {
     /** [prompt] null: a new one. [error] says why the last save failed. */
     data class Edit(val prompt: SavedPrompt?, val error: UiText? = null) : LibraryPromptSheet
     data class Remove(val prompt: SavedPrompt) : LibraryPromptSheet
+
+    /** Starter prompts by role (docs/design/saved-prompts.md, "Starter prompts"). */
+    data class Starters(val error: UiText? = null) : LibraryPromptSheet
 }
 
 /** Library's saved prompts: make, edit, reorder and remove them (docs/design/saved-prompts.md). */
@@ -82,6 +86,20 @@ class LibraryPromptsViewModel @Inject constructor(private val repository: Prompt
                 throw e
             } catch (e: Exception) {
                 _sheet.value = LibraryPromptSheet.Edit(prompt, UiText.Res(R.string.library_prompts_save_failed))
+            }
+        }
+    }
+
+    /** Adds starter prompts as ordinary saved prompts; the sheet stays open and shows them added. */
+    fun addStarters(prompts: List<SavedPrompt>) {
+        viewModelScope.launch {
+            try {
+                repository.addAll(prompts)
+                if (_sheet.value is LibraryPromptSheet.Starters) _sheet.value = LibraryPromptSheet.Starters()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_sheet.value is LibraryPromptSheet.Starters) _sheet.value = LibraryPromptSheet.Starters(UiText.Res(dev.locus.core.ui.R.string.ui_starter_failed))
             }
         }
     }
@@ -130,6 +148,12 @@ internal fun PromptsCard(viewModel: LibraryPromptsViewModel, sheetsOnly: Boolean
             onDismiss = { viewModel.open(null) },
             onConfirm = { viewModel.remove(s.prompt) },
         )
+        is LibraryPromptSheet.Starters -> StarterPromptsSheet(
+            saved = all,
+            onAdd = viewModel::addStarters,
+            onDismiss = { viewModel.open(null) },
+            error = s.error?.asString(),
+        )
         null -> Unit
     }
     if (sheetsOnly) return
@@ -146,6 +170,8 @@ internal fun PromptsCard(viewModel: LibraryPromptsViewModel, sheetsOnly: Boolean
             }
             if (all.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
             AddRow(stringResource(R.string.library_prompts_new)) { viewModel.open(LibraryPromptSheet.Edit(null)) }
+            GroupDivider(inset = Insets.iconRow)
+            AddRow(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters), icon = LocusIcons.Sparkle) { viewModel.open(LibraryPromptSheet.Starters()) }
         }
     }
 }
@@ -155,7 +181,7 @@ private fun PromptLibraryRow(prompt: SavedPrompt, first: Boolean, last: Boolean,
     val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
     ExpandableRow(
         title = prompt.name,
-        subtitle = PromptSearch.preview(prompt.text),
+        subtitle = promptPreview(prompt.text),
         icon = LocusIcons.Prompt,
         iconDescription = stringResource(R.string.library_prompts_icon),
     ) {

@@ -706,7 +706,7 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
             val actions = TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept)
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
         }
     } // ProvideLocusFeedback
 }
@@ -1318,10 +1318,12 @@ private fun ChatBody(
     host: LivePanelHost,
     content: TranscriptContent,
     actions: TranscriptActions,
+    /** Opens the starter prompts from a new chat's suggestions; null where prompts aren't offered. */
+    onStarters: (() -> Unit)? = null,
 ) {
     val emptyChat = !state.loading && state.items.isEmpty()
     if (emptyChat && !state.run.running && ui.panel == null) {
-        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary)
+        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary, onStarters = onStarters)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -2029,7 +2031,7 @@ private val SUGGESTIONS = listOf(
 )
 
 @Composable
-private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false) {
+private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false, onStarters: (() -> Unit)? = null) {
     Column(
         modifier.fillMaxSize().padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
@@ -2048,6 +2050,13 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
                     AccentTile(accent, icon, size = IconSize.tileSmall)
                     Text(text, Modifier.padding(start = Spacing.md), style = LocusType.rowSupporting)
                 }
+            }
+        }
+        // More, by what the user does: starter prompts to add, then offered by `/` (docs/design/saved-prompts.md).
+        onStarters?.let { open ->
+            TextButton(onClick = open, modifier = Modifier.entrance(SUGGESTIONS.size + 2)) {
+                Icon(LocusIcons.Sparkle, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
+                Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters))
             }
         }
     }
@@ -2239,25 +2248,29 @@ private fun AssistantText(
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     // Compact buttons, pulled left so the first icon lines up with the reply's text.
     val action = Modifier.offset(x = -Spacing.lg)
-    // One meta line: the finished task's time and cost, then what this turn cost (the last request's
-    // prompt, everything the turn wrote, the share from cache). On-device replies show the backend and
-    // speed instead (or as well). With a receipt it opens the run's details.
-    val meta = replyMeta(LocalResources.current, usage, speed, receipt)
+    // One quiet fact (the task's cost when known, else its time; an on-device reply's speed; the turn's
+    // tokens), which opens the details: the run's receipt, or this reply's own figures.
+    val resources = LocalResources.current
+    val meta = replyFact(resources, usage, speed, receipt)
+    val details = remember(usage, speed, resources) { replyDetails(resources, usage, speed) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    val opensDetails = receipt != null || details.isNotEmpty()
     val metaBelow = largeFont()
     val metaText: @Composable (String, Modifier) -> Unit = { line, modifier ->
-        Text(
+        SupportingText(
             line,
-            // Wraps to a second line on narrow phones rather than cutting "% cached" off.
             modifier.then(
-                if (receipt == null) Modifier
+                if (!opensDetails) Modifier
                 else Modifier.clip(MaterialTheme.shapes.small)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.chat_receipt_show_details)) { showReceipt = true }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.chat_receipt_show_details)) {
+                        if (receipt != null) showReceipt = true else showDetails = true
+                    }
                     .heightIn(min = Sizes.touchTarget)
                     .wrapContentHeight(Alignment.CenterVertically)
                     .padding(horizontal = Spacing.xs),
             ),
             style = LocusType.mono,
-            maxLines = if (metaBelow) Int.MAX_VALUE else 3,
+            maxLines = 1,
         )
     }
     Column {
@@ -2320,7 +2333,10 @@ private fun AssistantText(
         // On its own line, so the usage line beside the actions keeps its room.
         if (reading) ReadingChip(onStop = onReadAloud)
     }
-    if (showReceipt && receipt != null) ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false })
+    if (showReceipt && receipt != null) {
+        ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
+    }
+    if (showDetails && receipt == null && details.isNotEmpty()) ReplyDetailsSheet(details, onDismiss = { showDetails = false })
 }
 
 
@@ -2571,9 +2587,10 @@ private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, paused: Boo
 /** "Paused at the task budget": which limit, what's been used, with Stop and Continue under it. */
 @Composable
 private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
+    val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     Banner(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Tone.Caution, modifier, title = stringResource(R.string.chat_screen_budget_paused), actionsBelow = true) {
-        TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
-        Button(onClick = { onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
+        TextButton(onClick = { haptics.reject(); onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
+        Button(onClick = { haptics.confirm(); onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
     }
 }
 

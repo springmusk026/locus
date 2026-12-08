@@ -30,6 +30,13 @@ object PromptSearch {
     /** The first line of [text] with words in it, for a one-line preview. */
     fun preview(text: String): String = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
+    /**
+     * A saved prompt's one-line preview in a list: its first line with words in it, read as a person reads it
+     * ([PromptTemplate.readable]): "Translate into [Language], keeping the tone:", never `{{field:Language|Spanish}}`.
+     */
+    fun preview(text: String, variableName: (PromptVariable) -> String): String =
+        preview(PromptTemplate.parse(text).readable(variableName))
+
     private val WORD_BREAK = Regex("[^\\p{L}\\p{N}]+")
     private val MARKS = Regex("\\p{M}+")
 

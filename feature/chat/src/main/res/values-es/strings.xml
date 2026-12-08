@@ -554,6 +554,8 @@
     <string name="chat_home_import_title">Trae tus chats de ChatGPT o Claude</string>
     <string name="chat_home_import_body">Importa su exportación de datos para tener aquí tus chats anteriores: de solo lectura, con búsqueda, y un chat nuevo puede continuar desde uno. El archivo se lee en este teléfono.</string>
     <string name="chat_home_import_action">Importar chats</string>
+    <string name="chat_home_starters_title">Prompts de inicio</string>
+    <string name="chat_home_starters_body">Prompts listos para estudiar, escribir, una pequeña empresa, investigar, programar y el día a día. Añade los que te gusten.</string>
     <string name="chat_home_setup_ssh_title">Agrega una máquina</string>
     <string name="chat_home_setup_ssh_body">Deja que el agente ejecute comandos en un equipo al que accedes por SSH.</string>
     <string name="chat_home_setup_ssh_action">Agregar una máquina</string>
@@ -1280,6 +1282,7 @@
     <string name="chat_reply_meta_in">%1$s de entrada</string>
     <string name="chat_reply_meta_out">%1$s de salida</string>
     <string name="chat_reply_meta_cached">%1$d%% en caché</string>
+    <string name="chat_reply_speed">Velocidad</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">Se cortó la conexión antes de que terminara la respuesta.</string>

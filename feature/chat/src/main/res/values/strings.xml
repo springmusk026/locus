@@ -533,6 +533,8 @@
     <string name="chat_home_import_title">Bring your ChatGPT or Claude chats</string>
     <string name="chat_home_import_body">Import their data export to keep your old chats here: read-only, searchable, and a new chat can pick up from one. The file is read on this phone.</string>
     <string name="chat_home_import_action">Import chats</string>
+    <string name="chat_home_starters_title">Starter prompts</string>
+    <string name="chat_home_starters_body">Ready-made prompts for study, writing, a small business, research, code and everyday life. Add the ones you like.</string>
     <string name="chat_home_setup_ssh_title">Add a machine</string>
     <string name="chat_home_setup_ssh_body">Let the agent run commands on a computer you reach over SSH.</string>
     <string name="chat_home_setup_ssh_action">Add a machine</string>
@@ -1244,6 +1246,7 @@
     <string name="chat_reply_meta_in">%1$s in</string>
     <string name="chat_reply_meta_out">%1$s out</string>
     <string name="chat_reply_meta_cached">%1$d%% cached</string>
+    <string name="chat_reply_speed">Speed</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">The connection dropped before the reply finished.</string>

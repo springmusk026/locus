@@ -443,7 +443,20 @@ class UiScreenshots : ScreenshotTest() {
 
     @Test
     fun promptPickerEmpty() = snap("prompt-picker-empty", heightDp = 800) {
-        PromptPickerSheet(emptyList(), onPick = {}, onNew = {}, onDismiss = {})
+        PromptPickerSheet(emptyList(), onPick = {}, onNew = {}, onDismiss = {}, onStarters = {})
+    }
+
+    /** Starter prompts by role: students first, one already added (by its name), Add all for the rest. */
+    @Test
+    fun starterPrompts() = snap("starter-prompts", heightDp = 1500) {
+        StarterPromptsSheet(saved = listOf(SavedPrompt("s", "Quiz me on a PDF", "Quiz me.")), onAdd = {}, onDismiss = {})
+    }
+
+    /** Every starter of a role added: no Add all, a check on each. */
+    @Test
+    fun starterPromptsAllAdded() = snap("starter-prompts-all-added", heightDp = 1500) {
+        val resources = androidx.compose.ui.platform.LocalResources.current
+        StarterPromptsSheet(saved = StarterPrompts.of(StarterRole.STUDENTS).map { it.toSaved(resources) }, onAdd = {}, onDismiss = {}, error = "Couldn't add the prompts. Try again.")
     }
 
     /** A prompt's blanks: two fields, one with a default, and the clipboard it needed was empty. */

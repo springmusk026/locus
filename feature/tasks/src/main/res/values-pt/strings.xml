@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tasks_list_title">Tarefas agendadas</string>
     <plurals name="tasks_list_status_running">
         <item quantity="one">%1$d em execução</item>
@@ -168,6 +168,96 @@
     <string name="tasks_reminders_snoozed">adiado</string>
     <string name="tasks_failure_list">Não foi possível ler a lista de tarefas.</string>
     <string name="tasks_failure_cancel_reminder">Não foi possível cancelar o lembrete.</string>
+    <string name="tasks_failure_reminder_repeat">Não foi possível alterar o lembrete.</string>
+    <string name="tasks_reminder_sheet_next">Próximo: %1$s</string>
+    <string name="tasks_reminder_sheet_save">Salvar</string>
+    <string name="tasks_reminder_repeat">Repetir</string>
+    <string name="tasks_reminder_kind_once">Uma vez</string>
+    <string name="tasks_reminder_kind_daily">Todo dia</string>
+    <string name="tasks_reminder_kind_weekdays">Dias úteis</string>
+    <string name="tasks_reminder_kind_weekly">Toda semana</string>
+    <string name="tasks_reminder_kind_monthly">Todo mês</string>
+    <string name="tasks_reminder_kind_hourly">Toda hora</string>
+    <string name="tasks_reminder_every">A cada</string>
+    <plurals name="tasks_reminder_unit_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">hora</item>
+        <item quantity="many">horas</item>
+        <item quantity="other">horas</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">dia</item>
+        <item quantity="many">dias</item>
+        <item quantity="other">dias</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_weeks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">semana</item>
+        <item quantity="many">semanas</item>
+        <item quantity="other">semanas</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_months" tools:ignore="ImpliedQuantity">
+        <item quantity="one">mês</item>
+        <item quantity="many">meses</item>
+        <item quantity="other">meses</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_times" tools:ignore="ImpliedQuantity">
+        <item quantity="one">vez</item>
+        <item quantity="many">vezes</item>
+        <item quantity="other">vezes</item>
+    </plurals>
+    <string name="tasks_reminder_every_invalid">Digite um número de 1 a %1$d.</string>
+    <string name="tasks_reminder_on_days">Nos dias</string>
+    <string name="tasks_reminder_days_none">Escolha pelo menos um dia.</string>
+    <string name="tasks_reminder_ends">Termina</string>
+    <string name="tasks_reminder_end_never">Nunca</string>
+    <string name="tasks_reminder_end_after">Depois de algumas vezes</string>
+    <string name="tasks_reminder_end_on">Em uma data</string>
+    <string name="tasks_reminder_after">Depois de</string>
+    <string name="tasks_reminder_count_invalid">Digite um número de 1 a %1$d.</string>
+    <string name="tasks_reminder_until">Última data</string>
+    <string name="tasks_reminder_until_pick">Escolha uma data</string>
+    <string name="tasks_reminder_until_before">A última data é anterior à próxima vez, então ele nunca apareceria.</string>
+    <string name="tasks_reminder_next_times">Próximas vezes: %1$s</string>
+    <string name="tasks_reminder_series_note">As mudanças valem a partir da próxima vez.</string>
+    <string name="tasks_reminder_month_end_note">Se o mês não tiver esse dia, é usado o último dia do mês.</string>
+    <string name="tasks_reminder_skip">Pular a próxima</string>
+    <string name="tasks_reminder_delete">Excluir</string>
+    <string name="tasks_reminder_delete_series">Excluir todas</string>
+    <string name="tasks_reminder_delete_title">Excluir “%1$s”?</string>
+    <string name="tasks_reminder_delete_body">Todas as vezes que ainda faltam são canceladas. Para pular só uma, abra o lembrete e toque em Pular a próxima.</string>
+    <string name="tasks_reminder_skipped">Pulado. Próxima vez: %1$s</string>
+    <string name="tasks_reminder_skipped_ended">Pulado. Era a última vez, então o lembrete terminou.</string>
+    <plurals name="tasks_reminder_summary_hours">
+        <item quantity="one">A cada %1$d hora</item>
+        <item quantity="many">A cada %1$d horas</item>
+        <item quantity="other">A cada %1$d horas</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_days">
+        <item quantity="one">A cada %1$d dia</item>
+        <item quantity="many">A cada %1$d dias</item>
+        <item quantity="other">A cada %1$d dias</item>
+    </plurals>
+    <string name="tasks_reminder_summary_weekdays">Todo dia útil</string>
+    <plurals name="tasks_reminder_summary_weeks">
+        <item quantity="one">A cada %1$d semana: %2$s</item>
+        <item quantity="many">A cada %1$d semanas: %2$s</item>
+        <item quantity="other">A cada %1$d semanas: %2$s</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_months">
+        <item quantity="one">A cada %1$d mês, no dia %2$d</item>
+        <item quantity="many">A cada %1$d meses, no dia %2$d</item>
+        <item quantity="other">A cada %1$d meses, no dia %2$d</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_left">
+        <item quantity="one">mais %1$d vez</item>
+        <item quantity="many">mais %1$d vezes</item>
+        <item quantity="other">mais %1$d vezes</item>
+    </plurals>
+    <string name="tasks_reminder_summary_last">última vez</string>
+    <string name="tasks_reminder_summary_until">até %1$s</string>
+    <string name="tasks_reminder_summary_hour">A cada hora</string>
+    <string name="tasks_reminder_summary_day">Todo dia</string>
+    <string name="tasks_reminder_summary_week">Toda semana: %1$s</string>
+    <string name="tasks_reminder_summary_month">Todo mês, no dia %1$d</string>
     <string name="tasks_failure_create">Não foi possível criar a tarefa.</string>
     <string name="tasks_failure_save">Não foi possível salvar a tarefa.</string>
     <string name="tasks_failure_turn_on">Não foi possível ativar a tarefa.</string>

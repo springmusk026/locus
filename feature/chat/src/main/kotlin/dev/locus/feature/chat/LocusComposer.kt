@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -203,8 +204,8 @@ internal fun LocusComposer(
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
-    val canSend = composerCanSend(text, enabled, running, asking, hasExtras = attachments.isNotEmpty() || picked != null)
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, canSend, canListen, imeSend)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
+    val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
     ComposerSheets(
         sheet = sheet,
@@ -254,10 +255,10 @@ internal fun LocusComposer(
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand)
         ComposerMentionList(mention, mentions, text, box, onTextChange)
-        ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), onSend, focus, panels, box, attach)
+        ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), send, focus, panels, box, attach)
         ComposerControlRow(
             settings, actions, flags, onSheet, onAsideChange,
-            ComposerSendActions(onSend, onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = actions.onVoiceMode),
+            ComposerSendActions(send, stop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = actions.onVoiceMode),
         )
     }
 }
@@ -538,7 +539,7 @@ internal fun SlashSuggestions(
         matches.forEach { p ->
             ListRow(
                 title = p.name,
-                subtitle = dev.locus.core.agent.prompt.PromptSearch.preview(p.text),
+                subtitle = dev.locus.core.ui.promptPreview(p.text),
                 onClick = { onPick(p) },
                 leading = { IconTile(LocusIcons.Prompt) },
             )
@@ -588,6 +589,18 @@ internal fun ComposerSuggestionList(tag: String, content: @Composable androidx.c
             GroupDivider(inset = Spacing.lg)
         }
     }
+}
+
+/**
+ * Send confirms and Stop rejects (docs/design/design-system.md, "Haptics"), from the button and the
+ * keyboard's Send alike: [onSend] and [onStop] with their haptic first.
+ */
+@Composable
+private fun rememberSendStopHaptics(onSend: () -> Unit, onStop: () -> Unit): Pair<() -> Unit, () -> Unit> {
+    val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
+    val send by androidx.compose.runtime.rememberUpdatedState(onSend)
+    val stop by androidx.compose.runtime.rememberUpdatedState(onStop)
+    return remember(haptics) { Pair({ haptics.confirm(); send() }, { haptics.reject(); stop() }) }
 }
 
 /** The `/` list, for tests. */

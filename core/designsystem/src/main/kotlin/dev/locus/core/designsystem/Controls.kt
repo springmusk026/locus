@@ -71,10 +71,11 @@ fun SwitchRow(
     } else {
         null
     }
+    val haptics = rememberLocusHaptics()
     ListRow(
         title = title,
         modifier = modifier
-            .toggleable(value = checked, enabled = enabled && !busy, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(value = checked, enabled = enabled && !busy, role = Role.Switch, onValueChange = { haptics.toggle(it); onCheckedChange(it) })
             .then(if (busyState != null) Modifier.semantics { stateDescription = busyState } else Modifier),
         subtitle = subtitle,
         titleMaxLines = 2,
@@ -113,9 +114,10 @@ fun InlineSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val haptics = rememberLocusHaptics()
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = { haptics.toggle(it); onCheckedChange(it) },
         modifier = modifier.semantics { this.contentDescription = contentDescription },
         enabled = enabled,
     )

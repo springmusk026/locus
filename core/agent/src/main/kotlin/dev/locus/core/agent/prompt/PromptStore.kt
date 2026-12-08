@@ -44,6 +44,27 @@ class PromptStore(private val home: AgentHome) {
         return saved
     }
 
+    /**
+     * Adds [prompts] at the end in one write (starter prompts, docs/design/saved-prompts.md), skipping any the
+     * user already has ([alreadySaved]) and stopping at [SavedPrompt.MAX_PROMPTS]. Each is checked with
+     * [validate] first, so nothing is written when one can't be saved. Returns the ones added.
+     */
+    @Synchronized
+    fun addAll(prompts: List<SavedPrompt>, now: Long = System.currentTimeMillis()): List<SavedPrompt> {
+        prompts.forEach(::validate)
+        val list = current().toMutableList()
+        val added = mutableListOf<SavedPrompt>()
+        for (p in prompts) {
+            if (list.size < SavedPrompt.MAX_PROMPTS && !alreadySaved(p, list)) {
+                val saved = p.copy(id = UUID.randomUUID().toString(), name = p.name.trim(), createdAt = now, updatedAt = now)
+                list += saved
+                added += saved
+            }
+        }
+        if (added.isNotEmpty()) write(list)
+        return added
+    }
+
     @Synchronized
     fun delete(id: String): Boolean {
         val list = current()
@@ -109,6 +130,13 @@ class PromptStore(private val home: AgentHome) {
         const val FILE = "prompts.json"
         const val SCHEMA = 1
         private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true; coerceInputValues = true }
+
+        /**
+         * Whether [saved] already holds [p]: one with its name or its text. A starter the user has renamed or
+         * reworded counts as theirs, so adding a pack again doesn't bring back a second copy.
+         */
+        fun alreadySaved(p: SavedPrompt, saved: List<SavedPrompt>): Boolean =
+            saved.any { it.name.trim().equals(p.name.trim(), ignoreCase = true) || it.text.trim() == p.text.trim() }
 
         /** Throws [IllegalArgumentException] when [p] can't be saved. The editor checks the same first, in the user's language. */
         fun validate(p: SavedPrompt) {

@@ -44,6 +44,13 @@ data class Reminder(
      * 9:00 wherever the user is. Null for one set in minutes or at an exact instant, and after a snooze.
      */
     val localAt: String? = null,
+    /**
+     * How it repeats; null for a one-off. A repeating reminder is the series: it stays upcoming, and each time
+     * it is due a shown copy of it (with [seriesId]) carries the notification while the series moves on.
+     */
+    val repeat: ReminderRepeat? = null,
+    /** For one time of a repeating reminder: the series it came from (which may have ended since). */
+    val seriesId: String? = null,
 ) {
     val upcoming: Boolean get() = shownAt == null
 

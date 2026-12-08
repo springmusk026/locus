@@ -323,7 +323,7 @@ internal fun TriggerFields(
 
 /** One choice of a few, as filter chips that wrap (a segmented row clips at large font sizes). */
 @Composable
-private fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     ChipFlow {
         options.forEachIndexed { i, label -> LocusChip(label, variant = ChipVariant.Filter, selected = i == selected, onClick = { onSelect(i) }) }
     }

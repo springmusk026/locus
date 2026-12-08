@@ -41,6 +41,7 @@ import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.compactCount
+import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -162,24 +163,45 @@ internal fun approvalLinks(resources: Resources, r: TaskReceipt): List<ApprovalL
 }
 
 /**
- * A reply's meta line: the finished task's time and cost ([receipt], from core/agent), then this turn's
- * tokens ("8.7k in · 15 out · 64% cached") and an on-device reply's [speed]. One line instead of a line
- * and a receipt card; null when there's nothing to say.
+ * A reply's footer: one quiet fact beside its actions, never a row of figures. For the task the reply
+ * finished ([receipt]): its cost when the price is known, else how long it took ("cost unknown" is never a
+ * fact). Without one, an on-device reply's speed, else what the turn used in tokens. Null when there is
+ * nothing to say. The rest (tokens in and out, the cache, time, speed) is in the details sheet the fact
+ * opens ([replyDetails], [ReceiptSheet]).
  */
-internal fun replyMeta(resources: Resources, usage: TurnUsage?, speed: dev.locus.core.ondevice.TurnSpeed?, receipt: TaskReceipt?): String? {
-    val parts = buildList {
-        receipt?.let { r ->
-            add(durationInWords(resources, r.durationMs))
-            receiptCost(resources, r)?.let(::add)
-        }
-        usage?.let { u ->
-            add(resources.getString(R.string.chat_reply_meta_in, compactCount(resources, u.lastInput.toLong())))
-            add(resources.getString(R.string.chat_reply_meta_out, compactCount(resources, u.output)))
-            if (u.cacheRead > 0 && u.input > 0) add(resources.getString(R.string.chat_reply_meta_cached, u.cacheRead * 100 / u.input))
-        }
-        speed?.let { speedLine(resources, it) }?.let(::add)
+internal fun replyFact(resources: Resources, usage: TurnUsage?, speed: dev.locus.core.ondevice.TurnSpeed?, receipt: TaskReceipt?): String? {
+    val cost = receipt?.cost?.takeIf { receipt.tokens.requests > 0 }
+    val decode = speed?.decodePerSecond
+    return when {
+        cost != null -> usdEstimate(resources, cost.usd, cost.partial)
+        receipt != null -> durationInWords(resources, receipt.durationMs)
+        decode != null -> dev.locus.core.ondevice.OnDeviceFormat.rate(decode, estimate = !speed.measured)
+        usage != null -> resources.getString(R.string.chat_budget_tokens_count, compactCount(resources, usage.input + usage.output))
+        else -> null
     }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/**
+ * What the reply's footer leaves out, as label and value rows for its details sheet: this turn's tokens in
+ * (the last request's prompt, with the share from cache) and out, and an on-device reply's speed.
+ */
+internal fun replyDetails(resources: Resources, usage: TurnUsage?, speed: dev.locus.core.ondevice.TurnSpeed?): List<Pair<String, String>> = buildList {
+    usage?.let { u ->
+        val cached = (u.cacheRead * 100 / u.input).takeIf { u.cacheRead > 0 && u.input > 0 }?.let { resources.getString(R.string.chat_tokens_from_cache, it.toInt()) }
+        add(resources.getString(R.string.chat_tokens_in) to listOfNotNull(compactCount(resources, u.lastInput.toLong()), cached).joinToString(" · "))
+        add(resources.getString(R.string.chat_tokens_out) to compactCount(resources, u.output))
+    }
+    speed?.let { speedLine(resources, it) }?.let { add(resources.getString(R.string.chat_reply_speed) to it) }
+}
+
+/** A reply's details when it finished no task (so it has no receipt): its [rows] from [replyDetails]. */
+@Composable
+internal fun ReplyDetailsSheet(rows: List<Pair<String, String>>, onDismiss: () -> Unit) {
+    LocusSheet(title = stringResource(R.string.chat_screen_details), onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth()) {
+            rows.forEach { (label, value) -> Field(label, value) }
+        }
+    }
 }
 
 /**
@@ -231,7 +253,13 @@ internal fun ReceiptLine(item: ChatItem.Receipt, actions: ReceiptActions, modifi
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReceiptSheet(r: TaskReceipt, actions: ReceiptActions, onDismiss: () -> Unit) {
+internal fun ReceiptSheet(
+    r: TaskReceipt,
+    actions: ReceiptActions,
+    onDismiss: () -> Unit,
+    /** Rows about the reply that ended the task, which the receipt doesn't hold (an on-device reply's speed). */
+    reply: List<Pair<String, String>> = emptyList(),
+) {
     val resources = LocalResources.current
     val tone = receiptTone(r.outcome)
     val item = ChatItem.Receipt("receipt:${r.taskId}", r)
@@ -241,6 +269,7 @@ internal fun ReceiptSheet(r: TaskReceipt, actions: ReceiptActions, onDismiss: ()
                 Field(stringResource(R.string.chat_receipt_time), durationInWords(resources, r.durationMs) + if (r.steps > 0) " · " + pluralStringResource(R.plurals.chat_receipt_steps, r.steps, r.steps) else "")
                 receiptModels(resources, r)?.let { Field(stringResource(R.string.chat_receipt_models), it) }
                 if (r.tokens.requests > 0) Field(stringResource(R.string.chat_receipt_tokens), receiptTokens(resources, r))
+                reply.forEach { (label, value) -> Field(label, value) }
                 receiptCost(resources, r)?.let { cost ->
                     Field(stringResource(R.string.chat_receipt_cost), stringResource(if (r.cost == null) R.string.chat_receipt_cost_unknown else R.string.chat_receipt_cost_estimate, cost))
                 }

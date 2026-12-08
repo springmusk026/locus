@@ -100,6 +100,8 @@ internal fun SkillsTab(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Button(onClick = { importing = true }) { Text(stringResource(R.string.library_skills_import)) }
                     OutlinedButton(onClick = { prompts.open(LibraryPromptSheet.Edit(null)) }) { Text(stringResource(R.string.library_prompts_new)) }
+                    // Ready-made prompts by role, for someone who doesn't know yet what to save.
+                    TextButton(onClick = { prompts.open(LibraryPromptSheet.Starters()) }) { Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters)) }
                 }
             },
         )

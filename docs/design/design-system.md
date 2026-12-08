@@ -200,6 +200,7 @@ All but `sweep()` use `FastOutSlowInEasing`. Compose scales them by the system's
 | A card's actions | `ActionRow` | End-aligned text buttons that wrap to a second line at large font sizes. Its padding lines the buttons' text up under a `ListRow`'s inside a `CardGroup`. |
 | A download or copy in progress | `TransferProgress` | Under the `ListRow` that names it, in a `CardGroup`: a `Meter`, the status in mono and an `ActionRow` (Pause, Resume, Cancel). The status is two lines, amount over speed ("0.8 / 1.9 GB" over "4.2 MB/s · 3 min left"), in one unit (`GgufDownloadText.amount`), with no-break spaces so a figure never splits from its unit at 200% font. `start = Insets.iconRow` lines the meter and status up with the text of a row that has a tile. `announcement` goes to TalkBack through a polite live region; change it in steps (every 10 %), not every byte. |
 | Code, a diagram or an embedded preview | `CodeSurface` | Soft fill, hairline edge, control radius. Quieter than a card: it's content, not a thing to act on. Chat code blocks, Mermaid, artifact previews and Workspace's Markdown fences share it. |
+| Inline code in a chat reply | `InlineCodeChip` + core/markdown's `inlineCodeChips()` | A rounded chip (4dp corners) around the code's own glyphs, from the mono font's ascent to its descent plus 1dp, 2dp past each end, in `CodeSurface`'s fill; mono at 0.9× the sentence. The renderer's own background filled the whole line height, so a paragraph with several spans read as grey bars. A span that wraps gets a chip per line. |
 | Several lines of text to edit | `TextArea` in a `LocusCard` | Borderless, so a Save or Reset row can share the card. `TextAreaSize.Regular` (96dp) for instructions, `Tall` (160dp) for a whole prompt; `mono` for prompts and templates; `placeholder` shows muted while it's empty. |
 | Something floating over content | `Modifier.floatingSurface()` | Card colour, hairline edge, soft shadow; the composer. Its bar's sizes are `ComposerSizes`. |
 | A count on an icon button's corner | `CountBadge` | "9+" past nine. Say what it counts in the button's description. |
@@ -284,6 +285,19 @@ While the agent works, the line that says what it's doing moves, left to right: 
 - **The screen itself failed**: `ErrorState`.
 
 A ViewModel never holds `LocusFeedback`. It exposes an event or a result, and the screen calls `show`. `MainActivity` wraps the app in `ProvideLocusFeedback` with `LocusFeedbackHost` at the root, above the navigation bar and keyboard. A screen with a bottom bar (chat, workspace, terminal, tasks, browser) hosts its own inside its frame, so its messages sit above the bar. Code that runs outside composition (an Intent helper, a menu callback) takes a `LocusFeedback` parameter and the composable passes `Locus.feedback`; a callback from a long-lived object (a terminal session) sends an event the screen collects. A Toast (`toastFeedback(context)`) is only for a message that fires as Locus goes to the background, such as right after handing off to another app, where a snackbar would never be seen; the call says why with `// toast: <reason>`. `ToastGuardTest` fails on any other Toast.
+
+### Haptics
+
+A haptic says what just happened, the same everywhere (`Haptics.kt`: `rememberLocusHaptics()`, `Haptic`). Only Android's standard feedback constants, through Compose's `LocalHapticFeedback`, which calls `View.performHapticFeedback` with no flags: the phone's touch-feedback setting turns them off, and no permission or dependency is needed. No one-shot vibrations, and nothing on frequent events (streamed text, scrolling) ([Android's haptics principles](https://developer.android.com/develop/ui/views/haptics/haptics-principles): "less is more", prefer the constants, stay consistent).
+
+| Meaning | Constant | Where |
+|---|---|---|
+| Confirm | `CONFIRM` | The composer's Send (button and keyboard), an approval's Allow and "Don't ask again" choices, answering a question, Continue at a task budget |
+| Reject | `REJECT` | Deny (and Deny with a reason), the composer's Stop, Stop at a task budget |
+| ToggleOn / ToggleOff | `TOGGLE_ON` / `TOGGLE_OFF` | `SwitchRow`, `InlineSwitch` |
+| Tick | `SEGMENT_TICK` | `Segmented`, when the choice moves |
+
+Sheets get none: `LocusSheet` has one stop (`skipPartiallyExpanded`), so there's no snap to mark. Long-press keeps Compose's own `LongPress` (Home's chat rows).
 
 ### Secrets on screen
 

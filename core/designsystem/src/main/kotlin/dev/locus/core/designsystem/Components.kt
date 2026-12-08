@@ -506,6 +506,9 @@ fun Segmented(
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
     val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
     val measurer = rememberTextMeasurer()
+    val haptics = rememberLocusHaptics()
+    // A tick only when the choice moves: tapping the selected option changes nothing.
+    val select: (Int) -> Unit = { i -> haptics.takeIf { i != selected }?.tick(); onSelect(i) }
     BoxWithConstraints(modifier.height(height).clip(Radius.pill).background(track).padding(3.dp)) {
         val segment = maxWidth / options.size
         val segmentPx = with(LocalDensity.current) { (segment - Spacing.sm * 2).toPx() }
@@ -526,7 +529,7 @@ fun Segmented(
                     Box(
                         Modifier.weight(1f).fillMaxHeight().clip(Radius.pill)
                             .semantics { role = Role.Tab; this.selected = isSelected }
-                            .clickable { onSelect(i) },
+                            .clickable { select(i) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(label, style = style, color = labelColor(i), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -548,7 +551,7 @@ fun Segmented(
                                 },
                             )
                             .semantics { role = Role.Tab; this.selected = isSelected }
-                            .clickable { onSelect(i) }
+                            .clickable { select(i) }
                             .padding(horizontal = Spacing.md),
                         contentAlignment = Alignment.Center,
                     ) {

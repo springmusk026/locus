@@ -47,9 +47,9 @@ Couldn't verify in official docs: the recipe for editing or cancelling one occur
 
 | Tool | What it does | Capability | Default |
 |---|---|---|---|
-| `remind_me(text, at? \| in_minutes?)` | A Locus notification at a time | LOCAL | Allow |
-| `reminders_list()` | Reminders to come, with ids | READ | Allow |
-| `reminder_cancel(id)` | Cancels one (an 8-character id prefix is enough) | LOCAL | Ask |
+| `remind_me(text, at? \| in_minutes?, repeat?, every?, on_days?, times?, until?)` | A Locus notification at a time, once or repeating | LOCAL | Allow |
+| `reminders_list()` | Reminders to come, with ids and how they repeat | READ | Allow |
+| `reminder_cancel(id, only_next?)` | Cancels one (an 8-character id prefix is enough); a repeating one with every time to come, or only its next time | LOCAL | Ask |
 
 - **No model run.** Firing posts a notification (title: the text; line: "Reminder from Locus · 17:00", or "Late: it was due at 17:00" when the phone was off or asleep), with **Snooze 10 min** and **Done**. Swiping it away doesn't delete it: the notification has no delete intent, because Android sends one for removals the user didn't make (clearing a bundle, Clear all, a regroup), and Android 16+ bundles a reminder with Locus's other notifications. A reminder whose notification went away stays under Scheduled tasks as shown for a day. Tapping it opens the chat it was set in. Nothing else runs. The reminder never reaches a model again.
 - **Timing: AlarmManager, not WorkManager.** WorkManager doesn't run during Doze, which would hold a reminder for hours. Locus uses `setExactAndAllowWhileIdle` when the user has granted "Alarms & reminders" (SCHEDULE_EXACT_ALARM, user-granted, denied by default on Android 14+), and otherwise `setWindow` with a 10-minute window, the fallback Android's own sample uses (shorter windows are clipped to 10 minutes anyway). Locus doesn't declare USE_EXACT_ALARM: it's for alarm-clock and calendar apps, and Play blocks it otherwise. This is the F-Droid- and Play-friendly choice: nothing restricted is declared, and exact timing is one switch in Settings → Phone.
@@ -60,6 +60,23 @@ Couldn't verify in official docs: the recipe for editing or cancelling one occur
 - **Button labels** (Snooze 10 min, Done) are string resources, translated like the rest.
 - **Where they show.** Scheduled tasks lists reminders above the tasks: each one to come with Cancel ("Today 17:00 · in 2 h", "snoozed"), and ones shown in the last day with Clear. With reminders but no tasks, the list replaces the empty state.
 - **Notifications off.** remind_me's result says the reminder won't show and points to Settings → Phone, which shows "Reminders won't show" with Turn on.
+
+## Repeating reminders
+
+Status: built 2026-12-08. Roadmap: "Repeating reminders" under "From the coding and everyday-use research". Code: `core/model/ReminderRepeat.kt` (`ReminderRepeat`, `Recurrence`), `Reminders` (`fire`, `skipNext`, `setRepeat`, `stopSeries`), `AndroidReminders.kt` (Stop repeating), `feature/tasks/ReminderRepeatUi.kt` (`ReminderSheet`, `RepeatDraft`, `repeatSummary`). Tests: `RecurrenceTest` (core/model), `RepeatingRemindersTest` (core/data), `ReminderRepeatUiTest` and `TasksScreenshots.repeatingReminders` (feature/tasks).
+
+- **What can repeat.** Daily, weekdays (Monday to Friday), weekly on chosen days, monthly, hourly, each every N (days up to 365, weeks up to 52, months up to 24, hours up to 24). Ends never, after N times in all (up to 1,000), or on a date (inclusive). Weekly days are ISO weekdays; with none given, the first reminder's weekday.
+- **The arithmetic** (`Recurrence`, pure java.time). Every time is worked out from the first one's wall-clock date and time (`ReminderRepeat.start`), never from the previous time:
+  - **Month ends.** `plusMonths` clamps, and counting from the start means a reminder on the 31st falls on 28 (or 29) February and is back on 31 March; "every 3 months from 30 November" is 28 February, then 30 May.
+  - **Clock changes.** Days, weeks and months keep the wall-clock time: a daily 9:00 is 23 real hours after the day before across the spring change and 25 across the autumn one. A time the clocks skip (01:30 on a Lisbon spring-forward night) moves on by the gap that day only (02:30) and is 01:30 again the next; a time that happens twice takes the earlier. **Hours are real hours** from the first time's instant, so "every 2 hours" stays two hours apart across a change.
+  - **Time zones.** The series keeps its next time's wall-clock (`localAt`), so the existing zone handling (#315, above) moves it to that time in the new zone; hourly series are instants and don't move.
+  - **First time.** A rule whose days don't include the asked-for day starts on the next one that does ("weekdays" asked on a Saturday starts Monday).
+- **One stored reminder per series.** The series is an upcoming `Reminder` with `repeat`; its alarm is set like any other (exact when "Alarms & reminders" is granted, else the 10-minute window: nothing about timing or permissions changed, and **no permission was added**). When it fires, a shown copy (new id, `seriesId` pointing back, no `repeat`) carries the notification, with its own Snooze and Done, and the series moves to its next time and sets its alarm. Snooze and Done act on that one time only; the series is untouched. The notification shows the next time under its line and adds **Stop repeating** (`ACTION_STOP`), which ends the series and clears this time; a snoozed time still offers it while the series goes on.
+- **Missed times.** After the phone was off, the series' alarm fires at once (marked late, as before) and the series moves to the first time after now: times that went by are skipped, not shown in a pile, and they count towards "after N times". So a series always fires at most once per alarm.
+- **One time vs the series.** Skip next time (Scheduled tasks, or `reminder_cancel` with `only_next: true`) moves the series one time on, or ends it when that was its last. Cancel or Delete removes the series (every time to come); the UI asks first for a series. Editing the repeat (`Reminders.setRepeat`) applies from the next time on: that time becomes the new first one and "after N" counts from it. A series can be made a one-off again, at its next time.
+- **Scheduled tasks.** A series' row says how it repeats after when ("Mon, Nov 9, 9:00 AM · Every weekday · 19 more times"). Tapping a reminder still to come opens its sheet: Repeat (Once, Daily, Weekdays, Weekly, Monthly, Hourly), Every N with the unit, the days for weekly, Ends (Never, After a number of times, On a date with a date picker, `DateSheet` in the design system), the next three times, and Skip next time and Delete. Save stays off until the choice is valid; a box that isn't, or no day picked, says why in place. Rotation keeps the draft.
+- **Storage.** The settings store, as before: `Reminder.repeat` and `Reminder.seriesId` are new fields with defaults, so reminders from before load unchanged and fire as before. No Room change.
+- **The tools and the prompt cache.** remind_me's and reminder_cancel's descriptions are byte-identical; only their input schemas gained optional properties (`repeat`, `every`, `on_days`, `times`, `until`; `only_next`), so a call without them does what it always did, and the extra arguments without `repeat` are refused rather than ignored. Both are discovery-only (`DeviceIntegrations.ALL`): no chat declares them up front, the frozen system prompt and the core tool list are unchanged, a find_tools result already in a chat's history stays as it was (history is append-only; a later search returns the new schema), and with native tool search the deferred definitions sit outside the cached prefix (above). reminder_cancel keeps its "Cancel a reminder" approval line for `only_next`. Results and reminders_list are English for the model ("repeats every 2 weeks on Tue, Fri, until 2027-03-31").
 
 ## Hand-offs
 
@@ -95,6 +112,7 @@ No Play services, no new library, no network. The F-Droid metadata and the priva
 ## Not done
 
 - Editing or deleting a single occurrence of a repeating event (exceptions); the user does that in the calendar app.
-- Repeating reminders, and `device_alarm` with `SKIP_UI`.
+- `device_alarm` with `SKIP_UI`.
+- Repeating reminders: yearly repeats, "the last day of the month" or "the second Tuesday" as rules, editing one time's text or hour (Skip next time and Snooze cover one time), and changing a reminder's time from the sheet.
 - A "created from outside content" line on reminders set in a tainted run.
 - Choosing a calendar per call: Locus writes to the one in Settings → Phone.
