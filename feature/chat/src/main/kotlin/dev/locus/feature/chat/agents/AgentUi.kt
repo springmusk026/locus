@@ -45,7 +45,7 @@ internal fun AgentLogo(spec: ExternalAgentSpec, modifier: Modifier = Modifier, s
 /** The status chip's words and tone. */
 @Composable
 internal fun statusLabel(status: AgentPhoneStatus): Pair<String, Tone> = when (status) {
-    AgentPhoneStatus.CHECKING -> stringResource(R.string.agents_status_checking) to Tone.Neutral
+    AgentPhoneStatus.CHECKING, AgentPhoneStatus.CHECKING_SIGN_IN -> stringResource(R.string.agents_status_checking) to Tone.Neutral
     AgentPhoneStatus.LINUX_MISSING -> stringResource(R.string.agents_status_linux_missing) to Tone.Neutral
     AgentPhoneStatus.DESKTOP_ONLY -> stringResource(R.string.agents_status_desktop_only) to Tone.Info
     AgentPhoneStatus.NOT_INSTALLED -> stringResource(R.string.agents_status_not_installed) to Tone.Neutral

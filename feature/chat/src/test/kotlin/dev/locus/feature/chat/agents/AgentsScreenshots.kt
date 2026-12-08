@@ -29,7 +29,7 @@ class AgentsScreenshots : ScreenshotTest() {
             AgentRow(spec("codex-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
             AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED),
             AgentRow(spec("kiro"), AgentPhoneStatus.RUNNING),
-            AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.INSTALLED),
+            AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.CHECKING_SIGN_IN),
             AgentRow(spec("antigravity-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
             AgentRow(custom, AgentPhoneStatus.INSTALLED),
         ),

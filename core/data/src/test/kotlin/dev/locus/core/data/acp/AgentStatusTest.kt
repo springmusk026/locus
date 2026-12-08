@@ -28,4 +28,12 @@ class AgentStatusTest {
         assertEquals(AgentPhoneStatus.CHECKING, ExternalAgents.statusOf(claude, true, false, null, null, null))
         assertEquals(AgentPhoneStatus.LINUX_MISSING, ExternalAgents.statusOf(claude, false, false, installed, true, null))
     }
+
+    @Test
+    fun `while its check runs an agent keeps its last answer, or shows Checking without one`() {
+        val installed = setOf("claude-agent-acp")
+        assertEquals(AgentPhoneStatus.CHECKING_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, null, null, checking = true))
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(claude, true, false, installed, true, null, checking = true))
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null, checking = true))
+    }
 }

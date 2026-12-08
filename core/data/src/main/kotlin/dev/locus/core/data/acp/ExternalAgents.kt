@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,9 @@ enum class AgentPhoneStatus {
     DESKTOP_ONLY,
     NOT_INSTALLED,
     INSTALLED,
+
+    /** Installed; whether it's signed in is being checked, with no earlier answer. A chat can start. */
+    CHECKING_SIGN_IN,
 
     /** Its sign-in file isn't there, or its last start asked the user to sign in. */
     NEEDS_SIGN_IN,
@@ -128,6 +132,11 @@ class ExternalAgents @Inject constructor(
 
     /** Each installed agent's sign-in in Locus's Linux by [ExternalAgentSpec.credentialCheck]: true, false, or null (can't tell). */
     private val signedIn = MutableStateFlow<Map<String, Boolean?>>(emptyMap())
+    /** Agents whose sign-in check is running; one with no earlier answer shows Checking meanwhile. */
+    private val checking = MutableStateFlow<Set<String>>(emptySet())
+    private val refreshing = Mutex()
+    /** A refresh asked for while one ran (a sign-in that just finished, say): it runs once that one ends. */
+    @Volatile private var again = false
     private val outcomes = MutableStateFlow<Map<String, AgentPhoneStatus>>(emptyMap())
     private val _running = MutableStateFlow<Set<String>>(emptySet())
 
@@ -137,34 +146,68 @@ class ExternalAgents @Inject constructor(
         outcomes,
         _running,
         linux.status,
-        signedIn,
-    ) { (list, found), outcome, running, linuxStatus, signed ->
-        list.associate { a -> a.id to statusOf(a, linuxStatus == LinuxStatus.Ready, a.id in running, found, signed[a.id], outcome[a.id]) }
+        combine(signedIn, checking, ::Pair),
+    ) { (list, found), outcome, running, linuxStatus, (signed, busy) ->
+        list.associate { a -> a.id to statusOf(a, linuxStatus == LinuxStatus.Ready, a.id in running, found, signed[a.id], outcome[a.id], a.id in busy) }
     }
 
     private val _install = MutableStateFlow<AgentInstall?>(null)
     val install: StateFlow<AgentInstall?> = _install.asStateFlow()
     private var installJob: Job? = null
 
-    /** Looks again which agents' programs are in Locus's Linux. */
+    /**
+     * Looks again which agents' programs are in Locus's Linux, then whether each is signed in. The list shows
+     * what's installed as soon as that's known; the sign-in checks then run side by side ([checkAll]), and
+     * an agent keeps its last answer while it's checked again. A refresh asked for meanwhile runs after.
+     */
     fun refresh() {
         scope.launch {
             if (!linux.isInstalled) return@launch
-            val list = AgentCatalog.builtIn + settings.current().customAgents.map(ExternalAgentSpec::custom)
-            val binaries = list.filter { it.runsOnPhone }.map { it.binary }.filter { SAFE_NAME.matches(it) }.distinct()
-            val script = binaries.joinToString("; ") { "command -v '$it' >/dev/null 2>&1 && echo '$it'" } + "; true"
-            val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000).output }.getOrNull() ?: return@launch
-            val present = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            // Then whether each installed agent is signed in: its own sign-in file, nothing read from it.
-            val signed = list.filter { it.binary in present && it.credentialCheck != null }.associate { it.id to signIns.signedIn(it) }
-            // A check that answered is newer than what a chat once saw ("asked to sign in"): that would otherwise outlive a sign-in
-            // in the terminal, or a -32000 that wasn't about signing in, and keep the list on Needs sign-in.
-            outcomes.update { o -> fresh(o, signed) }
-            // The checks first, then what's installed: a just-installed agent goes from Not installed straight to Needs sign-in
-            // or Ready, never through Installed (no check answer yet) while the other agents' checks run.
-            signedIn.value = signed
-            installed.value = present
+            if (!refreshing.tryLock()) {
+                again = true
+                return@launch
+            }
+            try {
+                val list = AgentCatalog.builtIn + settings.current().customAgents.map(ExternalAgentSpec::custom)
+                val binaries = list.filter { it.runsOnPhone }.map { it.binary }.filter { SAFE_NAME.matches(it) }.distinct()
+                val script = binaries.joinToString("; ") { "command -v '$it' >/dev/null 2>&1 && echo '$it'" } + "; true"
+                val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000).output }.getOrNull() ?: return@launch
+                val present = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                val toCheck = list.filter { it.binary in present && it.credentialCheck != null }
+                checking.value = toCheck.map { it.id }.toSet()
+                installed.value = present
+                // Whether each installed agent is signed in: its own sign-in file, nothing read from it. A check that answered
+                // is newer than what a chat once saw ("asked to sign in"): that would otherwise outlive a sign-in in the terminal,
+                // or a -32000 that wasn't about signing in, and keep the list on Needs sign-in.
+                val signed = checkAll(toCheck)
+                // Agents no longer installed (or no longer checked) drop their old answer.
+                signedIn.value = signed
+            } finally {
+                checking.value = emptySet()
+                refreshing.unlock()
+            }
+            if (again) {
+                again = false
+                refresh()
+            }
         }
+    }
+
+    /**
+     * [specs]' sign-in checks, each in its own Linux run and all at once, so each row updates as its own answer
+     * comes: one after another they took as long as all of them together (15 s and more on a phone, where
+     * `agy usage` and `opencode auth list` take 6 s or so each); now a file check answers at once.
+     */
+    private suspend fun checkAll(specs: List<ExternalAgentSpec>): Map<String, Boolean?> = coroutineScope {
+        specs.map { spec ->
+            async {
+                val answer = signIns.signedIn(spec)
+                if (answer != null) outcomes.update { o -> fresh(o, mapOf(spec.id to answer)) }
+                signedIn.update { it + (spec.id to answer) }
+                checking.update { it - spec.id }
+                spec.id to answer
+            }
+        }.awaitAll().toMap()
     }
 
     init {
@@ -412,7 +455,6 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_TIMEOUT_MS = 15_000L
         private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
-
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
 
@@ -430,12 +472,15 @@ class ExternalAgents @Inject constructor(
             installed: Set<String>?,
             signedIn: Boolean?,
             outcome: AgentPhoneStatus?,
+            checking: Boolean = false,
         ): AgentPhoneStatus = when {
             !spec.runsOnPhone -> AgentPhoneStatus.DESKTOP_ONLY
             !linuxReady -> AgentPhoneStatus.LINUX_MISSING
             running -> AgentPhoneStatus.RUNNING
             installed == null -> AgentPhoneStatus.CHECKING
             spec.binary !in installed -> AgentPhoneStatus.NOT_INSTALLED
+            // Being checked with nothing known yet: not Installed, which would then jump to Ready or Needs sign-in.
+            checking && signedIn == null && outcome == null -> AgentPhoneStatus.CHECKING_SIGN_IN
             // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
             signedIn == false -> AgentPhoneStatus.NEEDS_SIGN_IN
             else -> outcome ?: if (signedIn == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED

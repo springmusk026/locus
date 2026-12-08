@@ -301,7 +301,10 @@ object AgentCatalog {
             signIn = "opencode auth login",
             // Its login asks which provider first, a picker that needs the terminal (packages/cli/src/ui/prompt.ts): no sheet.
             // `auth list` says "No authenticated integrations" when there are none (packages/cli/src/commands/handlers/auth/list.ts).
-            credentialCheck = "out=\$(opencode auth list 2>/dev/null) || exit 2; printf '%s' \"\$out\" | grep -q 'No authenticated integrations' && exit 1; exit 0",
+            // Its stored keys are in ~/.local/share/opencode/auth.json (opencode.ai/docs/providers): there, it's signed in without
+            // starting opencode (about 6 s on a phone); otherwise `auth list` decides, as it also counts keys from the environment.
+            credentialCheck = "test -s \"\${XDG_DATA_HOME:-\$HOME/.local/share}/opencode/auth.json\" && exit 0; " +
+                "out=\$(opencode auth list 2>/dev/null) || exit 2; printf '%s' \"\$out\" | grep -q 'No authenticated integrations' && exit 1; exit 0",
             desktopInstall = "curl -fsSL https://opencode.ai/v2/install | bash",
             desktopSignIn = "opencode auth login",
             prootRisk = true,
@@ -408,9 +411,11 @@ object AgentCatalog {
                 source = "https://antigravity.google/docs/cli/acp",
                 pasteBack = true,
             ),
-            // `agy usage` needs a sign-in: without one it says "Please sign in to view account usage" and exits 1. Its tokens
-            // are in the keyring or, without one (as here), in its own encrypted store: no file to look for.
-            credentialCheck = "out=\$(agy usage </dev/null 2>&1); c=\$?; [ \$c -eq 0 ] && exit 0; " +
+            // `agy usage` needs a sign-in: without one it says "Please sign in to view account usage" and exits 1. It asks Google
+            // (about 7 s on a phone), so a sign-in kept in a file, as on the phone (no keyring), answers first: after
+            // `agy acp --login`, ~/.gemini/antigravity-cli/antigravity-oauth-token holds it (seen with agy 1.5.26).
+            credentialCheck = "test -s \"\$HOME/.gemini/antigravity-cli/antigravity-oauth-token\" && exit 0; " +
+                "out=\$(agy usage </dev/null 2>&1); c=\$?; [ \$c -eq 0 ] && exit 0; " +
                 "printf '%s' \"\$out\" | grep -qi 'sign in' && exit 1; exit 2",
             desktopInstall = "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             desktopSignIn = "agy acp --login",
