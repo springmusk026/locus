@@ -204,6 +204,22 @@ class ArtifactSandboxTest {
     }
 
     @Test
+    fun `every frame's own document gets the prelude before its scripts, not just the artifact's (#370)`() {
+        // A srcdoc or about:blank frame the observer can't see (a declarative shadow root) runs its own scripts
+        // in a fresh window: the WebView injects the prelude into every opaque-origin document as it starts.
+        assertEquals(setOf("*"), ArtifactSandbox.DOCUMENT_START_ORIGINS, "only * matches the sandbox's opaque origins")
+        assertEquals("if(self.origin==='null')" + ArtifactSandbox.PRELUDE, ArtifactSandbox.DOCUMENT_START)
+        assertTrue(ArtifactSandbox.PRELUDE.startsWith("(function(){") && ArtifactSandbox.PRELUDE.endsWith("})();"))
+        // The host page (a real origin) is skipped: the prelude removes frames, and its only content is the artifact's.
+        assertTrue(ArtifactSandbox.hostUrl("x").startsWith("https://"))
+        // The served document still carries the same prelude inline, for WebViews without document-start scripts.
+        assertTrue(ArtifactSandbox.PRELUDE in ArtifactSandbox.contentDocument(Artifact(ArtifactKind.Html, "<p>x</p>")))
+        // CSP3's own switch, inherited by about:blank and srcdoc frames, for when Chromium ships it.
+        assertTrue(ArtifactSandbox.CONTENT_CSP.endsWith("webrtc 'block'"))
+        assertTrue(ArtifactSandbox.CONTENT_HEADER_CSP.contains("webrtc 'block'; sandbox allow-scripts"))
+    }
+
+    @Test
     fun `dns prefetching is turned off before the artifact`() {
         assertEquals("off", ArtifactSandbox.headers(ArtifactSandbox.CONTENT_HEADER_CSP)["X-DNS-Prefetch-Control"])
         val doc = ArtifactSandbox.contentDocument(Artifact(ArtifactKind.Html, "<link rel=\"dns-prefetch\" href=\"//x.example\">"))

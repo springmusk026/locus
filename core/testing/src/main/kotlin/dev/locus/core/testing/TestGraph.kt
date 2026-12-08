@@ -160,6 +160,7 @@ class TestGraph(
         // Read at each use: the directory is made below, and tests may swap the rule.
         chatOnlyRule = { p, m -> (chatOnlyRule ?: dev.locus.core.data.repository.ModelChatOnlyRule(settingsRepository, directory)).startsChatOnly(p, m) },
         browserPages = browserPages,
+        externalChats = database.externalAgentChatDao,
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, database.conversationDao, database.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)
@@ -225,6 +226,15 @@ class TestGraph(
     /** Created on first use: its init starts recovery and helper tracking in [scope]. */
     val runner: AgentRunner by lazy {
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
+    }
+
+    /** External coding agents (docs/design/external-agents.md); nothing runs until a chat opens. */
+    val externalAgents: dev.locus.core.data.acp.ExternalAgents by lazy {
+        val runs = dev.locus.core.data.agent.ExternalRuns(context)
+        dev.locus.core.data.acp.ExternalAgents(
+            linux, ssh, settingsRepository, projects, database.conversationDao, database.externalAgentChatDao, workspace, changes, runs,
+            dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), scope,
+        )
     }
 
     /** Deletes temporary chats when they're left (docs/design/temporary-chats.md). */

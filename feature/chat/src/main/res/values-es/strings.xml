@@ -1996,7 +1996,7 @@
     <string name="agents_no_phone_build">%1$s todavía no funciona en el Linux de Locus en el teléfono. Úsalo en un ordenador vinculado a un proyecto.</string>
     <string name="agents_install_steps">La instalación ejecuta estos pasos en el Linux de Locus:</string>
     <string name="agents_step_packages">Añadir los paquetes que necesita: %1$s</string>
-    <string name="agents_step_npm">Instalar %1$s con npm</string>
+    <string name="agents_step_npm">Instalar %1$s con npm, comprobado con su suma de verificación publicada</string>
     <string name="agents_step_download">Descargar su versión, comprobarla con la suma de verificación publicada y descomprimirla</string>
     <string name="agents_step_setting">Cambiar uno de sus ajustes: %1$s</string>
     <string name="agents_step_node_launcher">Ejecutarlo con el Node.js de Alpine: su propio ejecutable de un solo archivo no funciona en el Linux de Locus</string>

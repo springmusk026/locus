@@ -10,8 +10,9 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * An external-agent chat (v22, docs/design/external-agents.md): a chat with a coding agent Locus drives
- * over the Agent Client Protocol. Its `conversations` row is hidden (kept out of the chat list, search,
- * history and the recent-chats block of Locus's own prompt) and holds the title and project; this row
+ * over the Agent Client Protocol. Its `conversations` row is hidden (kept out of everything the model reads:
+ * history, chat_history and the recent-chats block of Locus's own prompt; the user's lists add it back with
+ * [ConversationDao.observeListed]) and holds the title and project; this row
  * holds which agent, where it runs and the transcript. The conversation row exists so the agent's file
  * writes can be tracked in `file_changes` like Locus's own. Deleting the chat deletes this row.
  */
@@ -69,4 +70,25 @@ interface ExternalAgentChatDao {
             "JOIN conversations c ON c.id = e.conversationId ORDER BY e.updatedAt DESC",
     )
     fun observeRows(): Flow<List<ExternalAgentChatRow>>
+
+    /**
+     * Chats the user never wrote in: no `user` item in the transcript (JSON1 over `$.items`, whose entries
+     * carry kotlinx's class discriminator `type`). Lists hide them as they hide empty Locus chats.
+     */
+    @Query(EXTERNAL_EMPTY_IDS)
+    fun observeEmptyIds(): Flow<List<String>>
+
+    /**
+     * Chats whose transcript contains [lowered] (already lower case), as a first cut for search: the caller
+     * matches the words in the transcript's text, since this also sees the JSON around it. At most [limit].
+     */
+    @Query(EXTERNAL_SEARCH_TEXT)
+    suspend fun searchText(lowered: String, limit: Int): List<ExternalAgentChatEntity>
 }
+
+/** [ExternalAgentChatDao.observeEmptyIds]; a constant so its SQL is tested on a real SQLite. */
+const val EXTERNAL_EMPTY_IDS = "SELECT conversationId FROM external_agent_chats WHERE NOT EXISTS " +
+    "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') = 'user')"
+
+/** [ExternalAgentChatDao.searchText], newest first. */
+const val EXTERNAL_SEARCH_TEXT = "SELECT * FROM external_agent_chats WHERE instr(lower(transcript), :lowered) > 0 ORDER BY updatedAt DESC LIMIT :limit"

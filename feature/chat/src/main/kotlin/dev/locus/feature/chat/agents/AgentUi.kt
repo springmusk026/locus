@@ -37,8 +37,12 @@ internal fun agentLogo(id: String): BrandLogo? = when (id) {
 
 /** The agent's logo on the neutral round tile; a custom agent gets the terminal icon. Decorative: the name is beside it. */
 @Composable
-internal fun AgentLogo(spec: ExternalAgentSpec, modifier: Modifier = Modifier, size: Dp = IconSize.tile) {
-    val logo = agentLogo(spec.id)
+internal fun AgentLogo(spec: ExternalAgentSpec, modifier: Modifier = Modifier, size: Dp = IconSize.tile) = AgentLogo(spec.id, modifier, size)
+
+/** [AgentLogo] by the agent's id, for lists that know only that (home's agent chats). */
+@Composable
+internal fun AgentLogo(agentId: String, modifier: Modifier = Modifier, size: Dp = IconSize.tile) {
+    val logo = agentLogo(agentId)
     if (logo != null) LogoTile(logo, modifier, size) else IconTile(LocusIcons.Terminal, modifier, size = size)
 }
 

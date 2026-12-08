@@ -53,10 +53,26 @@ data class ConversationRow(
     val redacted: Boolean = false,
     /** What the user typed in this chat and hasn't sent (#319); null when nothing. */
     val draft: String? = null,
+    /** The coding agent of an external-agent chat (docs/design/unified-agent-chats.md); null for Locus's own chats. */
+    val agent: RowAgent? = null,
 ) {
     /** A read-only chat imported from ChatGPT or Claude (docs/design/import-chats.md); null for Locus's own. */
     val imported: dev.locus.core.model.ChatImportSource? get() = dev.locus.core.model.ImportedChats.sourceOf(conversation.id)
 }
+
+/** An agent chat's agent in a list: its id (for the logo) and name, shown where a Locus chat shows its provider. */
+data class RowAgent(val id: String, val name: String)
+
+/** [agentId]'s name for a row: the catalog's or the user's custom agent's, else the id itself (an agent since removed). */
+internal fun rowAgent(agentId: String, custom: List<dev.locus.core.model.CustomAgent>): RowAgent =
+    RowAgent(agentId, dev.locus.core.data.acp.AgentCatalog.find(agentId, custom)?.name ?: agentId)
+
+/**
+ * The list's run states: Locus's runs ([rowRuns]) and, for agent chats, their agents' ([ExternalAgents.activity]):
+ * working shows as running, a question or a waiting sign-in as needing the user.
+ */
+internal fun withAgentRuns(own: Flow<Map<String, RowRun>>, agents: Flow<Map<String, dev.locus.core.data.acp.ExternalActivity>>): Flow<Map<String, RowRun>> =
+    combine(own, agents) { runs, active -> runs + active.mapValues { (_, a) -> RowRun(a.working, a.asking, interrupted = false) } }.distinctUntilChanged()
 
 /**
  * [row] as the list may show it under [lock]: a locked chat this session hasn't unlocked keeps its
@@ -214,6 +230,11 @@ class ConversationsViewModel @Inject constructor(
     private val browser: dev.locus.core.browser.AgentBrowser? = null,
     /** Each chat's unsent composer text, shown as "Draft:" in its row (#319); null in tests that don't need it. */
     private val drafts: dev.locus.core.data.repository.ChatDrafts? = null,
+    /**
+     * Coding agents (docs/design/unified-agent-chats.md): whether an agent chat's agent works or asks, and deleting
+     * one (which stops its agent). Null in tests that don't need it (agent chats then show idle and delete as rows).
+     */
+    private val external: dev.locus.core.data.acp.ExternalAgents? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -281,15 +302,21 @@ class ConversationsViewModel @Inject constructor(
         viewModelScope.launch { c.clear(setOf(item)) }
     }
 
-    /** Only what the list shows of each run, so streamed text doesn't rebuild every row. */
-    private val runs = rowRuns(runner.states)
+    /** Only what the list shows of each run, so streamed text doesn't rebuild every row; agent chats' agents too. */
+    private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
 
     /** The tool each running chat is using, for the featured card's status line only (see [RowRun]). */
     val activeTools: StateFlow<Map<String, String>> = activeToolsOf(runner.states)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    /** The user's chats, only when they changed: Room re-emits equal lists on unrelated writes (helper chats). */
-    private val chats = conversations.all.distinctUntilChanged()
+    /**
+     * The user's chats with agent chats ([ConversationRepository.listed]), only when they changed: Room re-emits equal
+     * lists on unrelated writes (helper chats).
+     */
+    private val chats = conversations.listed.distinctUntilChanged()
+
+    /** Listed chats nobody wrote in yet: home hides them. */
+    private val empties = conversations.listedEmptyIds.distinctUntilChanged()
 
     /**
      * Every project with its chat count, last activity and live state, the ones that need the user
@@ -298,7 +325,7 @@ class ConversationsViewModel @Inject constructor(
     val projects: StateFlow<List<HomeProject>> = combine(
         projectRepository?.all ?: kotlinx.coroutines.flow.flowOf(emptyList()),
         chats,
-        conversations.emptyIds,
+        empties,
         runs,
     ) { list, chats, empty, states ->
         val running = states.filterValues { it.running }.keys
@@ -454,12 +481,12 @@ class ConversationsViewModel @Inject constructor(
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     private val matches = combine(query, searchInputs(chats)) { q, _ -> q } // re-run as new messages arrive
         .debounce { if (it.isNullOrBlank()) 0L else 200L }
-        .mapLatest { q -> q?.takeIf { it.isNotBlank() }?.let { q to conversations.search(it) } }
+        .mapLatest { q -> q?.takeIf { it.isNotBlank() }?.let { q to conversations.searchListed(it) } }
 
     val uiState: StateFlow<ConversationsUiState> = combine(
         // Chats with no messages (a "New chat" opened and left) are hidden, unless a run just started in one.
-        combine(chats, conversations.emptyIds.distinctUntilChanged(), matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
-        combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), ::Pair),
+        combine(chats, empties, matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
+        combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), conversations.agentOfChat, ::Triple),
         settings.settings,
         combine(
             counts,
@@ -467,7 +494,7 @@ class ConversationsViewModel @Inject constructor(
             appLock?.status ?: kotlinx.coroutines.flow.flowOf(null),
             ::Triple,
         ),
-    ) { (everything, empty, ids, q), (states, unsent), s, (counts, setup, lockStatus) ->
+    ) { (everything, empty, ids, q), (states, unsent, agents), s, (counts, setup, lockStatus) ->
         val lock = lockStatus ?: dev.locus.core.model.AppLockStatus()
         val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true }
         val default = s.provider(s.defaultProviderId) ?: s.providers.firstOrNull()
@@ -484,8 +511,12 @@ class ConversationsViewModel @Inject constructor(
                 val state = states[c.id]
                 val provider = s.provider(c.providerId)
                 val imported = dev.locus.core.model.ImportedChats.sourceOf(c.id)
+                val agentId = if (c.external) agents[c.id].orEmpty() else null
                 redactedRow(
-                    if (imported != null) {
+                    if (agentId != null) {
+                        // An agent chat: the agent's logo and name where a Locus chat shows its provider.
+                        ConversationRow(c, state?.running == true, state?.approval == true, draft = unsent[c.id], agent = rowAgent(agentId, s.customAgents))
+                    } else if (imported != null) {
                         // An archive has no provider: its badge is where it came from (that family's logo).
                         ConversationRow(c, running = false, needsApproval = false, providerName = imported.displayName, model = importedLogoHint(imported))
                     } else ConversationRow(
@@ -557,6 +588,13 @@ class ConversationsViewModel @Inject constructor(
      */
     fun delete(id: String) {
         viewModelScope.launch {
+            // An agent chat goes through ExternalAgents, which stops its agent first (docs/design/unified-agent-chats.md).
+            if (external != null && conversations.get(id)?.external == true) {
+                external.delete(id)
+                drafts?.clear(id)
+                appLock?.forgetChat(id)
+                return@launch
+            }
             runner.forget(id)
             browser?.forget(id)
             drafts?.clear(id)

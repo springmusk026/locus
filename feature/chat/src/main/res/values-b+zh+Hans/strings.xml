@@ -1802,7 +1802,7 @@
     <string name="agents_no_phone_build">%1$s 暂时还不能在手机上的 Locus Linux 中运行。请在项目关联的电脑上使用它。</string>
     <string name="agents_install_steps">安装会在 Locus 的 Linux 中执行以下步骤：</string>
     <string name="agents_step_packages">添加所需的软件包：%1$s</string>
-    <string name="agents_step_npm">用 npm 安装 %1$s</string>
+    <string name="agents_step_npm">用 npm 安装 %1$s，并用公布的校验和校验</string>
     <string name="agents_step_download">下载发布版本，用公布的校验和校验后解压</string>
     <string name="agents_step_setting">更改它的一项设置：%1$s</string>
     <string name="agents_step_node_launcher">用 Alpine 的 Node.js 运行它：它自带的单文件版本无法在 Locus 的 Linux 中运行</string>
