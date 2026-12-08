@@ -59,7 +59,10 @@ internal fun Transcript(
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         items(rows, key = { it.key }, contentType = { it::class }) { row ->
-            Box(Modifier.animateItem()) {
+            // The live line goes without fading, as the normal chat's live turn does: a fading row the reply
+            // replaces while the list scrolls can be left drawn over the reply.
+            val transient = row is ExternalRow.Working || row is ExternalRow.Live
+            Box(if (transient) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) {
                 TranscriptLine(row, state, changeActions, agentName, extras, readAloud)
             }
         }
