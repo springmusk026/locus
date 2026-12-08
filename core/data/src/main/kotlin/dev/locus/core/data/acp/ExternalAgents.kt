@@ -135,6 +135,8 @@ class ExternalAgents @Inject constructor(
     /** Signing agents in on the phone, and checking whether they are. */
     val signIns: AgentSignIns,
     @param:ApplicationScope private val scope: CoroutineScope,
+    /** Turning an empty Locus chat into an agent's and back, under its write lock (docs/design/unified-agent-chats.md). */
+    private val chatRepository: dev.locus.core.data.repository.ConversationRepository,
 ) {
     private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
@@ -266,6 +268,19 @@ class ExternalAgents @Inject constructor(
                 refresh()
             }
         }
+    }
+
+    /** When [refreshIfStale] last looked. */
+    @Volatile private var lastLook = 0L
+
+    /**
+     * [refresh] for the model sheet's Coding agents (docs/design/unified-agent-chats.md), which opens often: at most
+     * once a minute, and (as [refresh]) only once Linux is installed. Between looks the sheet shows the last answers.
+     */
+    fun refreshIfStale(now: Long = System.currentTimeMillis()) {
+        if (now - lastLook < STALE_MS && lastLook != 0L) return
+        lastLook = now
+        refresh()
     }
 
     /**
@@ -442,6 +457,64 @@ class ExternalAgents @Inject constructor(
         return id
     }
 
+    /**
+     * Turns empty Locus chat [chatId] into a chat with [agentId] in place, in its project's folder on the phone or,
+     * with [hostId], on the machine the project is linked to (docs/design/unified-agent-chats.md, "Picking an agent").
+     * Refused for an unknown agent, a machine the project isn't linked to, and anything
+     * [dev.locus.core.data.repository.ConversationRepository.adoptForAgent] refuses.
+     */
+    suspend fun adopt(chatId: String, agentId: String, hostId: String?): dev.locus.core.data.repository.ConversationRepository.Adoption {
+        val s = settings.current()
+        if (AgentCatalog.find(agentId, s.customAgents) == null) return dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED
+        return chatRepository.adoptForAgent(chatId) { chat ->
+            val cwd = if (hostId == null) {
+                ExternalWhere.Phone(projects.get(chat.projectId)?.folder.orEmpty()).cwd
+            } else {
+                chat.projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId }?.folder
+            }
+            val now = System.currentTimeMillis()
+            cwd?.let { ExternalAgentChatEntity(chatId, agentId, hostId, it, null, ExternalTranscript().encode(), now, now) }
+        }
+    }
+
+    /**
+     * Gives chat [chatId] back to Locus while the user hasn't written to its agent (an agent picked by mistake): its
+     * agent stops and its row goes. False when it can't ([dev.locus.core.data.repository.ConversationRepository.unadoptAgent]).
+     */
+    suspend fun unadopt(chatId: String): Boolean {
+        val session = sessions[chatId]
+        // A message on its way (queued for a sign-in, or being sent) counts as written.
+        if (session != null && session.state.value.let { it.queued != null || it.working || it.transcript.items.any { i -> i is ExternalItem.User } }) return false
+        if (!chatRepository.unadoptAgent(chatId)) return false
+        sessions.remove(chatId)?.dispose()
+        leaving.remove(chatId)?.cancel()
+        opened.value = sessions.toMap()
+        runs.busy(chatId, false)
+        return true
+    }
+
+    /**
+     * A new chat with [agentId] whose first message is [text] with [attachments] (Locus's copies in the workspace):
+     * pictures go as pictures, other files as links to them. For the home composer (docs/design/unified-agent-chats.md),
+     * on the phone in the whole workspace. The message waits for the agent to start, and for a sign-in it needs.
+     */
+    suspend fun startWith(agentId: String, text: String, attachments: List<dev.locus.core.model.Part.Attachment>): String {
+        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.name
+        val id = create(agentId, projectId = null, hostId = null, title = title)
+        val session = open(id) ?: return id
+        val where = session.where as? ExternalWhere.Phone ?: ExternalWhere.Phone("")
+        val pictures = attachments.filter { it.mimeType.startsWith("image/") }.mapNotNull { a ->
+            pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
+        }
+        val others = attachments.filterNot { it.mimeType.startsWith("image/") }.mapNotNull { a ->
+            runCatching { workspace.stored(java.io.File(a.path)) }.getOrNull()
+        }
+        val files = mentionBlocks(where, others, embed = false)
+        val sent = files + pictures
+        session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
+        return id
+    }
+
     /** The chat's session, made from what's stored the first time it's asked for; null when the chat is gone. */
     suspend fun open(chatId: String): ExternalAgentSession? = sessionLock.withLock {
         // Back in the chat before its agent was stopped: it keeps running.
@@ -592,6 +665,9 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
         private const val TITLE_CHARS = 60
+
+        /** How long the model sheet's agent states count as fresh ([refreshIfStale]). */
+        private const val STALE_MS = 60_000L
 
         /** Largest project file sent as its text (an embedded resource) rather than a link: 64 KB. */
         const val MAX_EMBED = 64L * 1024

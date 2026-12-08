@@ -433,6 +433,8 @@ class ChatViewModel @AssistedInject constructor(
     private val tasks: dev.locus.core.data.tasks.TaskRepository? = null,
     /** Each chat's unsent composer text, kept when the chat is left (#319); null in tests that don't need it. */
     private val drafts: dev.locus.core.data.repository.ChatDrafts? = null,
+    /** Coding agents for the model sheet and `/` words (docs/design/unified-agent-chats.md); null in tests that don't need them. */
+    private val external: dev.locus.core.data.acp.ExternalAgents? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
@@ -637,6 +639,92 @@ class ChatViewModel @AssistedInject constructor(
      * "Keep this one" under an answer of a Compare turn: it's the chat's continuation (the shown branch already
      * is), and Insights → Your picks counts it for [kept]. Kept on the phone only.
      */
+    // ---- Coding agents (docs/design/unified-agent-chats.md, "Picking an agent") ------------------------
+
+    private val _adopting = MutableStateFlow(false)
+
+    /** Why the last agent pick didn't go through, for a message; null when none. */
+    private val _agentNotice = MutableStateFlow<UiText?>(null)
+    val agentNotice: StateFlow<UiText?> = _agentNotice
+
+    fun agentNoticeShown() {
+        _agentNotice.value = null
+    }
+
+    /** The model sheet's Coding agents for this chat; null where agents aren't offered. */
+    // Lazy: it reads [uiState], made further down.
+    val agentPicker: StateFlow<AgentPickerData?> by lazy { agentPickerFlow() }
+
+    private fun agentPickerFlow(): StateFlow<AgentPickerData?> = external?.let { ext ->
+        combine(
+            combine(ext.agents, ext.statuses, ::Pair),
+            settings.settings,
+            combine(conversations.observe(conversationId), projectRepository?.all ?: kotlinx.coroutines.flow.flowOf(emptyList()), ::Pair),
+            ext.install,
+            combine(_adopting, uiState.map { it.controls.empty }.distinctUntilChanged(), ::Pair),
+        ) { (specs, statuses), s, (chat, projects), install, (adopting, empty) ->
+            agentPickerData(specs, statuses, s, projects.firstOrNull { it.id == chat?.projectId }, install)
+                .copy(adopting = adopting, startsNew = !empty)
+        }
+    }?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null) ?: MutableStateFlow(null)
+
+    /** What the model sheet's agent card and the `/` words do here. */
+    fun agentActions(onOpenChat: (id: String, draft: String?) -> Unit, draft: () -> String, onMoved: () -> Unit, links: AgentPickActions) = AgentPickActions(
+        pick = { agentId, hostId -> pickAgent(agentId, hostId, draft(), onOpenChat, onMoved) },
+        install = { external?.install(it) },
+        cancelInstall = { external?.cancelInstall() },
+        dismissInstall = { external?.dismissInstall() },
+        explained = { viewModelScope.launch { if (!settings.current().externalAgentsExplained) settings.setExternalAgentsExplained() } },
+        refresh = { external?.refreshIfStale() },
+        openAgents = links.openAgents,
+        openLinux = links.openLinux,
+        openTerminal = links.openTerminal,
+    )
+
+    /**
+     * [agentId] picked for this chat (on the phone, or [hostId]'s computer): an empty chat becomes the agent's in place
+     * and its [draft] stays in the box; a chat with messages stays as it is and a new agent chat opens in the same
+     * project with [draft] ([onMoved] then clears this box). Send waits meanwhile; a message that got in first wins.
+     */
+    fun pickAgent(agentId: String, hostId: String?, draft: String, onOpenChat: (id: String, draft: String?) -> Unit, onMoved: () -> Unit = {}) {
+        val ext = external ?: return
+        if (_adopting.value) return
+        _adopting.value = true
+        viewModelScope.launch {
+            try {
+                val chat = conversations.get(conversationId) ?: return@launch
+                if (chat.temporary) return@launch
+                val busy = runner.states.value[conversationId]?.running == true
+                val outcome = if (busy) {
+                    dev.locus.core.data.repository.ConversationRepository.Adoption.HAS_MESSAGES
+                } else {
+                    ext.adopt(conversationId, agentId, hostId)
+                }
+                when (outcome) {
+                    dev.locus.core.data.repository.ConversationRepository.Adoption.ADOPTED -> handDraftToAgent(draft)
+                    dev.locus.core.data.repository.ConversationRepository.Adoption.HAS_MESSAGES -> {
+                        val id = ext.create(agentId, chat.projectId, hostId)
+                        onMoved()
+                        onOpenChat(id, draft.takeIf { it.isNotBlank() })
+                    }
+                    dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED -> _agentNotice.value = UiText.Res(R.string.agents_pick_failed)
+                }
+            } catch (e: IllegalArgumentException) {
+                // An agent removed meanwhile, or a computer the project is no longer linked to.
+                _agentNotice.value = UiText.Res(R.string.agents_pick_failed_because, e.message.orEmpty())
+            } finally {
+                _adopting.value = false
+            }
+        }
+    }
+
+    /** The box's text, now the agent chat's draft: this view model stops keeping it, so leaving doesn't write it back. */
+    private fun handDraftToAgent(text: String) {
+        draftWrite?.cancel()
+        lastDraft = null
+        drafts?.set(conversationId, text)
+    }
+
     fun keepAnswer(userMessageId: String, kept: ModelRef) {
         viewModelScope.launch { settings.keepCompare(conversationId, userMessageId, kept) }
     }

@@ -93,7 +93,14 @@ internal fun ExternalComposer(
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface()) {
         PlanStrip(state)
         ComposerPending(offer.attachments, picked = null, ComposerActions(onRemoveAttachment = offer.onRemoveAttachment), importing = attach.importing)
-        if (slash != null) AgentCommands(state.commands, slash) { c -> onTextChange("/${c.word} ") }
+        val switch = offer.switchTo?.takeIf { enabled }
+        val acpFree = state.commands.none { it.word.equals(dev.locus.feature.chat.AgentShortcuts.ACP, ignoreCase = true) }
+        val switchMatch = switch?.let { sw ->
+            remember(text, sw.shortcuts, acpFree) {
+                dev.locus.feature.chat.AgentShortcuts.match(text, sw.shortcuts, sw.data.agents.associate { it.spec.id to it.spec.name }, acpLists = true, acpFree = acpFree)
+            }
+        }
+        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }) { c -> onTextChange("/${c.word} ") }
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         ComposerFieldRow(
             text, flags,
@@ -216,11 +223,19 @@ private fun OptionPill(option: AcpConfigOption, icon: ImageVector, enabled: Bool
     )
 }
 
-/** The agent's `/` commands matching what's typed, in the `/` list's look; a pick puts `/name ` in the box. */
+/**
+ * The agent's `/` commands matching what's typed ([query], null when the box isn't a `/` word), in the `/` list's
+ * look, a pick putting `/name ` in the box; then the other agents ([switch]: `/acp`, their words) under "Switch to".
+ */
 @Composable
-private fun AgentCommands(commands: List<AcpCommand>, query: String, onPick: (AcpCommand) -> Unit) {
-    val matches = remember(commands, query) { agentCommandMatches(commands, query) }
-    if (matches.isEmpty()) return
+private fun AgentCommands(
+    commands: List<AcpCommand>,
+    query: String?,
+    switch: Pair<dev.locus.feature.chat.AgentSlashMatch, dev.locus.feature.chat.ComposerAgentSlash>?,
+    onPick: (AcpCommand) -> Unit,
+) {
+    val matches = remember(commands, query) { query?.let { agentCommandMatches(commands, it) }.orEmpty() }
+    if (matches.isEmpty() && switch == null) return
     ComposerSuggestionList(AGENT_SLASH_TAG) {
         matches.forEach { c ->
             ListRow(
@@ -230,6 +245,10 @@ private fun AgentCommands(commands: List<AcpCommand>, query: String, onPick: (Ac
                 onClick = { onPick(c) },
                 leading = { IconTile(LocusIcons.Prompt) },
             )
+        }
+        if (switch != null) {
+            dev.locus.core.designsystem.SectionLabel(stringResource(R.string.agents_switch_to))
+            dev.locus.feature.chat.AgentSlashRows(switch.first, switch.second)
         }
     }
 }

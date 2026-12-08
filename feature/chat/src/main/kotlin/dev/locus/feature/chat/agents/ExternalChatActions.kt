@@ -42,6 +42,12 @@ internal class ExternalChatActions(
     val onOpenFile: ((path: String, line: Int?) -> Unit)? = null,
     /** The agent's earlier sessions: open the sheet, load more, close it, open one as its own chat. */
     val sessions: SessionsActions = SessionsActions(),
+    /** The box's text changed (kept as the chat's draft). */
+    val onDraftChange: (String) -> Unit = {},
+    /** Gives a chat that was Locus's back to Locus while nothing was sent (docs/design/unified-agent-chats.md). */
+    val onUnadopt: () -> Unit = {},
+    /** A new chat with another agent ([agentId]) in the same project, with [draft] in its box (`/acp`, an agent's word). */
+    val onSwitch: (agentId: String, draft: String) -> Unit = { _, _ -> },
 )
 
 /** The earlier sessions sheet's actions. */
@@ -60,6 +66,7 @@ internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Uni
 internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
     onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
     onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
+    onDraftChange, onUnadopt, onSwitch,
 )
 
 /** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */
@@ -75,6 +82,8 @@ internal class ComposerOffer(
     val onOption: (AcpConfigOption?) -> Unit = {},
     /** Turns a switch option on or off. */
     val onToggle: (AcpConfigOption, Boolean) -> Unit = { _, _ -> },
+    /** The other agents for `/acp` and their words (after the agent's own commands); null where they aren't offered. */
+    val switchTo: dev.locus.feature.chat.ComposerAgentSlash? = null,
 )
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */

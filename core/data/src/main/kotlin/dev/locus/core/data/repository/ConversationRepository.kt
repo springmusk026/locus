@@ -234,7 +234,8 @@ class ConversationRepository @Inject constructor(
         if (replacing == null) {
             // The first message fixes the chat's tool list: settle it from the model it starts on, as known now.
             if (messages.leaf(conversationId) == null) settleChatOnly(conversationId)
-            append(message)
+            // Turned into a coding agent's chat meanwhile: the message isn't Locus's to keep (see [appendLocus]).
+            if (!appendLocus(message)) return message
         } else {
             writes.withLock { messages.insertAsLeaf(message.toEntity(parentId = messages.parentOf(replacing)), message.createdAt) }
         }
@@ -485,8 +486,65 @@ class ConversationRepository @Inject constructor(
     }
 
     /** Adds [message] at the end of the active branch and makes it the leaf. */
-    override suspend fun append(message: Message) = writes.withLock {
+    override suspend fun append(message: Message) {
+        appendLocus(message)
+    }
+
+    /**
+     * [append], unless the chat is a coding agent's (docs/design/unified-agent-chats.md): one turned into an agent
+     * chat by [adoptForAgent] while a send was on its way stores nothing. Checked under [writes], which the
+     * conversion holds too, so either the message lands first (and the conversion is refused) or it isn't stored.
+     */
+    private suspend fun appendLocus(message: Message): Boolean = writes.withLock {
+        if (conversations.get(message.conversationId)?.agentType == Conversation.EXTERNAL_AGENT) return@withLock false
         messages.insertAsLeaf(message.toEntity(parentId = messages.leaf(message.conversationId)), message.createdAt)
+        true
+    }
+
+    /** How [adoptForAgent] went. */
+    enum class Adoption {
+        /** The chat is the agent's now. */
+        ADOPTED,
+
+        /** Something was sent in it: it stays Locus's (a new agent chat is the way). */
+        HAS_MESSAGES,
+
+        /** Not a chat that can be an agent's: gone, a helper's, temporary, imported, already an agent's, or [adoptForAgent]'s row said no. */
+        REFUSED,
+    }
+
+    /**
+     * Turns empty chat [id] into a coding agent's in place (docs/design/unified-agent-chats.md, "Picking an agent"):
+     * the agent's row from [row] (given the chat, so it can use its project; null refuses), then `agentType` and
+     * `hidden`, which keep it out of everything the model reads. Its frozen prompt and model stay as they were and
+     * are never sent. Under [writes], with the checks that it has no message and is the user's own, kept chat.
+     */
+    suspend fun adoptForAgent(id: String, row: suspend (Conversation) -> dev.locus.core.database.ExternalAgentChatEntity?): Adoption = writes.withLock {
+        val dao = externalChats ?: return@withLock Adoption.REFUSED
+        val chat = conversations.get(id)?.toModel() ?: return@withLock Adoption.REFUSED
+        if (messages.leaf(id) != null) return@withLock Adoption.HAS_MESSAGES
+        val refused = chat.external || chat.hidden || chat.parentConversationId != null || dev.locus.core.model.ImportedChats.isImported(id)
+        val entity = if (refused) null else row(chat)?.takeIf { it.conversationId == id }
+        if (entity == null) return@withLock Adoption.REFUSED
+        dao.upsert(entity)
+        conversations.setAgentType(id, Conversation.EXTERNAL_AGENT, hidden = true)
+        Adoption.ADOPTED
+    }
+
+    /**
+     * Undoes [adoptForAgent] while the user hasn't written to the agent: the agent's row goes, and the chat is Locus's
+     * again with the prompt it was made with. False for an agent chat made as one (it has no Locus prompt), one
+     * written in, or one whose transcript can't be read. The caller stops the agent first.
+     */
+    suspend fun unadoptAgent(id: String): Boolean = writes.withLock {
+        val dao = externalChats ?: return@withLock false
+        val chat = conversations.get(id) ?: return@withLock false
+        val row = dao.get(id) ?: return@withLock false
+        val adopted = chat.agentType == Conversation.EXTERNAL_AGENT && chat.parentConversationId == null && chat.systemPrompt.isNotBlank()
+        if (!adopted || !dev.locus.core.data.acp.ExternalTranscript.unwritten(row.transcript)) return@withLock false
+        dao.delete(id)
+        conversations.setAgentType(id, null, hidden = false)
+        true
     }
 
     override suspend fun record(entry: AuditEntry) = audit.insert(entry.toEntity())

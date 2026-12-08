@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,8 @@ internal data class ComposerSettings(
     val taskMeter: dev.locus.core.agent.BudgetMeter? = null,
     /** The user has seen what a temporary chat is; until then, turning it on explains it first. */
     val temporaryExplained: Boolean = true,
+    /** Coding agents the model sheet offers (docs/design/unified-agent-chats.md); null where they aren't offered. */
+    val agents: AgentPickerData? = null,
 )
 
 /** What the composer can change. Shared by a chat (applies to it) and home (applies to the chat it starts). */
@@ -134,6 +137,8 @@ internal class ComposerActions(
     val setCompare: ((dev.locus.core.model.ModelRef?) -> Unit)? = null,
     /** Plan mode's "Run with" (docs/design/plan-run.md): the model a waiting plan runs on; null where plans can't be run (home). */
     val setPlanRun: ((dev.locus.core.model.ModelRef?) -> Unit)? = null,
+    /** Picking a coding agent, and the links its card needs; null where agents aren't offered ([ComposerSettings.agents]). */
+    val agents: AgentPickActions? = null,
 )
 
 /** A live panel's toggle at the composer's top right (in a chat): tinted while open, a live dot while its tool runs. */
@@ -204,14 +209,33 @@ internal fun LocusComposer(
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
+    // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
+    val sendable = enabled && settings.agents?.adopting != true
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, sendable, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
     val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
+    // An agent picked from the sheet or a `/` word goes through its steps (explain, install, where) here.
+    var agentFlow by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val agentData = settings.agents
+    val agentActions = actions.agents
+    val startAgent: (String, Boolean) -> Unit = { id, install ->
+        val row = agentData?.agents?.firstOrNull { it.spec.id == id }
+        if (row != null && agentActions != null) {
+            if (install) {
+                agentActions.install(id)
+                agentFlow = "install:$id"
+            } else {
+                agentFlow = nextAgentFlow(row, agentData, agentData.explained, agentActions)
+            }
+        }
+    }
+    if (agentData != null && agentActions != null) AgentPickFlow(agentFlow, agentData, agentActions) { agentFlow = it }
     ComposerSheets(
         sheet = sheet,
         onSheet = onSheet,
         settings = settings,
         actions = actions,
+        onAgent = startAgent,
         canCompact = canCompact,
         onPickFiles = { pick.launch(arrayOf("*/*")) },
         onPickPhotos = { photos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -241,6 +265,10 @@ internal fun LocusComposer(
     val box = rememberComposerTextState(text, onTextChange)
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
     val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
+    val agentSlash = rememberAgentSlash(settings, actions, prompts, onTextChange, onSheet, startAgent)
+    val agentMatch = agentSlash?.takeIf { enabled }?.let { a ->
+        remember(text, a.shortcuts) { AgentShortcuts.match(text, a.shortcuts, a.data.agents.associate { it.spec.id to it.spec.name }) }
+    }
     ListenOnKey(listenKey, keys, canListen, speech)
 
     Column(
@@ -253,7 +281,7 @@ internal fun LocusComposer(
         }
         ComposerPending(attachments, picked, actions, importing = attach.importing)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
-        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand)
+        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentMatch?.let { m -> agentSlash?.let { m to it } })
         ComposerMentionList(mention, mentions, text, box, onTextChange)
         ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), send, focus, panels, box, attach)
         ComposerControlRow(
@@ -334,6 +362,9 @@ private fun ComposerModelSheet(
     compare: Boolean = false,
     onClearCompare: (() -> Unit)? = null,
     planRun: Boolean = false,
+    /** A coding agent's row (or its Install) was tapped; null where agents aren't offered (Compare, Run with). */
+    onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
+    agentsFirst: Boolean = false,
 ) {
     ModelSheet(
         settings,
@@ -347,7 +378,40 @@ private fun ComposerModelSheet(
         compare = compare,
         onClearCompare = onClearCompare,
         planRun = planRun,
+        agents = settings.agents?.takeIf { onAgent != null && actions.agents != null },
+        agentActions = actions.agents,
+        onAgent = onAgent,
+        agentsFirst = agentsFirst,
     )
+}
+
+/**
+ * The composer's agent words (`/codex`, `/acp`; docs/design/unified-agent-chats.md, "Slash commands") where agents
+ * are offered: a pick keeps the text after the word as the draft and goes on as a pick from the sheet ([startAgent]).
+ */
+@Composable
+private fun rememberAgentSlash(
+    settings: ComposerSettings,
+    actions: ComposerActions,
+    prompts: ComposerPrompts?,
+    onTextChange: (String) -> Unit,
+    onSheet: (ControlSheet?) -> Unit,
+    startAgent: (String, Boolean) -> Unit,
+): ComposerAgentSlash? {
+    val data = settings.agents ?: return null
+    if (actions.agents == null) return null
+    val specs = data.agents.map { it.spec }
+    val names = prompts?.list?.map { it.name }.orEmpty()
+    val shortcuts = remember(specs, names) { AgentShortcuts.of(specs, AgentShortcuts.reserved(names)) }
+    val temporary = settings.controls.temporary
+    val pick by androidx.compose.runtime.rememberUpdatedState(startAgent)
+    return remember(shortcuts, data, temporary) {
+        ComposerAgentSlash(
+            shortcuts, data, temporary,
+            onPick = { id, draft -> onTextChange(draft); pick(id, false) },
+            onAcp = { draft -> onTextChange(draft); onSheet(ControlSheet.Agents) },
+        )
+    }
 }
 
 /** The composer's sheets: model, thinking, tools, and the + sheet. */
@@ -357,6 +421,8 @@ private fun ComposerSheets(
     onSheet: (ControlSheet?) -> Unit,
     settings: ComposerSettings,
     actions: ComposerActions,
+    /** An agent's row was tapped ([install]: its Install), from the model sheet. */
+    onAgent: (agentId: String, install: Boolean) -> Unit,
     canCompact: Boolean,
     onPickFiles: () -> Unit,
     onPickPhotos: () -> Unit,
@@ -365,7 +431,12 @@ private fun ComposerSheets(
 ) {
     val close = { onSheet(null) }
     when (sheet) {
-        ControlSheet.Model -> ComposerModelSheet(settings, actions, close, onPick = { id, model -> actions.setModel(id, model) })
+        ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
+            settings, actions, close,
+            onPick = { id, model -> actions.setModel(id, model) },
+            onAgent = { id, install -> close(); onAgent(id, install) },
+            agentsFirst = sheet == ControlSheet.Agents,
+        )
         ControlSheet.Compare -> ComposerModelSheet(
             settings, actions, close,
             onPick = { id, model -> actions.setCompare?.invoke(dev.locus.core.model.ModelRef(id, model.orEmpty())) },
@@ -528,12 +599,14 @@ internal fun SlashSuggestions(
     onOpenPicker: () -> Unit,
     commands: List<SlashCommand> = emptyList(),
     onCommand: (SlashCommand) -> Unit = {},
+    /** Coding agents matching what's typed (`/acp`, `/codex`), after the built-in commands; null for none. */
+    agents: Pair<AgentSlashMatch, ComposerAgentSlash>? = null,
 ) {
     val matches = remember(prompts, query) { dev.locus.core.agent.prompt.PromptSearch.filter(prompts, query).take(SLASH_ROWS) }
     val btw = showBtw && "btw".startsWith(query.lowercase())
     val empty = prompts.isEmpty() && query.isEmpty()
     val builtIns = remember(commands, query) { SlashCommands.matching(commands, query) }
-    val nothing = matches.isEmpty() && builtIns.isEmpty()
+    val nothing = matches.isEmpty() && builtIns.isEmpty() && agents == null
     if (nothing && !btw && !empty) return
     ComposerSuggestionList(SLASH_TAG) {
         matches.forEach { p ->
@@ -570,6 +643,7 @@ internal fun SlashSuggestions(
                 leading = { IconTile(c.icon()) },
             )
         }
+        agents?.let { (match, slash) -> AgentSlashRows(match, slash) }
     }
 }
 

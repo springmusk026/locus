@@ -90,10 +90,20 @@ internal fun ModelSheet(
      * chat's own model can be picked (it's the default); models known not to serve the chat can't.
      */
     planRun: Boolean = false,
+    /** Coding agents to offer (docs/design/unified-agent-chats.md); null where they aren't (Compare, Run with). */
+    agents: AgentPickerData? = null,
+    agentActions: AgentPickActions? = null,
+    /** An agent's row was tapped, or its Install ([install]). */
+    onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
+    /** `/acp`: Coding agents first. */
+    agentsFirst: Boolean = false,
 ) {
     // Both pick a model for something other than the chat itself, with the same requirements.
     val other = compare || planRun
-    LaunchedEffect(Unit) { onOpen() }
+    LaunchedEffect(Unit) {
+        onOpen()
+        agentActions?.refresh?.invoke()
+    }
     val current = state.provider
     val picker = state.picker
     var query by rememberSaveable { mutableStateOf("") }
@@ -102,7 +112,8 @@ internal fun ModelSheet(
     // The provider whose whole list is open over the sheet ("Add models"), if any.
     var browsing by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    val sections = remember(state.providers, picker, current?.id, state.controls, query, compare, planRun) {
+    val offeredAgents = agents?.takeIf { !other && onAgent != null && agentActions != null }
+    val sections = remember(state.providers, picker, current?.id, state.controls, query, compare, planRun, offeredAgents, agentsFirst) {
         val catalog = picker.catalog
         val built = buildModelPicker(
             providers = state.providers,
@@ -121,6 +132,8 @@ internal fun ModelSheet(
                 planRun -> state.controls.planRun?.ref
                 else -> null
             },
+            agents = offeredAgents,
+            agentsFirst = agentsFirst,
         )
         when {
             compare -> built.forCompare(state.controls.compare?.ref)
@@ -156,7 +169,13 @@ internal fun ModelSheet(
         val firstProvider = sections.indexOfFirst { it.provider != null }
         sections.forEachIndexed { index, section ->
             val provider = section.provider
-            if (provider == null) {
+            if (section.key == AGENTS_KEY && offeredAgents != null && onAgent != null && agentActions != null) {
+                AgentsCard(
+                    section.agents, offeredAgents, temporary = state.controls.temporary, searching = searching,
+                    onPick = { onAgent(it.id, false) }, onInstall = { onAgent(it.id, true) },
+                    actions = agentActions.closing(onDismiss),
+                )
+            } else if (provider == null) {
                 SectionLabel(
                     when (section.key) {
                         FAVORITES_KEY -> stringResource(R.string.chat_modelsheet_favourites)

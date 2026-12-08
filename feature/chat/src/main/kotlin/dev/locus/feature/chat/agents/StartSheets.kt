@@ -79,6 +79,27 @@ internal fun StartSheet(row: AgentRow, state: AgentsUiState, projectId: String?,
     }
 }
 
+/**
+ * Where a chat with [row] runs when it could be either (docs/design/unified-agent-chats.md, "Picking an agent"): this
+ * phone or the computer [project] is linked to. Starts on the phone when the agent is ready there, else the computer.
+ */
+@Composable
+internal fun WhereSheet(row: AgentRow, project: Project?, machine: AgentMachine?, onDismiss: () -> Unit, onStart: (hostId: String?) -> Unit) {
+    // Not installed on the phone yet: the computer (the phone's row says to install first).
+    val phone = phoneReady(row)
+    var onMachine by rememberSaveable { mutableStateOf(!phone && machine != null) }
+    LocusSheet(
+        title = stringResource(R.string.agents_start_title, row.spec.name),
+        onDismiss = onDismiss,
+        action = stringResource(R.string.agents_start),
+        actionEnabled = if (onMachine) machine != null else phone,
+        onAction = { onStart(if (onMachine) machine?.hostId else null) },
+    ) {
+        WhereChoices(row, project, machine, onMachine) { onMachine = it }
+        if (onMachine && machine != null) SupportingText(stringResource(R.string.agents_start_computer_note, row.spec.name, machine.alias), style = LocusType.rowSupporting)
+    }
+}
+
 /** The folder the agent works in: the whole workspace or one project's. */
 @Composable
 private fun FolderChoices(projects: List<Project>, selected: String?, onPick: (String?) -> Unit) {
@@ -94,7 +115,7 @@ private fun FolderChoices(projects: List<Project>, selected: String?, onPick: (S
 
 /** This phone, or the machine [project] is linked to. */
 @Composable
-private fun WhereChoices(row: AgentRow, project: Project?, machine: AgentMachine?, onMachine: Boolean, onPick: (Boolean) -> Unit) {
+internal fun WhereChoices(row: AgentRow, project: Project?, machine: AgentMachine?, onMachine: Boolean, onPick: (Boolean) -> Unit) {
     val phone = phoneReady(row)
     val phoneSubtitle = when {
         phone -> project?.folder?.let { "/workspace/$it" } ?: "/workspace"

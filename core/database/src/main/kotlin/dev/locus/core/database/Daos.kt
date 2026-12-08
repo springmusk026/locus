@@ -108,6 +108,14 @@ interface ConversationDao {
     @Query("UPDATE conversations SET chatOnly = :on WHERE id = :id")
     suspend fun setChatOnly(id: String, on: Boolean)
 
+    /**
+     * Makes an empty chat a coding agent's or Locus's again (docs/design/unified-agent-chats.md, "Picking an
+     * agent"): an agent chat is hidden like a helper's. Only through ConversationRepository.adoptForAgent and
+     * unadoptAgent, which check that nothing was sent.
+     */
+    @Query("UPDATE conversations SET agentType = :agentType, hidden = :hidden WHERE id = :id")
+    suspend fun setAgentType(id: String, agentType: String?, hidden: Boolean)
+
     @Query("UPDATE conversations SET disabledTools = :keys WHERE id = :id")
     suspend fun setDisabledTools(id: String, keys: String)
 

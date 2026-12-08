@@ -53,6 +53,7 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onNewProject = { backStack.add(ProjectEditRoute()) },
             onOpenAgentIdentity = { backStack.add(PersonaRoute) },
             onOpenAgents = { backStack.add(AgentsRoute()) },
+            onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
             askFocusKey = askFocus(),
         )
     }
@@ -223,6 +224,8 @@ private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = Ch
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
     onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
+    // The model sheet's coding agents (docs/design/unified-agent-chats.md): set them up there.
+    onOpenAgents = { backStack.add(AgentsRoute(it)) },
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */

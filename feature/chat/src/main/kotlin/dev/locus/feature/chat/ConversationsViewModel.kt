@@ -344,12 +344,19 @@ class ConversationsViewModel @Inject constructor(
         val attachments: List<dev.locus.core.model.Part.Attachment> = emptyList(),
         /** Start it as a temporary chat (docs/design/temporary-chats.md). */
         val temporary: Boolean = false,
+        /** A coding agent picked instead of a model: the message starts a chat with it (docs/design/unified-agent-chats.md). */
+        val agentId: String? = null,
     )
 
     private val draft = MutableStateFlow(Draft())
 
+    /** The model sheet's coding agents for the chat home starts (on the phone, in the whole workspace); none without [external]. */
+    private val agentStates = external?.let { ext -> combine(ext.agents, ext.statuses, ext.install, ::Triple) } ?: kotlinx.coroutines.flow.flowOf(null)
+
     /** The home composer: the same controls as a chat's, applied to the chat the message starts. */
-    internal val composer: StateFlow<HomeComposer> = combine(draft, settings.settings, combine(directory.lists, directory.catalog, ::Pair), library.library) { d, s, (m, catalog), lib ->
+    internal val composer: StateFlow<HomeComposer> = combine(
+        draft, settings.settings, combine(directory.lists, directory.catalog, ::Pair), library.library, agentStates,
+    ) { d, s, (m, catalog), lib, agentState ->
         val base = s.provider(d.providerId ?: s.defaultProviderId) ?: s.providers.firstOrNull()
         // Resolved against the provider as it is now, the same way the chat will resolve it.
         val model = base?.effectiveModel(base.overrideFor(d.model)).orEmpty()
@@ -375,6 +382,9 @@ class ConversationsViewModel @Inject constructor(
                 temporaryExplained = s.temporaryChatExplained,
                 connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
                 picker = ModelPickerData(m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog }, yours = pickerChoices(s, m)),
+                agents = agentState?.let { (specs, statuses, install) ->
+                    agentPickerData(specs, statuses, s, project = null, install).copy(chosen = d.agentId, home = true)
+                },
             ),
             attachments = d.attachments,
         )
@@ -393,11 +403,32 @@ class ConversationsViewModel @Inject constructor(
      * Whether it equals the provider's default is decided when the draft is used.
      */
     fun setModel(providerId: String, model: String?) {
-        draft.value = draft.value.copy(providerId = providerId, model = model?.trim()?.takeIf { it.isNotEmpty() })
+        draft.value = draft.value.copy(providerId = providerId, model = model?.trim()?.takeIf { it.isNotEmpty() }, agentId = null)
         viewModelScope.launch {
             val provider = settings.current().providers.firstOrNull { it.id == providerId } ?: return@launch
             settings.recordRecentModel(ModelRef(providerId, model?.trim()?.takeIf { it.isNotEmpty() } ?: provider.model))
         }
+    }
+
+    /** The next message starts a chat with coding agent [agentId] (picked in the model sheet or with its `/` word). */
+    fun setAgent(agentId: String) {
+        if (!draft.value.temporary) draft.value = draft.value.copy(agentId = agentId)
+    }
+
+    /** What the model sheet's agent card and the `/` words do on home; [links] are the app's. */
+    internal fun agentActions(links: AgentPickActions): AgentPickActions? = external?.let { ext ->
+        AgentPickActions(
+            // Home starts chats outside projects, so on the phone: there's no computer to pick.
+            pick = { agentId, _ -> setAgent(agentId) },
+            install = ext::install,
+            cancelInstall = ext::cancelInstall,
+            dismissInstall = ext::dismissInstall,
+            explained = { viewModelScope.launch { if (!settings.current().externalAgentsExplained) settings.setExternalAgentsExplained() } },
+            refresh = { ext.refreshIfStale() },
+            openAgents = links.openAgents,
+            openLinux = links.openLinux,
+            openTerminal = links.openTerminal,
+        )
     }
 
     fun setEffort(effort: dev.locus.core.model.Effort?) { draft.value = draft.value.copy(effort = effort) }
@@ -405,7 +436,7 @@ class ConversationsViewModel @Inject constructor(
     fun setPlanMode(on: Boolean) { draft.value = draft.value.copy(planMode = on) }
 
     /** The next chat starts temporary (or not); fixed once it's created. */
-    fun setTemporary(on: Boolean) { draft.value = draft.value.copy(temporary = on) }
+    fun setTemporary(on: Boolean) { draft.value = draft.value.copy(temporary = on, agentId = draft.value.agentId.takeUnless { on }) }
 
     /** The temporary-chat explanation was seen: turning it on later doesn't show it by itself. */
     fun temporaryExplained() {
@@ -556,6 +587,13 @@ class ConversationsViewModel @Inject constructor(
         val d = draft.value
         if (text.isBlank() && d.attachments.isEmpty()) return
         draft.value = Draft()
+        val ext = external
+        val agent = d.agentId
+        if (ext != null && agent != null) {
+            // A coding agent: its own chat, with the message (and what's attached) as its first.
+            viewModelScope.launch { onCreated(ext.startWith(agent, text, d.attachments)) }
+            return
+        }
         viewModelScope.launch {
             val current = settings.current()
             val providerId = d.providerId ?: current.defaultProviderId

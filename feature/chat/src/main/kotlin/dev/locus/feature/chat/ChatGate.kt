@@ -23,6 +23,7 @@ import dev.locus.core.model.Conversation
 import dev.locus.feature.chat.agents.ExternalChatRoute
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 
@@ -65,6 +66,14 @@ class ChatGateViewModel @AssistedInject constructor(
     val kind: StateFlow<ChatKind> = conversations.observe(conversationId)
         .runningFold(ChatKind.LOADING, ::nextChatKind)
         .stateIn(viewModelScope, SharingStarted.Eagerly, ChatKind.LOADING)
+
+    /**
+     * How many times this chat became an agent's while open (picked in its empty Locus chat, given back, picked
+     * again): each time gets a fresh agent chat view model, since the one before let its agent go.
+     */
+    val agentTurn: StateFlow<Int> = kind.runningFold(ChatKind.LOADING to 0) { (before, n), now ->
+        now to if (now == ChatKind.AGENT && before != ChatKind.AGENT) n + 1 else n
+    }.map { it.second }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 }
 
 /** Where a chat's links go: the app's navigation, for either kind of chat. */
@@ -83,6 +92,8 @@ class ChatGateNavigation(
     val onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** A workspace file in Locus's viewer, at a line when given. */
     val onOpenWorkspaceFile: (path: String, line: Int?) -> Unit = { _, _ -> },
+    /** The Agents screen, for a project's agents or all (the model sheet's "Set up coding agents"). */
+    val onOpenAgents: (projectId: String?) -> Unit = {},
 )
 
 /**
@@ -101,6 +112,7 @@ fun UnifiedChatRoute(
     viewModel: ChatGateViewModel = hiltViewModel<ChatGateViewModel, ChatGateViewModel.Factory>(key = "chat-gate:$conversationId") { it.create(conversationId) },
 ) {
     val kind by viewModel.kind.collectAsStateWithLifecycle()
+    val agentTurn by viewModel.agentTurn.collectAsStateWithLifecycle()
     when (kind) {
         ChatKind.LOCUS -> ChatRoute(
             conversationId = conversationId,
@@ -114,6 +126,11 @@ fun UnifiedChatRoute(
             startVoice = startVoice,
             onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },
             onOpenActivity = navigation.onOpenActivity,
+            agentLinks = AgentPickActions(
+                openAgents = { navigation.onOpenAgents(null) },
+                openLinux = navigation.onOpenLinux,
+                openTerminal = navigation.onOpenTerminalCommand,
+            ),
         )
         ChatKind.AGENT -> ExternalChatRoute(
             chatId = conversationId,
@@ -122,6 +139,12 @@ fun UnifiedChatRoute(
             onOpenLinux = navigation.onOpenLinux,
             onOpenWorkspaceFile = navigation.onOpenWorkspaceFile,
             onOpenChat = { id -> navigation.onOpenChat(id, null) },
+            onSwitchChat = navigation.onOpenChat,
+            draft = draft,
+            // A chat turned into an agent's a second time gets a new view model: the first let its agent go.
+            viewModel = hiltViewModel<dev.locus.feature.chat.agents.ExternalChatViewModel, dev.locus.feature.chat.agents.ExternalChatViewModel.Factory>(
+                key = if (agentTurn <= 1) conversationId else "$conversationId#$agentTurn",
+            ) { it.create(conversationId) },
         )
         ChatKind.LOADING, ChatKind.MISSING -> ChatGateState(kind, navigation.onBack)
     }

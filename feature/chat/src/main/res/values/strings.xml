@@ -2163,4 +2163,21 @@
     <string name="external_usage_cost">Cost of this session</string>
     <string name="external_usage_note">As %1$s last reported it.</string>
     <string name="external_previous_sessions_hint">Pick up a session the agent had in this folder</string>
+    <string name="agents_pick_temporary">Coding agents keep their own session files, so they can\'t be used in a temporary chat.</string>
+    <string name="agents_pick_setup_title">Use Claude Code, Codex and others here</string>
+    <string name="agents_pick_setup_body">They run in Linux on this phone or on a computer linked over SSH. Set one up first.</string>
+    <string name="agents_pick_manage">Set up coding agents</string>
+    <string name="agents_pick_note_home">Your message starts a chat with it on this phone, in the whole workspace.</string>
+    <string name="agents_pick_note_new">Starts a new chat with it in this chat\'s project, with what you typed. This chat stays as it is.</string>
+    <string name="agents_pick_note_convert">This empty chat becomes a chat with it. It works with its own tools, not Locus\'s.</string>
+    <string name="agents_pick_over_ssh">Runs over SSH</string>
+    <string name="agents_pick_phone_or">This phone or %1$s</string>
+    <string name="agents_pick_needs_linux">Needs Linux on this phone</string>
+    <string name="agents_pick_needs_computer">Needs a computer linked to this project</string>
+    <string name="agents_pick_failed">This chat can\'t become a coding agent\'s chat.</string>
+    <string name="agents_pick_failed_because">Couldn\'t start the coding agent: %1$s</string>
+    <string name="agents_pill_description">Coding agent: %1$s</string>
+    <string name="agents_slash_acp">Pick a coding agent for this chat</string>
+    <string name="agents_unadopt">Use Locus instead</string>
+    <string name="agents_switch_to">Switch to</string>
 </resources>

@@ -165,6 +165,13 @@ data class ExternalTranscript(
 
         /** A stored transcript; an unreadable one (from a newer version) starts empty rather than failing. */
         fun decode(text: String): ExternalTranscript = runCatching { JSON.decodeFromString(serializer(), text) }.getOrDefault(ExternalTranscript())
+
+        /**
+         * Whether stored [text] is a transcript the user never wrote in. One that can't be read (from a newer version)
+         * counts as written in: a chat is only turned back into Locus's while that's certain.
+         */
+        fun unwritten(text: String): Boolean =
+            runCatching { JSON.decodeFromString(serializer(), text) }.map { t -> t.items.none { it is ExternalItem.User } }.getOrDefault(false)
     }
 }
 

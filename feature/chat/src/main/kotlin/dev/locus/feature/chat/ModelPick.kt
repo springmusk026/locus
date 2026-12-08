@@ -90,10 +90,15 @@ internal data class PickerSection(
     val total: Int = 0,
     /** Choosing, with nothing chosen beyond the default: the sheet suggests adding some. */
     val onlyDefault: Boolean = false,
+    /** [AGENTS_KEY]: the coding agents listed (docs/design/unified-agent-chats.md). */
+    val agents: List<AgentPickRow> = emptyList(),
 )
 
 internal const val FAVORITES_KEY = "favorites"
 internal const val RECENT_KEY = "recent"
+
+/** The coding agents' card (docs/design/unified-agent-chats.md, "Picking an agent"). */
+internal const val AGENTS_KEY = "agents"
 
 /** Search matches from outside every provider's "your models" (docs/design/model-picker.md). */
 internal const val OTHERS_KEY = "others"
@@ -128,6 +133,13 @@ internal fun buildModelPicker(
     yours: Map<String, PickerChoice> = emptyMap(),
     /** A model the sheet must list even when it isn't one of "your models": Compare's second model, the plan's run model. */
     keep: ModelRef? = null,
+    /**
+     * Coding agents, offered after favourites and recents (before the providers), matched by name while searching;
+     * null where they aren't offered. With nowhere for one to run, the card stays (empty) to offer setting up.
+     */
+    agents: AgentPickerData? = null,
+    /** `/acp`: the agents' card first. */
+    agentsFirst: Boolean = false,
 ): List<PickerSection> {
     val byId = providers.associateBy { it.id }
     val remote: Map<String, Map<String, RemoteModel>> = lists.mapValues { (_, l) -> (l as? ModelList.Loaded)?.models?.associateBy { it.id }.orEmpty() }
@@ -202,10 +214,11 @@ internal fun buildModelPicker(
     if (terms.isEmpty()) {
         val favoriteRows = favorites.mapNotNull(::refRow)
         val recentRows = recents.filterNot { it in favoriteSet }.mapNotNull(::refRow)
-        return listOfNotNull(
+        val sections = listOfNotNull(
             PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() },
             PickerSection(RECENT_KEY, "Recent", recentRows).takeIf { recentRows.isNotEmpty() },
         ) + providers.map { p -> providerSection(p, yourRows(p)) }
+        return withAgents(sections, agents, query, agentsFirst)
     }
 
     fun PickerRow.matches(): Boolean {
@@ -231,8 +244,24 @@ internal fun buildModelPicker(
         allRows(p).filter { it.id !in listedHere && it.matches() && !it.favorite }.sortedWith(ranking).map { it.copy(outside = true) }
     }
     val othersShown = others.take(perProvider)
-    return listOfNotNull(PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() }) + sections +
+    val all = listOfNotNull(PickerSection(FAVORITES_KEY, "Favourites", favoriteRows).takeIf { favoriteRows.isNotEmpty() }) + sections +
         listOfNotNull(PickerSection(OTHERS_KEY, "Other models", othersShown, more = others.size - othersShown.size).takeIf { othersShown.isNotEmpty() })
+    return withAgents(all, agents, query, agentsFirst)
+}
+
+/**
+ * [sections] with the coding agents' card ([AGENTS_KEY]) after favourites and recents, before the providers (first
+ * with [agentsFirst]): the agents matching [query], or, with nowhere for one to run and no query, the card alone to
+ * offer setting up. Unchanged where [agents] aren't offered or none matches.
+ */
+private fun withAgents(sections: List<PickerSection>, agents: AgentPickerData?, query: String, agentsFirst: Boolean): List<PickerSection> {
+    val rows = agents?.let { agentPickRows(it, query) }.orEmpty()
+    val offered = agents != null && (rows.isNotEmpty() || (agents.nowhere && query.isBlank()))
+    if (!offered) return sections
+    val card = PickerSection(AGENTS_KEY, "Coding agents", emptyList(), agents = rows)
+    if (agentsFirst) return listOf(card) + sections
+    val at = sections.indexOfFirst { it.key != FAVORITES_KEY && it.key != RECENT_KEY }.let { if (it < 0) sections.size else it }
+    return sections.take(at) + card + sections.drop(at)
 }
 
 internal const val MAX_MODELS_PER_PROVIDER = 40
