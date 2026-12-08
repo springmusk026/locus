@@ -210,14 +210,7 @@ internal fun ExternalChatScreen(
         status = header?.let { h -> { HeaderLine(h) } },
         actions = {
             if (header != null) {
-                // The agent's own report of its context (usage_update); nothing when it sends none.
-                val usage = state.transcript.usage
-                if (usage != null) {
-                    ContextMeter(usage.fraction, usage.used, onClick = { sheet = USAGE_SHEET })
-                } else if (plan != null) {
-                    // No context report yet: the same sheet opens on the plan (docs/design/external-agents.md, "Plan quota").
-                    IconButton(onClick = { sheet = USAGE_SHEET }) { Icon(LocusIcons.Gauge, contentDescription = stringResource(R.string.quota_open)) }
-                }
+                UsageButton(state, plan != null) { sheet = USAGE_SHEET }
                 ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { confirmDelete = true }
             }
         },
@@ -252,6 +245,20 @@ internal fun ExternalChatScreen(
             onCloseSignIn = { signInOpen = false },
             onCloseOutput = { outputOpen = false },
         )
+    }
+}
+
+/**
+ * The header's usage button: the context meter once the agent reports its context (usage_update); before that, when
+ * the agent has a plan section ([hasPlan], docs/design/external-agents.md, "Plan quota"), a gauge that opens the same sheet.
+ */
+@Composable
+private fun UsageButton(state: ExternalChatState, hasPlan: Boolean, onClick: () -> Unit) {
+    val usage = state.transcript.usage
+    if (usage != null) {
+        ContextMeter(usage.fraction, usage.used, onClick = onClick)
+    } else if (hasPlan) {
+        IconButton(onClick = onClick) { Icon(LocusIcons.Gauge, contentDescription = stringResource(R.string.quota_open)) }
     }
 }
 

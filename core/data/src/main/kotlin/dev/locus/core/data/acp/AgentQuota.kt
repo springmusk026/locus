@@ -99,6 +99,9 @@ data class AgentQuota(
  * "unavailable" rather than a wrong number. Only the fields listed are taken; account ids and emails are
  * never copied.
  */
+// One reader per vendor's tool and the few JSON helpers they share: split up, each vendor's reader would need the
+// same private helpers made public, and the tests read them as one set.
+@Suppress("TooManyFunctions")
 object QuotaParsers {
     /** The key claude-agent-acp puts its SDK's rate_limit_info under in a usage_update's `_meta`. */
     const val CLAUDE_META_KEY = "_claude/rateLimit"
@@ -109,6 +112,16 @@ object QuotaParsers {
     private const val MS = 1_000L
     private const val EPOCH_MS_FROM = 100_000_000_000L
     private const val NAME_CHARS = 40
+    private const val ISO_DATE_CHARS = 10
+    private val EMPTY = JsonObject(emptyMap())
+
+    /** Claude's `rateLimitType`s Locus shows, as a window's kind and scope. */
+    private val CLAUDE_TYPES = mapOf(
+        "five_hour" to (QuotaWindow.Kind.FIVE_HOUR to null),
+        "seven_day" to (QuotaWindow.Kind.WEEKLY to null),
+        "seven_day_opus" to (QuotaWindow.Kind.WEEKLY to "Opus"),
+        "seven_day_sonnet" to (QuotaWindow.Kind.WEEKLY to "Sonnet"),
+    )
 
     /**
      * Claude: the window one `rate_limit_info` is about (`rateLimitType` five_hour, seven_day, seven_day_opus,
@@ -117,15 +130,8 @@ object QuotaParsers {
      * type it doesn't know (overage).
      */
     fun claudeRateLimit(meta: JsonObject?): QuotaWindow? {
-        val info = meta?.get(CLAUDE_META_KEY).obj() ?: return null
-        val type = info["rateLimitType"].str()
-        val (kind, scope) = when (type) {
-            "five_hour" -> QuotaWindow.Kind.FIVE_HOUR to null
-            "seven_day" -> QuotaWindow.Kind.WEEKLY to null
-            "seven_day_opus" -> QuotaWindow.Kind.WEEKLY to "Opus"
-            "seven_day_sonnet" -> QuotaWindow.Kind.WEEKLY to "Sonnet"
-            else -> return null
-        }
+        val info = meta?.get(CLAUDE_META_KEY).obj() ?: EMPTY
+        val (kind, scope) = info["rateLimitType"].str()?.let(CLAUDE_TYPES::get) ?: return null
         val status = info["status"].str()
         val utilization = info["utilization"].num()?.takeIf { it >= 0 }?.let { if (it > 1.0) it / PERCENT else it }
         return QuotaWindow(
@@ -144,23 +150,25 @@ object QuotaParsers {
      * `rateLimitsByLimitId` is read when present (a limit per model), else `rateLimits`.
      */
     fun codexRateLimits(result: JsonObject?, asOf: Long, source: AgentQuota.Source = AgentQuota.Source.CODEX_APP_SERVER): AgentQuota? {
-        result ?: return null
-        val byId = (result["rateLimitsByLimitId"] ?: result["rate_limits_by_limit_id"]).obj()?.takeIf { it.isNotEmpty() }
-        val limits: List<Pair<String?, JsonObject>> = byId?.mapNotNull { (id, v) -> v.obj()?.let { id to it } }
-            ?: listOfNotNull((result["rateLimits"] ?: result["rate_limits"]).obj()?.let { o -> o.field("limitId", "limit_id").str() to o })
-        if (limits.isEmpty()) return null
+        val limits = codexLimits(result)
         var plan: String? = null
         val windows = limits.flatMap { (id, limit) ->
             plan = plan ?: cleanName(limit.field("planType", "plan_type").str())?.let(::titleCase)
             val scope = cleanName(id ?: limit.field("limitId", "limit_id").str())?.takeUnless { it == "codex" }
             listOfNotNull(codexWindow(limit["primary"].obj(), scope, asOf), codexWindow(limit["secondary"].obj(), scope, asOf), codexCredits(limit["credits"].obj(), scope))
         }.distinct()
-        if (windows.isEmpty()) return null
-        return AgentQuota(windows, plan, asOf, source)
+        return if (windows.isEmpty()) null else AgentQuota(windows, plan, asOf, source)
     }
 
-    private fun codexWindow(o: JsonObject?, scope: String?, asOf: Long): QuotaWindow? {
-        o ?: return null
+    /** Each limit Codex reports, with its id: `rateLimitsByLimitId` when there is one, else `rateLimits`. */
+    private fun codexLimits(result: JsonObject?): List<Pair<String?, JsonObject>> {
+        val byId = result?.let { it["rateLimitsByLimitId"] ?: it["rate_limits_by_limit_id"] }.obj()?.takeIf { it.isNotEmpty() }
+        return byId?.mapNotNull { (id, v) -> v.obj()?.let { id to it } }
+            ?: listOfNotNull(result?.let { it["rateLimits"] ?: it["rate_limits"] }.obj()?.let { o -> o.field("limitId", "limit_id").str() to o })
+    }
+
+    private fun codexWindow(window: JsonObject?, scope: String?, asOf: Long): QuotaWindow? {
+        val o = window ?: EMPTY
         val percent = o.field("usedPercent", "used_percent").num() ?: return null
         val minutes = o.field("windowDurationMins", "window_minutes").num()?.toInt()
         val kind = when (minutes) {
@@ -176,12 +184,10 @@ object QuotaParsers {
     }
 
     private fun codexCredits(o: JsonObject?, scope: String?): QuotaWindow? {
-        o ?: return null
-        val unlimited = o["unlimited"].bool() == true
-        val has = o.field("hasCredits", "has_credits").bool() == true
-        if (!unlimited && !has) return null
-        val balance = o["balance"].let { it.str() ?: (it as? JsonPrimitive)?.content }?.takeIf { it.isNotBlank() && it.length <= NAME_CHARS }
-        return QuotaWindow(QuotaWindow.Kind.CREDITS, scope, unlimited = unlimited, balance = balance)
+        val unlimited = o?.get("unlimited").bool() == true
+        val has = o?.field("hasCredits", "has_credits").bool() == true
+        val balance = o?.get("balance")?.let { it.str() ?: (it as? JsonPrimitive)?.content }?.takeIf { it.isNotBlank() && it.length <= NAME_CHARS }
+        return if (unlimited || has) QuotaWindow(QuotaWindow.Kind.CREDITS, scope, unlimited = unlimited, balance = balance) else null
     }
 
     /** `codex app-server`'s answer to request [id]: its JSONL output, the line with that id. Its error, when it answered with one. */
@@ -197,10 +203,10 @@ object QuotaParsers {
      */
     fun codexSessionFile(output: String): AgentQuota? {
         val mtime = Regex("""@@mtime (\d+)""").find(output)?.groupValues?.get(1)?.toLongOrNull()?.let { it * MS }
-        val event = jsonLines(output).lastOrNull { it["payload"].obj()?.get("type").str() == "token_count" } ?: return null
-        val at = event["timestamp"].str()?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: mtime ?: return null
-        val limits = event["payload"].obj()?.get("rate_limits").obj() ?: return null
-        return codexRateLimits(kotlinx.serialization.json.buildJsonObject { put("rate_limits", limits) }, at, AgentQuota.Source.CODEX_SESSION_FILE)
+        val event = jsonLines(output).lastOrNull { it["payload"].obj()?.get("type").str() == "token_count" }
+        val at = event?.get("timestamp").str()?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: mtime
+        val limits = event?.get("payload").obj()?.get("rate_limits").obj()
+        return if (at == null || limits == null) null else codexRateLimits(kotlinx.serialization.json.buildJsonObject { put("rate_limits", limits) }, at, AgentQuota.Source.CODEX_SESSION_FILE)
     }
 
     /**
@@ -323,7 +329,7 @@ object QuotaParsers {
     private fun epochMs(value: Double): Long = if (value >= EPOCH_MS_FROM) value.toLong() else (value * MS).toLong()
 
     private fun isoMs(text: String): Long? = runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
-        ?: runCatching { LocalDate.parse(text.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDate.parse(text.take(ISO_DATE_CHARS)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
 
     /** The next [day] at midnight UTC on or after [now]. */
     private fun nextDate(day: MonthDay, now: Long): Long {

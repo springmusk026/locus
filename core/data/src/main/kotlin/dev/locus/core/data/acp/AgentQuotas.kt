@@ -176,7 +176,8 @@ class AgentQuotas internal constructor(
                 } catch (e: CancellationException) {
                     _states.update { s -> s + (spec.id to (s[spec.id] ?: AgentQuotaState()).copy(checking = false)) }
                     throw e
-                } catch (e: LinuxNotInstalledException) {
+                } catch (@Suppress("SwallowedException") e: LinuxNotInstalledException) {
+                    // Its message is the setup screen's business; here it only means "set up Linux first".
                     QuotaProbes.Outcome(null, QuotaProblem.LINUX_MISSING)
                 }
                 record(spec.id, outcome)
@@ -210,11 +211,13 @@ class AgentQuotas internal constructor(
     }
 
     private fun due(agentId: String, force: Boolean): Boolean {
-        val state = _states.value[agentId] ?: return true
-        if (state.checking) return false
-        if (force) return true
-        val last = state.checkedAt ?: return true
-        return clock() - last >= interval(agentId)
+        val state = _states.value[agentId]
+        val last = state?.checkedAt
+        return when {
+            state?.checking == true -> false
+            force || last == null -> true
+            else -> clock() - last >= interval(agentId)
+        }
     }
 
     private fun record(agentId: String, outcome: QuotaProbes.Outcome) {
@@ -311,28 +314,35 @@ internal object QuotaProbes {
         val out = runner.exchange(spec.onPhone(CODEX_COMMAND), CODEX_INPUT, WAIT_MS) { QuotaParsers.codexAnswer(it, CODEX_REQUEST) != null }
         val answer = QuotaParsers.codexAnswer(out, CODEX_REQUEST)
         val read = answer?.first?.let { QuotaParsers.codexRateLimits(it, clock()) }
-        if (read != null) return Outcome(read, null)
         val problem = when {
+            read != null -> null
             answer == null -> if (out.isBlank()) QuotaProblem.TIMED_OUT else QuotaProblem.FAILED
             answer.second != null -> problemOf(answer.second.orEmpty()) ?: QuotaProblem.FAILED
             else -> QuotaProblem.UNREADABLE
         }
         // Signed out, the file says nothing current; otherwise its last turn's limits are better than none.
-        if (problem == QuotaProblem.SIGNED_OUT) return Outcome(null, problem)
-        val file = runner.run(CODEX_SESSION_COMMAND, WAIT_MS).takeIf { it.exitCode == 0 }?.let { QuotaParsers.codexSessionFile(it.output) }
-        return Outcome(file, problem)
+        val file = if (read == null && problem != QuotaProblem.SIGNED_OUT) {
+            runner.run(CODEX_SESSION_COMMAND, WAIT_MS).takeIf { it.exitCode == 0 }?.let { QuotaParsers.codexSessionFile(it.output) }
+        } else {
+            null
+        }
+        return Outcome(read ?: file, problem)
     }
 
     private suspend fun copilot(spec: ExternalAgentSpec, runner: QuotaRunner, clock: () -> Long): Outcome {
         val out = runner.exchange(spec.onPhone(COPILOT_COMMAND), COPILOT_INPUT, WAIT_MS) { QuotaParsers.copilotAnswer(it, COPILOT_REQUEST) != null }
-        val answer = QuotaParsers.copilotAnswer(out, COPILOT_REQUEST) ?: return Outcome(null, if (out.isBlank()) QuotaProblem.TIMED_OUT else QuotaProblem.FAILED)
-        answer.first?.let { r ->
-            val quota = QuotaParsers.copilotQuota(r, clock())
-            return Outcome(quota, if (quota == null) QuotaProblem.UNREADABLE else null)
+        val answer = QuotaParsers.copilotAnswer(out, COPILOT_REQUEST)
+        val quota = answer?.first?.let { QuotaParsers.copilotQuota(it, clock()) }
+        val message = answer?.second.orEmpty()
+        val problem = when {
+            quota != null -> null
+            answer == null -> if (out.isBlank()) QuotaProblem.TIMED_OUT else QuotaProblem.FAILED
+            answer.first != null -> QuotaProblem.UNREADABLE
+            // Offline it says "Not authenticated" too (its sign-in check asks GitHub): Locus's own check knows it's signed in.
+            QuotaParsers.copilotNotAuthenticated(message) -> QuotaProblem.OFFLINE
+            else -> problemOf(message) ?: QuotaProblem.FAILED
         }
-        val message = answer.second.orEmpty()
-        // Offline it says "Not authenticated" too (its sign-in check asks GitHub): Locus's own check knows it's signed in.
-        return Outcome(null, if (QuotaParsers.copilotNotAuthenticated(message)) QuotaProblem.OFFLINE else problemOf(message) ?: QuotaProblem.FAILED)
+        return Outcome(quota, problem)
     }
 
     private suspend fun kiro(spec: ExternalAgentSpec, runner: QuotaRunner, clock: () -> Long): Outcome {
@@ -377,12 +387,13 @@ private class LinuxQuotaRunner(private val linux: LinuxEnvironment) : QuotaRunne
                 try {
                     val reader = process.inputStream.reader(Charsets.UTF_8)
                     val chunk = CharArray(BUFFER)
-                    while (true) {
-                        val n = runCatching { reader.read(chunk) }.getOrDefault(-1)
-                        if (n < 0) break
+                    var answered = false
+                    var n = runCatching { reader.read(chunk) }.getOrDefault(-1)
+                    while (n >= 0 && !answered) {
                         text.append(chunk, 0, n)
                         if (text.length > MAX_CHARS) text.delete(0, text.length - MAX_CHARS)
-                        if (done(text.toString())) break
+                        answered = done(text.toString())
+                        if (!answered) n = runCatching { reader.read(chunk) }.getOrDefault(-1)
                     }
                 } finally {
                     limit.cancel()

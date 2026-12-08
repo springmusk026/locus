@@ -233,7 +233,7 @@ class TestGraph(
         val runs = dev.locus.core.data.agent.ExternalRuns(context)
         dev.locus.core.data.acp.ExternalAgents(
             linux, ssh, settingsRepository, projects, database.conversationDao, database.externalAgentChatDao, workspace, changes, runs,
-            dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), scope,
+            dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), dev.locus.core.data.acp.AgentQuotas(linux, context, scope), scope,
         )
     }
 
