@@ -1,9 +1,17 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.material3.Button
+import android.content.ClipData
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.ExternalAgentSpec
@@ -15,33 +23,71 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
+import kotlinx.coroutines.launch
 
-/** An install in progress: the step it's on and the end of its output; then Done, or what failed. */
+/**
+ * An install in progress: the step it's on and the end of its output; then what's next. Done and signed in
+ * already: Start chat. Done and not: Sign in, with Done beside it as a text button so the two don't compete.
+ */
 @Composable
-internal fun InstallSheet(spec: ExternalAgentSpec, install: AgentInstall, actions: AgentsActions, onSignInAgent: (() -> Unit)? = null) {
+internal fun InstallSheet(
+    spec: ExternalAgentSpec,
+    install: AgentInstall,
+    actions: AgentsActions,
+    onSignInAgent: (() -> Unit)? = null,
+    onStartChat: (() -> Unit)? = null,
+) {
     val result = install.result
+    val next = if (result == AgentInstall.Result.DONE) nextStep(spec, install, actions, onSignInAgent, onStartChat) else null
     LocusSheet(
         title = installTitle(spec, result),
         subtitle = if (result == null) stringResource(R.string.agents_install_step, install.step, install.total) else null,
         onDismiss = actions.onDismissInstall,
         // While the install runs the sheet stays (it has Cancel); hiding it without closing blocked every tap.
         dismissible = result != null,
-        action = stringResource(if (result == null) R.string.agents_cancel else R.string.agents_done),
+        action = next?.first ?: stringResource(if (result == null) R.string.agents_cancel else R.string.agents_done),
         actionTone = if (result == null) Tone.Critical else Tone.Brand,
-        onAction = { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
+        onAction = next?.second ?: { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
     ) {
         InstallOutcome(spec, install, actions)
-        if (result == AgentInstall.Result.DONE && spec.login != null && onSignInAgent != null) {
-            // The sign-in sheet, not the terminal.
-            Button(onClick = { actions.onDismissInstall(); onSignInAgent() }) { Text(stringResource(R.string.agents_sign_in)) }
-        } else if (result == AgentInstall.Result.DONE && spec.signIn != null && spec.login == null) {
-            Button(onClick = { actions.onDismissInstall(); actions.onSignIn(spec.signIn.orEmpty()) }) {
-                Text(stringResource(R.string.agents_sign_in_terminal))
-            }
+        if (next != null) TextButton(onClick = actions.onDismissInstall) { Text(stringResource(R.string.agents_done)) }
+        if (install.log.isNotBlank()) InstallOutput(install.log)
+    }
+}
+
+/** After a finished install, the sheet's main action and what it does: sign in, or start a chat once signed in; null: Done. */
+@Composable
+private fun nextStep(
+    spec: ExternalAgentSpec,
+    install: AgentInstall,
+    actions: AgentsActions,
+    onSignInAgent: (() -> Unit)?,
+    onStartChat: (() -> Unit)?,
+): Pair<String, () -> Unit>? = when {
+    install.signedIn == true || (spec.login == null && spec.signIn == null) ->
+        onStartChat?.let { start -> stringResource(R.string.agents_start_chat) to { actions.onDismissInstall(); start() } }
+    // The sign-in sheet, not the terminal.
+    spec.login != null && onSignInAgent != null -> stringResource(R.string.agents_sign_in) to { actions.onDismissInstall(); onSignInAgent() }
+    spec.login == null && spec.signIn != null -> stringResource(R.string.agents_sign_in_terminal) to { actions.onDismissInstall(); actions.onSignIn(spec.signIn.orEmpty()) }
+    else -> null
+}
+
+/** The install's output, live: its last lines, newest at the bottom, with Show all and Copy. */
+@Composable
+private fun InstallOutput(log: String) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val clipLabel = stringResource(R.string.agents_install_output)
+    val lines = log.lines()
+    SectionLabel(stringResource(R.string.agents_install_output))
+    CommandBlock(if (all) log else lines.takeLast(LOG_LINES).joinToString("\n"), wrap = true)
+    Row {
+        if (lines.size > LOG_LINES) {
+            TextButton(onClick = { all = !all }) { Text(stringResource(if (all) R.string.agents_output_show_less else R.string.agents_output_show_all)) }
         }
-        if (install.log.isNotBlank()) {
-            SectionLabel(stringResource(R.string.agents_install_output))
-            CommandBlock(install.log.lines().takeLast(LOG_LINES).joinToString("\n"))
+        TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, log))) } }) {
+            Text(stringResource(R.string.external_output_copy))
         }
     }
 }
@@ -74,4 +120,4 @@ private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actio
 }
 
 /** Lines of install output shown: the end, where an error is. */
-private const val LOG_LINES = 14
+private const val LOG_LINES = 12

@@ -70,6 +70,29 @@ object LoginOutput {
     /** Whether [since] (output printed after a code was pasted) says the code was refused. */
     fun refused(since: String): Boolean = REFUSED.containsMatchIn(clean(since))
 
+    /** A login that won't run because there's a sign-in already ("Already logged in, please logout … first"). */
+    private val ALREADY = Regex("""\balready\s+(logged|signed)\s+in\b|\balready\s+authenticated\b""", RegexOption.IGNORE_CASE)
+
+    /** Whether the login's output says it is signed in already. */
+    fun alreadySignedIn(output: String): Boolean = ALREADY.containsMatchIn(clean(output))
+
+    private val CRASH = Regex("""(?:terminated|killed) by signal (SIG[A-Z0-9]+)|\b(Aborted|Segmentation fault|Bad system call)\b""")
+    private val CRASH_NAMES = mapOf("Aborted" to "SIGABRT", "Segmentation fault" to "SIGSEGV", "Bad system call" to "SIGSYS")
+    private val ERROR_LINE = Regex("""\b(error|fatal|failed|failure|exception|denied|not found|unable|cannot|can'?t)\b""", RegexOption.IGNORE_CASE)
+    private const val HEADLINE_CHARS = 200
+
+    /** The signal a crashed login died of ("terminated by signal SIGABRT", "Aborted"), or null. */
+    fun crashSignal(output: String): String? = CRASH.find(clean(output))?.let { m -> m.groupValues[1].ifEmpty { CRASH_NAMES[m.groupValues[2]] } }
+
+    /**
+     * One line that says why a login failed, for the sheet's banner: the first that reads as an error (a stack
+     * trace's own frames skipped), else the last line. The whole output stays in the sheet's output box.
+     */
+    fun headline(output: String): String {
+        val lines = clean(output).lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("at ") }
+        return (lines.firstOrNull { ERROR_LINE.containsMatchIn(it) } ?: lines.lastOrNull()).orEmpty().take(HEADLINE_CHARS)
+    }
+
     fun read(raw: String): LoginPrompt {
         val lines = clean(raw).lines()
         val url = pickUrl(lines)
@@ -108,4 +131,26 @@ object LoginOutput {
         }
         return found
     }
+}
+
+/** An agent's own output (its stderr) as the chat shows it when the agent stopped. */
+object AgentOutput {
+    /**
+     * Lines an agent prints on every start that say nothing about why it stopped. Kiro warns about root on
+     * every start (Locus's Linux runs as a stand-in root); its install turns that off, but one installed
+     * before still says it.
+     */
+    private val NOISE = listOf(
+        Regex("""^Warning: Kiro CLI is running as root\b"""),
+        Regex("""^Hide this warning: kiro-cli settings app\.warnOnElevatedPrivileges false$"""),
+    )
+
+    /** The last [lines] lines worth reading: colours removed, blank lines and known start-up warnings left out. */
+    fun lastWords(stderr: String, lines: Int = LAST_LINES): String = LoginOutput.clean(stderr).lines()
+        .map { it.trimEnd() }
+        .filter { line -> line.isNotBlank() && NOISE.none { it.containsMatchIn(line.trim()) } }
+        .takeLast(lines)
+        .joinToString("\n")
+
+    private const val LAST_LINES = 6
 }

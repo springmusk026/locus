@@ -1922,7 +1922,7 @@
     <string name="chat_home_agents">Coding agents</string>
     <string name="chat_project_screen_agents">Chat with a coding agent</string>
     <string name="agents_title">Coding agents</string>
-    <string name="agents_intro">Claude, Codex, Gemini and other coding agents, in a chat here. They run in Linux on this phone, or on a computer a project is linked to over SSH.</string>
+    <string name="agents_intro">Claude, Codex, Antigravity and other coding agents, in a chat here. They run in Linux on this phone, or on a computer a project is linked to over SSH.</string>
     <string name="agents_section_agents">Agents</string>
     <string name="agents_section_chats">Recent agent chats</string>
     <string name="agents_add_custom">Add a custom agent</string>
@@ -1947,12 +1947,14 @@
     <string name="agents_cant_start_yet">Install it on the phone first, or link a project to a computer over SSH to run it there.</string>
     <string name="agents_on_phone">On this phone</string>
     <string name="agents_custom_command">Locus starts it with:</string>
-    <string name="agents_no_phone_build">%1$s has no build for the phone\'s Linux. Run it on a computer a project is linked to.</string>
+    <string name="agents_no_phone_build">%1$s doesn\'t run in Locus\'s Linux on the phone yet. Use it on a computer a project is linked to.</string>
     <string name="agents_install_steps">Install runs these steps in Locus\'s Linux:</string>
     <string name="agents_step_number" translatable="false">%1$d.</string>
     <string name="agents_step_packages">Add the packages it needs: %1$s</string>
     <string name="agents_step_npm">Install %1$s with npm</string>
-    <string name="agents_step_download">Download its release, check it against the published SHA-256, and unpack it</string>
+    <string name="agents_step_download">Download its release, check it against the published checksum, and unpack it</string>
+    <string name="agents_step_setting">Change one of its settings: %1$s</string>
+    <string name="agents_step_node_launcher">Run it with Alpine\'s Node.js: its own single-file build doesn\'t run in Locus\'s Linux</string>
     <string name="agents_install">Install</string>
     <string name="agents_installed_body">Installed in Locus\'s Linux.</string>
     <string name="agents_proot_risk_title">May not run on every phone</string>
@@ -2007,6 +2009,8 @@
     <string name="agents_try_again">Try again</string>
     <string name="agents_install_cancelled_body">Nothing was finished. Install again when you\'re ready.</string>
     <string name="agents_install_output">Output</string>
+    <string name="agents_output_show_all">Show all</string>
+    <string name="agents_output_show_less">Show less</string>
     <string name="external_more">More options</string>
     <string name="external_reconnect">Reconnect</string>
     <string name="external_delete">Delete chat</string>
@@ -2106,6 +2110,7 @@
     <string name="signin_failed_title">Sign-in didn\'t finish</string>
     <string name="signin_failed_body">%1$s\'s sign-in stopped.</string>
     <string name="signin_failed_code">%1$s\'s sign-in stopped (exit %2$d).</string>
+    <string name="signin_failed_crash">%1$s\'s program crashed (%2$s).</string>
     <string name="signin_timed_out">The sign-in didn\'t finish within 15 minutes, when its codes expire. Try again for a new one.</string>
     <string name="signin_output">What it printed</string>
     <string name="signin_terminal">Use the terminal instead</string>
@@ -2127,6 +2132,8 @@
     <string name="external_sign_in_how">How to sign in</string>
     <string name="external_try_anyway">Try anyway</string>
     <string name="external_show_output">Show agent output</string>
+    <string name="external_failed_title">%1$s answered with an error</string>
+    <string name="external_open_link">Open link</string>
     <string name="external_retry">Retry</string>
     <string name="external_problem_timeout_start">%1$s started but didn\'t answer within 30 seconds.</string>
     <string name="external_problem_timeout_session">%1$s didn\'t open a session within 45 seconds.</string>

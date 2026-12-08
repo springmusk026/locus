@@ -26,7 +26,19 @@ import kotlin.time.Duration
  * (schema/v1/schema.json, schema-v1.35.0).
  */
 class AcpException(val code: Int, message: String, val data: JsonElement? = null) : Exception(message) {
+    /**
+     * Whether the agent's words are about signing in. ACP's auth_required is -32000, but -32000 is also
+     * JSON-RPC's first "server error" code, and agents use it for other errors: Kiro answers a prompt from a
+     * suspended account with -32000 "Your User ID is temporarily suspended…", which no sign-in fixes.
+     */
+    val mentionsSignIn: Boolean get() = SIGN_IN_WORDS.containsMatchIn((message.orEmpty() + " " + data?.toString().orEmpty()))
+
     companion object {
+        private val SIGN_IN_WORDS = Regex(
+            """auth[_ -]?required|authenticat|unauthori[sz]ed|\b(log|sign)[ -]?in\b|\blogin\b|\b(logged|signed) out\b|not (logged|signed) in|credential|oauth|api[ _-]?key|\btoken\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
         const val PARSE_ERROR = -32700
         const val INVALID_REQUEST = -32600
         const val METHOD_NOT_FOUND = -32601
@@ -94,6 +106,8 @@ class AcpConnection(
                 }
                 // The output ended: give the program a moment to exit, so its code and last stderr are known.
                 withTimeoutOrNull(END_WAIT_MS) { while (transport.ended() == null) delay(END_POLL_MS) }
+                // And for the rest of its stderr: why it died ("terminate called after throwing…") is often the last thing it wrote.
+                withTimeoutOrNull(END_WAIT_MS) { transport.awaitStderr() }
             } finally {
                 close(transport.ended())
             }

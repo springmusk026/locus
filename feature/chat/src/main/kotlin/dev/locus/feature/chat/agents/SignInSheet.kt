@@ -248,6 +248,8 @@ private fun OpenPage(url: String, primary: Boolean) {
 private fun Failed(spec: ExternalAgentSpec, failed: AgentSignIn.Phase.Failed, output: String, actions: SignInActions) {
     val body = when {
         failed.message == AgentSignIns.TIMED_OUT -> stringResource(R.string.signin_timed_out)
+        // One plain line; what it printed is in full in the box below.
+        failed.crash != null -> stringResource(R.string.signin_failed_crash, spec.name, failed.crash.orEmpty())
         failed.message.isNotBlank() -> failed.message
         failed.code != null -> stringResource(R.string.signin_failed_code, spec.name, failed.code ?: 0)
         else -> stringResource(R.string.signin_failed_body, spec.name)

@@ -1965,7 +1965,7 @@
     <string name="chat_home_agents">Agentes de código</string>
     <string name="chat_project_screen_agents">Conversar com um agente de código</string>
     <string name="agents_title">Agentes de código</string>
-    <string name="agents_intro">Claude, Codex, Gemini e outros agentes de código, numa conversa aqui. Eles rodam no Linux deste telefone ou num computador ligado a um projeto por SSH.</string>
+    <string name="agents_intro">Claude, Codex, Antigravity e outros agentes de código, numa conversa aqui. Eles rodam no Linux deste telefone ou num computador ligado a um projeto por SSH.</string>
     <string name="agents_section_agents">Agentes</string>
     <string name="agents_section_chats">Conversas recentes com agentes</string>
     <string name="agents_add_custom">Adicionar um agente personalizado</string>
@@ -1990,11 +1990,13 @@
     <string name="agents_cant_start_yet">Instale-o primeiro no telefone, ou ligue um projeto a um computador por SSH para rodá-lo lá.</string>
     <string name="agents_on_phone">Neste telefone</string>
     <string name="agents_custom_command">O Locus o inicia com:</string>
-    <string name="agents_no_phone_build">%1$s não tem versão para o Linux do telefone. Rode-o num computador ligado a um projeto.</string>
+    <string name="agents_no_phone_build">%1$s ainda não roda no Linux do Locus no telefone. Use-o num computador ligado a um projeto.</string>
     <string name="agents_install_steps">A instalação roda estes passos no Linux do Locus:</string>
     <string name="agents_step_packages">Adicionar os pacotes de que precisa: %1$s</string>
     <string name="agents_step_npm">Instalar %1$s com o npm</string>
-    <string name="agents_step_download">Baixar a versão publicada, conferir com o SHA-256 publicado e descompactar</string>
+    <string name="agents_step_download">Baixar a versão publicada, conferir com a soma de verificação publicada e descompactar</string>
+    <string name="agents_step_setting">Alterar uma das configurações dele: %1$s</string>
+    <string name="agents_step_node_launcher">Rodá-lo com o Node.js do Alpine: o executável de arquivo único dele não roda no Linux do Locus</string>
     <string name="agents_install">Instalar</string>
     <string name="agents_installed_body">Instalado no Linux do Locus.</string>
     <string name="agents_proot_risk_title">Pode não rodar em todos os telefones</string>
@@ -2049,6 +2051,8 @@
     <string name="agents_try_again">Tentar de novo</string>
     <string name="agents_install_cancelled_body">Nada foi concluído. Instale de novo quando quiser.</string>
     <string name="agents_install_output">Saída</string>
+    <string name="agents_output_show_all">Mostrar tudo</string>
+    <string name="agents_output_show_less">Mostrar menos</string>
     <string name="external_more">Mais opções</string>
     <string name="external_reconnect">Reconectar</string>
     <string name="external_delete">Excluir conversa</string>
@@ -2146,6 +2150,7 @@
     <string name="signin_failed_title">O login não terminou</string>
     <string name="signin_failed_body">O login de %1$s parou.</string>
     <string name="signin_failed_code">O login de %1$s parou (saída %2$d).</string>
+    <string name="signin_failed_crash">O programa de %1$s travou (%2$s).</string>
     <string name="signin_timed_out">O login não terminou em 15 minutos, quando os códigos expiram. Tente de novo para receber um novo.</string>
     <string name="signin_output">O que ele mostrou</string>
     <string name="signin_terminal">Usar o terminal</string>
@@ -2167,6 +2172,8 @@
     <string name="external_sign_in_how">Como entrar</string>
     <string name="external_try_anyway">Tentar mesmo assim</string>
     <string name="external_show_output">Ver saída do agente</string>
+    <string name="external_failed_title">%1$s respondeu com um erro</string>
+    <string name="external_open_link">Abrir link</string>
     <string name="external_retry">Tentar de novo</string>
     <string name="external_problem_timeout_start">%1$s iniciou, mas não respondeu em 30 segundos.</string>
     <string name="external_problem_timeout_session">%1$s não abriu uma sessão em 45 segundos.</string>

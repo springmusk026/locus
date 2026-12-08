@@ -11,6 +11,9 @@ internal class ExternalChatActions(
     val onMode: (String) -> Unit = {},
     val onAuthenticate: (String) -> Unit = {},
     val onReconnect: () -> Unit = {},
+    /** Sends the message the agent answered with an error again; closes that error. */
+    val onRetry: () -> Unit = {},
+    val onDismissFailure: () -> Unit = {},
     /** Starts without Locus's sign-in check (it found no sign-in file, the user knows better). */
     val onTryAnyway: () -> Unit = {},
     /** The sign-in sheet's actions (docs/design/external-agents.md, "Signing in"). */

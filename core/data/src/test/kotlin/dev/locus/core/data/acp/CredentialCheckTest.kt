@@ -14,7 +14,7 @@ import kotlin.test.assertNull
 class CredentialCheckTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun spec(id: String) = AgentCatalog.builtIn.first { it.id == id }
+    private fun spec(id: String) = AgentCatalog.find(id, emptyList())!!
 
     private fun check(id: String, env: Map<String, String> = emptyMap(), home: File = tmp.root): Int {
         val bin = File(tmp.root, "bin")
@@ -99,8 +99,19 @@ class CredentialCheckTest {
     }
 
     @Test
-    fun `Copilot and Antigravity have no check`() {
+    fun `Copilot has no check`() {
         assertNull(spec("github-copilot-cli").credentialCheck)
-        assertNull(spec("antigravity-acp").credentialCheck)
+    }
+
+    @Test
+    fun `Antigravity asks for its usage, which needs a sign-in`() {
+        // Verbatim from `agy usage` 1.5.26 on the phone, not signed in (exit 1).
+        program("agy", "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.", 1)
+        assertEquals(1, check("antigravity-acp"))
+        program("agy", "Daily quota: 12% used", 0)
+        assertEquals(0, check("antigravity-acp"))
+        // Offline, say: not a word about signing in, so Locus can't tell.
+        program("agy", "Error: dial tcp: lookup cloudcode-pa.googleapis.com: no such host", 1)
+        assertEquals(2, check("antigravity-acp"))
     }
 }

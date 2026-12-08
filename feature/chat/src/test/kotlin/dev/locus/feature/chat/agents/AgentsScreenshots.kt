@@ -17,7 +17,7 @@ class AgentsScreenshots : ScreenshotTest() {
     private val hour = 3_600_000L
     private val two = listOf(Variant.Light360, Variant.Dark360)
 
-    private fun spec(id: String) = AgentCatalog.builtIn.first { it.id == id }
+    private fun spec(id: String) = AgentCatalog.find(id, emptyList())!!
     private val custom = ExternalAgentSpec.custom(CustomAgent("custom-1", "Goose", "goose acp"))
 
     private val garden = Project("p1", "garden-app", "projects/garden-app", memoryScope = MemoryScope.PROJECT_ONLY)
@@ -27,11 +27,10 @@ class AgentsScreenshots : ScreenshotTest() {
         agents = listOf(
             AgentRow(spec("claude-acp"), AgentPhoneStatus.READY),
             AgentRow(spec("codex-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
-            AgentRow(spec("gemini"), AgentPhoneStatus.INSTALLED),
             AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED),
-            AgentRow(spec("kiro"), AgentPhoneStatus.NOT_INSTALLED),
-            AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.RUNNING),
-            AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY),
+            AgentRow(spec("kiro"), AgentPhoneStatus.RUNNING),
+            AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.INSTALLED),
+            AgentRow(spec("antigravity-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
             AgentRow(custom, AgentPhoneStatus.INSTALLED),
         ),
         chats = listOf(
@@ -58,12 +57,17 @@ class AgentsScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun codexSignIn() = snap("agents-sheet-gemini-installed", heightDp = 1400, variants = two) {
-        AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:gemini")
+    fun codexSignIn() = snap("agents-sheet-codex-sign-in", heightDp = 1400, variants = two) {
+        AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:codex-acp")
     }
 
     @Test
-    fun desktopOnly() = snap("agents-sheet-antigravity", heightDp = 1000, variants = two) {
+    fun copilot() = snap("agents-sheet-copilot", heightDp = 1300, variants = two) {
+        AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:github-copilot-cli")
+    }
+
+    @Test
+    fun antigravity() = snap("agents-sheet-antigravity", heightDp = 1200, variants = two) {
         AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
     }
 
@@ -97,5 +101,10 @@ class AgentsScreenshots : ScreenshotTest() {
     fun installFailed() = snap("agents-install-failed", heightDp = 1000, variants = two) {
         val log = "curl: (6) Could not resolve host: github.com"
         AgentsScreen(state, AgentInstall("opencode", 1, 1, log, AgentInstall.Result.FAILED), null, AgentsActions())
+    }
+
+    @Test
+    fun installDone() = snap("agents-install-done", heightDp = 1100, variants = two) {
+        AgentsScreen(state, AgentInstall("claude-acp", 2, 2, (1..20).joinToString("\n") { "($it/20) Installing package-$it (1.0-r0)" }, AgentInstall.Result.DONE, signedIn = false), null, AgentsActions())
     }
 }

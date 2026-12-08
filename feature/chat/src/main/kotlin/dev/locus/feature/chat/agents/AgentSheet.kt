@@ -179,6 +179,8 @@ private fun InstallStepRow(n: Int, step: InstallStep) {
         InstallStep.Kind.PACKAGES -> stringResource(R.string.agents_step_packages, step.command.substringAfter("apk add ").removePrefix("--no-progress ").trim())
         InstallStep.Kind.NPM -> stringResource(R.string.agents_step_npm, step.command.substringAfter("npm install -g ").trim())
         InstallStep.Kind.DOWNLOAD -> stringResource(R.string.agents_step_download)
+        InstallStep.Kind.SETTING -> stringResource(R.string.agents_step_setting, step.command.substringBefore(" ||").trim())
+        InstallStep.Kind.NODE_LAUNCHER -> stringResource(R.string.agents_step_node_launcher)
     }
     Row(verticalAlignment = Alignment.Top) {
         Text(stringResource(R.string.agents_step_number, n), style = LocusType.rowSupporting, modifier = Modifier.padding(end = Spacing.sm))

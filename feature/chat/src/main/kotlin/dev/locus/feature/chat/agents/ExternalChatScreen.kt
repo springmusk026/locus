@@ -87,6 +87,8 @@ fun ExternalChatRoute(
                 onMode = { viewModel.setMode(it) },
                 onAuthenticate = { viewModel.authenticate(it) },
                 onReconnect = { viewModel.reconnect() },
+                onRetry = { viewModel.retry() },
+                onDismissFailure = { viewModel.dismissFailure() },
                 onTryAnyway = { viewModel.tryAnyway() },
                 signIn = SignInActions(
                     onStart = viewModel::startSignIn,

@@ -107,7 +107,19 @@ data class ExternalChatState(
     val commands: List<AcpCommand> = emptyList(),
     /** A message typed before the agent was ready, sent once it is. */
     val queued: String? = null,
+    /** The last message the agent answered with an error (not a sign-in): its words, for a banner with Retry. */
+    val failed: ExternalFailure? = null,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting
+}
+
+/** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] again. */
+data class ExternalFailure(val message: String, val prompt: String) {
+    /** The first web link in the agent's message (a support page, say), for Open link. */
+    val link: String? get() = LINK.find(message)?.value?.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '\'', '"')
+
+    private companion object {
+        val LINK = Regex("""https?://[^\s"'<>()]+""")
+    }
 }

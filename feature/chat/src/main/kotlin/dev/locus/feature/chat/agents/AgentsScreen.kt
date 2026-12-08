@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
@@ -58,6 +59,11 @@ fun AgentsRoute(
     val signedOut by viewModel.signedOut.collectAsStateWithLifecycle()
     val feedback = Locus.feedback
     val signedOutText = signedOut?.let { (name, ok) -> stringResource(if (ok) R.string.agents_signed_out else R.string.agents_sign_out_failed, name) }
+    // Each time the screen shows (back from the terminal, a chat or the browser): installs and sign-ins may have changed.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
     LaunchedEffect(signedOutText) {
         if (signedOutText != null) {
             feedback.show(signedOutText, if (signedOut?.second == true) Tone.Neutral else Tone.Critical)
@@ -144,7 +150,7 @@ internal fun AgentsScreen(
     if (install != null) {
         val spec = state.agents.firstOrNull { it.spec.id == install.agentId }?.spec
         // After an install, Sign in goes straight to the sign-in sheet.
-        if (spec != null) InstallSheet(spec, install, actions, onSignInAgent = { sheetKey = "signin:${spec.id}" })
+        if (spec != null) InstallSheet(spec, install, actions, onSignInAgent = { sheetKey = "signin:${spec.id}" }, onStartChat = { sheetKey = "start:${spec.id}" })
     }
 }
 

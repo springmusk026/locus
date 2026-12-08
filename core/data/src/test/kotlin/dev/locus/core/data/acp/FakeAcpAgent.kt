@@ -82,8 +82,8 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
 
     fun respond(id: JsonElement, result: JsonElement) = send(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) })
 
-    fun error(id: JsonElement, code: Int, message: String) =
-        send(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("error", buildJsonObject { put("code", code); put("message", message) }) })
+    fun error(id: JsonElement, code: Int, message: String, data: JsonElement? = null) =
+        send(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("error", buildJsonObject { put("code", code); put("message", message); data?.let { put("data", it) } }) })
 
     fun update(update: JsonObject, session: String = "s1") =
         send(buildJsonObject { put("jsonrpc", "2.0"); put("method", "session/update"); put("params", buildJsonObject { put("sessionId", session); put("update", update) }) })

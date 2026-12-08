@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AcpPlanEntry
+import dev.locus.core.data.acp.AgentOutput
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalProblem
@@ -128,6 +129,7 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
         is ExternalPhase.Connecting -> ConnectingLine(header, phase.step, actions.onStop)
         is ExternalPhase.SignIn -> SignInBanner(header, phase, state.queued != null, actions, sheets)
         is ExternalPhase.Offline -> phase.problem?.let { ProblemBanner(header, it, actions, sheets) }
+        ExternalPhase.Ready -> state.failed?.let { FailureBanner(header, it, actions) }
         else -> Unit
     }
 }
@@ -165,8 +167,10 @@ private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, 
             CommandBlock(header.spec.desktopInstall, Modifier.padding(horizontal = Spacing.lg))
         }
         // A timeout's output is in its own sheet (Show agent output): it's the log of a program that hung, often long.
-        if (stderr.isNotBlank() && problem !is ExternalProblem.Timeout) {
-            CommandBlock(stderr.trim().lines().takeLast(STDERR_LINES).joinToString("\n"), Modifier.padding(horizontal = Spacing.lg))
+        // Its last meaningful lines, wrapped: a long one is read whole, not cut at the screen's edge.
+        val lastWords = AgentOutput.lastWords(stderr)
+        if (lastWords.isNotBlank() && problem !is ExternalProblem.Timeout) {
+            CommandBlock(lastWords, Modifier.padding(horizontal = Spacing.lg), wrap = true)
         }
     }
 }
@@ -225,4 +229,3 @@ private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem,
 }
 
 /** Lines of the agent's error output shown under a problem: the end, where the error is. */
-private const val STDERR_LINES = 6
