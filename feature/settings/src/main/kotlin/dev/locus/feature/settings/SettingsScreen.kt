@@ -283,6 +283,7 @@ internal fun SettingsScreen(
                 onDraftOpened = onDraftOpened,
                 pickerModels = pickerModels,
                 pickerActions = pickerActions,
+                onOpenAgents = onOpenAgents,
             )
             SettingsPage.Extras -> ExtrasSettings(
                 state, onBack = back,

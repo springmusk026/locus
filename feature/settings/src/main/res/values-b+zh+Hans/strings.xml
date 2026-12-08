@@ -1427,4 +1427,6 @@
     <plurals name="settings_models_picker_chosen">
         <item quantity="other">已选择 %1$d 个模型</item>
     </plurals>
+    <string name="settings_models_agents_title">编程智能体</string>
+    <string name="settings_models_agents_note">Claude Code、Codex 等在每个对话的模型面板中选择。在这里设置它们。</string>
 </resources>

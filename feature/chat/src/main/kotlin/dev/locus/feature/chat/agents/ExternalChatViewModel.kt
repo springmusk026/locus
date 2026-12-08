@@ -44,7 +44,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the chat's header and empty state say about the agent: its name, logo and where it runs ([projectId]'s folder). */
-data class ExternalChatHeader(val title: String, val spec: ExternalAgentSpec, val where: ExternalWhere, val projectId: String? = null)
+data class ExternalChatHeader(
+    val title: String,
+    val spec: ExternalAgentSpec,
+    val where: ExternalWhere,
+    val projectId: String? = null,
+    /** A Locus chat turned into this agent's (docs/design/unified-agent-chats.md): it can go back while nothing was sent. */
+    val adopted: Boolean = false,
+)
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
 // One small function per action in the chat (send, stop, permissions, sign-in); each forwards to the session or
@@ -57,6 +64,9 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val external: ExternalAgents,
     private val changes: ChangeRepository,
     private val workspace: WorkspaceRepository,
+    private val conversations: dev.locus.core.data.repository.ConversationRepository,
+    /** The box's unsent text, kept like a Locus chat's (#319), and handed over when a Locus chat became this one. */
+    private val drafts: dev.locus.core.data.repository.ChatDrafts,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -71,9 +81,10 @@ class ExternalChatViewModel @AssistedInject constructor(
         if (s == null) {
             emptyFlow()
         } else {
-            external.chats.map { rows ->
+            combine(external.chats, conversations.observe(chatId)) { rows, chat ->
                 val row = rows.firstOrNull { it.id == chatId }
-                ExternalChatHeader(row?.title ?: s.spec.name, s.spec, s.where, row?.projectId)
+                // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
+                ExternalChatHeader(row?.title ?: s.spec.name, s.spec, s.where, row?.projectId, adopted = chat?.systemPrompt?.isNotBlank() == true)
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -122,7 +133,18 @@ class ExternalChatViewModel @AssistedInject constructor(
      * Sends [text] with what goes with it: the project files it names (`@` mentions, as links or their text,
      * docs/design/external-agents.md, "Files and pictures") on the phone, and the pictures waiting.
      */
+    @Volatile private var deleted = false
+
+    /** The text left in the box: what was typed here before, or what the Locus chat this was had in its box. */
+    val savedDraft: String? get() = drafts.get(chatId)
+
+    /** The box's text changed: kept in memory now, written when the chat is left. */
+    fun setDraft(text: String) {
+        drafts.set(chatId, text, inMemory = true)
+    }
+
     fun send(text: String) {
+        drafts.set(chatId, "")
         val s = session.value ?: return
         if (s.state.value.transcript.items.none { it is ExternalItem.User }) {
             // The chat is named after its first message, as a Locus chat is.
@@ -280,7 +302,9 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun dismissInstall() = external.dismissInstall()
 
     fun delete(onDone: () -> Unit) {
+        deleted = true
         viewModelScope.launch {
+            drafts.clear(chatId)
             external.delete(chatId)
             onDone()
         }
@@ -301,7 +325,40 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Gives this chat back to Locus (it was a Locus chat, and nothing was sent to the agent): the agent stops, and the
+     * chat route shows Locus's chat again with the box's text.
+     */
+    fun unadopt() {
+        viewModelScope.launch {
+            drafts.get(chatId)?.let { drafts.set(chatId, it) }
+            external.unadopt(chatId)
+        }
+    }
+
+    /** The other agents, with their state on the phone, for `/acp` and their words here ("Switch to"). */
+    internal val others: StateFlow<List<AgentRow>> = combine(external.agents, external.statuses, session) { specs, statuses, s ->
+        specs.filter { it.id != s?.spec?.id }.map { AgentRow(it, statuses[it.id] ?: dev.locus.core.data.acp.AgentPhoneStatus.CHECKING) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * A new chat with [agentId] in this chat's project, where this one runs (the same computer, or the phone), with
+     * [draft] in its box; [onOpen] opens it. This chat stays as it is.
+     */
+    fun switchTo(agentId: String, draft: String, onOpen: (String, String?) -> Unit) {
+        val s = session.value ?: return
+        viewModelScope.launch {
+            val projectId = conversations.get(chatId)?.projectId
+            val host = (s.where as? ExternalWhere.Ssh)?.hostId
+            val id = runCatching { external.create(agentId, projectId, host) }.getOrNull() ?: return@launch
+            drafts.set(chatId, "")
+            onOpen(id, draft.takeIf { it.isNotBlank() })
+        }
+    }
+
     override fun onCleared() {
+        // What's left in the box is kept for next time (in memory until now).
+        if (!deleted) drafts.get(chatId)?.let { drafts.set(chatId, it) }
         // The agent stops once it's idle: leaving the chat doesn't cut a running turn short.
         external.left(chatId)
     }

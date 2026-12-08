@@ -54,6 +54,10 @@ interface ExternalAgentChatDao {
     @Upsert
     suspend fun upsert(chat: ExternalAgentChatEntity)
 
+    /** Drops the agent's row of a chat that goes back to being Locus's (ConversationRepository.unadoptAgent). */
+    @Query("DELETE FROM external_agent_chats WHERE conversationId = :id")
+    suspend fun delete(id: String)
+
     @Query("UPDATE external_agent_chats SET acpSessionId = :sessionId, updatedAt = :at WHERE conversationId = :id")
     suspend fun setSession(id: String, sessionId: String?, at: Long)
 

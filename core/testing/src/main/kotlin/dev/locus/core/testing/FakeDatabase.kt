@@ -159,6 +159,8 @@ class FakeDatabase {
         }
         override suspend fun setPlanMode(id: String, on: Boolean) = updateConversation(id) { it.copy(planMode = on) }
         override suspend fun setChatOnly(id: String, on: Boolean) = updateConversation(id) { it.copy(chatOnly = on) }
+        override suspend fun setAgentType(id: String, agentType: String?, hidden: Boolean) =
+            updateConversation(id) { it.copy(agentType = agentType, hidden = hidden) }
         override suspend fun setDisabledTools(id: String, keys: String) = updateConversation(id) { it.copy(disabledTools = keys) }
         override suspend fun setProject(id: String, projectId: String?, memory: String?, systemPrompt: String, mcpFirst: String) =
             updateConversation(id) { it.copy(projectId = projectId, projectMemory = memory, systemPrompt = systemPrompt, mcpFirst = mcpFirst) }
@@ -201,6 +203,7 @@ class FakeDatabase {
             val row = t.externalChats[id] ?: return@write t
             t.copy(externalChats = t.externalChats + (id to change(row)))
         }
+        override suspend fun delete(id: String) = write { t -> t.copy(externalChats = t.externalChats - id) }
         override suspend fun setSession(id: String, sessionId: String?, at: Long) = update(id) { it.copy(acpSessionId = sessionId, updatedAt = at) }
         override suspend fun setTranscript(id: String, transcript: String, at: Long) = update(id) { it.copy(transcript = transcript, updatedAt = at) }
         override suspend fun findBySession(agentId: String, hostId: String?, sessionId: String) =

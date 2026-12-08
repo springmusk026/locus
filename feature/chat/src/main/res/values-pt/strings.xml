@@ -2246,4 +2246,21 @@
     <string name="quota_problem_linux">Configure o Linux para ler o plano.</string>
     <string name="quota_problem_failed">Não foi possível ler o plano do %1$s.</string>
     <string name="external_previous_sessions_hint">Retome uma sessão que o agente teve nesta pasta</string>
+    <string name="agents_pick_temporary">Os agentes de código guardam os próprios arquivos de sessão, por isso não podem ser usados em um chat temporário.</string>
+    <string name="agents_pick_setup_title">Use Claude Code, Codex e outros aqui</string>
+    <string name="agents_pick_setup_body">Eles rodam no Linux deste telefone ou em um computador vinculado por SSH. Configure um primeiro.</string>
+    <string name="agents_pick_manage">Configurar agentes de código</string>
+    <string name="agents_pick_note_home">Sua mensagem inicia um chat com ele neste telefone, em todo o espaço de trabalho.</string>
+    <string name="agents_pick_note_new">Inicia um novo chat com ele no projeto deste chat, com o que você digitou. Este chat fica como está.</string>
+    <string name="agents_pick_note_convert">Este chat vazio vira um chat com ele. Ele trabalha com as próprias ferramentas, não com as do Locus.</string>
+    <string name="agents_pick_over_ssh">Roda por SSH</string>
+    <string name="agents_pick_phone_or">Este telefone ou %1$s</string>
+    <string name="agents_pick_needs_linux">Precisa do Linux neste telefone</string>
+    <string name="agents_pick_needs_computer">Precisa de um computador vinculado a este projeto</string>
+    <string name="agents_pick_failed">Este chat não pode virar o chat de um agente de código.</string>
+    <string name="agents_pick_failed_because">Não foi possível iniciar o agente de código: %1$s</string>
+    <string name="agents_pill_description">Agente de código: %1$s</string>
+    <string name="agents_slash_acp">Escolha um agente de código para este chat</string>
+    <string name="agents_unadopt">Usar o Locus em vez disso</string>
+    <string name="agents_switch_to">Mudar para</string>
 </resources>

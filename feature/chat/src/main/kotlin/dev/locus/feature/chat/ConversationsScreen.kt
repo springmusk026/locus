@@ -150,6 +150,8 @@ fun ConversationsRoute(
     onOpenAgentIdentity: () -> Unit = {},
     /** Coding agents (docs/design/external-agents.md): Claude, Codex, Gemini and others in a chat. */
     onOpenAgents: () -> Unit = {},
+    /** The terminal with a command typed in (an agent's sign-in after an install from the model sheet). */
+    onOpenTerminalCommand: (String) -> Unit = {},
     viewModel: ConversationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -202,6 +204,8 @@ fun ConversationsRoute(
             onRemoveAttachment = viewModel::removeAttachment,
             setTemporary = viewModel::setTemporary,
             onTemporaryExplained = viewModel::temporaryExplained,
+            // Linux is set up from the Workspace (Files → Linux).
+            agents = viewModel.agentActions(AgentPickActions(openAgents = onOpenAgents, openLinux = onOpenWorkspace, openTerminal = onOpenTerminalCommand)),
         )
     }
     ConversationsScreen(
@@ -220,7 +224,14 @@ fun ConversationsRoute(
         waiting = waiting,
         activeTool = activeTool,
         actions = HomeActions(
-            onStart = { text -> localNetwork.run(composer.settings.provider?.baseUrl.orEmpty()) { viewModel.start(text, onOpenConversation) } },
+            onStart = { text ->
+                // A coding agent's chat sends nothing to a model provider, so no local-network check.
+                if (composer.settings.agents?.chosen != null) {
+                    viewModel.start(text, onOpenConversation)
+                } else {
+                    localNetwork.run(composer.settings.provider?.baseUrl.orEmpty()) { viewModel.start(text, onOpenConversation) }
+                }
+            },
             onNewChat = { viewModel.newConversation(onOpenConversation) },
             onOpenConversation = onOpenConversation,
             onOpenMessage = onOpenMessage,

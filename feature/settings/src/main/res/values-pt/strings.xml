@@ -1533,4 +1533,6 @@
         <item quantity="many">%1$d modelos escolhidos</item>
         <item quantity="other">%1$d modelos escolhidos</item>
     </plurals>
+    <string name="settings_models_agents_title">Agentes de código</string>
+    <string name="settings_models_agents_note">Claude Code, Codex e os outros são escolhidos em cada chat, na folha de modelos. Configure-os aqui.</string>
 </resources>

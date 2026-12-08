@@ -2052,4 +2052,21 @@
     <string name="quota_problem_linux">请先设置 Linux 才能读取套餐。</string>
     <string name="quota_problem_failed">无法从 %1$s 读取套餐。</string>
     <string name="external_previous_sessions_hint">继续代理在此文件夹中的某个会话</string>
+    <string name="agents_pick_temporary">编程智能体会保存自己的会话文件，因此不能在临时对话中使用。</string>
+    <string name="agents_pick_setup_title">在这里使用 Claude Code、Codex 等</string>
+    <string name="agents_pick_setup_body">它们在这部手机的 Linux 中运行，或在通过 SSH 关联的电脑上运行。请先设置一个。</string>
+    <string name="agents_pick_manage">设置编程智能体</string>
+    <string name="agents_pick_note_home">你的消息会在这部手机上与它开始对话，工作范围是整个工作区。</string>
+    <string name="agents_pick_note_new">在此对话所在的项目中与它开始新对话，并带上你输入的内容。此对话保持不变。</string>
+    <string name="agents_pick_note_convert">这个空对话会变成与它的对话。它使用自己的工具，而不是 Locus 的。</string>
+    <string name="agents_pick_over_ssh">通过 SSH 运行</string>
+    <string name="agents_pick_phone_or">这部手机或 %1$s</string>
+    <string name="agents_pick_needs_linux">需要在这部手机上设置 Linux</string>
+    <string name="agents_pick_needs_computer">需要与此项目关联的电脑</string>
+    <string name="agents_pick_failed">此对话无法变成编程智能体的对话。</string>
+    <string name="agents_pick_failed_because">无法启动编程智能体：%1$s</string>
+    <string name="agents_pill_description">编程智能体：%1$s</string>
+    <string name="agents_slash_acp">为此对话选择一个编程智能体</string>
+    <string name="agents_unadopt">改用 Locus</string>
+    <string name="agents_switch_to">切换到</string>
 </resources>
