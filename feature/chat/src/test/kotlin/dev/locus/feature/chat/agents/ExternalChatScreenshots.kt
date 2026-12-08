@@ -182,8 +182,9 @@ class ExternalChatScreenshots : ScreenshotTest() {
     @Test
     fun agentError() = snap("external-agent-error", heightDp = 1100, variants = two + Variant.Font200) {
         val kiro = AgentCatalog.builtIn.first { it.id == "kiro" }
-        val message = "Your User ID is temporarily suspended. We detected unusual user activity and locked it as a security precaution. " +
+        val raw = "Your User ID is temporarily suspended. We detected unusual user activity and locked it as a security precaution. " +
             "To restore access, please contact our support team to verify your identity: https://support.aws.amazon.com/#/contacts/kiro (Request ID: 00000000-0000-4000-8000-000000000000)"
+        val message = dev.locus.core.data.acp.ExternalFailure.readable(raw)
         val transcript = dev.locus.core.data.acp.ExternalTranscript().user("Add a dark mode toggle", 0L).notice(dev.locus.core.data.acp.ExternalItem.Notice.Kind.FAILED, message)
         ExternalChatScreen(
             phone.copy(spec = kiro), true,

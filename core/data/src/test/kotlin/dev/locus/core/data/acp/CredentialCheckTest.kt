@@ -5,7 +5,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * Each agent's sign-in check ([ExternalAgentSpec.credentialCheck]) run by a real shell against a made-up
@@ -99,11 +98,6 @@ class CredentialCheckTest {
     }
 
     @Test
-    fun `Copilot has no check`() {
-        assertNull(spec("github-copilot-cli").credentialCheck)
-    }
-
-    @Test
     fun `Antigravity asks for its usage, which needs a sign-in`() {
         // Verbatim from `agy usage` 1.5.26 on the phone, not signed in (exit 1).
         program("agy", "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.", 1)
@@ -113,5 +107,16 @@ class CredentialCheckTest {
         // Offline, say: not a word about signing in, so Locus can't tell.
         program("agy", "Error: dial tcp: lookup cloudcode-pa.googleapis.com: no such host", 1)
         assertEquals(2, check("antigravity-acp"))
+    }
+
+    @Test
+    fun `Copilot is signed in when its config lists a logged-in user`() {
+        assertEquals(1, check("github-copilot-cli"))
+        file(".copilot/config.json", "// managed\n{\n  \"firstLaunchAt\": \"2026-12-08\",\n  \"loggedInUsers\": []\n}")
+        assertEquals(1, check("github-copilot-cli"))
+        file(".copilot/config.json", "// managed\n{\n  \"loggedInUsers\": [\n    {\n      \"host\": \"https://github.com\",\n      \"login\": \"someone\"\n    }\n  ]\n}")
+        assertEquals(0, check("github-copilot-cli"))
+        val other = tmp.newFolder("copilot-home")
+        assertEquals(1, check("github-copilot-cli", mapOf("COPILOT_HOME" to other.path)))
     }
 }

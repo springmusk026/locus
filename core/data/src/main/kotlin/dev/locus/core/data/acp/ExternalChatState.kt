@@ -119,7 +119,12 @@ data class ExternalFailure(val message: String, val prompt: String) {
     /** The first web link in the agent's message (a support page, say), for Open link. */
     val link: String? get() = LINK.find(message)?.value?.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '\'', '"')
 
-    private companion object {
-        val LINK = Regex("""https?://[^\s"'<>()]+""")
+    companion object {
+        private val LINK = Regex("""https?://[^\s"'<>()]+""")
+        private val REQUEST_ID = Regex("""\s*[(\[]?\s*(?:request|trace|correlation)[ _-]?id\s*[:=]\s*[\w-]+\s*[)\]]?\.?""", RegexOption.IGNORE_CASE)
+        private val UUID = Regex("""\s*[(\[]?\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b[)\]]?""")
+
+        /** The agent's error as a person reads it: request and trace ids (support-only noise) taken out. */
+        fun readable(message: String): String = message.replace(REQUEST_ID, "").replace(UUID, "").trim()
     }
 }
