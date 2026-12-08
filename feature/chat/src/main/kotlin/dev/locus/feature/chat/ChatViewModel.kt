@@ -177,6 +177,12 @@ sealed interface ChatItem {
     data class ProviderDraft(override val key: String, val name: String, val host: String) : ChatItem
 
     /**
+     * What the turn saved to memory or the profile, as a quiet "Noted: …" row under its reply with Undo and Edit
+     * (docs/design/learning.md). Worked out from the turn's memory_save calls as stored; UI only.
+     */
+    data class Noted(override val key: String, val saves: List<dev.locus.core.agent.home.NotedSave>) : ChatItem
+
+    /**
      * A build or test command the agent ran (see [dev.locus.core.model.Verification]): pass or fail at a
      * glance, with the raw output one tap away. [call] is the run_command call it came from.
      */
@@ -464,6 +470,42 @@ class ChatViewModel @AssistedInject constructor(
             val saved = library.memoryStillSaved(refs, projectRepository?.scopeOf(conversations.get(conversationId)))
             val gone = refs.toSet() - saved
             _forgottenMemory.update { (it - saved) + gone }
+        }
+    }
+
+    private val _notedStatus = MutableStateFlow<Map<String, NotedStatus>>(emptyMap())
+
+    /** Where each "Noted" save of this chat stands, by call id (docs/design/learning.md). Unchecked saves are [NotedStatus.Undoable]. */
+    val notedStatus: StateFlow<Map<String, NotedStatus>> = _notedStatus
+
+    /** Undo on a "Noted" row: the note or profile goes back to how it was before that save, if nothing changed it since. */
+    fun undoNoted(save: dev.locus.core.agent.home.NotedSave) {
+        viewModelScope.launch {
+            val outcome = library.undoNoted(conversationId, save, projectRepository?.scopeOf(conversations.get(conversationId)))
+            val status = if (outcome == dev.locus.core.agent.home.UndoOutcome.UNDONE) NotedStatus.Undone else NotedStatus.Kept
+            _notedStatus.update { it + (save.callId to status) }
+        }
+    }
+
+    /** Marks which of [saves] can no longer be undone (changed since, or too old), so their rows offer Edit only. */
+    fun checkNoted(saves: List<dev.locus.core.agent.home.NotedSave>) {
+        viewModelScope.launch {
+            val open = library.notedUndoable(conversationId, saves, projectRepository?.scopeOf(conversations.get(conversationId)))
+            _notedStatus.update { current ->
+                current + saves.filter { current[it.callId] != NotedStatus.Undone }.associate { it.callId to if (it.callId in open) NotedStatus.Undoable else NotedStatus.Kept }
+            }
+        }
+    }
+
+    /** Edit on a "Noted" row: Library → Memory at About you, or at the note in the memory this chat writes. */
+    fun openNoted(save: dev.locus.core.agent.home.NotedSave, open: (String) -> Unit) {
+        if (save.profile) {
+            open(dev.locus.core.model.MemoryLink.PROFILE)
+            return
+        }
+        viewModelScope.launch {
+            val scope = projectRepository?.scopeOf(conversations.get(conversationId))
+            open(dev.locus.core.model.MemoryLink.note(scope?.projectId, save.topic))
         }
     }
 
@@ -1419,7 +1461,7 @@ internal fun transcriptItems(
         if (onReply != null) items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = onReply) else item }
         out += when {
             info == null -> items
-            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.Changes } ->
+            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
                 items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(turn = info, model = if (info.branch != null) replyModel(turn, item.key) else null) else item }
             info.branch != null || info.last -> items + ChatItem.TurnEnd("${start}:end", info)
             else -> items
@@ -1506,6 +1548,8 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
     if (turn.isEmpty()) return emptyList()
     // Files handed to the user go at the end of the turn, under the reply.
     val sent = mutableListOf<ChatItem>()
+    // What the turn noted in memory, as one row under the reply (docs/design/learning.md).
+    val noted = mutableListOf<dev.locus.core.agent.home.NotedSave>()
     val entries = buildList<ChatItem> {
         turn.forEach { message ->
             if (message.role == Role.USER) {
@@ -1548,6 +1592,9 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                     else -> {
                         val item = ChatItem.ToolCall(key, call.name, call.argumentsJson, results[call.id])
                         add(verificationOf(item) ?: item)
+                        val result = results[call.id]
+                        dev.locus.core.agent.home.MemoryReads.saved(call.name, call.id, call.argumentsJson, result?.content, result?.isError == true)
+                            ?.takeIf { !it.unchanged }?.let { noted += it }
                     }
                 }
             }
@@ -1571,7 +1618,7 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
             i == lastText -> item.copy(usage = usage)
             else -> item
         }
-    } + sent
+    } + sent + listOfNotNull(noted.takeIf { it.isNotEmpty() }?.let { ChatItem.Noted("${turn.first().id}:noted", it.toList()) })
 }
 
 /**

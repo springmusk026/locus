@@ -152,6 +152,18 @@
         <item quantity="one">Saved %1$d lesson to memory.</item>
         <item quantity="other">Saved %1$d lessons to memory.</item>
     </plurals>
+    <plurals name="chat_run_lessons_queued">
+        <item quantity="one">%1$d lesson from this task waits for your review in Library → Memory.</item>
+        <item quantity="other">%1$d lessons from this task wait for your review in Library → Memory.</item>
+    </plurals>
+    <string name="chat_noted_memory">Noted: %1$s</string>
+    <string name="chat_noted_profile">Noted about you: %1$s</string>
+    <string name="chat_noted_undone">Undone: %1$s</string>
+    <string name="chat_noted_next_chat">Used from your next new chat.</string>
+    <string name="chat_noted_undone_note">Memory is back to how it was.</string>
+    <string name="chat_noted_kept_note">Changed since. Edit it in Library.</string>
+    <string name="chat_noted_undo">Undo</string>
+    <string name="chat_noted_edit">Edit</string>
     <plurals name="chat_budget_size_minutes">
         <item quantity="one">%1$d-minute</item>
         <item quantity="other">%1$d-minute</item>

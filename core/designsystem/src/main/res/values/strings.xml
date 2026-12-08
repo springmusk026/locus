@@ -50,6 +50,7 @@
     <string name="designsystem_approval_delete_to_trash">Delete %1$s (recoverable from trash)</string>
     <string name="designsystem_approval_make_folder">Create folder %1$s</string>
     <string name="designsystem_approval_remember">Remember “%1$s”</string>
+    <string name="designsystem_approval_remember_profile">Note about you</string>
     <string name="designsystem_approval_forget">Forget “%1$s”</string>
     <string name="designsystem_approval_draft_provider">Draft provider “%1$s” for your review</string>
     <string name="designsystem_approval_draft_provider_at">Draft provider “%1$s” at %2$s for your review</string>
@@ -228,6 +229,10 @@
     <string name="designsystem_tool_search_memory_present">Search memory for “%1$s”</string>
     <string name="designsystem_tool_forget_past">Forgot “%1$s”</string>
     <string name="designsystem_tool_forget_present">Forget “%1$s”</string>
+    <string name="designsystem_tool_remember_profile_past">Noted about you</string>
+    <string name="designsystem_tool_remember_profile_present">Note about you</string>
+    <string name="designsystem_tool_recall_profile_past">Checked what it knows about you</string>
+    <string name="designsystem_tool_recall_profile_present">Check what it knows about you</string>
     <string name="designsystem_tool_use_skill_past">Used skill “%1$s”</string>
     <string name="designsystem_tool_use_skill_present">Use skill “%1$s”</string>
     <string name="designsystem_tool_read_skill_file_past">Read %1$s from “%2$s”</string>

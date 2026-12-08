@@ -140,8 +140,9 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("run_command") { say(ToolPhrase.RUN_COMMAND, firstLine(arg("command"), QUOTE_LONG)) }
 
     // Memory, skills, connectors and providers.
-    on("memory_save") { say(ToolPhrase.REMEMBER, arg("topic")) }
-    on("memory_read") { say(ToolPhrase.RECALL, arg("topic")) }
+    // The profile's reserved topic reads as what it is, not as a note's name (docs/design/learning.md).
+    on("memory_save") { if (MemoryLink.isProfileTopic(opt("topic"))) say(ToolPhrase.REMEMBER_PROFILE) else say(ToolPhrase.REMEMBER, arg("topic")) }
+    on("memory_read") { if (MemoryLink.isProfileTopic(opt("topic"))) say(ToolPhrase.RECALL_PROFILE) else say(ToolPhrase.RECALL, arg("topic")) }
     on("memory_search") { say(ToolPhrase.SEARCH_MEMORY, arg("query")) }
     on("memory_forget") { say(ToolPhrase.FORGET, arg("topic")) }
     on("skill_use") { say(ToolPhrase.USE_SKILL, arg("name")) }

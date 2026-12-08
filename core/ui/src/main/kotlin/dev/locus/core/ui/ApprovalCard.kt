@@ -358,6 +358,7 @@ private fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: dev.l
 fun MemoryChangeRows(change: MemoryChange) {
     val projectName = change.projectName
     val memory = when {
+        change.profile -> stringResource(R.string.ui_approval_memory_profile)
         change.projectId == null -> stringResource(R.string.ui_approval_memory_general)
         projectName.isNullOrBlank() -> stringResource(R.string.ui_approval_memory_this_project)
         else -> stringResource(R.string.ui_approval_memory_project, projectName)
@@ -369,7 +370,8 @@ fun MemoryChangeRows(change: MemoryChange) {
     }
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
         KeyValueRow(stringResource(R.string.ui_approval_memory_label), memory, dense = true)
-        KeyValueRow(stringResource(R.string.ui_approval_memory_topic), change.topic, dense = true)
+        // The profile is one list, not a named note (docs/design/learning.md).
+        if (!change.profile) KeyValueRow(stringResource(R.string.ui_approval_memory_topic), change.topic, dense = true)
         KeyValueRow(stringResource(R.string.ui_approval_memory_change), kind, dense = true, tone = tone)
         change.replacedSummary?.takeIf { it.isNotBlank() }?.let { KeyValueRow(stringResource(R.string.ui_approval_memory_replaces), it, dense = true) }
         if (change.summary.isNotBlank()) {

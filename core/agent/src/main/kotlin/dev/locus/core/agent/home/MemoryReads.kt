@@ -7,6 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /** A memory topic a chat read: its name, and whether it came from general memory in a project chat. */
 data class MemoryRef(val topic: String, val general: Boolean = false)
 
+/** A memory_save a turn made ([MemoryReads.saved]): the chat's "Noted" row shows [summary], with Undo and Edit. */
+data class NotedSave(val callId: String, val topic: String, val summary: String, val profile: Boolean, val unchanged: Boolean = false)
+
 /**
  * Which memory topics a turn read, worked out from the transcript as it is: the arguments of
  * `memory_read` calls that succeeded and the topic lines of `memory_search` results. Nothing is added
@@ -54,13 +57,38 @@ object MemoryReads {
     fun of(toolName: String, argumentsJson: String, result: String?, isError: Boolean): List<MemoryRef> {
         if (result == null || isError) return emptyList()
         return when (toolName) {
-            READ -> topicArgument(argumentsJson)?.let { listOf(MemoryRef(AgentHome.memorySlug(it))) }.orEmpty()
+            // The profile isn't a note: Library → Memory → About you is where it's forgotten.
+            READ -> topicArgument(argumentsJson)?.takeIf { !LearnedProfile.isTopic(it) }?.let { listOf(MemoryRef(AgentHome.memorySlug(it))) }.orEmpty()
             SEARCH -> result.lineSequence().mapNotNull { HIT.matchEntire(it.trimEnd()) ?: LEGACY_HIT.matchEntire(it.trimEnd()) }
                 .map { MemoryRef(it.groupValues[1], general = it.groupValues[2].isNotEmpty()) }
                 .toList()
             else -> emptyList()
         }
     }
+
+    /**
+     * What one memory_save call noted, for the chat's "Noted" row under the reply (docs/design/learning.md):
+     * the topic, the summary it gave, and whether it went to the profile. Null for other tools, failures and
+     * calls without a result yet.
+     */
+    fun saved(toolName: String, callId: String, argumentsJson: String, result: String?, isError: Boolean): NotedSave? {
+        val args = if (toolName != SAVE || result == null || isError) null
+        else runCatching { json.parseToJsonElement(argumentsJson) as? JsonObject }.getOrNull()
+        fun field(key: String) = (args?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        val topic = field("topic")
+        if (args == null || result == null || topic.isBlank()) return null
+        val profile = LearnedProfile.isTopic(topic)
+        return NotedSave(
+            callId = callId,
+            topic = if (profile) LearnedProfile.SLUG else AgentHome.memorySlug(topic),
+            summary = field("summary").lineSequence().firstOrNull().orEmpty().trim().take(LearnedProfile.MAX_LINE),
+            profile = profile,
+            // Nothing changed: no row (the call saved the same profile again).
+            unchanged = profile && result.startsWith("Nothing changed"),
+        )
+    }
+
+    const val SAVE = "memory_save"
 
     /** Every topic read by [calls] (name, arguments, result, failed), once each, in the order first read. */
     fun inCalls(calls: List<Call>): List<MemoryRef> =

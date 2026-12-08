@@ -61,6 +61,15 @@ interface MemoryWrites {
     /** The project [projectId]'s name, for the approval card; null when unknown. */
     suspend fun projectName(projectId: String): String? = null
 
+    /**
+     * True while the user paused learning (Library → Memory → About you, docs/design/learning.md): the agent
+     * saves nothing to memory or the profile. Forgetting still works.
+     */
+    suspend fun paused(): Boolean = false
+
+    /** The vault's values: a profile line holding one is refused (it would go into every new chat's prompt). */
+    suspend fun knownSecrets(): Collection<String> = emptyList()
+
     companion object {
         /** Today's behaviour: memory writes ask only when the run has read outside content. */
         val DEFAULT: MemoryWrites = object : MemoryWrites {}
@@ -126,7 +135,7 @@ private fun savedFields(args: JsonObject, taintedBy: Collection<String>): List<H
     listOf("topic", "summary", "content").map { args.str(it).orEmpty() }
         .map { if (taintedBy.isEmpty()) HiddenText.Cleaned(it, 0) else HiddenText.clean(it) }
 
-private class MemorySave(home: AgentHome, writes: MemoryWrites) : MemoryWrite(home, writes) {
+private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : MemoryWrite(home, writes) {
     override val spec = ToolSpec(
         "memory_save",
         "Remember something for future conversations: the user's preferences, facts about them or their projects, corrections they gave you, " +
@@ -140,9 +149,46 @@ private class MemorySave(home: AgentHome, writes: MemoryWrites) : MemoryWrite(ho
     )
 
     override fun describe(args: JsonObject) = describeText(args).english
-    override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.REMEMBER, "${args.str("topic")}")
+    override fun describeText(args: JsonObject) =
+        if (LearnedProfile.isTopic(args.str("topic").orEmpty())) ApprovalLineText(ApprovalPhrase.REMEMBER_PROFILE) else ApprovalLineText(ApprovalPhrase.REMEMBER, "${args.str("topic")}")
+
+    /**
+     * Learning paused saves nothing. The profile ("learned profile") takes only what the user said: never
+     * from a helper, a run that read outside content or a project kept to its own memory, never a secret,
+     * and never more than its cap (docs/design/learning.md). Checked before anyone is asked.
+     */
+    override suspend fun precheck(args: JsonObject): String? = when {
+        runCatching { writes.paused() }.getOrDefault(false) ->
+            "Not saved: the user has paused learning (Library → Memory → About you), so nothing new goes into memory. " +
+                "If it matters, tell them what you would have saved."
+        LearnedProfile.isTopic(args.str("topic").orEmpty()) -> profileProblem(args)
+        else -> null
+    }
+
+    private suspend fun profileProblem(args: JsonObject): String? {
+        val ctx = coroutineContext[ToolCallContext]
+        val scope = dev.locus.core.agent.ChatScope.current()
+        val taint = ctx?.taint?.sources.orEmpty()
+        return when {
+            (ctx?.depth ?: 0) > 0 -> "Not saved: only the main chat can add to the user's profile. Report what the user said instead."
+            scope?.memory == dev.locus.core.model.MemoryScope.PROJECT_ONLY ->
+                "Not saved: this project keeps to its own memory, so the user's profile isn't used here. Save it to the project's memory under another topic."
+            taint.isNotEmpty() -> "Not saved: this chat has read outside content (from ${taint.sorted().joinToString()}), and the user's profile takes only " +
+                "what the user said in chats that haven't. Save it under another memory topic instead (the user is asked first)."
+            else -> {
+                val lines = LearnedProfile.linesOf(args.str("content").orEmpty())
+                if (lines.isEmpty()) {
+                    "Not saved: the content is empty. Save the whole profile, one fact per line; to forget a line, save the list without it."
+                } else {
+                    val secrets = runCatching { writes.knownSecrets() }.getOrDefault(emptyList())
+                    LearnedProfile.problem(lines + home.profile.uncheckedLines().filter { it !in lines }, secrets)?.let { "Not saved: ${it.english}" }
+                }
+            }
+        }
+    }
 
     override suspend fun preview(args: JsonObject): ApprovalPreview {
+        if (LearnedProfile.isTopic(args.str("topic").orEmpty())) return profilePreview(args)
         val taintedBy = coroutineContext[ToolCallContext]?.taint?.sources.orEmpty()
         val (topic, summary, content) = savedFields(args, taintedBy).map { it.text }
         val (view, projectId, projectName) = target()
@@ -170,9 +216,43 @@ private class MemorySave(home: AgentHome, writes: MemoryWrites) : MemoryWrite(ho
         )
     }
 
+    /** The card for a profile save: the whole list as it will be, and what it noted. */
+    private fun profilePreview(args: JsonObject): ApprovalPreview {
+        val lines = LearnedProfile.linesOf(args.str("content").orEmpty())
+        val had = home.profile.checkedLines()
+        val change = MemoryChange(
+            kind = if (had.isEmpty()) MemoryChange.Kind.NEW else MemoryChange.Kind.REPLACE,
+            topic = LearnedProfile.TOPIC,
+            summary = args.str("summary").orEmpty().lineSequence().first().take(LearnedProfile.MAX_LINE),
+            content = lines.joinToString("\n") { "- $it" },
+            profile = true,
+        )
+        return ApprovalPreview(
+            listOf(
+                ApprovalPreview.Row("Memory", "About you (your profile)"),
+                ApprovalPreview.Row("Change", if (had.isEmpty()) "New profile" else "Updates the profile"),
+                ApprovalPreview.Row("Summary", change.summary),
+                ApprovalPreview.Row("Profile", change.content),
+            ),
+            memory = change,
+        )
+    }
+
     override suspend fun execute(args: JsonObject): ToolResult {
         // Provenance: which chat, the agent or the after-task reflection, and whether the run had read outside content.
         val ctx = coroutineContext[ToolCallContext]
+        if (LearnedProfile.isTopic(args.str("topic").orEmpty())) {
+            // precheck ran just before, in this same call: the lines are clean and fit.
+            val saved = home.profile.save(
+                LearnedProfile.linesOf(args.str("content").orEmpty()),
+                by = ctx?.author ?: MemoryAuthor.AGENT, chatId = ctx?.conversationId, undoKey = ctx?.let { undoKey(it) },
+            )
+            val change = when {
+                saved.added.isEmpty() && saved.removed.isEmpty() -> "Nothing changed in the user's profile"
+                else -> "Saved to the user's profile (${saved.added.size} added, ${saved.removed.size} removed)"
+            }
+            return ToolResult("$change: ${saved.size} of ${LearnedProfile.MAX_CHARS} characters used. It applies from the next new chat.")
+        }
         val taintedBy = ctx?.taint?.sources.orEmpty()
         // A run that read outside content may be copying hidden characters into a note every later chat
         // reads (the summary goes into each new chat's memory index): they're taken out first.
@@ -180,13 +260,18 @@ private class MemorySave(home: AgentHome, writes: MemoryWrites) : MemoryWrite(ho
         val (topic, summary, content) = fields.map { it.text }
         val replaced = home.memory(dev.locus.core.agent.ChatScope.current()).save(
             topic, summary, content,
-            by = ctx?.author ?: MemoryAuthor.AGENT, chatId = ctx?.conversationId, taintedBy = taintedBy,
+            by = ctx?.author ?: MemoryAuthor.AGENT, chatId = ctx?.conversationId, taintedBy = taintedBy, undoKey = ctx?.let { undoKey(it) },
         )
         val name = AgentHome.memorySlug(topic)
         val removed = HiddenText.note(fields.sumOf { it.removed }, "what was saved")?.let { "\n$it" }.orEmpty()
         return ToolResult((if (replaced) "Updated memory “$name”." else "Saved to memory as “$name”.") + removed)
     }
 }
+
+/** What the chat's "Noted" row undoes a save by: the chat and the call ([MemoryStore.undo], [ProfileStore.undo]). */
+fun undoKey(conversationId: String, callId: String): String = "$conversationId/$callId"
+
+private fun undoKey(ctx: ToolCallContext): String = undoKey(ctx.conversationId, ctx.callId)
 
 private class MemoryRead(private val home: AgentHome) : Tool {
     override val risk = ToolRisk.READ
@@ -200,7 +285,33 @@ private class MemoryRead(private val home: AgentHome) : Tool {
 
     // A note saved after reading outside content comes back marked, naming where it came from, so it
     // taints this run like the page it came from (MemoryTrust). Any other note is returned as it is.
-    override suspend fun execute(args: JsonObject): ToolResult =
+    override suspend fun execute(args: JsonObject): ToolResult {
+        if (LearnedProfile.isTopic(args.str("topic").orEmpty())) return profile()
+        return note(args)
+    }
+
+    /**
+     * The profile as the agent may change it: the lines Locus wrote or the user kept (only the user's words,
+     * so not marked), and its size. Lines written outside Locus wait for the user and aren't shown.
+     */
+    private suspend fun profile(): ToolResult {
+        if (dev.locus.core.agent.ChatScope.current()?.memory == dev.locus.core.model.MemoryScope.PROJECT_ONLY) {
+            return ToolResult.error("This project keeps to its own memory, so the user's profile isn't used here.")
+        }
+        val lines = home.profile.checkedLines()
+        val size = LearnedProfile.size(lines)
+        val waiting = home.profile.uncheckedLines().size
+        return ToolResult(
+            buildString {
+                append(if (lines.isEmpty()) "(The user's profile is empty.)" else lines.joinToString("\n") { "- $it" })
+                append("\n\n($size of ${LearnedProfile.MAX_CHARS} characters used.")
+                if (waiting > 0) append(" $waiting more lines changed outside Locus wait for the user's check and are kept as they are.")
+                append(")")
+            },
+        )
+    }
+
+    private suspend fun note(args: JsonObject): ToolResult =
         home.memory(dev.locus.core.agent.ChatScope.current()).readTopic(args.str("topic").orEmpty())
             ?.let { t -> ToolResult(t.provenance?.takeIf(MemoryTrust::flagged)?.let { MemoryTrust.wrapNote(t.content, MemoryTrust.origin(it)) } ?: t.content) }
             ?: ToolResult.error("No memory topic “${args.str("topic")}”.")
@@ -234,8 +345,12 @@ private class MemoryForget(home: AgentHome, writes: MemoryWrites) : MemoryWrite(
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.FORGET, "${args.str("topic")}")
 
     // Nobody is asked to approve forgetting a note that isn't there; the model gets the same answer as before.
-    override suspend fun precheck(args: JsonObject): String? =
-        if (home.memory(dev.locus.core.agent.ChatScope.current()).primary.hasMemory(args.str("topic").orEmpty())) null else "No such topic."
+    override suspend fun precheck(args: JsonObject): String? = when {
+        LearnedProfile.isTopic(args.str("topic").orEmpty()) ->
+            "The user's profile can't be forgotten as a whole: to drop lines, save it without them. The user can clear it in Library → Memory → About you."
+        home.memory(dev.locus.core.agent.ChatScope.current()).primary.hasMemory(args.str("topic").orEmpty()) -> null
+        else -> "No such topic."
+    }
 
     override suspend fun preview(args: JsonObject): ApprovalPreview? {
         val (view, projectId, projectName) = target()

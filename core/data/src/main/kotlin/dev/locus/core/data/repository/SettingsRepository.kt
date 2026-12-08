@@ -263,6 +263,9 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setReflectAfterTasks(enabled: Boolean) = store.updateData { it.copy(reflectAfterTasks = enabled) }
 
+    /** Library → Memory → About you → "Pause learning" (docs/design/learning.md). */
+    suspend fun setLearningPaused(paused: Boolean) = store.updateData { if (it.learningPaused == paused) it else it.copy(learningPaused = paused) }
+
     /** Settings → Agent → "Ask before saving to memory" (docs/design/memory-approval.md). Sealed with the permissions. */
     suspend fun setMemoryApproval(approval: dev.locus.core.model.MemoryApproval) = store.updateData { it.copy(memoryApproval = approval) }
 

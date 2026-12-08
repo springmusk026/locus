@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +42,7 @@ import dev.locus.core.data.repository.Library
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
@@ -79,9 +81,22 @@ fun LibraryRoute(
     onOpenChat: (String) -> Unit = {},
     /** Opens Memory's "Suggest memories from imported chats" right away (from an import's outcome). */
     suggestMemories: Boolean = false,
+    /**
+     * Opens Memory at what a chat's "Noted" row saved (docs/design/learning.md): [dev.locus.core.model.MemoryLink.PROFILE]
+     * for About you (the top of the tab), or a note's key, whose editor opens.
+     */
+    openMemory: String? = null,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Once per visit, not again after a rotation.
+    var openedMemory by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(viewModel, openMemory) {
+        if (openMemory != null && !openedMemory) {
+            viewModel.openMemory(openMemory)
+            openedMemory = true
+        }
+    }
     var tab by rememberSaveable { mutableIntStateOf(if (initialTemplate != null) 2 else initialTab) }
     // Where Add an MCP server is: null (closed), the picker, the custom form, or a template's id.
     var addingMcp by rememberSaveable {
@@ -194,28 +209,55 @@ private fun memoryTarget(library: Library, key: String?): MemoryTarget? {
 }
 
 @Composable
-private fun MemoryTab(library: Library, viewModel: LibraryViewModel, modifier: Modifier, onOpenChat: (String) -> Unit, suggestNow: Boolean = false) {
+private fun MemoryTab(
+    library: Library,
+    viewModel: LibraryViewModel,
+    modifier: Modifier,
+    onOpenChat: (String) -> Unit,
+    suggestNow: Boolean = false,
+    about: AboutYouViewModel = hiltViewModel(),
+) {
     // Saved by key, so an open sheet (and an edit in progress) comes back after a rotation.
     var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // A "Noted" row's Edit opens its note (About you is at the top already), once.
+    val opening by viewModel.opening.collectAsStateWithLifecycle()
+    LaunchedEffect(opening) {
+        opening?.let { key ->
+            if (key != dev.locus.core.model.MemoryLink.PROFILE) editingKey = key
+            viewModel.openMemory(null)
+        }
+    }
+    // "About you" first (docs/design/learning.md): what Locus noted about the user, Learn on or paused, lessons to review.
+    val aboutYou by about.state.collectAsStateWithLifecycle()
+    val lineEdit by about.editing.collectAsStateWithLifecycle()
+    val aboutActions = remember(about, onOpenChat) { about.actions(onOpenChat) }
     var forgettingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var movingKey by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = memoryTarget(library, editingKey)
     val forgetting = memoryTarget(library, forgettingKey)
     val moving = memoryTarget(library, movingKey)
     if (library.memory.isEmpty() && library.projectMemory.isEmpty()) {
-        Column(modifier.fillMaxSize()) {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = listPadding) {
+            aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
+            item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
             // Shown only with imported chats: a new memory may start from them (docs/design/import-chats.md).
-            MemorySuggestEntry(openNow = suggestNow, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm))
-            EmptyState(
-                stringResource(R.string.library_memory_empty_title),
-                stringResource(R.string.library_memory_empty_body),
-                Modifier.weight(1f),
-                icon = LocusIcons.Note,
-            )
+            item(key = "suggest") { MemorySuggestEntry(openNow = suggestNow) }
+            item(key = "empty") {
+                CardGroup {
+                    ListRow(
+                        stringResource(R.string.library_memory_empty_title),
+                        subtitle = stringResource(R.string.library_memory_empty_body),
+                        subtitleMaxLines = 6,
+                        leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Note) },
+                    )
+                }
+            }
         }
     } else {
         LazyColumn(modifier.fillMaxSize(), contentPadding = listPadding) {
             item { SectionNote(stringResource(R.string.library_memory_intro)) }
+            aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
+            item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
             // Never on its own: one helper-model request when tapped, then a review (docs/design/memory-approval.md).
             item(key = "tidy") { MemoryTidyEntry() }
             // Only with imported chats; on tap, a few helper-model requests and the same review (docs/design/import-chats.md).
@@ -239,6 +281,7 @@ private fun MemoryTab(library: Library, viewModel: LibraryViewModel, modifier: M
             }
         }
     }
+    lineEdit?.let { edit -> LineEditSheet(edit, onSave = about::save, onDismiss = about::closeEdit) }
     editing?.let { target ->
         val topic = target.topic
         var summary by rememberSaveable(target.key) { mutableStateOf(topic.summary) }

@@ -50,6 +50,7 @@
     <string name="designsystem_approval_delete_to_trash">Excluir %1$s (pode ser recuperado da lixeira)</string>
     <string name="designsystem_approval_make_folder">Criar a pasta %1$s</string>
     <string name="designsystem_approval_remember">Memorizar “%1$s”</string>
+    <string name="designsystem_approval_remember_profile">Anotar sobre você</string>
     <string name="designsystem_approval_forget">Esquecer “%1$s”</string>
     <string name="designsystem_approval_draft_provider">Preparar o provedor “%1$s” para sua revisão</string>
     <string name="designsystem_approval_draft_provider_at">Preparar o provedor “%1$s” em %2$s para sua revisão</string>
@@ -233,6 +234,10 @@
     <string name="designsystem_tool_search_memory_present">Pesquisar “%1$s” na memória</string>
     <string name="designsystem_tool_forget_past">Esqueceu “%1$s”</string>
     <string name="designsystem_tool_forget_present">Esquecer “%1$s”</string>
+    <string name="designsystem_tool_remember_profile_past">Anotou sobre você</string>
+    <string name="designsystem_tool_remember_profile_present">Anotar sobre você</string>
+    <string name="designsystem_tool_recall_profile_past">Verificou o que sabe sobre você</string>
+    <string name="designsystem_tool_recall_profile_present">Verificar o que sabe sobre você</string>
     <string name="designsystem_tool_use_skill_past">Usou a habilidade “%1$s”</string>
     <string name="designsystem_tool_use_skill_present">Usar a habilidade “%1$s”</string>
     <string name="designsystem_tool_read_skill_file_past">Leu %1$s de “%2$s”</string>

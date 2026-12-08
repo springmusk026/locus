@@ -379,7 +379,7 @@ class AgentRunner @Inject constructor(
     private val afterTurn = AfterTurnJobs(
         scope, deferred,
         TitleAndSuggestions(settings, conversations, helper, chatSlot) { jobs.containsKey(it) },
-        ReflectionPass(access, conversations, settings, tools, usage, projects),
+        ReflectionPass(access, library.lessonProposals, conversations, settings, tools, usage, projects),
         library, chatSlot,
     )
 

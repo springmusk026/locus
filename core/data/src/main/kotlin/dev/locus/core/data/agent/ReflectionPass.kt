@@ -28,25 +28,69 @@ import java.util.UUID
  */
 internal class ReflectionPass(
     private val access: ProviderAccess,
+    /** Where lessons from a run that read outside content wait for review (docs/design/learning.md). */
+    private val lessons: dev.locus.core.agent.home.LessonProposals,
     private val conversations: ConversationRepository,
     private val settings: SettingsRepository,
     private val tools: ToolCatalog,
     private val usage: UsageLog,
     private val projects: ProjectRepository,
 ) {
+    /** What a reflection came to: lessons saved, and lessons queued for the user's review after a tainted run. */
+    data class Outcome(val saved: Int, val queued: Int = 0)
+
     /**
-     * Reflects on [conversationId] on [provider] and returns how many lessons it saved. The chat and the settings
-     * are read now, not when the task started: a chat made Read-only, reflection turned off or memory set to always
-     * ask during a long task (or while the pass waited for the phone to cool) apply to it (#341).
+     * Reflects on [conversationId] on [provider]. The chat and the settings are read now, not when the task started:
+     * a chat made Read-only, reflection turned off, learning paused or memory set to always ask during a long task (or
+     * while the pass waited for the phone to cool) apply to it (#341).
      */
-    suspend fun run(conversationId: String, provider: ProviderConfig): Int {
-        val conversation = conversations.get(conversationId) ?: return 0
+    suspend fun run(conversationId: String, provider: ProviderConfig): Outcome {
+        val conversation = conversations.get(conversationId) ?: return Outcome(0)
         val settings = settings.current()
-        return if (reflects(conversation, settings)) reflect(conversation, settings, provider) else 0
+        return if (reflects(conversation, settings)) reflect(conversation, settings, provider) else Outcome(0)
     }
 
-    private suspend fun reflect(conversation: Conversation, settings: AppSettings, provider: ProviderConfig): Int {
+    /**
+     * After a run that read outside content, a save asks, and nobody is here to answer. Instead of dropping the
+     * lesson, it's queued for the user to keep or dismiss in Library → Memory, with what the run had read
+     * (docs/design/learning.md, phase 0). The model is told it waits for review. Anything else that asks is denied.
+     */
+    private fun queueGate(conversation: Conversation, history: List<Message>, queued: () -> Unit) = object : dev.locus.core.agent.ApprovalGate {
+        override suspend fun request(request: dev.locus.core.agent.ApprovalRequest) = false
+
+        override suspend fun reply(request: dev.locus.core.agent.ApprovalRequest): dev.locus.core.agent.ApprovalReply {
+            val change = request.preview?.memory?.takeIf { queues(request, it) }
+                ?: return dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY)
+            val sources = dev.locus.core.agent.Taint.sourcesIn(history).ifEmpty { setOf(OUTSIDE) }
+            lessons.add(
+                dev.locus.core.agent.home.LessonProposal(
+                    id = UUID.randomUUID().toString(),
+                    projectId = change.projectId,
+                    topic = change.topic,
+                    summary = change.summary,
+                    content = change.content,
+                    replaces = change.kind == dev.locus.core.agent.MemoryChange.Kind.REPLACE,
+                    chatId = conversation.id,
+                    taintedBy = sources.sorted(),
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            queued()
+            return dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY, QUEUED)
+        }
+    }
+
+    /** Only a note save (not the profile, not a forget) that asks because the run read outside content is queued. */
+    private fun queues(request: dev.locus.core.agent.ApprovalRequest, change: dev.locus.core.agent.MemoryChange): Boolean {
+        val tainted = request.flags?.contains(dev.locus.core.agent.ApprovalFlag.TAINTED) == true
+        val note = !change.profile && change.kind != dev.locus.core.agent.MemoryChange.Kind.FORGET
+        return request.toolName == "memory_save" && tainted && note
+    }
+
+    private suspend fun reflect(conversation: Conversation, settings: AppSettings, provider: ProviderConfig): Outcome {
         var saved = 0
+        var queued = 0
+        val history = conversations.history(conversation.id)
         val reflection = AgentLoop(
             model = access.chatModel(provider),
             // The full tool list keeps the request a prompt-cache hit; everything but memory is denied.
@@ -56,7 +100,7 @@ internal class ReflectionPass(
                 if (tool.spec.name !in REFLECTION_TOOLS) ToolPolicy.DENY
                 else tools.policy(tool, settings, conversation.projectId).let { if (it == ToolPolicy.ALLOW) ToolPolicy.ALLOW else ToolPolicy.DENY }
             },
-            gate = { false },
+            gate = queueGate(conversation, history) { queued++ },
             // Its turns aren't kept in the chat, but their tokens are recorded.
             store = object : TranscriptStore {
                 override suspend fun append(message: Message) {
@@ -75,7 +119,7 @@ internal class ReflectionPass(
                 providerId = provider.id,
                 model = provider.model,
                 // Lessons it saves are marked as the reflection's. After a run that read outside content, a
-                // save would need someone to approve it and nobody is asked here, so nothing is saved (Taint).
+                // save would need someone to approve it and nobody is asked here, so it's queued for review instead.
                 author = dev.locus.core.agent.home.MemoryAuthor.REFLECTION,
                 // Lessons from a project chat go to the project's memory.
                 scope = projects.scopeOf(conversation),
@@ -86,17 +130,27 @@ internal class ReflectionPass(
         )
         val prompt = Message(UUID.randomUUID().toString(), conversation.id, Role.USER, listOf(Part.Text(REFLECTION_PROMPT)), System.currentTimeMillis())
         runCatching {
-            reflection.run(conversation, modelContext(conversations.history(conversation.id)) + prompt).collect { event ->
+            reflection.run(conversation, modelContext(history) + prompt).collect { event ->
                 if (event is AgentEvent.ToolFinished && event.name == "memory_save" && !event.result.isError) saved++
             }
         }
-        return saved
+        return Outcome(saved, queued)
     }
 
     companion object {
-        /** Whether [conversation] reflects after a task under [settings]: never a temporary chat, nor while every memory write asks. */
+        /**
+         * Whether [conversation] reflects after a task under [settings]: never a temporary chat, nor while every memory
+         * write asks, nor while learning is paused.
+         */
         fun reflects(conversation: Conversation, settings: AppSettings) =
-            !conversation.temporary && settings.reflectAfterTasks && settings.memoryApproval != dev.locus.core.model.MemoryApproval.ALWAYS
+            !conversation.temporary && settings.reflectAfterTasks && !settings.learningPaused &&
+                settings.memoryApproval != dev.locus.core.model.MemoryApproval.ALWAYS
+
+        /** What the model reads for a lesson it wanted to save after a tainted run. */
+        const val QUEUED = "Not now: it's queued for my review in Library → Memory, since this task read outside content. Don't save it again."
+
+        /** The source named when the history shows none (the reflection itself read a flagged note). */
+        private const val OUTSIDE = "outside content"
 
         private val REFLECTION_TOOLS = setOf("memory_save", "memory_read", "memory_search")
         private const val REFLECTION_PROMPT = "[Automatic reflection, not from the user] The task above is done. " +

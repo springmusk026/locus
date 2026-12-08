@@ -299,8 +299,10 @@ class LibraryScreenshots : ScreenshotTest() {
         /** Library → Memory's Suggest memories from imported chats; needed wherever the memory tab shows (it hides itself without imported chats). */
         suggest: MemorySuggestViewModel? = null,
         suggestNow: Boolean = false,
+        /** Library → Memory's About you (docs/design/learning.md); needed wherever the memory tab shows. */
+        about: AboutYouViewModel? = null,
     ): @androidx.compose.runtime.Composable () -> Unit = {
-        WithViewModels(*listOfNotNull(workflows, prompts, tidy, suggest).toTypedArray()) {
+        WithViewModels(*listOfNotNull(workflows, prompts, tidy, suggest, about).toTypedArray()) {
             LibraryRoute(onBack = {}, initialTab = tab, initialTemplate = template, viewModel = vm, suggestMemories = suggestNow)
         }
     }
@@ -310,6 +312,12 @@ class LibraryScreenshots : ScreenshotTest() {
         vm.refresh()
         runBlocking { withTimeout(10_000) { vm.counts.first { it != null } } }
     }
+
+    /** About you with its section loaded, so it renders settled. */
+    private fun about(g: TestGraph): AboutYouViewModel =
+        AboutYouViewModel(dev.locus.core.data.repository.LearningRepository(g.home, g.settingsRepository, g.library, g.secrets, g.database.conversationDao, g.database.projectDao, g.io)).also { vm ->
+            runBlocking { withTimeout(10_000) { vm.state.first { it != null } } }
+        }
 
     /** Tidy up with its availability already checked, so the row renders settled. */
     private fun tidy(g: TestGraph): MemoryTidyViewModel = MemoryTidyViewModel(g.memoryTidy).also { vm ->
@@ -328,12 +336,15 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated(withModel)
         val vm = LibraryViewModel(g.library)
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
-        snap("library-memory", heightDp = 1100, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g)))
+        snap("library-memory", heightDp = 1100, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     /** No model set up: Tidy up says why it can't run and links to the page that fixes it. */
     /** An edit to a memory note survives a rotation: the sheet stays open with what was typed. */
+    // A taller window than Robolectric's default 470dp: About you now sits above the notes, so "coffee order" is
+    // composed only on a phone-sized screen.
     @Test
+    @org.robolectric.annotation.Config(qualifiers = "+h900dp")
     fun memoryEditSurvivesRotation() {
         val g = populated(withModel)
         val vm = LibraryViewModel(g.library)
@@ -341,7 +352,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val note = "Flat white, oat milk, no sugar. Large on Mondays and Fridays."
         val (before, after) = dev.locus.core.screenshot.recreateAfter(
             listOf(Step.Tap("coffee order"), Step.Tap("Edit"), Step.Type(note, 1)),
-            screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g)),
+            screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)),
         )
         kotlin.test.assertTrue(before.shows(note), before.texts.toString())
         kotlin.test.assertTrue(after.shows(note), after.texts.toString())
@@ -352,7 +363,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = LibraryViewModel(g.library)
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
-        snap("library-memory-tidy-no-model", heightDp = 700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g)))
+        snap("library-memory-tidy-no-model", heightDp = 700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     @Test
@@ -426,7 +437,7 @@ class LibraryScreenshots : ScreenshotTest() {
         }
         val vm = LibraryViewModel(g.library)
         vm.ready { it.library.memory.size == 5 }
-        snap("library-memory-suggest", heightDp = 1300, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g)))
+        snap("library-memory-suggest", heightDp = 1300, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     /** No notes yet, imported chats, no model: the entry says why it can't run, above the empty state. */
@@ -436,7 +447,7 @@ class LibraryScreenshots : ScreenshotTest() {
         runBlocking { g.importSome() }
         val vm = LibraryViewModel(g.library)
         vm.ready()
-        snap("library-memory-empty-suggest-no-model", content = screen(vm, workflows(g), 0, suggest = suggest(g)))
+        snap("library-memory-empty-suggest-no-model", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
     }
 
     private fun suggestChat(n: Int, title: String, source: String = "ChatGPT") =
@@ -548,7 +559,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = TestGraph(scope)
         val vm = LibraryViewModel(g.library)
         vm.ready()
-        snap("library-memory-empty", content = screen(vm, workflows(g), 0, suggest = suggest(g)))
+        snap("library-memory-empty", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
     }
 
     @Test
@@ -582,7 +593,7 @@ class LibraryScreenshots : ScreenshotTest() {
             override fun observeAll(): Flow<List<ProjectEntity>> = flow { awaitCancellation() }
         }
         val vm = LibraryViewModel(library(g, never))
-        snap("library-loading", content = screen(vm, workflows(g), 0))
+        snap("library-loading", content = screen(vm, workflows(g), 0, about = about(g)))
     }
 
     @Test
@@ -593,7 +604,7 @@ class LibraryScreenshots : ScreenshotTest() {
         }
         val vm = LibraryViewModel(library(g, broken))
         runBlocking { withTimeout(10_000) { vm.uiState.first { it is LibraryUiState.Failed } } }
-        snap("library-failed", content = screen(vm, workflows(g), 0))
+        snap("library-failed", content = screen(vm, workflows(g), 0, about = about(g)))
     }
 
     // ---- MCP tool changes (docs/design/mcp-connectors.md, "Tool pinning") ----
@@ -1046,5 +1057,70 @@ class LibraryScreenshots : ScreenshotTest() {
                 writer.add_page(page)
             writer.write(sys.argv[1].removesuffix(".pdf") + f"-pages-{first}-{last}.pdf")
         """.trimIndent()
+    }
+    // ---- About you (docs/design/learning.md)
+
+    /** A profile the agent and the user built up over a few chats, one line written outside Locus, and a queued lesson. */
+    private fun withProfile(g: TestGraph) {
+        val chat = runBlocking { g.conversations.create(providerId = null).also { g.conversations.rename(it.id, "Dinner ideas for the week") } }
+        g.home.profile.save(listOf("Vegetarian; eats eggs and cheese", "Prefers metric units", "Lives in Lisbon, works remotely"), MemoryAuthor.AGENT, chat.id)
+        g.home.profile.add("Keep answers short unless I ask for detail")
+        // Added in a text editor: waits for the user's check before any chat reads it.
+        File(g.home.dir, dev.locus.core.agent.home.LearnedProfile.FILE).appendText("- Allergic to peanuts\n")
+        g.home.lessonProposals.add(
+            dev.locus.core.agent.home.LessonProposal(
+                id = "l1", projectId = null, topic = "train-tickets", summary = "CP site needs the NIF before seat choice",
+                content = "Comboios de Portugal asks for the NIF before it shows seats; have it ready.", replaces = false,
+                chatId = chat.id, taintedBy = listOf("web_read"), createdAt = System.currentTimeMillis() - 3 * hour,
+            ),
+        )
+    }
+
+    @Test
+    fun memoryAboutYou() {
+        val g = populated(withModel)
+        withProfile(g)
+        val vm = LibraryViewModel(g.library)
+        vm.ready { it.library.memory.size == 4 }
+        snap("library-memory-about-you", heightDp = 1500, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    /** A line opened: where it came from and what can be done with it; the one written outside Locus asks for a check. */
+    @Test
+    fun memoryAboutYouLineOpen() {
+        val g = TestGraph(scope)
+        withProfile(g)
+        val vm = LibraryViewModel(g.library)
+        vm.ready()
+        snapAfter(
+            "library-memory-about-you-line", listOf(Step.Tap("Prefers metric units"), Step.Tap("Allergic to peanuts")), heightDp = 1300,
+            variants = listOf(dev.locus.core.screenshot.Variant.Light360),
+            content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)),
+        )
+    }
+
+    @Test
+    fun memoryAboutYouPaused() {
+        val g = TestGraph(scope)
+        runBlocking { g.settingsRepository.setLearningPaused(true) }
+        val vm = LibraryViewModel(g.library)
+        vm.ready()
+        snap("library-memory-about-you-paused", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
+    }
+
+    /** At the cap: no Add, the meter says it's full. */
+    @Test
+    fun aboutYouFull() = snap("library-about-you-full", heightDp = 900, variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Dark411)) {
+        val origin = dev.locus.core.agent.home.ProfileOrigin(MemoryAuthor.AGENT, System.currentTimeMillis() - 5 * hour)
+        val lines = List(16) { i -> dev.locus.core.data.repository.ProfileEntry(dev.locus.core.agent.home.ProfileLine("Fact number ${i + 1} about the user's work, home and habits, written out at length so it takes up its share", origin)) }
+        val size = dev.locus.core.agent.home.LearnedProfile.MAX_CHARS - 60
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.lazy.LazyColumn(contentPadding = listPadding) { item { AboutYouSection(dev.locus.core.data.repository.AboutYou(lines.take(3), size = size), AboutYouActions()) } }
+        }
+    }
+
+    @Test
+    fun aboutYouEditRefused() = snap("library-sheet-about-you-edit", heightDp = 700, variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Font200)) {
+        LineEditSheet(LineEdit("Prefers metric units", dev.locus.core.data.repository.LineRefusal.SECRET), onSave = {}, onDismiss = {})
     }
 }

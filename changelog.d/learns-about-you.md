@@ -1,0 +1,22 @@
+### Added
+- **Locus keeps an "About you" profile.** What you tell Locus about yourself ("I'm vegetarian", "keep answers short", "I'm on Linux") can now go into a short profile, separate from your own `USER.md`.
+  - **Where it's used.** Every new chat starts with the profile. Temporary chats, helpers and projects kept to their own memory don't get it.
+  - **What goes in.** Only your own words: Locus refuses to add to it in a task that has read a web page, a command's output or other outside content.
+  - **Limits.** Each line is one fact of at most 150 characters, and the whole profile is capped at about 2,500 characters. Anything that looks like a password, key, card number, IBAN or one-time code is refused, as is any value from your vault.
+  - **In Library → Memory → About you** you can:
+    - see each line with who saved it, when, and the chat it came from;
+    - edit or forget a line, or add your own;
+    - pause learning with **Learn from chats** (nothing new is saved and the after-task reflection doesn't run);
+    - **Forget everything**, after a confirmation.
+  - **Lines changed outside Locus** wait for your check before any chat uses them.
+  - **Nothing changes in chats you already have.** Saving to the profile never changes an existing chat's prompt, so its cached prefix stays valid, and no tool or tool description changed. The profile is kept in agent-home (`PROFILE.md`), not in the database: no database change.
+  - See [learning](docs/design/learning.md). *Not yet tried on the phone or against live keys.*
+- **"Noted" under a reply, with Undo.** When a reply saved something to memory or to About you, a quiet row under it says what ("Noted: prefers metric units") with **Undo** and **Edit**.
+  - **Undo** puts memory back as it was, but only while nothing has changed the note since.
+  - **Edit** opens it in Library.
+  - The model is now told it may save a preference you state without asking first, since you see the row and can undo it.
+  - *Not yet tried on the phone.*
+- **Lessons from tasks that read outside content wait for your review instead of being lost.** After a long task that read web pages or ran commands, the automatic reflection used to save nothing.
+  - What it wanted to save now waits in Library → Memory → **Lessons to review**, saying what the task had read. The chat says a lesson is waiting.
+  - **Keep** saves the lesson marked as from outside content. **Dismiss** drops it.
+  - *Not yet tried on the phone.*

@@ -20,6 +20,7 @@
     <string name="ui_approval_site_for_task">Permitir %1$s durante el resto de esta tarea</string>
     <string name="ui_approval_memory_label">Memoria</string>
     <string name="ui_approval_memory_general">Memoria general</string>
+    <string name="ui_approval_memory_profile">Sobre ti (tu perfil)</string>
     <string name="ui_approval_memory_this_project">Memoria de este proyecto</string>
     <string name="ui_approval_memory_project">Proyecto “%1$s”</string>
     <string name="ui_approval_memory_topic">Tema</string>

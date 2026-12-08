@@ -156,6 +156,19 @@
         <item quantity="many">Se guardaron %1$d lecciones en la memoria.</item>
         <item quantity="other">Se guardaron %1$d lecciones en la memoria.</item>
     </plurals>
+    <plurals name="chat_run_lessons_queued">
+        <item quantity="one">%1$d lección de esta tarea espera tu revisión en Biblioteca → Memoria.</item>
+        <item quantity="many">%1$d lecciones de esta tarea esperan tu revisión en Biblioteca → Memoria.</item>
+        <item quantity="other">%1$d lecciones de esta tarea esperan tu revisión en Biblioteca → Memoria.</item>
+    </plurals>
+    <string name="chat_noted_memory">Anotado: %1$s</string>
+    <string name="chat_noted_profile">Anotado sobre ti: %1$s</string>
+    <string name="chat_noted_undone">Deshecho: %1$s</string>
+    <string name="chat_noted_next_chat">Se usa a partir de tu próximo chat nuevo.</string>
+    <string name="chat_noted_undone_note">La memoria volvió a como estaba.</string>
+    <string name="chat_noted_kept_note">Cambió desde entonces. Edítalo en la Biblioteca.</string>
+    <string name="chat_noted_undo">Deshacer</string>
+    <string name="chat_noted_edit">Editar</string>
     <plurals name="chat_budget_size_minutes">
         <item quantity="one">%1$d minuto</item>
         <item quantity="many">%1$d minutos</item>

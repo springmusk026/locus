@@ -208,7 +208,7 @@ class ToolCatalog @Inject constructor(
             commandChanges: dev.locus.core.agent.tools.CommandChangeTracker? = null,
             subagents: () -> dev.locus.core.agent.tools.SubagentEngine,
         ): List<Tool> =
-            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { knownSecrets() }) + emailTools(secrets) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
+            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { knownSecrets() }) + emailTools(secrets) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
                 dev.locus.core.data.device.calendarWriteTools(phone, calendar, dev.locus.core.data.device.SettingsCalendarChoice(settings)) +
                 dev.locus.core.data.device.reminderTools(reminders ?: dev.locus.core.data.device.Reminders(settings, dev.locus.core.data.device.NoReminderAlarms, dev.locus.core.data.device.NoReminderNotifier)) +
                 dev.locus.core.data.device.phoneHandoffTools(phone, workspace) { dev.locus.core.agent.SecretScrubber(knownSecrets()) } +
@@ -225,9 +225,17 @@ class ToolCatalog @Inject constructor(
          * When memory writes ask (Settings → Agent → "Ask before saving to memory"), read for each call, and project
          * names for their approval cards (docs/design/memory-approval.md).
          */
-        internal fun memoryWrites(settings: SettingsRepository, conversations: ConversationRepository) = object : dev.locus.core.agent.home.MemoryWrites {
+        internal fun memoryWrites(
+            settings: SettingsRepository,
+            conversations: ConversationRepository,
+            knownSecrets: suspend () -> Collection<String> = { emptyList() },
+        ) = object : dev.locus.core.agent.home.MemoryWrites {
             override suspend fun alwaysAsk() = settings.current().memoryApproval == dev.locus.core.model.MemoryApproval.ALWAYS
             override suspend fun projectName(projectId: String) = conversations.projectName(projectId)
+
+            // Learning paused, and the vault's values a profile line may not hold (docs/design/learning.md).
+            override suspend fun paused() = settings.current().learningPaused
+            override suspend fun knownSecrets() = knownSecrets.invoke()
         }
 
         /** Where view_image keeps its prepared images, in the app's private files. */

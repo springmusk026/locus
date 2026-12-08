@@ -58,6 +58,7 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.DELETE_TO_TRASH to R.string.designsystem_approval_delete_to_trash,
     ApprovalPhrase.MAKE_FOLDER to R.string.designsystem_approval_make_folder,
     ApprovalPhrase.REMEMBER to R.string.designsystem_approval_remember,
+    ApprovalPhrase.REMEMBER_PROFILE to R.string.designsystem_approval_remember_profile,
     ApprovalPhrase.FORGET to R.string.designsystem_approval_forget,
     ApprovalPhrase.DRAFT_PROVIDER to R.string.designsystem_approval_draft_provider,
     ApprovalPhrase.DRAFT_PROVIDER_AT to R.string.designsystem_approval_draft_provider_at,

@@ -113,6 +113,8 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
                 // A sent file's Open: the Workspace's viewer on that file; back from it returns here.
                 onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
                 onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
+                // A "Noted" row's Edit: Library → Memory at that note, or at About you (docs/design/learning.md).
+                onOpenMemory = { memory -> backStack.add(LibraryRoute(tab = 0, memory = memory)) },
             )
         }
     }
@@ -123,7 +125,12 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
             onOpenSavedLogins = { backStack.add(SettingsRoute(dev.locus.core.model.SettingsDestination.Logins)) },
         )
     }
-    entry<LibraryRoute> { key -> LibraryScreen(onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { backStack.add(ChatRoute(it)) }, suggestMemories = key.suggestMemories) }
+    entry<LibraryRoute> { key ->
+        LibraryScreen(
+            onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { backStack.add(ChatRoute(it)) },
+            suggestMemories = key.suggestMemories, openMemory = key.memory,
+        )
+    }
     entry<TasksRoute> { TasksScreen(onBack = pop, onOpenChat = { backStack.add(ChatRoute(it)) }) }
     entry<AnalyticsRoute> { AnalyticsScreen(onBack = pop, onOpenConversation = { backStack.add(ChatRoute(it)) }, providerName = { r, name -> r.providerName(name) }) }
 }

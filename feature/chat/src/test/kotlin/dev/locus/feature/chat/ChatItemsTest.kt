@@ -153,4 +153,31 @@ class ChatItemsTest {
         assertEquals("Answered by a backup model · claude-x (Anthropic) couldn't answer", (turnItems(listOf(unnamed), emptyMap()).single() as ChatItem.Assistant).fallbackNote?.asString(testResources))
         assertNull((turnItems(listOf(own), emptyMap()).single() as ChatItem.Assistant).fallbackNote)
     }
+    @Test
+    fun `a turn that saved to memory ends with a Noted row, failed and unchanged saves don't`() {
+        val call = msg(
+            "a1", Role.ASSISTANT,
+            Part.ToolCall("m1", "memory_save", """{"topic":"Units","summary":"Prefers metric units","content":"Metric."}"""),
+            Part.ToolCall("m2", "memory_save", """{"topic":"learned profile","summary":"Vegetarian","content":"- Vegetarian"}"""),
+            Part.ToolCall("m3", "memory_save", """{"topic":"secrets","summary":"Bank PIN","content":"1234"}"""),
+            Part.ToolCall("m4", "memory_save", """{"topic":"learned profile","summary":"Vegetarian","content":"- Vegetarian"}"""),
+        )
+        val reply = msg("a2", Role.ASSISTANT, Part.Text("Noted, metric from now on."))
+        val results = mapOf(
+            "m1" to Part.ToolResult("m1", "memory_save", "Saved 'units'."),
+            "m2" to Part.ToolResult("m2", "memory_save", "Saved to the profile."),
+            "m3" to Part.ToolResult("m3", "memory_save", "Refused: looks like a secret.", isError = true),
+            "m4" to Part.ToolResult("m4", "memory_save", "Nothing changed: the profile already says that."),
+        )
+        val items = turnItems(listOf(call, reply), results)
+        val noted = items.last() as ChatItem.Noted
+        assertEquals(listOf("m1", "m2"), noted.saves.map { it.callId })
+        assertEquals(listOf(false, true), noted.saves.map { it.profile })
+        assertEquals("Prefers metric units", noted.saves.first().summary)
+        // The reply still shows, above the row.
+        assertEquals("Noted, metric from now on.", (items[items.size - 2] as ChatItem.Assistant).text)
+
+        val failed = turnItems(listOf(call, reply), results.filterKeys { it == "m3" || it == "m4" })
+        assertTrue(failed.none { it is ChatItem.Noted })
+    }
 }

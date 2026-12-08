@@ -31,6 +31,7 @@
     <!-- A memory write on the approval card (docs/design/memory-approval.md). -->
     <string name="ui_approval_memory_label">Memory</string>
     <string name="ui_approval_memory_general">General memory</string>
+    <string name="ui_approval_memory_profile">About you (your profile)</string>
     <string name="ui_approval_memory_this_project">This project\'s memory</string>
     <!-- %1$s is the project's name. -->
     <string name="ui_approval_memory_project">Project “%1$s”</string>

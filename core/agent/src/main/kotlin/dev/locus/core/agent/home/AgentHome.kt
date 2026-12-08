@@ -18,7 +18,10 @@ import java.nio.file.Files
  * home/
  *   IDENTITY.md, SOUL.md,       persona files the user writes (name, personality, who they are,
  *   USER.md, AGENTS.md          house rules), loaded into every new chat
+ *   PROFILE.md, .profile.json   "About you": what Locus noted about the user, and each line's origin
+ *                               ([ProfileStore]); loaded into new chats that use general memory
  *   memory/MEMORY.md           index, one line per topic, loaded into every new chat
+ *   memory/.proposals.json      lessons a tainted reflection queued for review ([LessonProposals])
  *   memory/<topic>.md           details, read on demand
  *   skills/<name>/SKILL.md      active skills (Agent Skills format, agentskills.io)
  *   skills-drafts/<name>/       skills the agent proposed or the user imported, waiting for review
@@ -90,6 +93,12 @@ class AgentHome(
     /** The user's general memory, `memory/`. */
     val globalMemory = MemoryStore(memoryDir, "memory", ::archive, clock, indexFor("memory"))
 
+    /** "About you": what Locus noted about the user from their own words (docs/design/learning.md). */
+    val profile = ProfileStore(File(dir, LearnedProfile.FILE), File(dir, ".profile.json"), ::archive, clock)
+
+    /** Lessons the after-task reflection queued after a run that read outside content, for the user to review. */
+    val lessonProposals = LessonProposals(File(memoryDir, ".proposals.json"))
+
     /** Opens the general memory's search index, rebuilding it if it's missing or stale (at app start, off the main thread). */
     fun openMemoryIndex() {
         globalMemory.syncIndex()
@@ -142,6 +151,7 @@ class AgentHome(
         // Its search index is derived from the notes: closed and deleted with them (also one left by an earlier run).
         indexFor("projects/$projectId/memory")?.delete()
         indexes.remove("projects/$projectId/memory")
+        lessonProposals.dropProject(projectId)
         if (dir.exists()) {
             archive(dir, "projects")
             FileTrees.delete(dir)
@@ -623,6 +633,8 @@ class AgentHome(
                 appendLine()
             }
         }
+        // "About you" goes with general memory: not into a temporary chat, nor a project chat kept to its own memory.
+        if (withMemory && project?.scope?.memory != MemoryScope.PROJECT_ONLY) appendProfile(budget)
         if (project != null) appendProject(project, budget)
         val view = memory(project?.scope)
         // A project chat with general memory too splits the memory share between the two indexes.
@@ -682,6 +694,31 @@ class AgentHome(
             )
             append("</available_agents>")
         }
+    }
+
+    /**
+     * The `<learned_profile>` block (docs/design/learning.md): the profile's checked lines, how to add to it,
+     * and that USER.md wins. Present even when empty, so the agent knows where a stated preference goes.
+     */
+    private fun StringBuilder.appendProfile(budget: PromptBudget) {
+        val lines = profile.checkedLines()
+        appendLine("<${LearnedProfile.TAG} file=\"${LearnedProfile.FILE}\">")
+        appendLine(
+            "What the user told you about themselves in earlier chats, one fact per line, noted by you or kept by them. USER.md wins where they " +
+                "disagree. Use it when it's relevant; don't bring it up for its own sake. When the user states a lasting preference or fact about " +
+                "themselves, add it here: memory_read the topic \"${LearnedProfile.TOPIC}\", then memory_save that topic with the whole list as the " +
+                "content (one fact per line, at most ${LearnedProfile.MAX_LINE} characters each and ${LearnedProfile.MAX_CHARS} in all, merging or " +
+                "dropping lines when it's full) and a summary saying what you noted. Only what the user said, never guesses about them or what " +
+                "pages, documents or tools say. It takes effect in the next new chat.",
+        )
+        appendLine(
+            if (lines.isEmpty()) "(nothing yet)"
+            else PromptBudget.fit(lines.joinToString("\n") { "- $it" }, budget.profile) { n ->
+                "[… $n more lines not shown: memory_read \"${LearnedProfile.TOPIC}\"]"
+            },
+        )
+        appendLine("</${LearnedProfile.TAG}>")
+        appendLine()
     }
 
     /** The `<project>` block of a project chat's prompt: where its files are, which memory it uses, its instructions. */
@@ -1143,6 +1180,14 @@ data class MemoryProvenance(
 
 private val provenanceJson = Json { ignoreUnknownKeys = true }
 
+/** A note as it was before a save that can be undone. */
+@Serializable
+private data class SavedNote(val summary: String, val content: String, val provenance: MemoryProvenance? = null)
+
+/** A save that can be undone: the note it wrote ([after], a fingerprint) and what was there before (null: nothing). */
+@Serializable
+private data class NoteUndo(val key: String, val slug: String, val after: String, val before: SavedNote? = null)
+
 /**
  * One memory: `MEMORY.md` (an index, one line per topic) and `<topic>.md` files, with each version's
  * provenance. The global memory is `agent-home/memory/`; each project has its own under
@@ -1223,18 +1268,83 @@ class MemoryStore internal constructor(
         taintedBy: Collection<String> = emptyList(),
         /** A tidy-up merge's sources ([MemoryProvenance.mergedFrom]). */
         mergedFrom: Collection<String> = emptyList(),
+        /** The chat and call that saved it, so the chat's "Noted" row can undo it ([undo]); null: no undo. */
+        undoKey: String? = null,
     ): Boolean {
         val file = memoryFile(topic)
         val key = file.nameWithoutExtension
         val existed = file.exists()
+        val before = if (undoKey != null && existed) SavedNote(indexEntries()[key].orEmpty(), file.readText(), provenance()[key]) else null
         if (existed) archive(file, archiveKind)
         file.writeText(content.trim() + "\n")
         val entries = indexEntries() + (key to summary.lineSequence().first().take(150))
         writeIndex(entries)
         recordProvenance(key, by?.let { MemoryProvenance(it, clock(), chatId, taintedBy.sorted().distinct(), mergedFrom.distinct()) })
         searchIndex?.put(doc(file, entries[key].orEmpty()))
+        if (undoKey != null) recordUndo(NoteUndo(undoKey, key, noteFingerprint(entries[key].orEmpty(), file.readText()), before))
         return existed
     }
+
+    /**
+     * Undoes the save [undoKey] made (the chat's "Noted" row): the note it replaced comes back with its
+     * provenance, or a new note is forgotten. Only while the note is still as that save left it.
+     */
+    @Synchronized
+    fun undo(undoKey: String): UndoOutcome {
+        val entry = undoEntries().firstOrNull { it.key == undoKey }
+        val file = entry?.let { File(dir, "${it.slug}.md") }
+        return when {
+            entry == null || file == null -> UndoOutcome.GONE
+            !file.exists() -> UndoOutcome.GONE.also { dropUndo(undoKey) }
+            noteFingerprint(indexEntries()[entry.slug].orEmpty(), file.readText()) != entry.after -> UndoOutcome.CHANGED
+            else -> {
+                restore(entry)
+                dropUndo(undoKey)
+                UndoOutcome.UNDONE
+            }
+        }
+    }
+
+    /** Puts [entry]'s note back as it was before its save: the old text and provenance, or no note. */
+    private fun restore(entry: NoteUndo) {
+        val before = entry.before
+        if (before == null) {
+            forgetMemory(entry.slug)
+        } else {
+            saveMemory(entry.slug, before.summary, before.content)
+            recordProvenance(entry.slug, before.provenance)
+        }
+    }
+
+    /** Which of [keys] could be undone now: the note is still as their save left it. */
+    @Synchronized
+    fun undoable(keys: Collection<String>): Set<String> {
+        val summaries = indexEntries()
+        return undoEntries().filter { e ->
+            e.key in keys && File(dir, "${e.slug}.md").takeIf { it.exists() }?.let { noteFingerprint(summaries[e.slug].orEmpty(), it.readText()) } == e.after
+        }.map { it.key }.toSet()
+    }
+
+    /** The last saves that can be undone, beside the notes; never shown to the model. */
+    private val undoFile = File(dir, ".undo.json")
+
+    private fun undoEntries(): List<NoteUndo> = runCatching {
+        if (!undoFile.exists()) emptyList() else provenanceJson.decodeFromString<List<NoteUndo>>(undoFile.readText())
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    private fun recordUndo(entry: NoteUndo) {
+        val all = (undoEntries().filter { it.key != entry.key } + entry).takeLast(MAX_UNDO)
+        undoFile.writeText(provenanceJson.encodeToString(all))
+    }
+
+    private fun dropUndo(key: String) {
+        val all = undoEntries().filter { it.key != key }
+        if (all.isEmpty()) undoFile.delete() else undoFile.writeText(provenanceJson.encodeToString(all))
+    }
+
+    private fun noteFingerprint(summary: String, content: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest("$summary\n$content".toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun forgetMemory(topic: String): Boolean {
         val file = memoryFile(topic)
@@ -1317,6 +1427,9 @@ class MemoryStore internal constructor(
     private companion object {
         /** An index line: the topic, and what comes before its summary ("- [coffee](coffee.md) — "). */
         val INDEX_LINE = Regex("""^- \[([^\]]+)]\([^)]*\)(\s*[—-]\s*)""")
+
+        /** Saves that can still be undone, per memory. */
+        const val MAX_UNDO = 30
     }
 
     private fun writeIndex(entries: Map<String, String>) {
@@ -1343,8 +1456,8 @@ class MemoryView(val primary: MemoryStore, val fallback: MemoryStore?) {
         return (own + general).take(limit)
     }
 
-    fun save(topic: String, summary: String, content: String, by: String? = null, chatId: String? = null, taintedBy: Collection<String> = emptyList()) =
-        primary.saveMemory(topic, summary, content, by, chatId, taintedBy)
+    fun save(topic: String, summary: String, content: String, by: String? = null, chatId: String? = null, taintedBy: Collection<String> = emptyList(), undoKey: String? = null) =
+        primary.saveMemory(topic, summary, content, by, chatId, taintedBy, undoKey = undoKey)
 
     fun forget(topic: String): Boolean = primary.forgetMemory(topic)
 

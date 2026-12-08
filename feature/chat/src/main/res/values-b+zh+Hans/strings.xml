@@ -148,6 +148,17 @@
     <plurals name="chat_run_lessons_saved">
         <item quantity="other">已将 %1$d 条经验保存到记忆。</item>
     </plurals>
+    <plurals name="chat_run_lessons_queued">
+        <item quantity="other">此任务有 %1$d 条经验等待你在“资料库 → 记忆”中审核。</item>
+    </plurals>
+    <string name="chat_noted_memory">已记下：%1$s</string>
+    <string name="chat_noted_profile">已记下关于你的信息：%1$s</string>
+    <string name="chat_noted_undone">已撤销：%1$s</string>
+    <string name="chat_noted_next_chat">从你的下一个新聊天开始使用。</string>
+    <string name="chat_noted_undone_note">记忆已恢复原样。</string>
+    <string name="chat_noted_kept_note">之后已有改动。请在资料库中编辑。</string>
+    <string name="chat_noted_undo">撤销</string>
+    <string name="chat_noted_edit">编辑</string>
     <plurals name="chat_budget_size_minutes">
         <item quantity="other">%1$d 分钟</item>
     </plurals>

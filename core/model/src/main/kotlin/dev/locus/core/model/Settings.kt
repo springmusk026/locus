@@ -224,6 +224,12 @@ data class AppSettings(
      * outside Locus breaks the seal and the user is told.
      */
     val memoryApproval: MemoryApproval = MemoryApproval.OUTSIDE_CONTENT,
+    /**
+     * Library → Memory → About you → "Pause learning" (docs/design/learning.md): the agent saves nothing new to memory
+     * or the profile, and no after-task reflection runs. What Locus already knows is still used. Policy only: the tools
+     * and prompts don't change. Not sealed: switching it off from outside Locus grants nothing the taint rules don't gate.
+     */
+    val learningPaused: Boolean = false,
     /** Lock Locus and locked chats (docs/design/app-lock.md). Not sealed: see [AppLockSettings]. */
     val appLock: AppLockSettings = AppLockSettings(),
     /**

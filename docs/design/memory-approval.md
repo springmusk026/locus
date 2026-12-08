@@ -28,7 +28,7 @@ What happens where nobody can be asked follows the existing paths; nothing new:
 
 - **Scheduled and other read-only background runs** already refuse every memory write (they aren't observations), with or without the setting.
 - **Helpers**' approvals go to the parent chat's card, as all their asks do.
-- **Learn after tasks** (the reflection pass) has no one to ask; an asking call is refused there. With Always it would therefore save nothing, so it isn't run at all, which saves its request. The setting's note says so. The reflection reads the chat and the settings again when it starts (after a long task, or after waiting for the phone to cool), so switching to Always, turning Learn after tasks off or deleting the chat during the task applies to it (#341).
+- **Learn after tasks** (the reflection pass) has no one to ask; an asking call is refused there. With Always it would therefore save nothing, so it isn't run at all, which saves its request. The setting's note says so. Under the other settings, a save the reflection makes after a run that read outside content (which would ask) is queued in Lessons to review rather than refused outright, and so is not lost ([learning](learning.md#phase-0-make-learning-visible-and-stop-losing-it-built)). With learning paused the reflection doesn't run. The reflection reads the chat and the settings again when it starts (after a long task, or after waiting for the phone to cool), so switching to Always, turning Learn after tasks off or deleting the chat during the task applies to it (#341).
 - **Voice mode** never answers a memory change by voice (2026-11-21): it reads only the one-line summary ("Remember “coffee”"), not the note, so it says the card needs a look on the screen and leaves it pending; its card shows the whole change ([voice mode](voice-mode.md#approvals-by-voice)). **Telegram** only gets background approvals, and background runs can't write memory.
 
 ### The card
@@ -36,7 +36,7 @@ What happens where nobody can be asked follows the existing paths; nothing new:
 `Tool.preview` gives the card a `MemoryChange` (in `ApprovalPreview.memory`) beside the English rows, so it is shown in the app's language (core/ui `MemoryChangeRows`):
 
 - **Memory**: General memory, or Project “Garden planner” (the project's name from `MemoryWrites.projectName`).
-- **Topic**, as Library names it.
+- **Topic**, as Library names it. A save to the profile shows **About you** instead and no topic ([learning](learning.md#phase-1-about-you-a-profile-locus-keeps-built)).
 - **Change**: New note, Replaces the saved note (caution), or Forgets this note (critical).
 - **Replaces**: the summary of the note being replaced.
 - **Summary**: the line that goes into every new chat's memory index, whole.

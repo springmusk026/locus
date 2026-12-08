@@ -44,12 +44,14 @@ internal class AfterTurnJobs(
         }
     }
 
-    /** The after-task reflection of [conversationId]; lessons it saved show in the chat. */
+    /** The after-task reflection of [conversationId]; lessons it saved, or queued for review, show in the chat. */
     private suspend fun reflect(conversationId: String, provider: ProviderConfig) {
-        val saved = reflection.run(conversationId, provider)
-        if (saved > 0) {
+        val outcome = reflection.run(conversationId, provider)
+        if (outcome.saved > 0 || outcome.queued > 0) {
             library.refresh()
-            slot.update(conversationId) { it.withNotice(RunNote.LessonsSaved(saved)) }
+            slot.update(conversationId) {
+                it.withNotice(if (outcome.queued > 0) RunNote.LessonsQueued(outcome.queued) else RunNote.LessonsSaved(outcome.saved))
+            }
         }
     }
 

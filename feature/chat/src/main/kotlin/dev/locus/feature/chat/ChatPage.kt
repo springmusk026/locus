@@ -157,7 +157,7 @@ internal object ChatPage {
                     item.files.forEach { f -> step(plain(labels.changed.format(f.path))) }
                 }
                 // Reasoning stays private; drafts, receipts and turn ends are the app's own bookkeeping.
-                is ChatItem.Thought, is ChatItem.TurnEnd, is ChatItem.ProviderDraft, is ChatItem.Receipt -> Unit
+                is ChatItem.Thought, is ChatItem.TurnEnd, is ChatItem.ProviderDraft, is ChatItem.Receipt, is ChatItem.Noted -> Unit
             }
         }
         close()

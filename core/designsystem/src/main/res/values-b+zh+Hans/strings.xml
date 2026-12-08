@@ -44,6 +44,7 @@
     <string name="designsystem_approval_delete_to_trash">删除 %1$s（可从回收站恢复）</string>
     <string name="designsystem_approval_make_folder">创建文件夹 %1$s</string>
     <string name="designsystem_approval_remember">记住“%1$s”</string>
+    <string name="designsystem_approval_remember_profile">记下关于你的信息</string>
     <string name="designsystem_approval_forget">忘记“%1$s”</string>
     <string name="designsystem_approval_draft_provider">起草提供商“%1$s”，供你审阅</string>
     <string name="designsystem_approval_draft_provider_at">起草位于 %2$s 的提供商“%1$s”，供你审阅</string>
@@ -217,6 +218,10 @@
     <string name="designsystem_tool_search_memory_present">在记忆中搜索“%1$s”</string>
     <string name="designsystem_tool_forget_past">已忘记“%1$s”</string>
     <string name="designsystem_tool_forget_present">忘记“%1$s”</string>
+    <string name="designsystem_tool_remember_profile_past">已记下关于你的信息</string>
+    <string name="designsystem_tool_remember_profile_present">记下关于你的信息</string>
+    <string name="designsystem_tool_recall_profile_past">已查看它对你的了解</string>
+    <string name="designsystem_tool_recall_profile_present">查看它对你的了解</string>
     <string name="designsystem_tool_use_skill_past">已使用技能“%1$s”</string>
     <string name="designsystem_tool_use_skill_present">使用技能“%1$s”</string>
     <string name="designsystem_tool_read_skill_file_past">已读取“%2$s”中的 %1$s</string>

@@ -102,8 +102,9 @@ internal object ChatExport {
                     speaker = null
                     paragraph(words.receipt(item.receipt))
                 }
-                // Reasoning stays private; turn ends carry only branch controls.
-                is ChatItem.Thought, is ChatItem.TurnEnd -> Unit
+                // Reasoning stays private; turn ends carry only branch controls; what was noted is the user's memory
+                // (its memory_save step is exported as a step like any other).
+                is ChatItem.Thought, is ChatItem.TurnEnd, is ChatItem.Noted -> Unit
             }
         }
         return redactTokens(out.toString())

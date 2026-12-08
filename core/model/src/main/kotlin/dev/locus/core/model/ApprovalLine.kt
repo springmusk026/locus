@@ -47,6 +47,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
 
     // Memory (core/agent HomeTools)
     REMEMBER("Remember “%1\$s”"),
+    REMEMBER_PROFILE("Note about you"),
     FORGET("Forget “%1\$s”"),
 
     // Drafts for review

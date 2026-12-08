@@ -23,7 +23,7 @@ object TokenEstimate {
 
 /**
  * Hard token budgets for the parts of a new chat's system prompt that grow with use (persona files,
- * memory index, skills, connectors, helper types, recent chats, the user's instructions), and a cap on
+ * the learned profile, memory index, skills, connectors, helper types, recent chats, the user's instructions), and a cap on
  * the whole prompt relative to the model's context window. Anything cut gets a note pointing at the
  * tools that reach the rest. The prompt is still built once per chat and frozen.
  */
@@ -38,6 +38,8 @@ data class PromptBudget(
     val instructions: Int,
     /** The whole system prompt, fixed text included. */
     val total: Int,
+    /** "About you", the profile Locus keeps of the user (docs/design/learning.md): its lines, not its fixed text. */
+    val profile: Int = 700,
 ) {
     /** Every section budget times [factor]; the total stays. */
     fun scaled(factor: Double) = copy(
@@ -48,6 +50,7 @@ data class PromptBudget(
         agents = (agents * factor).toInt(),
         recentChats = (recentChats * factor).toInt(),
         instructions = (instructions * factor).toInt(),
+        profile = (profile * factor).toInt(),
     )
 
     companion object {
@@ -77,6 +80,7 @@ data class PromptBudget(
             recentChats = 0,
             instructions = 500,
             total = 4_000,
+            profile = 150,
         )
 
         /** The budget for a model with [contextWindow] tokens; [STANDARD] when the window isn't known. */

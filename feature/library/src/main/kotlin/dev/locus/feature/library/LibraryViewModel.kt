@@ -123,6 +123,16 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** The last action that failed, until it's dismissed or retried. */
     val error: StateFlow<LibraryError?> = _error.asStateFlow()
 
+    private val _opening = MutableStateFlow<String?>(null)
+
+    /**
+     * Where Memory should open once (a chat's "Noted" row, docs/design/learning.md): [dev.locus.core.model.MemoryLink.PROFILE]
+     * for About you, or a note's key; null once the tab has opened it.
+     */
+    val opening: StateFlow<String?> = _opening.asStateFlow()
+
+    fun openMemory(key: String?) { _opening.value = key }
+
     fun dismissError() { _error.value = null }
 
     /** Saves a memory topic: in general memory, or with [projectId] in that project's memory. */

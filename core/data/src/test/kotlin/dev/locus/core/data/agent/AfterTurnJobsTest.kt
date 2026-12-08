@@ -238,4 +238,36 @@ class AfterTurnJobsTest {
         assertEquals(7, f.requests)
         assertTrue(f.graph.home.memoryTopics().isEmpty())
     }
+    private fun fetches(n: Int) = (1..n).map { ScriptedProvider.toolCall("u$it", "fetch_url", """{"url":"https://example.com/$it"}""") }
+
+    @Test
+    fun `after a task that read outside content, a lesson is queued for review, not dropped or saved`() = runTest {
+        val f = fixture(settings.copy(reflectAfterTasks = true, toolPolicies = settings.toolPolicies + ("fetch_url" to ToolPolicy.ALLOW)))
+        val done = Reply(ScriptedProvider.text("queued"))
+        f.graph.replies(*(fetches(6) + ScriptedProvider.text("Read all six.") + lesson).map { Reply(it) }.toTypedArray(), done)
+        f.turn("read example.com pages 1 to 6")
+        val shown = f.state { it.noticeNote is RunNote.LessonsQueued }
+
+        assertEquals(RunNote.LessonsQueued(1), shown.noticeNote)
+        assertTrue(f.graph.home.memoryTopics().isEmpty())
+        val queued = f.graph.home.lessonProposals.all().single()
+        assertEquals("lesson", queued.topic)
+        assertEquals("c", queued.content)
+        assertEquals(f.chat, queued.chatId)
+        assertEquals(listOf("fetch_url"), queued.taintedBy)
+        // The model reads that it waits for review, so it doesn't try again.
+        done.asked.await()
+        assertTrue(f.graph.bodies().last().toString().contains("queued for my review"))
+    }
+
+    @Test
+    fun `no reflection while learning is paused`() = runTest {
+        val f = fixture(settings.copy(reflectAfterTasks = true, learningPaused = true))
+        f.graph.replies(*(writes(6) + ScriptedProvider.text("All six written.") + lesson).toTypedArray())
+        f.turn("write six files")
+        runCurrent()
+
+        assertEquals(7, f.requests)
+        assertTrue(f.graph.home.memoryTopics().isEmpty())
+    }
 }

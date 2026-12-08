@@ -88,6 +88,8 @@ data class MemoryChange(
     val content: String = "",
     /** [Kind.REPLACE]: the index line of the note being replaced. */
     val replacedSummary: String? = null,
+    /** A change to "About you", the profile Locus keeps of the user, not to a memory topic (docs/design/learning.md). */
+    val profile: Boolean = false,
 ) {
     enum class Kind { NEW, REPLACE, FORGET }
 }

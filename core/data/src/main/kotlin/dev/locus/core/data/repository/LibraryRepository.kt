@@ -24,6 +24,8 @@ import dev.locus.core.model.ServiceAddress
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.agent.home.GitHubSkillFetcher
 import dev.locus.core.agent.home.MemoryRef
+import dev.locus.core.agent.home.NotedSave
+import dev.locus.core.agent.home.UndoOutcome
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.home.SkillBundle
@@ -180,6 +182,9 @@ class LibraryRepository @Inject constructor(
         }
         .flowOn(ioDispatcher)
 
+    /** Lessons the after-task reflection queued after a run that read outside content (docs/design/learning.md). */
+    val lessonProposals: dev.locus.core.agent.home.LessonProposals get() = home.lessonProposals
+
     /** The agent writes memory and drafts from its own tools; call after a run to pick those up. */
     fun refresh() {
         version.value++
@@ -214,6 +219,23 @@ class LibraryRepository @Inject constructor(
     /** Which of [refs] are still saved in the memory a chat with [scope] uses. */
     suspend fun memoryStillSaved(refs: Collection<MemoryRef>, scope: ChatScopeSpec?): Set<MemoryRef> =
         withContext(ioDispatcher) { home.memory(scope).let { view -> refs.filter(view::hasRead).toSet() } }
+
+    /**
+     * Undoes what a chat's "Noted" row shows ([save], made in [conversationId]) in the memory a chat with [scope]
+     * writes, or in the profile (docs/design/learning.md). Only while it is as that save left it.
+     */
+    suspend fun undoNoted(conversationId: String, save: NotedSave, scope: ChatScopeSpec?): UndoOutcome = io {
+        val key = dev.locus.core.agent.home.undoKey(conversationId, save.callId)
+        if (save.profile) home.profile.undo(key) else home.memory(scope).primary.undo(key)
+    }
+
+    /** Which of [saves] (by call id) could still be undone: the note or profile is as each left it. */
+    suspend fun notedUndoable(conversationId: String, saves: Collection<NotedSave>, scope: ChatScopeSpec?): Set<String> = withContext(ioDispatcher) {
+        val keys = saves.associateBy { dev.locus.core.agent.home.undoKey(conversationId, it.callId) }
+        val (profile, notes) = keys.entries.partition { it.value.profile }
+        val open = home.profile.undoable(profile.map { it.key }) + home.memory(scope).primary.undoable(notes.map { it.key })
+        open.mapNotNull { keys[it]?.callId }.toSet()
+    }
 
     /** The chats memory notes were saved in, by id; a hidden helper chat links to the chat that started it. */
     private suspend fun memoryChats(memory: List<AgentHome.MemoryTopic>): Map<String, MemoryChat> =

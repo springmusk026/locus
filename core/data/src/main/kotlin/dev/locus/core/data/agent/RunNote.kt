@@ -165,6 +165,15 @@ sealed interface RunNote {
     }
 
     /**
+     * "1 lesson from this task waits for your review in Library → Memory.": the reflection after a task that read outside
+     * content queued what it wanted to save (docs/design/learning.md).
+     */
+    data class LessonsQueued(val count: Int) : RunNote {
+        override val english get() = if (count == 1) "1 lesson from this task waits for your review in Library → Memory."
+        else "$count lessons from this task wait for your review in Library → Memory."
+    }
+
+    /**
      * Plan mode's "Run with" (docs/design/plan-run.md): the approved plan's task ended on [model] (its short name
      * and provider), and the chat is back on its own model [chat]: the next message, Continue and Try again go there.
      */

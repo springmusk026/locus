@@ -100,6 +100,8 @@ enum class ToolPhrase(val past: String, val present: String, val pastOne: String
     RECALL("Recalled “%1\$s”", "Recall “%1\$s”"),
     SEARCH_MEMORY("Searched memory for “%1\$s”", "Search memory for “%1\$s”"),
     FORGET("Forgot “%1\$s”", "Forget “%1\$s”"),
+    REMEMBER_PROFILE("Noted about you", "Note about you"),
+    RECALL_PROFILE("Checked what it knows about you", "Check what it knows about you"),
     USE_SKILL("Used skill “%1\$s”", "Use skill “%1\$s”"),
     READ_SKILL_FILE("Read %1\$s from “%2\$s”", "Read %1\$s from “%2\$s”"),
     DRAFT_SKILL("Drafted skill “%1\$s” for your review", "Draft skill “%1\$s” for your review"),

@@ -129,6 +129,8 @@ private val phraseRes: Map<ToolPhrase, PhraseRes> = EnumMap<ToolPhrase, PhraseRe
             ToolPhrase.RECALL to PhraseRes(past = R.string.designsystem_tool_recall_past, present = R.string.designsystem_tool_recall_present),
             ToolPhrase.SEARCH_MEMORY to PhraseRes(past = R.string.designsystem_tool_search_memory_past, present = R.string.designsystem_tool_search_memory_present),
             ToolPhrase.FORGET to PhraseRes(past = R.string.designsystem_tool_forget_past, present = R.string.designsystem_tool_forget_present),
+            ToolPhrase.REMEMBER_PROFILE to PhraseRes(past = R.string.designsystem_tool_remember_profile_past, present = R.string.designsystem_tool_remember_profile_present),
+            ToolPhrase.RECALL_PROFILE to PhraseRes(past = R.string.designsystem_tool_recall_profile_past, present = R.string.designsystem_tool_recall_profile_present),
             ToolPhrase.USE_SKILL to PhraseRes(past = R.string.designsystem_tool_use_skill_past, present = R.string.designsystem_tool_use_skill_present),
             ToolPhrase.READ_SKILL_FILE to PhraseRes(past = R.string.designsystem_tool_read_skill_file_past, present = R.string.designsystem_tool_read_skill_file_present),
             ToolPhrase.DRAFT_SKILL to PhraseRes(past = R.string.designsystem_tool_draft_skill_past, present = R.string.designsystem_tool_draft_skill_present),

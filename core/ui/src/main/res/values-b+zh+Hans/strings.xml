@@ -20,6 +20,7 @@
     <string name="ui_approval_site_for_task">在此任务的剩余时间内允许 %1$s</string>
     <string name="ui_approval_memory_label">记忆</string>
     <string name="ui_approval_memory_general">通用记忆</string>
+    <string name="ui_approval_memory_profile">关于你（你的档案）</string>
     <string name="ui_approval_memory_this_project">此项目的记忆</string>
     <string name="ui_approval_memory_project">项目“%1$s”</string>
     <string name="ui_approval_memory_topic">主题</string>
