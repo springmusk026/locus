@@ -59,6 +59,7 @@ import dev.locus.core.designsystem.SettingsLinks
 import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.runtime.remember
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.PageMotion
 import dev.locus.core.designsystem.ProvideSecureWindow
 import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.data.lock.AppLock
@@ -200,6 +201,11 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
             modifier = Modifier.widthIn(max = Sizes.contentMax),
             backStack = backStack,
             onBack = pop,
+            // The app's screens move as the pages inside them do (docs/design/design-system.md, "Page motion"),
+            // and the back gesture peeks at the screen underneath before it commits.
+            transitionSpec = { PageMotion.forward() },
+            popTransitionSpec = { PageMotion.back() },
+            predictivePopTransitionSpec = { PageMotion.back() },
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),

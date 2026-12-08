@@ -20,13 +20,15 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.RowChevron
 
-/** Version, updates, a plain account of what leaves the phone, the app lock, Diagnostics, and a way back into setup. */
+/** Version, updates, the way into the privacy map (what leaves the phone), the app lock, Diagnostics, and a way back into setup. */
 @Composable
 internal fun AboutSettings(
     onBack: () -> Unit,
     onRunSetup: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     onOpenActivity: () -> Unit = {},
+    /** Opens Where your data goes, the privacy map (docs/design/privacy-map.md). */
+    onOpenPrivacy: () -> Unit = {},
     updatesViewModel: UpdatesViewModel = hiltViewModel(),
     /** Lock Locus (docs/design/app-lock.md); null leaves the section out. */
     lock: AppLockSectionState? = null,
@@ -43,22 +45,15 @@ internal fun AboutSettings(
         item { SectionLabel(stringResource(R.string.settings_about_leaves_section), SectionPadding) }
         item {
             CardGroup {
-                PrivacyRow(stringResource(R.string.settings_about_privacy_messages_title), stringResource(R.string.settings_about_privacy_messages_body), LocusIcons.Chats)
-                GroupDivider(inset = Insets.iconRow)
-                PrivacyRow(stringResource(R.string.settings_about_privacy_keys_title), stringResource(R.string.settings_about_privacy_keys_body), LocusIcons.Key)
-                GroupDivider(inset = Insets.iconRow)
-                PrivacyRow(stringResource(R.string.settings_about_privacy_web_title), stringResource(R.string.settings_about_privacy_web_body), LocusIcons.Globe)
-                GroupDivider(inset = Insets.iconRow)
-                PrivacyRow(stringResource(R.string.settings_about_privacy_files_title), stringResource(R.string.settings_about_privacy_files_body), LocusIcons.Folder)
-                // Only in builds that have the check (docs/design/updates.md).
-                if (updates.info?.availability?.canCheck == true) {
-                    GroupDivider(inset = Insets.iconRow)
-                    PrivacyRow(
-                        stringResource(R.string.settings_about_privacy_updates_title),
-                        stringResource(R.string.settings_about_privacy_updates_body),
-                        LocusIcons.Clock,
-                    )
-                }
+                ListRow(
+                    title = stringResource(R.string.settings_about_privacy_map_title),
+                    subtitle = stringResource(R.string.settings_about_privacy_map_subtitle),
+                    titleMaxLines = 2,
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    onClick = onOpenPrivacy,
+                    leading = { IconTile(LocusIcons.Shield) },
+                    trailing = { RowChevron() },
+                )
             }
         }
         item { DestinationLink(destinationPath(stringResource(R.string.settings_about_activity_name)), onNavigate = onOpenActivity, modifier = NotePadding, hint = stringResource(R.string.settings_about_activity_hint)) }
@@ -105,10 +100,4 @@ internal fun AboutSettings(
             }
         }
     }
-}
-
-@Composable
-private fun PrivacyRow(title: String, body: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    // A privacy promise is read in full: it wraps instead of being cut.
-    ListRow(title = title, subtitle = body, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, leading = { IconTile(icon) })
 }

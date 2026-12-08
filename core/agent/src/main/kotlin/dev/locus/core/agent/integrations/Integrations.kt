@@ -48,6 +48,11 @@ data class Integration(
     val linkLabel: String = "Get a key",
     /** Format help shown under the key field, when the key is more than a plain token. */
     val keyHelp: String? = null,
+    /**
+     * The one host its tools send to, for the privacy map (docs/design/privacy-map.md); null when the user
+     * picks the server (ntfy, Gotify, Matrix, a webhook, a mailbox).
+     */
+    val host: String? = null,
 )
 
 object Integrations {
@@ -58,6 +63,7 @@ object Integrations {
         description = "Web search and clean page reading for the agent. Free plan: 1,000 credits a month (a search of up to 10 results costs 2, reading a page costs 1).",
         signupUrl = "https://www.firecrawl.dev/app/api-keys",
         secret = "integration-firecrawl",
+        host = "api.firecrawl.dev",
     )
 
     val tavily = Integration(
@@ -67,6 +73,7 @@ object Integrations {
         description = "Web search built for AI agents. Free plan: 1,000 searches a month, no card needed.",
         signupUrl = "https://app.tavily.com/home",
         secret = "integration-tavily",
+        host = "api.tavily.com",
     )
 
     val brave = Integration(
@@ -76,6 +83,7 @@ object Integrations {
         description = "Independent web index. Monthly free credits; Brave asks for a card at signup.",
         signupUrl = "https://api-dashboard.search.brave.com/app/keys",
         secret = "integration-brave",
+        host = "api.search.brave.com",
     )
 
     val exa = Integration(
@@ -85,6 +93,7 @@ object Integrations {
         description = "Neural web search. Free: \$10 of credits each month (about 1,400 searches), no card needed.",
         signupUrl = "https://dashboard.exa.ai/api-keys",
         secret = "integration-exa",
+        host = "api.exa.ai",
     )
 
     val github = Integration(
@@ -94,6 +103,7 @@ object Integrations {
         description = "Read repositories, issues and pull requests with their checks; open issues and pull requests and comment (asks first). Use a fine-grained personal access token.",
         signupUrl = "https://github.com/settings/personal-access-tokens/new",
         secret = "integration-github",
+        host = "api.github.com",
         keyLabel = "Personal access token",
         linkLabel = "Create a token",
     )
@@ -117,6 +127,7 @@ object Integrations {
         description = "Messages from your own Telegram bot: notify_me and scheduled task results arrive in your chat with it. Make a bot with @BotFather, send it any message, then tap Find my chat.",
         signupUrl = "https://t.me/BotFather",
         secret = "integration-telegram",
+        host = "api.telegram.org",
         keyLabel = "Bot token",
         linkLabel = "Open @BotFather",
     )
@@ -174,6 +185,7 @@ object Integrations {
             "Pick the narrowest scope (a team's All Projects, or one project). A Full Account token acting on a team also needs a space and the team ID (team_…).",
         signupUrl = "https://vercel.com/account/tokens",
         secret = "integration-vercel",
+        host = "api.vercel.com",
         keyLabel = "Access token",
         keyHelp = "For a Full Account token acting on a team, add a space and the team ID (team_…).",
         linkLabel = "Create a token",
@@ -187,6 +199,7 @@ object Integrations {
             "Netlify allows 3 API deploys a minute, 100 a day.",
         signupUrl = "https://app.netlify.com/user/applications#personal-access-tokens",
         secret = "integration-netlify",
+        host = "api.netlify.com",
         keyLabel = "Personal access token",
         linkLabel = "Create a token",
     )
@@ -201,6 +214,7 @@ object Integrations {
             "If the token sees several accounts, add a space and the account ID.",
         signupUrl = "https://dash.cloudflare.com/profile/api-tokens",
         secret = "integration-cloudflare",
+        host = "api.cloudflare.com",
         keyLabel = "API token",
         keyHelp = "If the token sees several accounts, add a space and the account ID.",
         linkLabel = "Create a token",
@@ -215,6 +229,7 @@ object Integrations {
             "Edge Functions → Read (Read-write to deploy), and optionally API Keys → Read and Branches → Read. Key values are never shown to the AI.",
         signupUrl = "https://supabase.com/dashboard/account/tokens",
         secret = "integration-supabase",
+        host = "api.supabase.com",
         keyLabel = "Personal access token (sbp_…)",
         linkLabel = "Create a token",
     )
@@ -228,6 +243,7 @@ object Integrations {
             "it acts with your account's access (scoped keys are in early access at Render). Variable values are never shown to the AI.",
         signupUrl = "https://dashboard.render.com/u/settings?add-api-key",
         secret = "integration-render",
+        host = "api.render.com",
         keyLabel = "API key",
         linkLabel = "Create a key",
     )

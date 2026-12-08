@@ -141,6 +141,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: MutableList<N
             onOpenLinux = { backStack.add(LinuxHealthRoute) },
             onOpenOnDeviceModels = { backStack.add(OnDeviceModelsRoute) },
             onOpenActivity = { backStack.add(ActivityRoute()) },
+            onOpenAgents = { backStack.add(AgentsRoute()) },
             // After an import: Library → Memory with the suggestion sheet open (docs/design/import-chats.md).
             onSuggestMemories = { backStack.add(LibraryRoute(tab = 0, suggestMemories = true)) },
         )

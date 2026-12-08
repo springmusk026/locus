@@ -1,17 +1,20 @@
 package dev.locus.feature.settings
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import dev.locus.core.designsystem.PageMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.integrations.Integration
@@ -45,6 +48,8 @@ fun SettingsRoute(
     onOpenOnDeviceModels: () -> Unit = {},
     /** Opens Activity, the log of every action (About links to it). */
     onOpenActivity: () -> Unit = {},
+    /** Opens Coding agents (the privacy map links to it). */
+    onOpenAgents: () -> Unit = {},
     /** Opens Library → Memory's "Suggest memories from imported chats" (from an import's outcome). */
     onSuggestMemories: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -70,6 +75,7 @@ fun SettingsRoute(
         onRunSetup = onRunSetup,
         onOpenLinux = onOpenLinux,
         onOpenActivity = onOpenActivity,
+        onOpenAgents = onOpenAgents,
         onSuggestMemories = onSuggestMemories,
         onSaveProvider = viewModel::saveProvider,
         onSetFallbacks = { viewModel.setFallbackModels(it) },
@@ -118,7 +124,7 @@ fun SettingsRoute(
 }
 
 /** The pages inside Settings. Every [SettingsDestination] is one of them, by the same name. */
-internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Diagnostics, SelfTest, Storage }
+internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Privacy, Diagnostics, SelfTest, Storage }
 
 /**
  * The page a link to [destination] opens; the hub for none. On-device models is a screen of its own
@@ -132,15 +138,36 @@ internal fun settingsPageFor(destination: SettingsDestination?): SettingsPage = 
 
 /**
  * Where back goes from [page] when Settings opened on [start]: null leaves Settings. A page a link
- * opened goes back to the link's screen, not to a hub the user never saw; Diagnostics goes back to
- * About, and Self-test and Storage to Diagnostics, where they're opened from.
+ * opened goes back to the link's screen, not to a hub the user never saw; Diagnostics and the privacy
+ * map go back to About, and Self-test and Storage to Diagnostics, where they're opened from. Used when
+ * [SettingsTrail] has nothing before the page.
  */
 internal fun settingsBack(page: SettingsPage, start: SettingsPage): SettingsPage? = when {
     page == SettingsPage.Hub || page == start -> null
-    page == SettingsPage.Diagnostics -> SettingsPage.About
+    page == SettingsPage.Diagnostics || page == SettingsPage.Privacy -> SettingsPage.About
     page == SettingsPage.SelfTest || page == SettingsPage.Storage -> SettingsPage.Diagnostics
     page == SettingsPage.ImportChats -> SettingsPage.Backup
     else -> SettingsPage.Hub
+}
+
+/**
+ * The pages opened inside Settings, oldest first, so back returns to the page a row was tapped on (the
+ * privacy map's rows open other pages, and back from them comes back to the map).
+ */
+internal object SettingsTrail {
+    /** [trail] with [page] opened. A page already on it cuts the trail back to it, so it never loops. */
+    fun open(trail: List<SettingsPage>, page: SettingsPage): List<SettingsPage> {
+        val at = trail.indexOf(page)
+        return if (at >= 0) trail.subList(0, at + 1) else trail + page
+    }
+
+    /** The trail after back, or null when back leaves Settings. Settings opened on [start]. */
+    fun back(trail: List<SettingsPage>, start: SettingsPage): List<SettingsPage>? =
+        if (trail.size > 1) trail.dropLast(1) else settingsBack(trail.last(), start)?.let(::listOf)
+
+    fun save(trail: List<SettingsPage>): String = trail.joinToString(",") { it.name }
+
+    fun restore(saved: String): List<SettingsPage> = saved.split(',').mapNotNull { n -> SettingsPage.entries.firstOrNull { it.name == n } }
 }
 
 @Composable
@@ -186,6 +213,7 @@ internal fun SettingsScreen(
     onRunSetup: () -> Unit = {},
     onOpenLinux: () -> Unit = {},
     onOpenActivity: () -> Unit = {},
+    onOpenAgents: () -> Unit = {},
     onSuggestMemories: () -> Unit = {},
     chatGpt: ChatGptActions = ChatGptActions.None,
     telegram: TelegramActions = TelegramActions.None,
@@ -200,23 +228,47 @@ internal fun SettingsScreen(
     pickerActions: PickerModelsActions = PickerModelsActions.None,
 ) {
     val start = settingsPageFor(initialPage)
-    var pageName by rememberSaveable { mutableStateOf(start.name) }
-    val page = SettingsPage.valueOf(pageName)
-    val backFrom = { from: SettingsPage -> settingsBack(from, start)?.let { pageName = it.name } ?: onBack() }
-    val back = { backFrom(page) } // a page's own back arrow
-    BackHandler(enabled = page != SettingsPage.Hub) { backFrom(page) }
+    var saved by rememberSaveable { mutableStateOf(SettingsTrail.save(listOf(start))) }
+    val trail = SettingsTrail.restore(saved).ifEmpty { listOf(start) }
+    val page = trail.last()
+    // Which way the pages move: back slides the page out towards the edge, opening brings the next in.
+    var popping by remember { mutableStateOf(false) }
+    val open = { to: SettingsPage ->
+        popping = false
+        saved = SettingsTrail.save(SettingsTrail.open(trail, to))
+    }
+    val back = { // a page's own back arrow
+        val to = SettingsTrail.back(trail, start)
+        if (to == null) onBack() else {
+            popping = true
+            saved = SettingsTrail.save(to)
+        }
+    }
 
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = {
-            val forward = targetState != SettingsPage.Hub
-            (slideInHorizontally { w -> if (forward) w / 5 else -w / 5 } + fadeIn()) togetherWith
-                (slideOutHorizontally { w -> if (forward) -w / 5 else w / 5 } + fadeOut())
-        },
-        label = "settings-page",
+    // Predictive back (docs/design/design-system.md, "Page motion"): the gesture seeks the transition to
+    // the page underneath, so it peeks in under the finger; letting go goes there, cancelling settles back.
+    // When back leaves Settings the handler is off and the app's own (Nav3) predictive pop takes it.
+    val transition = remember { SeekableTransitionState(page) }
+    LaunchedEffect(page) { transition.animateTo(page) }
+    val scope = rememberCoroutineScope()
+    val previous = SettingsTrail.back(trail, start)
+    PredictiveBackHandler(enabled = previous != null) { progress ->
+        val to = previous ?: return@PredictiveBackHandler
+        popping = true
+        try {
+            progress.collect { transition.seekTo(it.progress, to.last()) }
+            saved = SettingsTrail.save(to)
+        } catch (e: CancellationException) {
+            scope.launch { transition.animateTo(page) }
+            throw e
+        }
+    }
+
+    rememberTransition(transition, label = "settings-page").AnimatedContent(
+        transitionSpec = { if (popping) PageMotion.back() else PageMotion.forward() },
     ) { current ->
         when (current) {
-            SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = { pageName = it.name })
+            SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = open)
             SettingsPage.Models -> ModelsSettings(
                 state, onBack = back,
                 onSaveProvider = onSaveProvider, onDeleteProvider = onDeleteProvider, onSetDefault = onSetDefault,
@@ -260,17 +312,24 @@ internal fun SettingsScreen(
             SettingsPage.ImportChats -> ImportChatsRoute(onBack = back, onSuggestMemories = onSuggestMemories)
             SettingsPage.About -> {
                 val (lock, lockActions) = rememberAppLockSection(hiltViewModel())
-                AboutSettings(onBack = back, onRunSetup = onRunSetup, onOpenDiagnostics = { pageName = SettingsPage.Diagnostics.name }, onOpenActivity = onOpenActivity, lock = lock, lockActions = lockActions)
+                AboutSettings(
+                    onBack = back, onRunSetup = onRunSetup, onOpenDiagnostics = { open(SettingsPage.Diagnostics) }, onOpenActivity = onOpenActivity,
+                    onOpenPrivacy = { open(SettingsPage.Privacy) }, lock = lock, lockActions = lockActions,
+                )
             }
+            SettingsPage.Privacy -> PrivacyRoute(
+                onBack = back,
+                navigation = PrivacyNavigation(page = open, connectors = onOpenConnectors, agents = onOpenAgents, activity = onOpenActivity),
+            )
             SettingsPage.Diagnostics -> DiagnosticsRoute(
                 onBack = back,
-                onOpenSelfTest = { pageName = SettingsPage.SelfTest.name },
-                onOpenStorage = { pageName = SettingsPage.Storage.name },
+                onOpenSelfTest = { open(SettingsPage.SelfTest) },
+                onOpenStorage = { open(SettingsPage.Storage) },
             )
             SettingsPage.SelfTest -> SelfTestRoute(
                 onBack = back,
-                onOpenStorage = { pageName = SettingsPage.Storage.name },
-                onOpenModels = { pageName = SettingsPage.Models.name },
+                onOpenStorage = { open(SettingsPage.Storage) },
+                onOpenModels = { open(SettingsPage.Models) },
                 onOpenLinux = onOpenLinux,
             )
             SettingsPage.Storage -> StorageRoute(

@@ -1,6 +1,5 @@
 package dev.locus.feature.onboarding
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -265,7 +264,7 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
 @Composable
 fun PersonaRoute(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BackHandler(onBack = onBack)
+    // No BackHandler: back is the app's (Nav3), whose predictive back peeks at the screen underneath.
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { LocusTopBar(stringResource(R.string.onboarding_identity_route_title), onBack = onBack) },
