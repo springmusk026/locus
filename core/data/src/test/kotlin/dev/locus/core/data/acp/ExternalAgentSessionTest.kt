@@ -397,7 +397,7 @@ class ExternalAgentSessionTest {
         s.send("hi")
         val failed = s.state.first { it.failed != null }
         assertEquals(ExternalPhase.Ready, failed.phase)
-        assertEquals(message, failed.failed?.message)
+        assertEquals(message.substringBefore(" (Request ID"), failed.failed?.message)
         assertEquals("https://support.aws.amazon.com/#/contacts/kiro", failed.failed?.link)
         assertNull(failed.queued)
         fail = false

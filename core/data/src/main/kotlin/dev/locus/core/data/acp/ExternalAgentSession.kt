@@ -378,8 +378,9 @@ class ExternalAgentSession(
                     signIn(_state.value.agent)
                 } else {
                     // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help.
-                    val failure = ExternalFailure(e.message.orEmpty(), text)
-                    _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, e.message), phase = ExternalPhase.Ready, failed = failure) }
+                    val words = ExternalFailure.readable(e.message.orEmpty())
+                    val failure = ExternalFailure(words, text)
+                    _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, words.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure) }
                 }
             } finally {
                 onBusy(false)
