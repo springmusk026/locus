@@ -47,7 +47,7 @@ fun ConfirmSheet(
     error: String? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    LocusSheet(title = title, onDismiss = onDismiss, modifier = modifier, subtitle = message) {
+    LocusSheet(title = title, onDismiss = onDismiss, modifier = modifier, subtitle = message, dismissible = !busy) {
         ConfirmSheetBody(
             confirmLabel = confirmLabel,
             onConfirm = onConfirm,

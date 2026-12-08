@@ -426,7 +426,7 @@ private fun RestoreSheet(
                 modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
             ) { Text(stringResource(R.string.settings_backup_restore_confirm)) }
         }
-        RestoreStep.Restoring -> LocusSheet(title = stringResource(R.string.settings_backup_restoring_title), subtitle = stringResource(R.string.settings_backup_restoring_subtitle), onDismiss = {}) {
+        RestoreStep.Restoring -> LocusSheet(title = stringResource(R.string.settings_backup_restoring_title), subtitle = stringResource(R.string.settings_backup_restoring_subtitle), onDismiss = {}, dismissible = false) {
             Meter(null, tone = Tone.Live, contentDescription = stringResource(R.string.settings_backup_restoring_title))
         }
     }

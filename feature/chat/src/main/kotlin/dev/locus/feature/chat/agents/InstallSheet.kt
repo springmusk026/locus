@@ -23,7 +23,9 @@ internal fun InstallSheet(spec: ExternalAgentSpec, install: AgentInstall, action
     LocusSheet(
         title = installTitle(spec, result),
         subtitle = if (result == null) stringResource(R.string.agents_install_step, install.step, install.total) else null,
-        onDismiss = { if (result == null) Unit else actions.onDismissInstall() },
+        onDismiss = actions.onDismissInstall,
+        // While the install runs the sheet stays (it has Cancel); hiding it without closing blocked every tap.
+        dismissible = result != null,
         action = stringResource(if (result == null) R.string.agents_cancel else R.string.agents_done),
         actionTone = if (result == null) Tone.Critical else Tone.Brand,
         onAction = { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },

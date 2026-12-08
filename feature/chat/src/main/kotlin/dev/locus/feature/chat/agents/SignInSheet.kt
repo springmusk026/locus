@@ -77,7 +77,11 @@ internal fun SignInSheet(spec: ExternalAgentSpec, signIn: AgentSignIn?, actions:
     }
     LocusSheet(
         title = stringResource(if (phase == AgentSignIn.Phase.SignedIn) R.string.signin_done_title else R.string.signin_title, spec.name),
-        onDismiss = { if (!running) actions.onDismiss() },
+        // Back or a swipe while the login runs is Cancel: it stops the command and closes, never just hides.
+        onDismiss = {
+            if (running) actions.onCancel()
+            actions.onDismiss()
+        },
     ) {
         SignInBody(spec, phase, signIn, actions)
         if (phase != AgentSignIn.Phase.SignedIn) SignInFooter(spec, running, actions)

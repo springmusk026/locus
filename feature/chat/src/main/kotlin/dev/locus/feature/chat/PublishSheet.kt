@@ -424,7 +424,7 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
                     }
                 }
             },
-            onDismiss = { if (!busy) confirm = false },
+            onDismiss = { confirm = false },
         )
     }
 }

@@ -662,13 +662,23 @@ fun LocusSheet(
     onAction: (() -> Unit)? = null,
     /** False when the content is its own lazy list (long content), which must not sit in a scrolling column. */
     scrollable: Boolean = true,
+    /**
+     * False while the sheet must stay open (work in progress with its own Cancel): Back, a swipe and a tap
+     * outside then leave it where it is. Never hide a sheet without closing it: a hidden sheet's window
+     * still covers the screen and takes every tap.
+     */
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
     val secrets = androidx.compose.runtime.remember { SecureWindow() }
+    val canDismiss by androidx.compose.runtime.rememberUpdatedState(dismissible)
     androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { canDismiss || it != androidx.compose.material3.SheetValue.Hidden },
+        ),
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         modifier = modifier,
