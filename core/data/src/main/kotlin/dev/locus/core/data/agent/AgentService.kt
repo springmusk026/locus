@@ -333,16 +333,16 @@ class AgentService : LifecycleService() {
     private fun questionActions(question: UserQuestion): List<NotificationCompat.Action> {
         val actions = mutableListOf<NotificationCompat.Action>()
         question.options.take(questionButtons(question)).forEachIndexed { i, option ->
-            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data("question", question.callId, i.toString())).putExtra(EXTRA_CALL_ID, question.callId).putExtra(EXTRA_OPTION, i)
+            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.callId, i.toString()))
             val pending = PendingIntent.getBroadcast(this, (question.callId + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             actions += NotificationCompat.Action.Builder(0, option.take(40), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
         }
         if (!allOptionsAsButtons(question)) {
             val input = RemoteInput.Builder(KEY_REPLY).setLabel(getString(R.string.data_notif_reply_hint)).build()
-            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data("reply", question.callId)).putExtra(EXTRA_CALL_ID, question.callId)
-            // Mutable so the system can add the typed text; the intent is explicit (our own receiver).
-            // A holder's fill-in can't change EXTRA_CALL_ID: Intent.fillIn copies an extra only where this
-            // intent has no value under that name (developer.android.com/reference/android/content/Intent#fillIn).
+            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.callId))
+            // Mutable so the system can add the typed text; the intent is explicit (our own receiver). The question
+            // is named only by the data, which a sender can't replace without FILL_IN_DATA; extras a sender adds
+            // are ignored apart from the typed text (QuestionIntents, #371).
             val pending = PendingIntent.getBroadcast(this, (question.callId + "#reply").hashCode(), intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             actions += NotificationCompat.Action.Builder(0, getString(R.string.data_notif_action_reply), pending)
                 .addRemoteInput(input)
@@ -376,7 +376,6 @@ class AgentService : LifecycleService() {
         private const val QUESTION_NOTIFICATION_ID = 3
         internal const val EXTRA_CALL_ID = "call_id"
         internal const val EXTRA_APPROVE = "approve"
-        internal const val EXTRA_OPTION = "option"
         internal const val KEY_REPLY = "reply"
         internal const val EXTRA_CHAT_ID = "chat_id"
         internal const val EXTRA_CONTINUE = "continue"
@@ -493,13 +492,11 @@ class QuestionReceiver : BroadcastReceiver() {
     @Inject lateinit var runner: AgentRunner
 
     override fun onReceive(context: Context, intent: Intent) {
-        val callId = intent.getStringExtra(AgentService.EXTRA_CALL_ID) ?: return
         val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AgentService.KEY_REPLY)?.toString()
-        if (reply != null) {
-            runner.answerQuestion(callId, QuestionAnswer(text = reply))
-        } else {
-            val option = intent.getIntExtra(AgentService.EXTRA_OPTION, -1)
-            if (option >= 0) runner.answerQuestionOption(callId, option)
+        when (val answer = QuestionIntents.answer(intent.dataString, reply)) {
+            is QuestionIntents.Answer.Text -> runner.answerQuestion(answer.callId, QuestionAnswer(text = answer.text))
+            is QuestionIntents.Answer.Option -> runner.answerQuestionOption(answer.callId, answer.index)
+            null -> Unit
         }
     }
 }

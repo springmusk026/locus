@@ -2,13 +2,16 @@ package dev.locus.core.data.acp
 
 import dev.locus.core.model.CustomAgent
 
-/** One step of installing an agent in Locus's Linux, shown as a row of the install sheet. */
-data class InstallStep(val kind: Kind, val command: String) {
+/**
+ * One step of installing an agent in Locus's Linux, shown as a row of the install sheet. [subject]: what the row
+ * names, where [command] is a script rather than one readable line (an npm package: `name@version`).
+ */
+data class InstallStep(val kind: Kind, val command: String, val subject: String? = null) {
     enum class Kind {
         /** `apk add …`: Alpine packages the agent needs. */
         PACKAGES,
 
-        /** `npm install -g …`. */
+        /** `npm install -g` of one exact version's tarball from the npm registry, checked against its SHA-512 first. */
         NPM,
 
         /** A release archive, checked against its published checksum, unpacked and linked. */
@@ -150,10 +153,76 @@ data class ExternalAgentSpec(
  * The agents Locus offers by name (docs/design/external-agents.md, "Agents"). Commands were checked on
  * 2026-12-07 against each vendor's own documentation and the official ACP registry
  * (github.com/agentclientprotocol/registry, commit 1383681, its `agent.json` per agent). Download
- * archives are pinned with the registry's SHA-256; npm packages install their current release.
+ * archives are pinned with the registry's SHA-256; npm packages are pinned to one version and its tarball's
+ * SHA-512 ([NpmPackage]).
  */
 object AgentCatalog {
-    private const val NODE = "apk add --no-progress nodejs npm"
+    /** Node and npm for the npm-installed agents, and curl for [npmInstall]'s download. */
+    private const val NODE = "apk add --no-progress nodejs npm curl"
+
+    /**
+     * One npm package at one exact version. [integrity] is the registry's `dist.integrity` for that version
+     * (`sha512-<base64>`), copied as published. To move to a newer release: take `version` and `dist.integrity`
+     * from `https://registry.npmjs.org/<name>/<version>` (or `/latest`) and replace both.
+     */
+    class NpmPackage(val name: String, val version: String, val integrity: String) {
+        /** The registry's tarball for [version]: `<registry>/<name>/-/<name without scope>-<version>.tgz`. */
+        val tarball: String get() = "https://registry.npmjs.org/$name/-/${name.substringAfterLast('/')}-$version.tgz"
+
+        /** [integrity] as the hex digest `sha512sum -c` takes. */
+        val sha512: String
+            get() {
+                require(integrity.startsWith("sha512-")) { "Only sha512 integrity is accepted: $integrity" }
+                return java.util.Base64.getDecoder().decode(integrity.removePrefix("sha512-")).joinToString("") { "%02x".format(it) }
+            }
+
+        /** `name@version`, as npm writes it. */
+        val spec: String get() = "$name@$version"
+
+        /** What a desktop runs, the same version. */
+        val desktopInstall: String get() = "npm install -g $spec"
+    }
+
+    // registry.npmjs.org/@agentclientprotocol/codex-acp/latest, 2026-12-08.
+    internal val CODEX_ACP = NpmPackage(
+        "@agentclientprotocol/codex-acp",
+        "2.13.0",
+        "sha512-qOQd2/H2o7vILcjkSome6njdXgBym5wg8csZCucDuPzgyuy4zkLpuGjrgM+XvpkLEt7zEizXg8bMKOhXhsV4ZQ==",
+    )
+
+    // registry.npmjs.org/@github/copilot/latest, 2026-12-08; the version checked under proot (docs/design/external-agents.md).
+    internal val COPILOT = NpmPackage(
+        "@github/copilot",
+        "1.0.122",
+        "sha512-FhKXU2IhRNpEm9HWzW8FmD2aosOV0zVRK3Dt03nN0j6Kqod9Weh6Kz73HPf6jOhU+ND0lH4DHHusseSFIupnqg==",
+    )
+
+    // registry.npmjs.org/@google/gemini-cli/latest, 2026-12-08.
+    internal val GEMINI_CLI = NpmPackage(
+        "@google/gemini-cli",
+        "0.72.1",
+        "sha512-lQMqHXP65wH3XMt1A0DuujKRnEDJ/0QS8kasZZfrr4emwhW68Qglcp8NxFZmUEnLnxzOoYVa9ac7EkNkxb2sGA==",
+    )
+
+    /**
+     * Installs [pkg] the way [download] installs an archive: fetches its tarball from the registry, checks it
+     * against the pinned SHA-512 (a mismatch stops the install), then `npm install -g` that file. The package's
+     * own dependencies come from the registry at the versions its package.json allows, each checked by npm
+     * against the registry's integrity. `--ignore-scripts`: no install script runs, the package's or a
+     * dependency's. None of the three pinned packages has one (their `scripts` on the registry, 2026-12-08), nor
+     * do Codex's and Copilot's platform builds; Gemini CLI's optional `node-pty` isn't built, which it runs without.
+     */
+    internal fun npmInstall(pkg: NpmPackage): String {
+        val dir = "\$HOME/.locus-agents/npm"
+        val file = "$dir/${pkg.name.substringAfterLast('/')}-${pkg.version}.tgz"
+        return listOf(
+            "rm -rf \"$dir\" && mkdir -p \"$dir\"",
+            "curl -fsSL -o \"$file\" '${pkg.tarball}'",
+            "echo \"${pkg.sha512}  $file\" | sha512sum -c -",
+            "npm install -g --ignore-scripts --no-audit --no-fund \"$file\"",
+            "rm -rf \"$dir\"",
+        ).joinToString("\n")
+    }
 
     /**
      * Sets `$@` to the Codex binary codex-acp bundles (`@openai/codex-linux-*`, a musl build: its `vendor/<target>/bin/codex`,
@@ -260,7 +329,7 @@ object AgentCatalog {
             binary = "codex-acp",
             phoneInstall = listOf(
                 InstallStep(InstallStep.Kind.PACKAGES, NODE),
-                InstallStep(InstallStep.Kind.NPM, "npm install -g @agentclientprotocol/codex-acp"),
+                InstallStep(InstallStep.Kind.NPM, npmInstall(CODEX_ACP), CODEX_ACP.spec),
             ),
             // The device-code login prints a link and a one-time code (codex-rs/login/src/device_code_auth.rs), for a phone
             // without a localhost browser. Run by the Codex binary codex-acp bundles ([CODEX]): through `codex-acp cli` it
@@ -274,7 +343,7 @@ object AgentCatalog {
             // Credentials go to \$CODEX_HOME/auth.json by default (codex-rs/config/src/types.rs AuthCredentialsStoreMode::File).
             credentialCheck = "test -s \"\${CODEX_HOME:-\$HOME/.codex}/auth.json\"",
             signOut = "$CODEX\nexec \"\$@\" logout",
-            desktopInstall = "npm install -g @agentclientprotocol/codex-acp",
+            desktopInstall = CODEX_ACP.desktopInstall,
             desktopSignIn = "codex login",
             source = "https://github.com/agentclientprotocol/codex-acp",
         ),
@@ -359,7 +428,7 @@ object AgentCatalog {
             phoneInstall = listOf(
                 InstallStep(InstallStep.Kind.PACKAGES, NODE),
                 // The launcher script below takes npm's place at /usr/local/bin/copilot, where npm won't write over it again.
-                InstallStep(InstallStep.Kind.NPM, "rm -f /usr/local/bin/copilot; npm install -g @github/copilot"),
+                InstallStep(InstallStep.Kind.NPM, "rm -f /usr/local/bin/copilot\n" + npmInstall(COPILOT), COPILOT.spec),
                 InstallStep(InstallStep.Kind.NODE_LAUNCHER, COPILOT_ON_NODE),
             ),
             // `copilot login` with `--device-code` (docs.github.com …/cli-command-reference): a link and a code. It may
@@ -374,7 +443,7 @@ object AgentCatalog {
             // there or in a keyring (seen on the phone after a device-code sign-in). No listed account is signed out.
             credentialCheck = "f=\"\${COPILOT_HOME:-\$HOME/.copilot}/config.json\"; test -s \"\$f\" || exit 1; " +
                 "tr -d ' \\t\\r\\n' < \"\$f\" | grep -q '\"loggedInUsers\":\\[{' && exit 0; exit 1",
-            desktopInstall = "npm install -g @github/copilot",
+            desktopInstall = COPILOT.desktopInstall,
             desktopSignIn = "copilot login",
             source = "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server",
         ),
@@ -435,7 +504,7 @@ object AgentCatalog {
             binary = "gemini",
             phoneInstall = listOf(
                 InstallStep(InstallStep.Kind.PACKAGES, NODE),
-                InstallStep(InstallStep.Kind.NPM, "npm install -g @google/gemini-cli"),
+                InstallStep(InstallStep.Kind.NPM, npmInstall(GEMINI_CLI), GEMINI_CLI.spec),
             ),
             signIn = "gemini",
             // No login command: with NO_BROWSER the Google sign-in prints a link and reads the code the page shows
@@ -455,7 +524,7 @@ object AgentCatalog {
                 "grep -qE '\"selectedType\"[[:space:]]*:[[:space:]]*\"(gemini-api-key|vertex-ai|gateway|compute-default-credentials)\"' \"\$d/settings.json\" 2>/dev/null && exit 2; exit 1",
             // What the CLI's own `/auth signout` deletes (packages/cli/src/ui/commands/authCommand.ts); it has no command for it.
             signOut = "rm -f \"\${GEMINI_CLI_HOME:-\$HOME}/.gemini/oauth_creds.json\"",
-            desktopInstall = "npm install -g @google/gemini-cli",
+            desktopInstall = GEMINI_CLI.desktopInstall,
             desktopSignIn = "gemini",
             source = "https://github.com/google-gemini/gemini-cli",
         ),

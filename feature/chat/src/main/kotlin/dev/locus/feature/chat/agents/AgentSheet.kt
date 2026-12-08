@@ -189,7 +189,7 @@ private fun ComputerSection(spec: ExternalAgentSpec) {
 private fun InstallStepRow(n: Int, step: InstallStep) {
     val what = when (step.kind) {
         InstallStep.Kind.PACKAGES -> stringResource(R.string.agents_step_packages, step.command.substringAfter("apk add ").removePrefix("--no-progress ").trim())
-        InstallStep.Kind.NPM -> stringResource(R.string.agents_step_npm, step.command.substringAfter("npm install -g ").trim())
+        InstallStep.Kind.NPM -> stringResource(R.string.agents_step_npm, step.subject ?: step.command.substringAfter("npm install -g ").trim())
         InstallStep.Kind.DOWNLOAD -> stringResource(R.string.agents_step_download)
         InstallStep.Kind.SETTING -> stringResource(R.string.agents_step_setting, step.command.substringBefore(" ||").trim())
         InstallStep.Kind.NODE_LAUNCHER -> stringResource(R.string.agents_step_node_launcher)

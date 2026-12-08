@@ -1954,7 +1954,7 @@
     <string name="agents_install_steps">Install runs these steps in Locus\'s Linux:</string>
     <string name="agents_step_number" translatable="false">%1$d.</string>
     <string name="agents_step_packages">Add the packages it needs: %1$s</string>
-    <string name="agents_step_npm">Install %1$s with npm</string>
+    <string name="agents_step_npm">Install %1$s with npm, checked against its published checksum</string>
     <string name="agents_step_download">Download its release, check it against the published checksum, and unpack it</string>
     <string name="agents_step_setting">Change one of its settings: %1$s</string>
     <string name="agents_step_node_launcher">Run it with Alpine\'s Node.js: its own single-file build doesn\'t run in Locus\'s Linux</string>
