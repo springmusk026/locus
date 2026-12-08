@@ -76,6 +76,8 @@ internal fun ComposerSlash(
     showBtw: Boolean,
     commands: ComposerCommands? = null,
     onCommand: (SlashCommand) -> Unit = {},
+    /** What's typed picks coding agents (`/codex`, `/acp …`), and what a pick does; null for none. */
+    agents: Pair<AgentSlashMatch, ComposerAgentSlash>? = null,
 ) {
     if (slash != null && prompts != null) {
         SlashSuggestions(
@@ -87,7 +89,11 @@ internal fun ComposerSlash(
             onOpenPicker = { prompts.open("") },
             commands = commands?.available.orEmpty(),
             onCommand = onCommand,
+            agents = agents,
         )
+    } else if (agents != null) {
+        // `/codex fix the build`, `/acp cl`: only the agents, the text after the word kept for their chat.
+        ComposerSuggestionList(SLASH_TAG) { AgentSlashRows(agents.first, agents.second) }
     }
 }
 
@@ -173,11 +179,17 @@ internal fun ComposerControlRow(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = flags.controlsEnabled, onClick = { onSheet(ControlSheet.More) })
-            AsidePill(flags, onAsideChange)
-            ComposerStatePills(settings.controls, temporaryOffered = actions.setTemporary != null, flags, onSheet)
-            ComposerModelPills(settings, flags, onSheet)
-            ComposerToolsButton(settings.controls, flags, onSheet)
+            val agent = settings.agents?.chosenAgent
+            if (agent != null) {
+                // Home with a coding agent picked: its chat has its own model, thinking and tools, so only the agent shows.
+                ComposerAgentPill(agent, flags, onSheet)
+            } else {
+                BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = flags.controlsEnabled, onClick = { onSheet(ControlSheet.More) })
+                AsidePill(flags, onAsideChange)
+                ComposerStatePills(settings.controls, temporaryOffered = actions.setTemporary != null, flags, onSheet)
+                ComposerModelPills(settings, flags, onSheet)
+                ComposerToolsButton(settings.controls, flags, onSheet)
+            }
         }
         Box(Modifier.padding(start = Spacing.xs)) {
             ComposerSendAction(flags, send)
@@ -262,6 +274,20 @@ private fun ComposerStatePills(controls: ChatControls, temporaryOffered: Boolean
             onClick = { onSheet(ControlSheet.Compare) },
         )
     }
+}
+
+/** The coding agent the next chat starts with (home): its logo and name, opening the model sheet to change it. */
+@Composable
+private fun ComposerAgentPill(agent: dev.locus.feature.chat.agents.AgentRow, flags: ComposerFlags, onSheet: (ControlSheet?) -> Unit) {
+    BarPill(
+        label = agent.spec.name,
+        active = true,
+        enabled = flags.controlsEnabled,
+        description = stringResource(R.string.agents_pill_description, agent.spec.name),
+        onClickLabel = stringResource(R.string.chat_composer_model_change),
+        onClick = { onSheet(ControlSheet.Model) },
+        leading = { dev.locus.feature.chat.agents.AgentLogo(agent.spec, size = IconSize.medium) },
+    )
 }
 
 /** The model as logo + short name, and thinking where the provider has it. */

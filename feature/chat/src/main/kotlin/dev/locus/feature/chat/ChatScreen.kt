@@ -183,6 +183,8 @@ fun ChatRoute(
      * else a note's key (the project's id, empty for general memory, then "/" and the topic).
      */
     onOpenMemory: (String) -> Unit = {},
+    /** Coding agents' links from the model sheet (docs/design/unified-agent-chats.md): the Agents screen, Linux, the terminal. */
+    agentLinks: AgentPickActions = AgentPickActions(),
 ) {
     val viewModel = hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = conversationId) { it.create(conversationId) }
     // Each chat has its own browser; the full-screen browser opened from here shows this chat's.
@@ -267,6 +269,12 @@ fun ChatRoute(
         NotedActions(status = notedStatus, undo = viewModel::undoNoted, edit = { viewModel.openNoted(it, onOpenMemory) }, check = viewModel::checkNoted)
     }
     val providerDrafts by viewModel.providerDrafts.collectAsStateWithLifecycle()
+    // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
+    val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
+    AgentNotice(viewModel, feedbackState)
+    val agentActions = remember(viewModel, agentLinks) {
+        { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
+    }
     val rewindPreview by viewModel.rewindPreview.collectAsStateWithLifecycle()
     // Lock this chat from its top bar, where the phone has a screen lock to ask with (docs/design/app-lock.md).
     val chatLock: ChatLockViewModel = hiltViewModel()
@@ -362,6 +370,8 @@ fun ChatRoute(
         prompts = prompts,
         mentions = mentions,
         inProject = mentions.inProject,
+        agents = agentPicker,
+        agentActions = agentActions,
     )
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
@@ -648,6 +658,10 @@ internal fun ChatScreen(
     compareConfirm: CompareConfirm? = null,
     /** An approval on another model waiting for the user's OK (docs/design/plan-run.md); null when none. */
     planRunConfirm: PlanRunConfirm? = null,
+    /** Coding agents the model sheet offers (docs/design/unified-agent-chats.md); null where they aren't. */
+    agents: AgentPickerData? = null,
+    /** What picking one does, given the box's text (kept as the draft) and a way to empty the box. */
+    agentActions: ((draft: () -> String, clear: () -> Unit) -> AgentPickActions)? = null,
 ) {
     val ui = ChatScreenState(
         // Opening at a search result: until it's been shown, keep the list where we put it.
@@ -712,6 +726,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
+                    agents = agents, agentActions = agentActions,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -907,6 +922,8 @@ private data class DockActions(
     val heatServices: List<String>,
     val prompts: ComposerPrompts?,
     val composerTools: ChatComposerTools = ChatComposerTools(),
+    val agents: AgentPickerData? = null,
+    val agentActions: ((draft: () -> String, clear: () -> Unit) -> AgentPickActions)? = null,
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1760,8 +1777,9 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         settings = ComposerSettings(
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },
+            agents = dock.agents,
         ),
-        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode) {
+        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions) {
             ComposerActions(
                 setModel = controls.setModel,
                 prepareModels = controls.prepareModels,
@@ -1782,6 +1800,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
                 onVoiceMode = dock.onVoiceMode,
                 setCompare = controls.setCompare,
                 setPlanRun = controls.setPlanRun,
+                agents = dock.agentActions?.invoke({ ui.text }, { ui.text = "" }),
             )
         },
         sheet = ui.sheet,
@@ -2966,5 +2985,15 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
                 }
             }
         }
+    }
+}
+
+/** Why an agent couldn't be picked here, as the chat's feedback, once. */
+@Composable
+private fun AgentNotice(viewModel: ChatViewModel, feedbackState: dev.locus.core.designsystem.LocusFeedbackState) {
+    val notice = viewModel.agentNotice.collectAsStateWithLifecycle().value?.asString() ?: return
+    LaunchedEffect(notice) {
+        feedbackState.show(notice, Tone.Critical)
+        viewModel.agentNoticeShown()
     }
 }

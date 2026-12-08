@@ -9,6 +9,9 @@ import dev.locus.core.database.AuditEntity
 import dev.locus.core.database.AuditStatRow
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.ConversationEntity
+import dev.locus.core.database.ExternalAgentChatDao
+import dev.locus.core.database.ExternalAgentChatEntity
+import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.database.ImportedStamp
 import dev.locus.core.database.LinkRow
 import dev.locus.core.database.MessageDao
@@ -37,6 +40,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The Room DAOs in memory, following the SQL in Daos.kt: ordering, the hidden flag, the active leaf
@@ -56,6 +63,7 @@ class FakeDatabase {
         val projects: Map<String, ProjectEntity> = emptyMap(),
         val triggerEvents: List<TriggerEventEntity> = emptyList(),
         val proposals: Map<String, ProposalEntity> = emptyMap(),
+        val externalChats: Map<String, ExternalAgentChatEntity> = emptyMap(),
     )
 
     private val tables = MutableStateFlow(Tables())
@@ -83,6 +91,11 @@ class FakeDatabase {
     val projectRows: List<ProjectEntity> get() = tables.value.projects.values.toList()
 
     private fun Tables.visible() = conversations.values.filter { !it.hidden }.sortedWith(ORDER)
+
+    /** ConversationDao.observeListed: visible chats plus external-agent chats that have their row. */
+    private fun Tables.listed() = conversations.values
+        .filter { !it.hidden || (it.agentType == dev.locus.core.model.Conversation.EXTERNAL_AGENT && it.id in externalChats) }
+        .sortedWith(ORDER)
     private fun Tables.tree(id: String): List<TreeRow> {
         val leaf = conversations[id]?.activeLeafId
         return messages.filter { it.conversationId == id }.map { TreeRow(it, leaf) }
@@ -106,12 +119,15 @@ class FakeDatabase {
     val conversationDao: ConversationDao = object : ConversationDao {
         override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER) }
         override fun observeVisible() = select { t -> t.visible() }
+        override fun observeListed() = select { t -> t.listed() }
         override suspend fun children(parentId: String) =
             tables.value.conversations.values.filter { it.parentConversationId == parentId }.sortedBy { it.createdAt }
         override fun observeByParentCall(callId: String) = select { t -> t.conversations.values.firstOrNull { it.parentCallId == callId } }
         override suspend fun byParentCall(callId: String) = tables.value.conversations.values.firstOrNull { it.parentCallId == callId }
         override suspend fun helpersWithStatus(status: String) = tables.value.conversations.values.filter { it.hidden && it.agentStatus == status }
-        override suspend fun temporaryChats() = tables.value.conversations.values.filter { it.hidden && it.parentConversationId == null }
+        override suspend fun temporaryChats() = tables.value.let { t ->
+            t.conversations.values.filter { it.hidden && it.parentConversationId == null && it.id !in t.externalChats }
+        }
         override suspend fun countChildren(parentId: String, type: String) =
             tables.value.conversations.values.count { it.parentConversationId == parentId && it.agentType == type }
         override suspend fun setAgentStatus(id: String, status: String) = updateConversation(id) { it.copy(agentStatus = status) }
@@ -143,6 +159,8 @@ class FakeDatabase {
         }
         override suspend fun setPlanMode(id: String, on: Boolean) = updateConversation(id) { it.copy(planMode = on) }
         override suspend fun setChatOnly(id: String, on: Boolean) = updateConversation(id) { it.copy(chatOnly = on) }
+        override suspend fun setAgentType(id: String, agentType: String?, hidden: Boolean) =
+            updateConversation(id) { it.copy(agentType = agentType, hidden = hidden) }
         override suspend fun setDisabledTools(id: String, keys: String) = updateConversation(id) { it.copy(disabledTools = keys) }
         override suspend fun setProject(id: String, projectId: String?, memory: String?, systemPrompt: String, mcpFirst: String) =
             updateConversation(id) { it.copy(projectId = projectId, projectMemory = memory, systemPrompt = systemPrompt, mcpFirst = mcpFirst) }
@@ -165,6 +183,7 @@ class FakeDatabase {
                 taskRuns = t.taskRuns.filterNot { it.conversationId == id },
                 usageEvents = t.usageEvents.filterNot { it.conversationId == id },
                 proposals = t.proposals.filterValues { it.conversationId != id },
+                externalChats = t.externalChats - id,
             )
         }
         override suspend fun importedStamps() = tables.value.conversations.values.filter { it.id.startsWith("imported-") }
@@ -172,6 +191,33 @@ class FakeDatabase {
         override fun observeEmptyIds() = select { t ->
             t.conversations.values.filter { c -> !c.hidden && t.messages.none { it.conversationId == c.id } }.map { it.id }
         }
+    }
+
+    val externalAgentChatDao: ExternalAgentChatDao = object : ExternalAgentChatDao {
+        override suspend fun get(id: String) = tables.value.externalChats[id]
+        override suspend fun upsert(chat: ExternalAgentChatEntity) = write { t ->
+            require(t.conversations.containsKey(chat.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${chat.conversationId}" }
+            t.copy(externalChats = t.externalChats + (chat.conversationId to chat))
+        }
+        private fun update(id: String, change: (ExternalAgentChatEntity) -> ExternalAgentChatEntity) = write { t ->
+            val row = t.externalChats[id] ?: return@write t
+            t.copy(externalChats = t.externalChats + (id to change(row)))
+        }
+        override suspend fun delete(id: String) = write { t -> t.copy(externalChats = t.externalChats - id) }
+        override suspend fun setSession(id: String, sessionId: String?, at: Long) = update(id) { it.copy(acpSessionId = sessionId, updatedAt = at) }
+        override suspend fun setTranscript(id: String, transcript: String, at: Long) = update(id) { it.copy(transcript = transcript, updatedAt = at) }
+        override suspend fun findBySession(agentId: String, hostId: String?, sessionId: String) =
+            tables.value.externalChats.values.firstOrNull { it.agentId == agentId && it.hostId == hostId && it.acpSessionId == sessionId }?.conversationId
+        override fun observeRows() = select { t ->
+            t.externalChats.values.mapNotNull { e ->
+                val c = t.conversations[e.conversationId] ?: return@mapNotNull null
+                ExternalAgentChatRow(e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt)
+            }.sortedByDescending { it.updatedAt }
+        }
+        // EXTERNAL_EMPTY_IDS: no item of type "user" in the transcript's items (JSON1 in the real query).
+        override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
+        override suspend fun searchText(lowered: String, limit: Int) =
+            tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit)
     }
 
     val messageDao: MessageDao = object : MessageDao {
@@ -531,5 +577,10 @@ class FakeDatabase {
 
     private companion object {
         val ORDER = compareByDescending<ConversationEntity> { it.pinned }.thenByDescending { it.updatedAt }
+
+        private fun hasUserItem(transcript: String): Boolean = runCatching {
+            val items = kotlinx.serialization.json.Json.parseToJsonElement(transcript).jsonObject["items"]?.jsonArray.orEmpty()
+            items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "user" }
+        }.getOrDefault(false)
     }
 }

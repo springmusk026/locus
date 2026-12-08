@@ -1,0 +1,115 @@
+# Coding agents in the normal chat
+
+Status: designed 2026-12-08; phase 1 (listed chats and routing) and phases 2 and 3 (the picker's Coding agents card, conversion, and slash commands) built 2026-12-08, none yet tried on a phone. Phases 4 to 7 are planned. Builds on [external agents](external-agents.md) and the chat parity work (#477). Code for phase 1: `OBSERVE_LISTED` (`core/database/.../Daos.kt`), `EXTERNAL_EMPTY_IDS` and `EXTERNAL_SEARCH_TEXT` (`ExternalAgentChats.kt`), `ConversationRepository.listed`, `listedEmptyIds`, `agentOfChat` and `searchListed`, `ExternalAgents.activity`, `ChatGate.kt` (feature/chat), `ChatShortcutPlan`, and the guard in `AgentRunner`.
+
+The owner's direction: Claude Code, Codex and the other coding agents should be part of the normal chat experience, not a separate screen. A coding agent becomes something a chat can be with, like a model: its chats sit in home's list, search and projects, open from the same route, and (later phases) are started from the model picker, a `/` command or the home composer, and can hand a conversation over to or from Locus's own agent.
+
+## 1. Where it starts
+
+Before this work an agent chat was a hidden `conversations` row (`agentType = "external-agent"`, empty system prompt) with its own row in `external_agent_chats`, reached only from the Agents screen, with its own route (`ExternalChatRoute`) that had no app-lock gate. Hidden kept it out of everything that lists `hidden = 0`, which was both the user's lists and everything the model reads.
+
+## 2. Data model
+
+**How a chat knows it's an agent chat:** `Conversation.external` (`agentType == "external-agent"`) plus its `external_agent_chats` row. No new column, no schema change: the database stays at version 22.
+
+**Rejected:** a `kind` column, or clearing `hidden` for agent chats. Every `hidden = 0` reader would then need its own exclusion: `observeEmptyIds` would hide them (they have no `messages`), recovery would walk them, and their titles would go into the frozen "recent chats" of new chats' prompts. Too many places to forget.
+
+**Two lists instead of one:**
+
+| Reader | Query | Agent chats |
+|---|---|---|
+| What the model may see: a new chat's recent chats (`buildPrompt`), `chat_history_search` (listing and search), memory suggestions, recovery after a restart (`AgentRunner.recoverInterrupted`) | `ConversationRepository.all`, `allOnce`, `search` (`observeVisible`, `hidden = 0`) | never |
+| The user's lists: home, All chats, search, project pages and counts, launcher shortcuts | `ConversationRepository.listed` (`observeListed`: `hidden = 0`, or an agent chat with its `external_agent_chats` row) | yes |
+
+- **Empty chats:** home hides chats nobody wrote in. `listedEmptyIds` is Locus's empty chats plus agent chats whose transcript has no `user` item, found with SQLite's JSON1 (`json_each(transcript, '$.items')`, `json_extract(value, '$.type') = 'user'`; the app's bundled SQLite has JSON1). `type` is kotlinx's class discriminator for `ExternalItem`; a test pins it. A new chat's transcript is `{}` (defaults aren't written), so it counts as empty. A chat replayed from the agent's earlier sessions has user items and is listed.
+- **Search:** `searchListed` runs the normal search (titles and Locus's full-text index) over `listed`, then adds agent chats whose transcript has every word: SQL narrows to transcripts containing the longest word (`instr(lower(transcript), …)`), then the user's and the agent's text is decoded and matched the way titles are (word prefixes, quoted phrases), so JSON keys don't match. These hits have no snippet (v1). Words shorter than two letters search titles only, as for Locus's chats. SQLite's `lower()` folds ASCII only, so a non-ASCII word in another case can be missed by the first cut.
+- **Agent per chat:** `agentOfChat` (chat id to agent id) from `external_agent_chats`, for the logo and name.
+
+**Defence in depth:** `AgentRunner` refuses an agent chat. `send`, `sendCompare`, `sendWorkflow` and `sendFromApp` store no message and start nothing in one, and `run` returns before building a request, so resume, regenerate and recovery can't either. An agent chat's messages go to the agent through `ExternalAgents` only.
+
+## 3. Phase 1: listed chats and routing (built)
+
+- **Home** rows come from `listed` minus `listedEmptyIds` (a chat with an agent working stays). An agent chat shows the agent's logo (`AgentLogo`, the registry mark, or the terminal icon for a custom agent) where a Locus chat shows its provider badge, and the agent's name where the provider's name goes ("2 hours ago · Codex"). Working and asking come from `ExternalAgents.activity` (each open session's state, plus `ExternalRuns.active`): a running turn shows Working and can be the featured card; a permission question, or a sign-in a waiting message needs, shows as waiting for the user. Pin, rename and lock act on the conversation row as for any chat. Delete goes through `ExternalAgents.delete`, which stops the agent first, then deletes the rows (the transcript cascades); the draft and lock entries go too.
+- **Search** (All chats) uses `searchListed`. Transcript hits show the title, time and agent.
+- **Project pages** list their agent chats with Locus's ("3 hours ago · Claude"), and project counts on home and in Projects include them.
+- **Launcher shortcuts** come from `listed`: an agent chat can be a pinned or recent shortcut, opening `ChatRoute`. It isn't a Direct Share target (`ChatShortcut.shareable`): a share lands in Locus's composer as a draft, which an agent chat doesn't take, and `shareTarget` refuses an id that isn't a shareable target.
+- **One route:** `ChatRoute(id)` renders `UnifiedChatRoute`, which reads the conversation before any chat view model exists: loading (the design system's spinner after 300 ms), "This chat is gone" with Back when no such chat exists (a stale shortcut or link), the agent's chat when `external`, else Locus's chat. A chat deleted while open keeps its screen, which says so itself. `ExternalChatRoute` stays `@Serializable` for saved back stacks and renders the same gate. Both sit inside `ChatLockGate`, so a locked agent chat asks to unlock like any other (before, agent chats had no lock gate). The Agents screen and "earlier sessions" open chats through `ChatRoute`.
+- **Unchanged on purpose:** the model-facing readers in the table above, the Agents screen (its own recent list stays until phase 6), the agent chat screen itself.
+
+Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsListedTest` (listed, empty, search; all/allOnce/search/recent chats/chat_history never see agent chats; the runner refuses one; activity), `AgentChatsHomeTest` (home rows, search, pin and rename, delete through ExternalAgents, project page, the gate's decision), `ChatShortcutPlanTest`, and the `home-agent-chats` and `home-search-agents` screenshots.
+
+## 4. Phases 2 and 3: picking an agent (built)
+
+### Picking an agent
+
+- **The card.** `buildModelPicker(agents = AgentPickerData)` adds an `AGENTS_KEY` section after favourites and recent and before the providers. `/acp` (`agentsFirst`) puts it first. Search matches agents by name or id, and the card goes when none match. Each row (`AgentsCard`, `AgentPicker.kt`) shows:
+  - the agent's logo;
+  - where it would run, from `agentAccess`: "This phone", "This phone or mac-mini", "On mac-mini", or why it can't ("Needs Linux on this phone", "Needs a computer linked to this project");
+  - its state chip (Ready, Needs sign-in, Not installed, Checking…, Runs over SSH);
+  - an Install chip for a built-in agent missing on the phone.
+- **Rows that can't run.** They are disabled. Their reason is the subtitle, so they get no chip. One "Set up Linux" row at the end of the card covers every agent waiting on Linux; a link inside a disabled row would be dimmed with it. With neither Linux nor any computer, the card is a single "Use Claude Code, Codex and others here" row that opens the Agents screen.
+- **Not offered** in Compare, Run with, and the places listed in phase 7.
+- **Where it shows.** The card is in a chat's model sheet and in the home composer's. A temporary chat shows it disabled, with the reason above it.
+- **Freshness.** Opening the sheet calls `ExternalAgents.refreshIfStale` (at most once a minute).
+- **What a pick does next** (`agentStep`, run by `AgentPickFlow` in `LocusComposer`), in order:
+  1. The first time, the `ExplainSheet`.
+  2. The `WhereSheet` when both the phone and the project's computer can run it.
+  3. Start.
+
+  Install (from the row or after a pick) runs the existing `InstallSheet`, then goes on with the pick. Needs sign-in and Checking start the chat; the agent chat handles the sign-in.
+- **An empty chat converts in place.** `ChatViewModel.pickAgent` → `ExternalAgents.adopt` → `ConversationRepository.adoptForAgent`, under the repository's `writes` mutex:
+  - Refused if the chat has a message (`HAS_MESSAGES`), or is temporary (hidden), a helper, imported, or already an agent's (`REFUSED`), or for an unknown agent or a computer the project isn't linked to.
+  - Otherwise it upserts the `external_agent_chats` row and sets `agentType = external-agent` and `hidden`.
+  - The chat's frozen prompt and model stay unsent, and its tool list never changes.
+  - The gate (`ChatGateViewModel`) sees the new `agentType` and shows the agent chat. The box's text becomes the agent chat's draft through `ChatDrafts`.
+  - Send waits while `adopting`.
+- **A send racing the conversion.** `append` and `appendUserMessage` go through `appendLocus`, which checks `agentType` under the same mutex. Either the message lands first and the conversion returns `HAS_MESSAGES`, or it lands after and nothing is stored in Locus's thread. A chat whose run is going counts as having messages.
+- **Back to Locus.** "Use Locus instead" (`ExternalChatViewModel.unadopt` → `ExternalAgents.unadopt` → `ConversationRepository.unadoptAgent`) is allowed only while:
+  - the chat was adopted (a Locus `systemPrompt` is there);
+  - the transcript has no user item (`ExternalTranscript.unwritten`; a transcript that can't be decoded counts as written);
+  - the session has nothing queued or working.
+
+  It stops the agent, deletes the row and clears `agentType` and `hidden`. The gate then shows Locus's chat again, keyed on a new agent turn if the user picks again.
+- **A chat with history.** It stays as it is. A new agent chat opens in the same project (and on the same computer when one was picked), with the box's text as its draft, and the old box empties. The handoff digest is phase 5.
+- **Settings → Models.** A "Coding agents" row under the providers says they're picked per chat, in the model sheet, and opens the Agents screen. They are never a default model.
+- **Home.** `Draft.agentId`: the bar shows the agent's pill instead of the model's. Send calls `ExternalAgents.startWith`: a new agent chat on the phone in the whole workspace, whose first message is the text, with pictures as pictures and other files as links. Turning Temporary on clears the agent.
+
+### Slash commands
+
+`AgentShortcuts` (`AgentSlash.kt`):
+
+- **Built-in words:** `/claude`, `/codex`, `/agy` and `/antigravity`, `/kiro`, `/copilot`, `/opencode`.
+- **Custom agents** answer to their name's slug ("My Agent!" → `/my-agent`). It is dropped when it collides with a built-in agent's word, `/acp`, a Locus command or alias, `/btw`, a saved prompt's name (as typed or as a slug), or an earlier custom agent's word.
+- **What the box matches:**
+  - `/co` lists the agents whose word starts with it, after Locus's own commands. A bare `/` offers `/acp`.
+  - `/codex fix the build` picks Codex and keeps "fix the build" as the draft.
+  - `/acp cl…` matches words and names.
+  - A pick does exactly what the same pick in the sheet does. `/acp` opens the sheet with the card first.
+- **In an agent's chat:**
+  - `/acp` lists the other agents under "Switch to", and their words do the same.
+  - The agent's own commands win: a word it has is not Locus's, and `/acp` means nothing to Locus when the agent has it.
+  - Switching opens a new agent chat in the same project (on the same computer when this one runs over SSH), with the rest of the line as its draft.
+
+### Tests
+
+- `AgentAdoptionTest` (core/data): conversion and its guards, a send racing the conversion both ways, unadopt rules, and the unreadable transcript. With the `appendLocus` guard removed, the two send-race tests fail.
+- `AgentPickerTest`: card placement, search, `/acp` first, the nowhere state, `agentAccess`, Install, `agentStep`, and `agentPickerData`.
+- `AgentSlashTest`: words, slugs, collisions, and every match form, including in an agent chat.
+- `AgentPickFlowTest`: conversion from `ChatViewModel`, a chat with history, a temporary chat, and home's agent pick and start.
+- `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the Where sheet.
+
+## 5. Later phases (planned)
+
+2. **Picker section and conversion** (built, section 4). A "Coding agents" card in the model sheet (after favourites and recent, before providers) with each agent's status (Ready, Needs sign-in, Not installed, Set up Linux, Runs over SSH, Checking…) and where it runs; disabled in temporary chats. Picking one in an empty Locus chat converts it in place (`ExternalAgents.adopt` under the repository's write lock: no messages, not a helper, temporary or imported chat; sets `agentType`, `hidden`), and undoes while the agent has no user message. The home composer gets `Draft.agentId`. Project defaults, Settings → Models, helper and reviewer, backups, onboarding, scheduled tasks, workflows, Telegram, process-text, compare, plan runs, voice, sub-agents and side questions don't offer agents (they serve Locus's own loop or unattended runs, or a default with a silent fallback).
+3. **Slash commands** (built, section 4): `/claude`, `/codex`, `/agy`, `/kiro`, `/copilot`, `/opencode`, custom agents by slug, and `/acp`; the agent's own commands win on collisions inside its chat.
+4. **One composer and header:** the agent chat uses `LocusComposer` in an agent variant (the ACP model and thought level as the model and effort pills; plan, tools, budget, compare, voice and aside hidden) and the normal top bar.
+5. **Handoff:** picking an agent in a chat with history starts a new agent chat with a local digest of the chat's text (scrubbed of secrets, previewed and editable) as an `ExternalItem.Handoff`; the reverse attaches the agent transcript's digest to a new Locus chat as outside content. The source chat is never edited.
+6. **Agents screen, setup only:** its chats list and home's top-bar button go; entry points from the picker, Settings and projects; "Start a chat" after install or sign-in.
+7. **Leftovers:** hiding Locus-only actions in agent chats, Needs you entries for agent permission questions.
+
+## 6. Risks
+
+- **`hidden` means three things** (helper, temporary, agent): kept apart by `Conversation.temporary` and `external`; `temporaryChats` already skips agent chats, so they're never deleted as temporary.
+- **Prompt cache:** nothing in phases 1 to 3 changes what any chat sends. A converted chat's prompt and tool list are kept unsent, and a chat goes back to Locus only while it has no messages: agent chats stay out of recent chats and chat_history, and Locus's tool list and prompts are untouched.
+- **JSON1 and the discriminator:** covered by tests on a real SQLite and on the encoder. A transcript from a newer version that fails to decode searches as empty text; the empty-chat query reads the raw JSON and still works.
+- **Downgrade:** an older build reads the same rows (no schema change); its lists just don't show agent chats.

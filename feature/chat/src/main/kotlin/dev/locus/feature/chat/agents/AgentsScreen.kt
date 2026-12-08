@@ -20,6 +20,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentQuotaState
+import androidx.compose.material3.MaterialTheme
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.color
 import dev.locus.core.data.acp.AgentSignIn
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.AddRow
@@ -103,6 +107,7 @@ fun AgentsRoute(
             onMoreSessions = viewModel::moreSessions,
             onHideSessions = viewModel::hideSessions,
             onOpenSession = { viewModel.openSession(it, onOpenChat) },
+            onRefreshQuota = viewModel::refreshQuota,
         ),
     )
 }
@@ -137,6 +142,8 @@ internal fun AgentsScreen(
     sessions: SessionsUi? = null,
     /** Opens on this sheet, "details:<agent id>", "start:…", "explain:…", "signin:…" or "custom:" (screenshots). */
     initialSheet: String? = null,
+    /** The time plan resets and readings are measured from (screenshots fix it). */
+    now: Long = System.currentTimeMillis(),
 ) {
     var sheetKey by rememberSaveable { mutableStateOf(initialSheet) }
     val project = state.projects.firstOrNull { it.id == projectId }
@@ -156,10 +163,10 @@ internal fun AgentsScreen(
                 ) { TextButton(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) } }
             }
         }
-        agentItems(state.agents, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
+        agentItems(state.agents, state.quotas, now, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
         chatItems(state.chats, actions.onOpenChat)
     }
-    sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn, sessions) { sheetKey = it } }
+    sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn, sessions, now) { sheetKey = it } }
     if (install != null) {
         val spec = state.agents.firstOrNull { it.spec.id == install.agentId }?.spec
         // After an install, Sign in goes straight to the sign-in sheet.
@@ -168,13 +175,13 @@ internal fun AgentsScreen(
 }
 
 /** The agents, as one card, with Add custom agent at its end. */
-private fun LazyListScope.agentItems(agents: List<AgentRow>, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun LazyListScope.agentItems(agents: List<AgentRow>, quotas: Map<String, AgentQuotaState>, now: Long, onOpen: (String) -> Unit, onAdd: () -> Unit) {
     item(key = "agents-label") { SectionLabel(stringResource(R.string.agents_section_agents)) }
     itemsIndexed(agents, key = { _, row -> "agent:${row.spec.id}" }) { i, row ->
         Box(Modifier.cardSegment(i, agents.size + 1)) {
             Column {
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
-                AgentListRow(row) { onOpen(row.spec.id) }
+                AgentListRow(row, quotaView(row, quotas[row.spec.id]), now) { onOpen(row.spec.id) }
             }
         }
     }
@@ -218,6 +225,7 @@ private fun AgentsSheetHost(
     actions: AgentsActions,
     signIn: AgentSignIn?,
     sessions: SessionsUi?,
+    now: Long,
     go: (String?) -> Unit,
 ) {
     val close = { go(null) }
@@ -232,7 +240,7 @@ private fun AgentsSheetHost(
     // The agent is gone (a custom one removed meanwhile): no sheet.
     if (row == null) return
     when (sheet) {
-        is AgentsSheet.Details -> DetailsSheet(row, state, projectId, actions, go)
+        is AgentsSheet.Details -> DetailsSheet(row, state, projectId, actions, now, go)
         is AgentsSheet.Explain -> ExplainSheet(row.spec, onDismiss = close) {
             actions.onExplained()
             go("start:${row.spec.id}")
@@ -248,7 +256,7 @@ private fun AgentsSheetHost(
 
 /** An agent's own sheet: what it is, its install and sign-in on the phone, and Start. */
 @Composable
-private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?, actions: AgentsActions, go: (String?) -> Unit) {
+private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?, actions: AgentsActions, now: Long, go: (String?) -> Unit) {
     val close = { go(null) }
     AgentSheet(
         row = row,
@@ -264,6 +272,9 @@ private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?
         onOpenLinux = { close(); actions.onOpenLinux() },
         // Only an agent that runs here can be asked; one that can't list sessions says so in the sheet.
         onSessions = { go("sessions:${row.spec.id}") }.takeIf { phoneReady(row) },
+        plan = quotaView(row, state.quotas[row.spec.id]),
+        now = now,
+        onRefreshQuota = { actions.onRefreshQuota(row.spec.id) },
     )
 }
 
@@ -302,14 +313,26 @@ internal fun phoneReady(row: AgentRow): Boolean = row.spec.runsOnPhone && row.st
 )
 
 @Composable
-private fun AgentListRow(row: AgentRow, onClick: () -> Unit) {
+private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: () -> Unit) {
     val (label, tone) = statusLabel(row.status)
+    // The plan's tightest window, under where it runs: "Weekly 12% left · resets Mon".
+    val quota = quotaLine(plan, now)
     ListRow(
         title = row.spec.name,
         subtitle = whereLine(row.spec),
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },
+        meta = quota?.let { (text, quotaTone) ->
+            {
+                Text(
+                    text,
+                    style = LocusType.supporting,
+                    color = if (quotaTone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else quotaTone.color(),
+                    maxLines = 2,
+                )
+            }
+        },
         trailing = { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) },
     )
 }

@@ -44,7 +44,8 @@ class ProjectsViewModel @Inject constructor(
     /** Locked chats this session hasn't unlocked are listed as "Locked chat" (docs/design/app-lock.md). */
     val lock: StateFlow<dev.locus.core.model.AppLockStatus?> = appLock?.status ?: kotlinx.coroutines.flow.MutableStateFlow(null)
 
-    val rows: StateFlow<List<ProjectRow>?> = combine(projects.all, conversations.all, conversations.emptyIds, settings.settings) { list, chats, empty, s ->
+    // Agent chats count and list with the project's other chats (docs/design/unified-agent-chats.md).
+    val rows: StateFlow<List<ProjectRow>?> = combine(projects.all, conversations.listed, conversations.listedEmptyIds, settings.settings) { list, chats, empty, s ->
         list.map { p ->
             val mine = chats.filter { it.projectId == p.id && it.id !in empty }
             val provider = s.providers.firstOrNull { it.id == p.providerId }
@@ -53,10 +54,15 @@ class ProjectsViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** A project's chats, newest first, without empty ones. */
-    fun chats(projectId: String): StateFlow<List<Conversation>> = combine(conversations.all, conversations.emptyIds) { chats, empty ->
+    /** A project's chats, agent chats included, newest first, without empty ones. */
+    fun chats(projectId: String): StateFlow<List<Conversation>> = combine(conversations.listed, conversations.listedEmptyIds) { chats, empty ->
         chats.filter { it.projectId == projectId && it.id !in empty }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The agent of each agent chat, by chat id, for its logo and name in the project's list. */
+    val agents: StateFlow<Map<String, RowAgent>> = combine(conversations.agentOfChat, settings.settings) { byChat, s ->
+        byChat.mapValues { (_, agentId) -> rowAgent(agentId, s.customAgents) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Starts a chat in [projectId] with its default model, then opens it. */
     fun newChat(projectId: String, onCreated: (String) -> Unit) = viewModelScope.launch {

@@ -23,12 +23,16 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** One chat as a launcher and Direct Share shortcut. */
-data class ChatShortcut(val id: String, val conversationId: String, val title: String, val pinned: Boolean, val rank: Int)
+/**
+ * One chat as a launcher shortcut, and a Direct Share target when [shareable]: an external agent's chat isn't
+ * one (a share lands in Locus's composer as a draft; docs/design/unified-agent-chats.md).
+ */
+data class ChatShortcut(val id: String, val conversationId: String, val title: String, val pinned: Boolean, val rank: Int, val shareable: Boolean = true)
 
 /**
  * Which chats become shortcuts (docs/design/android-bridge.md): pinned chats first, then the most
- * recent, at most [max]; never helpers, hidden chats or scheduled runs. Pure, so it is tested on the JVM.
+ * recent, at most [max]; never helpers, temporary chats or scheduled runs. External-agent chats are shortcuts
+ * (opened through the chat route's gate) but not share targets. Pure, so it is tested on the JVM.
  */
 object ChatShortcutPlan {
     /** Most launchers show four shortcuts in an app's menu, and the static ones take three. */
@@ -52,13 +56,13 @@ object ChatShortcutPlan {
     fun plan(chats: List<Conversation>, max: Int = DEFAULT_MAX, lock: AppLockSettings = AppLockSettings()): List<ChatShortcut> {
         if (max <= 0 || lock.enabled) return emptyList()
         val eligible = chats.filter { c ->
-            !c.hidden && c.parentConversationId == null && !c.title.startsWith("Scheduled: ") && c.id !in lock.lockedChats &&
+            (!c.hidden || c.external) && c.parentConversationId == null && !c.title.startsWith("Scheduled: ") && c.id !in lock.lockedChats &&
                 !dev.locus.core.model.ImportedChats.isImported(c.id)
         }
         val (pinned, rest) = eligible.partition { it.pinned }
         return (pinned.sortedByDescending { it.updatedAt } + rest.sortedByDescending { it.updatedAt })
             .take(max)
-            .mapIndexed { rank, c -> ChatShortcut(idOf(c.id), c.id, c.title.ifBlank { "Chat" }.take(MAX_LABEL), c.pinned, rank) }
+            .mapIndexed { rank, c -> ChatShortcut(idOf(c.id), c.id, c.title.ifBlank { "Chat" }.take(MAX_LABEL), c.pinned, rank, shareable = !c.external) }
     }
 
     /**
@@ -66,10 +70,10 @@ object ChatShortcutPlan {
      * targets right now ([plan]); null otherwise. Any app can put any shortcut id on a share, and Android
      * doesn't say who sent it (the share sheet starts Locus on the sharing app's behalf), so an id is
      * trusted only as far as it names a target the share sheet could have offered: never a locked,
-     * hidden, imported, helper or older chat, and nothing with Lock Locus on.
+     * hidden, imported, helper, external-agent or older chat, and nothing with Lock Locus on.
      */
     fun shareTarget(shortcutId: String?, plan: List<ChatShortcut>): String? =
-        chatOf(shortcutId)?.takeIf { id -> plan.any { it.conversationId == id } }
+        chatOf(shortcutId)?.takeIf { id -> plan.any { it.conversationId == id && it.shareable } }
 
     /** Ids published before and no longer in [now]: removed, long-lived copies included, so a deleted chat leaves no shortcut. */
     fun removed(before: Set<String>, now: List<ChatShortcut>): Set<String> = before.filter { it.startsWith(PREFIX) }.toSet() - now.map { it.id }.toSet()
@@ -96,7 +100,8 @@ class ChatShortcuts @Inject constructor(
         scope.launch {
             val max = maxChats()
             // Waits for the lock's settings, so a locked chat is never published while they load.
-            kotlinx.coroutines.flow.combine(conversations.all, appLock.status.filterNotNull()) { chats, lock -> ChatShortcutPlan.plan(chats, max, lock.settings) }
+            // The user's listed chats, agent chats included (docs/design/unified-agent-chats.md).
+            kotlinx.coroutines.flow.combine(conversations.listed, appLock.status.filterNotNull()) { chats, lock -> ChatShortcutPlan.plan(chats, max, lock.settings) }
                 .distinctUntilChanged()
                 .debounce(1_000)
                 .collect { plan ->
@@ -119,7 +124,7 @@ class ChatShortcuts @Inject constructor(
     suspend fun shareTarget(shortcutId: String?): String? {
         if (ChatShortcutPlan.chatOf(shortcutId) == null) return null
         val lock = appLock.status.filterNotNull().first().settings
-        return ChatShortcutPlan.shareTarget(shortcutId, ChatShortcutPlan.plan(conversations.all.first(), maxChats(), lock))
+        return ChatShortcutPlan.shareTarget(shortcutId, ChatShortcutPlan.plan(conversations.listed.first(), maxChats(), lock))
     }
 
     private fun maxChats(): Int =
@@ -139,7 +144,7 @@ class ChatShortcuts @Inject constructor(
                 .setIntent(intent)
                 .setRank(s.rank)
                 .setLongLived(true)
-                .setCategories(setOf(ChatShortcutPlan.SHARE_CATEGORY))
+                .apply { if (s.shareable) setCategories(setOf(ChatShortcutPlan.SHARE_CATEGORY)) }
                 .build()
         }
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)

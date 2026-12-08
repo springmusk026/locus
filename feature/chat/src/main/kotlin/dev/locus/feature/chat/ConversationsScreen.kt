@@ -150,6 +150,8 @@ fun ConversationsRoute(
     onOpenAgentIdentity: () -> Unit = {},
     /** Coding agents (docs/design/external-agents.md): Claude, Codex, Gemini and others in a chat. */
     onOpenAgents: () -> Unit = {},
+    /** The terminal with a command typed in (an agent's sign-in after an install from the model sheet). */
+    onOpenTerminalCommand: (String) -> Unit = {},
     viewModel: ConversationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -202,6 +204,8 @@ fun ConversationsRoute(
             onRemoveAttachment = viewModel::removeAttachment,
             setTemporary = viewModel::setTemporary,
             onTemporaryExplained = viewModel::temporaryExplained,
+            // Linux is set up from the Workspace (Files → Linux).
+            agents = viewModel.agentActions(AgentPickActions(openAgents = onOpenAgents, openLinux = onOpenWorkspace, openTerminal = onOpenTerminalCommand)),
         )
     }
     ConversationsScreen(
@@ -220,7 +224,14 @@ fun ConversationsRoute(
         waiting = waiting,
         activeTool = activeTool,
         actions = HomeActions(
-            onStart = { text -> localNetwork.run(composer.settings.provider?.baseUrl.orEmpty()) { viewModel.start(text, onOpenConversation) } },
+            onStart = { text ->
+                // A coding agent's chat sends nothing to a model provider, so no local-network check.
+                if (composer.settings.agents?.chosen != null) {
+                    viewModel.start(text, onOpenConversation)
+                } else {
+                    localNetwork.run(composer.settings.provider?.baseUrl.orEmpty()) { viewModel.start(text, onOpenConversation) }
+                }
+            },
             onNewChat = { viewModel.newConversation(onOpenConversation) },
             onOpenConversation = onOpenConversation,
             onOpenMessage = onOpenMessage,
@@ -311,10 +322,12 @@ private fun ConversationRow.shownTitle(): String = if (redacted) stringResource(
 /** A locked chat leads with the padlock instead of its model's logo. */
 @Composable
 private fun ChatLeading(row: ConversationRow) {
-    if (row.locked) {
-        IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
-    } else {
-        ProviderBadge(row.providerName, row.providerUrl, row.onDevice, size = IconSize.tile, model = row.model)
+    val agent = row.agent
+    when {
+        row.locked -> IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
+        // A coding agent's chat: its logo where a Locus chat shows its provider (docs/design/unified-agent-chats.md).
+        agent != null -> dev.locus.feature.chat.agents.AgentLogo(agent.id, size = IconSize.tile)
+        else -> ProviderBadge(row.providerName, row.providerUrl, row.onDevice, size = IconSize.tile, model = row.model)
     }
 }
 
@@ -799,7 +812,14 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                         maxLines = 1,
                     )
                     else -> SupportingText(
-                        listOf(relativeTime(row.conversation.updatedAt), if (row.isScheduledRun) stringResource(R.string.chat_home_scheduled_task) else providerName(row.providerName))
+                        listOf(
+                            relativeTime(row.conversation.updatedAt),
+                            when {
+                                row.agent != null -> row.agent.name
+                                row.isScheduledRun -> stringResource(R.string.chat_home_scheduled_task)
+                                else -> providerName(row.providerName)
+                            },
+                        )
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         maxLines = 1,
                     )

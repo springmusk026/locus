@@ -113,7 +113,7 @@ data class ExternalTranscript(
         is AcpUpdate.Usage -> copy(usage = ExternalUsage(update.usage.used, update.usage.size, update.usage.cost, update.usage.currency))
         // The user's own words come back only when session/load replays a session ([history]).
         // Shown elsewhere (mode switcher, options, title) or not at all.
-        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.ConfigOptions, is AcpUpdate.Other -> this
+        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.ConfigOptions, is AcpUpdate.PlanLimit, is AcpUpdate.Other -> this
     }
 
     /**
@@ -165,6 +165,13 @@ data class ExternalTranscript(
 
         /** A stored transcript; an unreadable one (from a newer version) starts empty rather than failing. */
         fun decode(text: String): ExternalTranscript = runCatching { JSON.decodeFromString(serializer(), text) }.getOrDefault(ExternalTranscript())
+
+        /**
+         * Whether stored [text] is a transcript the user never wrote in. One that can't be read (from a newer version)
+         * counts as written in: a chat is only turned back into Locus's while that's certain.
+         */
+        fun unwritten(text: String): Boolean =
+            runCatching { JSON.decodeFromString(serializer(), text) }.map { t -> t.items.none { it is ExternalItem.User } }.getOrDefault(false)
     }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
+import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
@@ -72,6 +73,10 @@ fun ExternalChatRoute(
     onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
     /** Opens another external chat (an earlier session of the agent's). */
     onOpenChat: (String) -> Unit = {},
+    /** Opens a new chat with another agent, with a draft for its box (`/acp`). */
+    onSwitchChat: (id: String, draft: String?) -> Unit = { _, _ -> },
+    /** Text for the box on arrival (a new chat started from another with the box's text); the chat's own draft goes first. */
+    draft: String? = null,
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
 ) {
@@ -84,6 +89,9 @@ fun ExternalChatRoute(
     val files by viewModel.files.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val quota by viewModel.quota.collectAsStateWithLifecycle()
+    val chatCredits by viewModel.chatCredits.collectAsStateWithLifecycle()
+    val others by viewModel.others.collectAsStateWithLifecycle()
     // The `@` list: the session folder's files, for an agent on the phone.
     val where = header?.where
     val projectId = header?.projectId
@@ -98,12 +106,16 @@ fun ExternalChatRoute(
             changed = changed,
             install = install?.takeIf { it.agentId == header?.spec?.id },
             signIn = signIn,
-            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat) }
+            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
                 .let { a -> if (pictures) a else a.withoutPictures() },
+            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
+            others = others,
             files = files,
             attachments = attachments,
             mentions = mentions,
             sessions = sessions,
+            quota = quota,
+            chatCredits = chatCredits,
         )
     }
 }
@@ -116,6 +128,7 @@ private fun externalActions(
     onOpenLinux: () -> Unit,
     onOpenWorkspaceFile: (String, Int?) -> Unit,
     onOpenChat: (String) -> Unit,
+    onSwitchChat: (String, String?) -> Unit,
 ) = ExternalChatActions(
     onBack = onBack,
     onSend = viewModel::send,
@@ -154,6 +167,10 @@ private fun externalActions(
         onHide = viewModel::hideSessions,
         onOpen = { info -> viewModel.openSession(info, onOpenChat) },
     ),
+    onRefreshQuota = viewModel::refreshQuota,
+    onDraftChange = viewModel::setDraft,
+    onUnadopt = viewModel::unadopt,
+    onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
 )
 
 @Composable
@@ -176,8 +193,18 @@ internal fun ExternalChatScreen(
     mentions: ComposerMentions? = null,
     /** The earlier sessions sheet; null while closed. */
     sessions: SessionsUi? = null,
+    /** The agent's plan quota as known; null: not read. */
+    quota: AgentQuotaState? = null,
+    /** Credits this chat's turns used (Kiro). */
+    chatCredits: Double? = null,
+    /** Opens on the usage sheet (screenshots). */
+    initialUsage: Boolean = false,
+    now: Long = System.currentTimeMillis(),
+    /** The other agents, for `/acp` and their words ("Switch to"). */
+    others: List<AgentRow> = emptyList(),
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
+    val setText = { t: String -> text = t; actions.onDraftChange(t) }
     // The sign-in sheet opens by itself when the agent comes to need one; closed, the banner's Sign in opens it again.
     val needsSignIn = state.phase is ExternalPhase.SignIn
     var signInOpen by rememberSaveable { mutableStateOf(needsSignIn && signInSheet) }
@@ -189,15 +216,15 @@ internal fun ExternalChatScreen(
     var outputOpen by rememberSaveable { mutableStateOf(initialOutput) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // The agent's own sheets: "mode", "usage" or "option:<id>".
-    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(if (initialUsage) USAGE_SHEET else null) }
+    val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     LocusScreen(
         title = header?.title ?: header?.spec?.name.orEmpty(),
         onBack = actions.onBack,
         status = header?.let { h -> { HeaderLine(h) } },
         actions = {
             if (header != null) {
-                // The agent's own report of its context (usage_update); nothing when it sends none.
-                state.transcript.usage?.let { u -> ContextMeter(u.fraction, u.used, onClick = { sheet = USAGE_SHEET }) }
+                UsageButton(state, plan != null) { sheet = USAGE_SHEET }
                 ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { confirmDelete = true }
             }
         },
@@ -211,8 +238,9 @@ internal fun ExternalChatScreen(
                     mentions = mentions,
                     onOption = { o -> sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
+                    switchTo = rememberAgentSwitch(header, state, others, setText, actions.onSwitch),
                 )
-                ChatDock(header, state, actions, sheets, text, onTextChange = { text = it }, offer) {
+                ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) {
                     actions.onSend(text)
                     text = ""
                 }
@@ -222,7 +250,7 @@ internal fun ExternalChatScreen(
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
         ChatBody(header, found, state, changed, actions, padding, extras)
     }
-    if (header != null) AgentSheets(header, state, actions, sessions, sheet) { sheet = null }
+    if (header != null) AgentSheets(header, state, actions, sessions, sheet, UsagePlan(plan, now, chatCredits)) { sheet = null }
     if (confirmDelete) DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { confirmDelete = false; actions.onDelete() }) { confirmDelete = false }
     if (header != null) {
         ChatSheets(
@@ -250,13 +278,18 @@ private fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () -
 
 /** The agent's option, mode, usage and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
-private fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, close: () -> Unit) {
+private fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, close: () -> Unit) {
     val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
     val usage = state.transcript.usage
     val modes = state.modePicker
     when {
         option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
-        sheet == USAGE_SHEET && usage != null -> UsageSheet(header.spec.name, usage, onDismiss = close)
+        sheet == USAGE_SHEET && (usage != null || plan.view != null) -> UsageSheet(
+            header.spec.name, usage, onDismiss = close,
+            plan = plan,
+            onRefreshQuota = actions.onRefreshQuota,
+            onTerminal = { command -> close(); actions.onOpenTerminal(command) },
+        )
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
     }
     if (sessions != null) {
@@ -287,7 +320,7 @@ private fun ChatBody(
             action = { OutlinedButton(onClick = actions.onBack) { Text(stringResource(R.string.external_back)) } },
         )
         header == null -> LoadingState(Modifier.padding(padding))
-        state.transcript.items.isEmpty() -> EmptyChat(header, Modifier.padding(padding))
+        state.transcript.items.isEmpty() -> EmptyChat(header, Modifier.padding(padding), onUnadopt = actions.onUnadopt.takeIf { header.adopted && state.queued == null && !state.working })
         else -> Transcript(state, changed, actions.changes, header.spec.name, padding, extras)
     }
 }
@@ -353,7 +386,7 @@ private fun HeaderLine(header: ExternalChatHeader) {
 
 /** A new chat: who it's with, where, and the one thing to know about its tools. */
 @Composable
-private fun EmptyChat(header: ExternalChatHeader, modifier: Modifier = Modifier) {
+private fun EmptyChat(header: ExternalChatHeader, modifier: Modifier = Modifier, onUnadopt: (() -> Unit)? = null) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.xxl),
         verticalArrangement = Arrangement.Center,
@@ -376,6 +409,48 @@ private fun EmptyChat(header: ExternalChatHeader, modifier: Modifier = Modifier)
             stringResource(R.string.external_empty_tools, header.spec.name),
             Modifier.padding(top = Spacing.md).widthIn(max = Sizes.readable),
             textAlign = TextAlign.Center,
+        )
+        // Turned into the agent's chat from an empty Locus chat: until something is sent, it can go back.
+        if (onUnadopt != null) {
+            OutlinedButton(onClick = onUnadopt, modifier = Modifier.padding(top = Spacing.lg)) {
+                Text(stringResource(R.string.agents_unadopt))
+            }
+        }
+    }
+}
+
+/**
+ * The other agents for this chat's `/` list (docs/design/unified-agent-chats.md, "Slash commands"): `/acp` and their
+ * words, after the agent's own commands, which win when a word is both. A pick starts a new chat with that agent
+ * where this one runs, the text after the word in its box.
+ */
+@Composable
+private fun rememberAgentSwitch(
+    header: ExternalChatHeader,
+    state: ExternalChatState,
+    others: List<AgentRow>,
+    onTextChange: (String) -> Unit,
+    onSwitch: (String, String) -> Unit,
+): dev.locus.feature.chat.ComposerAgentSlash? {
+    if (others.isEmpty()) return null
+    val own = remember(state.commands) { state.commands.map { it.word.lowercase() }.toSet() }
+    val specs = others.map { it.spec }
+    val shortcuts = remember(specs, own) {
+        dev.locus.feature.chat.AgentShortcuts.of(specs, own).mapNotNull { s ->
+            val free = s.words.filter { it !in own }
+            free.firstOrNull()?.let { s.copy(word = it, aliases = free.drop(1)) }
+        }
+    }
+    // On a computer, the new chat runs there too; on the phone, only agents that run on the phone can.
+    val machine = (header.where as? ExternalWhere.Ssh)?.let { AgentMachine(it.hostId, it.hostLabel, it.cwd) }
+    val switch by androidx.compose.runtime.rememberUpdatedState(onSwitch)
+    return remember(shortcuts, others, machine) {
+        dev.locus.feature.chat.ComposerAgentSlash(
+            shortcuts,
+            dev.locus.feature.chat.AgentPickerData(agents = others, machine = machine),
+            temporary = false,
+            onPick = { id, draft -> onTextChange(draft); switch(id, draft) },
+            onAcp = { onTextChange("/acp ") },
         )
     }
 }

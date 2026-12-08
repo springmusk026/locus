@@ -46,6 +46,7 @@ class ExternalSessionFeaturesTest {
         initial: ExternalTranscript = ExternalTranscript(),
         store: Store = Store(),
         starter: TerminalStarter? = null,
+        onQuota: (QuotaSignal) -> Unit = {},
         configure: (FakeAcpAgent) -> Unit = {},
     ) = ExternalAgentSession(
         chatId = "c1",
@@ -59,7 +60,27 @@ class ExternalSessionFeaturesTest {
         parent = backgroundScope,
         persistDelayMs = 10,
         terminalStarter = starter,
+        onQuota = onQuota,
     )
+
+    @Test
+    fun `the plan window on a usage_update and Kiro's credits per turn are passed on`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val signals = java.util.Collections.synchronizedList(mutableListOf<QuotaSignal>())
+        val s = session(agents, onQuota = { signals += it }, configure = { a -> like("claude", a) })
+        s.connect()
+        s.state.first { it.phase == ExternalPhase.Ready }
+        val agent = agents.single()
+        agent.send(Json.parseToJsonElement("""{"jsonrpc":"2.0","method":"_kiro.dev/metadata","params":{"sessionId":"s1","contextUsagePercentage":3.6,"meteringUsage":[{"unit":"credit","value":0.25}]}}""").jsonObject)
+        agent.update(
+            Json.parseToJsonElement(
+                """{"sessionUpdate":"usage_update","used":1000,"size":200000,"_meta":{"_claude/rateLimit":{"status":"allowed","rateLimitType":"five_hour","utilization":0.4,"resetsAt":1796746433}}}""",
+            ).jsonObject,
+        )
+        s.state.first { it.transcript.usage != null }
+        assertEquals(listOf(QuotaSignal.Credits(0.25), QuotaSignal.Window(QuotaWindow(QuotaWindow.Kind.FIVE_HOUR, used = 0.4, resetsAt = 1_796_746_433_000L))), signals.toList())
+        assertEquals(1000, s.state.value.transcript.usage?.used)
+    }
 
     @Test
     fun `an option changes at once, then follows the agent's answer`() = runTest {

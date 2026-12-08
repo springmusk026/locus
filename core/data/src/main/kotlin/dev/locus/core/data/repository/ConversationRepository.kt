@@ -28,7 +28,9 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +55,11 @@ class ConversationRepository @Inject constructor(
     private val chatOnlyRule: ChatOnlyRule = ChatOnlyRule.Never,
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"): deleted with the chat. Null in tests without it. */
     private val browserPages: dev.locus.core.browser.BrowserPages? = null,
+    /**
+     * External-agent chats (docs/design/unified-agent-chats.md), for the user's lists only ([listed],
+     * [listedEmptyIds], [searchListed]); null in tests without them.
+     */
+    private val externalChats: dev.locus.core.database.ExternalAgentChatDao? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -64,14 +71,33 @@ class ConversationRepository @Inject constructor(
      */
     internal var discoveryForNewChats: String? = dev.locus.core.model.DiscoveryTools.CURRENT
 
-    /** The user's chats; helper (sub-agent) chats are hidden. */
+    /**
+     * The user's Locus chats; helper (sub-agent), temporary and external-agent chats are hidden. This is what
+     * the model may see (recent chats in a new chat's prompt, chat_history, memory suggestions) and what
+     * recovery walks, so agent chats must never be in it. Lists use [listed].
+     */
     val all: Flow<List<Conversation>> = conversations.observeVisible().map { list -> list.map { it.toModel() } }
+
+    /**
+     * The chats the user's lists show (home, search, projects, launcher shortcuts): [all] plus external-agent
+     * chats (docs/design/unified-agent-chats.md). Never for anything the model reads.
+     */
+    val listed: Flow<List<Conversation>> = conversations.observeListed().map { list -> list.map { it.toModel() } }
+
+    /** Ids of [listed] chats nobody wrote in yet: empty Locus chats and agent chats without a message from the user. */
+    val listedEmptyIds: Flow<Set<String>> = externalChats?.let { dao -> combine(emptyIds(), dao.observeEmptyIds()) { own, agents -> own + agents } } ?: emptyIds()
+
+    /** Each external-agent chat's agent ([dev.locus.core.database.ExternalAgentChatEntity.agentId]), by chat id. */
+    val agentOfChat: Flow<Map<String, String>> =
+        externalChats?.observeRows()?.map { rows -> rows.associate { it.conversationId to it.agentId } } ?: flowOf(emptyMap())
 
     /** Every chat, helpers included, for screens that account for work (Activity, Insights). */
     val allWithHelpers: Flow<List<Conversation>> = conversations.observeAll().map { list -> list.map { it.toModel() } }
 
     /** Ids of chats with no messages yet (opened and left), so lists can hide them. */
-    val emptyIds: Flow<Set<String>> = conversations.observeEmptyIds().map { it.toSet() }
+    val emptyIds: Flow<Set<String>> = emptyIds()
+
+    private fun emptyIds(): Flow<Set<String>> = conversations.observeEmptyIds().map { it.toSet() }
 
     fun observe(id: String): Flow<Conversation?> = conversations.observe(id).map { it?.toModel() }
 
@@ -208,7 +234,8 @@ class ConversationRepository @Inject constructor(
         if (replacing == null) {
             // The first message fixes the chat's tool list: settle it from the model it starts on, as known now.
             if (messages.leaf(conversationId) == null) settleChatOnly(conversationId)
-            append(message)
+            // Turned into a coding agent's chat meanwhile: the message isn't Locus's to keep (see [appendLocus]).
+            if (!appendLocus(message)) return message
         } else {
             writes.withLock { messages.insertAsLeaf(message.toEntity(parentId = messages.parentOf(replacing)), message.createdAt) }
         }
@@ -389,7 +416,7 @@ class ConversationRepository @Inject constructor(
 
     suspend fun setPinned(id: String, pinned: Boolean) = conversations.setPinned(id, pinned)
 
-    private val chatSearch = ChatSearch(
+    private val chatSearchSource: SearchSource =
         object : SearchSource {
             override suspend fun chats() = allOnce()
 
@@ -400,8 +427,9 @@ class ConversationRepository @Inject constructor(
                 val tree = MessageTree(links.map { TreeNode(it.id, it.parentId) })
                 return tree.path(tree.leaf(links.firstOrNull()?.activeLeafId)).toSet()
             }
-        },
-    )
+        }
+
+    private val chatSearch = ChatSearch(chatSearchSource)
 
     /**
      * The user's chats matching [query] (words match as prefixes, "quoted phrases" exactly), one per
@@ -410,6 +438,42 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun search(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> =
         chatSearch.search(query, limit, snippetTokens)
+
+    /** [search] over [listed] chats instead: titles of agent chats match too. */
+    private val listedSearch = ChatSearch(
+        object : SearchSource by chatSearchSource {
+            override suspend fun chats() = listed.first()
+        },
+    )
+
+    /**
+     * Search for the user's lists (home's search; docs/design/unified-agent-chats.md): [search] over [listed]
+     * chats, plus external-agent chats whose transcript (the user's and the agent's words) has every term,
+     * as hits without a snippet. Never for the model: chat_history uses [search].
+     */
+    suspend fun searchListed(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> {
+        val hits = listedSearch.search(query, limit, snippetTokens)
+        val parsed = dev.locus.core.data.search.SearchQuery.parse(query)
+        // Like message text, transcripts are searched only for words of two letters or more.
+        val longest = parsed.terms.flatMap { it.words }.maxByOrNull { it.length }
+        val dao = externalChats
+        if (dao == null || longest == null) return hits
+        val found = hits.mapTo(HashSet()) { it.conversation.id }
+        val chats = listed.first().associateBy { it.id }
+        val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
+            .filter { it.conversationId !in found && parsed.matchesTitle(transcriptText(it.transcript)) }
+            .mapNotNull { row -> chats[row.conversationId]?.let { ChatSearchHit(it) } }
+        return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
+    }
+
+    /** What an agent chat's transcript says, the user's and the agent's words, for [searchListed]. */
+    private fun transcriptText(json: String): String = dev.locus.core.data.acp.ExternalTranscript.decode(json).items.joinToString("\n") { item ->
+        when (item) {
+            is dev.locus.core.data.acp.ExternalItem.User -> item.text
+            is dev.locus.core.data.acp.ExternalItem.Agent -> item.text
+            else -> ""
+        }
+    }
 
     // ---- Imported chats (docs/design/import-chats.md) -------------------------------------------------
 
@@ -422,8 +486,65 @@ class ConversationRepository @Inject constructor(
     }
 
     /** Adds [message] at the end of the active branch and makes it the leaf. */
-    override suspend fun append(message: Message) = writes.withLock {
+    override suspend fun append(message: Message) {
+        appendLocus(message)
+    }
+
+    /**
+     * [append], unless the chat is a coding agent's (docs/design/unified-agent-chats.md): one turned into an agent
+     * chat by [adoptForAgent] while a send was on its way stores nothing. Checked under [writes], which the
+     * conversion holds too, so either the message lands first (and the conversion is refused) or it isn't stored.
+     */
+    private suspend fun appendLocus(message: Message): Boolean = writes.withLock {
+        if (conversations.get(message.conversationId)?.agentType == Conversation.EXTERNAL_AGENT) return@withLock false
         messages.insertAsLeaf(message.toEntity(parentId = messages.leaf(message.conversationId)), message.createdAt)
+        true
+    }
+
+    /** How [adoptForAgent] went. */
+    enum class Adoption {
+        /** The chat is the agent's now. */
+        ADOPTED,
+
+        /** Something was sent in it: it stays Locus's (a new agent chat is the way). */
+        HAS_MESSAGES,
+
+        /** Not a chat that can be an agent's: gone, a helper's, temporary, imported, already an agent's, or [adoptForAgent]'s row said no. */
+        REFUSED,
+    }
+
+    /**
+     * Turns empty chat [id] into a coding agent's in place (docs/design/unified-agent-chats.md, "Picking an agent"):
+     * the agent's row from [row] (given the chat, so it can use its project; null refuses), then `agentType` and
+     * `hidden`, which keep it out of everything the model reads. Its frozen prompt and model stay as they were and
+     * are never sent. Under [writes], with the checks that it has no message and is the user's own, kept chat.
+     */
+    suspend fun adoptForAgent(id: String, row: suspend (Conversation) -> dev.locus.core.database.ExternalAgentChatEntity?): Adoption = writes.withLock {
+        val dao = externalChats ?: return@withLock Adoption.REFUSED
+        val chat = conversations.get(id)?.toModel() ?: return@withLock Adoption.REFUSED
+        if (messages.leaf(id) != null) return@withLock Adoption.HAS_MESSAGES
+        val refused = chat.external || chat.hidden || chat.parentConversationId != null || dev.locus.core.model.ImportedChats.isImported(id)
+        val entity = if (refused) null else row(chat)?.takeIf { it.conversationId == id }
+        if (entity == null) return@withLock Adoption.REFUSED
+        dao.upsert(entity)
+        conversations.setAgentType(id, Conversation.EXTERNAL_AGENT, hidden = true)
+        Adoption.ADOPTED
+    }
+
+    /**
+     * Undoes [adoptForAgent] while the user hasn't written to the agent: the agent's row goes, and the chat is Locus's
+     * again with the prompt it was made with. False for an agent chat made as one (it has no Locus prompt), one
+     * written in, or one whose transcript can't be read. The caller stops the agent first.
+     */
+    suspend fun unadoptAgent(id: String): Boolean = writes.withLock {
+        val dao = externalChats ?: return@withLock false
+        val chat = conversations.get(id) ?: return@withLock false
+        val row = dao.get(id) ?: return@withLock false
+        val adopted = chat.agentType == Conversation.EXTERNAL_AGENT && chat.parentConversationId == null && chat.systemPrompt.isNotBlank()
+        if (!adopted || !dev.locus.core.data.acp.ExternalTranscript.unwritten(row.transcript)) return@withLock false
+        dao.delete(id)
+        conversations.setAgentType(id, null, hidden = false)
+        true
     }
 
     override suspend fun record(entry: AuditEntry) = audit.insert(entry.toEntity())
@@ -487,6 +608,9 @@ class ConversationRepository @Inject constructor(
         }
 
         private const val FORK_TITLE_MAX = 40
+
+        /** Agent chats whose transcript has a search's longest word, looked at further by [searchListed]. */
+        private const val TRANSCRIPT_CANDIDATES = 200
 
         const val FORK_SUFFIX = " (fork)"
 

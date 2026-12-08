@@ -129,6 +129,7 @@ fun ProjectRoute(
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val chatsFlow = remember(projectId) { viewModel.chats(projectId) }
     val chats by chatsFlow.collectAsStateWithLifecycle()
+    val agents by viewModel.agents.collectAsStateWithLifecycle()
     // A locked chat this session hasn't unlocked is listed as "Locked chat" (docs/design/app-lock.md).
     val lock = viewModel.lock.collectAsStateWithLifecycle().value ?: dev.locus.core.model.AppLockStatus()
     val row = rows?.firstOrNull { it.project.id == projectId }
@@ -208,9 +209,11 @@ fun ProjectRoute(
                     Box(Modifier.cardSegment(i, chats.size)) {
                         Column {
                             if (i > 0) GroupDivider()
+                            // An agent chat names its agent beside the time (no leading icon: Locus's chats here have none).
+                            val agent = agents[c.id]?.takeIf { c.external }
                             ListRow(
                                 title = if (lock.redactInApp(c.id)) stringResource(R.string.chat_lock_hidden_title) else c.title,
-                                subtitle = relativeTime(c.updatedAt),
+                                subtitle = listOfNotNull(relativeTime(c.updatedAt), agent?.name).joinToString(" · "),
                                 onClick = { onOpenChat(c.id) },
                                 trailing = { RowChevron() },
                             )

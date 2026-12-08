@@ -1499,4 +1499,6 @@
         <item quantity="one">%1$d model chosen</item>
         <item quantity="other">%1$d models chosen</item>
     </plurals>
+    <string name="settings_models_agents_title">Coding agents</string>
+    <string name="settings_models_agents_note">Claude Code, Codex and the others are picked per chat, in its model sheet. Set them up here.</string>
 </resources>

@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -82,6 +85,20 @@ data class ExternalChatInfo(
     }
 }
 
+/**
+ * What an external-agent chat's agent is doing now, for the chat lists (docs/design/unified-agent-chats.md):
+ * [working] on a turn, or [asking] the user something (a permission question, or a sign-in a waiting message needs).
+ */
+data class ExternalActivity(val working: Boolean, val asking: Boolean) {
+    companion object {
+        /** [state] as the lists show it; null when the agent is idle and needs nothing. */
+        fun of(state: ExternalChatState): ExternalActivity? {
+            val asking = state.permissions.isNotEmpty() || (state.phase is ExternalPhase.SignIn && state.queued != null)
+            return ExternalActivity(state.working, asking).takeIf { it.working || it.asking }
+        }
+    }
+}
+
 /** An install in progress or just finished: the step it's on (1-based) and the end of its output. */
 data class AgentInstall(
     val agentId: String,
@@ -117,7 +134,11 @@ class ExternalAgents @Inject constructor(
     private val runs: ExternalRuns,
     /** Signing agents in on the phone, and checking whether they are. */
     val signIns: AgentSignIns,
+    /** Each agent's plan quota, read with its own tools on the phone (docs/design/external-agents.md, "Plan quota"). */
+    val quotas: AgentQuotas,
     @param:ApplicationScope private val scope: CoroutineScope,
+    /** Turning an empty Locus chat into an agent's and back, under its write lock (docs/design/unified-agent-chats.md). */
+    private val chatRepository: dev.locus.core.data.repository.ConversationRepository,
 ) {
     private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
@@ -159,6 +180,26 @@ class ExternalAgents @Inject constructor(
         withContext(Dispatchers.IO) { agentFiles.resolve(chatId, path, name, null, stored = false, onPhone = onPhone) }
     private val sessions = ConcurrentHashMap<String, ExternalAgentSession>()
     private val sessionLock = Mutex()
+
+    /** [sessions] as a flow, for [activity]. */
+    private val opened = MutableStateFlow<Map<String, ExternalAgentSession>>(emptyMap())
+
+    /**
+     * What each open chat's agent is doing, by chat id, for home's rows and project counts: only chats whose
+     * agent works or waits for the user. A turn counts as working from [ExternalRuns] too.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val activity: Flow<Map<String, ExternalActivity>> = opened.flatMapLatest { open ->
+        if (open.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(open.map { (id, session) -> session.state.map { id to ExternalActivity.of(it) }.distinctUntilChanged() }) { pairs ->
+                pairs.mapNotNull { (id, a) -> a?.let { id to it } }.toMap()
+            }
+        }
+    }.combine(runs.active) { bySession, busy ->
+        bySession + busy.associateWith { id -> bySession[id]?.copy(working = true) ?: ExternalActivity(working = true, asking = false) }
+    }.distinctUntilChanged()
 
     /** Built-in agents, then the user's own. */
     val agents: Flow<List<ExternalAgentSpec>> = settings.settings.map { s -> AgentCatalog.builtIn + s.customAgents.map(ExternalAgentSpec::custom) }
@@ -220,6 +261,8 @@ class ExternalAgents @Inject constructor(
                 val signed = checkAll(toCheck)
                 // Agents no longer installed (or no longer checked) drop their old answer.
                 signedIn.value = signed
+                // Then their plans, one at a time and only as often as each allows: those installed and not known to be signed out.
+                quotas.refreshAll(list.filter { it.binary in present && it.credentialCheck != null && signed[it.id] != false })
             } finally {
                 checking.value = emptySet()
                 refreshing.unlock()
@@ -229,6 +272,19 @@ class ExternalAgents @Inject constructor(
                 refresh()
             }
         }
+    }
+
+    /** When [refreshIfStale] last looked. */
+    @Volatile private var lastLook = 0L
+
+    /**
+     * [refresh] for the model sheet's Coding agents (docs/design/unified-agent-chats.md), which opens often: at most
+     * once a minute, and (as [refresh]) only once Linux is installed. Between looks the sheet shows the last answers.
+     */
+    fun refreshIfStale(now: Long = System.currentTimeMillis()) {
+        if (now - lastLook < STALE_MS && lastLook != 0L) return
+        lastLook = now
+        refresh()
     }
 
     /**
@@ -256,6 +312,14 @@ class ExternalAgents @Inject constructor(
                 signIns.current.value?.takeIf { it.phase == AgentSignIn.Phase.SignedIn }?.let { done -> outcomes.update { it - done.agentId } }
                 refresh()
             }
+        }
+    }
+
+    /** Reads [agentId]'s plan on the phone when its policy allows; [force]: the user tapped Refresh. */
+    fun refreshQuota(agentId: String, force: Boolean = false) {
+        scope.launch {
+            val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: return@launch
+            if (linux.isInstalled && spec.runsOnPhone) quotas.refresh(spec, force)
         }
     }
 
@@ -405,6 +469,68 @@ class ExternalAgents @Inject constructor(
         return id
     }
 
+    /**
+     * Turns empty Locus chat [chatId] into a chat with [agentId] in place, in its project's folder on the phone or,
+     * with [hostId], on the machine the project is linked to (docs/design/unified-agent-chats.md, "Picking an agent").
+     * Refused for an unknown agent, a machine the project isn't linked to, and anything
+     * [dev.locus.core.data.repository.ConversationRepository.adoptForAgent] refuses.
+     */
+    suspend fun adopt(chatId: String, agentId: String, hostId: String?): dev.locus.core.data.repository.ConversationRepository.Adoption {
+        val s = settings.current()
+        if (AgentCatalog.find(agentId, s.customAgents) == null) return dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED
+        return chatRepository.adoptForAgent(chatId) { chat ->
+            val cwd = if (hostId == null) {
+                ExternalWhere.Phone(projects.get(chat.projectId)?.folder.orEmpty()).cwd
+            } else {
+                chat.projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId }?.folder
+            }
+            val now = System.currentTimeMillis()
+            cwd?.let { ExternalAgentChatEntity(chatId, agentId, hostId, it, null, ExternalTranscript().encode(), now, now) }
+        }
+    }
+
+    /**
+     * Gives chat [chatId] back to Locus while the user hasn't written to its agent (an agent picked by mistake): its
+     * agent stops and its row goes. False when it can't ([dev.locus.core.data.repository.ConversationRepository.unadoptAgent]).
+     */
+    suspend fun unadopt(chatId: String): Boolean {
+        // A message on its way (queued for a sign-in, or being sent) counts as written.
+        val given = sessions[chatId]?.state?.value?.let(::sentSomething) != true && chatRepository.unadoptAgent(chatId)
+        if (given) {
+            sessions.remove(chatId)?.dispose()
+            leaving.remove(chatId)?.cancel()
+            opened.value = sessions.toMap()
+            runs.busy(chatId, false)
+        }
+        return given
+    }
+
+    /** The user wrote to the agent in [state], or a message is queued or being sent. */
+    private fun sentSomething(state: ExternalChatState): Boolean =
+        state.queued != null || state.working || state.transcript.items.any { it is ExternalItem.User }
+
+    /**
+     * A new chat with [agentId] whose first message is [text] with [attachments] (Locus's copies in the workspace):
+     * pictures go as pictures, other files as links to them. For the home composer (docs/design/unified-agent-chats.md),
+     * on the phone in the whole workspace. The message waits for the agent to start, and for a sign-in it needs.
+     */
+    suspend fun startWith(agentId: String, text: String, attachments: List<dev.locus.core.model.Part.Attachment>): String {
+        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.name
+        val id = create(agentId, projectId = null, hostId = null, title = title)
+        val session = open(id) ?: return id
+        val where = session.where as? ExternalWhere.Phone ?: ExternalWhere.Phone("")
+        val pictures = attachments.filter { it.mimeType.startsWith("image/") }.mapNotNull { a ->
+            pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
+        }
+        val others = attachments.filterNot { it.mimeType.startsWith("image/") }.mapNotNull { a ->
+            runCatching { workspace.stored(java.io.File(a.path)) }.getOrNull()
+        }
+        val files = mentionBlocks(where, others, embed = false)
+        val sent = files + pictures
+        session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
+        return id
+    }
+
     /** The chat's session, made from what's stored the first time it's asked for; null when the chat is gone. */
     suspend fun open(chatId: String): ExternalAgentSession? = sessionLock.withLock {
         // Back in the chat before its agent was stopped: it keeps running.
@@ -428,7 +554,12 @@ class ExternalAgents @Inject constructor(
             store = Store(),
             files = if (where is ExternalWhere.Phone) files else null,
             parent = scope,
-            onBusy = { on -> runs.busy(chatId, on) },
+            onBusy = { on ->
+                runs.busy(chatId, on)
+                // A turn on the phone moved the plan's windows; over SSH it may be another account's.
+                if (!on && where is ExternalWhere.Phone) quotas.afterTurn(spec)
+            },
+            onQuota = { signal -> if (where is ExternalWhere.Phone) quotas.onSignal(spec.id, chatId, signal) },
             signedIn = { signedIn(spec, where) },
             // Terminals only on the phone, where the folder is Locus's to guard; the project's command rules apply as to Locus's own.
             terminalStarter = if (where is ExternalWhere.Phone) terminals else null,
@@ -436,6 +567,7 @@ class ExternalAgents @Inject constructor(
             media = media,
         )
         sessions[chatId] = session
+        opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
         session
     }
@@ -458,6 +590,7 @@ class ExternalAgents @Inject constructor(
     /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
     suspend fun delete(chatId: String) {
         sessions.remove(chatId)?.dispose()
+        opened.value = sessions.toMap()
         runs.busy(chatId, false)
         conversations.delete(chatId)
     }
@@ -553,6 +686,9 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
         private const val TITLE_CHARS = 60
+
+        /** How long the model sheet's agent states count as fresh ([refreshIfStale]). */
+        private const val STALE_MS = 60_000L
 
         /** Largest project file sent as its text (an embedded resource) rather than a link: 64 KB. */
         const val MAX_EMBED = 64L * 1024

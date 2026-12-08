@@ -173,26 +173,29 @@ internal fun sessionTime(iso: String): String = runCatching {
         .withZone(java.time.ZoneId.systemDefault()).format(instant)
 }.getOrDefault(iso)
 
-/** What the agent last said about its context window (usage_update) and, when it gave one, the session's cost. */
+/** The usage sheet's plan section: what to show ([view], null: none), the time it's measured from, and this chat's credits. */
+internal data class UsagePlan(val view: QuotaView? = null, val now: Long = System.currentTimeMillis(), val chatCredits: Double? = null)
+
+/**
+ * What the agent last said about its context window (usage_update) and, when it gave one, the session's cost; then
+ * its plan quota ([plan], docs/design/external-agents.md, "Plan quota"). [usage] null: the agent hasn't reported its
+ * context yet, and the sheet is the plan alone.
+ */
 @Composable
-internal fun UsageSheet(agentName: String, usage: ExternalUsage, onDismiss: () -> Unit) {
-    LocusSheet(title = stringResource(R.string.chat_tokens_title), subtitle = agentName, onDismiss = onDismiss) {
-        SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(compactCount(usage.used), style = MaterialTheme.typography.headlineMedium)
-            if (usage.size > 0) {
-                SupportingText(
-                    stringResource(R.string.chat_tokens_of_window, compactCount(usage.size)),
-                    Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),
-                    style = LocusType.rowSupporting,
-                )
-            }
+internal fun UsageSheet(
+    agentName: String,
+    usage: ExternalUsage?,
+    onDismiss: () -> Unit,
+    plan: UsagePlan = UsagePlan(),
+    onRefreshQuota: () -> Unit = {},
+    onTerminal: (String) -> Unit = {},
+) {
+    LocusSheet(title = stringResource(if (usage != null) R.string.chat_tokens_title else R.string.quota_open), subtitle = agentName, onDismiss = onDismiss) {
+        if (usage != null) {
+            ContextUsage(usage)
+            SectionNote(stringResource(R.string.external_usage_note, agentName))
         }
-        usage.fraction?.let { fraction ->
-            Meter(fraction, size = MeterSize.Medium, contentDescription = stringResource(R.string.chat_tokens_used_description))
-            SupportingText(if (fraction >= NEARLY_FULL) stringResource(R.string.chat_tokens_nearly_full) else stringResource(R.string.chat_tokens_percent_used, (fraction * PERCENT).toInt()))
-        }
-        val cost = usage.cost
+        val cost = usage?.cost
         if (cost != null) {
             GroupDivider(inset = 0.dp)
             Column {
@@ -200,7 +203,29 @@ internal fun UsageSheet(agentName: String, usage: ExternalUsage, onDismiss: () -
                 Text(formatCost(cost, usage.currency), style = LocusType.rowTitle)
             }
         }
-        SectionNote(stringResource(R.string.external_usage_note, agentName))
+        if (plan.view != null) {
+            if (usage != null) GroupDivider(inset = 0.dp)
+            PlanSection(agentName, plan.view, plan.now, onRefresh = onRefreshQuota, onTerminal = onTerminal, chatCredits = plan.chatCredits)
+        }
+    }
+}
+
+@Composable
+private fun ContextUsage(usage: ExternalUsage) {
+    SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(compactCount(usage.used), style = MaterialTheme.typography.headlineMedium)
+        if (usage.size > 0) {
+            SupportingText(
+                stringResource(R.string.chat_tokens_of_window, compactCount(usage.size)),
+                Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),
+                style = LocusType.rowSupporting,
+            )
+        }
+    }
+    usage.fraction?.let { fraction ->
+        Meter(fraction, size = MeterSize.Medium, contentDescription = stringResource(R.string.chat_tokens_used_description))
+        SupportingText(if (fraction >= NEARLY_FULL) stringResource(R.string.chat_tokens_nearly_full) else stringResource(R.string.chat_tokens_percent_used, (fraction * PERCENT).toInt()))
     }
 }
 

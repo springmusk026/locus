@@ -265,6 +265,40 @@ class HomeScreenshots : ScreenshotTest() {
     @Test
     fun searchPending() = searchThen("home-search-pending", ready.copy(rows = emptyList(), query = "lisbon", hits = emptyMap(), searchPending = true))
 
+    // ---- Coding agents' chats (docs/design/unified-agent-chats.md)
+
+    private fun agentRow(id: String, title: String, ago: Long, agentId: String, name: String, running: Boolean = false, approval: Boolean = false) = ConversationRow(
+        Conversation(id, title, null, "", now - ago - hour, now - ago, hidden = true, agentType = Conversation.EXTERNAL_AGENT),
+        running = running, needsApproval = approval, agent = RowAgent(agentId, name),
+    )
+
+    private val agentRows = listOf(
+        agentRow("x1", "Migrate the build to version catalogs", 4 * min, "claude-acp", "Claude", running = true),
+        rows[2],
+        agentRow("x2", "Fix the flaky checkout test", 40 * min, "codex-acp", "Codex", approval = true),
+        rows[3],
+        agentRow("x3", "Write the release notes", 2 * hour, "kiro", "Kiro"),
+        agentRow("x4", "Port the scraper to Python", day, "my-agent", "My agent"),
+        rows[5],
+    )
+
+    /** Agent chats among Locus's: the agent's logo and name for the provider's; one working (featured), one asking. */
+    @Test
+    fun homeAgentChats() = snap("home-agent-chats", heightDp = 1500) { Home(ready.copy(rows = agentRows), projects) }
+
+    /** Search hits: Locus's chats with the matching words, agent chats (by their transcript or title) without a snippet. */
+    @Test
+    fun searchAgentHits() {
+        val matches = listOf(agentRows[0], rows[0], agentRows[4])
+        val hits = mapOf(
+            "x1" to ChatSearchHit(agentRows[0].conversation),
+            "c1" to hit(rows[0], Role.ASSISTANT, "…the Gradle build failed on the checkout module; rerunning with --stacktrace…", "Gradle", 3 * min),
+            "x3" to ChatSearchHit(agentRows[4].conversation),
+        )
+        val state = ready.copy(rows = matches, query = "gradle", hits = hits)
+        snapAfter("home-search-agents", listOf(Step.Tap("Search chats"))) { Home(state, projects) }
+    }
+
     // ---- Locked chats (docs/design/app-lock.md)
 
     /** The working chat and "Plan a 3-day trip to Lisbon" are locked chats this session hasn't unlocked. */

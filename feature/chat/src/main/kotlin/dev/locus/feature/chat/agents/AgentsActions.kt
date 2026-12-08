@@ -26,4 +26,6 @@ internal class AgentsActions(
     val onMoreSessions: () -> Unit = {},
     val onHideSessions: () -> Unit = {},
     val onOpenSession: (dev.locus.core.data.acp.AcpSessionInfo) -> Unit = {},
+    /** Reads this agent's plan quota now (its sheet's Refresh). */
+    val onRefreshQuota: (String) -> Unit = {},
 )

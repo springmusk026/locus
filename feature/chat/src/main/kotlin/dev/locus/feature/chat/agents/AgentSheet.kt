@@ -55,6 +55,10 @@ internal fun AgentSheet(
     onOpenLinux: () -> Unit,
     /** The agent's earlier sessions here; null when it doesn't run on the phone yet. */
     onSessions: (() -> Unit)? = null,
+    /** Its plan quota section (docs/design/external-agents.md, "Plan quota"); null: none. */
+    plan: QuotaView? = null,
+    now: Long = System.currentTimeMillis(),
+    onRefreshQuota: () -> Unit = {},
 ) {
     val spec = row.spec
     val (label, _) = statusLabel(row.status)
@@ -78,6 +82,7 @@ internal fun AgentSheet(
             }
         }
         SignInSection(row, onSignIn, onTerminal, onSignOut)
+        if (plan != null) PlanSection(spec.name, plan, now, onRefresh = onRefreshQuota, onTerminal = onTerminal)
         if (spec.custom) {
             ActionRow(contentPadding = PaddingValues()) {
                 OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.agents_edit)) }

@@ -311,8 +311,14 @@ sealed interface AcpUpdate {
     /** config_option_update: the whole set of the session's options, as they stand now. */
     data class ConfigOptions(val options: List<AcpConfigOption>) : AcpUpdate
 
-    /** usage_update: tokens in the context now, the window's size, and the session's cost so far. */
-    data class Usage(val usage: AcpUsage) : AcpUpdate
+    /**
+     * usage_update: tokens in the context now, the window's size, and the session's cost so far. [planLimit]: the plan
+     * window claude-agent-acp attaches in `_meta` (`_claude/rateLimit`) after a turn, when it does.
+     */
+    data class Usage(val usage: AcpUsage, val planLimit: QuotaWindow? = null) : AcpUpdate
+
+    /** A usage_update Locus can't read as context use that still carries a plan window ([Usage.planLimit]). */
+    data class PlanLimit(val window: QuotaWindow) : AcpUpdate
     data class Other(val kind: String?) : AcpUpdate
 
     companion object {
@@ -335,7 +341,10 @@ sealed interface AcpUpdate {
             "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
             "session_info_update" -> update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
             "config_option_update" -> ConfigOptions(AcpConfigOption.parseAll(update["configOptions"]))
-            "usage_update" -> AcpUsage.parse(update)?.let { Usage(it) }
+            "usage_update" -> {
+                val limit = QuotaParsers.claudeRateLimit(update["_meta"].obj())
+                AcpUsage.parse(update)?.let { Usage(it, limit) } ?: limit?.let { PlanLimit(it) }
+            }
             else -> null
         }
 
