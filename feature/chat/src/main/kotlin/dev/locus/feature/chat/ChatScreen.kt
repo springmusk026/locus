@@ -706,7 +706,7 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
             val actions = TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept)
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
         }
     } // ProvideLocusFeedback
 }
@@ -1318,10 +1318,12 @@ private fun ChatBody(
     host: LivePanelHost,
     content: TranscriptContent,
     actions: TranscriptActions,
+    /** Opens the starter prompts from a new chat's suggestions; null where prompts aren't offered. */
+    onStarters: (() -> Unit)? = null,
 ) {
     val emptyChat = !state.loading && state.items.isEmpty()
     if (emptyChat && !state.run.running && ui.panel == null) {
-        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary)
+        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary, onStarters = onStarters)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -2001,7 +2003,7 @@ private val SUGGESTIONS = listOf(
 )
 
 @Composable
-private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false) {
+private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false, onStarters: (() -> Unit)? = null) {
     Column(
         modifier.fillMaxSize().padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
@@ -2020,6 +2022,13 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
                     AccentTile(accent, icon, size = IconSize.tileSmall)
                     Text(text, Modifier.padding(start = Spacing.md), style = LocusType.rowSupporting)
                 }
+            }
+        }
+        // More, by what the user does: starter prompts to add, then offered by `/` (docs/design/saved-prompts.md).
+        onStarters?.let { open ->
+            TextButton(onClick = open, modifier = Modifier.entrance(SUGGESTIONS.size + 2)) {
+                Icon(LocusIcons.Sparkle, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
+                Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters))
             }
         }
     }

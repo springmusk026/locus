@@ -245,4 +245,45 @@ class SavedPromptsTest {
         assertNull(SlashQuery.of(""))
         assertNull(SlashQuery.of("/" + "x".repeat(41)))
     }
+
+    // ---- Starter prompts
+
+    @Test
+    fun `starters are added in one write, after the user's own, skipping ones already there`() {
+        val store = store()
+        store.save(SavedPrompt("", "Mine", "My own words"))
+        val pack = listOf(
+            SavedPrompt("", "Flashcards", "Turn these notes into flashcards:\n\n{{selection}}"),
+            SavedPrompt("", "Quiz me", "Quiz me on {{field:Topic}}."),
+            // Same text as one the user saved under another name: theirs.
+            SavedPrompt("", "Duplicate", "My own words"),
+        )
+        val added = store.addAll(pack)
+        assertEquals(listOf("Flashcards", "Quiz me"), added.map { it.name })
+        assertTrue(added.all { it.id.isNotBlank() })
+        assertEquals(listOf("Mine", "Flashcards", "Quiz me"), store.all().map { it.name })
+        // Again (or after renaming nothing): nothing new.
+        assertEquals(emptyList(), store.addAll(pack))
+        // A renamed starter with its text kept still counts as added; an edited one keeping its name too.
+        val quiz = store.all().first { it.name == "Quiz me" }
+        store.save(quiz.copy(text = "Quiz me hard on {{field:Topic}}."))
+        assertEquals(emptyList(), store.addAll(pack))
+        assertEquals(3, store.all().size)
+    }
+
+    @Test
+    fun `a starter that can't be saved writes nothing`() {
+        val store = store()
+        assertFailsWith<IllegalArgumentException> { store.addAll(listOf(SavedPrompt("", "Fine", "ok"), SavedPrompt("", "Broken", "{{nope}}"))) }
+        assertEquals(emptyList(), store.all())
+    }
+
+    @Test
+    fun `starters stop at the most prompts kept`() {
+        val store = store()
+        store.addAll((1..SavedPrompt.MAX_PROMPTS - 1).map { SavedPrompt("", "P$it", "text $it") })
+        val added = store.addAll(listOf(SavedPrompt("", "A", "a"), SavedPrompt("", "B", "b")))
+        assertEquals(listOf("A"), added.map { it.name })
+        assertEquals(SavedPrompt.MAX_PROMPTS, store.all().size)
+    }
 }

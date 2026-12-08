@@ -79,6 +79,9 @@ sealed interface TaskEvent {
 
     /** A change didn't save. */
     data class Failed(val message: UiText) : TaskEvent
+
+    /** A repeating reminder's next time was skipped: [next] is the time after it, null when the series ended. */
+    data class ReminderSkipped(val next: Long?) : TaskEvent
 }
 
 /** How a task starts. */
@@ -284,6 +287,16 @@ class TasksViewModel @Inject constructor(
     /** Cancels a reminder still to come, or clears one already shown. */
     fun cancelReminder(id: String) = mutate(UiText.Res(R.string.tasks_failure_cancel_reminder)) { reminderStore.cancel(id) }
 
+    /** Skips only the next time of a repeating reminder (docs/design/phone-integrations.md, "Repeating reminders"). */
+    fun skipReminder(id: String) = mutate(UiText.Res(R.string.tasks_failure_reminder_repeat), localized = true) {
+        val next = reminderStore.skipNext(id)
+        events.send(TaskEvent.ReminderSkipped(next?.at))
+    }
+
+    /** How a reminder still to come repeats from its next time on; null makes it a one-off. */
+    fun setReminderRepeat(id: String, rule: dev.locus.core.model.ReminderRepeat?) =
+        mutate(UiText.Res(R.string.tasks_failure_reminder_repeat), localized = true) { reminderStore.setRepeat(id, rule) }
+
     internal var zone: () -> ZoneId = ZoneId::systemDefault
 
     /** What a new task starts with (Settings → Battery & heat). */
@@ -429,13 +442,14 @@ class TasksViewModel @Inject constructor(
             ) { TasksUiState.Ready(it.toList()) }
         }
 
-    private fun mutate(failure: UiText, block: suspend () -> Unit) = viewModelScope.launch {
+    /** [localized]: show [failure] even for a refusal, whose own message is English for the model. */
+    private fun mutate(failure: UiText, localized: Boolean = false, block: suspend () -> Unit) = viewModelScope.launch {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
-            events.send(TaskEvent.Failed(e.message?.let(UiText::Plain) ?: failure))
+            events.send(TaskEvent.Failed(e.message?.takeUnless { localized }?.let(UiText::Plain) ?: failure))
         } catch (_: Exception) {
             events.send(TaskEvent.Failed(failure))
         }

@@ -24,6 +24,7 @@ import dev.locus.core.ui.PROMPT_SELECTION_KEY
 import dev.locus.core.ui.PromptEditorSheet
 import dev.locus.core.ui.PromptFormSheet
 import dev.locus.core.ui.PromptPickerSheet
+import dev.locus.core.ui.StarterPromptsSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +82,9 @@ sealed interface PromptSheet {
 
     /** A new prompt, made from the picker; it returns there once saved. */
     data class Editor(val returnTo: Picker, val draft: SavedPrompt? = null, val error: UiText? = null) : PromptSheet
+
+    /** Starter prompts by role (docs/design/saved-prompts.md); [returnTo] is the picker it was opened from, if any. */
+    data class Starters(val returnTo: Picker? = null, val error: UiText? = null) : PromptSheet
 }
 
 /**
@@ -175,8 +179,32 @@ class ComposerPromptsViewModel @Inject constructor(private val repository: Promp
         }
     }
 
+    /** Opens the starter prompts: from the picker (back returns there), the new chat's suggestions or empty home. */
+    fun openStarters() {
+        viewModelScope.launch { repository.refresh() }
+        _sheet.value = PromptSheet.Starters(returnTo = _sheet.value as? PromptSheet.Picker)
+    }
+
+    /** Adds starter prompts as ordinary saved prompts; the sheet stays open and shows them added. */
+    fun addStarters(prompts: List<SavedPrompt>) {
+        viewModelScope.launch {
+            try {
+                repository.addAll(prompts)
+                (_sheet.value as? PromptSheet.Starters)?.let { _sheet.value = it.copy(error = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                (_sheet.value as? PromptSheet.Starters)?.let { _sheet.value = it.copy(error = UiText.Res(dev.locus.core.ui.R.string.ui_starter_failed)) }
+            }
+        }
+    }
+
     fun dismiss() {
-        _sheet.value = (_sheet.value as? PromptSheet.Editor)?.returnTo
+        _sheet.value = when (val s = _sheet.value) {
+            is PromptSheet.Editor -> s.returnTo
+            is PromptSheet.Starters -> s.returnTo
+            else -> null
+        }
     }
 
     fun close() {
@@ -208,6 +236,8 @@ internal class ComposerPrompts(
     val open: (composerText: String) -> Unit,
     val insertion: PromptInsertion?,
     val consumed: (serial: Long) -> Unit,
+    /** Opens the starter prompts by role. */
+    val openStarters: () -> Unit = {},
 )
 
 /** The phone's clipboard, date and time, read when a picked prompt uses them. */
@@ -244,6 +274,7 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
             onPick = { p -> viewModel.pick(p, s.composerText, fromSlash = false, device = device) },
             onNew = viewModel::newPrompt,
             onDismiss = viewModel::close,
+            onStarters = viewModel::openStarters,
         )
         is PromptSheet.Form -> PromptFormSheet(
             name = s.prompt.name,
@@ -259,6 +290,12 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
             onSave = viewModel::save,
             onDismiss = viewModel::dismiss,
         )
+        is PromptSheet.Starters -> StarterPromptsSheet(
+            saved = list,
+            onAdd = viewModel::addStarters,
+            onDismiss = viewModel::dismiss,
+            error = s.error?.asString(),
+        )
         null -> Unit
     }
     return remember(viewModel, list, insertion, device) {
@@ -268,6 +305,7 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
             open = viewModel::openPicker,
             insertion = insertion,
             consumed = viewModel::consumed,
+            openStarters = viewModel::openStarters,
         )
     }
 }

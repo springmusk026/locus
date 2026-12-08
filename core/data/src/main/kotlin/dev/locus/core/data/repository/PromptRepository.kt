@@ -34,6 +34,9 @@ class PromptRepository @Inject constructor(
     /** Saves [prompt] (a blank id adds a new one at the end) and returns what was written. */
     suspend fun save(prompt: SavedPrompt): SavedPrompt = withContext(io) { store.save(prompt) }.also { refresh() }
 
+    /** Adds [prompts] (starter prompts) at the end, skipping ones already saved; returns those added. */
+    suspend fun addAll(prompts: List<SavedPrompt>): List<SavedPrompt> = withContext(io) { store.addAll(prompts) }.also { refresh() }
+
     suspend fun delete(id: String) {
         withContext(io) { store.delete(id) }
         refresh()

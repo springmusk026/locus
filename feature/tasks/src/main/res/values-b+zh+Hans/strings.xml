@@ -164,6 +164,76 @@
     <string name="tasks_reminders_snoozed">已延后</string>
     <string name="tasks_failure_list">无法读取任务列表。</string>
     <string name="tasks_failure_cancel_reminder">无法取消提醒。</string>
+    <string name="tasks_failure_reminder_repeat">无法更改提醒。</string>
+    <string name="tasks_reminder_sheet_next">下次：%1$s</string>
+    <string name="tasks_reminder_sheet_save">保存</string>
+    <string name="tasks_reminder_repeat">重复</string>
+    <string name="tasks_reminder_kind_once">一次</string>
+    <string name="tasks_reminder_kind_daily">每天</string>
+    <string name="tasks_reminder_kind_weekdays">工作日</string>
+    <string name="tasks_reminder_kind_weekly">每周</string>
+    <string name="tasks_reminder_kind_monthly">每月</string>
+    <string name="tasks_reminder_kind_hourly">每小时</string>
+    <string name="tasks_reminder_every">每</string>
+    <plurals name="tasks_reminder_unit_hours">
+        <item quantity="other">小时</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_days">
+        <item quantity="other">天</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_weeks">
+        <item quantity="other">周</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_months">
+        <item quantity="other">个月</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_times">
+        <item quantity="other">次</item>
+    </plurals>
+    <string name="tasks_reminder_every_invalid">请输入 1 到 %1$d 之间的数字。</string>
+    <string name="tasks_reminder_on_days">在</string>
+    <string name="tasks_reminder_days_none">请至少选择一天。</string>
+    <string name="tasks_reminder_ends">结束</string>
+    <string name="tasks_reminder_end_never">永不</string>
+    <string name="tasks_reminder_end_after">重复一定次数后</string>
+    <string name="tasks_reminder_end_on">在某个日期</string>
+    <string name="tasks_reminder_after">重复</string>
+    <string name="tasks_reminder_count_invalid">请输入 1 到 %1$d 之间的数字。</string>
+    <string name="tasks_reminder_until">最后日期</string>
+    <string name="tasks_reminder_until_pick">选择日期</string>
+    <string name="tasks_reminder_until_before">最后日期早于下次时间，因此提醒永远不会显示。</string>
+    <string name="tasks_reminder_next_times">之后几次：%1$s</string>
+    <string name="tasks_reminder_series_note">更改从下次开始生效。</string>
+    <string name="tasks_reminder_month_end_note">如果某个月没有这一天，则使用该月最后一天。</string>
+    <string name="tasks_reminder_skip">跳过下次</string>
+    <string name="tasks_reminder_delete">删除</string>
+    <string name="tasks_reminder_delete_series">全部删除</string>
+    <string name="tasks_reminder_delete_title">删除“%1$s”？</string>
+    <string name="tasks_reminder_delete_body">之后的每一次都会取消。如果只想跳过一次，请打开提醒并点按“跳过下次”。</string>
+    <string name="tasks_reminder_skipped">已跳过。下次：%1$s</string>
+    <string name="tasks_reminder_skipped_ended">已跳过。那是最后一次，所以提醒已结束。</string>
+    <plurals name="tasks_reminder_summary_hours">
+        <item quantity="other">每 %1$d 小时</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_days">
+        <item quantity="other">每 %1$d 天</item>
+    </plurals>
+    <string name="tasks_reminder_summary_weekdays">每个工作日</string>
+    <plurals name="tasks_reminder_summary_weeks">
+        <item quantity="other">每 %1$d 周的%2$s</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_months">
+        <item quantity="other">每 %1$d 个月的 %2$d 日</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_left">
+        <item quantity="other">还剩 %1$d 次</item>
+    </plurals>
+    <string name="tasks_reminder_summary_last">最后一次</string>
+    <string name="tasks_reminder_summary_until">直到 %1$s</string>
+    <string name="tasks_reminder_summary_hour">每小时</string>
+    <string name="tasks_reminder_summary_day">每天</string>
+    <string name="tasks_reminder_summary_week">每周的%1$s</string>
+    <string name="tasks_reminder_summary_month">每月 %1$d 日</string>
     <string name="tasks_failure_create">无法创建任务。</string>
     <string name="tasks_failure_save">无法保存任务。</string>
     <string name="tasks_failure_turn_on">无法开启任务。</string>

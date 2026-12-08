@@ -30,7 +30,15 @@ import androidx.compose.foundation.layout.padding
  * Reminders set with remind_me, in Tasks (docs/design/phone-integrations.md): those to come with Cancel,
  * then those shown in the last day with Clear. Nothing is shown when there are none.
  */
-internal fun LazyListScope.remindersSection(reminders: List<Reminder>, now: Long, zone: ZoneId, exact: Boolean, onCancel: (Reminder) -> Unit) {
+internal fun LazyListScope.remindersSection(
+    reminders: List<Reminder>,
+    now: Long,
+    zone: ZoneId,
+    exact: Boolean,
+    onCancel: (Reminder) -> Unit,
+    /** A reminder still to come was tapped: its sheet, where it can repeat. */
+    onOpen: (Reminder) -> Unit = {},
+) {
     if (reminders.isEmpty()) return
     item { SectionLabel(stringResource(R.string.tasks_reminders_title)) }
     item {
@@ -41,8 +49,9 @@ internal fun LazyListScope.remindersSection(reminders: List<Reminder>, now: Long
                     title = r.text,
                     subtitle = reminderSubtitle(r, now, zone),
                     titleMaxLines = 3,
-                    subtitleMaxLines = 2,
+                    subtitleMaxLines = 3,
                     leading = { IconTile(if (r.upcoming) LocusIcons.Clock else LocusIcons.Check) },
+                    onClick = if (r.upcoming) ({ onOpen(r) }) else null,
                     // An icon, not a text button: it doesn't grow with the font and squeeze the reminder's words.
                     trailing = {
                         IconButton(onClick = { onCancel(r) }) {
@@ -61,7 +70,10 @@ internal fun LazyListScope.remindersSection(reminders: List<Reminder>, now: Long
     }
 }
 
-/** "Today 17:00 · in 2 h", "Tomorrow 09:00", "Tue 10 Nov, 09:00 · snoozed"; "Shown at 17:00" once it has fired. */
+/**
+ * "Today 17:00 · in 2 h", "Tomorrow 09:00", "Tue 10 Nov, 09:00 · snoozed"; "Shown at 17:00" once it has fired. A
+ * repeating one then says how it repeats ("Today 17:00 · in 2 h · Every weekday").
+ */
 @Composable
 internal fun reminderSubtitle(r: Reminder, now: Long, zone: ZoneId): String {
     val context = LocalContext.current
@@ -91,5 +103,6 @@ internal fun reminderSubtitle(resources: Resources, r: Reminder, now: Long, zone
         minutes < 24 * 60 -> resources.getString(R.string.tasks_reminders_in_hours, minutes / 60)
         else -> null
     }
-    return listOfNotNull(day, until, resources.getString(R.string.tasks_reminders_snoozed).takeIf { r.snoozes > 0 }).joinToString(" · ")
+    val repeats = r.repeat?.let { repeatSummary(resources, it, zone) }
+    return listOfNotNull(day, until, repeats, resources.getString(R.string.tasks_reminders_snoozed).takeIf { r.snoozes > 0 }).joinToString(" · ")
 }

@@ -130,7 +130,15 @@ A picked prompt only fills the composer; what is sent is an ordinary user messag
 
 ## Starter prompts
 
-None ship. Starters would have to be written in the user's language when first created and then be user content, and the empty states already explain what to do. A later change can add a few generic ones that the user can delete.
+Status: built 2026-12-08. Roadmap: "Starter prompts by role" under "From the coding and everyday-use research" ([research](../research/coding-and-everyday-2026-12.md)). Code: `core/ui/StarterPrompts.kt` (`StarterRole`, `StarterPrompts`, `StarterPromptsSheet`, `starterPreview`), `PromptStore.addAll` and `alreadySaved`, `PromptRepository.addAll`. Tests: `StarterPromptsTest` (core/ui), `SavedPromptsTest` (core/agent), `UiScreenshots.starterPrompts*`, `HomeScreenshots.homeNoChatsStarters`, `ChatScreenshots.emptyWithStarters`.
+
+A new user sees what Locus is for by what they do. 24 short prompts in six roles: students (flashcards from notes as an artifact, quiz me on a PDF, explain a topic, a study plan with a reminder per session), writers (tighten a draft, reply to an email, headlines, an outline), small business (receipt photos into `expenses.csv` with a monthly total, reply to a customer, competitors' prices from the web, social posts), researchers (find and compare 3 sources, summarise a PDF, recent papers, notes into a CSV table), developers (explain code, write and run a script, fix an error, a commit message) and everyday life (meal plan and shopping list, a weekly reminder, split a bill exactly, a packing list from the forecast). Each one uses something Locus can do (attachments, the workspace, web search, artifacts, `remind_me`, `calculate`) and the prompt syntax above: `{{selection}}` for the text it works on, `{{field:…}}` with defaults for the blanks.
+
+- **Where.** The empty Home (a card above "no chats yet", while there are no chats), a new chat's suggestions (Browse starter prompts under them), the prompt picker (a row under New prompt, and a button in its empty state), Library → Skills → Prompts (a row under New prompt) and the Skills tab's empty state.
+- **The sheet.** Role chips, then that role's prompts, each with its name, a one-line preview (blanks as `[Label]`, the shared text as `…`) and Add, or a check once added; **Add all N** beside the role's name adds the ones not yet added. The sheet stays open, so several roles can be added in a row; a failure shows a banner in it.
+- **Written once, in the user's language.** Names and texts are string resources, translated (es, pt, zh-Hans, field labels too); adding reads them in the language Locus shows then and saves ordinary prompts. Nothing ties them back to the catalog: they are edited, reordered and removed like any other, and a language change doesn't rewrite them.
+- **No copies.** A starter counts as added when a saved prompt has its name (ignoring case) or its exact text, so a renamed or reworded one is the user's and adding the set again doesn't bring back a second copy. `addAll` checks every prompt first and writes once; it stops at 200 prompts.
+- **Prompt cache.** Unchanged: adding prompts only writes `prompts.json`; picking one still only fills the composer.
 
 ## Limits
 

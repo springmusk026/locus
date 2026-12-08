@@ -393,8 +393,8 @@ Ranked by value over effort; sources and what Locus already has are in [coding a
 **Everyday**
 - [ ] **A `calculate` tool** (S): exact arithmetic, units, dates and percentages, offline, no new library.
 - [ ] **"Rewrite with Locus" in Android's text-selection menu** (S): `ACTION_PROCESS_TEXT`, editing text in any app.
-- [ ] **Starter prompts by role** (S): installable saved prompts for students, writers, small business and researchers.
-- [ ] **Repeating reminders** (S).
+- [x] **Starter prompts by role** (S): installable saved prompts for students, writers, small business, researchers, developers and everyday life, from the empty Home, a new chat, the prompt picker and Library ([saved prompts](design/saved-prompts.md#starter-prompts)). *Not yet tried on the phone.*
+- [x] **Repeating reminders** (S): daily, weekdays, weekly on days, monthly, every N days or hours; ends never, after N or on a date; skip one time or stop the series ([phone integrations](design/phone-integrations.md#repeating-reminders)). *Not yet tried on the phone.*
 - [ ] **Skills: receipts to a spreadsheet, flashcards and quizzes** (S each).
 - [ ] **QR codes and on-device OCR**: each needs a new library; **needs the owner's decision**.
 

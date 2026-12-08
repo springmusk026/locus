@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,7 +145,15 @@ fun promptUses(template: PromptTemplate): String {
  * the composer; nothing is sent. [onNew] opens the editor for a new prompt.
  */
 @Composable
-fun PromptPickerSheet(prompts: List<SavedPrompt>, onPick: (SavedPrompt) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit, initialQuery: String = "") {
+fun PromptPickerSheet(
+    prompts: List<SavedPrompt>,
+    onPick: (SavedPrompt) -> Unit,
+    onNew: () -> Unit,
+    onDismiss: () -> Unit,
+    initialQuery: String = "",
+    /** Opens the starter prompts ([StarterPromptsSheet]); null where they aren't offered. */
+    onStarters: (() -> Unit)? = null,
+) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     LocusSheet(title = stringResource(R.string.ui_prompt_picker_title), subtitle = stringResource(R.string.ui_prompt_picker_subtitle), onDismiss = onDismiss) {
         if (prompts.isEmpty()) {
@@ -152,6 +161,7 @@ fun PromptPickerSheet(prompts: List<SavedPrompt>, onPick: (SavedPrompt) -> Unit,
                 Text(stringResource(R.string.ui_prompt_none_title), style = LocusType.cardTitle)
                 SupportingText(stringResource(R.string.ui_prompt_none_body), style = LocusType.rowSupporting)
                 Button(onClick = onNew) { Text(stringResource(R.string.ui_prompt_new)) }
+                onStarters?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.ui_prompt_starters)) } }
             }
             return@LocusSheet
         }
@@ -165,6 +175,10 @@ fun PromptPickerSheet(prompts: List<SavedPrompt>, onPick: (SavedPrompt) -> Unit,
             }
             if (shown.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
             AddRow(stringResource(R.string.ui_prompt_new), onClick = onNew)
+            onStarters?.let {
+                GroupDivider(inset = Insets.iconRow)
+                AddRow(stringResource(R.string.ui_prompt_starters), icon = LocusIcons.Sparkle, onClick = it)
+            }
         }
     }
 }

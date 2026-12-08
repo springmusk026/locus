@@ -36,6 +36,10 @@ class ComponentScreenshots : ScreenshotTest() {
         val clear = "Right after saving"
         TimeSheet(title, minuteOfDay = 7 * 60 + 30, onPick = {}, onDismiss = {}, clearLabel = clear, onClear = {})
     }
+    @Test fun dateSheet() = snap("date-sheet", heightDp = 1000) {
+        val title = "Last date"
+        DateSheet(title, date = java.time.LocalDate.of(2027, 3, 31), onPick = {}, onDismiss = {}, earliest = java.time.LocalDate.of(2027, 3, 10))
+    }
     @Test fun feedback() = snap("feedback", heightDp = 260) { FeedbackPreview() }
     @Test fun topBar() = snap("top-bar", heightDp = 120) { TopBarPreview() }
     @Test fun chatParts() = snap("chat-parts", heightDp = 240) { ChatPartsPreview() }

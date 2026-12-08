@@ -289,6 +289,6 @@ object NoReminderAlarms : ReminderAlarms {
 /** Reminders without notifications (tests, previews). */
 object NoReminderNotifier : ReminderNotifier {
     override fun canNotify() = true
-    override fun show(reminder: dev.locus.core.model.Reminder, late: Boolean) = Unit
+    override fun show(reminder: dev.locus.core.model.Reminder, late: Boolean, series: dev.locus.core.model.Reminder?) = Unit
     override fun dismiss(id: String) = Unit
 }
