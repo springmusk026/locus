@@ -11,8 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.MonthDay
-import java.time.ZoneOffset
 
 /**
  * One limit of an agent's plan (docs/design/external-agents.md, "Plan quota"): a 5-hour or weekly window,
@@ -262,7 +262,7 @@ object QuotaParsers {
     fun kiroUsage(output: String, asOf: Long): AgentQuota? {
         val text = stripAnsi(kiroFinalText(output) ?: output)
         val resets = Regex("""resets on (\d{4}-\d{2}-\d{2})""").find(text)?.groupValues?.get(1)
-            ?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
+            ?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull() }
         val plan = Regex("""(?m)^\s*Estimated Usage\b.*\|\s*([^|\r\n]+?)\s*$""").find(text)?.groupValues?.get(1)
             ?.takeUnless { it.startsWith("resets", ignoreCase = true) }?.let(::cleanName)?.let(::titleCase)
         val credits = Regex("""Credits \(([\d.]+) of ([\d.]+) covered in plan\),\s*([\d.]+)%""").find(text)
@@ -329,13 +329,16 @@ object QuotaParsers {
     private fun epochMs(value: Double): Long = if (value >= EPOCH_MS_FROM) value.toLong() else (value * MS).toLong()
 
     private fun isoMs(text: String): Long? = runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
-        ?: runCatching { LocalDate.parse(text.take(ISO_DATE_CHARS)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDate.parse(text.take(ISO_DATE_CHARS)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
 
-    /** The next [day] at midnight UTC on or after [now]. */
+    /**
+     * The next [day] at local midnight on or after [now]. A date without a time ("resets on 2027-01-01") is the
+     * user's calendar day: as midnight UTC it showed a day early west of UTC.
+     */
     private fun nextDate(day: MonthDay, now: Long): Long {
-        val today = Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate()
+        val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         val thisYear = day.atYear(today.year)
         val date = if (thisYear.isBefore(today)) day.atYear(today.year + 1) else thisYear
-        return date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 }

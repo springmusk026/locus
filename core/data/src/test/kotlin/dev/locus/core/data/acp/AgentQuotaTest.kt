@@ -177,7 +177,8 @@ class AgentQuotaTest {
         assertEquals(0.007, w.used!!, 1e-9)
         assertEquals(0.36, w.usedAmount)
         assertEquals(50.0, w.limitAmount)
-        assertEquals(Instant.parse("2027-01-01T00:00:00Z").toEpochMilli(), w.resetsAt)
+        // A plain date is the user's calendar day: local midnight, so it never shows a day early west of UTC.
+        assertEquals(java.time.LocalDate.parse("2027-01-01").atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), w.resetsAt)
     }
 
     @Test
