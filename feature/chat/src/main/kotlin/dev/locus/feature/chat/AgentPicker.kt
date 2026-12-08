@@ -128,14 +128,17 @@ internal fun agentTab(data: AgentPickerData, query: String): AgentTab {
 }
 
 /** How soon [r] can take a message: connected or signed in first, then installed, then waiting on a sign-in or a check. */
-private fun readiness(r: AgentPickRow): Int = when {
-    r.row.status == AgentPhoneStatus.RUNNING -> 0
-    r.row.status == AgentPhoneStatus.READY -> 1
-    r.access == AgentAccess.MACHINE -> 2
-    r.row.status == AgentPhoneStatus.INSTALLED || r.row.status == AgentPhoneStatus.CHECKING_SIGN_IN -> 3
-    r.row.status == AgentPhoneStatus.NEEDS_SIGN_IN -> 4
-    else -> 5
-}
+private fun readiness(r: AgentPickRow): Int =
+    READINESS.indexOfFirst { it(r) }.let { if (it < 0) READINESS.size else it }
+
+/** [readiness]'s order, soonest first; an agent matching none comes after them all. */
+private val READINESS: List<(AgentPickRow) -> Boolean> = listOf(
+    { it.row.status == AgentPhoneStatus.RUNNING },
+    { it.row.status == AgentPhoneStatus.READY },
+    { it.access == AgentAccess.MACHINE },
+    { it.row.status == AgentPhoneStatus.INSTALLED || it.row.status == AgentPhoneStatus.CHECKING_SIGN_IN },
+    { it.row.status == AgentPhoneStatus.NEEDS_SIGN_IN },
+)
 
 /** What happens next when an agent is picked: the first-time explanation, where it runs, or start. */
 internal sealed interface AgentStep {

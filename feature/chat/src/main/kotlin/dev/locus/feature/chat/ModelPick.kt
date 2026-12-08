@@ -262,10 +262,10 @@ internal fun currentPickerRow(
     controls: ChatControls,
     favorites: List<ModelRef>,
     catalog: (ChatProvider, String) -> CatalogModel? = { _, _ -> null },
-): PickerRow? {
-    val p = provider ?: return null
-    val id = controls.model.ifBlank { p.model }.takeIf { it.isNotBlank() } ?: return null
-    return PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null).row(p, id, isDefault = id == p.model)
+): PickerRow? = provider?.let { p ->
+    controls.model.ifBlank { p.model }.takeIf { it.isNotBlank() }?.let { id ->
+        PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null).row(p, id, isDefault = id == p.model)
+    }
 }
 
 /**

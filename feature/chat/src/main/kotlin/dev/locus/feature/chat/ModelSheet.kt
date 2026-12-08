@@ -6,12 +6,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -165,15 +165,19 @@ internal fun ModelSheet(
                 onSelect = { tab = PickerTab.entries[it] },
             )
         }
-        if (tab == PickerTab.Agents && tabs && offeredAgents != null && agentRows != null && agentPick != null) {
-            val (pickAgent, pickActions) = agentPick
+        // The tab shows only where agents are offered, so all three are there whenever it's picked.
+        val agentsView = agentPick?.let { p -> offeredAgents?.let { d -> agentRows?.let { r -> Triple(p, d, r) } } }
+            ?.takeIf { tabs && tab == PickerTab.Agents }
+        if (agentsView != null) {
+            val (agentPickPair, data, rows) = agentsView
+            val (pickAgent, pickActions) = agentPickPair
             AgentsTab(
-                agentRows, offeredAgents, temporary = state.controls.temporary, searching = searching,
+                rows, data, temporary = state.controls.temporary, searching = searching,
                 onPick = { haptics.tick(); pickAgent(it.id, false) },
                 onInstall = { pickAgent(it.id, true) },
                 actions = pickActions.closing(onDismiss),
             )
-            if (searching && agentRows.count == 0) {
+            if (searching && rows.count == 0) {
                 NoMatch(query, tabs = true, otherCount = modelCount, otherIsAgents = false) { tab = PickerTab.Models }
             }
         } else {
