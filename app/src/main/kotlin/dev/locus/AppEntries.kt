@@ -225,11 +225,8 @@ private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = Ch
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
     onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
-<<<<<<< HEAD
     // The model sheet's coding agents (docs/design/unified-agent-chats.md): set them up there.
     onOpenAgents = { backStack.add(AgentsRoute(it)) },
-=======
->>>>>>> origin/main
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */
