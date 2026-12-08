@@ -367,7 +367,10 @@ object AgentCatalog {
                 source = "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
                 tty = true,
             ),
-            // No check: its token may be in a keyring or in ~/.copilot/config.json beside its settings; its ACP says "auth required".
+            // `copilot login` lists the account under "loggedInUsers" in ~/.copilot/config.json (\$COPILOT_HOME), with the token
+            // there or in a keyring (seen on the phone after a device-code sign-in). No listed account is signed out.
+            credentialCheck = "f=\"\${COPILOT_HOME:-\$HOME/.copilot}/config.json\"; test -s \"\$f\" || exit 1; " +
+                "tr -d ' \\t\\r\\n' < \"\$f\" | grep -q '\"loggedInUsers\":\\[{' && exit 0; exit 1",
             desktopInstall = "npm install -g @github/copilot",
             desktopSignIn = "copilot login",
             source = "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server",
