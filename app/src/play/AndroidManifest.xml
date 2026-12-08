@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the release build with -Plocus.store=play (app/build.gradle.kts). Play allows
+     REQUEST_INSTALL_PACKAGES only for the uses it lists; Locus's (its own updates) isn't one, and the
+     Play build has no update check (docs/research/google-play.md §6). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+</manifest>

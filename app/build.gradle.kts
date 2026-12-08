@@ -13,6 +13,13 @@ plugins {
 // 32-bit device. Digits 1 and 2 are kept for armeabi-v7a and x86 should they ever ship.
 val abiDigits = mapOf("arm64-v8a" to 3, "x86_64" to 4)
 
+// `-Plocus.store=play`: the Google Play build (docs/research/google-play.md §6, §9). An app bundle
+// (`:app:bundleRelease`) instead of per-ABI APKs, no self-update (Play's Device and Network Abuse policy),
+// and no REQUEST_INSTALL_PACKAGES (src/play/AndroidManifest.xml), which Play allows only for the uses it lists.
+val store = providers.gradleProperty("locus.store").orNull?.trim()?.lowercase() ?: "github"
+require(store == "github" || store == "play") { "locus.store must be github or play, was $store" }
+val playStore = store == "play"
+
 android {
     namespace = "dev.locus"
 
@@ -30,13 +37,15 @@ android {
         // The opt-in GitHub update check (docs/design/updates.md). On by default for GitHub release
         // builds; a build for a store that updates Locus itself passes `-Plocus.updateCheck=false`,
         // which removes the toggle, the daily check and the installer path.
-        val updateCheck = providers.gradleProperty("locus.updateCheck").orNull?.trim()?.lowercase() ?: "true"
+        val updateCheck = if (playStore) "false" else providers.gradleProperty("locus.updateCheck").orNull?.trim()?.lowercase() ?: "true"
         require(updateCheck == "true" || updateCheck == "false") { "locus.updateCheck must be true or false, was $updateCheck" }
         buildConfigField("boolean", "UPDATE_CHECK_ENABLED", updateCheck)
 
         // Instrumentation tests (docs/TESTING.md): a Hilt test application that starts as LocusApplication
         // does, with a scripted model provider. They run against the debug app (dev.locus.debug), never
         // the release one.
+        // A bundle has no ABI splits: Play cuts it per device. Only the 64-bit ABIs the APKs ship go in.
+        if (playStore) ndk { abiFilters += abiDigits.keys }
         testInstrumentationRunner = "dev.locus.testing.LocusTestRunner"
     }
 
@@ -72,7 +81,7 @@ android {
     // `-Plocus.abi=arm64-v8a` builds just that ABI's APK (F-Droid's recipe builds one per build entry).
     splits {
         abi {
-            isEnable = true
+            isEnable = !playStore
             reset()
             val abis = providers.gradleProperty("locus.abi").orNull?.split(',')?.map(String::trim) ?: abiDigits.keys
             require(abiDigits.keys.containsAll(abis)) { "locus.abi must be among ${abiDigits.keys}, was $abis" }
@@ -121,6 +130,7 @@ android {
             isPseudoLocalesEnabled = true
         }
         release {
+            if (playStore) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -164,6 +174,12 @@ androidComponents {
         val base = checkNotNull(android.defaultConfig.versionCode)
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            // The Play bundle has one output for every ABI: digit 0, below each release's APK codes
+            // and above every older release's, so versions still decide.
+            if (playStore) {
+                output.versionCode.set(base * 10)
+                return@forEach
+            }
             val digit = checkNotNull(abiDigits[abi]) { "No version code digit for ABI $abi" }
             output.versionCode.set(base * 10 + digit)
         }
