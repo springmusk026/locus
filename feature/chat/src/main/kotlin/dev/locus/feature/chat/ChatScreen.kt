@@ -706,7 +706,7 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
             val actions = TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept)
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
         }
     } // ProvideLocusFeedback
 }
@@ -1318,10 +1318,12 @@ private fun ChatBody(
     host: LivePanelHost,
     content: TranscriptContent,
     actions: TranscriptActions,
+    /** Opens the starter prompts from a new chat's suggestions; null where prompts aren't offered. */
+    onStarters: (() -> Unit)? = null,
 ) {
     val emptyChat = !state.loading && state.items.isEmpty()
     if (emptyChat && !state.run.running && ui.panel == null) {
-        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary)
+        Suggestions(Modifier.padding(padding), onPick = { ui.text = it }, temporary = state.controls.temporary, onStarters = onStarters)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1929,14 +1931,46 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
         return
     }
     // Short runs are shown in full; a summary would hide as much as it saves.
-    val collapsible = calls.size > 2
-    var expanded by rememberSaveable(steps.first().key) { mutableStateOf(false) }
     val failed = calls.count { it.result?.isError == true && it.result.decision != ApprovalDecision.USER_DENIED }
-    val anyRunning = calls.any(::running)
     val latestNote = shown.lastOrNull { it is ChatItem.Note } as ChatItem.Note?
+    StepsCard(
+        firstKey = steps.first().key,
+        count = allCalls.size,
+        accents = allCalls.map { accentFor(it.name) },
+        collapsible = calls.size > 2,
+        failed = failed,
+        anyRunning = calls.any(::running),
+        latestNote = latestNote?.shown(LocalResources.current),
+        list = { StepList(shown) },
+        footer = if (groups.isEmpty()) null else { divided ->
+            if (divided || shown.isNotEmpty() || reads.isNotEmpty()) GroupDivider(inset = Spacing.md)
+            groups.forEach { CheckGroupRow(it, running = ::running) }
+        },
+    )
+}
+
+/**
+ * The card around a turn's work (docs/design/chat-steps.md): with more than two calls, a summary row
+ * ("N steps", one tile per kind of tool, failures, a working mark) that opens the [list], and the latest
+ * narration under it while closed. [footer] goes under the list (told whether the summary row is shown).
+ * Locus's own steps and an external agent's tool calls both use it.
+ */
+@Composable
+internal fun StepsCard(
+    firstKey: String,
+    count: Int,
+    accents: List<Pair<dev.locus.core.designsystem.Accent, androidx.compose.ui.graphics.vector.ImageVector>>,
+    collapsible: Boolean,
+    failed: Int,
+    anyRunning: Boolean,
+    latestNote: String?,
+    list: @Composable () -> Unit,
+    footer: (@Composable (divided: Boolean) -> Unit)? = null,
+) {
+    var expanded by rememberSaveable(firstKey) { mutableStateOf(false) }
     LocusCard(contentPadding = PaddingValues(0.dp)) {
         if (collapsible) {
-            val label = pluralStringResource(R.plurals.chat_screen_steps, allCalls.size, allCalls.size)
+            val label = pluralStringResource(R.plurals.chat_screen_steps, count, count)
             val hideShowSteps = stringResource(if (expanded) R.string.chat_screen_hide_steps else R.string.chat_screen_show_steps)
             val failedText = if (failed > 0) pluralStringResource(R.plurals.chat_screen_n_failed, failed, failed) else ""
             val workingText = stringResource(R.string.chat_screen_working)
@@ -1952,7 +1986,7 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // One tile per kind of tool used, so the summary shows what sort of work it was.
-                AccentTileStack(allCalls.map { accentFor(it.name) }.distinctBy { it.first }.take(4))
+                AccentTileStack(accents.distinctBy { it.first }.take(4))
                 Text(label, modifier = Modifier.padding(start = Spacing.sm).weight(1f), style = LocusType.rowSupporting)
                 if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
                 if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.critical)
@@ -1964,22 +1998,18 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
                 )
             }
             if (!expanded && latestNote != null) {
-                SupportingText(latestNote.shown(LocalResources.current).asNote(), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm), maxLines = 2)
+                SupportingText(latestNote.asNote(), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm), maxLines = 2)
             }
-            AnimatedVisibility(expanded) { Column { StepList(shown) } }
-        } else {
-            StepList(shown)
         }
-        if (groups.isNotEmpty()) {
-            if (collapsible || shown.isNotEmpty() || reads.isNotEmpty()) GroupDivider(inset = Spacing.md)
-            groups.forEach { CheckGroupRow(it, running = ::running) }
-        }
+        // One place for the list, open or folded, so its rows keep their state.
+        AnimatedVisibility(!collapsible || expanded) { Column { list() } }
+        footer?.invoke(collapsible)
     }
 }
 
 /** The model's narration between steps: muted and compact, so it reads as a step, not a reply. */
 @Composable
-private fun StepNote(text: String) {
+internal fun StepNote(text: String) {
     SupportingText(
         text.asNote(),
         Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
@@ -2001,7 +2031,7 @@ private val SUGGESTIONS = listOf(
 )
 
 @Composable
-private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false) {
+private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false, onStarters: (() -> Unit)? = null) {
     Column(
         modifier.fillMaxSize().padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
@@ -2022,11 +2052,18 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
                 }
             }
         }
+        // More, by what the user does: starter prompts to add, then offered by `/` (docs/design/saved-prompts.md).
+        onStarters?.let { open ->
+            TextButton(onClick = open, modifier = Modifier.entrance(SUGGESTIONS.size + 2)) {
+                Icon(LocusIcons.Sparkle, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
+                Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters))
+            }
+        }
     }
 }
 
 @Composable
-private fun UserBubble(
+internal fun UserBubble(
     text: String,
     attachments: List<Part.Attachment>,
     onEdit: () -> Unit,
@@ -2162,6 +2199,11 @@ private fun TurnEndRow(turn: TurnBranch, onRegenerate: (String) -> Unit, onSwitc
     }
 }
 
+/** A reply in another chat of this module (an external agent's): read only, with Copy and Read aloud. */
+@Composable
+internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -> Unit) =
+    AssistantText(text, archive = true, reading = reading, onReadAloud = onReadAloud)
+
 /**
  * A reply, with quiet actions under it: copy, regenerate, a menu (read aloud, fork, what was sent;
  * long-press on the reply itself selects text), and the ‹ i/n › switcher when the turn has alternatives.
@@ -2206,25 +2248,29 @@ private fun AssistantText(
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     // Compact buttons, pulled left so the first icon lines up with the reply's text.
     val action = Modifier.offset(x = -Spacing.lg)
-    // One meta line: the finished task's time and cost, then what this turn cost (the last request's
-    // prompt, everything the turn wrote, the share from cache). On-device replies show the backend and
-    // speed instead (or as well). With a receipt it opens the run's details.
-    val meta = replyMeta(LocalResources.current, usage, speed, receipt)
+    // One quiet fact (the task's cost when known, else its time; an on-device reply's speed; the turn's
+    // tokens), which opens the details: the run's receipt, or this reply's own figures.
+    val resources = LocalResources.current
+    val meta = replyFact(resources, usage, speed, receipt)
+    val details = remember(usage, speed, resources) { replyDetails(resources, usage, speed) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    val opensDetails = receipt != null || details.isNotEmpty()
     val metaBelow = largeFont()
     val metaText: @Composable (String, Modifier) -> Unit = { line, modifier ->
-        Text(
+        SupportingText(
             line,
-            // Wraps to a second line on narrow phones rather than cutting "% cached" off.
             modifier.then(
-                if (receipt == null) Modifier
+                if (!opensDetails) Modifier
                 else Modifier.clip(MaterialTheme.shapes.small)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.chat_receipt_show_details)) { showReceipt = true }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.chat_receipt_show_details)) {
+                        if (receipt != null) showReceipt = true else showDetails = true
+                    }
                     .heightIn(min = Sizes.touchTarget)
                     .wrapContentHeight(Alignment.CenterVertically)
                     .padding(horizontal = Spacing.xs),
             ),
             style = LocusType.mono,
-            maxLines = if (metaBelow) Int.MAX_VALUE else 3,
+            maxLines = 1,
         )
     }
     Column {
@@ -2287,77 +2333,124 @@ private fun AssistantText(
         // On its own line, so the usage line beside the actions keeps its room.
         if (reading) ReadingChip(onStop = onReadAloud)
     }
-    if (showReceipt && receipt != null) ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false })
+    if (showReceipt && receipt != null) {
+        ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
+    }
+    if (showDetails && receipt == null && details.isNotEmpty()) ReplyDetailsSheet(details, onDismiss = { showDetails = false })
 }
 
 
 /** One tool call: its kind's tile, what it did in plain words, and its state. Tap for the details. */
 @Composable
 private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
-    var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
     val decision = item.result?.decision
     val refused = decision == ApprovalDecision.USER_DENIED || decision == ApprovalDecision.POLICY_DENIED || decision == ApprovalDecision.REVIEWER_DENIED
     val failed = item.result?.isError == true && !refused
     val done = item.result != null && !failed && !refused
-    Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    val status = when {
+        running -> ToolRowStatus.Running
+        done -> ToolRowStatus.Done
+        else -> ToolRowStatus.Said(
+            stringResource(
+                when {
+                    item.result == null -> R.string.chat_screen_not_run
+                    item.name == dev.locus.core.model.AgentControlTools.ASK_USER -> R.string.chat_screen_no_answer
+                    decision == ApprovalDecision.USER_DENIED -> R.string.chat_screen_declined
+                    decision == ApprovalDecision.POLICY_DENIED -> R.string.chat_screen_blocked
+                    decision == ApprovalDecision.REVIEWER_DENIED -> R.string.chat_screen_reviewer_blocked
+                    else -> R.string.chat_helper_failed
+                },
+            ),
+            critical = failed,
+        )
+    }
+    ToolStepRow(
+        key = item.key,
+        accent = accentFor(item.name),
+        label = localizedToolLabel(item.name, item.argumentsJson, done = done),
+        muted = refused,
+        status = status,
+        extras = { expanded ->
+            if (item.name == dev.locus.core.model.AgentControlTools.ASK_USER && item.result != null) {
+                val answer = if (item.result.isError) null else dev.locus.core.agent.tools.AskUser.shownAnswer(item.result.content)
+                SupportingText(
+                    answer?.let { stringResource(R.string.chat_screen_answered, it) } ?: stringResource(R.string.chat_screen_not_answered),
+                    Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xxs),
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                )
+            }
+            // The images a tool showed the model (view_image), as it saw them.
+            item.result?.images?.takeIf { it.isNotEmpty() }?.let { images ->
+                ToolImages(images, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs))
+            }
+            // A browser step that ran: what the page looked like then (docs/design/browser.md, "The page as it was").
+            if (done && item.name in dev.locus.core.browser.BrowserPages.SHOWS_PAGE) {
+                item.result?.let { SeePageAction(it.callId, it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
+            }
+        },
+        details = {
+            CodeBlock(stringResource(R.string.chat_screen_input), prettyJson(item.argumentsJson))
+            // The safety envelope around outside text is for the model; the user sees the text itself.
+            item.result?.let { CodeBlock(stringResource(R.string.chat_screen_result), dev.locus.core.model.Envelopes.strip(it.content).take(4000)) }
+        },
+    )
+}
+
+/** How a step row ends: a working mark, a done check, or a word ("Declined", "Failed"). */
+internal sealed interface ToolRowStatus {
+    data object Running : ToolRowStatus
+    data object Done : ToolRowStatus
+    data class Said(val text: String, val critical: Boolean) : ToolRowStatus
+}
+
+/**
+ * A step row inside [StepsCard]: the kind's tile, what it did, and its [status]; [extras] show under it
+ * always (told whether it's open), [details] when tapped open. Locus's tool calls and an external
+ * agent's both use it.
+ */
+@Composable
+internal fun ToolStepRow(
+    key: String,
+    accent: Pair<dev.locus.core.designsystem.Accent, androidx.compose.ui.graphics.vector.ImageVector>,
+    label: String,
+    muted: Boolean,
+    status: ToolRowStatus,
+    extras: @Composable androidx.compose.foundation.layout.ColumnScope.(expanded: Boolean) -> Unit = {},
+    details: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)?,
+) {
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().then(if (details != null) Modifier.clickable { expanded = !expanded } else Modifier).padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, accentIcon) = accentFor(item.name)
-            AccentTile(accent, accentIcon, size = IconSize.large)
+            AccentTile(accent.first, accent.second, size = IconSize.large)
             Text(
-                localizedToolLabel(item.name, item.argumentsJson, done = done),
+                label,
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
                 style = LocusType.rowSupporting,
-                color = if (refused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            when {
-                running -> WorkingMark(compact = true)
-                done -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
-                else -> Text(
-                    stringResource(
-                        when {
-                            item.result == null -> R.string.chat_screen_not_run
-                            item.name == dev.locus.core.model.AgentControlTools.ASK_USER -> R.string.chat_screen_no_answer
-                            decision == ApprovalDecision.USER_DENIED -> R.string.chat_screen_declined
-                            decision == ApprovalDecision.POLICY_DENIED -> R.string.chat_screen_blocked
-                            decision == ApprovalDecision.REVIEWER_DENIED -> R.string.chat_screen_reviewer_blocked
-                            else -> R.string.chat_helper_failed
-                        },
-                    ),
+            when (status) {
+                ToolRowStatus.Running -> WorkingMark(compact = true)
+                ToolRowStatus.Done -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
+                is ToolRowStatus.Said -> Text(
+                    status.text,
                     style = LocusType.chip,
-                    color = if (failed) Locus.colors.critical else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (status.critical) Locus.colors.critical else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        if (item.name == dev.locus.core.model.AgentControlTools.ASK_USER && item.result != null) {
-            val answer = if (item.result.isError) null else dev.locus.core.agent.tools.AskUser.shownAnswer(item.result.content)
-            SupportingText(
-                answer?.let { stringResource(R.string.chat_screen_answered, it) } ?: stringResource(R.string.chat_screen_not_answered),
-                Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xxs),
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-            )
-        }
-        // The images a tool showed the model (view_image), as it saw them.
-        item.result?.images?.takeIf { it.isNotEmpty() }?.let { images ->
-            ToolImages(images, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs))
-        }
-        // A browser step that ran: what the page looked like then (docs/design/browser.md, "The page as it was").
-        if (done && item.name in dev.locus.core.browser.BrowserPages.SHOWS_PAGE) {
-            item.result?.let { SeePageAction(it.callId, it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
-        }
-        AnimatedVisibility(expanded) {
-            Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                CodeBlock(stringResource(R.string.chat_screen_input), prettyJson(item.argumentsJson))
-                // The safety envelope around outside text is for the model; the user sees the text itself.
-                item.result?.let { CodeBlock(stringResource(R.string.chat_screen_result), dev.locus.core.model.Envelopes.strip(it.content).take(4000)) }
+        extras(expanded)
+        if (details != null) {
+            AnimatedVisibility(expanded) {
+                Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) { details() }
             }
         }
     }
 }
 
 @Composable
-private fun CodeBlock(label: String, code: String) {
+internal fun CodeBlock(label: String, code: String) {
     SupportingText(label, style = LocusType.chip)
     CodeSurface(Modifier.fillMaxWidth()) {
         SelectionContainer { Text(code, Modifier.padding(Spacing.sm), style = LocusType.code) }
@@ -2494,9 +2587,10 @@ private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, paused: Boo
 /** "Paused at the task budget": which limit, what's been used, with Stop and Continue under it. */
 @Composable
 private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
+    val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     Banner(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Tone.Caution, modifier, title = stringResource(R.string.chat_screen_budget_paused), actionsBelow = true) {
-        TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
-        Button(onClick = { onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
+        TextButton(onClick = { haptics.reject(); onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
+        Button(onClick = { haptics.confirm(); onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
     }
 }
 
@@ -2515,18 +2609,22 @@ internal fun budgetPauseText(resources: Resources, message: String, meter: dev.l
 
 /** Context use in the header: a ring and the count. Tap for the breakdown. */
 @Composable
-private fun ContextMeter(tokens: ChatTokens, onClick: () -> Unit) {
+private fun ContextMeter(tokens: ChatTokens, onClick: () -> Unit) = ContextMeter(tokens.fraction, tokens.context.toLong(), onClick)
+
+/** The top bar's context meter: how full the context window is ([fraction]), or the token [count] when the window isn't known. */
+@Composable
+internal fun ContextMeter(fraction: Float?, count: Long, onClick: () -> Unit) {
     Row(
         Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.chat_tokens_title), onClick = onClick)
             .heightIn(min = Sizes.touchTarget).padding(horizontal = Spacing.sm, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContextRing(tokens.fraction, size = IconSize.small)
+        ContextRing(fraction, size = IconSize.small)
         Text(
-            tokens.fraction?.let { "${(it * 100).toInt()}%" } ?: compactCount(tokens.context.toLong()),
+            fraction?.let { "${(it * 100).toInt()}%" } ?: compactCount(count),
             Modifier.padding(start = Spacing.xs),
             style = LocusType.mono,
-            color = tokens.fraction?.takeIf { it >= 0.8f }?.let { levelColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            color = fraction?.takeIf { it >= 0.8f }?.let { levelColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
         )
@@ -2598,7 +2696,7 @@ private fun TokensSheet(tokens: ChatTokens, provider: ChatProvider?, canCompact:
 }
 
 @Composable
-private fun TokenStat(label: String, value: Long, note: String? = null) {
+internal fun TokenStat(label: String, value: Long, note: String? = null) {
     // The note sits under the label, not between label and figure: beside them, at 200% font it
     // squeezed the label to a letter a line and ran into the figure.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

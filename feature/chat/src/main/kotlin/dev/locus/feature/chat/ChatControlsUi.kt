@@ -188,14 +188,14 @@ internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onDis
 }
 
 @Composable
-private fun EffortRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+internal fun EffortRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = LocusType.rowTitle)
-            SupportingText(subtitle)
+            if (subtitle != null) SupportingText(subtitle)
         }
         if (selected) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_controls_selected), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IconSize.medium))
     }

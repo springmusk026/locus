@@ -17,38 +17,43 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.locus.core.data.acp.ExternalFileView
+import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.model.ChatScopeSpec
+import dev.locus.core.model.MemoryScope
+import dev.locus.core.model.Part
+import dev.locus.feature.chat.ComposerMentions
+import dev.locus.feature.chat.ComposerMentionsViewModel
+import dev.locus.feature.chat.ContextMeter
+import dev.locus.feature.chat.LocalOpenWorkspaceFile
+import dev.locus.feature.chat.rememberComposerMentions
 import dev.locus.core.designsystem.BottomDock
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusScreen
-import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -63,7 +68,12 @@ fun ExternalChatRoute(
     onBack: () -> Unit,
     onOpenTerminal: (String) -> Unit,
     onOpenLinux: () -> Unit,
+    /** Opens a workspace file (relative path) in Locus's viewer, at a line when given. */
+    onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
+    /** Opens another external chat (an earlier session of the agent's). */
+    onOpenChat: (String) -> Unit = {},
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
+    mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -71,44 +81,80 @@ fun ExternalChatRoute(
     val install by viewModel.install.collectAsStateWithLifecycle()
     val found by viewModel.found.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
-    ExternalChatScreen(
-        header = header,
-        found = found,
-        state = state,
-        changed = changed,
-        install = install?.takeIf { it.agentId == header?.spec?.id },
-        signIn = signIn,
-        actions = remember(viewModel) {
-            ExternalChatActions(
-                onBack = onBack,
-                onSend = viewModel::send,
-                onStop = { viewModel.stop() },
-                onAnswer = { id, option -> viewModel.answer(id, option) },
-                onMode = { viewModel.setMode(it) },
-                onAuthenticate = { viewModel.authenticate(it) },
-                onReconnect = { viewModel.reconnect() },
-                onRetry = { viewModel.retry() },
-                onDismissFailure = { viewModel.dismissFailure() },
-                onTryAnyway = { viewModel.tryAnyway() },
-                signIn = SignInActions(
-                    onStart = viewModel::startSignIn,
-                    onSubmit = viewModel::submitSignIn,
-                    onAnswer = viewModel::answerSignIn,
-                    onCancel = viewModel::cancelSignIn,
-                    onDismiss = viewModel::dismissSignIn,
-                    onSignedIn = viewModel::signedIn,
-                    onTerminal = onOpenTerminal,
-                ),
-                onInstall = viewModel::install,
-                onDismissInstall = { viewModel.dismissInstall() },
-                onOpenTerminal = onOpenTerminal,
-                onOpenLinux = onOpenLinux,
-                onDelete = { viewModel.delete(onBack) },
-                changes = viewModel.changeActions,
-            )
-        },
-    )
+    val files by viewModel.files.collectAsStateWithLifecycle()
+    val attachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    // The `@` list: the session folder's files, for an agent on the phone.
+    val where = header?.where
+    val projectId = header?.projectId
+    val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
+    val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
+    val pictures = state.agent?.promptImage == true
+    CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
+        ExternalChatScreen(
+            header = header,
+            found = found,
+            state = state,
+            changed = changed,
+            install = install?.takeIf { it.agentId == header?.spec?.id },
+            signIn = signIn,
+            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat) }
+                .let { a -> if (pictures) a else a.withoutPictures() },
+            files = files,
+            attachments = attachments,
+            mentions = mentions,
+            sessions = sessions,
+        )
+    }
 }
+
+/** What the chat's controls do, wired to [viewModel] and the app's navigation. */
+private fun externalActions(
+    viewModel: ExternalChatViewModel,
+    onBack: () -> Unit,
+    onOpenTerminal: (String) -> Unit,
+    onOpenLinux: () -> Unit,
+    onOpenWorkspaceFile: (String, Int?) -> Unit,
+    onOpenChat: (String) -> Unit,
+) = ExternalChatActions(
+    onBack = onBack,
+    onSend = viewModel::send,
+    onStop = { viewModel.stop() },
+    onAnswer = { id, option -> viewModel.answer(id, option) },
+    onMode = { viewModel.setMode(it) },
+    onAuthenticate = { viewModel.authenticate(it) },
+    onReconnect = { viewModel.reconnect() },
+    onRetry = { viewModel.retry() },
+    onDismissFailure = { viewModel.dismissFailure() },
+    onTryAnyway = { viewModel.tryAnyway() },
+    signIn = SignInActions(
+        onStart = viewModel::startSignIn,
+        onSubmit = viewModel::submitSignIn,
+        onAnswer = viewModel::answerSignIn,
+        onCancel = viewModel::cancelSignIn,
+        onDismiss = viewModel::dismissSignIn,
+        onSignedIn = viewModel::signedIn,
+        onTerminal = onOpenTerminal,
+    ),
+    onInstall = viewModel::install,
+    onDismissInstall = { viewModel.dismissInstall() },
+    onOpenTerminal = onOpenTerminal,
+    onOpenLinux = onOpenLinux,
+    onDelete = { viewModel.delete(onBack) },
+    changes = viewModel.changeActions,
+    onOption = { id, value -> viewModel.setOption(id, value) },
+    onAttach = viewModel::attach,
+    onRemoveAttachment = viewModel::removeAttachment,
+    onStopTerminal = { viewModel.killTerminal(it) },
+    onOpenFile = { path, line -> viewModel.workspacePathOf(path)?.let { onOpenWorkspaceFile(it, line) } },
+    sessions = SessionsActions(
+        onShow = viewModel::showSessions,
+        onMore = viewModel::moreSessions,
+        onRetry = viewModel::showSessions,
+        onHide = viewModel::hideSessions,
+        onOpen = { info -> viewModel.openSession(info, onOpenChat) },
+    ),
+)
 
 @Composable
 internal fun ExternalChatScreen(
@@ -125,6 +171,11 @@ internal fun ExternalChatScreen(
     initialOutput: Boolean = false,
     /** False: a chat that needs a sign-in opens with its sheet closed, to show the banner (screenshots). */
     signInSheet: Boolean = true,
+    files: Map<String, ExternalFileView> = emptyMap(),
+    attachments: List<Part.Attachment> = emptyList(),
+    mentions: ComposerMentions? = null,
+    /** The earlier sessions sheet; null while closed. */
+    sessions: SessionsUi? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     // The sign-in sheet opens by itself when the agent comes to need one; closed, the banner's Sign in opens it again.
@@ -137,34 +188,42 @@ internal fun ExternalChatScreen(
     }
     var outputOpen by rememberSaveable { mutableStateOf(initialOutput) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var modeSheet by rememberSaveable { mutableStateOf(false) }
+    // The agent's own sheets: "mode", "usage" or "option:<id>".
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     LocusScreen(
         title = header?.title ?: header?.spec?.name.orEmpty(),
         onBack = actions.onBack,
         status = header?.let { h -> { HeaderLine(h) } },
-        actions = { if (header != null) ChatMenu(state.connecting, actions.onReconnect) { confirmDelete = true } },
+        actions = {
+            if (header != null) {
+                // The agent's own report of its context (usage_update); nothing when it sends none.
+                state.transcript.usage?.let { u -> ContextMeter(u.fraction, u.used, onClick = { sheet = USAGE_SHEET }) }
+                ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { confirmDelete = true }
+            }
+        },
         bottomBar = {
             if (header != null) {
                 val sheets = DockSheets(onSignIn = { signInOpen = true }, onOutput = { outputOpen = true })
-                ChatDock(header, state, actions, sheets, text, onTextChange = { text = it }, onModes = { modeSheet = true }) {
+                val offer = ComposerOffer(
+                    attachments = attachments,
+                    onAttach = actions.onAttach,
+                    onRemoveAttachment = actions.onRemoveAttachment,
+                    mentions = mentions,
+                    onOption = { o -> sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
+                    onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
+                )
+                ChatDock(header, state, actions, sheets, text, onTextChange = { text = it }, offer) {
                     actions.onSend(text)
                     text = ""
                 }
             }
         },
-    ) { padding -> ChatBody(header, found, state, changed, actions, padding) }
-    if (confirmDelete) {
-        ConfirmSheet(
-            title = stringResource(R.string.external_delete_title),
-            message = stringResource(R.string.external_delete_body, header?.spec?.name.orEmpty()),
-            confirmLabel = stringResource(R.string.external_delete),
-            onConfirm = { confirmDelete = false; actions.onDelete() },
-            onDismiss = { confirmDelete = false },
-            tone = Tone.Critical,
-        )
+    ) { padding ->
+        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
+        ChatBody(header, found, state, changed, actions, padding, extras)
     }
-    val modes = state.modes
-    if (modeSheet && modes != null) ModeSheet(modes, onPick = { modeSheet = false; actions.onMode(it) }, onDismiss = { modeSheet = false })
+    if (header != null) AgentSheets(header, state, actions, sessions, sheet) { sheet = null }
+    if (confirmDelete) DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { confirmDelete = false; actions.onDelete() }) { confirmDelete = false }
     if (header != null) {
         ChatSheets(
             header, state, install, signIn, actions,
@@ -176,6 +235,39 @@ internal fun ExternalChatScreen(
     }
 }
 
+/** Deleting the chat: asked first. */
+@Composable
+private fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmSheet(
+        title = stringResource(R.string.external_delete_title),
+        message = stringResource(R.string.external_delete_body, agentName),
+        confirmLabel = stringResource(R.string.external_delete),
+        onConfirm = onDelete,
+        onDismiss = onDismiss,
+        tone = Tone.Critical,
+    )
+}
+
+/** The agent's option, mode, usage and earlier-sessions sheets; [sheet] names the open one of the first three. */
+@Composable
+private fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, close: () -> Unit) {
+    val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
+    val usage = state.transcript.usage
+    val modes = state.modePicker
+    when {
+        option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
+        sheet == USAGE_SHEET && usage != null -> UsageSheet(header.spec.name, usage, onDismiss = close)
+        sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
+    }
+    if (sessions != null) {
+        SessionsSheet(header.spec.name, sessions, onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide)
+    }
+}
+
+private const val MODE_SHEET = "mode"
+private const val USAGE_SHEET = "usage"
+private const val OPTION_SHEET = "option:"
+
 @Composable
 private fun ChatBody(
     header: ExternalChatHeader?,
@@ -184,6 +276,7 @@ private fun ChatBody(
     changed: Map<String, List<TrackedChange>>,
     actions: ExternalChatActions,
     padding: PaddingValues,
+    extras: TranscriptExtras = TranscriptExtras(),
 ) {
     when {
         found == false -> ErrorState(
@@ -195,17 +288,20 @@ private fun ChatBody(
         )
         header == null -> LoadingState(Modifier.padding(padding))
         state.transcript.items.isEmpty() -> EmptyChat(header, Modifier.padding(padding))
-        else -> Transcript(state, changed, actions.changes, header.spec.name, padding)
+        else -> Transcript(state, changed, actions.changes, header.spec.name, padding, extras)
     }
 }
 
-/** The top bar's menu: Reconnect and Delete. */
+/** The top bar's menu: the agent's earlier sessions (when it lists them), Reconnect and Delete. */
 @Composable
-private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onDelete: () -> Unit) {
+private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onSessions: (() -> Unit)?, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.external_more)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            onSessions?.let { show ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.external_sessions_title)) }, onClick = { menu = false; show() })
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.external_reconnect)) },
                 enabled = !connecting,
@@ -225,7 +321,7 @@ private fun ChatDock(
     sheets: DockSheets,
     text: String,
     onTextChange: (String) -> Unit,
-    onModes: () -> Unit,
+    offer: ComposerOffer,
     onSend: () -> Unit,
 ) {
     BottomDock {
@@ -238,10 +334,10 @@ private fun ChatDock(
             text = text,
             onTextChange = onTextChange,
             state = state,
-            agentName = header.spec.name,
+            header = header,
             onSend = onSend,
             onStop = actions.onStop,
-            onModes = onModes,
+            offer = offer,
         )
     }
 }
@@ -281,26 +377,5 @@ private fun EmptyChat(header: ExternalChatHeader, modifier: Modifier = Modifier)
             Modifier.padding(top = Spacing.md).widthIn(max = Sizes.readable),
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-/** The agent's modes (Ask, Code, Architect…): the one picked applies from the next message. */
-@Composable
-private fun ModeSheet(modes: AcpModes, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    LocusSheet(title = stringResource(R.string.external_mode_title), onDismiss = onDismiss) {
-        CardGroup {
-            modes.available.forEachIndexed { i, m ->
-                if (i > 0) GroupDivider()
-                ListRow(
-                    title = m.name,
-                    subtitle = m.description,
-                    subtitleMaxLines = 3,
-                    onClick = { onPick(m.id) },
-                    trailing = {
-                        if (m.id == modes.current) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.agents_selected), tint = MaterialTheme.colorScheme.primary)
-                    },
-                )
-            }
-        }
     }
 }

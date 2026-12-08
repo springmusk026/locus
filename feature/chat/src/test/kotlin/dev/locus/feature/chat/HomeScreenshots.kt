@@ -118,7 +118,8 @@ class HomeScreenshots : ScreenshotTest() {
         remoteUntil: Long? = null,
         needsYou: NeedsYouFeed = NeedsYouFeed(),
         waiting: List<WaitingEntry> = emptyList(),
-    ) = ConversationsScreen(state, actions, composer = HomeComposer(Fx.settings), projects = projects, remoteModeUntil = remoteUntil, needsYou = needsYou, now = now, waiting = waiting, activeTool = { tools[it] })
+        prompts: ComposerPrompts? = null,
+    ) = ConversationsScreen(state, actions, composer = HomeComposer(Fx.settings), projects = projects, remoteModeUntil = remoteUntil, needsYou = needsYou, now = now, waiting = waiting, activeTool = { tools[it] }, prompts = prompts)
 
     @Test
     fun home() = snap("home") { Home(ready, projects) }
@@ -192,6 +193,15 @@ class HomeScreenshots : ScreenshotTest() {
     @Test
     fun homeNoChats() = snap("home-no-chats") {
         Home(ConversationsUiState.Ready(rows = emptyList(), hasProvider = true, defaultModel = ready.defaultModel))
+    }
+
+    /** No chats yet, where saved prompts are offered: the starter prompts card above the note. */
+    @Test
+    fun homeNoChatsStarters() = snap("home-no-chats-starters") {
+        Home(
+            ConversationsUiState.Ready(rows = emptyList(), hasProvider = true, defaultModel = ready.defaultModel, offerImport = true),
+            prompts = ComposerPrompts(emptyList(), pick = { _, _, _ -> }, open = {}, insertion = null, consumed = {}),
+        )
     }
 
     /** Right after Quick start: no chats yet, and the first of four skipped steps as a setup card. */

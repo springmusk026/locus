@@ -24,10 +24,14 @@ class FakeReminderNotifier(var enabled: Boolean = true) : ReminderNotifier {
     val showing = linkedMapOf<String, Boolean>()
     val shown = mutableListOf<Reminder>()
 
+    /** For each shown reminder id, the series it said was going on (null: none). */
+    val series = linkedMapOf<String, Reminder?>()
+
     override fun canNotify(): Boolean = enabled
 
-    override fun show(reminder: Reminder, late: Boolean) {
+    override fun show(reminder: Reminder, late: Boolean, series: Reminder?) {
         showing[reminder.id] = late
+        this.series[reminder.id] = series
         shown += reminder
     }
 

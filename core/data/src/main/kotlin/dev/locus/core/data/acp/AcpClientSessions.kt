@@ -1,0 +1,68 @@
+package dev.locus.core.data.acp
+
+import dev.locus.core.data.acp.AcpConnection.Companion.obj
+import dev.locus.core.data.acp.AcpConnection.Companion.str
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.time.Duration
+
+// The session methods beyond v1's core (sessionCapabilities, configOptions), beside [AcpClient]'s own.
+
+/** `session/resume` (sessionCapabilities.resume): the session goes on without the agent replaying it. */
+suspend fun AcpClient.resumeSession(sessionId: String, cwd: String, timeout: Duration? = null): AcpSessionStart {
+    val result = connection.request(
+        "session/resume",
+        buildJsonObject {
+            put("sessionId", sessionId)
+            put("cwd", cwd)
+            put("mcpServers", JsonArray(emptyList()))
+        },
+        timeout,
+    )
+    return AcpSessionStart.of(sessionId, result.obj())
+}
+
+/** `session/list` (sessionCapabilities.list): the agent's sessions in [cwd], a page at a time. */
+suspend fun AcpClient.listSessions(cwd: String, cursor: String? = null, timeout: Duration? = null): AcpSessionPage {
+    val result = connection.request(
+        "session/list",
+        buildJsonObject {
+            put("cwd", cwd)
+            cursor?.let { put("cursor", it) }
+        },
+        timeout,
+    ).obj()
+    return AcpSessionPage(AcpSessionInfo.parseAll(result?.get("sessions")), result?.get("nextCursor").str())
+}
+
+/**
+ * `session/set_config_option`; returns the options as they stand after it (the agent may change others, e.g. the
+ * effort levels a model has). A [legacy][AcpConfigOption.legacy] model option goes through `session/set_model`.
+ */
+suspend fun AcpClient.setConfigOption(sessionId: String, option: AcpConfigOption, value: String): List<AcpConfigOption>? {
+    if (option.legacy) {
+        connection.request(
+            "session/set_model",
+            buildJsonObject {
+                put("sessionId", sessionId)
+                put("modelId", value)
+            },
+        )
+        return null
+    }
+    val result = connection.request(
+        "session/set_config_option",
+        buildJsonObject {
+            put("sessionId", sessionId)
+            put("configId", option.id)
+            if (option.boolean) {
+                put("type", "boolean")
+                put("value", value.toBooleanStrict())
+            } else {
+                put("value", value)
+            }
+        },
+    ).obj()
+    return result?.get("configOptions")?.let { AcpConfigOption.parseAll(it) }
+}

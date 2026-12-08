@@ -9,14 +9,15 @@ import kotlinx.serialization.json.Json
 sealed interface ExternalItem {
     val key: String
 
+    /** What the user sent: the text, and the files and pictures that went with it ([attachments]). */
     @Serializable
     @SerialName("user")
-    data class User(override val key: String, val text: String, val at: Long) : ExternalItem
+    data class User(override val key: String, val text: String, val at: Long, val attachments: List<ExternalAttachment> = emptyList()) : ExternalItem
 
-    /** The agent's reply, Markdown, grown chunk by chunk. */
+    /** The agent's reply, Markdown, grown chunk by chunk, and the files and pictures it handed over ([files]). */
     @Serializable
     @SerialName("agent")
-    data class Agent(override val key: String, val text: String, val messageId: String? = null) : ExternalItem
+    data class Agent(override val key: String, val text: String, val messageId: String? = null, val files: List<ExternalFile> = emptyList()) : ExternalItem
 
     @Serializable
     @SerialName("thought")
@@ -40,8 +41,11 @@ sealed interface ExternalItem {
             /** The agent ran out of tokens or turns (stopReason "max_tokens", "max_turn_requests"). */
             LIMIT,
 
-            /** The agent picked the session up again after a reconnect (session/load). */
+            /** The agent picked the session up again after a reconnect (session/load or session/resume). */
             RESUMED,
+
+            /** A session from the agent's list, picked up with session/resume: its earlier messages aren't shown. */
+            RESUMED_WITHOUT_HISTORY,
 
             /** It couldn't: a new session started, without the agent remembering what came before. */
             NEW_SESSION,
@@ -56,6 +60,19 @@ sealed interface ExternalItem {
 }
 
 /**
+ * A file or picture sent with a message. [path]: a picture's copy in Locus's own storage (absolute), or a
+ * project file as the agent sees it (`/workspace/…`); [image] says which.
+ */
+@Serializable
+data class ExternalAttachment(val name: String, val path: String, val mimeType: String, val image: Boolean, val size: Long = 0)
+
+/**
+ * The context window as the agent last reported it (usage_update), kept so the meter shows after a restart.
+ */
+@Serializable
+data class ExternalUsage(val used: Long, val size: Long, val cost: Double? = null, val currency: String? = null)
+
+/**
  * An external-agent chat's transcript and its current plan. A pure value: [apply] folds one
  * `session/update` into it, so the same updates always give the same transcript (tested without an agent).
  */
@@ -66,12 +83,15 @@ data class ExternalTranscript(
     val plan: List<AcpPlanEntry>? = null,
     /** Next key number. */
     val next: Int = 0,
+    /** The agent's last usage_update, null when it never sent one. */
+    val usage: ExternalUsage? = null,
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 
     fun add(item: (String) -> ExternalItem, prefix: String): ExternalTranscript = copy(items = items + item(key(prefix)), next = next + 1)
 
-    fun user(text: String, at: Long): ExternalTranscript = add({ ExternalItem.User(it, text, at) }, "u").copy(plan = null)
+    fun user(text: String, at: Long, attachments: List<ExternalAttachment> = emptyList()): ExternalTranscript =
+        add({ ExternalItem.User(it, text, at, attachments) }, "u").copy(plan = null)
 
     fun notice(kind: ExternalItem.Notice.Kind, detail: String? = null): ExternalTranscript = add({ ExternalItem.Notice(it, kind, detail) }, "n")
 
@@ -81,7 +101,8 @@ data class ExternalTranscript(
     fun tool(id: String): AcpToolCall? = (items.lastOrNull { it is ExternalItem.Tool && it.call.id == id } as ExternalItem.Tool?)?.call
 
     fun apply(update: AcpUpdate): ExternalTranscript = when (update) {
-        is AcpUpdate.AgentText -> agentText(update)
+        is AcpUpdate.AgentText -> agentPart(update.messageId, update.text, null)
+        is AcpUpdate.AgentFile -> agentPart(update.messageId, "", update.file)
         is AcpUpdate.Thought -> {
             val last = items.lastOrNull()
             if (last is ExternalItem.Thought) copy(items = items.dropLast(1) + last.copy(text = last.text + update.text)) else add({ ExternalItem.Thought(it, update.text) }, "t")
@@ -89,18 +110,36 @@ data class ExternalTranscript(
         is AcpUpdate.ToolCall -> upsertTool(update.call.id) { it?.apply(update.call.asPatch()) ?: update.call }
         is AcpUpdate.ToolCallUpdate -> upsertTool(update.patch.id) { it?.apply(update.patch) ?: update.patch.toCall() }
         is AcpUpdate.Plan -> copy(plan = update.entries)
-        // Shown elsewhere (mode switcher, title) or not at all.
-        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.Other -> this
+        is AcpUpdate.Usage -> copy(usage = ExternalUsage(update.usage.used, update.usage.size, update.usage.cost, update.usage.currency))
+        // The user's own words come back only when session/load replays a session ([history]).
+        // Shown elsewhere (mode switcher, options, title) or not at all.
+        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.ConfigOptions, is AcpUpdate.Other -> this
     }
 
-    /** A chunk of the agent's reply: joins the reply it continues (same message, or either has no id), else starts one. */
-    private fun agentText(update: AcpUpdate.AgentText): ExternalTranscript {
+    /**
+     * [update] from a session/load that replays a session Locus has no transcript of (one picked from the
+     * agent's earlier sessions): the user's messages are shown too, chunks of one message joined.
+     */
+    fun history(update: AcpUpdate): ExternalTranscript = when (update) {
+        is AcpUpdate.UserText -> {
+            val last = items.lastOrNull()
+            if (last is ExternalItem.User) copy(items = items.dropLast(1) + last.copy(text = last.text + update.text)) else user(update.text, 0)
+        }
+        else -> apply(update)
+    }
+
+    /**
+     * A chunk of the agent's reply, or a file in it: joins the reply it continues (same message, or either has
+     * no id), else starts one. Bytes never go into the transcript: a file not saved by now shows as missing.
+     */
+    private fun agentPart(messageId: String?, text: String, file: ExternalFile?): ExternalTranscript {
+        val kept = file?.let { if (it.inline) it.copy(data = null, text = null) else it }
         val last = items.lastOrNull() as? ExternalItem.Agent
-        val sameMessage = update.messageId == null || last?.messageId == null || last.messageId == update.messageId
+        val sameMessage = messageId == null || last?.messageId == null || last.messageId == messageId
         return if (last != null && sameMessage) {
-            copy(items = items.dropLast(1) + last.copy(text = last.text + update.text, messageId = last.messageId ?: update.messageId))
+            copy(items = items.dropLast(1) + last.copy(text = last.text + text, files = last.files + listOfNotNull(kept), messageId = last.messageId ?: messageId))
         } else {
-            add({ ExternalItem.Agent(it, update.text, update.messageId) }, "a")
+            add({ ExternalItem.Agent(it, text, messageId, listOfNotNull(kept)) }, "a")
         }
     }
 

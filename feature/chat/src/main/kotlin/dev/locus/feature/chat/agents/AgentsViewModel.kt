@@ -3,6 +3,7 @@ package dev.locus.feature.chat.agents
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
@@ -16,8 +17,10 @@ import dev.locus.core.model.Project
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -158,6 +161,53 @@ class AgentsViewModel @Inject constructor(
         viewModelScope.launch {
             settings.current().customAgents.firstOrNull { it.id == id }?.let { settings.putCustomAgent(it, remove = true) }
         }
+    }
+
+    /** The agent's earlier sessions sheet: whose, in which folder, and what it shows; null while closed. */
+    internal data class Sessions(val agentId: String, val projectId: String?, val ui: SessionsUi)
+
+    private val _sessions = MutableStateFlow<Sessions?>(null)
+    internal val sessions: StateFlow<Sessions?> = _sessions.asStateFlow()
+
+    /** Asks [agentId], started on the phone for it, for its sessions in [projectId]'s folder (null: the whole workspace). */
+    fun showSessions(agentId: String, projectId: String?) {
+        _sessions.value = Sessions(agentId, projectId, SessionsUi.Loading)
+        loadSessions(null)
+    }
+
+    fun moreSessions() {
+        val now = _sessions.value
+        val loaded = (now?.ui as? SessionsUi.Loaded)?.takeIf { it.next != null && !it.loadingMore }
+        if (now == null || loaded == null) return
+        _sessions.value = now.copy(ui = loaded.copy(loadingMore = true))
+        loadSessions(loaded.next)
+    }
+
+    fun hideSessions() {
+        _sessions.value = null
+    }
+
+    private fun loadSessions(cursor: String?) {
+        val asked = _sessions.value ?: return
+        viewModelScope.launch {
+            val result = runCatching { external.previousSessions(asked.agentId, asked.projectId, cursor) }
+            result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            val before = ((_sessions.value?.ui as? SessionsUi.Loaded)?.sessions.takeIf { cursor != null }).orEmpty()
+            val ui = result.fold(
+                onSuccess = { page -> SessionsUi.Loaded((before + page.sessions).distinctBy { it.sessionId }, page.next) },
+                // An agent that won't start or can't list says why, with Retry.
+                onFailure = { e -> SessionsUi.Failed(e.message ?: e.javaClass.simpleName) },
+            )
+            // Closed, or opened again for another agent meanwhile: the answer is dropped.
+            _sessions.update { now -> if (now?.agentId == asked.agentId && now.projectId == asked.projectId) now.copy(ui = ui) else now }
+        }
+    }
+
+    /** A chat that goes on with [info] (an existing one with that session when there is one); then [open]. */
+    fun openSession(info: AcpSessionInfo, open: (String) -> Unit) {
+        val asked = _sessions.value ?: return
+        _sessions.value = null
+        viewModelScope.launch { open(external.openSession(asked.agentId, asked.projectId, null, info.sessionId, info.title)) }
     }
 
     fun delete(chatId: String) {

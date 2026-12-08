@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.seconds
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -110,7 +112,7 @@ class ExternalAgents @Inject constructor(
     private val projects: ProjectRepository,
     private val conversations: ConversationDao,
     private val dao: ExternalAgentChatDao,
-    workspace: Workspace,
+    private val workspace: Workspace,
     changes: ChangeRepository,
     private val runs: ExternalRuns,
     /** Signing agents in on the phone, and checking whether they are. */
@@ -119,6 +121,42 @@ class ExternalAgents @Inject constructor(
 ) {
     private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
+    private val terminals: TerminalStarter = LinuxTerminalStarter(linux)
+    private val media: ExternalMediaSink = WorkspaceMediaSink(workspace)
+    private val agentFiles = AgentFileResolver(workspace, LinuxPaths(linux.systemRoot, workspace.base, linux.tempRoot))
+
+    /** [file] from chat [chatId]'s agent as the chat shows it (saved, in the phone's Linux, or on the SSH machine). */
+    suspend fun fileView(chatId: String, file: ExternalFile, onPhone: Boolean): ExternalFileView =
+        withContext(Dispatchers.IO) { agentFiles.resolve(chatId, file, onPhone) }
+
+    /**
+     * The project files a message names ([paths], relative to the session's folder [where]) as prompt blocks:
+     * the text itself (an embedded resource) for a small text file when the agent takes those ([embed]),
+     * else a link to it (resource_link), each with how the user's bubble shows it. Names that aren't files are skipped.
+     */
+    suspend fun mentionBlocks(where: ExternalWhere.Phone, paths: List<String>, embed: Boolean): List<Pair<AcpPromptBlock, ExternalAttachment>> =
+        withContext(Dispatchers.IO) {
+            paths.mapNotNull { rel ->
+                val stored = if (where.folder.isEmpty()) rel else "${where.folder}/$rel"
+                val file = runCatching { workspace.resolveStored(stored) }.getOrNull()?.takeIf { it.isFile } ?: return@mapNotNull null
+                val guest = "${ProjectFiles.GUEST_ROOT}/${workspace.stored(file)}"
+                val mime = ExternalFile.guessMime(file.name)
+                val text = if (embed && file.length() <= MAX_EMBED) runCatching { file.readText() }.getOrNull()?.takeIf { '\u0000' !in it } else null
+                val uri = "file://$guest"
+                val block = if (text != null) AcpPromptBlock.Resource(uri, text, mime) else AcpPromptBlock.Link(uri, file.name, mime, file.length())
+                block to ExternalAttachment(file.name, guest, mime, image = false, size = file.length())
+            }
+        }
+
+    /** A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read. */
+    suspend fun pictureBlock(path: String, mimeType: String): AcpPromptBlock.Image? = withContext(Dispatchers.IO) {
+        runCatching { java.io.File(path).takeIf { it.length() <= WorkspaceMediaSink.MAX_BYTES }?.readBytes() }.getOrNull()
+            ?.let { AcpPromptBlock.Image(java.util.Base64.getEncoder().encodeToString(it), mimeType) }
+    }
+
+    /** A file the agent's reply names by [path] in its text. */
+    suspend fun fileView(chatId: String, path: String, name: String, onPhone: Boolean): ExternalFileView =
+        withContext(Dispatchers.IO) { agentFiles.resolve(chatId, path, name, null, stored = false, onPhone = onPhone) }
     private val sessions = ConcurrentHashMap<String, ExternalAgentSession>()
     private val sessionLock = Mutex()
 
@@ -338,7 +376,7 @@ class ExternalAgents @Inject constructor(
      * A new chat with [agentId] in [projectId]'s folder (or the whole workspace), on the phone or, with
      * [hostId], on the machine the project is linked to. Returns its id.
      */
-    suspend fun create(agentId: String, projectId: String?, hostId: String?): String {
+    suspend fun create(agentId: String, projectId: String?, hostId: String?, sessionId: String? = null, title: String? = null): String {
         val s = settings.current()
         val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw IllegalArgumentException("Unknown agent $agentId")
         val project = projects.get(projectId)
@@ -353,7 +391,7 @@ class ExternalAgents @Inject constructor(
         conversations.upsert(
             ConversationEntity(
                 id = id,
-                title = spec.name,
+                title = title?.take(TITLE_CHARS) ?: spec.name,
                 providerId = null,
                 systemPrompt = "",
                 createdAt = now,
@@ -363,7 +401,7 @@ class ExternalAgents @Inject constructor(
                 projectId = project?.id,
             ),
         )
-        dao.upsert(ExternalAgentChatEntity(id, agentId, hostId, cwd, null, ExternalTranscript().encode(), now, now))
+        dao.upsert(ExternalAgentChatEntity(id, agentId, hostId, cwd, sessionId, ExternalTranscript().encode(), now, now))
         return id
     }
 
@@ -379,6 +417,7 @@ class ExternalAgents @Inject constructor(
             val host = s.sshHosts.firstOrNull { it.id == hostId }
             ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
         } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
+        val projectId = conversations.get(chatId)?.projectId
         val session = ExternalAgentSession(
             chatId = chatId,
             spec = spec,
@@ -391,6 +430,10 @@ class ExternalAgents @Inject constructor(
             parent = scope,
             onBusy = { on -> runs.busy(chatId, on) },
             signedIn = { signedIn(spec, where) },
+            // Terminals only on the phone, where the folder is Locus's to guard; the project's command rules apply as to Locus's own.
+            terminalStarter = if (where is ExternalWhere.Phone) terminals else null,
+            blockReason = { line -> commandBlock(projectId, line) },
+            media = media,
         )
         sessions[chatId] = session
         if (where is ExternalWhere.Phone) watch(spec.id, session)
@@ -420,6 +463,60 @@ class ExternalAgents @Inject constructor(
     }
 
     suspend fun rename(chatId: String, title: String) = conversations.rename(chatId, title)
+
+    /** Why [projectId]'s "before a command" rules refuse [line], as they would Locus's own run_command; null when none does. */
+    private suspend fun commandBlock(projectId: String?, line: String): String? {
+        val rules = projectId?.let { settings.current().projectRules[it] }.orEmpty()
+        if (rules.isEmpty()) return null
+        return dev.locus.core.agent.RuleHooks.blockReason(rules, "run_command", kotlinx.serialization.json.buildJsonObject { put("command", kotlinx.serialization.json.JsonPrimitive(line)) })
+    }
+
+    /**
+     * A chat that goes on with the agent's earlier session [sessionId] (picked from its list), with the same
+     * agent, place and folder as [fromChatId]: opening it loads the session and its replay becomes the
+     * transcript. Returns the new chat's id; an existing chat with that session is returned instead.
+     */
+    suspend fun openSession(fromChatId: String, sessionId: String, title: String?): String? {
+        val from = dao.get(fromChatId) ?: return null
+        return openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title)
+    }
+
+    /** A chat that goes on with [agentId]'s earlier session [sessionId] in [projectId]'s folder ([hostId] null: the phone). */
+    suspend fun openSession(agentId: String, projectId: String?, hostId: String?, sessionId: String, title: String?): String =
+        dao.findBySession(agentId, hostId, sessionId) ?: create(agentId, projectId, hostId, sessionId, title)
+
+    /**
+     * [agentId]'s earlier sessions in [projectId]'s folder on the phone (or the whole workspace), asked of a
+     * short run of the agent started for it (session/list), for the agent's sheet. Throws when it doesn't
+     * start or can't list sessions.
+     */
+    suspend fun previousSessions(agentId: String, projectId: String?, cursor: String? = null): AcpSessionPage {
+        val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: throw IllegalArgumentException("Unknown agent $agentId")
+        val where = ExternalWhere.Phone(projects.get(projectId)?.folder.orEmpty())
+        val run = CoroutineScope(scope.coroutineContext + kotlinx.coroutines.SupervisorJob())
+        var client: AcpClient? = null
+        try {
+            val transport = launcher.launch(spec.launchCommand(where), where, run)
+            val c = AcpClient(transport, run, ListOnly, files = false, terminalAuth = false).also { client = it }
+            c.start()
+            val info = c.initialize(LIST_TIMEOUT)
+            if (!info.listSessions) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/list")
+            return c.listSessions(where.cwd, cursor, LIST_TIMEOUT)
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) { client?.let { runCatching { it.stop() } } }
+            run.coroutineContext[Job]?.cancel()
+        }
+    }
+
+    /** The host of a run that only lists sessions: it shows nothing and allows nothing. */
+    private object ListOnly : AcpClientHost {
+        override fun onUpdate(sessionId: String, update: AcpUpdate) = Unit
+        override suspend fun requestPermission(request: AcpPermissionRequest): String? = null
+        override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?): String =
+            throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/read_text_file")
+        override suspend fun writeTextFile(sessionId: String, path: String, content: String) =
+            throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/write_text_file")
+    }
 
 
     /** Notes what a phone chat's agent did (asked to sign in, opened a session, is running) for the Agents screen. */
@@ -455,6 +552,12 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_TIMEOUT_MS = 15_000L
         private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
+        private const val TITLE_CHARS = 60
+
+        /** Largest project file sent as its text (an embedded resource) rather than a link: 64 KB. */
+        const val MAX_EMBED = 64L * 1024
+        private val LIST_TIMEOUT = 45.seconds
+
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
 

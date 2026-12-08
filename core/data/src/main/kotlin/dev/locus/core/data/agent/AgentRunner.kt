@@ -128,6 +128,11 @@ data class RunState(
      * the chat's, how that model is named ("claude-haiku-5-5 (Anthropic)"), for the live label. Null otherwise.
      */
     val planRun: String? = null,
+    /**
+     * The checklist the agent keeps for this turn (`todo_write`), as its latest successful call wrote it; null
+     * before it writes one. Shown as one segment per step in the run's Live Update ([planProgress]).
+     */
+    val todos: List<dev.locus.core.model.TodoItem>? = null,
 ) {
     /** The request to show now (the oldest). */
     val pendingApproval: ApprovalRequest? get() = approvals.firstOrNull()
@@ -1721,6 +1726,9 @@ class AgentRunner @Inject constructor(
         // (home, chat) and the notification, so one update per token made the whole app stutter.
         val stream = StreamCoalescer()
 
+        // The turn's checklist ([RunState.todos]): a `todo_write` call's list, once its result says it ran.
+        private val checklist = TurnChecklist()
+
         // Thinking time for the live block: from the step's first reasoning to its first answer text or tool call.
         private var thinkingSince: Long? = null
         private var thoughtDone = false
@@ -1801,6 +1809,7 @@ class AgentRunner @Inject constructor(
             if (event.message.role == Role.USER) queue.delivered(conversationId, event.message.id)
             // This run's latest reply: what it answers with if it ends here.
             if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { null }
+            checklist.ran(event.message)?.let { todos -> update(conversationId) { it.copy(todos = todos.ifEmpty { null }) } }
             resetting {
                 publish(stream::flush)
                 stream.clearText()

@@ -41,8 +41,10 @@ class ChatScreenshots : ScreenshotTest() {
         heatServices: List<String> = emptyList(),
         projectHeader: (@Composable () -> Unit)? = null,
         waiting: WaitingBannerState? = null,
+        prompts: ComposerPrompts? = null,
     ) = ChatScreen(
         waiting = waiting,
+        prompts = prompts,
         state = state,
         onBack = {},
         onOpenBrowser = {},
@@ -73,6 +75,12 @@ class ChatScreenshots : ScreenshotTest() {
     @Test
     fun empty() = snap("chat-empty") {
         Chat(Fx.state(emptyList(), title = "New chat", tokens = ChatTokens()))
+    }
+
+    /** A new chat where saved prompts are offered: Browse starter prompts under the suggestions. */
+    @Test
+    fun emptyWithStarters() = snap("chat-empty-starters") {
+        Chat(Fx.state(emptyList(), title = "New chat", tokens = ChatTokens()), prompts = ComposerPrompts(emptyList(), pick = { _, _, _ -> }, open = {}, insertion = null, consumed = {}))
     }
 
     /** A new temporary chat: the Temporary chip under the title, and what it means in place of the suggestions' intro. */

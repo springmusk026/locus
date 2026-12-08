@@ -3,22 +3,15 @@ package dev.locus.feature.chat.agents
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.acp.AcpModes
-import dev.locus.core.data.acp.AcpPlanEntry
 import dev.locus.core.data.acp.AgentOutput
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
@@ -26,101 +19,10 @@ import dev.locus.core.data.acp.ExternalProblem
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.floatingSurface
-import dev.locus.core.model.TodoItem
-import dev.locus.core.model.TodoStatus
-import dev.locus.feature.chat.BarPill
-import dev.locus.feature.chat.ChecklistStrip
-import dev.locus.feature.chat.ComposerFieldRow
-import dev.locus.feature.chat.ComposerFlags
-import dev.locus.feature.chat.ComposerPlaceholder
 import dev.locus.feature.chat.R
-import dev.locus.feature.chat.RoundAction
-import dev.locus.feature.chat.rememberComposerTextState
-
-/** The bar: the plan docked on top, the text box, the mode, and Send or Stop. */
-@Composable
-internal fun ExternalComposer(
-    text: String,
-    onTextChange: (String) -> Unit,
-    state: ExternalChatState,
-    agentName: String,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
-    onModes: () -> Unit,
-) {
-    val phase = state.phase
-    // A message waiting for a sign-in isn't running: the banner above says what to do, not Stop.
-    val busy = state.working || state.connecting || (state.queued != null && phase !is ExternalPhase.SignIn)
-    val enabled = phase !is ExternalPhase.SignIn && !(phase is ExternalPhase.Offline && phase.problem is ExternalProblem.Version)
-    val canSend = enabled && !busy && text.isNotBlank()
-    // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
-    val flags = ComposerFlags(enabled, running = false, answering = false, aside = false, asking = false, canSend = canSend, canListen = false, imeSend = false)
-    val focus = remember { FocusRequester() }
-    val box = rememberComposerTextState(text, onTextChange)
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface()) {
-        val plan = state.transcript.plan
-        if (!plan.isNullOrEmpty()) {
-            ChecklistStrip(plan.map(AcpPlanEntry::toTodo), running = state.working)
-            GroupDivider(inset = Spacing.lg)
-        }
-        // No pictures in v1 (docs/design/external-agents.md, "Not in v1"): a pasted one isn't attached.
-        ComposerFieldRow(
-            text, flags,
-            ComposerPlaceholder(stringResource(R.string.external_composer_placeholder, agentName), planMode = false),
-            onSend, focus, panels = emptyList(), state = box, attach = {},
-        )
-        Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            state.modes?.takeIf { it.available.size > 1 }?.let { ModePill(it, enabled = !busy, onModes) }
-            Spacer(Modifier.weight(1f))
-            if (busy && !canSend) {
-                val stopping = (phase as? ExternalPhase.Working)?.stopping == true
-                RoundAction(
-                    LocusIcons.Stop, stringResource(if (stopping) R.string.external_stopping else R.string.external_stop),
-                    MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, enabled = !stopping, onClick = onStop,
-                )
-            } else {
-                SendAction(canSend, onSend)
-            }
-        }
-    }
-}
-
-/** The agent's current mode; tap to pick another. */
-@Composable
-private fun ModePill(modes: AcpModes, enabled: Boolean, onModes: () -> Unit) {
-    val name = modes.available.firstOrNull { it.id == modes.current }?.name ?: modes.current
-    BarPill(
-        label = name,
-        active = false,
-        enabled = enabled,
-        description = stringResource(R.string.external_mode_description, name),
-        onClickLabel = stringResource(R.string.external_mode_change),
-        onClick = onModes,
-        icon = LocusIcons.Layers,
-    )
-}
-
-@Composable
-private fun SendAction(canSend: Boolean, onSend: () -> Unit) {
-    RoundAction(
-        LocusIcons.Send,
-        stringResource(R.string.external_send),
-        if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill),
-        if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.disabled),
-        enabled = canSend,
-        onClick = onSend,
-    )
-}
-
-private fun AcpPlanEntry.toTodo() = TodoItem(content, TodoStatus.parse(status) ?: TodoStatus.PENDING)
 
 /** What stands between the user and the agent right now: starting, signing in, or why it isn't running. */
 @Composable
@@ -227,5 +129,6 @@ private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem,
         }
     }
 }
+
 
 /** Lines of the agent's error output shown under a problem: the end, where the error is. */

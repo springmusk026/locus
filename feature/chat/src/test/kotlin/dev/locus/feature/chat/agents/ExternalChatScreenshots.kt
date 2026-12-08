@@ -1,6 +1,15 @@
 package dev.locus.feature.chat.agents
 
 import dev.locus.core.data.acp.AcpAuthMethod
+import dev.locus.core.data.acp.AcpCommand
+import dev.locus.core.data.acp.AcpConfigChoice
+import dev.locus.core.data.acp.AcpConfigOption
+import dev.locus.core.data.acp.AcpLocation
+import dev.locus.core.data.acp.AcpSessionInfo
+import dev.locus.core.data.acp.ExternalFile
+import dev.locus.core.data.acp.ExternalFileView
+import dev.locus.core.data.acp.ExternalTerminalView
+import dev.locus.core.data.acp.ExternalUsage
 import dev.locus.core.data.acp.AcpMode
 import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AcpOptionKind
@@ -35,11 +44,11 @@ class ExternalChatScreenshots : ScreenshotTest() {
     private val before = "import express from \"express\"\n\nconst app = express()\napp.get(\"/health\", (_req, res) => res.send(\"ok\"))\n\nexport default app\n"
     private val after = "import { Hono } from \"hono\"\n\nconst app = new Hono()\napp.get(\"/health\", (c) => c.text(\"ok\"))\n\nexport default app\n"
 
-    private val read = AcpToolCall("t1", "Read src/api/app.ts", AcpToolKind.READ, AcpToolStatus.COMPLETED, locations = listOf("/workspace/projects/garden-app/src/api/app.ts"))
+    private val read = AcpToolCall("t1", "Read src/api/app.ts", AcpToolKind.READ, AcpToolStatus.COMPLETED, locations = listOf(AcpLocation("/workspace/projects/garden-app/src/api/app.ts", 12)))
     private val edit = AcpToolCall(
         "t2", "Edit src/api/app.ts", AcpToolKind.EDIT, AcpToolStatus.COMPLETED,
         content = listOf(AcpToolContent.Diff("/workspace/projects/garden-app/src/api/app.ts", before, after)),
-        locations = listOf("/workspace/projects/garden-app/src/api/app.ts"),
+        locations = listOf(AcpLocation("/workspace/projects/garden-app/src/api/app.ts", 12)),
     )
     private val test = AcpToolCall("t3", "npm test", AcpToolKind.EXECUTE, AcpToolStatus.IN_PROGRESS, input = "npm test -- --run src/api")
 
@@ -94,7 +103,7 @@ class ExternalChatScreenshots : ScreenshotTest() {
     @Test
     fun locusAsks() = snap("external-permission-locus", heightDp = 1100, variants = two) {
         val path = "/workspace/projects/garden-app/.claude/settings.json"
-        val ask = AcpToolCall("locus-write-1", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, "{\n  \"permissions\": { \"allow\": [\"Bash(npm test)\"] }\n}\n")), listOf(path))
+        val ask = AcpToolCall("locus-write-1", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, "{\n  \"permissions\": { \"allow\": [\"Bash(npm test)\"] }\n}\n")), listOf(AcpLocation(path)))
         val options = listOf(
             AcpPermissionOption(ExternalAgentSession.ALLOW, ExternalAgentSession.ALLOW, AcpOptionKind.ALLOW_ONCE),
             AcpPermissionOption(ExternalAgentSession.REJECT, ExternalAgentSession.REJECT, AcpOptionKind.REJECT_ONCE),
@@ -196,5 +205,113 @@ class ExternalChatScreenshots : ScreenshotTest() {
     @Test
     fun gone() = snap("external-gone", variants = two) {
         ExternalChatScreen(null, false, ExternalChatState(), emptyMap(), null, ExternalChatActions())
+    }
+
+    // Claude's options as it advertised them on the phone (core/data test resources acp/claude.json), trimmed.
+    private val options = listOf(
+        AcpConfigOption("mode", "Mode", category = AcpConfigOption.MODE, current = "default", choices = listOf(AcpConfigChoice("default", "Default"), AcpConfigChoice("plan", "Plan"), AcpConfigChoice("acceptEdits", "Accept edits"))),
+        AcpConfigOption("model", "Model", category = AcpConfigOption.MODEL, current = "sonnet", choices = listOf(AcpConfigChoice("default", "Default (recommended)"), AcpConfigChoice("sonnet", "Sonnet"), AcpConfigChoice("haiku", "Haiku"))),
+        AcpConfigOption("effort", "Effort", category = AcpConfigOption.THOUGHT_LEVEL, current = "high", choices = listOf(AcpConfigChoice("low", "Low"), AcpConfigChoice("medium", "Medium"), AcpConfigChoice("high", "High"))),
+        AcpConfigOption("fast", "Fast mode", boolean = true, current = "true"),
+    )
+
+    private val usage = ExternalUsage(used = 53_000, size = 200_000, cost = 0.42, currency = "USD")
+
+    /** The same turn as Locus's own chat shows one: steps card, live terminal with Stop, plan dock, options in the bar, context meter. */
+    @Test
+    fun parityWorking() = snap("external-parity-working", heightDp = 1300, variants = two + Variant.Font200) {
+        val npm = test.copy(content = listOf(AcpToolContent.Terminal("locus-term-1")))
+        val t = transcript.copy(items = transcript.items.dropLast(1) + ExternalItem.Tool("c5", npm), usage = usage)
+        val live = ExternalTerminalView("locus-term-1", "npm test -- --run src/api", " RUN  v2.1.8 /workspace/projects/garden-app\n ✓ src/api/health.test.ts (2 tests) 41ms\n", truncated = false, exit = null)
+        ExternalChatScreen(
+            phone, true,
+            ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, options = options, terminals = mapOf(live.id to live)),
+            emptyMap(), null, ExternalChatActions(),
+        )
+    }
+
+    /** The finished turn in the normal chat's shapes: reply with copy and read aloud, changes card, the terminal's end kept. */
+    @Test
+    fun parityFinished() = snap("external-parity-finished", heightDp = 1500, variants = two + Variant.Font200) {
+        val npm = test.copy(status = AcpToolStatus.COMPLETED, content = listOf(AcpToolContent.Terminal("locus-term-1", " ✓ src/api/health.test.ts (2 tests) 41ms\n Tests  2 passed (2)\n", exitCode = 0)))
+        val t = transcript.copy(
+            items = transcript.items.dropLast(1) + listOf(
+                ExternalItem.Tool("c5", npm),
+                ExternalItem.Agent("a6", "Done: the app runs on Hono and `npm test` passes."),
+            ),
+            plan = null,
+            usage = usage,
+        )
+        val change = TrackedChange(1, "u0", "projects/garden-app/src/api/app.ts", TrackedChange.Kind.MODIFIED, 3, 3, "@@ -1,6 +1,6 @@\n-import express from \"express\"\n+import { Hono } from \"hono\"\n", binary = false, isDirectory = false, undone = false, canUndo = true)
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = t, options = options), mapOf("u0" to listOf(change)), null, ExternalChatActions())
+    }
+
+    /** A reply with a picture the agent sent and files it named: cards that open, and a clear state for one that isn't there. */
+    @Test
+    fun replyFiles() = snap("external-reply-files", heightDp = 1500, variants = two + Variant.Font200) {
+        val dir = java.nio.file.Files.createTempDirectory("external-files").toFile()
+        val png = java.io.File(dir, "red-panda-dev.png").also { f ->
+            val img = java.awt.image.BufferedImage(320, 200, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            val g = img.createGraphics()
+            g.color = java.awt.Color(0xC8, 0x5A, 0x2E)
+            g.fillRect(0, 0, 320, 200)
+            g.color = java.awt.Color(0x3A, 0x2A, 0x20)
+            g.fillOval(110, 50, 100, 100)
+            g.dispose()
+            javax.imageio.ImageIO.write(img, "png", f)
+        }
+        val report = java.io.File(dir, "report.md").apply { writeText("# Report\n") }
+        val sent = ExternalFile("red-panda-dev.png", "image/png", "inbox/agents/c1/red-panda-dev.png", stored = true, size = png.length())
+        val text = "Here's red-panda-dev.png:\n\n![red panda](/root/.gemini/antigravity-cli/brain/1f2e/panda-sketch.png)\n\nThe notes are in [report.md](/workspace/projects/garden-app/report.md), and the old draft was [draft.md](/root/draft.md)."
+        val t = ExternalTranscript(
+            listOf(
+                ExternalItem.User("u0", "Draw a red panda for the dev page and write up what you did", 0),
+                ExternalItem.Agent("a1", text, files = listOf(sent)),
+            ),
+            next = 2,
+        )
+        val files = mapOf(
+            fileKey(sent) to ExternalFileView.Ready(sent.name, png.length(), png.path, "image/png", sent.path),
+            "agent:/root/.gemini/antigravity-cli/brain/1f2e/panda-sketch.png" to ExternalFileView.Ready("panda-sketch.png", png.length() + 1, png.path, "image/png", "inbox/agents/c1/linux/1/panda-sketch.png"),
+            "agent:/workspace/projects/garden-app/report.md" to ExternalFileView.Ready("report.md", report.length(), report.path, "text/markdown", "projects/garden-app/report.md"),
+            "agent:/root/draft.md" to ExternalFileView.Missing("draft.md", "/root/draft.md"),
+        )
+        ExternalChatScreen(phone.copy(spec = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }), true, ExternalChatState(phase = ExternalPhase.Ready, transcript = t), emptyMap(), null, ExternalChatActions(), files = files)
+    }
+
+    /** The agent's `/` commands over the box, with what to type after them. */
+    @Test
+    fun slashCommands() = snap("external-slash", variants = two + Variant.Font200) {
+        val commands = listOf(AcpCommand("init", "Create an AGENTS.md for this project"), AcpCommand("mcp", "List MCP tools", "[reconnect]"), AcpCommand("review", "Review the current changes"))
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Ready, commands = commands, options = options), emptyMap(), null, ExternalChatActions(), initialText = "/")
+    }
+
+    @Test
+    fun optionSheet() = snap("external-option-sheet", variants = two + Variant.Font200) {
+        OptionSheet(options[1].copy(choices = options[1].choices.map { it.copy(description = "For everyday tasks") }), onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sessions() = snap("external-sessions", variants = two + Variant.Font200) {
+        val list = listOf(
+            AcpSessionInfo("s1", "/workspace/projects/garden-app", "Port the API routes to Hono", "2026-12-07T10:00:00Z"),
+            AcpSessionInfo("s2", "/workspace/projects/garden-app", null, "2026-12-05T16:30:00Z"),
+        )
+        SessionsSheet("Claude Code", SessionsUi.Loaded(list, next = "p2"), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sessionsEmpty() = snap("external-sessions-empty", variants = two) {
+        SessionsSheet("Claude Code", SessionsUi.Loaded(emptyList(), next = null), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sessionsFailed() = snap("external-sessions-failed", variants = two) {
+        SessionsSheet("Claude Code", SessionsUi.Failed("Method not found: session/list"), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {})
+    }
+
+    @Test
+    fun usageSheet() = snap("external-usage", variants = two + Variant.Font200) {
+        UsageSheet("Claude Code", usage, onDismiss = {})
     }
 }

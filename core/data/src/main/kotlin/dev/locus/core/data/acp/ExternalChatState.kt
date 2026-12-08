@@ -107,15 +107,24 @@ data class ExternalChatState(
     val commands: List<AcpCommand> = emptyList(),
     /** A message typed before the agent was ready, sent once it is. */
     val queued: String? = null,
+    /** The files and pictures that go with [queued]. */
+    val queuedBlocks: List<AcpPromptBlock> = emptyList(),
     /** The last message the agent answered with an error (not a sign-in): its words, for a banner with Retry. */
     val failed: ExternalFailure? = null,
+    /** The session's options (model, effort, mode, fast mode…), as the agent last listed them; empty when it offers none. */
+    val options: List<AcpConfigOption> = emptyList(),
+    /** The agent's terminals (terminal/create) by id, live; a released one is kept in its tool call instead. */
+    val terminals: Map<String, ExternalTerminalView> = emptyMap(),
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting
+
+    /** The agent's modes as their own control: only when no option has the mode category (options supersede modes). */
+    val modePicker: AcpModes? get() = modes?.takeIf { m -> m.available.size > 1 && options.none { it.category == AcpConfigOption.MODE } }
 }
 
-/** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] again. */
-data class ExternalFailure(val message: String, val prompt: String) {
+/** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */
+data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList()) {
     /** The first web link in the agent's message (a support page, say), for Open link. */
     val link: String? get() = LINK.find(message)?.value?.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '\'', '"')
 

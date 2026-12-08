@@ -111,6 +111,12 @@ internal sealed interface SheetTarget {
     data class Edit(val taskId: String, val title: String, val draft: TaskDraft) : SheetTarget
     data class Test(val taskId: String) : SheetTarget
     data class History(val taskId: String) : SheetTarget
+
+    /** A reminder still to come: when it's due and how it repeats ([ReminderSheet]). */
+    data class Reminder(val id: String) : SheetTarget
+
+    /** Delete a repeating reminder: every time to come goes, so it asks first. */
+    data class DeleteSeries(val id: String) : SheetTarget
 }
 
 internal val SheetTargetSaver = listSaver<SheetTarget?, Any>(
@@ -121,6 +127,8 @@ internal val SheetTargetSaver = listSaver<SheetTarget?, Any>(
             is SheetTarget.Edit -> listOf("edit", t.taskId, t.title) + TaskDraftState.toList(t.draft)
             is SheetTarget.Test -> listOf("test", t.taskId)
             is SheetTarget.History -> listOf("history", t.taskId)
+            is SheetTarget.Reminder -> listOf("reminder", t.id)
+            is SheetTarget.DeleteSeries -> listOf("delete-series", t.id)
         }
     },
     restore = { v ->
@@ -129,6 +137,8 @@ internal val SheetTargetSaver = listSaver<SheetTarget?, Any>(
             "edit" -> SheetTarget.Edit(v[1] as String, v[2] as String, TaskDraftState.fromList(v.drop(3)))
             "test" -> SheetTarget.Test(v[1] as String)
             "history" -> SheetTarget.History(v[1] as String)
+            "reminder" -> SheetTarget.Reminder(v[1] as String)
+            "delete-series" -> SheetTarget.DeleteSeries(v[1] as String)
             else -> null
         }
     },
@@ -172,6 +182,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 }
                 is TaskEvent.TestSent -> testSentMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
                 is TaskEvent.Failed -> feedback.show(event.message.asString(resources), Tone.Critical)
+                is TaskEvent.ReminderSkipped -> feedback.show(reminderSkippedMessage(resources, event.next, java.time.ZoneId.systemDefault()), Tone.Neutral)
             }
         }
     }
@@ -228,7 +239,12 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding() + Spacing.sm, bottom = Spacing.xxl),
                 ) {
-                    remindersSection(reminders, viewModel.clock(), zone, viewModel.exactReminders()) { viewModel.cancelReminder(it.id) }
+                    remindersSection(
+                        reminders, viewModel.clock(), zone, viewModel.exactReminders(),
+                        // A repeating one asks first: every time to come would go.
+                        onCancel = { r -> if (r.repeat != null && r.upcoming) sheet = SheetTarget.DeleteSeries(r.id) else viewModel.cancelReminder(r.id) },
+                        onOpen = { r -> sheet = SheetTarget.Reminder(r.id) },
+                    )
                     if (reminders.isNotEmpty()) item { dev.locus.core.designsystem.SectionLabel(stringResource(R.string.tasks_list_section_tasks)) }
                     item {
                         CardGroup {
@@ -302,7 +318,43 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
             val events by remember(task.id) { viewModel.history(task.id) }.collectAsStateWithLifecycle(initialValue = null)
             HistorySheet(task, events, onDismiss = { sheet = null }, onOpenChat = { sheet = null; onOpenChat(it) })
         }
+        // A reminder that has fired or gone since the sheet opened closes it.
+        is SheetTarget.Reminder -> reminders.firstOrNull { it.id == target.id && it.upcoming }?.let { r ->
+            ReminderSheet(
+                reminder = r,
+                now = viewModel.clock(),
+                zone = zone,
+                onSave = { rule -> viewModel.setReminderRepeat(r.id, rule); sheet = null },
+                onSkip = { viewModel.skipReminder(r.id); sheet = null },
+                onDelete = {
+                    if (r.repeat != null) {
+                        sheet = SheetTarget.DeleteSeries(r.id)
+                    } else {
+                        viewModel.cancelReminder(r.id)
+                        sheet = null
+                    }
+                },
+                onDismiss = { sheet = null },
+            )
+        } ?: LaunchedEffect(target) { sheet = null }
+        is SheetTarget.DeleteSeries -> reminders.firstOrNull { it.id == target.id }?.let { r ->
+            ConfirmSheet(
+                title = stringResource(R.string.tasks_reminder_delete_title, r.text),
+                message = stringResource(R.string.tasks_reminder_delete_body),
+                confirmLabel = stringResource(R.string.tasks_reminder_delete_series),
+                tone = Tone.Critical,
+                onConfirm = { viewModel.cancelReminder(r.id); sheet = null },
+                onDismiss = { sheet = null },
+            )
+        } ?: LaunchedEffect(target) { sheet = null }
     }
+}
+
+/** "Skipped. Next time: Tue 10 Nov, 09:00", or that the series ended with the one skipped. */
+internal fun reminderSkippedMessage(resources: android.content.res.Resources, next: Long?, zone: java.time.ZoneId): String {
+    if (next == null) return resources.getString(R.string.tasks_reminder_skipped_ended)
+    val locale = resources.configuration.locales[0]
+    return resources.getString(R.string.tasks_reminder_skipped, dev.locus.core.designsystem.formatDateTime(next, dev.locus.core.designsystem.DateSkeleton.WEEKDAY_DAY_MONTH_TIME, locale, zone, null))
 }
 
 /** The message for a finished Run now, and its tone. */

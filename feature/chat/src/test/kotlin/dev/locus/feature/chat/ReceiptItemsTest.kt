@@ -67,10 +67,14 @@ class ReceiptItemsTest {
         assertFalse(rows.any { it.key == "receipt:t1" })
         // A failed task keeps a status line.
         assertTrue(rows.any { it.key == "receipt:t2" })
-        // One meta line: the task's time and cost, then the turn's tokens.
-        assertEquals("0s · cost unknown · 1.2k in · 70 out", replyMeta(testResources, reply.usage, null, reply.receipt))
-        assertEquals("8.7k in · 15 out", replyMeta(testResources, TurnUsage(8_700, 15, 8_700, 0), null, null))
-        assertEquals(null, replyMeta(testResources, null, null, null))
+        // One fact under the reply: with no price known, the task's time ("cost unknown" is never shown there).
+        assertEquals("0s", replyFact(testResources, reply.usage, null, reply.receipt))
+        // With a price, the cost.
+        val priced = reply.receipt!!.copy(cost = dev.locus.core.model.ReceiptCost(0.042, partial = false))
+        assertEquals("≈$0.04", replyFact(testResources, reply.usage, null, priced))
+        // Without a task, what the turn used.
+        assertEquals("8.7k tokens", replyFact(testResources, TurnUsage(8_700, 15, 8_685, 0), null, null))
+        assertEquals(null, replyFact(testResources, null, null, null))
     }
 
     @Test
@@ -91,9 +95,15 @@ class ReceiptItemsTest {
     }
 
     @Test
-    fun `a reply's meta line adds the cache share and an on-device reply's speed`() {
+    fun `a reply's details hold its tokens, the cache share and an on-device reply's speed`() {
         val speed = dev.locus.core.ondevice.TurnSpeed(dev.locus.core.ondevice.Accelerator.GPU, null, null, 40, 18.2, measured = false)
-        assertEquals("1.2k in · 70 out · 64% cached · GPU · ≈18 tok/s", replyMeta(testResources, TurnUsage(1_200, 70, 1_000, 640), speed, null))
+        // The footer says only the speed; the details sheet has the rest.
+        assertEquals("≈18 tok/s", replyFact(testResources, TurnUsage(1_200, 70, 1_000, 640), speed, null))
+        assertEquals(
+            listOf("Tokens in" to "1.2k · 64% from cache", "Tokens out" to "70", "Speed" to "GPU · ≈18 tok/s"),
+            replyDetails(testResources, TurnUsage(1_200, 70, 1_000, 640), speed),
+        )
+        assertEquals(emptyList(), replyDetails(testResources, null, null))
         // With a prefill speed too, as core/ondevice words it.
         val both = speed.copy(prefillPerSecond = 240.0)
         assertEquals(dev.locus.core.ondevice.OnDeviceFormat.turnLine(both), speedLine(testResources, both))

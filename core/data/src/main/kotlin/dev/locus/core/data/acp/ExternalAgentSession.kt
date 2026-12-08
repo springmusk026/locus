@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -88,13 +89,25 @@ class ExternalAgentSession(
     private val signedIn: suspend () -> Boolean? = { null },
     private val stopGrace: Duration = 10.seconds,
     private val persistDelayMs: Long = 1_500,
+    /** Runs the agent's terminal commands (terminal/create), for an agent on the phone; null: terminals aren't offered. */
+    private val terminalStarter: TerminalStarter? = null,
+    /** Why the project's rules block a command (as Locus's own run_command), or null. */
+    private val blockReason: suspend (String) -> String? = { null },
+    /** Saves the files and pictures the agent sends inline; null: they show as missing (tests). */
+    private val media: ExternalMediaSink? = null,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(ExternalChatState(transcript = initial))
+
+    /** The agent's id for the session this chat is in; null before the first one opened. */
+    val sessionIdNow: String? get() = sessionId
     val state: StateFlow<ExternalChatState> = _state.asStateFlow()
 
     private val lock = Mutex()
     private var client: AcpClient? = null
+
+    /** The running client's terminals; a new set with each start. */
+    @Volatile private var terminals: ExternalTerminals? = null
     private var connectJob: Job? = null
     private var turnJob: Job? = null
     private var persistJob: Job? = null
@@ -102,8 +115,12 @@ class ExternalAgentSession(
     private val permissionIds = AtomicLong(0)
     private val writes = AtomicLong(0)
 
-    /** session/load replays the history as updates: Locus already has it, so they're not shown twice. */
+    /**
+     * session/load replays the history as updates: Locus already has it, so they're not shown twice. A session
+     * opened from the agent's list has no transcript in Locus yet: its replay is the transcript ([history]).
+     */
     @Volatile private var replaying = false
+    @Volatile private var history = false
 
     /** Set while Locus itself ends the connection, so its end isn't reported as a problem. */
     @Volatile private var closing = false
@@ -134,16 +151,23 @@ class ExternalAgentSession(
      * Sends [text] as the next prompt; starts the agent first when it isn't running. [preface] goes to the
      * agent before it without showing in the transcript (Locus's note that the user undid some of its writes).
      */
-    fun send(text: String, preface: String? = null) {
+    fun send(text: String, preface: String? = null) = send(text, emptyList(), emptyList(), preface)
+
+    /**
+     * Sends [text] with [blocks] (files as resource links or their text, pictures) after it; [attachments] is
+     * how the user's bubble shows them. A message of pictures or files alone is sent too.
+     */
+    fun send(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String? = null) {
         val prompt = text.trim()
-        if (prompt.isEmpty() || _state.value.working || _state.value.queued != null) return
-        _state.update { it.copy(transcript = it.transcript.user(prompt, clock()), failed = null) }
+        val busy = _state.value.working || _state.value.queued != null
+        if ((prompt.isEmpty() && blocks.isEmpty()) || busy) return
+        _state.update { it.copy(transcript = it.transcript.user(prompt, clock(), attachments), failed = null) }
         persistSoon()
         val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
         if (_state.value.phase == ExternalPhase.Ready) {
-            runPrompt(wire)
+            runPrompt(wire, blocks)
         } else {
-            _state.update { it.copy(queued = wire) }
+            _state.update { it.copy(queued = wire, queuedBlocks = blocks) }
             connect()
         }
     }
@@ -152,7 +176,7 @@ class ExternalAgentSession(
     fun stop() {
         val phase = _state.value.phase
         if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
-            _state.update { it.copy(queued = null) }
+            _state.update { it.copy(queued = null, queuedBlocks = emptyList()) }
             scope.launch { shutdown() }
             return
         }
@@ -193,6 +217,51 @@ class ExternalAgentSession(
                 _state.update { it.copy(modes = before) }
             }
         }
+    }
+
+    /**
+     * Sets the session's option [id] to [value] (a select's value id, or "true"/"false"). Shown at once; the
+     * agent's answer then gives every option as it stands (a new model may have other effort levels), and a
+     * refusal puts the option back.
+     */
+    fun setOption(id: String, value: String) {
+        val c = client
+        val session = sessionId
+        val option = _state.value.options.firstOrNull { it.id == id }?.takeIf { it.current != value }
+        if (c == null || session == null || option == null) return
+        _state.update { s -> s.copy(options = s.options.map { if (it.id == id) it.with(value) else it }) }
+        scope.launch {
+            // runCatching: whatever the agent answers short of success, the option goes back to what it was.
+            runCatching { c.setConfigOption(session, option, value) }
+                .onSuccess { after -> if (after != null) _state.update { it.copy(options = after) } }
+                .exceptionOrNull()?.let { e ->
+                    if (e is CancellationException) throw e
+                    _state.update { s -> s.copy(options = s.options.map { if (it.id == id) option else it }) }
+                }
+        }
+    }
+
+    /**
+     * The agent's earlier sessions in this chat's folder (session/list), a page at a time; starts the agent
+     * first when it isn't running. Throws when the agent can't list them or doesn't start.
+     */
+    suspend fun listSessions(cursor: String? = null): AcpSessionPage {
+        val c = ready()
+        if (_state.value.agent?.listSessions != true) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/list")
+        return c.listSessions(where.cwd, cursor, sessionTimeout)
+    }
+
+    /** The running client once the session is open, starting the agent if it isn't; throws when it doesn't open. */
+    private suspend fun ready(): AcpClient {
+        connect()
+        val phase = _state.first { it.phase is ExternalPhase.Ready || it.phase is ExternalPhase.Working || it.phase is ExternalPhase.SignIn || (it.phase as? ExternalPhase.Offline)?.problem != null }.phase
+        return client?.takeIf { phase is ExternalPhase.Ready || phase is ExternalPhase.Working } ?: throw AcpException(AcpException.INTERNAL_ERROR, "The agent isn't running.")
+    }
+
+    /** Stops a command the agent runs in a terminal (the tool row's Stop); the agent sees it end. */
+    fun killTerminal(id: String) {
+        val t = terminals ?: return
+        scope.launch { runCatching { t.kill(id) } }
     }
 
     /**
@@ -244,8 +313,9 @@ class ExternalAgentSession(
             offline(launchProblem(e, where))
             return null
         }
-        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone)
+        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null)
         client = c
+        terminals = terminalStarter?.let { starter -> ExternalTerminals(scope, starter, where.cwd, blockReason, onChange = ::terminalChanged) }
         c.start()
         scope.launch {
             val end = c.connection.awaitEnd()
@@ -278,27 +348,43 @@ class ExternalAgentSession(
             signIn(info, ExternalPhase.SignIn.Why.NO_CREDENTIAL, stop = true)
             null
         } else {
-            previous?.takeIf { info?.loadSession == true }?.let { resume(c, it) } ?: newSession(c, info, previous)
+            previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it) } ?: newSession(c, info, previous)
         } ?: return
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
-        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes) }
+        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options) }
         persistNow()
         _state.value.queued?.let { q ->
-            _state.update { it.copy(queued = null) }
-            runPrompt(q)
+            val blocks = _state.value.queuedBlocks
+            _state.update { it.copy(queued = null, queuedBlocks = emptyList()) }
+            runPrompt(q, blocks)
         }
     }
 
-    /** session/load of [previous], replaying its history; null when the agent couldn't (a new session follows). */
-    private suspend fun resume(c: AcpClient, previous: String): AcpSessionStart? {
+    /**
+     * Picks [previous] up again; null when the agent couldn't (a new session follows). With a transcript,
+     * session/resume when the agent has it (nothing replayed), else session/load with its replay left out.
+     * Without one (a session picked from the agent's list), session/load, whose replay becomes the transcript.
+     */
+    private suspend fun resume(c: AcpClient, info: AcpAgentInfo?, previous: String): AcpSessionStart? {
+        val empty = _state.value.transcript.items.isEmpty()
+        val load = info?.loadSession == true && (empty || info.resumeSession != true)
         replaying = true
+        history = empty && load
         return try {
-            val loaded = runCatching { c.loadSession(previous, where.cwd, sessionTimeout) }
-            loaded.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            loaded.getOrNull()?.also { add(ExternalItem.Notice.Kind.RESUMED) }
+            val opened = runCatching { if (load) c.loadSession(previous, where.cwd, sessionTimeout) else c.resumeSession(previous, where.cwd, sessionTimeout) }
+            opened.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            opened.getOrNull()?.also {
+                when {
+                    !empty -> add(ExternalItem.Notice.Kind.RESUMED)
+                    // A session picked from the agent's list that it can't replay: say its messages aren't shown.
+                    !load -> add(ExternalItem.Notice.Kind.RESUMED_WITHOUT_HISTORY)
+                    else -> _state.update { s -> s.copy(transcript = s.transcript.settle()) }
+                }
+            }
         } finally {
             replaying = false
+            history = false
         }
     }
 
@@ -329,9 +415,9 @@ class ExternalAgentSession(
         if (_state.value.working || _state.value.queued != null) return
         _state.update { it.copy(failed = null) }
         if (_state.value.phase == ExternalPhase.Ready) {
-            runPrompt(failed.prompt)
+            runPrompt(failed.prompt, failed.blocks)
         } else {
-            _state.update { it.copy(queued = failed.prompt) }
+            _state.update { it.copy(queued = failed.prompt, queuedBlocks = failed.blocks) }
             connect()
         }
     }
@@ -356,14 +442,15 @@ class ExternalAgentSession(
         _state.update { it.copy(phase = ExternalPhase.SignIn(methods.filter { !it.terminal || where is ExternalWhere.Phone }, terminal, why, stderr)) }
     }
 
-    private fun runPrompt(text: String) {
+    private fun runPrompt(text: String, blocks: List<AcpPromptBlock> = emptyList()) {
         val c = client ?: return
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock())) }
         onBusy(true)
         turnJob = scope.launch {
             try {
-                val stop = c.prompt(id, text)
+                // Text first (every agent takes it), then files and pictures.
+                val stop = c.prompt(id, listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + blocks)
                 val notice = noticeFor(stop)
                 _state.update { s -> s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t }) }
                 if (client === c) _state.update { it.copy(phase = ExternalPhase.Ready) }
@@ -374,12 +461,12 @@ class ExternalAgentSession(
             } catch (e: AcpException) {
                 if (wantsSignIn(e)) {
                     // The message goes again once the user has signed in.
-                    _state.update { it.copy(transcript = it.transcript.settle(), queued = text) }
+                    _state.update { it.copy(transcript = it.transcript.settle(), queued = text, queuedBlocks = blocks) }
                     signIn(_state.value.agent)
                 } else {
                     // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help.
                     val words = ExternalFailure.readable(e.message.orEmpty())
-                    val failure = ExternalFailure(words, text)
+                    val failure = ExternalFailure(words, text, blocks)
                     _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, words.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure) }
                 }
             } finally {
@@ -392,6 +479,7 @@ class ExternalAgentSession(
     private fun ended(end: AcpEnd?, transport: AcpTransport) {
         client = null
         cancelPermissions()
+        scope.launch { closeTerminals() }
         if (closing || end == AcpEnd.Stopped) {
             _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()) }
         } else {
@@ -432,6 +520,7 @@ class ExternalAgentSession(
         client = null
         cancelPermissions()
         turnJob?.cancel()
+        withContext(NonCancellable) { closeTerminals() }
         withContext(NonCancellable) { runCatching { c.stop() } }
         _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()) }
     }
@@ -440,6 +529,22 @@ class ExternalAgentSession(
         val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
         _state.update { it.copy(permissions = emptyList()) }
         pending.forEach { it.complete(null) }
+    }
+
+    /** A terminal's output or end, live in the chat. */
+    private fun terminalChanged(view: ExternalTerminalView) {
+        // Once it has ended, its output is kept in the tool call too, so a restart still shows it.
+        _state.update { s -> s.copy(terminals = s.terminals + (view.id to view), transcript = if (view.running) s.transcript else s.transcript.withTerminal(view)) }
+        if (!view.running) persistSoon()
+    }
+
+    /** Stops every terminal command and keeps how each ended in its tool call. */
+    private suspend fun closeTerminals() {
+        val t = terminals ?: return
+        terminals = null
+        val ended = t.closeAll()
+        if (ended.isEmpty()) return
+        _state.update { s -> s.copy(transcript = ended.fold(s.transcript) { tr, v -> tr.withTerminal(v) }, terminals = s.terminals - ended.map { it.id }.toSet()) }
     }
 
     private fun add(kind: ExternalItem.Notice.Kind, detail: String? = null) {
@@ -473,21 +578,34 @@ class ExternalAgentSession(
     }
 
     private inner class Host : AcpClientHost {
-        override fun onUpdate(sessionId: String, update: AcpUpdate) {
-            if (replaying) {
-                // Keep what the replay tells about the session's state, not its history.
-                if (update is AcpUpdate.ModeChanged) _state.update { s -> s.copy(modes = s.modes?.with(update.modeId)) }
-                return
-            }
+        override fun onUpdate(sessionId: String, update: AcpUpdate) = applyUpdate(saved(update))
+
+        // The bytes of a file or picture go to a file first ([saved]); the transcript keeps its path.
+        private fun applyUpdate(update: AcpUpdate) {
             _state.update { s ->
                 when (update) {
                     is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))
                     is AcpUpdate.Commands -> s.copy(commands = update.commands)
-                    else -> s.copy(transcript = s.transcript.apply(update))
+                    is AcpUpdate.ConfigOptions -> s.copy(options = update.options)
+                    // The replay of a session Locus has a transcript of is history it already shows.
+                    else -> if (replaying && !history) s else s.copy(transcript = if (history) s.transcript.history(update) else s.transcript.apply(update))
                 }
             }
-            if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate) persistSoon()
+            if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate || update is AcpUpdate.AgentFile) persistSoon()
         }
+
+        private fun saved(update: AcpUpdate): AcpUpdate = when (update) {
+            is AcpUpdate.AgentFile -> update.copy(file = save(update.file))
+            is AcpUpdate.ToolCall -> if (update.call.content.any { it.inline }) update.copy(call = update.call.copy(content = update.call.content.map(::save))) else update
+            is AcpUpdate.ToolCallUpdate -> if (update.patch.content.orEmpty().any { it.inline }) update.copy(patch = update.patch.copy(content = update.patch.content?.map(::save))) else update
+            else -> update
+        }
+
+        private val AcpToolContent.inline get() = this is AcpToolContent.File && file.inline
+
+        private fun save(content: AcpToolContent): AcpToolContent = if (content is AcpToolContent.File && content.file.inline) AcpToolContent.File(save(content.file)) else content
+
+        private fun save(file: ExternalFile): ExternalFile = if (!file.inline) file else media?.save(chatId, file) ?: file.copy(data = null, text = null)
 
         override suspend fun requestPermission(request: AcpPermissionRequest): String? {
             // The card shows the call as it stands: what the agent already said about it, with this request's details.
@@ -504,10 +622,27 @@ class ExternalAgentSession(
             return f.read(chatId, where.cwd, path, line, limit)
         }
 
+        override suspend fun createTerminal(sessionId: String, request: AcpTerminalRequest): String = terminalsOrRefuse("terminal/create").create(request)
+
+        override suspend fun terminalOutput(sessionId: String, terminalId: String): AcpTerminalOutput = terminalsOrRefuse("terminal/output").output(terminalId)
+
+        override suspend fun waitForTerminalExit(sessionId: String, terminalId: String): AcpTerminalExit =
+            terminalsOrRefuse("terminal/wait_for_exit").waitForExit(terminalId)
+
+        override suspend fun killTerminal(sessionId: String, terminalId: String) = terminalsOrRefuse("terminal/kill").kill(terminalId)
+
+        override suspend fun releaseTerminal(sessionId: String, terminalId: String) {
+            val ended = terminalsOrRefuse("terminal/release").release(terminalId) ?: return
+            _state.update { s -> s.copy(transcript = s.transcript.withTerminal(ended), terminals = s.terminals - terminalId) }
+            persistSoon()
+        }
+
+        private fun terminalsOrRefuse(method: String) = terminals ?: throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
+
         override suspend fun writeTextFile(sessionId: String, path: String, content: String) {
             val f = files ?: throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/write_text_file")
             if (f.asksFirst(where.cwd, path)) {
-                val call = AcpToolCall("locus-write-${writes.incrementAndGet()}", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(path))
+                val call = AcpToolCall("locus-write-${writes.incrementAndGet()}", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(AcpLocation(path)))
                 val options = listOf(AcpPermissionOption(ALLOW, ALLOW, AcpOptionKind.ALLOW_ONCE), AcpPermissionOption(REJECT, REJECT, AcpOptionKind.REJECT_ONCE))
                 if (ask(call, options, fromLocus = true) != ALLOW) throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
             }

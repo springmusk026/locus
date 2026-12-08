@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * The ACP v1 messages Locus reads, parsed leniently from JSON (field names from schema/v1/schema.json,
- * release schema-v1.35.0, 2026-11-23). An unknown or malformed part is skipped, never fatal: the schema
+ * release schema-v1.36.1, 2026-12-07). An unknown or malformed part is skipped, never fatal: the schema
  * marks most fields "x-deserialize-default-on-error", and agents add fields between releases.
  */
 
@@ -25,6 +25,12 @@ data class AcpAgentInfo(
     val loadSession: Boolean,
     val promptImage: Boolean,
     val authMethods: List<AcpAuthMethod>,
+    /** promptCapabilities.embeddedContext: a file's text may go in the prompt as a `resource` block. */
+    val promptEmbedded: Boolean = false,
+    /** sessionCapabilities.list: `session/list` lists the agent's earlier sessions. */
+    val listSessions: Boolean = false,
+    /** sessionCapabilities.resume: `session/resume` picks a session up again without replaying it. */
+    val resumeSession: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -34,14 +40,20 @@ data class AcpAgentInfo(
             val o = result.obj() ?: JsonObject(emptyMap())
             val caps = o["agentCapabilities"].obj()
             val info = o["agentInfo"].obj()
+            val prompt = caps?.get("promptCapabilities").obj()
+            val sessions = caps?.get("sessionCapabilities").obj()
             return AcpAgentInfo(
                 protocolVersion = o["protocolVersion"].long()?.toInt() ?: -1,
                 name = info?.get("name").str(),
                 title = info?.get("title").str(),
                 version = info?.get("version").str(),
                 loadSession = caps?.get("loadSession").bool() == true,
-                promptImage = caps?.get("promptCapabilities").obj()?.get("image").bool() == true,
+                promptImage = prompt?.get("image").bool() == true,
                 authMethods = AcpAuthMethod.parseAll(o["authMethods"]),
+                promptEmbedded = prompt?.get("embeddedContext").bool() == true,
+                // A capability is an object when supported, null or missing when not (SessionCapabilities).
+                listSessions = sessions?.get("list") is JsonObject,
+                resumeSession = sessions?.get("resume") is JsonObject,
             )
         }
     }
@@ -154,9 +166,23 @@ sealed interface AcpToolContent {
     @Serializable
     data class Diff(val path: String, val oldText: String?, val newText: String) : AcpToolContent
 
-    /** A terminal created with terminal/create; Locus doesn't advertise terminals, so it only names it. */
+    /**
+     * A terminal the agent made with terminal/create and shows in the call. Live output is in
+     * [ExternalChatState.terminals]; once the terminal is released (or the turn ends) its last output and
+     * exit are kept here, so the chat shows them after a restart.
+     */
     @Serializable
-    data class Terminal(val id: String) : AcpToolContent
+    data class Terminal(
+        val id: String,
+        val output: String? = null,
+        val exitCode: Int? = null,
+        val signal: String? = null,
+        val truncated: Boolean = false,
+    ) : AcpToolContent
+
+    /** A file or picture the tool call shows ([ExternalFile]: saved by Locus, or a path on the agent's machine). */
+    @Serializable
+    data class File(val file: ExternalFile) : AcpToolContent
 
     companion object {
         const val MAX_TEXT = 20_000
@@ -167,7 +193,8 @@ sealed interface AcpToolContent {
         private fun parse(element: JsonElement): AcpToolContent? {
             val o = element.obj() ?: return null
             return when (o["type"].str()) {
-                "content" -> AcpContentBlock.text(o["content"])?.let { Text(it.take(MAX_TEXT)) }
+                "content" -> ExternalFile.of(o["content"])?.let { File(it) }
+                    ?: (ExternalFile.webLink(o["content"]) ?: AcpContentBlock.text(o["content"]))?.let { Text(it.take(MAX_TEXT)) }
                 "diff" -> diff(o)
                 "terminal" -> o["terminalId"].str()?.let { Terminal(it) }
                 else -> null
@@ -195,7 +222,7 @@ data class AcpToolCall(
     val kind: AcpToolKind = AcpToolKind.OTHER,
     val status: AcpToolStatus = AcpToolStatus.PENDING,
     val content: List<AcpToolContent> = emptyList(),
-    val locations: List<String> = emptyList(),
+    val locations: List<AcpLocation> = emptyList(),
     /** rawInput, compact, for the card's details. */
     val input: String? = null,
 ) {
@@ -217,7 +244,7 @@ data class AcpToolCallPatch(
     val kind: AcpToolKind? = null,
     val status: AcpToolStatus? = null,
     val content: List<AcpToolContent>? = null,
-    val locations: List<String>? = null,
+    val locations: List<AcpLocation>? = null,
     val input: String? = null,
 ) {
     fun toCall() = AcpToolCall(id, title ?: "", kind ?: AcpToolKind.OTHER, status ?: AcpToolStatus.PENDING, content.orEmpty(), locations.orEmpty(), input)
@@ -231,7 +258,7 @@ data class AcpToolCallPatch(
                 kind = AcpToolKind.of(o["kind"].str()),
                 status = AcpToolStatus.of(o["status"].str()),
                 content = o["content"]?.takeUnless { it is JsonNull }?.let { AcpToolContent.parseAll(it) },
-                locations = o["locations"]?.takeUnless { it is JsonNull }?.arr()?.mapNotNull { it.obj()?.get("path").str() },
+                locations = o["locations"]?.takeUnless { it is JsonNull }?.arr()?.mapNotNull { AcpLocation.parse(it) },
                 input = o["rawInput"]?.takeUnless { it is JsonNull }?.toString()?.take(AcpToolContent.MAX_TEXT),
             )
         }
@@ -242,9 +269,12 @@ data class AcpToolCallPatch(
 @Serializable
 data class AcpPlanEntry(val content: String, val status: String)
 
-/** AvailableCommand: a slash command the agent offers. */
+/** AvailableCommand: a slash command the agent offers; [hint] says what to type after it (UnstructuredCommandInput). */
 @Serializable
-data class AcpCommand(val name: String, val description: String? = null)
+data class AcpCommand(val name: String, val description: String? = null, val hint: String? = null) {
+    /** The command's word without a leading `/` (Kiro's extension names them with one). */
+    val word: String get() = name.removePrefix("/")
+}
 
 /** ContentBlock, read as text: images, audio and resources become a short placeholder. */
 object AcpContentBlock {
@@ -264,6 +294,9 @@ object AcpContentBlock {
 /** One `session/update`, the kinds Locus shows. Others ([Other]) are ignored. */
 sealed interface AcpUpdate {
     data class AgentText(val text: String, val messageId: String?) : AcpUpdate
+
+    /** A file or picture in the agent's reply (an image, audio or resource block, or a link to a local file). */
+    data class AgentFile(val file: ExternalFile, val messageId: String?) : AcpUpdate
     data class Thought(val text: String) : AcpUpdate
 
     /** The user's own message streamed back, as session/load replays history. */
@@ -274,6 +307,12 @@ sealed interface AcpUpdate {
     data class ModeChanged(val modeId: String) : AcpUpdate
     data class Commands(val commands: List<AcpCommand>) : AcpUpdate
     data class Title(val title: String) : AcpUpdate
+
+    /** config_option_update: the whole set of the session's options, as they stand now. */
+    data class ConfigOptions(val options: List<AcpConfigOption>) : AcpUpdate
+
+    /** usage_update: tokens in the context now, the window's size, and the session's cost so far. */
+    data class Usage(val usage: AcpUsage) : AcpUpdate
     data class Other(val kind: String?) : AcpUpdate
 
     companion object {
@@ -286,14 +325,33 @@ sealed interface AcpUpdate {
                 "tool_call_update" -> AcpToolCallPatch.parse(update)?.let { ToolCallUpdate(it) }
                 "plan" -> plan(update)
                 "available_commands_update" -> commands(update)
-                "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
-                "session_info_update" -> update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
-                else -> null
+                else -> session(kind, update)
             }
             return parsed ?: Other(kind)
         }
 
-        private fun chunk(kind: String, update: JsonObject): AcpUpdate? = AcpContentBlock.text(update["content"])?.let {
+        /** The updates about the session itself: its mode, title, options and usage. */
+        private fun session(kind: String?, update: JsonObject): AcpUpdate? = when (kind) {
+            "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
+            "session_info_update" -> update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
+            "config_option_update" -> ConfigOptions(AcpConfigOption.parseAll(update["configOptions"]))
+            "usage_update" -> AcpUsage.parse(update)?.let { Usage(it) }
+            else -> null
+        }
+
+        private fun chunk(kind: String, update: JsonObject): AcpUpdate? {
+            // A file or a web link in the reply; thoughts and the user's text with one keep reading as text.
+            val content = update["content"]
+            val id = update["messageId"].str()
+            val reply = if (kind == "agent_message_chunk") {
+                ExternalFile.of(content)?.let { AgentFile(it, id) } ?: ExternalFile.webLink(content)?.let { AgentText(it, id) }
+            } else {
+                null
+            }
+            return reply ?: textChunk(kind, update)
+        }
+
+        private fun textChunk(kind: String, update: JsonObject): AcpUpdate? = AcpContentBlock.text(update["content"])?.let {
             when (kind) {
                 "agent_message_chunk" -> AgentText(it, update["messageId"].str())
                 "agent_thought_chunk" -> Thought(it)
@@ -311,7 +369,7 @@ sealed interface AcpUpdate {
         private fun commands(update: JsonObject) = Commands(
             update["availableCommands"].arr().mapNotNull { c ->
                 val o = c.obj() ?: return@mapNotNull null
-                AcpCommand(o["name"].str() ?: return@mapNotNull null, o["description"].str())
+                AcpCommand(o["name"].str() ?: return@mapNotNull null, o["description"].str(), o["input"].obj()?.get("hint").str()?.takeIf { it.isNotBlank() })
             },
         )
     }

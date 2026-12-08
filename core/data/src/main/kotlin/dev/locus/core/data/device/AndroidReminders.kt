@@ -91,7 +91,7 @@ class AndroidReminderNotifier @Inject constructor(
 ) : ReminderNotifier {
     override fun canNotify(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    override fun show(reminder: Reminder, late: Boolean) {
+    override fun show(reminder: Reminder, late: Boolean, series: Reminder?) {
         if (!canNotify()) return
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.data_notif_channel_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -109,25 +109,27 @@ class AndroidReminderNotifier @Inject constructor(
         val lock = status?.settings ?: AppLockSettings(enabled = true)
         val hidden = if (status == null) reminder.conversationId != null else status.redactOutside(reminder.conversationId)
         val text = if (hidden) context.getString(R.string.data_lock_reminder_text) else reminder.text
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_agent)
+            .setContentTitle(text)
+            .setContentText(reminderLine(late, reminderTime(reminder.at, ZoneId.systemDefault())).asString(context.resources))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .privateWhenLocked(context, lock, CHANNEL)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
+            .setWhen(reminder.at)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .addAction(0, context.getString(R.string.data_reminder_snooze), ReminderIntents.broadcast(context, ReminderIntents.ACTION_SNOOZE, reminder.id))
+            .addAction(0, context.getString(R.string.data_reminder_done), ReminderIntents.broadcast(context, ReminderIntents.ACTION_DONE, reminder.id))
+        // One time of a repeating reminder: its next time under the line, and a way to end the series from here.
+        if (series != null) {
+            builder.setSubText(context.getString(R.string.data_notif_reminder_next, reminderTime(series.at, ZoneId.systemDefault())))
+            builder.addAction(0, context.getString(R.string.data_reminder_stop_repeating), ReminderIntents.broadcast(context, ReminderIntents.ACTION_STOP, reminder.id))
+        }
         @Suppress("MissingPermission")
-        NotificationManagerCompat.from(context).notify(
-            ReminderIntents.notificationId(reminder.id),
-            NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_agent)
-                .setContentTitle(text)
-                .setContentText(reminderLine(late, reminderTime(reminder.at, ZoneId.systemDefault())).asString(context.resources))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .privateWhenLocked(context, lock, CHANNEL)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(open)
-                .setWhen(reminder.at)
-                .setShowWhen(true)
-                .setAutoCancel(true)
-                .addAction(0, context.getString(R.string.data_reminder_snooze), ReminderIntents.broadcast(context, ReminderIntents.ACTION_SNOOZE, reminder.id))
-                .addAction(0, context.getString(R.string.data_reminder_done), ReminderIntents.broadcast(context, ReminderIntents.ACTION_DONE, reminder.id))
-                .build(),
-        )
+        NotificationManagerCompat.from(context).notify(ReminderIntents.notificationId(reminder.id), builder.build())
     }
 
     override fun dismiss(id: String) = NotificationManagerCompat.from(context).cancel(ReminderIntents.notificationId(id))
@@ -167,6 +169,9 @@ object ReminderIntents {
     const val ACTION_FIRE = "dev.locus.reminder.FIRE"
     const val ACTION_SNOOZE = "dev.locus.reminder.SNOOZE"
     const val ACTION_DONE = "dev.locus.reminder.DONE"
+
+    /** Stop repeating, on one time of a repeating reminder: the series ends. */
+    const val ACTION_STOP = "dev.locus.reminder.STOP"
     const val EXTRA_ID = "reminder_id"
 
     fun notificationId(id: String): Int = "reminder:$id".hashCode()
@@ -217,6 +222,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     ReminderIntents.ACTION_FIRE -> id?.let { reminders.fire(it) }
                     ReminderIntents.ACTION_SNOOZE -> id?.let { reminders.snooze(it) }
                     ReminderIntents.ACTION_DONE -> id?.let { reminders.done(it) }
+                    ReminderIntents.ACTION_STOP -> id?.let { reminders.stopSeries(it) }
                     Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
                     AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
                     Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,

@@ -184,6 +184,7 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
             onOpenBrowser = { backStack.add(BrowserRoute(standalone = true)) },
             onOpenHealth = { backStack.add(LinuxHealthRoute) },
             openPath = key.openPath,
+            openLine = key.openLine,
         )
     }
     val backToLinuxCard: () -> Unit = { ScreenMoves.backToLinuxCard(backStack) }
@@ -234,6 +235,10 @@ internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavK
             onBack = pop,
             onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
             onOpenLinux = { backStack.add(WorkspaceRoute()) },
+            // A file the agent sent or a tool call is about: the Workspace's viewer, at its line; back returns here.
+            onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
+            // An earlier session of the agent's, opened as its own chat.
+            onOpenChat = { backStack.add(ExternalChatRoute(it)) },
         )
     }
 }

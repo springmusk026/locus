@@ -188,6 +188,86 @@
     <!-- Messages from the view model -->
     <string name="tasks_failure_list">The task list couldn\'t be read.</string>
     <string name="tasks_failure_cancel_reminder">Couldn\'t cancel the reminder.</string>
+    <string name="tasks_failure_reminder_repeat">Couldn\'t change the reminder.</string>
+    <string name="tasks_reminder_sheet_next">Next: %1$s</string>
+    <string name="tasks_reminder_sheet_save">Save</string>
+    <string name="tasks_reminder_repeat">Repeat</string>
+    <string name="tasks_reminder_kind_once">Once</string>
+    <string name="tasks_reminder_kind_daily">Daily</string>
+    <string name="tasks_reminder_kind_weekdays">Weekdays</string>
+    <string name="tasks_reminder_kind_weekly">Weekly</string>
+    <string name="tasks_reminder_kind_monthly">Monthly</string>
+    <string name="tasks_reminder_kind_hourly">Hourly</string>
+    <string name="tasks_reminder_every">Every</string>
+    <plurals name="tasks_reminder_unit_hours">
+        <item quantity="one">hour</item>
+        <item quantity="other">hours</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_months">
+        <item quantity="one">month</item>
+        <item quantity="other">months</item>
+    </plurals>
+    <plurals name="tasks_reminder_unit_times">
+        <item quantity="one">time</item>
+        <item quantity="other">times</item>
+    </plurals>
+    <string name="tasks_reminder_every_invalid">Enter a number from 1 to %1$d.</string>
+    <string name="tasks_reminder_on_days">On</string>
+    <string name="tasks_reminder_days_none">Pick at least one day.</string>
+    <string name="tasks_reminder_ends">Ends</string>
+    <string name="tasks_reminder_end_never">Never</string>
+    <string name="tasks_reminder_end_after">After a number of times</string>
+    <string name="tasks_reminder_end_on">On a date</string>
+    <string name="tasks_reminder_after">After</string>
+    <string name="tasks_reminder_count_invalid">Enter a number from 1 to %1$d.</string>
+    <string name="tasks_reminder_until">Last date</string>
+    <string name="tasks_reminder_until_pick">Pick a date</string>
+    <string name="tasks_reminder_until_before">The last date is before the next time, so it would never show.</string>
+    <string name="tasks_reminder_next_times">Next times: %1$s</string>
+    <string name="tasks_reminder_series_note">Changes apply from the next time on.</string>
+    <string name="tasks_reminder_month_end_note">A month too short for the day uses its last day.</string>
+    <string name="tasks_reminder_skip">Skip next time</string>
+    <string name="tasks_reminder_delete">Delete</string>
+    <string name="tasks_reminder_delete_series">Delete all</string>
+    <string name="tasks_reminder_delete_title">Delete “%1$s”?</string>
+    <string name="tasks_reminder_delete_body">Every time still to come is cancelled. To miss just one, open the reminder and tap Skip next time.</string>
+    <string name="tasks_reminder_skipped">Skipped. Next time: %1$s</string>
+    <string name="tasks_reminder_skipped_ended">Skipped. That was its last time, so the reminder has ended.</string>
+    <plurals name="tasks_reminder_summary_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %1$d hours</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <string name="tasks_reminder_summary_weekdays">Every weekday</string>
+    <plurals name="tasks_reminder_summary_weeks">
+        <item quantity="one">Every week on %2$s</item>
+        <item quantity="other">Every %1$d weeks on %2$s</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_months">
+        <item quantity="one">Every month on day %2$d</item>
+        <item quantity="other">Every %1$d months on day %2$d</item>
+    </plurals>
+    <plurals name="tasks_reminder_summary_left">
+        <item quantity="one">%1$d more time</item>
+        <item quantity="other">%1$d more times</item>
+    </plurals>
+    <string name="tasks_reminder_summary_last">last time</string>
+    <string name="tasks_reminder_summary_until">until %1$s</string>
+    <string name="tasks_reminder_summary_hour">Every hour</string>
+    <string name="tasks_reminder_summary_day">Every day</string>
+    <string name="tasks_reminder_summary_week">Every week on %1$s</string>
+    <string name="tasks_reminder_summary_month">Every month on day %1$d</string>
     <string name="tasks_failure_create">Couldn\'t create the task.</string>
     <string name="tasks_failure_save">Couldn\'t save the task.</string>
     <string name="tasks_failure_turn_on">Couldn\'t turn the task on.</string>

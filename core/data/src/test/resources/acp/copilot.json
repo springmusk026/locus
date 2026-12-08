@@ -1,0 +1,299 @@
+{
+ "agent": "copilot",
+ "captured": "2026-12-08, Locus Linux on the phone (Alpine 3.24, proot, aarch64)",
+ "initialize": {
+  "protocolVersion": 1,
+  "agentCapabilities": {
+   "auth": {
+    "logout": {}
+   },
+   "loadSession": true,
+   "mcpCapabilities": {
+    "http": true,
+    "sse": true
+   },
+   "promptCapabilities": {
+    "image": true,
+    "audio": false,
+    "embeddedContext": true
+   },
+   "sessionCapabilities": {
+    "close": {},
+    "list": {}
+   }
+  },
+  "agentInfo": {
+   "name": "Copilot",
+   "title": "Copilot",
+   "version": "1.0.122"
+  },
+  "authMethods": [
+   {
+    "id": "copilot-login",
+    "name": "Log in with Copilot CLI",
+    "description": "Run `copilot login` in the terminal",
+    "_meta": {
+     "terminal-auth": {
+      "command": "/usr/bin/node",
+      "args": [
+       "/root/.cache/copilot/pkg/linuxmusl-arm64/1.0.122/index.js",
+       "login"
+      ],
+      "label": "Copilot Login"
+     }
+    }
+   }
+  ]
+ },
+ "sessionNew": {
+  "models": {
+   "availableModels": [
+    {
+     "modelId": "auto",
+     "name": "Auto",
+     "description": "Let Copilot pick the best model"
+    },
+    {
+     "modelId": "auto",
+     "name": "Auto",
+     "description": "Auto",
+     "_meta": {
+      "copilotUsage": "1x",
+      "copilotEnablement": "enabled"
+     }
+    }
+   ],
+   "currentModelId": "auto"
+  },
+  "configOptions": [
+   {
+    "type": "select",
+    "id": "mode",
+    "name": "Mode",
+    "category": "mode",
+    "description": "Controls how Copilot responds: a conversational agent, planning multi-step work, or autonomous autopilot.",
+    "currentValue": "https://agentclientprotocol.com/protocol/session-modes#agent",
+    "options": [
+     {
+      "value": "https://agentclientprotocol.com/protocol/session-modes#agent",
+      "name": "Agent",
+      "description": "Default agent mode for conversational interactions"
+     },
+     {
+      "value": "https://agentclientprotocol.com/protocol/session-modes#plan",
+      "name": "Plan",
+      "description": "Plan mode for creating and executing multi-step plans"
+     },
+     {
+      "value": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+      "name": "Autopilot",
+      "description": "Autonomous mode that enables allow-all and runs until task completion without user interaction (experimental)"
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "model",
+    "name": "Model",
+    "category": "model",
+    "description": "The AI model Copilot uses to generate responses.",
+    "currentValue": "auto",
+    "options": [
+     {
+      "value": "auto",
+      "name": "Auto",
+      "description": "Let Copilot pick the best model",
+      "_meta": null
+     },
+     {
+      "value": "auto",
+      "name": "Auto",
+      "description": "Auto",
+      "_meta": {
+       "copilotUsage": "1x",
+       "copilotEnablement": "enabled"
+      }
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "allow_all",
+    "name": "Permissions",
+    "category": "permissions",
+    "description": "Controls whether Copilot prompts for approval before using tools, accessing paths, or fetching URLs.",
+    "currentValue": "off",
+    "options": [
+     {
+      "value": "off",
+      "name": "Manual",
+      "description": "Require approval for tool, path, and URL requests"
+     },
+     {
+      "value": "auto",
+      "name": "Assisted",
+      "description": "LLM review approves requests it judges safe; prompts otherwise. Not a security boundary."
+     },
+     {
+      "value": "on",
+      "name": "Allow All",
+      "description": "Automatically approve all tool, path, and URL requests"
+     }
+    ]
+   }
+  ],
+  "modes": {
+   "availableModes": [
+    {
+     "id": "https://agentclientprotocol.com/protocol/session-modes#agent",
+     "name": "Agent",
+     "description": "Default agent mode for conversational interactions"
+    },
+    {
+     "id": "https://agentclientprotocol.com/protocol/session-modes#plan",
+     "name": "Plan",
+     "description": "Plan mode for creating and executing multi-step plans"
+    },
+    {
+     "id": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+     "name": "Autopilot",
+     "description": "Autonomous mode that enables allow-all and runs until task completion without user interaction (experimental)"
+    }
+   ],
+   "currentModeId": "https://agentclientprotocol.com/protocol/session-modes#agent"
+  },
+  "sessionId": "sess-copilot-0001"
+ },
+ "sessionList": {
+  "sessions": []
+ },
+ "updates": [
+  {
+   "sessionUpdate": "available_commands_update",
+   "availableCommands": [
+    {
+     "name": "add-dir",
+     "description": "Allow file access to a directory and load its .github skills and agents as trusted configuration",
+     "input": {
+      "hint": "directory"
+     }
+    },
+    {
+     "name": "allow-all",
+     "description": "Enable all permissions",
+     "input": {
+      "hint": "[on|off|show]"
+     }
+    },
+    {
+     "name": "permissions",
+     "description": "Switch between permission modes",
+     "input": {
+      "hint": "[default|assisted|allow-all|show]"
+     }
+    },
+    {
+     "name": "autopilot",
+     "description": "Toggle autopilot mode, or set an autopilot objective with an optional AI-credit limit (--max-ai-credits)",
+     "input": {
+      "hint": "[on|off|<objective>] [--max-ai-credits <N>]"
+     }
+    },
+    {
+     "name": "compact",
+     "description": "Summarize conversation history to reduce context window usage. Optionally provide focus instructions.",
+     "input": {
+      "hint": "focus instructions"
+     }
+    },
+    {
+     "name": "blame",
+     "description": "Trace code history with git blame and linked Copilot sessions",
+     "input": {
+      "hint": "text | pull request | commit"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "config_option_update",
+   "configOptions": [
+    {
+     "type": "select",
+     "id": "mode",
+     "name": "Mode",
+     "category": "mode",
+     "description": "Controls how Copilot responds: a conversational agent, planning multi-step work, or autonomous autopilot.",
+     "currentValue": "https://agentclientprotocol.com/protocol/session-modes#agent",
+     "options": [
+      {
+       "value": "https://agentclientprotocol.com/protocol/session-modes#agent",
+       "name": "Agent",
+       "description": "Default agent mode for conversational interactions"
+      },
+      {
+       "value": "https://agentclientprotocol.com/protocol/session-modes#plan",
+       "name": "Plan",
+       "description": "Plan mode for creating and executing multi-step plans"
+      },
+      {
+       "value": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+       "name": "Autopilot",
+       "description": "Autonomous mode that enables allow-all and runs until task completion without user interaction (experimental)"
+      }
+     ]
+    },
+    {
+     "type": "select",
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "description": "The AI model Copilot uses to generate responses.",
+     "currentValue": "auto",
+     "options": [
+      {
+       "value": "auto",
+       "name": "Auto",
+       "description": "Let Copilot pick the best model",
+       "_meta": null
+      },
+      {
+       "value": "auto",
+       "name": "Auto",
+       "description": "Auto",
+       "_meta": {
+        "copilotUsage": "1x",
+        "copilotEnablement": "enabled"
+       }
+      }
+     ]
+    },
+    {
+     "type": "select",
+     "id": "allow_all",
+     "name": "Permissions",
+     "category": "permissions",
+     "description": "Controls whether Copilot prompts for approval before using tools, accessing paths, or fetching URLs.",
+     "currentValue": "off",
+     "options": [
+      {
+       "value": "off",
+       "name": "Manual",
+       "description": "Require approval for tool, path, and URL requests"
+      },
+      {
+       "value": "auto",
+       "name": "Assisted",
+       "description": "LLM review approves requests it judges safe; prompts otherwise. Not a security boundary."
+      },
+      {
+       "value": "on",
+       "name": "Allow All",
+       "description": "Automatically approve all tool, path, and URL requests"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

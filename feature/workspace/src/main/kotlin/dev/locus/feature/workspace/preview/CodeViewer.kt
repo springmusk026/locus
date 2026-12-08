@@ -101,6 +101,7 @@ private fun prepare(source: String): CodeModel {
  */
 @Composable
 internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifier = Modifier, notices: List<String> = emptyList()) {
+    val markLine = LocalCodeLine.current
     val work = LocalPreviewDispatchers.current
     val model by produceState<CodeModel?>(null, text) { value = withContext(work.compute) { prepare(text) } }
     val m = model ?: return
@@ -137,11 +138,14 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
     val gutterColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gutterBg = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
 
+    val list = rememberLineScroll(m, markLine, itemsBefore = if (allNotices.isNotEmpty()) 1 else 0)
+    val markColor = MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.subtleFill)
     LazyColumn(
         modifier
             .fillMaxSize()
             .onSizeChanged { viewport = it.width - with(density) { gutterWidth.roundToPx() } }
             .scrollable(hState, Orientation.Horizontal),
+        state = list,
         contentPadding = PaddingValues(bottom = Spacing.xxl),
     ) {
         if (allNotices.isNotEmpty()) item(key = "notice") { NoticeBanner(allNotices) }
@@ -149,7 +153,7 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
             val start = m.lineStarts[i]
             val end = m.lineEnds[i]
             val line = highlighted?.takeIf { it.length == m.text.length }?.subSequence(start, end) ?: AnnotatedString(m.text.substring(start, end))
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
                 Text(
                     (i + 1).toString(),
                     style = style,
@@ -175,6 +179,27 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
         }
     }
 }
+
+/** The line to scroll to and mark, when the viewer was opened at one ([dev.locus.feature.workspace.WorkspaceRoute]'s openLine). */
+internal val LocalCodeLine = androidx.compose.runtime.staticCompositionLocalOf<Int?> { null }
+
+/** The list's state, scrolled to [line] (a few lines of context above) once [m]'s lines are ready; [itemsBefore] items come before line 1. */
+@Composable
+private fun rememberLineScroll(m: CodeModel, line: Int?, itemsBefore: Int): androidx.compose.foundation.lazy.LazyListState {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(m, line) {
+        if (line != null) {
+            val index = (line - 1).coerceIn(0, (m.lineCount - 1).coerceAtLeast(0)) + itemsBefore
+            list.scrollToItem((index - LINE_CONTEXT).coerceAtLeast(0))
+        }
+    }
+    return list
+}
+
+private fun Modifier.marked(on: Boolean, color: androidx.compose.ui.graphics.Color): Modifier = if (on) background(color) else this
+
+/** Lines shown above a marked line, for context. */
+private const val LINE_CONTEXT = 3
 
 /** Above the content, what isn't shown and why: a cut file, plain colours, re-indented JSON. */
 @Composable

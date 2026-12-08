@@ -533,6 +533,8 @@
     <string name="chat_home_import_title">Bring your ChatGPT or Claude chats</string>
     <string name="chat_home_import_body">Import their data export to keep your old chats here: read-only, searchable, and a new chat can pick up from one. The file is read on this phone.</string>
     <string name="chat_home_import_action">Import chats</string>
+    <string name="chat_home_starters_title">Starter prompts</string>
+    <string name="chat_home_starters_body">Ready-made prompts for study, writing, a small business, research, code and everyday life. Add the ones you like.</string>
     <string name="chat_home_setup_ssh_title">Add a machine</string>
     <string name="chat_home_setup_ssh_body">Let the agent run commands on a computer you reach over SSH.</string>
     <string name="chat_home_setup_ssh_action">Add a machine</string>
@@ -1244,6 +1246,7 @@
     <string name="chat_reply_meta_in">%1$s in</string>
     <string name="chat_reply_meta_out">%1$s out</string>
     <string name="chat_reply_meta_cached">%1$d%% cached</string>
+    <string name="chat_reply_speed">Speed</string>
 
     <!-- FailureDetailsSheet, ReceiptCard, SentSheet -->
     <string name="chat_failure_connection_dropped">The connection dropped before the reply finished.</string>
@@ -2023,12 +2026,8 @@
     <string name="external_empty_title">Chat with %1$s</string>
     <string name="external_empty_where">%1$s, in %2$s</string>
     <string name="external_empty_tools">%1$s uses its own tools here: it runs commands and edits files without Locus\'s approvals. It asks you when it wants permission.</string>
-    <string name="external_tool_hide">Hide details</string>
-    <string name="external_tool_show">Show details</string>
     <string name="external_tool_untitled">Tool call</string>
-    <string name="external_tool_running">Running</string>
     <string name="external_working">%1$s is working…</string>
-    <string name="external_tool_done">Done</string>
     <string name="external_tool_failed">Failed</string>
     <string name="external_tool_terminal">It ran this in a terminal of its own; the output isn\'t shown here.</string>
     <string name="external_notice_stopped">Stopped</string>
@@ -2048,9 +2047,6 @@
     <string name="external_composer_placeholder">Message %1$s</string>
     <string name="external_mode_description">Mode: %1$s</string>
     <string name="external_mode_change">Change mode</string>
-    <string name="external_stop">Stop</string>
-    <string name="external_stopping">Stopping</string>
-    <string name="external_send">Send</string>
     <string name="external_connecting_start">Starting %1$s…</string>
     <string name="external_connecting_machine">Starting %1$s on %2$s…</string>
     <string name="external_connecting_handshake">Connecting to %1$s…</string>
@@ -2141,4 +2137,30 @@
     <string name="external_output_body">The end of what %1$s wrote to its error output before it stopped.</string>
     <string name="external_output_copy">Copy</string>
     <string name="external_output_clip">Agent output</string>
+    <string name="external_file_missing">File not found: the agent named it, but it isn\'t there</string>
+    <string name="external_file_remote">On the machine the agent runs on: %1$s</string>
+    <string name="external_file_looking">Looking for the file…</string>
+    <string name="external_tool_open_file">Open the file</string>
+    <string name="external_terminal_truncated">Earlier output was cut</string>
+    <string name="external_terminal_running">Running</string>
+    <string name="external_terminal_signal">Stopped (%1$s)</string>
+    <string name="external_terminal_exit">Exit code %1$d</string>
+    <string name="external_terminal_stop">Stop</string>
+    <string name="external_notice_resumed_without_history">Opened the agent\'s earlier session: its earlier messages aren\'t shown</string>
+    <string name="external_option_turn_off">Turn off %1$s</string>
+    <string name="external_option_description">%1$s: %2$s</string>
+    <string name="external_option_change">Change %1$s</string>
+    <string name="external_command_hint">then %1$s</string>
+    <string name="external_options_note">These are the agent\'s own settings for this session; it applies them from the next message.</string>
+    <string name="external_sessions_title">Earlier sessions</string>
+    <string name="external_sessions_subtitle">%1$s\'s sessions in this folder</string>
+    <string name="external_sessions_failed">Couldn\'t list the sessions</string>
+    <string name="external_sessions_empty_title">No earlier sessions</string>
+    <string name="external_sessions_empty_body">%1$s has no other sessions in this folder.</string>
+    <string name="external_sessions_untitled">Untitled session</string>
+    <string name="external_sessions_more">Show more</string>
+    <string name="external_sessions_note">A session opens as its own chat and goes on where it left off.</string>
+    <string name="external_usage_cost">Cost of this session</string>
+    <string name="external_usage_note">As %1$s last reported it.</string>
+    <string name="external_previous_sessions_hint">Pick up a session the agent had in this folder</string>
 </resources>

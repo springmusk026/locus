@@ -187,6 +187,8 @@
     <string name="data_lock_reminder_text">Lembrete de um chat bloqueado</string>
     <string name="data_reminder_snooze">Adiar 10 min</string>
     <string name="data_reminder_done">Concluído</string>
+    <string name="data_reminder_stop_repeating">Parar de repetir</string>
+    <string name="data_notif_reminder_next">Repete · próximo: %1$s</string>
     <string name="data_reachme_token_missing">Cole o token de aplicativo do Gotify (Apps → Create Application).</string>
     <string name="data_reachme_token_invalid">Isso não parece um token de aplicativo do Gotify: copie-o inteiro, sem espaços.</string>
     <string name="data_reachme_token_again">O endereço mudou, então cole o token de novo. O Locus só envia um token salvo ao servidor para o qual ele foi salvo.</string>

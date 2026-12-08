@@ -50,3 +50,51 @@ fun TimeSheet(
 }
 
 private const val MINUTES_PER_DAY = 24 * 60
+
+/**
+ * Picks a calendar date on the one sheet ([LocusSheet]): Material's month grid in the app's language. [date]
+ * is where it starts (null: nothing picked yet), [earliest] the first date that can be picked, and [onPick]
+ * gets the chosen one when Done is pressed; swiping the sheet away keeps the old date. Dates, not instants:
+ * the picker works in UTC days, so no time zone or clock change can move the day.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateSheet(
+    title: String,
+    date: java.time.LocalDate?,
+    onPick: (java.time.LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    earliest: java.time.LocalDate? = null,
+) {
+    val first = earliest?.toEpochDay()?.times(DAY_MS)
+    val state = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = date?.toEpochDay()?.times(DAY_MS),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = first == null || utcTimeMillis >= first
+            override fun isSelectableYear(year: Int) = earliest == null || year >= earliest.year
+        },
+    )
+    val picked = state.selectedDateMillis
+    LocusSheet(
+        title = title,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        subtitle = subtitle,
+        action = stringResource(R.string.common_done),
+        actionEnabled = picked != null,
+        onAction = { picked?.let { onPick(java.time.LocalDate.ofEpochDay(Math.floorDiv(it, DAY_MS))) } },
+    ) {
+        androidx.compose.material3.DatePicker(
+            state,
+            Modifier.fillMaxWidth(),
+            title = null,
+            headline = null,
+            showModeToggle = false,
+            colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        )
+    }
+}
+
+private const val DAY_MS = 24 * 60 * 60 * 1000L

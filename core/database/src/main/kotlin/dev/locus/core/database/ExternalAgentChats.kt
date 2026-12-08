@@ -59,6 +59,10 @@ interface ExternalAgentChatDao {
     @Query("UPDATE external_agent_chats SET transcript = :transcript, updatedAt = :at WHERE conversationId = :id")
     suspend fun setTranscript(id: String, transcript: String, at: Long)
 
+    /** The chat that already goes on with [agentId]'s session [sessionId] in the same place ([hostId] null: the phone), if any. */
+    @Query("SELECT conversationId FROM external_agent_chats WHERE agentId = :agentId AND hostId IS :hostId AND acpSessionId = :sessionId LIMIT 1")
+    suspend fun findBySession(agentId: String, hostId: String?, sessionId: String): String?
+
     /** Newest first, with the title and project from the chat's conversation row. */
     @Query(
         "SELECT e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt FROM external_agent_chats e " +

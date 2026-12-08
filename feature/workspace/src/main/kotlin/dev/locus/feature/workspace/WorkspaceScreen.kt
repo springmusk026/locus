@@ -83,6 +83,8 @@ fun WorkspaceRoute(
     onOpenHealth: (() -> Unit)? = null,
     /** A file to open at once (Home's Recent files); back from it leaves the screen. Null opens the list. */
     openPath: String? = null,
+    /** With [openPath]: the line to show and mark in the code viewer (a file an external agent's tool call is about). */
+    openLine: Int? = null,
     viewModel: WorkspaceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -145,7 +147,9 @@ fun WorkspaceRoute(
 
     // Per-file viewer state: source/preview toggle and the top bar's fact (pages, dimensions, language).
     val openPath = state.openFile?.path
-    var showSource by rememberSaveable(openPath) { mutableStateOf(state.openFile?.let(::defaultShowsSource) ?: false) }
+    // Opened at a line: the source, where lines are numbered, whatever the file's usual view.
+    val atLine = openLine?.takeIf { openPath != null && state.openFile?.path == openPath }
+    var showSource by rememberSaveable(openPath) { mutableStateOf(atLine != null || (state.openFile?.let(::defaultShowsSource) ?: false)) }
     var detail by remember(openPath) { mutableStateOf<String?>(null) }
     var menuOpen by remember(openPath) { mutableStateOf(false) }
 
@@ -245,13 +249,15 @@ fun WorkspaceRoute(
     ) { padding ->
         val open = state.openFile
         when {
-            open != null -> FilePreview(
-                open,
-                showSource = showSource,
-                onExport = { exportLauncher.launch(open.name) },
-                onDetail = { detail = it },
-                modifier = Modifier.padding(padding),
-            )
+            open != null -> androidx.compose.runtime.CompositionLocalProvider(dev.locus.feature.workspace.preview.LocalCodeLine provides atLine) {
+                FilePreview(
+                    open,
+                    showSource = showSource,
+                    onExport = { exportLauncher.launch(open.name) },
+                    onDetail = { detail = it },
+                    modifier = Modifier.padding(padding),
+                )
+            }
             // Opened on a file from elsewhere: its viewer is on the way, not the folder list.
             state.opening != null -> LoadingState(Modifier.padding(padding))
             state.showTrash -> TrashList(state, viewModel::restore, viewModel::purge, Modifier.padding(padding))
