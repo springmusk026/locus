@@ -95,6 +95,8 @@ class ExternalAgentSession(
     private val blockReason: suspend (String) -> String? = { null },
     /** Saves the files and pictures the agent sends inline; null: they show as missing (tests). */
     private val media: ExternalMediaSink? = null,
+    /** What the agent says about its plan in passing (a Claude window after a turn, Kiro's credits per turn). */
+    private val onQuota: (QuotaSignal) -> Unit = {},
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(ExternalChatState(transcript = initial))
@@ -578,7 +580,21 @@ class ExternalAgentSession(
     }
 
     private inner class Host : AcpClientHost {
-        override fun onUpdate(sessionId: String, update: AcpUpdate) = applyUpdate(saved(update))
+        override fun onUpdate(sessionId: String, update: AcpUpdate) {
+            // A replayed session's old usage says nothing about the plan now.
+            if (!replaying) {
+                when (update) {
+                    is AcpUpdate.Usage -> update.planLimit?.let { onQuota(QuotaSignal.Window(it)) }
+                    is AcpUpdate.PlanLimit -> onQuota(QuotaSignal.Window(update.window))
+                    else -> Unit
+                }
+            }
+            applyUpdate(saved(update))
+        }
+
+        override fun onNotification(method: String, params: kotlinx.serialization.json.JsonObject) {
+            if (method == KIRO_METADATA) QuotaParsers.kiroMetering(params)?.let { onQuota(QuotaSignal.Credits(it)) }
+        }
 
         // The bytes of a file or picture go to a file first ([saved]); the transcript keeps its path.
         private fun applyUpdate(update: AcpUpdate) {
@@ -655,6 +671,9 @@ class ExternalAgentSession(
         /** Locus's own option ids, for the question it asks before a write to the agent's settings. */
         const val ALLOW = "locus-allow"
         const val REJECT = "locus-reject"
+
+        /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
+        const val KIRO_METADATA = "_kiro.dev/metadata"
 
         /** Exit status of a program the shell couldn't find. */
         private const val NOT_FOUND = 127

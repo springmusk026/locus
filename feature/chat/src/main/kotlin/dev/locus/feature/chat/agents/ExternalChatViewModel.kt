@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.acp.AgentInstall
+import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalAgentSpec
@@ -87,6 +88,19 @@ class ExternalChatViewModel @AssistedInject constructor(
     val signIn: StateFlow<AgentSignIn?> = combine(external.signIns.current, session) { current, s -> current?.takeIf { s != null && it.agentId == s.spec.id } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** This chat's agent's plan quota as known (docs/design/external-agents.md, "Plan quota"). */
+    val quota: StateFlow<AgentQuotaState?> = combine(external.quotas.states, session) { states, s -> s?.let { states[it.spec.id] } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Credits this chat's turns used, when the agent says (Kiro). */
+    val chatCredits: StateFlow<Double?> = external.quotas.chatCredits.map { it[chatId] }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The plan sheet's Refresh: read now, whatever the interval. */
+    fun refreshQuota() {
+        session.value?.takeIf { it.where is ExternalWhere.Phone }?.let { external.refreshQuota(it.spec.id, force = true) }
+    }
+
     /** Files the user undid since the last message: the agent is told before the next one, as Locus's own agent is. */
     private val undone = linkedSetOf<String>()
 
@@ -95,6 +109,8 @@ class ExternalChatViewModel @AssistedInject constructor(
             val s = external.open(chatId)
             _found.value = s != null
             session.value = s
+            // The chat showing is a time to read its agent's plan, as often as its policy allows; on the phone only.
+            if (s != null && s.where is ExternalWhere.Phone) external.refreshQuota(s.spec.id)
         }
     }
 

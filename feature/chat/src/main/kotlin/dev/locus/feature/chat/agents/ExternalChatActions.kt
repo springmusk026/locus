@@ -42,6 +42,8 @@ internal class ExternalChatActions(
     val onOpenFile: ((path: String, line: Int?) -> Unit)? = null,
     /** The agent's earlier sessions: open the sheet, load more, close it, open one as its own chat. */
     val sessions: SessionsActions = SessionsActions(),
+    /** Reads the agent's plan quota now (the usage sheet's Refresh). */
+    val onRefreshQuota: () -> Unit = {},
 )
 
 /** The earlier sessions sheet's actions. */
@@ -59,7 +61,7 @@ internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Uni
 /** [this] for an agent that takes no pictures: the composer offers none. */
 internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
     onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
-    onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
+    onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions, onRefreshQuota,
 )
 
 /** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */

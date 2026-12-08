@@ -7,6 +7,7 @@ import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalAgents
@@ -47,6 +48,8 @@ data class AgentsUiState(
     val projects: List<Project> = emptyList(),
     /** Each project's linked machine, by project id. */
     val machines: Map<String, AgentMachine> = emptyMap(),
+    /** Each agent's plan quota as known (docs/design/external-agents.md, "Plan quota"), by agent id. */
+    val quotas: Map<String, AgentQuotaState> = emptyMap(),
     /** The user has read what an external agent chat is (shown once, before the first). */
     val explained: Boolean = true,
     val loaded: Boolean = false,
@@ -63,11 +66,11 @@ class AgentsViewModel @Inject constructor(
     private val settings: SettingsRepository,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
-        combine(external.agents, external.statuses, ::Pair),
+        combine(external.agents, external.statuses, external.quotas.states, ::Triple),
         external.chats,
         projects.all,
         settings.settings,
-    ) { (agents, statuses), chats, projectList, s ->
+    ) { (agents, statuses, quotas), chats, projectList, s ->
         // Chats with an agent no longer listed (Gemini CLI) keep its name.
         val names = (AgentCatalog.legacy + agents).associate { it.id to it.name }
         val hosts = s.sshHosts.associateBy { it.id }
@@ -81,6 +84,7 @@ class AgentsViewModel @Inject constructor(
             machines = s.projectRemotes.mapNotNull { (projectId, remote) ->
                 hosts[remote.hostId]?.let { projectId to AgentMachine(remote.hostId, it.alias, remote.folder) }
             }.toMap(),
+            quotas = quotas,
             explained = s.externalAgentsExplained,
             loaded = true,
         )
@@ -104,6 +108,9 @@ class AgentsViewModel @Inject constructor(
     fun refresh() = external.refresh()
 
     fun startSignIn(agentId: String) = external.signIn(agentId)
+
+    /** The user's Refresh on an agent's plan: read now, whatever the interval. */
+    fun refreshQuota(agentId: String) = external.refreshQuota(agentId, force = true)
 
     fun submitSignIn(code: String) = external.signIns.submit(code)
 

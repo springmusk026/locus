@@ -117,6 +117,8 @@ class ExternalAgents @Inject constructor(
     private val runs: ExternalRuns,
     /** Signing agents in on the phone, and checking whether they are. */
     val signIns: AgentSignIns,
+    /** Each agent's plan quota, read with its own tools on the phone (docs/design/external-agents.md, "Plan quota"). */
+    val quotas: AgentQuotas,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
@@ -220,6 +222,8 @@ class ExternalAgents @Inject constructor(
                 val signed = checkAll(toCheck)
                 // Agents no longer installed (or no longer checked) drop their old answer.
                 signedIn.value = signed
+                // Then their plans, one at a time and only as often as each allows: those installed and not known to be signed out.
+                quotas.refreshAll(list.filter { it.binary in present && it.credentialCheck != null && signed[it.id] != false })
             } finally {
                 checking.value = emptySet()
                 refreshing.unlock()
@@ -256,6 +260,14 @@ class ExternalAgents @Inject constructor(
                 signIns.current.value?.takeIf { it.phase == AgentSignIn.Phase.SignedIn }?.let { done -> outcomes.update { it - done.agentId } }
                 refresh()
             }
+        }
+    }
+
+    /** Reads [agentId]'s plan on the phone when its policy allows; [force]: the user tapped Refresh. */
+    fun refreshQuota(agentId: String, force: Boolean = false) {
+        scope.launch {
+            val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: return@launch
+            if (linux.isInstalled && spec.runsOnPhone) quotas.refresh(spec, force)
         }
     }
 
@@ -428,7 +440,12 @@ class ExternalAgents @Inject constructor(
             store = Store(),
             files = if (where is ExternalWhere.Phone) files else null,
             parent = scope,
-            onBusy = { on -> runs.busy(chatId, on) },
+            onBusy = { on ->
+                runs.busy(chatId, on)
+                // A turn on the phone moved the plan's windows; over SSH it may be another account's.
+                if (!on && where is ExternalWhere.Phone) quotas.afterTurn(spec)
+            },
+            onQuota = { signal -> if (where is ExternalWhere.Phone) quotas.onSignal(spec.id, chatId, signal) },
             signedIn = { signedIn(spec, where) },
             // Terminals only on the phone, where the folder is Locus's to guard; the project's command rules apply as to Locus's own.
             terminalStarter = if (where is ExternalWhere.Phone) terminals else null,

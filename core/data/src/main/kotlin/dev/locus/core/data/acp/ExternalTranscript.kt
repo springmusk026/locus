@@ -113,7 +113,7 @@ data class ExternalTranscript(
         is AcpUpdate.Usage -> copy(usage = ExternalUsage(update.usage.used, update.usage.size, update.usage.cost, update.usage.currency))
         // The user's own words come back only when session/load replays a session ([history]).
         // Shown elsewhere (mode switcher, options, title) or not at all.
-        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.ConfigOptions, is AcpUpdate.Other -> this
+        is AcpUpdate.UserText, is AcpUpdate.ModeChanged, is AcpUpdate.Commands, is AcpUpdate.Title, is AcpUpdate.ConfigOptions, is AcpUpdate.PlanLimit, is AcpUpdate.Other -> this
     }
 
     /**

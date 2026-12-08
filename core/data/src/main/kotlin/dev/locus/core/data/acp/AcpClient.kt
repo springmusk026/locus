@@ -19,6 +19,9 @@ import kotlin.time.Duration
 interface AcpClientHost {
     fun onUpdate(sessionId: String, update: AcpUpdate)
 
+    /** A notification other than session/update: a vendor's own (`_kiro.dev/metadata`). Ignored unless the host reads it. */
+    fun onNotification(method: String, params: JsonObject) = Unit
+
     /** The option the user picked, or null when the turn was cancelled first (outcome "cancelled"). */
     suspend fun requestPermission(request: AcpPermissionRequest): String?
 
@@ -240,7 +243,11 @@ class AcpClient(
         override suspend fun notification(method: String, params: JsonObject) {
             val session = params["sessionId"].str()
             val update = params["update"].obj()
-            if (method == "session/update" && session != null && update != null) host.onUpdate(session, AcpUpdate.parse(update))
+            if (method == "session/update") {
+                if (session != null && update != null) host.onUpdate(session, AcpUpdate.parse(update))
+            } else {
+                host.onNotification(method, params)
+            }
         }
     }
 
