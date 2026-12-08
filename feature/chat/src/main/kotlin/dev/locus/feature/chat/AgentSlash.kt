@@ -87,26 +87,33 @@ internal object AgentShortcuts {
         names: Map<String, String> = emptyMap(),
         acpLists: Boolean = false,
         acpFree: Boolean = true,
-    ): AgentSlashMatch? {
-        BARE.matchEntire(text)?.let { m ->
-            val q = m.groupValues[1].lowercase(Locale.ROOT)
-            if (q == ACP && acpLists && acpFree) return AgentSlashMatch(shortcuts, "", acp = false).takeIf { shortcuts.isNotEmpty() }
-            val agents = if (q.isEmpty()) emptyList() else shortcuts.filter { s -> s.words.any { it.startsWith(q) } }
-            val acp = acpFree && ACP.startsWith(q)
-            return AgentSlashMatch(agents, "", acp).takeIf { agents.isNotEmpty() || acp }
-        }
+    ): AgentSlashMatch? =
+        // The three forms never overlap: a bare word has no space, the other two do.
+        bare(text, shortcuts, acpLists, acpFree) ?: acpQuery(text, shortcuts, names, acpFree) ?: wordThenText(text, shortcuts)
+
+    private fun bare(text: String, shortcuts: List<AgentShortcut>, acpLists: Boolean, acpFree: Boolean): AgentSlashMatch? =
+        BARE.matchEntire(text)?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.let { bareWord(it, shortcuts, acpLists, acpFree) }
+
+    /** `/[q]` typed alone. */
+    private fun bareWord(q: String, shortcuts: List<AgentShortcut>, acpLists: Boolean, acpFree: Boolean): AgentSlashMatch? {
+        if (q == ACP && acpLists && acpFree) return AgentSlashMatch(shortcuts, "", acp = false).takeIf { shortcuts.isNotEmpty() }
+        val agents = if (q.isEmpty()) emptyList() else shortcuts.filter { s -> s.words.any { it.startsWith(q) } }
+        val acp = acpFree && ACP.startsWith(q)
+        return AgentSlashMatch(agents, "", acp).takeIf { agents.isNotEmpty() || acp }
+    }
+
+    private fun acpQuery(text: String, shortcuts: List<AgentShortcut>, names: Map<String, String>, acpFree: Boolean): AgentSlashMatch? =
         ACP_QUERY.matchEntire(text)?.takeIf { acpFree }?.let { m ->
             val q = m.groupValues[1].lowercase(Locale.ROOT)
             val agents = shortcuts.filter { s -> s.words.any { it.startsWith(q) } || names[s.agentId]?.lowercase(Locale.ROOT)?.startsWith(q) == true }
-            return AgentSlashMatch(agents, m.groupValues[2].trim(), acp = false).takeIf { agents.isNotEmpty() }
+            AgentSlashMatch(agents, m.groupValues[2].trim(), acp = false).takeIf { agents.isNotEmpty() }
         }
+
+    private fun wordThenText(text: String, shortcuts: List<AgentShortcut>): AgentSlashMatch? =
         WORD_THEN_TEXT.matchEntire(text)?.let { m ->
             val word = m.groupValues[1].lowercase(Locale.ROOT)
-            val agent = shortcuts.firstOrNull { word in it.words } ?: return null
-            return AgentSlashMatch(listOf(agent), m.groupValues[2].trim(), acp = false)
+            shortcuts.firstOrNull { word in it.words }?.let { AgentSlashMatch(listOf(it), m.groupValues[2].trim(), acp = false) }
         }
-        return null
-    }
 }
 
 /** The composer's agent words and what they need: the agents' state (for each row) and what a pick does. */

@@ -112,7 +112,9 @@ internal fun ModelSheet(
     // The provider whose whole list is open over the sheet ("Add models"), if any.
     var browsing by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    val offeredAgents = agents?.takeIf { !other && onAgent != null && agentActions != null }
+    // What an agent's row does here; the card is offered only with it.
+    val agentPick = if (onAgent != null && agentActions != null) onAgent to agentActions else null
+    val offeredAgents = agents?.takeIf { !other && agentPick != null }
     val sections = remember(state.providers, picker, current?.id, state.controls, query, compare, planRun, offeredAgents, agentsFirst) {
         val catalog = picker.catalog
         val built = buildModelPicker(
@@ -169,11 +171,12 @@ internal fun ModelSheet(
         val firstProvider = sections.indexOfFirst { it.provider != null }
         sections.forEachIndexed { index, section ->
             val provider = section.provider
-            if (section.key == AGENTS_KEY && offeredAgents != null && onAgent != null && agentActions != null) {
+            if (section.key == AGENTS_KEY && offeredAgents != null && agentPick != null) {
+                val (pick, pickActions) = agentPick
                 AgentsCard(
                     section.agents, offeredAgents, temporary = state.controls.temporary, searching = searching,
-                    onPick = { onAgent(it.id, false) }, onInstall = { onAgent(it.id, true) },
-                    actions = agentActions.closing(onDismiss),
+                    onPick = { pick(it.id, false) }, onInstall = { pick(it.id, true) },
+                    actions = pickActions.closing(onDismiss),
                 )
             } else if (provider == null) {
                 SectionLabel(

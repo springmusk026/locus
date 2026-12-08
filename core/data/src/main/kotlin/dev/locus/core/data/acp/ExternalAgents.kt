@@ -482,16 +482,20 @@ class ExternalAgents @Inject constructor(
      * agent stops and its row goes. False when it can't ([dev.locus.core.data.repository.ConversationRepository.unadoptAgent]).
      */
     suspend fun unadopt(chatId: String): Boolean {
-        val session = sessions[chatId]
         // A message on its way (queued for a sign-in, or being sent) counts as written.
-        if (session != null && session.state.value.let { it.queued != null || it.working || it.transcript.items.any { i -> i is ExternalItem.User } }) return false
-        if (!chatRepository.unadoptAgent(chatId)) return false
-        sessions.remove(chatId)?.dispose()
-        leaving.remove(chatId)?.cancel()
-        opened.value = sessions.toMap()
-        runs.busy(chatId, false)
-        return true
+        val given = sessions[chatId]?.state?.value?.let(::sentSomething) != true && chatRepository.unadoptAgent(chatId)
+        if (given) {
+            sessions.remove(chatId)?.dispose()
+            leaving.remove(chatId)?.cancel()
+            opened.value = sessions.toMap()
+            runs.busy(chatId, false)
+        }
+        return given
     }
+
+    /** The user wrote to the agent in [state], or a message is queued or being sent. */
+    private fun sentSomething(state: ExternalChatState): Boolean =
+        state.queued != null || state.working || state.transcript.items.any { it is ExternalItem.User }
 
     /**
      * A new chat with [agentId] whose first message is [text] with [attachments] (Locus's copies in the workspace):

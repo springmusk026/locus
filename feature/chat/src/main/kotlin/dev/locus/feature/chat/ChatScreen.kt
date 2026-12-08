@@ -261,13 +261,7 @@ fun ChatRoute(
     val providerDrafts by viewModel.providerDrafts.collectAsStateWithLifecycle()
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
-    val agentNotice = viewModel.agentNotice.collectAsStateWithLifecycle().value?.asString()
-    LaunchedEffect(agentNotice) {
-        if (agentNotice != null) {
-            feedbackState.show(agentNotice, Tone.Critical)
-            viewModel.agentNoticeShown()
-        }
-    }
+    AgentNotice(viewModel, feedbackState)
     val agentActions = remember(viewModel, agentLinks) {
         { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
     }
@@ -2976,5 +2970,15 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
                 }
             }
         }
+    }
+}
+
+/** Why an agent couldn't be picked here, as the chat's feedback, once. */
+@Composable
+private fun AgentNotice(viewModel: ChatViewModel, feedbackState: dev.locus.core.designsystem.LocusFeedbackState) {
+    val notice = viewModel.agentNotice.collectAsStateWithLifecycle().value?.asString() ?: return
+    LaunchedEffect(notice) {
+        feedbackState.show(notice, Tone.Critical)
+        viewModel.agentNoticeShown()
     }
 }

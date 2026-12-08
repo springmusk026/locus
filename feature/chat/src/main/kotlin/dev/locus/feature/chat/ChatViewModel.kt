@@ -666,7 +666,7 @@ class ChatViewModel @AssistedInject constructor(
             agentPickerData(specs, statuses, s, projects.firstOrNull { it.id == chat?.projectId }, install)
                 .copy(adopting = adopting, startsNew = !empty)
         }
-    }?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null) ?: MutableStateFlow(null)
+    }?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(AGENT_PICKER_STOP_MS), null) ?: MutableStateFlow(null)
 
     /** What the model sheet's agent card and the `/` words do here. */
     fun agentActions(onOpenChat: (id: String, draft: String?) -> Unit, draft: () -> String, onMoved: () -> Unit, links: AgentPickActions) = AgentPickActions(
@@ -1720,3 +1720,6 @@ private data class ExtrasInputs(
     val planRun: ModelRef?,
     val picked: dev.locus.core.browser.PickedElement?,
 )
+
+/** How long the model sheet's agent card keeps watching the agents after the last look (a rotation, a quick reopen). */
+private const val AGENT_PICKER_STOP_MS = 5_000L

@@ -210,32 +210,16 @@ internal fun LocusComposer(
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
-    val sendable = enabled && settings.agents?.adopting != true
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, sendable, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
     val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
-    // An agent picked from the sheet or a `/` word goes through its steps (explain, install, where) here.
-    var agentFlow by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val agentData = settings.agents
-    val agentActions = actions.agents
-    val startAgent: (String, Boolean) -> Unit = { id, install ->
-        val row = agentData?.agents?.firstOrNull { it.spec.id == id }
-        if (row != null && agentActions != null) {
-            if (install) {
-                agentActions.install(id)
-                agentFlow = "install:$id"
-            } else {
-                agentFlow = nextAgentFlow(row, agentData, agentData.explained, agentActions)
-            }
-        }
-    }
-    if (agentData != null && agentActions != null) AgentPickFlow(agentFlow, agentData, agentActions) { agentFlow = it }
+    val agentPicking = rememberAgentPicking(text, enabled, settings, actions, prompts, onTextChange, onSheet)
     ComposerSheets(
         sheet = sheet,
         onSheet = onSheet,
         settings = settings,
         actions = actions,
-        onAgent = startAgent,
+        onAgent = agentPicking.start,
         canCompact = canCompact,
         onPickFiles = { pick.launch(arrayOf("*/*")) },
         onPickPhotos = { photos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -249,26 +233,13 @@ internal fun LocusComposer(
     val listened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val keys = ComposerKeys(focused, listened)
     FocusOnKey(focusKey, keys, focus)
-    // A picked prompt's text lands in the box once, with the cursor at its end and the keyboard up to review it.
-    val insertion = prompts?.insertion
-    androidx.compose.runtime.LaunchedEffect(insertion?.serial) {
-        if (insertion != null) {
-            onTextChange(insertion.text)
-            prompts.consumed(insertion.serial)
-            runCatching { focus.requestFocus() }
-            keyboard?.show()
-        }
-    }
+    InsertPrompt(prompts, onTextChange, focus, keyboard)
     // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw` and the built-in commands) that match what follows it.
     val slash = if (prompts != null && enabled) dev.locus.core.agent.prompt.SlashQuery.of(text) else null
     // The box's text and cursor: `@` at the cursor searches the chat's files.
     val box = rememberComposerTextState(text, onTextChange)
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
     val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
-    val agentSlash = rememberAgentSlash(settings, actions, prompts, onTextChange, onSheet, startAgent)
-    val agentMatch = agentSlash?.takeIf { enabled }?.let { a ->
-        remember(text, a.shortcuts) { AgentShortcuts.match(text, a.shortcuts, a.data.agents.associate { it.spec.id to it.spec.name }) }
-    }
     ListenOnKey(listenKey, keys, canListen, speech)
 
     Column(
@@ -281,7 +252,7 @@ internal fun LocusComposer(
         }
         ComposerPending(attachments, picked, actions, importing = attach.importing)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
-        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentMatch?.let { m -> agentSlash?.let { m to it } })
+        ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)
         ComposerMentionList(mention, mentions, text, box, onTextChange)
         ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), send, focus, panels, box, attach)
         ComposerControlRow(
@@ -398,8 +369,7 @@ private fun rememberAgentSlash(
     onSheet: (ControlSheet?) -> Unit,
     startAgent: (String, Boolean) -> Unit,
 ): ComposerAgentSlash? {
-    val data = settings.agents ?: return null
-    if (actions.agents == null) return null
+    val data = settings.agents?.takeIf { actions.agents != null } ?: return null
     val specs = data.agents.map { it.spec }
     val names = prompts?.list?.map { it.name }.orEmpty()
     val shortcuts = remember(specs, names) { AgentShortcuts.of(specs, AgentShortcuts.reserved(names)) }
@@ -411,6 +381,63 @@ private fun rememberAgentSlash(
             onPick = { id, draft -> onTextChange(draft); pick(id, false) },
             onAcp = { draft -> onTextChange(draft); onSheet(ControlSheet.Agents) },
         )
+    }
+}
+
+/** A picked prompt's text lands in the box once, with the cursor at its end and the keyboard up to review it. */
+@Composable
+private fun InsertPrompt(
+    prompts: ComposerPrompts?,
+    onTextChange: (String) -> Unit,
+    focus: androidx.compose.ui.focus.FocusRequester,
+    keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
+) {
+    val insertion = prompts?.insertion
+    androidx.compose.runtime.LaunchedEffect(insertion?.serial) {
+        if (insertion != null) {
+            onTextChange(insertion.text)
+            prompts.consumed(insertion.serial)
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+}
+
+/** Picking a coding agent from the composer: what starts a pick, and the `/` words [text] matches (with what they need). */
+private class AgentPicking(val start: (String, Boolean) -> Unit, val slash: Pair<AgentSlashMatch, ComposerAgentSlash>?)
+
+@Composable
+private fun rememberAgentPicking(
+    text: String,
+    enabled: Boolean,
+    settings: ComposerSettings,
+    actions: ComposerActions,
+    prompts: ComposerPrompts?,
+    onTextChange: (String) -> Unit,
+    onSheet: (ControlSheet?) -> Unit,
+): AgentPicking {
+    val start = rememberAgentStart(settings.agents, actions.agents)
+    val agentSlash = rememberAgentSlash(settings, actions, prompts, onTextChange, onSheet, start)
+    val match = agentSlash?.takeIf { enabled }?.let { a ->
+        remember(text, a.shortcuts) { AgentShortcuts.match(text, a.shortcuts, a.data.agents.associate { it.spec.id to it.spec.name }) }
+    }
+    return AgentPicking(start, match?.let { m -> agentSlash?.let { m to it } })
+}
+
+/**
+ * Where an agent picked from the sheet or a `/` word goes through its steps (explain, install, where): hosts their
+ * sheets, and returns what starts them (an agent's id, and whether its Install was tapped).
+ */
+@Composable
+private fun rememberAgentStart(data: AgentPickerData?, actions: AgentPickActions?): (String, Boolean) -> Unit {
+    var flow by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    if (data != null && actions != null) AgentPickFlow(flow, data, actions) { flow = it }
+    return { id, install ->
+        val row = data?.agents?.firstOrNull { it.spec.id == id }
+        if (row != null && actions != null) {
+            if (install) actions.install(id)
+            flow = if (install) "install:$id" else nextAgentFlow(row, data, data.explained, actions)
+        }
     }
 }
 

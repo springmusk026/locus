@@ -255,12 +255,10 @@ internal fun buildModelPicker(
  * offer setting up. Unchanged where [agents] aren't offered or none matches.
  */
 private fun withAgents(sections: List<PickerSection>, agents: AgentPickerData?, query: String, agentsFirst: Boolean): List<PickerSection> {
-    val rows = agents?.let { agentPickRows(it, query) }.orEmpty()
-    val offered = agents != null && (rows.isNotEmpty() || (agents.nowhere && query.isBlank()))
-    if (!offered) return sections
-    val card = PickerSection(AGENTS_KEY, "Coding agents", emptyList(), agents = rows)
-    if (agentsFirst) return listOf(card) + sections
-    val at = sections.indexOfFirst { it.key != FAVORITES_KEY && it.key != RECENT_KEY }.let { if (it < 0) sections.size else it }
+    val card = agents?.let { a ->
+        agentPickRows(a, query).takeIf { it.isNotEmpty() || (a.nowhere && query.isBlank()) }
+    }?.let { rows -> PickerSection(AGENTS_KEY, "Coding agents", emptyList(), agents = rows) } ?: return sections
+    val at = if (agentsFirst) 0 else sections.indexOfFirst { it.key != FAVORITES_KEY && it.key != RECENT_KEY }.let { if (it < 0) sections.size else it }
     return sections.take(at) + card + sections.drop(at)
 }
 
