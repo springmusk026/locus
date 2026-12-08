@@ -78,7 +78,8 @@ class AgentSignInsTest {
     }
 
     private val codex = AgentCatalog.builtIn.first { it.id == "codex-acp" }
-    private val gemini = AgentCatalog.builtIn.first { it.id == "gemini" }
+    private val gemini = AgentCatalog.legacy.first { it.id == "gemini" }
+    private val kiro = AgentCatalog.builtIn.first { it.id == "kiro" }
 
     /** Real time: the login's output arrives on its own thread, as it does from Linux. */
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking {
@@ -107,7 +108,8 @@ class AgentSignInsTest {
         s.start(codex)
         waitFor { launcher.logins.isNotEmpty() }
         val login = launcher.logins.single()
-        assertEquals("exec codex-acp cli login --device-auth", launcher.started.single().first)
+        // The Codex binary codex-acp bundles, found first ([AgentCatalog.CODEX]): through `codex-acp cli` it printed nothing on the phone.
+        assertEquals("${AgentCatalog.CODEX}\nexec \"\$@\" login --device-auth", launcher.started.single().first)
         login.print("1. Open this link in your browser and sign in to your account\n   https://auth.openai.com/codex/device\n\n2. Enter this one-time code\n   ABCD-EFGH\n")
         val waiting = s.until { it.phase == AgentSignIn.Phase.Waiting && it.prompt.code != null }
         assertEquals("https://auth.openai.com/codex/device", waiting.prompt.url)
@@ -185,7 +187,7 @@ class AgentSignInsTest {
         val launcher = Launcher(credential = false)
         val s = signIns(launcher)
         assertTrue(s.signOut(codex))
-        assertEquals("codex-acp cli logout", launcher.ran.first())
+        assertEquals("${AgentCatalog.CODEX}\nexec \"\$@\" logout", launcher.ran.first())
     }
 
     @Test
@@ -200,5 +202,49 @@ class AgentSignInsTest {
         s.answer(true)
         waitFor { synchronized(login.typed) { login.typed.toString() } == "y\r" }
         assertEquals(null, s.current.value?.prompt?.question)
+    }
+
+    @Test
+    fun `a login that says it's already signed in is signed in, not a failure`() = test {
+        // Kiro on the phone: Locus's list said "Needs sign-in", and `kiro-cli login` answered this and exited 1.
+        val launcher = Launcher(credential = false)
+        val s = signIns(launcher)
+        s.start(kiro)
+        waitFor { launcher.logins.isNotEmpty() }
+        val login = launcher.logins.single()
+        login.print("error: Already logged in, please logout with kiro-cli logout first\n")
+        login.exit(1)
+        s.until { it.phase == AgentSignIn.Phase.SignedIn }
+    }
+
+    @Test
+    fun `Kiro's sign-in, its check and its sign-out run with Alpine's Node`() = test {
+        val launcher = Launcher(credential = true)
+        val s = signIns(launcher)
+        assertEquals(true, s.signedIn(kiro))
+        s.signOut(kiro)
+        s.start(kiro)
+        waitFor { launcher.logins.isNotEmpty() }
+        val node = "export KIRO_KAS_NODE_PATH='/usr/bin/node'; "
+        assertTrue(launcher.ran.all { it.startsWith(node) }, launcher.ran.toString())
+        assertTrue(launcher.started.single().first.startsWith(node))
+    }
+
+    @Test
+    fun `a crashed login says so in a line, its whole output stays below`() = test {
+        val launcher = Launcher()
+        val s = signIns(launcher)
+        s.start(codex)
+        waitFor { launcher.logins.isNotEmpty() }
+        val login = launcher.logins.single()
+        // Copilot 1.0.122 on the phone, shortened: its musl binary aborted, then its fallback's stack trace.
+        login.print("Error: Command failed: /usr/local/lib/node_modules/@github/copilot/node_modules/@github/copilot-linuxmusl-arm64/copilot terminated by signal SIGABRT\n")
+        login.print("TypeError: x.cliUserArgs is not a function\n    at file:///root/.cache/copilot/pkg/linuxmusl-arm64/1.0.122/index.js:1:2\n")
+        login.exit(1)
+        val failed = assertIs<AgentSignIn.Phase.Failed>(s.until { it.phase is AgentSignIn.Phase.Failed }.phase)
+        assertEquals("SIGABRT", failed.crash)
+        assertTrue(failed.message.startsWith("Error: Command failed:"))
+        assertTrue('\n' !in failed.message)
+        assertTrue("cliUserArgs" in s.current.value!!.output)
     }
 }

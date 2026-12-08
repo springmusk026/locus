@@ -1772,7 +1772,7 @@
     <string name="chat_home_agents">编程智能体</string>
     <string name="chat_project_screen_agents">与编程智能体对话</string>
     <string name="agents_title">编程智能体</string>
-    <string name="agents_intro">在这里与 Claude、Codex、Gemini 等编程智能体对话。它们运行在这部手机的 Linux 中，或通过 SSH 运行在项目关联的电脑上。</string>
+    <string name="agents_intro">在这里与 Claude、Codex、Antigravity 等编程智能体对话。它们运行在这部手机的 Linux 中，或通过 SSH 运行在项目关联的电脑上。</string>
     <string name="agents_section_agents">智能体</string>
     <string name="agents_section_chats">最近的智能体对话</string>
     <string name="agents_add_custom">添加自定义智能体</string>
@@ -1797,11 +1797,13 @@
     <string name="agents_cant_start_yet">请先在手机上安装它，或通过 SSH 将项目关联到一台电脑，在那里运行。</string>
     <string name="agents_on_phone">在这部手机上</string>
     <string name="agents_custom_command">Locus 用以下命令启动它：</string>
-    <string name="agents_no_phone_build">%1$s 没有适用于手机 Linux 的版本。请在项目关联的电脑上运行它。</string>
+    <string name="agents_no_phone_build">%1$s 暂时还不能在手机上的 Locus Linux 中运行。请在项目关联的电脑上使用它。</string>
     <string name="agents_install_steps">安装会在 Locus 的 Linux 中执行以下步骤：</string>
     <string name="agents_step_packages">添加所需的软件包：%1$s</string>
     <string name="agents_step_npm">用 npm 安装 %1$s</string>
-    <string name="agents_step_download">下载发布版本，用公布的 SHA-256 校验后解压</string>
+    <string name="agents_step_download">下载发布版本，用公布的校验和校验后解压</string>
+    <string name="agents_step_setting">更改它的一项设置：%1$s</string>
+    <string name="agents_step_node_launcher">用 Alpine 的 Node.js 运行它：它自带的单文件版本无法在 Locus 的 Linux 中运行</string>
     <string name="agents_install">安装</string>
     <string name="agents_installed_body">已安装在 Locus 的 Linux 中。</string>
     <string name="agents_proot_risk_title">可能无法在所有手机上运行</string>
@@ -1856,6 +1858,8 @@
     <string name="agents_try_again">重试</string>
     <string name="agents_install_cancelled_body">没有完成任何步骤。准备好后可以重新安装。</string>
     <string name="agents_install_output">输出</string>
+    <string name="agents_output_show_all">全部显示</string>
+    <string name="agents_output_show_less">收起</string>
     <string name="external_more">更多选项</string>
     <string name="external_reconnect">重新连接</string>
     <string name="external_delete">删除对话</string>
@@ -1953,6 +1957,7 @@
     <string name="signin_failed_title">登录未完成</string>
     <string name="signin_failed_body">%1$s 的登录已停止。</string>
     <string name="signin_failed_code">%1$s 的登录已停止（退出码 %2$d）。</string>
+    <string name="signin_failed_crash">%1$s 的程序崩溃了（%2$s）。</string>
     <string name="signin_timed_out">登录未在 15 分钟内完成，代码已过期。请重试以获取新代码。</string>
     <string name="signin_output">它的输出</string>
     <string name="signin_terminal">改用终端</string>
@@ -1974,6 +1979,8 @@
     <string name="external_sign_in_how">如何登录</string>
     <string name="external_try_anyway">仍然尝试</string>
     <string name="external_show_output">查看智能体输出</string>
+    <string name="external_failed_title">%1$s 返回了错误</string>
+    <string name="external_open_link">打开链接</string>
     <string name="external_retry">重试</string>
     <string name="external_problem_timeout_start">%1$s 已启动，但 30 秒内没有响应。</string>
     <string name="external_problem_timeout_session">%1$s 未在 45 秒内打开会话。</string>

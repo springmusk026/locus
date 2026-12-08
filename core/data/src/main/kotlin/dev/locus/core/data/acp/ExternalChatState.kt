@@ -107,7 +107,24 @@ data class ExternalChatState(
     val commands: List<AcpCommand> = emptyList(),
     /** A message typed before the agent was ready, sent once it is. */
     val queued: String? = null,
+    /** The last message the agent answered with an error (not a sign-in): its words, for a banner with Retry. */
+    val failed: ExternalFailure? = null,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting
+}
+
+/** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] again. */
+data class ExternalFailure(val message: String, val prompt: String) {
+    /** The first web link in the agent's message (a support page, say), for Open link. */
+    val link: String? get() = LINK.find(message)?.value?.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '\'', '"')
+
+    companion object {
+        private val LINK = Regex("""https?://[^\s"'<>()]+""")
+        private val REQUEST_ID = Regex("""\s*[(\[]?\s*(?:request|trace|correlation)[ _-]?id\s*[:=]\s*[\w-]+\s*[)\]]?\.?""", RegexOption.IGNORE_CASE)
+        private val UUID = Regex("""\s*[(\[]?\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b[)\]]?""")
+
+        /** The agent's error as a person reads it: request and trace ids (support-only noise) taken out. */
+        fun readable(message: String): String = message.replace(REQUEST_ID, "").replace(UUID, "").trim()
+    }
 }

@@ -17,10 +17,10 @@ import org.junit.Test
 /** Signing an agent in without the terminal (docs/design/external-agents.md, "Signing in"), and a chat whose agent hung. */
 class SignInScreenshots : ScreenshotTest() {
     private val all = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)
-    private fun spec(id: String) = AgentCatalog.builtIn.first { it.id == id }
+    private fun spec(id: String) = AgentCatalog.find(id, emptyList())!!
     private val codex = spec("codex-acp")
     private val claude = spec("claude-acp")
-    private val gemini = spec("gemini")
+    private val antigravity = spec("antigravity-acp")
     private val copilot = spec("github-copilot-cli")
 
     private val claudeUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c8a&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback"
@@ -40,7 +40,7 @@ class SignInScreenshots : ScreenshotTest() {
 
     @Test
     fun pasteChecking() = snap("signin-paste-checking", heightDp = 1000, variants = listOf(Variant.Light360)) {
-        SignInSheet(gemini, AgentSignIn("gemini", AgentSignIn.Phase.Waiting, LoginPrompt("https://accounts.google.com/o/oauth2/v2/auth?client_id=681255809395", wantsCode = true), submitted = true), SignInActions())
+        SignInSheet(antigravity, AgentSignIn("antigravity-acp", AgentSignIn.Phase.Waiting, LoginPrompt("https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591", wantsCode = true), submitted = true), SignInActions())
     }
 
     @Test
@@ -78,6 +78,19 @@ class SignInScreenshots : ScreenshotTest() {
                 "codex-acp",
                 AgentSignIn.Phase.Failed("Error logging in with device code: device auth failed with status 403 Forbidden", 1),
                 output = "Welcome to Codex [v0.174.0]\nOpenAI's command-line coding agent\nError logging in with device code: device auth failed with status 403 Forbidden",
+            ),
+            SignInActions(),
+        )
+    }
+
+    @Test
+    fun crashed() = snap("signin-crashed", heightDp = 1100, variants = listOf(Variant.Light360, Variant.Dark360)) {
+        SignInSheet(
+            antigravity,
+            AgentSignIn(
+                "antigravity-acp",
+                AgentSignIn.Phase.Failed("Error: Command failed: copilot terminated by signal SIGABRT", 1, crash = "SIGABRT"),
+                output = "Error: Command failed: copilot terminated by signal SIGABRT\nTypeError: x.cliUserArgs is not a function\n    at file:///root/.cache/copilot/pkg/index.js:1:2",
             ),
             SignInActions(),
         )

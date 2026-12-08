@@ -1,0 +1,39 @@
+package dev.locus.core.data.acp
+
+import org.junit.Test
+import kotlin.test.assertEquals
+
+/** An agent's status on the Agents screen ([ExternalAgents.statusOf]) and what a fresh sign-in check does to old outcomes. */
+class AgentStatusTest {
+    private val claude = AgentCatalog.builtIn.first { it.id == "claude-acp" }
+    private val kiro = AgentCatalog.builtIn.first { it.id == "kiro" }
+
+    @Test
+    fun `a sign-in check that answered replaces what a chat once saw`() {
+        // The phone: a Kiro chat got -32000 (a suspended account, not a sign-in) and the list stayed on Needs sign-in
+        // although `kiro-cli whoami` said signed in. The check that answered since wins.
+        val old = mapOf("kiro" to AgentPhoneStatus.NEEDS_SIGN_IN, "gemini" to AgentPhoneStatus.NEEDS_SIGN_IN, "codex-acp" to AgentPhoneStatus.READY)
+        val fresh = ExternalAgents.fresh(old, mapOf("kiro" to true, "codex-acp" to null))
+        assertEquals(mapOf("gemini" to AgentPhoneStatus.NEEDS_SIGN_IN, "codex-acp" to AgentPhoneStatus.READY), fresh)
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(kiro, true, false, setOf("kiro-cli"), true, fresh["kiro"]))
+    }
+
+    @Test
+    fun `an installed agent without a sign-in needs one, and one with is ready`() {
+        val installed = setOf("claude-agent-acp")
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null))
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(claude, true, false, installed, true, null))
+        assertEquals(AgentPhoneStatus.INSTALLED, ExternalAgents.statusOf(claude, true, false, installed, null, null))
+        assertEquals(AgentPhoneStatus.NOT_INSTALLED, ExternalAgents.statusOf(claude, true, false, emptySet(), null, null))
+        assertEquals(AgentPhoneStatus.CHECKING, ExternalAgents.statusOf(claude, true, false, null, null, null))
+        assertEquals(AgentPhoneStatus.LINUX_MISSING, ExternalAgents.statusOf(claude, false, false, installed, true, null))
+    }
+
+    @Test
+    fun `while its check runs an agent keeps its last answer, or shows Checking without one`() {
+        val installed = setOf("claude-agent-acp")
+        assertEquals(AgentPhoneStatus.CHECKING_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, null, null, checking = true))
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(claude, true, false, installed, true, null, checking = true))
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null, checking = true))
+    }
+}

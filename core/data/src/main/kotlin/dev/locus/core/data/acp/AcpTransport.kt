@@ -3,6 +3,7 @@ package dev.locus.core.data.acp
 import dev.locus.core.data.mcp.StdioProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
@@ -44,6 +45,9 @@ interface AcpTransport {
 
     /** The end of what the agent wrote to stderr. */
     fun stderrTail(): String
+
+    /** Returns once stderr has ended and all of it is in [stderrTail] (a program's last words come after its stdout closed). */
+    suspend fun awaitStderr() = Unit
 
     /** How it ended, once it has; null while it runs. */
     fun ended(): AcpEnd?
@@ -133,9 +137,11 @@ class StreamTransport(
 
     @Volatile private var stopped = false
 
+    private val stderrJob: Job
+
     init {
         scope.launch(Dispatchers.IO) { pump(process.stdout) }
-        scope.launch(Dispatchers.IO) {
+        stderrJob = scope.launch(Dispatchers.IO) {
             runCatching {
                 process.stderr.use { input ->
                     val chunk = ByteArray(4_096)
@@ -183,6 +189,8 @@ class StreamTransport(
 
     override fun stderrTail(): String = tail.text()
 
+    override suspend fun awaitStderr() = stderrJob.join()
+
     override fun ended(): AcpEnd? = when {
         process.isAlive -> null
         stopped -> AcpEnd.Stopped
@@ -221,10 +229,13 @@ class ChannelTransport(
                 lines.close()
             }
         }
-        scope.launch {
-            runCatching { for (chunk in stderr) tail.append(String(chunk, Charsets.UTF_8)) }
-        }
     }
+
+    private val stderrJob: Job = scope.launch {
+        runCatching { for (chunk in stderr) tail.append(String(chunk, Charsets.UTF_8)) }
+    }
+
+    override suspend fun awaitStderr() = stderrJob.join()
 
     override suspend fun readLine(): String? = lines.receiveCatching().getOrNull()
 

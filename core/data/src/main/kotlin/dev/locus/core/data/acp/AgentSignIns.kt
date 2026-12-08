@@ -47,8 +47,11 @@ data class AgentSignIn(
 
         data object SignedIn : Phase
 
-        /** [message]: the command's own last words, or Locus's when it has none. */
-        data class Failed(val message: String, val code: Int? = null) : Phase
+        /**
+         * [message]: the line of the command's output that says why ([LoginOutput.headline]); [crash]: the signal it
+         * died of, when it crashed ([LoginOutput.crashSignal]). Its whole output is [AgentSignIn.output].
+         */
+        data class Failed(val message: String, val code: Int? = null, val crash: String? = null) : Phase
 
         data object Cancelled : Phase
     }
@@ -128,7 +131,7 @@ class AgentSignIns internal constructor(
     /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
     suspend fun signedIn(spec: ExternalAgentSpec): Boolean? {
         val check = spec.credentialCheck ?: return null
-        return when (launcher.run(check, CHECK_TIMEOUT_MS)) {
+        return when (launcher.run(spec.onPhone(check), CHECK_TIMEOUT_MS)) {
             0 -> true
             1 -> false
             else -> null
@@ -199,7 +202,7 @@ class AgentSignIns internal constructor(
      */
     suspend fun signOut(spec: ExternalAgentSpec): Boolean {
         val command = spec.signOut ?: return false
-        launcher.run(command, SIGN_OUT_TIMEOUT_MS)
+        launcher.run(spec.onPhone(command), SIGN_OUT_TIMEOUT_MS)
         _changes.update { it + 1 }
         return signedIn(spec) != true
     }
@@ -211,7 +214,7 @@ class AgentSignIns internal constructor(
         pasted = null
         total = 0L
         pasteMark = 0L
-        val p = launcher.start(login.shellCommand(), login.env)
+        val p = launcher.start(spec.onPhone(login.shellCommand()), login.env)
         process = p
         val text = StringBuilder()
         val reader = scope.launch(Dispatchers.IO) { pump(p.output, spec.id, text) }
@@ -238,9 +241,10 @@ class AgentSignIns internal constructor(
             null -> fail(spec.id, "", timedOut = true)
             0 -> {
                 _current.update { it?.copy(phase = AgentSignIn.Phase.Verifying) }
-                if (signedIn(spec) == false) fail(spec.id, lastWords(output)) else _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) }
+                if (signedIn(spec) == false) fail(spec.id, LoginOutput.headline(output)) else _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) }
             }
-            else -> fail(spec.id, lastWords(output), outcome)
+            // "error: Already logged in, please logout with kiro-cli logout first" (Kiro): the sign-in is there, whatever Locus's check said.
+            else -> if (LoginOutput.alreadySignedIn(output)) _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) } else fail(spec.id, LoginOutput.headline(output), outcome, crash = LoginOutput.crashSignal(output))
         }
     }
 
@@ -262,9 +266,9 @@ class AgentSignIns internal constructor(
         }
     }
 
-    private fun fail(agentId: String, message: String, code: Int? = null, timedOut: Boolean = false) {
+    private fun fail(agentId: String, message: String, code: Int? = null, timedOut: Boolean = false, crash: String? = null) {
         _current.update { s ->
-            s?.takeIf { it.agentId == agentId }?.copy(phase = AgentSignIn.Phase.Failed(if (timedOut) TIMED_OUT else message, code)) ?: s
+            s?.takeIf { it.agentId == agentId }?.copy(phase = AgentSignIn.Phase.Failed(if (timedOut) TIMED_OUT else message, code, crash)) ?: s
         }
     }
 
@@ -279,13 +283,9 @@ class AgentSignIns internal constructor(
         private const val BUFFER = 4_096
         private const val KEEP_CHARS = 16_000
         private const val OUTPUT_CHARS = 4_000
-        private const val LAST_LINES = 3
 
         /** Device codes expire in 15 minutes; a sign-in can't outlast them. */
         private const val LIMIT_MS = 15 * 60_000L
-
-        /** The command's last few lines, where its error is. */
-        internal fun lastWords(output: String): String = output.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(LAST_LINES).joinToString("\n")
     }
 }
 
