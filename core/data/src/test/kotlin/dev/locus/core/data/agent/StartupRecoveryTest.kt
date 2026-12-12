@@ -1,12 +1,18 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ChatImportSource
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.model.SubagentTools
+import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -41,6 +47,86 @@ class StartupRecoveryTest {
         assertEquals(listOf(waiting.id), runner.states.value.getValue(chat).queued.map { it.id })
         assertNull(runner.states.value["deleted-chat"]?.queued?.takeIf { it.isNotEmpty() })
         assertEquals(listOf(sent.id), g.conversations.history(chat).map { it.id })
+    }
+
+    @Test
+    fun `a new turn waits until startup recovery has finished`() = runTest {
+        val settings = AppSettings(
+            providers = listOf(ScriptedProvider.config),
+            defaultProviderId = ScriptedProvider.config.id,
+            autoTitle = false,
+            suggestFollowUps = false,
+            reflectAfterTasks = false,
+        )
+        val g = TestGraph(backgroundScope, settings)
+        g.script(ScriptedProvider.text("Done."))
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val recovery = CompletableDeferred<Unit>()
+        val runner = g.runner
+        runner.beforeStartupRecovery = { recovery.await() }
+
+        runner.send(chat, "start only after recovery")
+        runCurrent()
+        assertTrue(g.requests.none { it.url.host == "llm.test" }, "the model must not be called during recovery")
+
+        recovery.complete(Unit)
+        runCurrent()
+        assertTrue(g.requests.any { it.url.host == "llm.test" })
+    }
+
+    @Test
+    fun `cancelling a turn while it waits for recovery releases its chat slot`() = runTest {
+        val settings = AppSettings(
+            providers = listOf(ScriptedProvider.config),
+            defaultProviderId = ScriptedProvider.config.id,
+            autoTitle = false,
+            suggestFollowUps = false,
+            reflectAfterTasks = false,
+        )
+        val g = TestGraph(backgroundScope, settings)
+        g.script(ScriptedProvider.text("Done."))
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val recovery = CompletableDeferred<Unit>()
+        val runner = g.runner
+        runner.beforeStartupRecovery = { recovery.await() }
+
+        runner.send(chat, "cancel while waiting")
+        runCurrent()
+        runner.cancel(chat)
+        runCurrent()
+        assertFalse(runner.states.value.getValue(chat).running)
+
+        recovery.complete(Unit)
+        runner.send(chat, "retry after recovery")
+        runner.states.first { it[chat]?.running == false && g.requests.any { request -> request.url.host == "llm.test" } }
+        assertTrue(g.requests.any { it.url.host == "llm.test" })
+    }
+
+    @Test
+    fun `a scheduled run waits for startup recovery before appending its prompt`() = runTest {
+        val settings = AppSettings(
+            providers = listOf(ScriptedProvider.config),
+            defaultProviderId = ScriptedProvider.config.id,
+            autoTitle = false,
+            suggestFollowUps = false,
+            reflectAfterTasks = false,
+        )
+        val g = TestGraph(backgroundScope, settings)
+        g.script(ScriptedProvider.text("Done."))
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val recovery = CompletableDeferred<Unit>()
+        val runner = g.runner
+        runner.beforeStartupRecovery = { recovery.await() }
+
+        val scheduled = async { runner.runInBackground(chat, "scheduled prompt") }
+        runCurrent()
+        assertTrue(g.conversations.history(chat).isEmpty(), "the prompt must not be appended during recovery")
+        assertTrue(g.requests.none { it.url.host == "llm.test" }, "the model must not be called during recovery")
+
+        recovery.complete(Unit)
+        assertEquals(dev.locus.core.model.TaskOutcome.DONE, scheduled.await().outcome)
+        assertTrue(g.conversations.history(chat).any { it.text == "scheduled prompt" })
+        assertTrue(g.requests.any { it.url.host == "llm.test" })
     }
 
     @Test

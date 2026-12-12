@@ -8,6 +8,8 @@ name: CI
 # and it runs only when main changed since the night before. Actions minutes are limited: why each
 # choice, docs/design/ci.md.
 on:
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:

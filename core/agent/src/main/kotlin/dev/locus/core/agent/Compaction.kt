@@ -1,7 +1,9 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.tools.Todos
+import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.StopReason
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
@@ -89,6 +91,15 @@ object Compaction {
 
     /** A reply shorter than this isn't a summary. */
     const val MIN_SUMMARY_CHARS = 40
+
+    /**
+     * A checkpoint may replace the transcript only with a complete plain-text answer.
+     * Refusals, truncated turns and tool calls are not summaries, even if they contain enough text.
+     */
+    fun summaryText(turn: AssistantTurn): String? {
+        if (turn.stopReason != StopReason.END_TURN || turn.toolCalls.isNotEmpty()) return null
+        return turn.text.trim().takeIf { it.length >= MIN_SUMMARY_CHARS }
+    }
 
     const val HEADER = "[Summary of the earlier part of this chat, which you no longer see in full]"
 

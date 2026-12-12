@@ -25,8 +25,11 @@ class ModelDownloadWorker @AssistedInject constructor(
         val id = inputData.getString(KEY_MODEL) ?: return Result.failure()
         val model = models.model(id) ?: return Result.failure()
         setForeground(foregroundInfo(model.name, 0, 0))
-        models.runDownload(id) { bytes, total -> setForeground(foregroundInfo(model.name, bytes, total)) }
-        return Result.success()
+        return when (models.runDownload(id) { bytes, total -> setForeground(foregroundInfo(model.name, bytes, total)) }) {
+            ModelDownloadResult.SUCCESS -> Result.success()
+            ModelDownloadResult.RETRY -> Result.retry()
+            ModelDownloadResult.FAILURE -> Result.failure()
+        }
     }
 
     private fun foregroundInfo(name: String, bytes: Long, total: Long): ForegroundInfo {

@@ -149,11 +149,12 @@ internal class ComposerPanel(val icon: ImageVector, val label: String, val open:
 
 /**
  * The one input bar, in a chat and on home. A text field on top and a single slim row under it:
- * `+` (attach, plan mode, chat mode, task budget, summarise), then the chat mode and plan while they
- * differ from the default, the model as logo + short name, thinking and tools; send / stop / mic on
- * the right. Every control is monochrome until it differs from the default (brand tint), and each
- * is a 48 dp target. Sheets open from here ([sheet] is hoisted so the chat header's budget meter can
- * open the budget sheet too).
+ * `+` (attach, plan mode, chat mode, task budget, summarise and less-used controls), then the
+ * chat mode and plan while they differ from the default, the model as logo + short name, and thinking;
+ * send / stop / mic on the right. Tools and other infrequent settings live in More options so the
+ * text-entry row stays focused. Every control is monochrome until it differs from the default (brand
+ * tint), and each is a 48 dp target. Sheets open from here ([sheet] is hoisted so the chat header's
+ * budget meter can open the budget sheet too).
  */
 // contentReceiver (pasted pictures) is still marked experimental in Compose foundation 1.12.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -498,6 +499,7 @@ private fun ComposerSheets(
             onSetPlanMode = actions.setPlanMode,
             onMode = { onSheet(ControlSheet.Mode) },
             onBudget = { onSheet(ControlSheet.Budget) },
+            onTools = { onSheet(ControlSheet.Tools) },
             onCompact = actions.onCompact?.let { compact -> { close(); compact() } },
             canCompact = canCompact,
             onDismiss = close,
@@ -514,7 +516,7 @@ private fun ComposerSheets(
     }
 }
 
-/** The + sheet: what goes with the message, and the less frequent switches (tools have their own bar button). */
+/** The + sheet: what goes with the message, and the less frequent switches (tools are in this sheet). */
 @Composable
 private fun MoreSheet(
     controls: ChatControls,
@@ -524,6 +526,7 @@ private fun MoreSheet(
     onSetPlanMode: (Boolean) -> Unit,
     onMode: () -> Unit,
     onBudget: () -> Unit,
+    onTools: () -> Unit,
     onCompact: (() -> Unit)?,
     canCompact: Boolean,
     onDismiss: () -> Unit,
@@ -557,6 +560,13 @@ private fun MoreSheet(
             }
         }
         CardGroup {
+            SheetRow(
+                LocusIcons.Tool,
+                stringResource(R.string.chat_composer_tools),
+                stringResource(R.string.chat_tools_title),
+                onClick = onTools,
+            )
+            GroupDivider(inset = Insets.iconRow)
             if (onSetTemporary != null) {
                 SwitchRow(
                     title = stringResource(R.string.chat_temporary_title),

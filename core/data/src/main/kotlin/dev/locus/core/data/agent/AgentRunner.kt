@@ -398,6 +398,17 @@ class AgentRunner @Inject constructor(
     /** Runs keeping the app busy: chats' turns plus background helpers that outlive them. */
     val activeCount: Int get() = jobs.values.count { it !in quietJobs } + subagents.engine.activeCount
 
+    /** All new runs wait until persisted transcripts and queued messages have been recovered. */
+    private val startupRecovery = CompletableDeferred<Unit>()
+
+    /** A deterministic pause point for the startup-recovery race regression test. */
+    internal var beforeStartupRecovery: suspend () -> Unit = {}
+
+    /** Wait before a scheduled task marks its prompt as dispatched, so cancellation remains retryable. */
+    internal suspend fun awaitStartupRecovery() {
+        startupRecovery.await()
+    }
+
     init {
         subagents.parent = object : SubagentParent {
             override suspend fun requestApproval(parentConversationId: String, request: ApprovalRequest) = awaitApproval(parentConversationId, request)
@@ -413,7 +424,17 @@ class AgentRunner @Inject constructor(
                 notes.forEach { queue.add(parentConversationId, "For $label, which finished before it read this: $it") }
             }
         }
-        scope.launch { recoverInterrupted() }
+        // Do not let a newly requested turn read or mutate a transcript while startup recovery is repairing it.
+        scope.launch {
+            try {
+                beforeStartupRecovery()
+                recoverInterrupted()
+                startupRecovery.complete(Unit)
+            } catch (e: Throwable) {
+                startupRecovery.completeExceptionally(e)
+                throw e
+            }
+        }
         // Each chat shows whether its side jobs are on hold for heat or battery saver.
         scope.launch {
             deferred.paused.collect { all ->
@@ -781,8 +802,12 @@ class AgentRunner @Inject constructor(
      * gets its missing results (as after a restart), and one whose last turn never finished offers Continue.
      */
     fun switchBranch(conversationId: String, messageId: String) {
-        // Holds the chat's slot while it moves the transcript, so no run starts on it halfway.
-        holdSlot(conversationId) { showBranch(conversationId, messageId) }
+        // Recover the selected branch before taking the slot; otherwise startup recovery would
+        // mistake this waiting branch switch for an already-recovered chat and skip it.
+        scope.launch {
+            startupRecovery.await()
+            holdSlot(conversationId) { showBranch(conversationId, messageId) }?.await()
+        }
     }
 
     private suspend fun showBranch(conversationId: String, messageId: String) {
@@ -917,7 +942,11 @@ class AgentRunner @Inject constructor(
      * in the tree), and the agent is told before its next request. Holds the chat's slot meanwhile. Null when it
      * isn't offered there or a run holds the chat.
      */
-    suspend fun rewind(conversationId: String, messageId: String): RewindResult? = rewinds.rewind(conversationId, messageId)
+    suspend fun rewind(conversationId: String, messageId: String): RewindResult? {
+        // Rewind mutates both the transcript and project files; startup recovery must finish first.
+        startupRecovery.await()
+        return rewinds.rewind(conversationId, messageId)
+    }
 
     /**
      * Runs [block] holding the chat's slot without showing a run (like a branch switch), so no turn starts on the
@@ -1022,11 +1051,14 @@ class AgentRunner @Inject constructor(
 
     /** What a run's [self] job does ([startRun]): [block], what's waiting after it, then the cleanup however it ended. */
     private suspend fun runJob(conversationId: String, record: RunRecord, task: Boolean, self: Job, block: suspend () -> Unit) {
-        // The task's record for its receipt ([task] is false for a summary the user asked for: not a task).
-        taskEnds.remove(conversationId)
-        val taskId = if (task) receipts.begin(conversationId) else null
+        var taskId: String? = null
         var failure: Throwable? = null
         try {
+            // Recovery repairs dangling tool calls before any new request can read this transcript.
+            startupRecovery.await()
+            // The task's record for its receipt ([task] is false for a summary the user asked for: not a task).
+            taskEnds.remove(conversationId)
+            taskId = if (task) receipts.begin(conversationId) else null
             // One budget for everything this job runs: the turn, and any continuation with helper reports.
             budgets.start(conversationId)
             block()
@@ -1391,6 +1423,8 @@ class AgentRunner @Inject constructor(
         /** The task the run belongs to: its outward calls become proposals under it instead of being refused (docs/design/needs-you.md). */
         origin: dev.locus.core.data.needsyou.ProposalOrigin? = null,
     ): BackgroundRun {
+        // Scheduled runs write to the same transcript as chat turns; do not append their prompt before recovery.
+        startupRecovery.await()
         // A marker for the slot: not cancelled by Stop (the worker owns this run's end), not counted as busy.
         val slot = Job()
         quietJobs += slot

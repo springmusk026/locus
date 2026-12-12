@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -21,6 +22,39 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
+
+/** WorkManager outcome for a model download: retry transient network failures, never checksum/storage failures. */
+internal enum class ModelDownloadResult { SUCCESS, RETRY, FAILURE }
+
+/** Only HTTP statuses that are normally transient should trigger an automatic retry. */
+internal fun isRetryableModelHttpStatus(code: Int): Boolean = code == 408 || code == 429 || code in 500..599
+
+internal class RetryableModelDownloadException(message: String, cause: Throwable? = null) :
+    java.io.IOException(message, cause)
+
+/**
+ * Atomically promotes a checksum-verified partial download to the model path.
+ *
+ * File.renameTo returns false on some filesystem failures instead of throwing. Ignoring that return
+ * value marks a model Ready even though its .part file was never installed; fail closed instead.
+ */
+internal fun promoteVerifiedModel(part: File, destination: File, marker: File, sha256: String) {
+    if (!part.isFile) throw IllegalStateException("Verified model download is missing.")
+    if (!part.renameTo(destination)) {
+        throw java.io.IOException("Could not save the verified model. Check available storage and try again.")
+    }
+    marker.writeText(sha256)
+}
+
+/**
+ * Cheap startup check for a previously verified model. Do not hash multi-gigabyte files on the main
+ * thread; the download worker verified the full SHA-256 before writing the marker. At startup, require
+ * both the catalog's expected size and its exact checksum marker.
+ */
+internal fun hasVerifiedModelFile(file: File, marker: File, expectedSize: Long, expectedSha256: String): Boolean =
+    file.isFile &&
+        file.length() == expectedSize &&
+        runCatching { marker.readText() == expectedSha256 }.getOrDefault(false)
 
 /** A model that runs on the phone. Files come from the LiteRT community on Hugging Face (Apache-2.0). */
 data class OnDeviceModel(
@@ -118,7 +152,7 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
 
     private fun initialState(model: OnDeviceModel): ModelState {
         val file = file(model)
-        return if (file.exists() && file.length() == model.sizeBytes && File(dir, "${model.id}.verified").exists()) ModelState.Ready else ModelState.NotDownloaded
+        return if (hasVerifiedModelFile(file, File(dir, "${model.id}.verified"), model.sizeBytes, model.sha256)) ModelState.Ready else ModelState.NotDownloaded
     }
 
     /**
@@ -148,10 +182,10 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
     }
 
     /** Called by [ModelDownloadWorker]; does the actual transfer and verification. */
-    internal suspend fun runDownload(id: String, onProgress: suspend (Long, Long) -> Unit) {
-        val model = model(id) ?: return
-        try {
-            val part = File(dir, "${model.id}.part")
+    internal suspend fun runDownload(id: String, onProgress: suspend (Long, Long) -> Unit): ModelDownloadResult {
+        val model = model(id) ?: return ModelDownloadResult.FAILURE
+        val part = File(dir, "${model.id}.part")
+        return try {
             fetch(model, part, onProgress)
             set(id, ModelState.Verifying)
             val actual = sha256(part)
@@ -159,14 +193,19 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
                 part.delete()
                 throw IllegalStateException("Download was corrupted (checksum mismatch). Try again.")
             }
-            part.renameTo(file(model))
-            File(dir, "${model.id}.verified").writeText(actual)
+            promoteVerifiedModel(part, file(model), File(dir, "${model.id}.verified"), actual)
             set(id, ModelState.Ready)
+            ModelDownloadResult.SUCCESS
         } catch (e: kotlinx.coroutines.CancellationException) {
             set(id, ModelState.NotDownloaded)
             throw e
+        } catch (e: RetryableModelDownloadException) {
+            val bytes = part.takeIf { it.isFile }?.length() ?: 0L
+            set(id, ModelState.Downloading(bytes, model.sizeBytes))
+            ModelDownloadResult.RETRY
         } catch (e: Exception) {
             set(id, ModelState.Failed(e.message ?: e.toString()))
+            ModelDownloadResult.FAILURE
         }
     }
 
@@ -195,29 +234,53 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
             readTimeout = 60_000
             if (have > 0) setRequestProperty("Range", "bytes=$have-")
         }
-        val code = connection.responseCode
-        if (code == 200 && have > 0) have = 0 // server ignored the range; start over
-        if (code !in 200..299) throw IllegalStateException("Download failed (HTTP $code).")
-        RandomAccessFile(part, "rw").use { out ->
-            out.setLength(have)
-            out.seek(have)
-            connection.inputStream.use { input ->
-                val buf = ByteArray(256 * 1024)
-                var lastReport = 0L
-                while (coroutineContext.isActive) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    have += n
-                    if (have - lastReport > 8 * 1024 * 1024) {
-                        lastReport = have
-                        set(model.id, ModelState.Downloading(have, model.sizeBytes))
-                        onProgress(have, model.sizeBytes)
+        try {
+            val code = try {
+                connection.responseCode
+            } catch (e: java.io.IOException) {
+                coroutineContext.ensureActive()
+                throw RetryableModelDownloadException("Network interrupted while starting the download. It will resume automatically.", e)
+            }
+            if (code !in 200..299) {
+                val message = "Download failed (HTTP $code)."
+                if (isRetryableModelHttpStatus(code)) throw RetryableModelDownloadException(message)
+                throw IllegalStateException(message)
+            }
+            if (code == 200 && have > 0) have = 0 // server ignored the range; start over
+            RandomAccessFile(part, "rw").use { out ->
+                out.setLength(have)
+                out.seek(have)
+                val input = try {
+                    connection.inputStream
+                } catch (e: java.io.IOException) {
+                    coroutineContext.ensureActive()
+                    throw RetryableModelDownloadException("Network interrupted while opening the download. It will resume automatically.", e)
+                }
+                input.use {
+                    val buf = ByteArray(256 * 1024)
+                    var lastReport = 0L
+                    while (coroutineContext.isActive) {
+                        val n = try {
+                            it.read(buf)
+                        } catch (e: java.io.IOException) {
+                            coroutineContext.ensureActive()
+                            throw RetryableModelDownloadException("Network interrupted during download. The partial file will resume automatically.", e)
+                        }
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        have += n
+                        if (have - lastReport > 8 * 1024 * 1024) {
+                            lastReport = have
+                            set(model.id, ModelState.Downloading(have, model.sizeBytes))
+                            onProgress(have, model.sizeBytes)
+                        }
                     }
                 }
             }
+            if (have != model.sizeBytes) throw RetryableModelDownloadException("Download stopped early. The partial file will resume automatically.")
+        } finally {
+            connection.disconnect()
         }
-        if (have != model.sizeBytes) throw IllegalStateException("Download stopped early. Tap Download to resume.")
     }
 
     private fun sha256(file: File): String {

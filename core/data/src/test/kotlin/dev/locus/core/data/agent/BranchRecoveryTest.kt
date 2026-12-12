@@ -5,6 +5,7 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -57,6 +58,32 @@ class BranchRecoveryTest {
         assertFalse(runner.states.value.getValue(chat).interrupted)
         assertNull(runner.states.value.getValue(chat).notice)
         assertEquals(1, g.database.messageRows.count { it.role == Role.TOOL.name })
+    }
+
+    @Test
+    fun `switching branches waits until startup recovery has finished`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val repo = g.conversations
+        val chat = repo.create(null).id
+        val ask = repo.appendUserMessage(chat, "clean up the downloads folder")
+        repo.append(assistant(chat, "a1", Part.ToolCall("k1", "list_files", "{}")))
+        val edit = repo.appendUserMessage(chat, "only delete the .tmp files", replacing = ask.id)
+        repo.append(assistant(chat, "a2", Part.Text("Done.")))
+        val recovery = CompletableDeferred<Unit>()
+        val runner = g.runner
+        runner.beforeStartupRecovery = { recovery.await() }
+
+        runner.switchBranch(chat, ask.id)
+        runCurrent()
+        // The selected branch and its dangling tool call are untouched while startup is still repairing chats.
+        assertEquals(listOf(edit.id, "a2"), repo.history(chat).map { it.id })
+
+        recovery.complete(Unit)
+        runCurrent()
+        val shown = repo.history(chat)
+        assertEquals(listOf(ask.id, "a1"), shown.take(2).map { it.id })
+        assertEquals(Role.TOOL, shown.last().role)
+        assertEquals("k1", shown.last().toolResults.single().callId)
     }
 
     @Test

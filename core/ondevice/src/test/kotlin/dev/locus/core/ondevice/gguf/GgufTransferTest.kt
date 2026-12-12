@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.security.MessageDigest
 import kotlin.test.assertEquals
@@ -137,7 +138,21 @@ class GgufTransferTest {
     fun aLinkAtThePartNameIsNeverWrittenThrough() = runTest {
         val outside = File(tmp.root, "outside.txt").apply { writeText("keep") }
         val part = part()
-        Files.createSymbolicLink(part.toPath(), outside.toPath())
+        val linkCreated = try {
+            Files.createSymbolicLink(part.toPath(), outside.toPath())
+            true
+        } catch (e: FileSystemException) {
+            if (e.reason?.contains("required privilege is not held", ignoreCase = true) == true) {
+                false
+            } else {
+                throw e
+            }
+        } catch (_: UnsupportedOperationException) {
+            false
+        }
+        // Some Windows runners do not grant symbolic-link privileges. Keep this security test active
+        // wherever symlinks are supported (including Linux CI), and skip only when creation is denied.
+        org.junit.Assume.assumeTrue("The runner does not permit creating symbolic links", linkCreated)
         transfer { serve(it) }.download(target, part, plenty) { _, _ -> }
         assertEquals("keep", outside.readText())
         assertFalse(Files.isSymbolicLink(part.toPath()))

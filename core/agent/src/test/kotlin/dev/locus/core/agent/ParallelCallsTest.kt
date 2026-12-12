@@ -42,8 +42,15 @@ class ParallelCallsTest {
     private class Store : TranscriptStore {
         val messages = mutableListOf<Message>()
         val audit = mutableListOf<AuditEntry>()
+        var failAfterNextAuditWrite = false
         override suspend fun append(message: Message) { messages += message }
-        override suspend fun record(entry: AuditEntry) { audit += entry }
+        override suspend fun record(entry: AuditEntry) {
+            audit += entry
+            if (failAfterNextAuditWrite) {
+                failAfterNextAuditWrite = false
+                throw java.io.IOException("audit acknowledgement lost after write")
+            }
+        }
     }
 
     /** What happened, in order, across every tool and the gate. */
@@ -230,6 +237,26 @@ class ParallelCallsTest {
         assertEquals("result of read_c", results[2].content)
         assertEquals("Not run: an internal error stopped the run before this ran.", results[3].content)
         assertTrue(results[3].isError)
+    }
+
+    @Test
+    fun `a failed audit acknowledgement does not settle the same parallel call twice`() = runTest {
+        val store = Store().apply { failAfterNextAuditWrite = true }
+        val log = Log()
+        val tools = listOf(Timed("read_a", log, 10), Timed("read_b", log, 5), Timed("read_c", log, 1))
+        val calls = turn("read_a" to "{}", "read_b" to "{}", "read_c" to "{}")
+
+        val failure = runCatching {
+            loop(tools, calls, store, log).run(conversation, listOf(user)).toList()
+        }.exceptionOrNull()
+
+        assertTrue(failure is java.io.IOException, "the run still reports the storage failure: $failure")
+        val results = store.results
+        assertEquals(listOf("k0", "k1", "k2"), results.map { it.callId })
+        assertTrue(results[0].isError && "may have run" in results[0].content, results[0].content)
+        assertEquals(listOf("result of read_b", "result of read_c"), results.drop(1).map { it.content })
+        assertEquals(listOf("k0", "k1", "k2"), store.audit.map { it.callId })
+        assertEquals(3, store.audit.map { it.callId }.distinct().size, "each completed call is audited once")
     }
 
     @Test

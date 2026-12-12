@@ -29,6 +29,7 @@ import dev.locus.core.model.Project
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.model.ThermalLevel
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.OnScreen
 import dev.locus.core.screenshot.UtcRule
 import org.junit.Rule
@@ -146,6 +147,32 @@ class SheetScreenshots : ScreenshotTest() {
             text = "", onTextChange = {}, settings = Fx.settings,
             actions = ComposerActions(setTemporary = {}), sheet = ControlSheet.More, onSheet = {}, onSend = {}, imeSend = true,
         )
+    }
+
+    /** The actual composer owns sheet state: tapping More options must open More, then Tools. */
+    @Test
+    fun toolsReachableFromMoreOptions() {
+        val sheet = androidx.compose.runtime.mutableStateOf<ControlSheet?>(null)
+        snapAfter(
+            "composer-more-to-tools",
+            steps = listOf(
+                Step.Act { sheet.value = null },
+                Step.Tap("More options"),
+                Step.Tap("Tools"),
+                Step.Act { check(sheet.value == ControlSheet.Tools) { "Tools sheet did not open" } },
+            ),
+            heightDp = 1250,
+        ) {
+            LocusComposer(
+                text = "",
+                onTextChange = {},
+                settings = Fx.settings,
+                actions = ComposerActions(),
+                sheet = sheet.value,
+                onSheet = { sheet.value = it },
+                onSend = {},
+            )
+        }
     }
 
     /** What a temporary chat means, shown the first time the switch is turned on (and from the bar's pill). */

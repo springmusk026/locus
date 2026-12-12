@@ -40,12 +40,17 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
         if (results.isEmpty()) return null
         val byId = calls.associateBy { it.id }
         refusedSteps = if (results.all(::refused)) refusedSteps + 1 else 0
-        for (r in results) {
-            val call = byId[r.callId]
-            val key = if (r.isError && call != null) Triple(call.name, call.argumentsJson.trim(), r.content) else null
-            repeats = if (key != null && key == lastFailure) repeats + 1 else if (key != null) 1 else 0
-            lastFailure = key
+        // One model response is one step, even when it contains parallel calls. A batch of
+        // identical failures must not trip the consecutive-step breaker by itself.
+        val failureKeys = results.map { result ->
+            val call = byId[result.callId]
+            if (result.isError && call != null) Triple(call.name, call.argumentsJson.trim(), result.content) else null
         }
+        val repeatedKey = failureKeys.firstOrNull()?.takeIf { key ->
+            key != null && failureKeys.all { it == key }
+        }
+        repeats = if (repeatedKey != null && repeatedKey == lastFailure) repeats + 1 else if (repeatedKey != null) 1 else 0
+        lastFailure = repeatedKey
         val tool = results.last().toolName
         return when {
             refusedSteps >= REFUSED_STEPS -> ToolLoop(ToolLoop.Kind.REFUSED, tool, refusedSteps, unattended)

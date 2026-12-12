@@ -280,6 +280,31 @@ class EarlySummaryTest {
     }
 
     @Test
+    fun `an incomplete early summary is billed and replaced by an ordinary complete summary`() = runTest {
+        val refusal = AssistantTurn(
+            "I cannot safely summarise this conversation, so I will not replace its history with this response.",
+            emptyList(), StopReason.REFUSAL, ApiFormat.OPENAI_CHAT, null,
+            usage = TokenUsage(650, 30),
+        )
+        val model = Split(
+            listOf(call("c1", "touch", 720), call("c2", "touch", 760), done),
+            listOf(refusal, summary),
+            summaryDelay = 1,
+        )
+        val store = Store().apply { messages += task }
+        val events = loop(model, store).run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertEquals(2, model.summaryRequests.size, "the invalid early result is followed by an ordinary summary")
+        assertEquals(1, events.count { it is AgentEvent.SummaryUnused })
+        assertEquals(1, events.count { it is AgentEvent.Compacted })
+        val checkpoint = checkpointIn(store)
+        assertEquals(summary.text, checkpoint.checkpoint().summary)
+        assertNull(checkpoint.checkpoint().coversUpTo, "the ordinary summary covers the full transcript")
+        assertEquals(3, model.mainRequests.size, "the run continues after compaction")
+    }
+
+    @Test
     fun `too much after it falls back to the ordinary summary, and the unused one is billed`() = runTest {
         // Step 2 jumps from 770 to 1,350 tokens: keeping that after the summary would leave too big a context.
         val model = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 1_300), done), listOf(summary, summary), summaryDelay = 1)

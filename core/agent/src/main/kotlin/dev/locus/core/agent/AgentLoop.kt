@@ -1187,9 +1187,9 @@ class AgentLoop(
         }
         budget?.record(turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second)
         turn.declinedAttempts.forEach { budget?.record(it.usage, serving.servedBy.first, it.model) }
-        val text = turn.text.trim()
-        if (text.length < Compaction.MIN_SUMMARY_CHARS) {
-            emit(AgentEvent.CompactionFailed("the model returned no summary"))
+        val text = Compaction.summaryText(turn)
+        if (text == null) {
+            emit(AgentEvent.CompactionFailed("the model returned no complete plain-text summary"))
             return false
         }
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, tainted)), clock())
@@ -1310,9 +1310,13 @@ class AgentLoop(
         if (!early.done) emit(AgentEvent.Compacting(overflow = false))
         val taken = early.take() ?: return false
         val (turn, durationMs) = taken.result.getOrNull() ?: return false
+        val text = Compaction.summaryText(turn)
+        if (text == null) {
+            unused(taken)
+            return false
+        }
         val covered = taken.started.covered
         val servedBy = taken.started.servedBy
-        val text = turn.text.trim()
         val last = covered.lastOrNull()
         val kept = transcript.drop(covered.size)
         val limit = setup.limit
@@ -1583,22 +1587,33 @@ class AgentLoop(
             }
         }
         val first = into.size
+        // Mark the current index consumed before awaiting/settling it. If settle throws after a store has
+        // durably written its audit entry, retrying it in recovery could write that entry twice.
+        var nextIndex = 0
+        var currentCallRan = false
         try {
-            for (deferred in running) {
-                val (ran, events) = deferred.await().getOrThrow()
+            for (j in running.indices) {
+                nextIndex = j + 1
+                currentCallRan = false
+                val (ran, events) = running[j].await().getOrThrow()
+                currentCallRan = true
                 events.forEach { emit(it) }
                 val (part, event) = settle(conversationId, ran, taint)
                 into += part
                 emit(event)
             }
         } catch (e: Throwable) {
-            // Cancelled, or failed, while waiting on one call: the calls after it that already finished keep their
-            // real results, audit entries and taint (they can't be reported to a cancelled flow, but they're stored).
+            // The current call may have run, but its settlement failed: answer it once without retrying side effects.
+            // Calls after it that already finished keep their real results, audit entries and taint.
             withContext(NonCancellable) {
-                for (j in into.size - first until batch.size) {
+                if (nextIndex > 0 && into.size < first + nextIndex) {
+                    val currentFailure = if (e is CancellationException && !currentCallRan) CANCELLED else internalError(e)
+                    into += skipped(batch[nextIndex - 1].original, currentFailure)
+                }
+                for (j in nextIndex until batch.size) {
                     val deferred = running[j]
                     val call = batch[j].original
-                    // A call cancelled with the run didn't finish; one that failed did, with its error.
+                    // A call cancelled with the run didn't finish; a call that failed did, with its error.
                     val ran = if (deferred.isCompleted && !deferred.isCancelled) runCatching { deferred.await().getOrThrow().first } else null
                     into += when {
                         ran?.isSuccess == true -> runCatching { settle(conversationId, ran.getOrThrow(), taint).first }.getOrElse { skipped(call, internalError(it)) }

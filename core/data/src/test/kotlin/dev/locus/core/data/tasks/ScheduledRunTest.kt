@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.util.concurrent.CyclicBarrier
@@ -75,6 +76,44 @@ class ScheduledRunTest {
             }
         }
         return f
+    }
+
+    @Test
+    fun `a failure after marking the chat but before dispatch releases the claim for retry`() = runTest {
+        val f = fixture()
+        f.run.afterMarkSent = { throw java.io.IOException("pre-dispatch bookkeeping failed") }
+
+        val failure = runCatching { f.go("w1") }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException, "expected pre-dispatch failure, got $failure")
+        assertNull(f.task().runWorkId)
+        assertEquals(0, f.chatRequests())
+
+        f.run.afterMarkSent = {}
+        assertEquals(ScheduledRun.Result.DONE, f.go("w1"))
+        assertEquals(1, f.chatRequests())
+    }
+
+    @Test
+    fun `cancelling while startup recovery waits leaves the scheduled claim retryable`() = runTest {
+        val f = fixture()
+        val recovery = CompletableDeferred<Unit>()
+        f.graph.runner.beforeStartupRecovery = { recovery.await() }
+
+        val first = async { f.go("w1", WorkInfo.STOP_REASON_QUOTA) }
+        runCurrent()
+        assertEquals("w1", f.task().runWorkId)
+        assertNull(f.task().runConversationId)
+        assertEquals(0, f.chatRequests())
+
+        first.cancel()
+        first.join()
+        assertEquals("w1", f.task().runWorkId)
+        assertNull(f.task().runConversationId)
+
+        recovery.complete(Unit)
+        assertEquals(ScheduledRun.Result.DONE, f.go("w1"))
+        assertEquals(1, f.chatRequests())
+        assertNull(f.task().runWorkId)
     }
 
     @Test

@@ -112,6 +112,9 @@ class ScheduledRun @Inject constructor(
     /** Runs right after the claim, won or lost; tests hold the winner here until the other start has tried too. */
     internal var afterClaim: suspend () -> Unit = {}
 
+    /** Runs after the chat marker is written but before any prompt dispatch; tests exercise safe retry cleanup. */
+    internal var afterMarkSent: suspend () -> Unit = {}
+
     /**
      * Whether Locus is on screen. A run the user took over (they sent a message or tapped Stop in its chat) is
      * then told about in the chat, not in a notification. Replaced in tests.
@@ -183,14 +186,30 @@ class ScheduledRun @Inject constructor(
             withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
             throw e
         }
-        // Written before the prompt goes out: from here on, a retry of this work never sends it again.
+        // Prepare everything that can fail without sending a prompt before changing the marker to "sent".
+        // The event's text is scrubbed of every vault value and marked untrusted (docs/design/event-triggers.md).
+        val eventNote = try {
+            event?.let { e ->
+                val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
+                EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()))
+            }
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
+            throw e
+        }
+        // Do not mark the task as sent until startup recovery is complete. If Android cancels this wait,
+        // the empty claim remains retryable instead of making the next worker mistake it for a sent prompt.
+        runner.awaitStartupRecovery()
+        // Written immediately before dispatch: from here on, a retry must not send the prompt twice.
         // False only if a run took over this claim as stale, which no live worker lets happen; leave it to that run.
         if (!tasks.markSent(taskId, workId, conversation.id)) return Result.SKIPPED
-        eventId?.let { tasks.recordEventRun(it, conversation.id, null, null) }
-        // The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
-        val eventNote = event?.let { e ->
-            val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
-            EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()))
+        try {
+            afterMarkSent()
+            eventId?.let { tasks.recordEventRun(it, conversation.id, null, null) }
+        } catch (e: Throwable) {
+            // The prompt hasn't been handed to the runner yet, so retrying is safe; don't leave a false "sent" marker.
+            withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
+            throw e
         }
         try {
             val notes = listOfNotNull(note, fromApp?.let { ModeNote.external(it, textFromApp = false) }, eventNote)

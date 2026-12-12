@@ -84,6 +84,31 @@ class IdleUnloaderTest {
         assertEquals(1, rig.unloads)
     }
 
+    @Test fun `a declined unload is retried while the model remains idle`() = runTest {
+        var attempts = 0
+        val idle = MutableStateFlow(true)
+        val state = MutableStateFlow(DeviceState())
+        IdleUnloader(
+            backgroundScope,
+            idle,
+            state,
+            now = { testScheduler.currentTime },
+        ) {
+            attempts++
+            attempts >= 2
+        }
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS)
+        runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(4_999)
+        runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2, attempts)
+    }
+
     @Test fun `a busy or unloaded model is never unloaded`() = runTest {
         val rig = Rig(this, idle = false)
         advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS * 3)

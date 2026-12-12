@@ -10,6 +10,7 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.engineText
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxStatus
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -160,7 +161,12 @@ class LinuxSetup(
                 cancelled = false,
             )
         }
-        if (background != null) background.start(request) else inline = scope.launch { execute(request) }
+        try {
+            if (background != null) background.start(request) else inline = launchOrRecover { markStarted -> execute(request, markStarted) }
+        } catch (e: Exception) {
+            // WorkManager may reject the hand-off; reset the optimistic state because no worker will call execute().
+            dispatchFailed(e)
+        }
     }
 
     /** Cancels an install or reinstall; whatever it downloaded and unpacked so far is deleted. */
@@ -179,7 +185,10 @@ class LinuxSetup(
      * then apk add per package, so each package gets its own progress and result. Failures end up in
      * [state], never thrown; cancellation is rethrown after the state is reset.
      */
-    suspend fun execute(request: LinuxSetupRequest) = lock.withLock {
+    suspend fun execute(request: LinuxSetupRequest) = execute(request) {}
+
+    private suspend fun execute(request: LinuxSetupRequest, markStarted: () -> Unit) = lock.withLock {
+        markStarted()
         executing = true
         pending = true
         val chosen = request.packages
@@ -303,19 +312,61 @@ class LinuxSetup(
         if (_state.value.running || pending) return
         pending = true
         _state.update { it.copy(running = true, operation = operation, phase = EngineText.Res(phase), progress = null, error = null, message = null, cancelled = false) }
-        scope.launch {
-            lock.withLock {
-                try {
-                    val done = block()
-                    _state.update { it.copy(message = done) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    _state.update { it.copy(error = e.engineText()) }
-                } finally {
-                    finish(cancelled = false)
+        try {
+            launchOrRecover { markStarted ->
+                lock.withLock {
+                    markStarted()
+                    try {
+                        val done = block()
+                        _state.update { it.copy(message = done) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        _state.update { it.copy(error = e.engineText()) }
+                    } finally {
+                        finish(cancelled = false)
+                    }
                 }
             }
+        } catch (e: Exception) {
+            dispatchFailed(e)
+        }
+    }
+
+    /**
+     * A launch can be cancelled after it is returned but before its body starts. In that case the body's
+     * finally block never runs. Observe completion and reset only when cancellation prevented the body
+     * from starting; once started, the operation owns its normal cleanup path.
+     */
+    private fun launchOrRecover(block: suspend CoroutineScope.(markStarted: () -> Unit) -> Unit): Job {
+        val started = AtomicBoolean(false)
+        val job = scope.launch {
+            block { started.set(true) }
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException && !started.get()) {
+                dispatchFailed(IllegalStateException("Linux setup scope is not active"))
+            }
+        }
+        return job
+    }
+
+    /** Resets optimistic running state when no coroutine/worker accepted the operation. */
+    private fun dispatchFailed(error: Exception) {
+        // A user cancellation may already have finished the operation before the Job's completion callback runs.
+        if (!_state.value.running) return
+        pending = false
+        _state.update { s ->
+            s.copy(
+                running = false,
+                phase = null,
+                progress = null,
+                error = error.engineText(),
+                cancelled = false,
+                packages = s.packages.mapValues { (_, state) ->
+                    if (state == PackageState.Queued || state == PackageState.Installing) PackageState.Unknown else state
+                },
+            )
         }
     }
 

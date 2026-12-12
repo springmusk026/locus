@@ -6,7 +6,10 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.LinuxStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -67,6 +70,46 @@ class LinuxSetupTest {
 
     private fun TestScope.setup(linux: FakeLinux, background: LinuxSetup.Background? = null) =
         LinuxSetup(linux, backgroundScope as CoroutineScope, background)
+
+    @Test
+    fun `install recovers if its queued coroutine is cancelled before starting`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val setup = LinuxSetup(FakeLinux(), scope, null)
+
+        setup.install(emptyList())
+        scope.cancel()
+
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Plain("Linux setup scope is not active"), setup.state.value.error)
+    }
+
+    @Test
+    fun `user cancellation before inline execution keeps the cancelled outcome`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val setup = LinuxSetup(FakeLinux(), scope, null)
+
+        setup.install(emptyList())
+        setup.cancel()
+
+        assertFalse(setup.state.value.running)
+        assertTrue(setup.state.value.cancelled)
+        assertNull(setup.state.value.error)
+    }
+
+    @Test
+    fun `quick operation recovers if its queued coroutine is cancelled before starting`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val setup = LinuxSetup(FakeLinux(), scope, null)
+
+        setup.repair()
+        scope.cancel()
+
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Plain("Linux setup scope is not active"), setup.state.value.error)
+    }
 
     @Test
     fun `install adds Linux then each package, and ends ready`() = runTest {
@@ -195,6 +238,32 @@ class LinuxSetupTest {
         assertEquals(1, cancelled)
         assertFalse(setup.state.value.running)
         assertTrue(setup.state.value.cancelled)
+    }
+
+    @Test
+    fun `a background enqueue failure resets the card and allows retry`() = runTest {
+        val linux = FakeLinux()
+        val started = mutableListOf<LinuxSetupRequest>()
+        var failToStart = true
+        val setup = setup(linux, object : LinuxSetup.Background {
+            override fun start(request: LinuxSetupRequest) {
+                if (failToStart) throw java.io.IOException("WorkManager is unavailable")
+                started += request
+            }
+            override fun cancel() = Unit
+        })
+
+        setup.install(emptyList())
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Plain("WorkManager is unavailable"), setup.state.value.error)
+
+        failToStart = false
+        setup.install(emptyList())
+        assertTrue(setup.state.value.running)
+        assertEquals(listOf(LinuxSetupRequest(emptyList())), started)
+        setup.execute(started.single())
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Res(R.string.data_linux_ready), setup.state.value.message)
     }
 
     @Test

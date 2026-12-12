@@ -190,10 +190,29 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 download(arch.url, archive, arch.sha256) { fraction -> _status.value = LinuxStatus.Installing(downloading, fraction, downloadingText) }
 
                 currentCoroutineContext().ensureActive()
+                val installContext = currentCoroutineContext()
                 _status.value = LinuxStatus.Installing("Unpacking", stepText = EngineText.Res(R.string.linux_status_unpacking))
                 FileTrees.delete(rootfs)
                 rootfs.mkdirs()
-                GZIPInputStream(archive.inputStream().buffered()).use { Tar.extract(it, rootfs) }
+                var extractedBytes = 0L
+                var reportedMb = -1L
+                GZIPInputStream(archive.inputStream().buffered()).use { stream ->
+                    Tar.extract(stream, rootfs) { bytes ->
+                        // Tar extraction is synchronous; check cancellation inside every copy chunk
+                        // rather than waiting for the entire root filesystem to finish.
+                        installContext.ensureActive()
+                        extractedBytes += bytes
+                        val mb = extractedBytes / (1024L * 1024L)
+                        if (mb > reportedMb) {
+                            reportedMb = mb
+                            _status.value = LinuxStatus.Installing(
+                                "Unpacking Alpine Linux (${mb} MB)",
+                                stepText = EngineText.Res(R.string.linux_status_unpacking),
+                            )
+                        }
+                    }
+                }
+                installContext.ensureActive()
                 archive.delete()
 
                 currentCoroutineContext().ensureActive()

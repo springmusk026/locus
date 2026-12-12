@@ -185,6 +185,32 @@ class ToolLoopGuardTest {
     }
 
     @Test
+    fun `parallel identical failures count as one step not one failure per call`() {
+        val guard = ToolLoopGuard()
+        val calls = List(ToolLoopGuard.REPEATED_FAILURES) { i ->
+            Part.ToolCall("parallel-$i", "web_search", """{"q":"rings"}""")
+        }
+        val results = calls.map { call ->
+            Part.ToolResult(call.id, call.name, "No connection.", isError = true)
+        }
+
+        assertNull(guard.afterStep(calls, results))
+        // Four more separate model steps are required to reach the five-step threshold.
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 2) { i ->
+            val call = Part.ToolCall("next-$i", "web_search", """{"q":"rings"}""")
+            val result = Part.ToolResult(call.id, call.name, "No connection.", isError = true)
+            assertNull(guard.afterStep(listOf(call), listOf(result)))
+        }
+        val last = Part.ToolCall("last", "web_search", """{"q":"rings"}""")
+        val stopped = guard.afterStep(
+            listOf(last),
+            listOf(Part.ToolResult(last.id, last.name, "No connection.", isError = true)),
+        )
+        assertEquals(ToolLoop.Kind.REPEATED, stopped?.kind)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, stopped?.count)
+    }
+
+    @Test
     fun `polling with the same call that succeeds is never stopped`() = runTest {
         val status = Probe("job_status") { ToolResult("still running") }
         val turns = List(8) { call("job_status", """{"q":"job 1"}""") } + answer

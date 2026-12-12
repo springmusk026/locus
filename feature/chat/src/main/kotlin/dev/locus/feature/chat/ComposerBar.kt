@@ -188,7 +188,6 @@ internal fun ComposerControlRow(
                 AsidePill(flags, onAsideChange)
                 ComposerStatePills(settings.controls, temporaryOffered = actions.setTemporary != null, flags, onSheet)
                 ComposerModelPills(settings, flags, onSheet)
-                ComposerToolsButton(settings.controls, flags, onSheet)
             }
         }
         Box(Modifier.padding(start = Spacing.xs)) {
@@ -317,24 +316,6 @@ private fun ComposerModelPills(settings: ComposerSettings, flags: ComposerFlags,
             onClick = { onSheet(ControlSheet.Effort) },
         )
     }
-}
-
-/** Tools: tinted with a count while some are off, or when the chat has none. */
-@Composable
-private fun ComposerToolsButton(controls: ChatControls, flags: ComposerFlags, onSheet: (ControlSheet?) -> Unit) {
-    BarButton(
-        LocusIcons.Tool,
-        stringResource(R.string.chat_composer_tools),
-        enabled = flags.controlsEnabled,
-        active = controls.chatOnly || controls.disabledCount > 0,
-        badge = controls.disabledCount.takeIf { it > 0 && !controls.chatOnly },
-        state = when {
-            controls.chatOnly -> stringResource(R.string.chat_composer_tools_none)
-            controls.disabledCount > 0 -> pluralStringResource(R.plurals.chat_composer_tools_off, controls.disabledCount, controls.disabledCount)
-            else -> stringResource(R.string.chat_composer_tools_all)
-        },
-        onClick = { onSheet(ControlSheet.Tools) },
-    )
 }
 
 /** Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside). */

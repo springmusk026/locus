@@ -173,6 +173,32 @@ class CompactionTest {
     }
 
     @Test
+    fun `refusal and tool-call responses are never stored as compaction summaries`() = runTest {
+        val invalid = listOf(
+            AssistantTurn(
+                "I cannot safely summarise this conversation, so I will not replace its history with this response.",
+                emptyList(), StopReason.REFUSAL, ApiFormat.OPENAI_CHAT, null,
+            ),
+            AssistantTurn(
+                "This response is long enough to look like a summary, but it also contains a tool call and is incomplete.",
+                listOf(Part.ToolCall("summary-call", "touch", """{"path":"must-not-run"}""")),
+                StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null,
+            ),
+        )
+        for (response in invalid) {
+            val model = Scripted(touch("c1", 900), response, done)
+            val store = Store().apply { messages += task }
+            val events = loop(model, store).run(conversation, listOf(task)).toList()
+
+            assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+            assertTrue(events.any { it == AgentEvent.CompactionFailed("the model returned no complete plain-text summary") })
+            assertTrue(store.messages.none { message -> message.parts.any { it is Part.Checkpoint } })
+            assertEquals(3, model.requests.size, "the original transcript should be used for the next step")
+            assertTrue(model.requests.last().messages.none { message -> message.id == "id3" })
+        }
+    }
+
+    @Test
     fun `a second overflow fails the run with a clear message`() = runTest {
         val model = Scripted(touch("c1", 300), overflow(), summary, overflow())
         val events = loop(model, Store()).run(conversation, listOf(task)).toList()
