@@ -94,7 +94,7 @@ class AgentAttachmentsTest {
             json("""{"type":"resource_link","uri":"file:///workspace/projects/garden-app/attachments/2026-12-16/spec (2).pdf","name":"spec (2).pdf","mimeType":"application/pdf","size":2048}"""),
             sent.block.toJson(),
         )
-        assertEquals("/workspace/projects/garden-app/attachments/2026-12-16/spec (2).pdf", sent.shown.path)
+        assertEquals(File(folder, "spec (2).pdf").canonicalPath, File(sent.shown.path).canonicalPath)
     }
 
     @Test
@@ -135,16 +135,57 @@ class AgentAttachmentsTest {
     fun `credentials and files over the cap are kept back with the reason`() = runBlocking {
         val where = ExternalWhere.Phone("projects/garden-app")
         val key = picked("deploy.pem", "-----BEGIN PRIVATE KEY-----".toByteArray(), "application/x-pem-file")
-        val config = picked("config.yaml", "token: sk-live-0123456789abcdef\n".toByteArray(), "text/yaml")
         val big = File(tmp.newFolder(), "video.mp4").also { RandomAccessFile(it, "rw").use { f -> f.setLength(AgentAttachments.MAX_BYTES + 1) } }
-        val results = attachments(vault = listOf("sk-live-0123456789abcdef")).blocks(
-            where, all, listOf(key, config, AgentAttachments.Pending("video.mp4", big.path, "video/mp4", big.length())), day,
-        )
-        assertEquals(
-            listOf(AttachResult.Failed("deploy.pem", AttachRefusal.SECRET), AttachResult.Failed("config.yaml", AttachRefusal.SECRET), AttachResult.Failed("video.mp4", AttachRefusal.TOO_BIG)),
-            results,
-        )
+        val results = attachments().blocks(where, all, listOf(key, AgentAttachments.Pending("video.mp4", big.path, "video/mp4", big.length())), day)
+        assertEquals(listOf(AttachResult.Failed("deploy.pem", AttachRefusal.SECRET), AttachResult.Failed("video.mp4", AttachRefusal.TOO_BIG)), results)
         assertTrue(!File(workspace.base, "projects/garden-app/attachments").exists())
+    }
+
+    @Test
+    fun `a vault value is looked for once, when the file is attached`() = runBlocking {
+        var scans = 0
+        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { scans++; listOf("sk-live-0123456789abcdef") })
+        val config = picked("config.yaml", "token: sk-live-0123456789abcdef\n".toByteArray(), "text/yaml")
+        val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
+        assertEquals(AttachRefusal.SECRET, a.check(File(config.path), config.name))
+        assertEquals(null, a.check(File(notes.path), notes.name))
+        assertEquals(2, scans)
+        // Sending what passed reads it again only to copy it.
+        assertIs<AttachResult.Sent>(a.blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(notes), day).single())
+        assertEquals(2, scans)
+    }
+
+    @Test
+    fun `a link planted where the copy goes is never written through`() = runBlocking {
+        val folder = File(workspace.base, "projects/garden-app/attachments/2026-12-16").apply { mkdirs() }
+        val outside = File(tmp.root, "private/locus.db").apply { parentFile.mkdirs() }
+        // A dangling link at the copy's name: exists() says no, and writing to it would create locus.db.
+        java.nio.file.Files.createSymbolicLink(File(folder, "spec.pdf").toPath(), outside.toPath())
+        val sent = assertIs<AttachResult.Sent>(
+            attachments().blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(picked("spec.pdf", ByteArray(16) { 7 }, "application/pdf")), day).single(),
+        )
+        assertTrue(!outside.exists(), "nothing written through the link")
+        assertEquals("spec (2).pdf", (sent.block as AcpPromptBlock.Link).name)
+        assertEquals(16, File(folder, "spec (2).pdf").length())
+    }
+
+    @Test
+    fun `a dated folder swapped for a link is refused, nothing written where it points`() = runBlocking {
+        val elsewhere = File(tmp.root, "private/app").apply { mkdirs() }
+        val attachments = File(workspace.base, "projects/garden-app/attachments").apply { mkdirs() }
+        java.nio.file.Files.createSymbolicLink(File(attachments, "2026-12-16").toPath(), elsewhere.toPath())
+        val result = attachments().blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(picked("spec.pdf", ByteArray(16) { 7 }, "application/pdf")), day).single()
+        assertEquals(AttachResult.Failed("spec.pdf", AttachRefusal.NO_ROUTE), result)
+        assertTrue(elsewhere.listFiles().orEmpty().isEmpty(), "nothing written into the link's target")
+    }
+
+    @Test
+    fun `on the phone the bubble's chip shows the copy in the workspace, and Locus's inbox copy is removed`() = runBlocking {
+        val pick = picked("spec.pdf", ByteArray(8) { 3 }, "application/pdf")
+        val sent = assertIs<AttachResult.Sent>(attachments().blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(pick), day).single())
+        val copy = File(workspace.base, "projects/garden-app/attachments/2026-12-16/spec.pdf")
+        assertEquals(copy.canonicalPath, File(sent.shown.path).canonicalPath, "a path on the phone, not the agent's /workspace one")
+        assertTrue(!File(pick.path).exists(), "the inbox copy is gone once linked")
     }
 
     @Test

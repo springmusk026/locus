@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -61,15 +62,16 @@ internal fun Transcript(
 
 @Composable
 internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
+    parts.live.probe?.let { probe -> SideEffect { probe(row.key) } }
     when (row) {
         ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, parts.agentName), Modifier.fillMaxWidth())
         is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, parts.agentName) }, Modifier.fillMaxWidth(), maxLines = 2)
         is ExternalRow.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), parts.changeActions)
         is ExternalRow.User -> UserLine(row)
         is ExternalRow.Reply -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) { ReplyLine(row, parts) }
-        is ExternalRow.Thought -> ThoughtRow(ChatItem.Thought(row.item.key, row.item.text, durationMs = 0, inSteps = false))
+        is ExternalRow.Thought -> LiveThought(row.item, parts.live, inSteps = false)
         is ExternalRow.Steps -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) {
-            ExternalSteps(row, parts.terminals, parts.extras.files, parts.extras.tools)
+            ExternalSteps(row, parts.live, parts.extras.files, parts.extras.tools)
         }
         is ExternalRow.Notice -> NoticeLine(row.item)
     }
@@ -90,7 +92,7 @@ private fun UserLine(row: ExternalRow.User) {
 private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         if (row.streaming) {
-            LiveReply(parts.streamed)
+            LiveReply(parts.live)
         } else if (row.text.isNotBlank()) {
             // Report and Hide in its menu, as a Locus reply has (docs/design/report-reply.md).
             ArchivedReplyText(
@@ -104,8 +106,9 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
 
 /** The reply being written: reads the stream here, so only this recomposes as it grows. */
 @Composable
-private fun LiveReply(streamed: () -> String) {
-    val text = streamed()
+private fun LiveReply(live: LiveParts) {
+    val text = live.streamed()
+    live.probe?.let { probe -> SideEffect { probe(LIVE_REPLY) } }
     if (text.isNotEmpty()) StreamingAssistantMarkdown(text)
 }
 
@@ -145,3 +148,17 @@ internal fun externalPromptBefore(rows: List<ExternalRow>, key: String): String?
     if (at < 0) return null
     return rows.subList(0, at).filterIsInstance<ExternalRow.User>().lastOrNull()?.item?.text?.ifBlank { null }
 }
+
+/** The thought [item] as it stands: while the agent writes it, its text comes from [live] and only this redraws. */
+@Composable
+internal fun LiveThought(item: ExternalItem.Thought, live: LiveParts, inSteps: Boolean, modifier: Modifier = Modifier) {
+    val text = live.steps().text(item)
+    live.probe?.let { probe -> SideEffect { probe(LIVE_THOUGHT + item.key) } }
+    ThoughtRow(ChatItem.Thought(item.key, text, durationMs = 0, inSteps = inSteps), modifier)
+}
+
+/** What [LiveParts.probe] is told when the live reply's text is drawn. */
+internal const val LIVE_REPLY = "live-reply"
+
+/** What [LiveParts.probe] is told, before the thought's key, when a thought's text is drawn. */
+internal const val LIVE_THOUGHT = "live-thought:"

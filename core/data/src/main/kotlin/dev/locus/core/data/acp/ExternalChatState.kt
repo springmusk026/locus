@@ -128,8 +128,35 @@ data class ExternalChatState(
     val modePicker: AcpModes? get() = modes?.takeIf { m -> m.available.size > 1 && options.none { it.category == AcpConfigOption.MODE } }
 }
 
-/** A message that wasn't sent ([ExternalChatState.unsent]): its bubble's [key] and [text], and what goes to the agent ([prompt], [blocks]). */
-data class ExternalUnsent(val key: String, val text: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList())
+/** A message that wasn't sent ([ExternalChatState.unsent]): its bubbles, the user's words, and what goes with them. */
+data class ExternalUnsent(
+    /** Every bubble in it: a message sent after one that didn't go joins it. */
+    val keys: List<String>,
+    /** What the user wrote, the bubbles' texts in order: Discard gives this back. */
+    val text: String,
+    /** Locus's note that goes before it (the user undid some of the agent's writes); never shown, never doubled. */
+    val preface: String? = null,
+    val blocks: List<AcpPromptBlock> = emptyList(),
+) {
+    /** What goes to the agent: the note, then the user's words. */
+    val wire: String get() = listOfNotNull(preface, text.takeIf { it.isNotEmpty() }).joinToString("\n\n")
+
+    /** [next] after this one: both bubbles, both texts, the notes once each, all the files. */
+    fun then(next: ExternalUnsent): ExternalUnsent = ExternalUnsent(
+        keys + next.keys,
+        listOf(text, next.text).filter { it.isNotEmpty() }.joinToString("\n\n"),
+        listOfNotNull(preface, next.preface).distinct().joinToString("\n\n").ifEmpty { null },
+        blocks + next.blocks,
+    )
+
+    companion object {
+        /** The messages [transcript] marks not sent, as one (their files aren't kept across a restart). */
+        fun of(transcript: ExternalTranscript): ExternalUnsent? {
+            val users = transcript.items.filterIsInstance<ExternalItem.User>().filter { it.notSent }
+            return if (users.isEmpty()) null else ExternalUnsent(users.map { it.key }, users.map { it.text }.filter { it.isNotEmpty() }.joinToString("\n\n"))
+        }
+    }
+}
 
 /** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */
 data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList()) {

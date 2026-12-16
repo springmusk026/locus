@@ -151,7 +151,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     @Test
     fun unsent() = snap("agent-unsent", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
         val t = ExternalTranscript().user("Fix the flaky test", 0)
-        ExternalChatState(phase = ExternalPhase.Ready, transcript = t, unsent = ExternalUnsent("u0", "Fix the flaky test", "Fix the flaky test"))
+        ExternalChatState(phase = ExternalPhase.Ready, transcript = t, unsent = ExternalUnsent(listOf("u0"), "Fix the flaky test"))
             .let { ExternalChatScreen(phone, true, it, emptyMap(), null, ExternalChatActions()) }
     }
 

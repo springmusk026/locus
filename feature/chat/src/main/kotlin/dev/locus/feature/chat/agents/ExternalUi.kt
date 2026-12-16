@@ -86,7 +86,15 @@ internal const val OPTION_SHEET = "option:"
  * the agent's menu; other chats waiting under it.
  */
 @Composable
-internal fun ExternalTopBar(header: ExternalChatHeader?, state: ExternalChatState, chrome: ExternalChrome, ui: ExternalUi, hasPlan: Boolean, actions: ExternalChatActions) {
+internal fun ExternalTopBar(
+    header: ExternalChatHeader?,
+    state: ExternalChatState,
+    chrome: ExternalChrome,
+    ui: ExternalUi,
+    hasPlan: Boolean,
+    actions: ExternalChatActions,
+    streaming: () -> String = { "" },
+) {
     val meter = header != null && (state.transcript.usage != null || hasPlan)
     // The bar has one line under the title: at a large font who the agent is moves under the bar, where it wraps.
     val agentBelow = largeFont()
@@ -101,7 +109,10 @@ internal fun ExternalTopBar(header: ExternalChatHeader?, state: ExternalChatStat
                 chrome.lockButton?.invoke()
                 val items = remember(state.transcript.items) { exportItems(state.transcript.items) }
                 // Nothing to share until the chat has a message.
-                if (items.isNotEmpty()) ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, replier = header.spec.name)
+                if (items.isNotEmpty()) {
+                    // Shared during a turn, the reply being written goes too (its text is in the stream, not in [state]).
+                    ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, itemsNow = { exportItems(state.transcript.items, streaming()) })
+                }
                 ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { ui.confirmDelete = true }
             }
         },
@@ -174,10 +185,11 @@ private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onSessions: (
  * The agent's transcript in the normal chat's export shapes (Share): the user's messages, the agent's replies and
  * narration (said by the agent, named in the export), and each tool call as a step line. Thoughts stay private.
  */
-internal fun exportItems(items: List<ExternalItem>): List<ChatItem> = items.mapNotNull { item ->
+internal fun exportItems(items: List<ExternalItem>, streaming: String = ""): List<ChatItem> = items.mapNotNull { item ->
     when (item) {
         is ExternalItem.User -> ChatItem.User(item.key, item.text, item.attachments.map { it.asPart() })
-        is ExternalItem.Agent -> item.text.takeIf { it.isNotBlank() }?.let { ChatItem.Assistant(item.key, it) }
+        // The reply being written has its text in the stream ([streaming]), not in the screen's state.
+        is ExternalItem.Agent -> item.text.ifEmpty { streaming.takeIf { item === items.last() }.orEmpty() }.takeIf { it.isNotBlank() }?.let { ChatItem.Assistant(item.key, it) }
         is ExternalItem.Tool -> item.call.title.takeIf { it.isNotBlank() }?.let { ChatItem.Note(item.key, it) }
         is ExternalItem.Thought, is ExternalItem.Notice -> null
     }

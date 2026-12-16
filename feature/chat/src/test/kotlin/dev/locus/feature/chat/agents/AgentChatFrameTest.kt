@@ -39,6 +39,10 @@ import dev.locus.core.designsystem.LocusTheme
 import dev.locus.feature.chat.ChangeActions
 import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.rememberReadAloud
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.collectAsState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,39 +93,72 @@ class AgentChatFrameTest {
         return ExternalChatState(phase = ExternalPhase.Working(0), transcript = ExternalTranscript(items = items, next = items.size))
     }
 
+    /**
+     * The real screen on the view model's own flows ([ExternalScreenFlows]), fed [state]; [counts] gets a count per
+     * row key, and per live part ([LIVE_REPLY], a live thought), each time it's drawn.
+     */
+    private fun showOnFlows(state: MutableStateFlow<ExternalChatState>, counts: MutableMap<String, Int>) {
+        val flows = ExternalScreenFlows(state, CoroutineScope(Dispatchers.Unconfined))
+        setContent {
+            LocusTheme {
+                val screen by flows.screen.collectAsState()
+                val streamed = flows.streamed.collectAsState()
+                val steps = flows.liveSteps.collectAsState()
+                val terminals = flows.terminals.collectAsState()
+                ExternalChatScreen(
+                    header, true, screen, emptyMap(), null, ExternalChatActions(),
+                    streamingText = { streamed.value }, terminals = { terminals.value }, liveSteps = { steps.value },
+                    rowProbe = { key -> counts[key] = (counts[key] ?: 0) + 1 },
+                )
+            }
+        }
+    }
+
+    private fun MutableStateFlow<ExternalChatState>.grow(chunk: String) {
+        val items = value.transcript.items
+        val last = items.last()
+        val grown = when (last) {
+            is ExternalItem.Agent -> last.copy(text = last.text + chunk)
+            is ExternalItem.Thought -> last.copy(text = last.text + chunk)
+            else -> error("nothing live")
+        }
+        value = value.copy(transcript = value.transcript.copy(items = items.dropLast(1) + grown))
+    }
+
     @Test
     fun `a streamed chunk recomposes no row but the live reply`() {
         // A short chat, so every row is on screen (and composed) while the reply streams.
-        val state = mutableStateOf(streaming("Porting", before = 2))
+        val state = MutableStateFlow(streaming("Porting", before = 2))
         val counts = HashMap<String, Int>()
-        lateinit var list: LazyListState
-        setContent {
-            LocusTheme {
-                list = rememberLazyListState()
-                // As the view model's flows: the screen's state changes only when a row does, not per chunk.
-                val screen by remember { derivedStateOf { state.value.forScreen() } }
-                val rows = remember(screen) { externalRows(screen, emptyMap()) }
-                val parts = TranscriptParts(
-                    "Claude Code", ChangeActions(), TranscriptExtras(emptyMap(), ExternalToolActions()), rememberReadAloud(),
-                    LinkContext(), streamed = { state.value.streamingText }, terminals = { emptyMap() },
-                )
-                Box(Modifier.height(800.dp)) {
-                    Transcript(rows, list, parts, 0.dp, 0.dp) { row ->
-                        SideEffect { counts[row.key] = (counts[row.key] ?: 0) + 1 }
-                        TranscriptLine(row, parts)
-                    }
-                }
-            }
-        }
-        val before = HashMap(counts)
+        showOnFlows(state, counts)
+        val rowsBefore = counts.filterKeys { it != LIVE_REPLY }
+        val liveBefore = counts[LIVE_REPLY] ?: 0
+        assertTrue(rowsBefore.size >= 5, "every row was drawn: $rowsBefore")
         listOf(" the", " routes", " to", " Hono.").forEach { chunk ->
-            compose.runOnIdle { state.value = state.value.copy(transcript = state.value.transcript.copy(items = state.value.transcript.items.dropLast(1) + ExternalItem.Agent("live", (state.value.transcript.items.last() as ExternalItem.Agent).text + chunk))) }
+            compose.runOnIdle { state.grow(chunk) }
             compose.waitForIdle()
         }
         // The reply shows what streamed in (the streaming renderer may keep appended pieces apart until the turn ends)…
         compose.onNodeWithText("Hono.", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        // …and no row was drawn again for it: the live reply reads the stream itself.
-        assertEquals(before, counts, "rows recomposed per chunk")
+        // …it was drawn again for the chunks, and no row was: the live reply reads the stream itself.
+        assertTrue((counts[LIVE_REPLY] ?: 0) > liveBefore, "the live reply redrew")
+        assertEquals(rowsBefore, counts.filterKeys { it != LIVE_REPLY }, "rows recomposed per chunk")
+    }
+
+    @Test
+    fun `a thought being written recomposes only itself`() {
+        val items = listOf(ExternalItem.User("u0", "Port the routes", 0), ExternalItem.Agent("a1", "On it."), ExternalItem.Thought("t2", "Looking at"))
+        val state = MutableStateFlow(ExternalChatState(phase = ExternalPhase.Working(0), transcript = ExternalTranscript(items = items, next = items.size)))
+        val counts = HashMap<String, Int>()
+        showOnFlows(state, counts)
+        val before = HashMap(counts)
+        assertTrue(before.isNotEmpty())
+        listOf(" the", " router", " first").forEach { chunk ->
+            compose.runOnIdle { state.grow(chunk) }
+            compose.waitForIdle()
+        }
+        assertTrue((counts[LIVE_THOUGHT + "t2"] ?: 0) > (before[LIVE_THOUGHT + "t2"] ?: 0), "the thought redrew")
+        assertEquals(before.filterKeys { !it.startsWith(LIVE_THOUGHT) }, counts.filterKeys { !it.startsWith(LIVE_THOUGHT) }, "rows recomposed per chunk")
     }
 
     @Test
@@ -139,7 +176,7 @@ class AgentChatFrameTest {
     fun `a message that didn't reach the agent is marked and can be sent again or taken back`() {
         var resent = 0
         val t = ExternalTranscript().user("Fix the flaky test", 0)
-        val state = ExternalChatState(phase = ExternalPhase.Ready, transcript = t, unsent = ExternalUnsent("u0", "Fix the flaky test", "Fix the flaky test"))
+        val state = ExternalChatState(phase = ExternalPhase.Ready, transcript = t, unsent = ExternalUnsent(listOf("u0"), "Fix the flaky test"))
         val actions = ExternalChatActions(unsent = UnsentActions(onResend = { resent++ }, onDiscard = { "Fix the flaky test" }))
         setContent { LocusTheme { ExternalChatScreen(header, true, state, emptyMap(), null, actions) } }
         compose.onNodeWithText("Not sent").assertIsDisplayed()

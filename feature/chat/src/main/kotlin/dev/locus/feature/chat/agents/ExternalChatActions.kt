@@ -11,7 +11,8 @@ import kotlinx.coroutines.Deferred
 /** What the chat can do; the route wires it to [ExternalChatViewModel]. */
 internal class ExternalChatActions(
     val onBack: () -> Unit = {},
-    val onSend: (String) -> Unit = {},
+    /** Sends the box's text; false when it can't go yet (a send is still going out), and the text stays in the box. */
+    val onSend: (String) -> Boolean = { true },
     val onStop: () -> Unit = {},
     val onAnswer: (Long, String?) -> Unit = { _, _ -> },
     val onMode: (String) -> Unit = {},
@@ -124,9 +125,18 @@ internal class TranscriptExtras(
 )
 
 /**
- * What the agent's rows need besides the rows themselves. The live parts are lambdas ([streamed], [terminals]), read
- * only inside the reply and the terminal blocks that show them, so a streamed chunk recomposes those alone.
+ * What's written live, as lambdas read only inside the parts that show it (the reply, a thought, a running tool, a
+ * terminal), so a streamed chunk recomposes those alone. [probe]: told each time a row or live text is drawn (tests).
  */
+@androidx.compose.runtime.Immutable
+internal class LiveParts(
+    val streamed: () -> String,
+    val terminals: () -> Map<String, dev.locus.core.data.acp.ExternalTerminalView>,
+    val steps: () -> ExternalLiveSteps = { ExternalLiveSteps() },
+    val probe: ((String) -> Unit)? = null,
+)
+
+/** What the agent's rows need besides the rows themselves; the live parts in [live]. */
 @androidx.compose.runtime.Immutable
 internal class TranscriptParts(
     val agentName: String,
@@ -135,8 +145,7 @@ internal class TranscriptParts(
     val readAloud: dev.locus.feature.chat.ReadAloud,
     /** The links' context outside a reply (who the user named): a reply sets whether it read outside content. */
     val links: dev.locus.feature.chat.LinkContext,
-    val streamed: () -> String,
-    val terminals: () -> Map<String, dev.locus.core.data.acp.ExternalTerminalView>,
+    val live: LiveParts,
     /** The model a reply is reported as ([externalModel]); the rows, for the message a reply answered. */
     val reportModel: String = agentName,
     val rows: List<ExternalRow> = emptyList(),

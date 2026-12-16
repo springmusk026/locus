@@ -86,20 +86,20 @@ class ExternalChatViewModel @AssistedInject constructor(
     val state: StateFlow<ExternalChatState> = session.flatMapLatest { it?.state ?: emptyFlow() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
 
-    /**
-     * [state] as the screen draws it ([forScreen]): the same from one streamed chunk to the next, so the screen, its
-     * rows and its dock don't recompose per chunk (the normal chat's pattern, docs/design/unified-agent-chats.md).
-     */
-    val screen: StateFlow<ExternalChatState> = state.map { it.forScreen() }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
+    /** [state] split for the screen ([ExternalScreenFlows]): a streamed chunk redraws only the part that shows it. */
+    private val flows = ExternalScreenFlows(state, viewModelScope)
+
+    /** [state] as the screen draws it ([forScreen]): the same from one streamed chunk to the next. */
+    val screen: StateFlow<ExternalChatState> = flows.screen
 
     /** The reply being written, apart from [screen]: only the live reply reads it. */
-    val streamed: StateFlow<String> = state.map { it.streamingText }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val streamed: StateFlow<String> = flows.streamed
+
+    /** The thought being written and running tool calls' output, apart from [screen]: only their rows read them. */
+    internal val liveSteps: StateFlow<ExternalLiveSteps> = flows.liveSteps
 
     /** The agent's terminals' live output, apart from [screen]: only the terminal blocks read it. */
-    val terminals: StateFlow<Map<String, dev.locus.core.data.acp.ExternalTerminalView>> = state.map { it.terminals }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val terminals: StateFlow<Map<String, dev.locus.core.data.acp.ExternalTerminalView>> = flows.terminals
 
     /** The chat's title as soon as the chat is looked up, before the agent's session is open. */
     val title: StateFlow<String> = conversations.observe(chatId).map { it?.title.orEmpty() }
@@ -194,20 +194,22 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
     suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
 
-    fun send(text: String) {
-        draft.replace("")
-        val s = session.value ?: return
-        if (s.state.value.transcript.items.none { it is ExternalItem.User }) {
-            // The chat is named after its first message, as a Locus chat is.
-            val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }
-            if (title != null) viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
-        }
-        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
-        undone.clear()
+    /** One send at a time: the files go before the prompt, and a second Send mustn't overtake or vanish. */
+    private val sends = SendGate(viewModelScope)
+
+    /**
+     * Sends [text] and the files waiting, unless a send is still going out or the agent is busy: then false, and the
+     * text stays in the box (an agent takes one message at a time).
+     */
+    fun send(text: String): Boolean {
+        val s = session.value
+        // The agent takes one message at a time, and a send still uploading its files comes first.
+        val now = s?.state?.value?.takeIf { !it.working && it.queued == null }
+        if (s == null || now == null || sends.busy) return false
         val files = _attachments.value
-        _attachments.value = emptyList()
-        val agent = s.state.value.agent
-        viewModelScope.launch {
+        val agent = now.agent
+        val first = now.transcript.items.none { it is ExternalItem.User }
+        return sends.offer {
             val where = s.where
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
@@ -215,23 +217,54 @@ class ExternalChatViewModel @AssistedInject constructor(
             val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
             noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
             val sent = mentioned + attached
-            if (text.isBlank() && sent.isEmpty()) return@launch
-            s.send(text, sent.map { it.first }, sent.map { it.second }, preface)
+            if (text.isBlank() && sent.isEmpty()) return@offer
+            if (first) nameAfter(text)
+            s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
+        }.also { taken ->
+            if (taken) {
+                draft.replace("")
+                _attachments.value = emptyList()
+            }
         }
     }
 
+    /** The chat is named after its first message, as a Locus chat is. */
+    private fun nameAfter(text: String) {
+        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: return
+        viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
+    }
+
+    /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
+    private fun takePreface(): String? {
+        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
+        undone.clear()
+        return preface
+    }
+
     /**
-     * Copies picked, shot or pasted files in, as a Locus chat does; one too big or holding a credential is dropped
-     * and the dock says why. Completes with how many couldn't be read.
+     * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
+     * name or a file over the cap is kept out before it's copied, and one holding a vault value is removed once read
+     * (the inbox is the agent's to read); the dock says which and why. Completes with how many couldn't be read.
      */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val (added, failed) = importEach(uris) { uri -> workspace.importAttachment(uri) }
-        val refused = added.mapNotNull { a ->
-            attachFiles.check(java.io.File(a.path), a.name)?.let { why -> a to why }
+        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, dev.locus.core.data.remote.SyncRules::isSecretName)
+        val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
+        val (added, failed) = importEach(uris) { uri ->
+            try {
+                workspace.importAttachment(uri, limit = limit)
+            } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
+                refused += e.name to if (e.tooBig) dev.locus.core.data.acp.AttachRefusal.TOO_BIG else dev.locus.core.data.acp.AttachRefusal.SECRET
+                null
+            }
         }
-        refused.forEach { (a, _) -> runCatching { java.io.File(a.path).delete() } }
-        _attachments.update { it + (added - refused.map { it.first }.toSet()) }
-        noticeOf(refused.map { (a, why) -> a.name to why })
+        val kept = added.filterNotNull().filter { a ->
+            val why = attachFiles.check(java.io.File(a.path), a.name) ?: return@filter true
+            runCatching { java.io.File(a.path).delete() }
+            refused += a.name to why
+            false
+        }
+        _attachments.update { it + kept }
+        noticeOf(refused)
         failed
     }
 

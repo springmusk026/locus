@@ -9,10 +9,19 @@ import kotlinx.serialization.json.Json
 sealed interface ExternalItem {
     val key: String
 
-    /** What the user sent: the text, and the files and pictures that went with it ([attachments]). */
+    /**
+     * What the user sent: the text, and the files and pictures that went with it ([attachments]). [notSent]: it never
+     * reached the agent ([ExternalChatState.unsent]), kept with the transcript so it still says so after a restart.
+     */
     @Serializable
     @SerialName("user")
-    data class User(override val key: String, val text: String, val at: Long, val attachments: List<ExternalAttachment> = emptyList()) : ExternalItem
+    data class User(
+        override val key: String,
+        val text: String,
+        val at: Long,
+        val attachments: List<ExternalAttachment> = emptyList(),
+        val notSent: Boolean = false,
+    ) : ExternalItem
 
     /** The agent's reply, Markdown, grown chunk by chunk, and the files and pictures it handed over ([files]). */
     @Serializable
@@ -185,3 +194,7 @@ data class ExternalTranscript(
 
 /** A full tool_call as a patch, so a repeated tool_call for a known id updates it. */
 internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }, kind, status, content, locations, input)
+
+/** The user's messages [keys] marked as not having reached the agent ([notSent]) or as sent. */
+fun ExternalTranscript.markNotSent(keys: Collection<String>, notSent: Boolean): ExternalTranscript =
+    if (keys.isEmpty()) this else copy(items = items.map { if (it is ExternalItem.User && it.key in keys) it.copy(notSent = notSent) else it })

@@ -45,11 +45,9 @@ import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.feature.chat.ChatDiffHighlighter
-import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.CodeBlock
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.StepsCard
-import dev.locus.feature.chat.ThoughtRow
 import dev.locus.feature.chat.ToolRowStatus
 import dev.locus.feature.chat.ToolStepRow
 
@@ -57,7 +55,7 @@ import dev.locus.feature.chat.ToolStepRow
 @Composable
 internal fun ExternalSteps(
     row: ExternalRow.Steps,
-    terminals: () -> Map<String, ExternalTerminalView>,
+    live: LiveParts,
     files: Map<String, ExternalFileView>,
     actions: ExternalToolActions,
 ) {
@@ -76,9 +74,9 @@ internal fun ExternalSteps(
         list = {
             row.steps.forEach { step ->
                 when (step) {
-                    is ExternalItem.Tool -> ExternalToolRow(step, working, terminals, files, actions)
+                    is ExternalItem.Tool -> ExternalToolRow(step, working, live, files, actions)
                     is ExternalItem.Agent -> NarrationNote(step.text)
-                    is ExternalItem.Thought -> ThoughtRow(ChatItem.Thought(step.key, step.text, durationMs = 0, inSteps = true), Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
+                    is ExternalItem.Thought -> LiveThought(step, live, inSteps = true, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
                     else -> Unit
                 }
             }
@@ -94,11 +92,13 @@ internal fun ExternalSteps(
 private fun ExternalToolRow(
     item: ExternalItem.Tool,
     working: Boolean,
-    terminals: () -> Map<String, ExternalTerminalView>,
+    live: LiveParts,
     files: Map<String, ExternalFileView>,
     actions: ExternalToolActions,
 ) {
-    val call = item.call
+    // While it runs, its output comes from [live]: only this row redraws as it grows.
+    val call = live.steps().call(item)
+    val terminals = live.terminals
     val texts = call.content.filterIsInstance<AcpToolContent.Text>().filter { it.text.isNotBlank() }
     val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
     val hasDetails = call.input != null || texts.isNotEmpty() || diffs.isNotEmpty() || call.locations.size > 1

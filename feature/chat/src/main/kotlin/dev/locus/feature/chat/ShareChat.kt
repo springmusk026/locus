@@ -64,10 +64,16 @@ internal fun ShareChatButton(
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
     /** Who wrote the replies, when not Locus (a coding agent's chat: "Claude Code"). */
     replier: String? = null,
+    /** The items as they stand when Share is tapped, the reply being written included; [items] when null. */
+    itemsNow: (() -> List<ChatItem>)? = null,
 ) {
     var sheet by remember { mutableStateOf(false) }
     IconButton(onClick = { sheet = true }, enabled = items.isNotEmpty()) { Icon(LocusIcons.Share, contentDescription = stringResource(R.string.chat_share_title)) }
-    if (sheet) ShareChatSheet(title, startedAt, items, onSaveToWorkspace, replier, onDismiss = { sheet = false })
+    if (sheet) {
+        // Taken once, as the sheet opens: what's shared doesn't shift under the user while the reply goes on.
+        val shared = remember { itemsNow?.invoke() ?: items }
+        ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, onDismiss = { sheet = false })
+    }
 }
 
 @Composable

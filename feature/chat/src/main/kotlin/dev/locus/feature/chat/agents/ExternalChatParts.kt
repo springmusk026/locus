@@ -57,7 +57,7 @@ internal fun ExternalDock(
         // While the agent asks, answering matters more than the transcript: its card gets more of the height.
         waiting = state.permissions.isNotEmpty(),
         cards = {
-            UnsentBanner(header, state, actions.unsent, onRestore = { t -> if (dock.text.isBlank()) dock.onTextChange(t) })
+            UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
             dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
             PhaseBanner(header, state, actions, dock.sheets)
             state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
@@ -78,7 +78,8 @@ internal fun ExternalDock(
 
 /**
  * The message that didn't reach the agent (it didn't start, or Stop while it started), as the normal chat's unsent
- * messages: Send sends it again (starting the agent), Discard drops it and puts its text back in an empty box.
+ * messages: Send sends it again (starting the agent), Discard drops it and puts its text back in the box
+ * ([restoredDraft]).
  */
 @Composable
 private fun UnsentBanner(header: ExternalChatHeader, state: ExternalChatState, actions: UnsentActions, onRestore: (String) -> Unit) {
@@ -92,6 +93,13 @@ private fun UnsentBanner(header: ExternalChatHeader, state: ExternalChatState, a
         TextButton(onClick = { actions.onDiscard()?.let(onRestore) }) { Text(stringResource(R.string.chat_screen_discard)) }
         TextButton(onClick = actions.onResend) { Text(stringResource(R.string.chat_screen_send)) }
     }
+}
+
+/** The box after Discard gives back [discarded]: after what's typed there already, never instead of it. */
+internal fun restoredDraft(box: String, discarded: String): String = when {
+    discarded.isEmpty() -> box
+    box.isBlank() -> discarded
+    else -> box.trimEnd() + "\n\n" + discarded
 }
 
 /** Files that couldn't go to the agent, each kind of reason in a line of its own, until closed. */

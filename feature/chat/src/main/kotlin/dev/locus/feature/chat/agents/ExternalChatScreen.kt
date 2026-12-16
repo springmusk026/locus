@@ -82,6 +82,7 @@ fun ExternalChatRoute(
     val state by viewModel.screen.collectAsStateWithLifecycle()
     val streamed = viewModel.streamed.collectAsStateWithLifecycle()
     val terminals = viewModel.terminals.collectAsStateWithLifecycle()
+    val liveSteps = viewModel.liveSteps.collectAsStateWithLifecycle()
     val header by viewModel.header.collectAsStateWithLifecycle()
     val title by viewModel.title.collectAsStateWithLifecycle()
     val changed by viewModel.changed.collectAsStateWithLifecycle()
@@ -131,6 +132,7 @@ fun ExternalChatRoute(
             chatCredits = chatCredits,
             streamingText = remember(streamed) { { streamed.value } },
             terminals = remember(terminals) { { terminals.value } },
+            liveSteps = remember(liveSteps) { { liveSteps.value } },
             chrome = chrome,
             listenOnOpen = startVoice,
             onOpenWorkspaceFile = onOpenWorkspaceFile,
@@ -242,12 +244,16 @@ internal fun ExternalChatScreen(
     streamingText: () -> String = { state.streamingText },
     /** The terminals' live output; a lambda for the same reason. */
     terminals: () -> Map<String, ExternalTerminalView> = { state.terminals },
+    /** The thought being written and running tool calls' output; a lambda for the same reason. */
+    liveSteps: () -> ExternalLiveSteps = { state.liveSteps },
     chrome: ExternalChrome = ExternalChrome(),
     /** Dictate into the box on arrival (the Voice shortcut). */
     listenOnOpen: Boolean = false,
     /** Opens a workspace file (relative path) at a line: a file link in a reply. */
     onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
+    /** Told each time a row, or the live text in one, is drawn (tests count redraws with it); null in the app. */
+    rowProbe: ((String) -> Unit)? = null,
 ) {
     // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
     val shown = remember(state) { state.forScreen() }
@@ -261,7 +267,8 @@ internal fun ExternalChatScreen(
         list = list,
         ready = rows.isNotEmpty(),
         contentVersion = rows.size to rows.lastOrNull()?.key,
-        streamLength = { streamingText().length },
+        // Anything written live moves the list along: the reply, a thought, a running tool's output.
+        streamLength = { streamingText().length + liveSteps().size },
         lastUserKey = rows.lastOrNull { it is ExternalRow.User }?.key,
         holdPosition = ui.focus != null,
     )
@@ -269,7 +276,7 @@ internal fun ExternalChatScreen(
     val scope = rememberCoroutineScope()
     ChatFrame(
         feedbackState,
-        topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions) },
+        topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions, streamingText) },
         dock = {
             if (header != null) {
                 val offer = ComposerOffer(
@@ -284,14 +291,15 @@ internal fun ExternalChatScreen(
                 )
                 val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
-                    actions.onSend(text)
-                    text = ""
+                    // Refused (the last message is still going out): the text stays where it was typed.
+                    if (actions.onSend(text)) text = ""
                 }
             }
         },
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
-        val body = BodyParts(rows, list, extras, streamingText, terminals, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile))
+        val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile))
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -330,8 +338,7 @@ internal class BodyParts(
     val rows: List<ExternalRow>,
     val list: LazyListState,
     val extras: TranscriptExtras,
-    val streamed: () -> String,
-    val terminals: () -> Map<String, ExternalTerminalView>,
+    val live: LiveParts,
     val flashKey: String?,
     /** Puts text in the box (a new chat's starters). */
     val onPick: (String) -> Unit = {},
@@ -372,7 +379,7 @@ private fun ChatBody(
                 LinkContext(outsideContent = true, namedHosts = userHosts(state.transcript.items), openFile = body.openFile)
             }
             val parts = TranscriptParts(
-                header.spec.name, actions.changes, body.extras, readAloud, links, body.streamed, body.terminals,
+                header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
                 reportModel = externalModel(state, header.spec.name), rows = body.rows,
             )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey)

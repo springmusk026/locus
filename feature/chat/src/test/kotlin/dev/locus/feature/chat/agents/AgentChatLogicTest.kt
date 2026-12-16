@@ -75,7 +75,7 @@ class AgentChatLogicTest {
     @Test
     fun `a message that didn't reach the agent is marked on its bubble`() {
         val t = ExternalTranscript().user("Fix it", 0)
-        val state = ExternalChatState(transcript = t, unsent = ExternalUnsent("u0", "Fix it", "Fix it"))
+        val state = ExternalChatState(transcript = t, unsent = ExternalUnsent(listOf("u0"), "Fix it"))
         assertTrue((externalRows(state, emptyMap()).single() as ExternalRow.User).notSent)
         assertFalse((externalRows(state.copy(unsent = null), emptyMap()).single() as ExternalRow.User).notSent)
     }
@@ -122,5 +122,30 @@ class AgentChatLogicTest {
         val out = exportItems(items)
         assertEquals(listOf(ChatItem.User::class, ChatItem.Note::class, ChatItem.Assistant::class), out.map { it::class })
         assertEquals("Run `npm test`", (out[1] as ChatItem.Note).text)
+    }
+
+    @Test
+    fun `Discard puts the message back after what the box already holds`() {
+        assertEquals("Fix the build", restoredDraft("", "Fix the build"))
+        assertEquals("Fix the build", restoredDraft("   ", "Fix the build"))
+        assertEquals("and the tests\n\nFix the build", restoredDraft("and the tests", "Fix the build"))
+        assertEquals("draft", restoredDraft("draft", ""))
+    }
+
+    @Test
+    fun `Share during a turn includes the reply being written`() {
+        val items = listOf(ExternalItem.User("u0", "Fix it", 0), ExternalItem.Agent("a1", ""))
+        // The screen's state has the live reply's text blanked; the stream has it.
+        val out = exportItems(items, streaming = "Halfway through the fix")
+        assertEquals("Halfway through the fix", (out.last() as ChatItem.Assistant).text)
+        assertEquals(1, exportItems(items).size, "nothing written yet: no empty reply")
+    }
+
+    @Test
+    fun `relative links are percent-decoded, and over SSH a home path stays the computer's`() {
+        assertEquals(AgentLink.Workspace("projects/garden-app/src/a b.kt", 2), AgentLink.of("src/a%20b.kt:2", phone))
+        assertEquals(AgentLink.Workspace("projects/garden-app/notes/été.md", null), AgentLink.of("./notes/%C3%A9t%C3%A9.md", phone))
+        assertEquals(AgentLink.Remote("~/notes/todo.md", "mac-mini"), AgentLink.of("~/notes/todo.md", mac))
+        assertEquals(AgentLink.Remote("/Users/sam/garden-app/my file.md", "mac-mini"), AgentLink.of("my%20file.md", mac))
     }
 }

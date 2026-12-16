@@ -83,7 +83,7 @@ internal fun ExternalRow.shows(key: String): Boolean = when (this) {
 internal fun externalRows(state: ExternalChatState, changed: Map<String, List<TrackedChange>>): List<ExternalRow> {
     val items = state.transcript.items
     val lastTool = lastToolIndex(items)
-    val rows = RowBuilder(changed, state.working, state.unsent?.key)
+    val rows = RowBuilder(changed, state.working, state.unsent?.keys.orEmpty())
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state))
@@ -132,7 +132,7 @@ private fun liveRow(state: ExternalChatState): ExternalRow? {
 }
 
 /** Gathers the rows: a run of work goes into one steps card, a turn ends with its changes. */
-private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, private val working: Boolean, private val unsent: String?) {
+private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, private val working: Boolean, private val unsent: List<String>) {
     val rows = ArrayList<ExternalRow>()
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
@@ -145,7 +145,7 @@ private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, 
             is ExternalItem.User -> {
                 closeTurn()
                 turn = item.key
-                rows += ExternalRow.User(item, notSent = item.key == unsent)
+                rows += ExternalRow.User(item, notSent = item.key in unsent)
             }
             is ExternalItem.Tool -> {
                 run += item

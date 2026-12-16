@@ -29,14 +29,25 @@ internal sealed interface AgentLink {
             val web = WEB.containsMatchIn(target) && !target.startsWith("file:")
             if (target.isEmpty() || target.startsWith("#") || web) return Web
             val (withAnchor, line) = splitLine(target.substringBefore('?'))
-            val pathPart = withAnchor.substringBefore('#')
-            val absolute = LocalFileRefs.localPath(pathPart) ?: if (pathPart.startsWith("/")) null else join(where.cwd, pathPart)
+            // A relative link is a URL too (`a%20b.kt`); a file:// one is decoded by localPath.
+            return resolve(withAnchor.substringBefore('#').let { p -> if (p.startsWith("file:")) p else decoded(p) }, line, where)
+        }
+
+        /** [pathPart] (a line taken off) for an agent at [where]. */
+        private fun resolve(pathPart: String, line: Int?, where: ExternalWhere): AgentLink {
+            // `~` on a computer is that account's home, not the phone's Linux one: left for it to say.
+            val remoteHome = where is ExternalWhere.Ssh && (pathPart == "~" || pathPart.startsWith("~/"))
+            val absolute = if (remoteHome) pathPart else LocalFileRefs.localPath(pathPart) ?: if (pathPart.startsWith("/")) null else join(where.cwd, pathPart)
             return when {
                 absolute == null -> Unreachable(pathPart)
                 where is ExternalWhere.Ssh -> Remote(absolute, where.hostLabel)
                 else -> workspacePath(absolute)?.let { Workspace(it, line) } ?: Unreachable(absolute)
             }
         }
+
+        /** [path] with its `%xx` escapes worked out (a `+` stays a plus); as written when it isn't valid. */
+        private fun decoded(path: String): String =
+            runCatching { java.net.URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path)
 
         /** `path:12` or `path:12:3` (a line, and a column the viewer doesn't use), or `path#L12`. */
         private fun splitLine(target: String): Pair<String, Int?> {
