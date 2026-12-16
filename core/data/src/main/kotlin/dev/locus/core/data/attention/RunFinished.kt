@@ -1,0 +1,230 @@
+package dev.locus.core.data.attention
+
+import android.content.Context
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.R
+import dev.locus.core.data.acp.AgentInstall
+import dev.locus.core.data.acp.ExternalAgents
+import dev.locus.core.data.acp.ExternalChatState
+import dev.locus.core.data.acp.AgentCatalog
+import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalProblem
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.linux.LinuxOperation
+import dev.locus.core.data.linux.LinuxSetup
+import dev.locus.core.data.linux.LinuxSetupState
+import dev.locus.core.linux.EngineText
+import dev.locus.core.ondevice.ModelState
+import dev.locus.core.ondevice.OnDeviceModels
+import dev.locus.core.ondevice.gguf.GgufDownload
+import dev.locus.core.ondevice.gguf.GgufDownloadState
+import dev.locus.core.ondevice.gguf.GgufDownloads
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The chats on screen now (docs/design/needs-you.md, "Finished"): a chat screen says so while it is started, so
+ * "on screen" also means Locus is in front. A chat's finished and tap-to-continue notifications go when it opens,
+ * however it was opened.
+ */
+object ChatPresence {
+    private val _shown = MutableStateFlow<Set<String>>(emptySet())
+    val shown: StateFlow<Set<String>> = _shown.asStateFlow()
+
+    fun shown(context: Context, chatId: String) {
+        _shown.update { it + chatId }
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(FinishedNotices.finishedId(chatId))
+        manager.cancel(FinishedNotices.continueId(chatId))
+    }
+
+    fun hidden(chatId: String) = _shown.update { it - chatId }
+
+    fun onScreen(chatId: String): Boolean = chatId in _shown.value
+}
+
+/** How a run or a job ended, for its notification. */
+enum class RunEnd { DONE, FAILED, NOT_SENT }
+
+/**
+ * Whether the end of a run deserves "finished": one the user started (not a scheduled task, which has its own, nor
+ * a summary), not one they stopped, and not while they look at its chat. Pure.
+ */
+fun notifyRunEnd(userStarted: Boolean, stopped: Boolean, onScreen: Boolean): Boolean = userStarted && !stopped && !onScreen
+
+/** What of an agent chat's state tells how its turn ended. */
+data class TurnSnapshot(
+    val working: Boolean,
+    val stopping: Boolean,
+    val ready: Boolean,
+    val signIn: Boolean,
+    /** Offline with a problem: the agent ended, couldn't start, or the connection dropped. */
+    val problem: ExternalProblem?,
+    val failed: String?,
+    val queued: Boolean,
+    /** The turn's last word: a stop notice (Stop, refusal, limit) or the agent's reply. */
+    val lastNotice: ExternalItem.Notice.Kind?,
+    val lastReply: String?,
+) {
+    companion object {
+        fun of(s: ExternalChatState): TurnSnapshot {
+            val last = s.transcript.items.lastOrNull()
+            return TurnSnapshot(
+                working = s.working,
+                stopping = (s.phase as? ExternalPhase.Working)?.stopping == true,
+                ready = s.phase is ExternalPhase.Ready,
+                signIn = s.phase is ExternalPhase.SignIn,
+                problem = (s.phase as? ExternalPhase.Offline)?.problem,
+                failed = s.failed?.message,
+                queued = s.queued != null,
+                lastNotice = (last as? ExternalItem.Notice)?.kind,
+                lastReply = s.transcript.items.lastOrNull { it is ExternalItem.Agent }?.let { (it as ExternalItem.Agent).text },
+            )
+        }
+    }
+}
+
+/** How an agent chat's turn ended going from [before] to [after], or null when nothing ended worth saying. Pure. */
+fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String?>? = when {
+    // A message waiting for the agent to start didn't go: the start failed.
+    before.queued && !after.queued && !after.working && !after.ready && !after.signIn && after.problem != null -> RunEnd.NOT_SENT to null
+    !before.working || after.working -> null
+    // The user pressed Stop, or Locus stopped the agent: they know.
+    before.stopping || after.lastNotice == ExternalItem.Notice.Kind.STOPPED -> null
+    // Signing in is on the needs-you list instead.
+    after.signIn -> null
+    after.failed != null -> RunEnd.FAILED to after.failed
+    after.problem != null -> RunEnd.FAILED to null
+    after.ready -> RunEnd.DONE to after.lastReply
+    else -> null
+}
+
+/** How an install ended, going from [before] to [after]; null while it runs, or when it was cancelled. Pure. */
+fun installEnd(before: AgentInstall?, after: AgentInstall?): RunEnd? {
+    if (before?.running != true || after == null || after.running || after.agentId != before.agentId) return null
+    return when (after.result) {
+        AgentInstall.Result.DONE -> RunEnd.DONE
+        AgentInstall.Result.FAILED, AgentInstall.Result.LINUX_MISSING -> RunEnd.FAILED
+        AgentInstall.Result.CANCELLED, null -> null
+    }
+}
+
+/** How a Linux install or reinstall ended; null while it runs, for other operations, or when cancelled. Pure. */
+fun linuxEnd(before: LinuxSetupState, after: LinuxSetupState): RunEnd? {
+    if (!before.running || after.running || after.cancelled) return null
+    if (before.operation != LinuxOperation.Install && before.operation != LinuxOperation.Reinstall) return null
+    return if (after.error != null) RunEnd.FAILED else RunEnd.DONE
+}
+
+/** Each on-device model download that ended between [before] and [after], by model id. Pure. */
+fun modelEnds(before: Map<String, ModelState>, after: Map<String, ModelState>): Map<String, RunEnd> = after.mapNotNull { (id, now) ->
+    val was = before[id]
+    val running = was is ModelState.Downloading || was is ModelState.Verifying
+    when {
+        !running -> null
+        now is ModelState.Ready -> id to RunEnd.DONE
+        now is ModelState.Failed -> id to RunEnd.FAILED
+        else -> null
+    }
+}.toMap()
+
+/** Each GGUF download that ended between [before] and [after], with its name. Pure. */
+fun ggufEnds(before: List<GgufDownload>, after: List<GgufDownload>): List<Pair<GgufDownload, RunEnd>> {
+    val was = before.associateBy { it.id }
+    return after.mapNotNull { d ->
+        val old = was[d.id]?.state
+        val running = old is GgufDownloadState.Running || old is GgufDownloadState.Queued
+        when {
+            !running -> null
+            d.state is GgufDownloadState.Installed -> d to RunEnd.DONE
+            d.state is GgufDownloadState.Failed -> d to RunEnd.FAILED
+            else -> null
+        }
+    }
+}
+
+/**
+ * "Finished" and "failed" for what runs in the background without Locus's own runner (docs/design/needs-you.md,
+ * "Finished"): a coding agent's turn (and a waiting message that never went), an agent install, the Linux install
+ * and on-device model downloads. A chat's turn says so unless its chat is on screen; a job unless Locus is.
+ */
+@Singleton
+class RunFinishedWatch @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val agents: ExternalAgents,
+    private val linux: LinuxSetup,
+    private val models: OnDeviceModels,
+    private val gguf: GgufDownloads,
+    @param:ApplicationScope private val scope: CoroutineScope,
+) {
+    private val started = AtomicBoolean(false)
+
+    private fun appVisible(): Boolean = runCatching {
+        ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    }.getOrDefault(true)
+
+    /** Once per process, from the Application. */
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        scope.launch { pairs(agents.turns).collect { (before, after) -> after.forEach { (chatId, now) -> before[chatId]?.let { agentTurn(chatId, it, now) } } } }
+        scope.launch { pairs(agents.install).collect { (before, after) -> installEnd(before, after)?.let { install(after!!, it) } } }
+        scope.launch { pairs(linux.state).collect { (before, after) -> linuxEnd(before, after)?.let(::linuxDone) } }
+        scope.launch { pairs(models.states).collect { (before, after) -> modelEnds(before, after).forEach { (id, end) -> job("model:$id", end, models.model(id)?.name ?: id) } } }
+        scope.launch { pairs(gguf.downloads).collect { (before, after) -> ggufEnds(before, after).forEach { (d, end) -> job("gguf:${d.id}", end, d.offer.name) } } }
+    }
+
+    private fun agentTurn(chatId: String, before: Pair<String, TurnSnapshot>, after: Pair<String, TurnSnapshot>) {
+        val (end, detail) = agentTurnEnd(before.second, after.second) ?: return
+        if (!notifyRunEnd(userStarted = true, stopped = false, onScreen = ChatPresence.onScreen(chatId))) return
+        val agent = after.first
+        val title = when (end) {
+            RunEnd.DONE -> EngineText.Res(R.string.data_notif_agent_done, agent)
+            RunEnd.FAILED -> EngineText.Res(R.string.data_notif_agent_failed, agent)
+            RunEnd.NOT_SENT -> EngineText.Res(R.string.data_notif_agent_not_sent, agent)
+        }
+        val text = detail?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(TEXT_CHARS)?.let(EngineText::Plain)
+            ?: EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open)
+        FinishedNotices.chat(context, chatId, title, text)
+    }
+
+    private fun install(after: AgentInstall, end: RunEnd) {
+        val name = AgentCatalog.builtIn.firstOrNull { it.id == after.agentId }?.name ?: after.agentId
+        job("install:${after.agentId}", end, name, done = R.string.data_notif_install_done, failed = R.string.data_notif_install_failed)
+    }
+
+    private fun linuxDone(end: RunEnd) = job("linux", end, "", done = R.string.data_notif_linux_done, failed = R.string.data_notif_linux_failed)
+
+    private fun job(key: String, end: RunEnd, name: String, done: Int = R.string.data_notif_download_done, failed: Int = R.string.data_notif_download_failed) {
+        if (appVisible()) return
+        val title = EngineText.Res(if (end == RunEnd.DONE) done else failed, name)
+        FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open))
+    }
+
+    private companion object {
+        const val TEXT_CHARS = 160
+
+        /** Each value of [flow] with the one before it. */
+        fun <T> pairs(flow: Flow<T>): Flow<Pair<T, T>> = kotlinx.coroutines.flow.flow {
+            var last: Any? = NONE
+            flow.collect { now ->
+                @Suppress("UNCHECKED_CAST")
+                if (last !== NONE) emit((last as T) to now)
+                last = now
+            }
+        }
+
+        val NONE = Any()
+    }
+}

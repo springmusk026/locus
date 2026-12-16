@@ -50,6 +50,10 @@ internal class ExternalChatActions(
     val onUnadopt: () -> Unit = {},
     /** A new chat with another agent ([agentId]) in the same project, with [draft] in its box (`/acp`, an agent's word). */
     val onSwitch: (agentId: String, draft: String) -> Unit = { _, _ -> },
+    /** The agent's questions (elicitation): answered, declined, or an opened link's Done. */
+    val questions: ExternalQuestionActions = ExternalQuestionActions(),
+    /** Opens another chat that waits for the user (the waiting banner). */
+    val onOpenWaiting: (String) -> Unit = {},
 )
 
 /** The earlier sessions sheet's actions. */
@@ -68,7 +72,7 @@ internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Uni
 internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
     onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
     onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
-    onRefreshQuota, onDraftChange, onUnadopt, onSwitch,
+    onRefreshQuota, onDraftChange, onUnadopt, onSwitch, questions, onOpenWaiting,
 )
 
 /** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */

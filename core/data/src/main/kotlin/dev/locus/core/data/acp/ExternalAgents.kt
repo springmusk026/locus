@@ -93,7 +93,7 @@ data class ExternalActivity(val working: Boolean, val asking: Boolean) {
     companion object {
         /** [state] as the lists show it; null when the agent is idle and needs nothing. */
         fun of(state: ExternalChatState): ExternalActivity? {
-            val asking = state.permissions.isNotEmpty() || (state.phase is ExternalPhase.SignIn && state.queued != null)
+            val asking = state.permissions.isNotEmpty() || state.questions.any { it.waiting } || (state.phase is ExternalPhase.SignIn && state.queued != null)
             return ExternalActivity(state.working, asking).takeIf { it.working || it.asking }
         }
     }
@@ -200,6 +200,44 @@ class ExternalAgents @Inject constructor(
     }.combine(runs.active) { bySession, busy ->
         bySession + busy.associateWith { id -> bySession[id]?.copy(working = true) ?: ExternalActivity(working = true, asking = false) }
     }.distinctUntilChanged()
+
+    /**
+     * What each open agent chat asks of the user now, by chat id: its permission requests, its questions, and a sign-in
+     * its waiting message needs. Only chats that ask something; the one "needs you" list reads it
+     * ([dev.locus.core.data.attention.AttentionList]).
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val asks: Flow<Map<String, dev.locus.core.data.attention.AgentAsks>> = opened.flatMapLatest { open ->
+        if (open.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(open.map { (id, session) -> session.state.map { id to asksOf(session.spec.name, it) }.distinctUntilChanged() }) { pairs ->
+                pairs.filter { it.second.any }.toMap()
+            }
+        }
+    }.distinctUntilChanged()
+
+    /** Each open chat's agent name with what tells how its turn ends ([dev.locus.core.data.attention.TurnSnapshot]), by chat id. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val turns: Flow<Map<String, Pair<String, dev.locus.core.data.attention.TurnSnapshot>>> = opened.flatMapLatest { open ->
+        if (open.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(open.map { (id, session) -> session.state.map { id to (session.spec.name to dev.locus.core.data.attention.TurnSnapshot.of(it)) }.distinctUntilChanged() }) { it.toMap() }
+        }
+    }.distinctUntilChanged()
+
+    /**
+     * The user's answer to chat [chatId]'s permission request [id] from outside the chat (a notification, Telegram):
+     * false when the chat's session is gone or the request no longer waits.
+     */
+    fun answerPermission(chatId: String, id: Long, optionId: String?): Boolean = sessions[chatId]?.answer(id, optionId) ?: false
+
+    /** Chat [chatId]'s question [id] while it waits; null when it doesn't (or the chat's session is gone). */
+    fun question(chatId: String, id: Long): ExternalQuestion? = sessions[chatId]?.state?.value?.questions?.firstOrNull { it.id == id && it.waiting }
+
+    /** The user's [answer] to chat [chatId]'s question [id] from outside the chat; false when it no longer waits. */
+    fun answerQuestion(chatId: String, id: Long, answer: AcpElicitAnswer): Boolean = sessions[chatId]?.answerQuestion(id, answer) ?: false
 
     /** Built-in agents, then the user's own. */
     val agents: Flow<List<ExternalAgentSpec>> = settings.settings.map { s -> AgentCatalog.builtIn + s.customAgents.map(ExternalAgentSpec::custom) }
@@ -364,27 +402,39 @@ class ExternalAgents @Inject constructor(
         if (installJob?.isActive == true || spec == null || script == null) return
         val total = spec.phoneInstall.orEmpty().size
         _install.value = AgentInstall(agentId, 1, total, "")
+        // Kept alive by the foreground service like a turn or a sign-in: an install takes minutes, and Locus may go
+        // to the background meanwhile ("finished" then says when it's done, RunFinishedWatch).
+        val busyKey = INSTALL_KEY + agentId
+        runs.busy(busyKey, true)
         installJob = scope.launch {
-            // runCatching: any failure of the install (the shell, its streams) is shown as a failed install with its message.
-            val result = runCatching { runInstall(agentId, script, total) }.getOrElse { e ->
-                when (e) {
-                    is CancellationException -> {
-                        _install.update { it?.copy(result = AgentInstall.Result.CANCELLED) }
-                        throw e
-                    }
-                    is LinuxNotInstalledException -> AgentInstall.Result.LINUX_MISSING
-                    else -> {
-                        _install.update { it?.copy(log = (it.log + "\n" + (e.message ?: "")).trim()) }
-                        AgentInstall.Result.FAILED
-                    }
+            try {
+                installAndCheck(agentId, spec, script, total)
+            } finally {
+                runs.busy(busyKey, false)
+            }
+        }
+    }
+
+    private suspend fun installAndCheck(agentId: String, spec: ExternalAgentSpec, script: String, total: Int) {
+        // runCatching: any failure of the install (the shell, its streams) is shown as a failed install with its message.
+        val result = runCatching { runInstall(agentId, script, total) }.getOrElse { e ->
+            when (e) {
+                is CancellationException -> {
+                    _install.update { it?.copy(result = AgentInstall.Result.CANCELLED) }
+                    throw e
+                }
+                is LinuxNotInstalledException -> AgentInstall.Result.LINUX_MISSING
+                else -> {
+                    _install.update { it?.copy(log = (it.log + "\n" + (e.message ?: "")).trim()) }
+                    AgentInstall.Result.FAILED
                 }
             }
-            // Whether it's signed in already (a sign-in kept from before), so the sheet offers Sign in or Start chat, and the
-            // list shows Needs sign-in rather than Installed: asked before the sheet says Done.
-            val signed = if (result == AgentInstall.Result.DONE) signIns.signedIn(spec) else null
-            _install.update { it?.copy(result = result, signedIn = signed) }
-            refresh()
         }
+        // Whether it's signed in already (a sign-in kept from before), so the sheet offers Sign in or Start chat, and the
+        // list shows Needs sign-in rather than Installed: asked before the sheet says Done.
+        val signed = if (result == AgentInstall.Result.DONE) signIns.signedIn(spec) else null
+        _install.update { it?.copy(result = result, signedIn = signed) }
+        refresh()
     }
 
     fun cancelInstall() {
@@ -578,7 +628,7 @@ class ExternalAgents @Inject constructor(
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
             // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
-            session.state.first { !it.working && it.permissions.isEmpty() && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
+            session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
             session.close()
             leaving.remove(chatId, coroutineContext[Job])
         }
@@ -697,7 +747,18 @@ class ExternalAgents @Inject constructor(
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
 
+        /** An install's key in [ExternalRuns.active]: not a chat. */
+        private const val INSTALL_KEY = "install:"
+
         private fun live(phase: ExternalPhase) = phase is ExternalPhase.Ready || phase is ExternalPhase.Working
+
+        /** What [state] asks of the user, for [asks]. */
+        internal fun asksOf(agent: String, state: ExternalChatState) = dev.locus.core.data.attention.AgentAsks(
+            agent,
+            state.permissions,
+            state.questions,
+            signIn = state.phase is ExternalPhase.SignIn && state.queued != null,
+        )
 
         /** [outcomes] without those of agents whose sign-in check just answered (true or false): the check is newer. */
         internal fun fresh(outcomes: Map<String, AgentPhoneStatus>, signed: Map<String, Boolean?>): Map<String, AgentPhoneStatus> =

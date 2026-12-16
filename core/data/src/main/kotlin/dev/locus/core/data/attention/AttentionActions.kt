@@ -1,0 +1,143 @@
+package dev.locus.core.data.attention
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.R
+import dev.locus.core.data.agent.AgentService
+import dev.locus.core.data.agent.ApprovalReceiver
+import dev.locus.core.data.agent.BudgetReceiver
+import dev.locus.core.data.agent.NotificationIntents
+import dev.locus.core.data.agent.OpenChatLink
+import dev.locus.core.data.agent.QuestionIntents
+import dev.locus.core.data.agent.QuestionReceiver
+import dev.locus.core.data.agent.questionButtons
+import dev.locus.core.data.agent.allOptionsAsButtons
+import dev.locus.core.data.lock.LockedNotifications
+import dev.locus.core.model.AppLockSettings
+
+/**
+ * The buttons on Locus's "needs you" notifications and the Live Update (docs/design/needs-you.md), and the tap that
+ * opens a chat. Allow and Continue need the phone unlocked; with Lock Locus on every action does
+ * ([LockedNotifications]). A coding agent's "always" options are never offered here: they change what the agent
+ * may do from now on, so they stay in the chat.
+ */
+internal class AttentionActions(private val context: Context) {
+
+    /** Deny, then Allow for Locus's approval [callId]; Allow needs the phone unlocked, so it is offered only on Android 12+. */
+    fun approval(callId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
+        fun action(approve: Boolean, label: String) = NotificationCompat.Action.Builder(
+            0,
+            label,
+            PendingIntent.getBroadcast(
+                context,
+                (callId + approve).hashCode(),
+                Intent(context, ApprovalReceiver::class.java).setData(NotificationIntents.data("approval", callId, approve.toString()))
+                    .putExtra(AgentService.EXTRA_CALL_ID, callId).putExtra(AgentService.EXTRA_APPROVE, approve),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, approve)).build()
+        return allowDeny(lock) { approve, label -> action(approve, label) }
+    }
+
+    /** Stop, then Continue for a task paused at its budget; Continue spends more, so it needs the phone unlocked. */
+    fun budget(conversationId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
+        fun action(continueTask: Boolean, label: String) = NotificationCompat.Action.Builder(
+            0,
+            label,
+            PendingIntent.getBroadcast(
+                context,
+                (conversationId + "#budget" + continueTask).hashCode(),
+                Intent(context, BudgetReceiver::class.java).setData(NotificationIntents.data("budget", conversationId, continueTask.toString()))
+                    .putExtra(AgentService.EXTRA_CHAT_ID, conversationId).putExtra(AgentService.EXTRA_CONTINUE, continueTask),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, continueTask)).build()
+        return listOf(false to context.getString(R.string.data_notif_action_stop), true to context.getString(R.string.data_notif_action_continue))
+            .filter { (continueTask, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, continueTask) }
+            .map { (continueTask, label) -> action(continueTask, label) }
+    }
+
+    /**
+     * Locus's question: its option buttons ([questionButtons]) and, unless every option is a button, Reply. Answering
+     * doesn't need the phone unlocked: it isn't a permission, and the agent still asks before any action that does.
+     */
+    fun question(question: UserQuestion, lock: AppLockSettings): List<NotificationCompat.Action> {
+        val actions = mutableListOf<NotificationCompat.Action>()
+        question.options.take(questionButtons(question)).forEachIndexed { i, option ->
+            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.callId, i.toString()))
+            val pending = PendingIntent.getBroadcast(context, (question.callId + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            actions += NotificationCompat.Action.Builder(0, option.take(LABEL_CHARS), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
+        }
+        if (!allOptionsAsButtons(question)) {
+            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.callId))
+            actions += reply(intent, (question.callId + "#reply").hashCode(), lock)
+        }
+        return actions
+    }
+
+    /** Deny, then Allow (once) for a coding agent's permission request; a request without one of them leaves it off. */
+    fun agentPermission(ask: Attention.AgentPermission, lock: AppLockSettings): List<NotificationCompat.Action> =
+        allowDeny(lock) { approve, label ->
+            val option = (if (approve) ask.allowOnce else ask.rejectOnce) ?: return@allowDeny null
+            val data = NotificationIntents.data(AgentAskIntents.PERMISSION, ask.chatId, ask.permission.id.toString(), option)
+            val intent = Intent(context, AgentAskReceiver::class.java).setData(data)
+            NotificationCompat.Action.Builder(0, label, PendingIntent.getBroadcast(context, data.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, approve))
+                .build()
+        }
+
+    /** A coding agent's question: its choices as buttons and Reply, as [QuestionReplies] allows. */
+    fun agentQuestion(ask: Attention.AgentQuestion, replies: QuestionReplies, lock: AppLockSettings): List<NotificationCompat.Action> {
+        val actions = mutableListOf<NotificationCompat.Action>()
+        val qid = ask.question.id.toString()
+        replies.choice?.options?.take(replies.buttons)?.forEachIndexed { i, option ->
+            val data = NotificationIntents.data(AgentAskIntents.CHOICE, ask.chatId, qid, i.toString())
+            val pending = PendingIntent.getBroadcast(context, data.hashCode(), Intent(context, AgentAskReceiver::class.java).setData(data), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            actions += NotificationCompat.Action.Builder(0, option.title.take(LABEL_CHARS), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
+        }
+        if (replies.reply != null) {
+            val data = NotificationIntents.data(AgentAskIntents.REPLY, ask.chatId, qid)
+            actions += reply(Intent(context, AgentAskReceiver::class.java).setData(data), data.hashCode(), lock)
+        }
+        return actions
+    }
+
+    /** Opens Locus on [chatId]'s chat; one request code per chat, so each notification keeps its own chat. */
+    fun open(chatId: String?, kind: String = "open"): PendingIntent? = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+        // Without a chat every notification opens the same thing, so they share request code 0 and one intent.
+        if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, kind, chatId), chatId)
+        PendingIntent.getActivity(context, chatId?.let { id -> (id + if (kind == "open") "" else "#$kind").hashCode() } ?: 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** Deny then Allow, each built by [build] (null: not offered); Allow only where Android can ask for the unlock. */
+    private fun allowDeny(lock: AppLockSettings, build: (approve: Boolean, label: String) -> NotificationCompat.Action?): List<NotificationCompat.Action> =
+        listOf(false to context.getString(R.string.data_notif_action_deny), true to context.getString(R.string.data_notif_action_allow))
+            .filter { (approve, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, approve) }
+            .mapNotNull { (approve, label) -> build(approve, label) }
+
+    /**
+     * Reply with typed text. Mutable so the system can add the text; the intent is explicit (our own receiver) and
+     * names what it answers only in its data, which a sender can't replace without FILL_IN_DATA (#371).
+     */
+    private fun reply(intent: Intent, requestCode: Int, lock: AppLockSettings): NotificationCompat.Action {
+        val input = RemoteInput.Builder(AgentService.KEY_REPLY).setLabel(context.getString(R.string.data_notif_reply_hint)).build()
+        val pending = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Action.Builder(0, context.getString(R.string.data_notif_action_reply), pending)
+            .addRemoteInput(input)
+            .setAllowGeneratedReplies(false)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false))
+            .build()
+    }
+
+    private companion object {
+        /** An action's label is cut to this length. */
+        const val LABEL_CHARS = 40
+    }
+}

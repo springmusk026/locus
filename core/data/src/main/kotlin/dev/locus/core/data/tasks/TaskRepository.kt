@@ -205,6 +205,7 @@ class TaskRepository(
     /** The user has seen task [id]'s latest result (opened or dismissed it in Needs you). */
     suspend fun markSeen(id: String) {
         dao.markSeen(id)
+        work.resultsSeen(listOf(id))
     }
 
     /**
@@ -212,12 +213,15 @@ class TaskRepository(
      * chat was opened (Needs you, Tasks, the result's notification, the chat list).
      */
     suspend fun markSeenForChat(conversationId: String) {
-        dao.markSeenForChat(conversationId)
+        if (dao.markSeenForChat(conversationId) > 0) {
+            work.resultsSeen(dao.observeAll().first().filter { it.lastConversationId == conversationId }.map { it.id })
+        }
     }
 
     /** Every task's latest result counts as seen ("Mark all read" in Needs you). */
     suspend fun markAllSeen() {
         dao.markAllSeen()
+        work.resultsSeen(dao.observeAll().first().map { it.id })
     }
 
     /**

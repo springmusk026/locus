@@ -24,6 +24,8 @@ object ProviderErrorText {
 
     /** [message] as data, for the chat to word in the user's language. */
     fun messageText(provider: String, status: Int, body: String): LlmErrorText {
+        // Oversized headers say what to check, whatever page or words came with them (a gateway's, not the model's).
+        if (headersTooLarge(status, htmlTitle(body))) return LlmErrorText(LlmErrorText.Kind.HEADERS_TOO_LARGE, listOf(provider, status.toString()))
         val words = providerWords(body)
         return if (words != null) LlmErrorText(LlmErrorText.Kind.PROVIDER_WORDS, listOf(provider, status.toString(), words)) else statusMessage(provider, status, htmlTitle(body))
     }
@@ -45,6 +47,14 @@ object ProviderErrorText {
         }
     }
 
+    /**
+     * A gateway in front of the model refused the request's headers: 431 (RFC 6585), nginx's 494, or nginx's
+     * usual 400 page "Request Header Or Cookie Too Large" ([title]). Locus sends a key, the provider's own
+     * fixed headers and the user's custom headers, so one of the last two is what to check.
+     */
+    fun headersTooLarge(status: Int, title: String?): Boolean =
+        status == 431 || status == 494 || (status == 400 && title != null && HEADER_TOO_LARGE.containsMatchIn(title))
+
     /** Whether [text] holds HTML or XML tags. */
     fun isMarkup(text: String): Boolean = TAG.containsMatchIn(text)
 
@@ -65,6 +75,7 @@ object ProviderErrorText {
             404 -> of(LlmErrorText.Kind.NOT_FOUND)
             408 -> of(LlmErrorText.Kind.TIMED_OUT)
             413 -> of(LlmErrorText.Kind.TOO_LARGE)
+            431, 494 -> of(LlmErrorText.Kind.HEADERS_TOO_LARGE, status.toString())
             429 -> of(LlmErrorText.Kind.RATE_LIMITED)
             500 -> of(LlmErrorText.Kind.INTERNAL_ERROR)
             502 -> of(LlmErrorText.Kind.BAD_GATEWAY)
@@ -101,6 +112,7 @@ object ProviderErrorText {
             ?: obj?.string("type")?.takeIf { it.isNotBlank() }
     }
 
+    private val HEADER_TOO_LARGE = Regex("""header.*too large""", RegexOption.IGNORE_CASE)
     private val WHITESPACE = Regex("\\s+")
     private val TAG = Regex("<\\s*/?\\s*[a-zA-Z!?][^<>]*>")
     private val TAG_ANY = Regex("<[^>]*>")

@@ -3,6 +3,9 @@ package dev.locus.core.data.needsyou
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.model.TaskReceipt
 import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.attention.AgentAsks
+import dev.locus.core.data.attention.Attention
+import dev.locus.core.data.attention.attentionOf
 import dev.locus.core.data.agent.BudgetPause
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.model.AppLockStatus
@@ -51,6 +54,15 @@ sealed interface Waiting {
 
     data class Budget(override val chatId: String, val pause: BudgetPause, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
         override val key: String get() = "budget:$chatId"
+    }
+
+    /**
+     * A coding agent's permission request, question or sign-in ([ask]). Answered in its chat: the row says what it
+     * asks and opens the chat (its notification answers the simple ones).
+     */
+    data class Agent(val ask: Attention, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
+        override val chatId: String get() = ask.chatId
+        override val key: String get() = "agent:${ask.key}"
     }
 }
 
@@ -107,6 +119,8 @@ fun needsYouFeed(
     receipts: Map<String, TaskReceipt?>,
     lock: AppLockStatus,
     now: Long,
+    /** What the coding agents' chats ask, by chat id ([dev.locus.core.data.acp.ExternalAgents.asks]). */
+    agents: Map<String, AgentAsks> = emptyMap(),
     firstSeen: (String) -> Long,
 ): NeedsYouFeed {
     fun title(id: String) = titles[id].orEmpty()
@@ -121,6 +135,9 @@ fun needsYouFeed(
                 add(Waiting.Question(q, title(q.chatId), lock.redactInApp(q.chatId), firstSeen("question:${q.callId}")))
             }
             state.budgetPause?.let { pause -> add(Waiting.Budget(chatId, pause, title(chatId), redact, firstSeen("budget:$chatId"))) }
+        }
+        attentionOf(emptyMap(), agents).forEach { ask ->
+            add(Waiting.Agent(ask, title(ask.chatId), lock.redactInApp(ask.chatId), firstSeen("agent:${ask.key}")))
         }
     }.distinctBy { it.key }.sortedWith(compareByDescending<Waiting> { it.since }.thenBy { it.key })
     val shown = proposals.mapNotNull { p ->

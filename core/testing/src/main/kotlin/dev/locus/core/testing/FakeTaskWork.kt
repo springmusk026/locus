@@ -27,6 +27,13 @@ class FakeTaskWork : TaskWork {
         runNow.value = if (status == null) runNow.value - taskId else runNow.value + (taskId to status)
     }
 
+    /** Tasks whose result notifications were taken down because their results were seen. */
+    val resultsSeen = mutableListOf<String>()
+
+    override fun resultsSeen(taskIds: Collection<String>) {
+        resultsSeen += taskIds
+    }
+
     /** The first-run delay each schedule asked for. */
     val initialDelays = mutableMapOf<String, Long>()
 

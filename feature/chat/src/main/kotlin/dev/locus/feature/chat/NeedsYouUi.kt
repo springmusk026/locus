@@ -99,10 +99,14 @@ internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYou
     val rows = feed.waiting - cards.toSet()
     if (rows.isNotEmpty()) {
         item(key = "needs-you-waiting") {
-            CardGroup(Modifier.padding(bottom = Spacing.sm)) {
-                rows.forEachIndexed { i, w ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    WaitingRow(w, actions)
+            androidx.compose.foundation.layout.Column {
+                // With notifications off, what comes next would wait unseen while Locus is in the background.
+                dev.locus.core.ui.NotificationsOffLine(Modifier.padding(bottom = Spacing.xs))
+                CardGroup(Modifier.padding(bottom = Spacing.sm)) {
+                    rows.forEachIndexed { i, w ->
+                        if (i > 0) GroupDivider(inset = Insets.iconRow)
+                        WaitingRow(w, actions)
+                    }
                 }
             }
         }
@@ -168,7 +172,42 @@ private fun WaitingRow(w: Waiting, actions: NeedsYouActions) {
             onClick = { actions.onOpenChat(w.chatId) },
             meta = { StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution) },
         )
+        is Waiting.Agent -> AgentAskRow(w, actions)
     }
+}
+
+/** A coding agent's ask: what it asks, who, and in which chat; the tap opens the chat, where it's answered. */
+@Composable
+private fun AgentAskRow(w: Waiting.Agent, actions: NeedsYouActions) {
+    val ask = w.ask
+    val (title, status) = when (ask) {
+        is dev.locus.core.data.attention.Attention.AgentPermission -> ask.permission.call.title to stringResource(
+            if (ask.plan) R.string.chat_needs_you_agent_plan else R.string.chat_needs_you_agent_permission,
+            ask.agent,
+        )
+        is dev.locus.core.data.attention.Attention.AgentQuestion -> ask.question.request.message to stringResource(R.string.chat_needs_you_agent_question, ask.agent)
+        is dev.locus.core.data.attention.Attention.AgentSignIn -> stringResource(R.string.chat_needs_you_agent_sign_in_title, ask.agent) to stringResource(R.string.chat_needs_you_agent_sign_in)
+        else -> w.chatTitle to stringResource(R.string.chat_home_needs_your_approval)
+    }
+    ListRow(
+        title = title.ifBlank { w.chatTitle.ifBlank { stringResource(R.string.chat_needs_you_untitled) } },
+        titleMaxLines = 2,
+        onClick = { actions.onOpenChat(w.chatId) },
+        leading = {
+            IconTile(
+                when (ask) {
+                    is dev.locus.core.data.attention.Attention.AgentSignIn -> LocusIcons.Key
+                    is dev.locus.core.data.attention.Attention.AgentQuestion -> LocusIcons.Chats
+                    else -> LocusIcons.Terminal
+                },
+                size = IconSize.tile,
+            )
+        },
+        meta = {
+            StatusLine(status, Tone.Caution)
+            if (w.chatTitle.isNotBlank()) SupportingText(w.chatTitle, maxLines = 1)
+        },
+    )
 }
 
 @Composable

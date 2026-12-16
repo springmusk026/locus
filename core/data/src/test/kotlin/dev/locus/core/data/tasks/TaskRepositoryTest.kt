@@ -54,6 +54,30 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `a result seen anywhere takes its notification down`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.tasks.create("Weather", "Will it rain?", 60)
+        g.tasks.create("Inbox", "Anything urgent?", 60)
+        val (weather, inbox) = g.tasks.tasks.first().sortedBy { it.title }.let { it[1].id to it[0].id }
+        g.tasks.recordRun(weather, "chat-weather", "No rain.")
+        g.tasks.recordRun(inbox, "chat-inbox", "Two new mails.")
+
+        // Opening the run's chat (from Needs you, Tasks or the chat list): only that task's notification goes.
+        g.tasks.markSeenForChat("chat-weather")
+        assertEquals(listOf(weather), g.taskWork.resultsSeen)
+        // A chat that isn't a task's run takes nothing down.
+        g.tasks.markSeenForChat("chat-other")
+        assertEquals(listOf(weather), g.taskWork.resultsSeen)
+        // Marked read in Tasks.
+        g.tasks.markSeen(inbox)
+        assertEquals(listOf(weather, inbox), g.taskWork.resultsSeen)
+        // Mark all read: every task's.
+        g.taskWork.resultsSeen.clear()
+        g.tasks.markAllSeen()
+        assertEquals(setOf(weather, inbox), g.taskWork.resultsSeen.toSet())
+    }
+
+    @Test
     fun `editing changes name, prompt, period and conditions, and reschedules`() = runTest {
         val g = TestGraph(backgroundScope)
         g.tasks.create("Weather", "Will it rain?", 60)

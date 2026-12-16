@@ -19,8 +19,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.agent.tools.QuestionAnswer
-import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -52,6 +52,9 @@ class AgentService : LifecycleService() {
     /** The tool and budget phrases the chat uses, in the app's language. */
     @Inject lateinit var phrases: NotificationPhrases
 
+    /** The "needs you" notifications, and the buttons the Live Update shares with them. */
+    @Inject lateinit var attention: AttentionNotifier
+
     /** The lock's settings as last read; the defaults (off, nothing locked) until they load. */
     private val lock: AppLockSettings get() = appLock.status.value?.settings ?: AppLockSettings()
 
@@ -73,8 +76,7 @@ class AgentService : LifecycleService() {
                 NotificationModel(
                     active = runner.activeCount + externalActive.size,
                     status = agentStatus(states, runner.pendingQuestions, lock.lockedChats),
-                    approval = runner.pendingApprovals.firstOrNull()?.callId,
-                    question = runner.pendingQuestions.firstOrNull()?.callId,
+                    agentChat = externalActive.firstOrNull(::isChat),
                     appVisible = process.isAtLeast(Lifecycle.State.STARTED),
                     lock = lock,
                 )
@@ -95,11 +97,14 @@ class AgentService : LifecycleService() {
 
     private fun appVisible() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
-    /** While the app is on screen the approval and question cards are shown there, so no notification is posted. */
+    /**
+     * The status notification. The approvals, questions, budget pauses and coding agents' asks have their own
+     * notifications, one each ([AttentionNotifier]); this only tells it which one the Live Update already offers
+     * buttons for, so that one isn't posted twice.
+     */
     private fun refreshNotifications(appVisible: Boolean) {
         if (runner.activeCount == 0 && external.active.value.isEmpty()) {
-            NotificationManagerCompat.from(this).cancel(APPROVAL_NOTIFICATION_ID)
-            NotificationManagerCompat.from(this).cancel(QUESTION_NOTIFICATION_ID)
+            attention.cover(null)
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
@@ -108,26 +113,11 @@ class AgentService : LifecycleService() {
         if (!manager.areNotificationsEnabled()) return
         @Suppress("MissingPermission")
         manager.notify(NOTIFICATION_ID, statusNotification(appVisible))
-        val pending = runner.pendingApprovals.firstOrNull()
-        @Suppress("MissingPermission")
-        if (pending != null && !appVisible) {
-            // A helper's request names the helper: "Researcher #2 wants to…". A locked chat's says nothing of it.
-            val locked = pending.conversationId in lock.lockedChats
-            manager.notify(
-                APPROVAL_NOTIFICATION_ID,
-                if (locked) lockedChatNotification(APPROVAL_CHANNEL, pending.conversationId) else approvalNotification(pending.conversationId, pending.callId, words(approvalTitle(pending, ::label)), pending.summary),
-            )
-        }
-        else manager.cancel(APPROVAL_NOTIFICATION_ID)
-        val question = runner.pendingQuestions.firstOrNull()
-        @Suppress("MissingPermission")
-        if (question != null && !appVisible) {
-            manager.notify(
-                QUESTION_NOTIFICATION_ID,
-                if (question.chatId in lock.lockedChats) lockedChatNotification(QUESTION_CHANNEL, question.chatId) else questionNotification(question),
-            )
-        }
-        else manager.cancel(QUESTION_NOTIFICATION_ID)
+    }
+
+    override fun onDestroy() {
+        attention.cover(null)
+        super.onDestroy()
     }
 
     /**
@@ -167,7 +157,8 @@ class AgentService : LifecycleService() {
             // the approval request, which hides the approval's Allow/Deny buttons behind two expansions.
             // Not a group summary, which a Live Update must not be.
             .setGroup(STATUS_CHANNEL)
-            .setContentIntent(openAppIntent(status.chatId))
+            // A coding agent's chat when only an agent works: the tap opens it, not home.
+            .setContentIntent(attention.actions.open(status.chatId ?: external.active.value.firstOrNull(::isChat)))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         val promoted = canPromote(status)
         var detail: String? = null
@@ -180,20 +171,22 @@ class AgentService : LifecycleService() {
             detail?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(waitingStyled(status, line, line + "\n" + it))) }
         }
         builder.privateWhenLocked(this, lock, STATUS_CHANNEL)
-        // While the app is on screen its own cards take the answer. Approvals and questions have their own
-        // notifications when this one isn't a Live Update; a budget pause has only this one.
-        // A locked chat's request is answered in the chat, and with the lock on below Android 12 nothing is
-        // answered from a notification (LockedNotifications).
-        if (!appVisible && !status.lockedChat && LockedNotifications.actionsAllowed(lock, Build.VERSION.SDK_INT)) {
-            val approval = status.approval
-            val question = status.question
-            val paused = status.pausedChat
-            when {
-                approval != null -> if (promoted) approvalActions(approval.callId).forEach { builder.addAction(it) }
-                question != null -> if (promoted) questionActions(question).forEach { builder.addAction(it) }
-                paused != null -> budgetActions(paused).forEach { builder.addAction(it) }
-            }
+        // While the app is on screen its own cards take the answer. Approvals, questions and budget pauses have
+        // their own notifications; a Live Update carries the first one's buttons too, and that one then isn't
+        // posted separately (no second Allow / Deny). A locked chat's request is answered in the chat, and with the
+        // lock on below Android 12 nothing is answered from a notification (LockedNotifications).
+        val offers = promoted && !appVisible && !status.lockedChat && LockedNotifications.actionsAllowed(lock, Build.VERSION.SDK_INT)
+        val approval = status.approval
+        val question = status.question
+        val paused = status.pausedChat
+        val covered = when {
+            !offers -> null
+            approval != null -> "${approval.conversationId}:approval:${approval.callId}".also { attention.actions.approval(approval.callId, lock).forEach { builder.addAction(it) } }
+            question != null -> "${question.chatId}:question:${question.callId}".also { attention.actions.question(question, lock).forEach { builder.addAction(it) } }
+            paused != null -> "$paused:budget".also { attention.actions.budget(paused, lock).forEach { builder.addAction(it) } }
+            else -> null
         }
+        attention.cover(covered)
         // A plan's steps as a progress bar (Android 16+), while nothing waits on the user: a wait keeps the
         // BigTextStyle above, which says what is asked.
         val plan = status.plan?.takeIf { promoted && detail == null }
@@ -225,155 +218,23 @@ class AgentService : LifecycleService() {
     private data class NotificationModel(
         val active: Int,
         val status: AgentStatus,
-        val approval: String?,
-        val question: String?,
+        /** The first coding agent's chat with a turn running, for the tap. */
+        val agentChat: String?,
         val appVisible: Boolean,
         val lock: AppLockSettings,
     )
 
-    /** Deny, then Allow; Allow needs the phone unlocked, so it is offered only on Android 12+. */
-    private fun approvalActions(callId: String): List<NotificationCompat.Action> {
-        fun action(approve: Boolean, label: String) = NotificationCompat.Action.Builder(
-            0,
-            label,
-            PendingIntent.getBroadcast(
-                this,
-                (callId + approve).hashCode(),
-                Intent(this, ApprovalReceiver::class.java).setData(NotificationIntents.data("approval", callId, approve.toString())).putExtra(EXTRA_CALL_ID, callId).putExtra(EXTRA_APPROVE, approve),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        )
-            // Approving from a locked phone must not be possible; with Lock Locus on, denying isn't either.
-            .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, approve))
-            .build()
-        // Below Android 12 Allow couldn't ask for the unlock, so it isn't offered: the tap opens Locus.
-        return listOf(false to getString(R.string.data_notif_action_deny), true to getString(R.string.data_notif_action_allow))
-            .filter { (approve, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, approve) }
-            .map { (approve, label) -> action(approve, label) }
-    }
-
-    /** Stop, then Continue for a task paused at its budget; Continue spends more, so it needs the phone unlocked (Android 12+ only). */
-    private fun budgetActions(conversationId: String): List<NotificationCompat.Action> {
-        fun action(continueTask: Boolean, label: String) = NotificationCompat.Action.Builder(
-            0,
-            label,
-            PendingIntent.getBroadcast(
-                this,
-                (conversationId + "#budget" + continueTask).hashCode(),
-                Intent(this, BudgetReceiver::class.java).setData(NotificationIntents.data("budget", conversationId, continueTask.toString())).putExtra(EXTRA_CHAT_ID, conversationId).putExtra(EXTRA_CONTINUE, continueTask),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        )
-            .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, continueTask))
-            .build()
-        // Below Android 12 Continue couldn't ask for the unlock, so it isn't offered: the tap opens Locus.
-        return listOf(false to getString(R.string.data_notif_action_stop), true to getString(R.string.data_notif_action_continue))
-            .filter { (continueTask, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, continueTask) }
-            .map { (continueTask, label) -> action(continueTask, label) }
-    }
-
-    private fun approvalNotification(conversationId: String, callId: String, title: String, summary: String): Notification {
-        val builder = NotificationCompat.Builder(this, APPROVAL_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
-            .setContentTitle(title)
-            .setContentText(summary)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setOnlyAlertOnce(true)
-            .setGroup(APPROVAL_CHANNEL)
-            .setContentIntent(openAppIntent(conversationId))
-            .privateWhenLocked(this, lock, APPROVAL_CHANNEL)
-        if (LockedNotifications.actionsAllowed(lock, Build.VERSION.SDK_INT)) approvalActions(callId).forEach { builder.addAction(it) }
-        return builder.build()
-    }
-
-    /**
-     * A locked chat's approval or question (docs/design/app-lock.md): only that it waits, with no actions.
-     * The tap opens the chat, which asks for authentication first.
-     */
-    private fun lockedChatNotification(channel: String, conversationId: String): Notification =
-        NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.drawable.ic_stat_agent)
-            .setContentTitle(getString(R.string.data_lock_public_title))
-            .setContentText(LockedNotifications.lockedChatText(this))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setOnlyAlertOnce(true)
-            .setGroup(channel)
-            .setContentIntent(openAppIntent(conversationId))
-            .privateWhenLocked(this, lock, channel)
-            .build()
-
-    /**
-     * The agent's question with its options as buttons and a direct reply. Android shows at most three
-     * actions: a single choice of up to three options with no free text gets all three as buttons;
-     * otherwise up to two options (single choice only) and Reply, with every option listed in the text.
-     *
-     * Unlike Allow, answering doesn't need the phone unlocked: it isn't a permission, only information
-     * the agent asked for, and the agent still asks before any action that needs approval.
-     */
-    private fun questionNotification(question: UserQuestion): Notification {
-        val builder = NotificationCompat.Builder(this, QUESTION_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
-            .setContentTitle(words(questionTitle(question)))
-            .setContentText(question.question)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(words(questionBody(question))))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setOnlyAlertOnce(true)
-            .setGroup(QUESTION_CHANNEL)
-            .setContentIntent(openAppIntent(question.chatId))
-            .privateWhenLocked(this, lock, QUESTION_CHANNEL)
-        if (LockedNotifications.actionsAllowed(lock, Build.VERSION.SDK_INT)) questionActions(question).forEach { builder.addAction(it) }
-        return builder.build()
-    }
-
-    /** The question's option buttons (see [questionButtons]) and, unless every option is a button, Reply. */
-    private fun questionActions(question: UserQuestion): List<NotificationCompat.Action> {
-        val actions = mutableListOf<NotificationCompat.Action>()
-        question.options.take(questionButtons(question)).forEachIndexed { i, option ->
-            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.callId, i.toString()))
-            val pending = PendingIntent.getBroadcast(this, (question.callId + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            actions += NotificationCompat.Action.Builder(0, option.take(40), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
-        }
-        if (!allOptionsAsButtons(question)) {
-            val input = RemoteInput.Builder(KEY_REPLY).setLabel(getString(R.string.data_notif_reply_hint)).build()
-            val intent = Intent(this, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.callId))
-            // Mutable so the system can add the typed text; the intent is explicit (our own receiver). The question
-            // is named only by the data, which a sender can't replace without FILL_IN_DATA; extras a sender adds
-            // are ignored apart from the typed text (QuestionIntents, #371).
-            val pending = PendingIntent.getBroadcast(this, (question.callId + "#reply").hashCode(), intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            actions += NotificationCompat.Action.Builder(0, getString(R.string.data_notif_action_reply), pending)
-                .addRemoteInput(input)
-                .setAllowGeneratedReplies(false)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                .setShowsUserInterface(false)
-                .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false))
-                .build()
-        }
-        return actions
-    }
+    /** A chat's id in [ExternalRuns.active], not a sign-in's or an install's (`sign-in:…`, `install:…`). */
+    private fun isChat(id: String) = ':' !in id
 
     private fun words(text: EngineText): String = text.asString(resources)
 
     /** What [request] would do, in the chat's words ("Run `ls`"). */
     private fun label(request: dev.locus.core.agent.ApprovalRequest): String = phrases.toolLabel(resources, request.toolName, request.argumentsJson)
 
-    /** Opens Locus on [conversationId]'s chat; one request code per chat, so each notification keeps its own chat. */
-    private fun openAppIntent(conversationId: String?): PendingIntent? = packageManager.getLaunchIntentForPackage(packageName)?.let {
-        // Without a chat every notification opens the same thing, so they share request code 0 and one intent.
-        if (conversationId != null) OpenChatLink.attach(this, NotificationIntents.forActivity(it, "open", conversationId), conversationId)
-        PendingIntent.getActivity(this, conversationId?.hashCode() ?: 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    }
-
     companion object {
         private const val STATUS_CHANNEL = "agent_status"
-        private const val APPROVAL_CHANNEL = "agent_approvals"
         private const val NOTIFICATION_ID = 1
-        private const val APPROVAL_NOTIFICATION_ID = 2
-        private const val QUESTION_CHANNEL = "agent_questions"
-        private const val QUESTION_NOTIFICATION_ID = 3
         internal const val EXTRA_CALL_ID = "call_id"
         internal const val EXTRA_APPROVE = "approve"
         internal const val KEY_REPLY = "reply"
@@ -403,7 +264,7 @@ class AgentService : LifecycleService() {
             }
             @Suppress("MissingPermission")
             manager.notify(
-                (conversationId + "#continue").hashCode(),
+                dev.locus.core.data.attention.FinishedNotices.continueId(conversationId),
                 NotificationCompat.Builder(context, CONTINUE_CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_agent)
                     .setContentTitle(title.asString(context.resources))
@@ -414,53 +275,18 @@ class AgentService : LifecycleService() {
             )
         }
 
-        private const val FINISHED_CHANNEL = "agent_finished"
-
         /**
          * "Research finished", when a long run (the research workflow, docs/design/deep-research.md) ends
          * while Locus isn't on screen. Tapping opens the chat with the report. One per chat; a newer one replaces it.
          */
-        fun postRunFinished(context: Context, conversationId: String, title: EngineText, text: EngineText) {
-            val manager = NotificationManagerCompat.from(context)
-            if (!manager.areNotificationsEnabled()) return
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(FINISHED_CHANNEL, context.getString(R.string.data_notif_channel_finished), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = context.getString(R.string.data_notif_channel_finished_description)
-                },
-            )
-            val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                OpenChatLink.attach(context, NotificationIntents.forActivity(it, "finished", conversationId), conversationId)
-                PendingIntent.getActivity(context, (conversationId + "#finished").hashCode(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            }
-            @Suppress("MissingPermission")
-            manager.notify(
-                (conversationId + "#finished").hashCode(),
-                NotificationCompat.Builder(context, FINISHED_CHANNEL)
-                    .setSmallIcon(R.drawable.ic_stat_agent)
-                    .setContentTitle(title.asString(context.resources))
-                    .setContentText(text.asString(context.resources))
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(text.asString(context.resources)))
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .build(),
-            )
-        }
+        fun postRunFinished(context: Context, conversationId: String, title: EngineText, text: EngineText) =
+            dev.locus.core.data.attention.FinishedNotices.chat(context, conversationId, title, text)
 
         private fun ensureChannels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
             // Created again on every start, so a channel's name follows the app's language (Android renames
             // an existing channel; its id, importance and the user's settings for it stay).
             manager.createNotificationChannel(NotificationChannel(STATUS_CHANNEL, context.getString(R.string.data_notif_channel_status), NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(
-                NotificationChannel(APPROVAL_CHANNEL, context.getString(R.string.data_notif_channel_approvals), NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = context.getString(R.string.data_notif_channel_approvals_description)
-                },
-            )
-            manager.createNotificationChannel(
-                NotificationChannel(QUESTION_CHANNEL, context.getString(R.string.data_notif_channel_questions), NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = context.getString(R.string.data_notif_channel_questions_description)
-                },
-            )
         }
     }
 }

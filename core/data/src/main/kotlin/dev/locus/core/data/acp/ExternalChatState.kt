@@ -115,6 +115,8 @@ data class ExternalChatState(
     val options: List<AcpConfigOption> = emptyList(),
     /** The agent's terminals (terminal/create) by id, live; a released one is kept in its tool call instead. */
     val terminals: Map<String, ExternalTerminalView> = emptyMap(),
+    /** The agent's questions (elicitation/create) waiting for the user, oldest first, and links opened from them. */
+    val questions: List<ExternalQuestion> = emptyList(),
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting

@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.agent.WaitingChat
@@ -129,6 +131,7 @@ private fun waitingDetail(state: WaitingBannerState): String {
             WaitingKind.APPROVAL -> R.string.chat_waiting_kind_approval
             WaitingKind.QUESTION -> R.string.chat_waiting_kind_question
             WaitingKind.BUDGET -> R.string.chat_waiting_kind_budget
+            WaitingKind.SIGN_IN -> R.string.chat_waiting_kind_sign_in
         },
     )
     return stringResource(R.string.chat_waiting_detail, name, why)
@@ -147,4 +150,16 @@ internal fun WaitingChatsSlot(state: WaitingBannerState?, onOpen: (String) -> Un
     ) {
         (state ?: last[0])?.let { WaitingChatsBanner(it, onOpen, modifier) }
     }
+}
+
+/**
+ * The waiting banner on screens away from the chats (Settings, Library, Tasks…; docs/design/needs-you.md): with
+ * Locus on screen nothing is posted as a notification, so this says a chat waits wherever the user is. A tap opens
+ * the chat that has waited longest.
+ */
+@Composable
+fun AppWaitingBanner(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val viewModel: WaitingChatsViewModel = hiltViewModel()
+    val entries = viewModel.entries.collectAsStateWithLifecycle().value
+    WaitingChatsSlot(androidx.compose.runtime.remember(entries) { waitingBanner(entries, exclude = emptySet()) }, onOpen, modifier)
 }

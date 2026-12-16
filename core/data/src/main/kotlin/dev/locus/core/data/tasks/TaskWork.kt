@@ -107,6 +107,9 @@ interface TaskWork {
 
     /** Where [taskId]'s event runs stand: RUNNING while one runs, QUEUED while one waits, null when none does. */
     fun eventRuns(taskId: String): Flow<RunNowStatus?>
+
+    /** [taskIds]' latest results were seen: their result notifications go (docs/design/needs-you.md, "Finished"). */
+    fun resultsSeen(taskIds: Collection<String>)
 }
 
 /**
@@ -131,6 +134,11 @@ data class DailySlot(val minuteOfDay: Int, val planned: Long?)
 /** [TaskWork] on WorkManager. */
 internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
     private val work get() = WorkManager.getInstance(context)
+
+    override fun resultsSeen(taskIds: Collection<String>) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(context)
+        taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
+    }
     private val times by lazy { TaskTimes(context) }
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: () -> ZoneId = ZoneId::systemDefault

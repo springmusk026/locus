@@ -260,6 +260,13 @@
     <string name="data_notif_question_title">%1$s asks</string>
     <string name="data_notif_question_title_locus">Locus asks</string>
     <string name="data_notif_question_choices">Reply with your choices.</string>
+    <string name="data_notif_agent_permission_title">%1$s asks for permission</string>
+    <string name="data_notif_agent_plan_title">%1$s has a plan ready</string>
+    <string name="data_notif_agent_link_title">%1$s asks you to open a link</string>
+    <string name="data_notif_agent_link_text">Open the chat to check the whole address first: %1$s</string>
+    <string name="data_notif_agent_question_open">Open the chat to answer.</string>
+    <string name="data_notif_agent_sign_in_title">%1$s needs you to sign in</string>
+    <string name="data_notif_agent_sign_in_text">Your message is waiting. It goes once you sign in.</string>
     <string name="data_notif_action_deny">Deny</string>
     <string name="data_notif_action_allow">Allow</string>
     <string name="data_notif_action_stop">Stop</string>
@@ -272,6 +279,19 @@
     <string name="data_notif_research_done">Research finished</string>
     <string name="data_notif_research_budget">Research stopped at its budget</string>
     <string name="data_notif_research_failed">Research didn\'t finish</string>
+    <string name="data_notif_run_done">Locus finished</string>
+    <string name="data_notif_run_failed">Locus couldn\'t finish</string>
+    <string name="data_notif_finished_open">Tap to see the result.</string>
+    <string name="data_notif_failed_open">Tap to see what went wrong.</string>
+    <string name="data_notif_agent_done">%1$s finished</string>
+    <string name="data_notif_agent_failed">%1$s stopped with an error</string>
+    <string name="data_notif_agent_not_sent">Your message to %1$s wasn\'t sent</string>
+    <string name="data_notif_install_done">%1$s is installed</string>
+    <string name="data_notif_install_failed">%1$s didn\'t install</string>
+    <string name="data_notif_linux_done">Linux is ready</string>
+    <string name="data_notif_linux_failed">Linux didn\'t install</string>
+    <string name="data_notif_download_done">%1$s is downloaded</string>
+    <string name="data_notif_download_failed">%1$s didn\'t download</string>
     <!-- %1$s: the scheduled task's title. -->
     <string name="data_notif_task_failed">%1$s: failed</string>
     <string name="data_notif_task_stopped">%1$s: stopped</string>

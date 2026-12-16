@@ -1,0 +1,116 @@
+package dev.locus.core.data.attention
+
+import dev.locus.core.data.attention.AttentionFixtures.approval
+import dev.locus.core.data.attention.AttentionFixtures.pause
+import dev.locus.core.data.attention.AttentionFixtures.permission
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** One notification per waiting item (docs/design/needs-you.md, "Notifications"), against a fake notification manager. */
+class AttentionPosterTest {
+    private class FakeSink : AttentionSink {
+        var on = true
+        val shown = LinkedHashMap<String, Boolean>()
+        val log = mutableListOf<String>()
+        var summary: List<String> = emptyList()
+
+        override fun enabled() = on
+        override fun show(item: AttentionItem, alert: Boolean) {
+            shown[item.key] = alert
+            log += "show ${item.key}" + if (alert) " alert" else " quiet"
+        }
+        override fun cancel(key: String) {
+            shown.remove(key)
+            log += "cancel $key"
+        }
+        override fun summary(items: List<AttentionItem>) {
+            summary = items.map { it.key }
+        }
+    }
+
+    /** The clock: items carry the time the list first saw them. */
+    private var now = 1_000L
+    private var list = emptyList<AttentionItem>()
+
+    private fun see(vararg items: Attention): List<AttentionItem> {
+        list = trackAttention(list, items.toList(), now)
+        return list
+    }
+
+    private val a = Attention.Approval(approval("chat-a"))
+    private val b = Attention.AgentPermission("chat-b", "Claude", permission(1))
+    private val c = Attention.Budget("chat-c", pause)
+
+    @Test
+    fun `each item gets its own notification, alerting once, and goes as soon as it leaves the list`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a), appVisible = false)
+        assertEquals(mapOf(a.key to true), sink.shown)
+        now += 10
+        // A second request doesn't replace the first: two notifications, and the new one alerts.
+        poster.update(see(a, b), appVisible = false)
+        assertEquals(mapOf(a.key to true, b.key to true), sink.shown)
+        assertEquals(listOf("show ${a.key} alert", "show ${b.key} alert"), sink.log)
+        assertEquals(listOf(a.key, b.key), sink.summary)
+        // The same list again: nothing posted twice.
+        poster.update(see(a, b), appVisible = false)
+        assertEquals(2, sink.log.size)
+        // a answered (here, in Telegram, anywhere): its notification goes at once; one left, so no summary.
+        poster.update(see(b), appVisible = false)
+        assertEquals(listOf(b.key), sink.shown.keys.toList())
+        assertEquals("cancel ${a.key}", sink.log.last())
+        assertEquals(emptyList(), sink.summary)
+    }
+
+    @Test
+    fun `with Locus on screen nothing is posted, and back in the background they return without alerting again`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a), appVisible = false)
+        poster.update(see(a), appVisible = true)
+        assertTrue(sink.shown.isEmpty())
+        // A new item while Locus is open: shown by the banner only.
+        poster.update(see(a, c), appVisible = true)
+        assertTrue(sink.shown.isEmpty())
+        poster.update(see(a, c), appVisible = false)
+        // a alerted already; c never did, so it alerts now.
+        assertEquals(mapOf(a.key to false, c.key to true), sink.shown)
+    }
+
+    @Test
+    fun `the item the Live Update carries buttons for isn't posted twice`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a, b), appVisible = false, covered = a.key)
+        assertEquals(setOf(b.key), sink.shown.keys)
+        // The Live Update moves on to b: a gets its own notification, and alerts, since it never did.
+        poster.update(see(a, b), appVisible = false, covered = b.key)
+        assertEquals(mapOf(a.key to true), sink.shown)
+    }
+
+    @Test
+    fun `notifications off posts nothing, and a changed lock re-posts quietly`() {
+        val sink = FakeSink().apply { on = false }
+        val poster = AttentionPoster(sink)
+        poster.update(see(a), appVisible = false)
+        assertTrue(sink.shown.isEmpty())
+        sink.on = true
+        poster.update(see(a), appVisible = false)
+        assertEquals(mapOf(a.key to true), sink.shown)
+        poster.update(see(a), appVisible = false, force = true)
+        assertEquals(mapOf(a.key to false), sink.shown)
+    }
+
+    @Test
+    fun `a notification taken down by its button comes back if the item still waits`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(b), appVisible = false)
+        sink.cancel(b.key)
+        poster.forget(b.key)
+        poster.update(see(b), appVisible = false)
+        assertEquals(mapOf(b.key to false), sink.shown)
+    }
+}

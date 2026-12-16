@@ -1,0 +1,122 @@
+package dev.locus.core.data.attention
+
+import dev.locus.core.data.acp.AcpElicitAnswer
+import dev.locus.core.data.acp.AcpElicitField
+import dev.locus.core.data.acp.AcpElicitValue
+import dev.locus.core.data.acp.AcpElicitation
+
+/** Where [AttentionPoster]'s notifications go: Android's notification manager, or a fake in tests. */
+interface AttentionSink {
+    /** Whether Locus may post notifications at all (the user can turn them off). */
+    fun enabled(): Boolean
+
+    /** Posts or updates [item]'s notification; [alert]: sound and heads-up (the first time only). */
+    fun show(item: AttentionItem, alert: Boolean)
+
+    /** Removes the notification of the item with [key]. */
+    fun cancel(key: String)
+
+    /** The group's summary for [items] (shown when two or more are posted); empty: none. */
+    fun summary(items: List<AttentionItem>)
+}
+
+/**
+ * Keeps one notification per [AttentionItem] (docs/design/needs-you.md, "Notifications"): a new item is posted and
+ * alerts once, a changed one is updated quietly, and one that leaves the list (answered anywhere, withdrawn, the turn
+ * or the process ended) is cancelled at once. Nothing is posted while Locus is on screen: the waiting banner says it
+ * there, and the posted ones are taken down. Back in the background they come back without alerting again. The one
+ * the Live Update already offers buttons for ([update]'s `covered`) isn't posted twice.
+ */
+class AttentionPoster(private val sink: AttentionSink) {
+    private val shown = LinkedHashMap<String, Attention>()
+
+    /** Keys that alerted once: they never alert again while they stay on the list. */
+    private val alerted = HashSet<String>()
+    private var summarized: List<String> = emptyList()
+
+    /** Brings the notifications in line with [items]; [force] re-posts every shown one (the lock's settings changed). */
+    @Synchronized
+    fun update(items: List<AttentionItem>, appVisible: Boolean, covered: String? = null, force: Boolean = false) {
+        alerted.retainAll(items.mapTo(HashSet()) { it.key })
+        val wanted = if (appVisible || !sink.enabled()) emptyList() else items.filter { it.key != covered }
+        val keys = wanted.mapTo(HashSet()) { it.key }
+        shown.keys.filter { it !in keys }.forEach { key ->
+            sink.cancel(key)
+            shown.remove(key)
+        }
+        for (item in wanted) {
+            if (!force && shown[item.key] == item.attention) continue
+            sink.show(item, alert = item.key !in alerted)
+            alerted += item.key
+            shown[item.key] = item.attention
+        }
+        val summary = if (wanted.size >= 2) wanted else emptyList()
+        val now = summary.map { it.key }
+        if (now != summarized || (force && now.isNotEmpty())) {
+            sink.summary(summary)
+            summarized = now
+        }
+    }
+
+    /** [key]'s notification was taken down from outside (its button found nothing to answer): the next [update] posts it again if it still waits. */
+    @Synchronized
+    fun forget(key: String) {
+        shown.remove(key)
+    }
+
+    /** What is posted now, by key (for tests). */
+    @Synchronized
+    fun posted(): Set<String> = shown.keys.toSet()
+}
+
+/**
+ * How a coding agent's question (a form) can be answered from its notification: its single-choice field's options
+ * as buttons, and Reply into its one text field. A form with anything else that must be filled in opens the chat.
+ * At most three actions fit: every option when there's no Reply and three or fewer, else two and Reply. Pure.
+ */
+data class QuestionReplies(
+    val choice: AcpElicitField.Choice? = null,
+    /** How many of [choice]'s options are buttons. */
+    val buttons: Int = 0,
+    /** The field Reply fills in; null: no Reply. */
+    val reply: AcpElicitField.Text? = null,
+) {
+    /** Every option is a button, so the text doesn't need to list them. */
+    val allButtons: Boolean get() = choice != null && buttons == choice.options.size
+
+    /** The answer for the [index]th option's button; null when it doesn't make a valid answer. */
+    fun choose(request: AcpElicitation, index: Int): AcpElicitAnswer.Accept? {
+        val field = choice ?: return null
+        val option = field.options.getOrNull(index)?.takeIf { index < buttons } ?: return null
+        return valid(request, request.defaults() + (field.name to AcpElicitValue.Text(option.value)))
+    }
+
+    /** The answer for Reply with [text]; null when it doesn't make a valid answer (the notification then opens the chat). */
+    fun reply(request: AcpElicitation, text: String): AcpElicitAnswer.Accept? {
+        val field = reply ?: return null
+        return valid(request, request.defaults() + (field.name to AcpElicitValue.Text(text.trim())))
+    }
+
+    private fun valid(request: AcpElicitation, content: Map<String, AcpElicitValue>): AcpElicitAnswer.Accept? =
+        AcpElicitAnswer.Accept(content.filterValues { !it.empty }).takeIf { request.problems(content).isEmpty() }
+
+    companion object {
+        private const val MAX_ACTIONS = 3
+
+        /** What [request]'s notification can offer. */
+        fun of(request: AcpElicitation): QuestionReplies {
+            if (request.mode != AcpElicitation.Mode.FORM || !request.answerable) return QuestionReplies()
+            val choices = request.fields.filterIsInstance<AcpElicitField.Choice>()
+            val texts = request.fields.filterIsInstance<AcpElicitField.Text>()
+            val choice = choices.singleOrNull()
+            val text = texts.singleOrNull()
+            // Anything else the form needs (a number, a switch, a second choice) has to be filled in in the chat.
+            val others = request.fields.filter { it != choice && it != text }
+            if (others.any { it.required && it.default == null }) return QuestionReplies()
+            val reply = text?.takeIf { choice == null || !choice.required || choice.default != null }
+            val canChoose = choice != null && (text == null || !text.required || text.default != null)
+            val buttons = if (canChoose && choice != null) minOf(choice.options.size, if (reply != null) MAX_ACTIONS - 1 else MAX_ACTIONS) else 0
+            return QuestionReplies(choice.takeIf { canChoose }, buttons, reply)
+        }
+    }
+}

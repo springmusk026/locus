@@ -919,4 +919,6 @@
     <string name="ui_text_action_failed_title">No se obtuvo respuesta</string>
     <string name="ui_text_action_failed_text">La solicitud no terminó. Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="ui_text_action_copied">Copiado</string>
+    <string name="ui_notifications_off">Las notificaciones están desactivadas: no sabrás de las aprobaciones.</string>
+    <string name="ui_notifications_turn_on">Activar</string>
 </resources>

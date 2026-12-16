@@ -38,6 +38,8 @@ class NeedsYou internal constructor(
     private val clock: () -> Long,
     /** How often expiry is looked at again while the feed is watched; null: only when something else changes (tests). */
     tickMs: Long?,
+    /** What the coding agents' chats ask ([dev.locus.core.data.acp.ExternalAgents.asks]). */
+    agentAsks: Flow<Map<String, dev.locus.core.data.attention.AgentAsks>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
 ) {
     @Inject constructor(
         runner: AgentRunner,
@@ -47,7 +49,8 @@ class NeedsYou internal constructor(
         receipts: TaskReceiptRepository,
         appLock: AppLock,
         notifier: NeedsYouNotifier,
-    ) : this(runner, proposals, tasks, conversations, receipts, appLock, notifier, System::currentTimeMillis, 60_000L)
+        agents: dev.locus.core.data.acp.ExternalAgents,
+    ) : this(runner, proposals, tasks, conversations, receipts, appLock, notifier, System::currentTimeMillis, 60_000L, agents.asks)
 
     /** When each waiting item was first seen (they carry no time of their own), for newest first. */
     private val seen = ConcurrentHashMap<String, Long>()
@@ -65,6 +68,7 @@ class NeedsYou internal constructor(
 
     private data class Inputs(
         val states: Map<String, dev.locus.core.data.agent.RunState>,
+        val agents: Map<String, dev.locus.core.data.attention.AgentAsks>,
         val proposals: List<Proposal>,
         val tasks: List<dev.locus.core.model.ScheduledTask>,
         val titles: Map<String, String>,
@@ -83,13 +87,14 @@ class NeedsYou internal constructor(
         combine(waitingStates, proposals.open, tasks.tasks, ::Triple),
         conversations.all.map { list -> list.associate { it.id to it.title } }.distinctUntilChanged(),
         appLock.status.filterNotNull(),
+        agentAsks,
         ticks,
-    ) { (states, open, taskList), titles, lock, _ -> Inputs(states, open, taskList, titles, lock, clock()) }
+    ) { (states, open, taskList), titles, lock, agents, _ -> Inputs(states, agents, open, taskList, titles, lock, clock()) }
         .mapLatest { i ->
             val unread = i.tasks.filter { it.resultUnread }.mapNotNull { it.lastConversationId }
             val latest: Map<String, TaskReceipt?> = unread.associateWith { id -> runCatching { receipts.latest(id) }.getOrNull() }
             // Keys no longer waiting are forgotten, so an item that comes back counts as new.
-            val feed = needsYouFeed(i.states, i.proposals, i.tasks, i.titles, latest, i.lock, i.now) { key -> seen.getOrPut(key) { clock() } }
+            val feed = needsYouFeed(i.states, i.proposals, i.tasks, i.titles, latest, i.lock, i.now, i.agents) { key -> seen.getOrPut(key) { clock() } }
             val live = feed.waiting.mapTo(HashSet()) { it.key }
             seen.keys.retainAll(live)
             feed

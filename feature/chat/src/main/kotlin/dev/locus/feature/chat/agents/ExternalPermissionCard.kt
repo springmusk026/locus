@@ -55,6 +55,8 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
                 if (permission.fromLocus) SupportingText(stringResource(R.string.external_permission_locus_body))
             }
         }
+        // With notifications off, the agent's next request would wait unseen while Locus is in the background.
+        dev.locus.core.ui.NotificationsOffLine(Modifier.padding(top = Spacing.xs))
         val diff = call.content.filterIsInstance<AcpToolContent.Diff>().firstOrNull()
         if (diff != null) FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter)
         call.content.filterIsInstance<AcpToolContent.Text>().firstOrNull()?.takeIf { it.text.isNotBlank() }?.let { OutputBlock(it.text) }

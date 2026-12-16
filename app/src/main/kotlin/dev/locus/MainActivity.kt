@@ -20,6 +20,11 @@ import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.navigation3.runtime.NavKey
+import dev.locus.core.designsystem.Spacing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -221,8 +226,26 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                 setupEntries(backStack, pop)
             },
         )
+        // A chat waiting for the user, on the screens away from the chats (docs/design/needs-you.md); home and
+        // the chats show it themselves, and screens with their own bottom controls (terminal, browser) don't.
+        if (waitingBannerShown(backStack.lastOrNull())) {
+            dev.locus.feature.chat.AppWaitingBanner(
+                onOpen = { id -> AppNavigation.openChat(backStack, id) },
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = Sizes.contentMax)
+                    .navigationBarsPadding().imePadding()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            )
+        }
     }
     } // ProvideSettingsLinks
+}
+
+/** Whether the app-wide waiting banner shows over [route]: the lists and settings, not home, a chat or a screen with its own bottom controls. */
+internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
+    is SettingsRoute, OnDeviceModelsRoute, is OnDeviceSearchRoute, is OnDeviceModelRoute, is WorkspaceRoute, is AgentsRoute,
+    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, ProjectsRoute, is ProjectRoute,
+    -> true
+    else -> false
 }
 
 /** A restore that didn't finish at startup, or restored tasks that couldn't be scheduled, said once. */

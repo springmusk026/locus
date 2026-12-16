@@ -92,6 +92,9 @@ fun ExternalChatRoute(
     val quota by viewModel.quota.collectAsStateWithLifecycle()
     val chatCredits by viewModel.chatCredits.collectAsStateWithLifecycle()
     val others by viewModel.others.collectAsStateWithLifecycle()
+    // Other chats waiting for the user (docs/design/needs-you.md): this one's own asks are on its cards.
+    val waitingEntries by hiltViewModel<dev.locus.feature.chat.WaitingChatsViewModel>().entries.collectAsStateWithLifecycle()
+    val waiting = remember(waitingEntries, chatId) { dev.locus.feature.chat.waitingBanner(waitingEntries, exclude = setOf(chatId)) }
     // The `@` list: the session folder's files, for an agent on the phone.
     val where = header?.where
     val projectId = header?.projectId
@@ -116,6 +119,7 @@ fun ExternalChatRoute(
             sessions = sessions,
             quota = quota,
             chatCredits = chatCredits,
+            waiting = waiting,
         )
     }
 }
@@ -171,6 +175,8 @@ private fun externalActions(
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
+    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion),
+    onOpenWaiting = onOpenChat,
 )
 
 @Composable
@@ -202,6 +208,8 @@ internal fun ExternalChatScreen(
     now: Long = System.currentTimeMillis(),
     /** The other agents, for `/acp` and their words ("Switch to"). */
     others: List<AgentRow> = emptyList(),
+    /** Other chats waiting for the user: the banner above the dock. */
+    waiting: dev.locus.feature.chat.WaitingBannerState? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
@@ -240,9 +248,12 @@ internal fun ExternalChatScreen(
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, state, others, setText, actions.onSwitch),
                 )
-                ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) {
-                    actions.onSend(text)
-                    text = ""
+                androidx.compose.foundation.layout.Column {
+                    dev.locus.feature.chat.WaitingChatsSlot(waiting, actions.onOpenWaiting, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs))
+                    ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) {
+                        actions.onSend(text)
+                        text = ""
+                    }
                 }
             }
         },
@@ -362,6 +373,7 @@ private fun ChatDock(
         Column(Modifier.heightIn(max = Sizes.inlineScroll * 2).verticalScroll(rememberScrollState())) {
             PhaseBanner(header, state, actions, sheets)
             state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
+            state.questions.forEach { q -> ExternalQuestionCard(q, header.spec.name, actions.questions) }
         }
         ExternalComposer(
             text = text,
