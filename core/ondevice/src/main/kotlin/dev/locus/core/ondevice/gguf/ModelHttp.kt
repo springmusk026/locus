@@ -4,6 +4,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.takeFrom
 import java.io.InputStream
+import kotlinx.coroutines.ensureActive
 
 /**
  * The network model downloads use (docs/design/llamacpp.md, "Getting models"). The app's
@@ -26,8 +27,17 @@ interface ModelNetwork {
     }
 }
 
-/** A download or API call that failed. [retryable]: trying again later can work (network, server). */
-class DownloadException(message: String, val retryable: Boolean = true) : Exception(message)
+/**
+ * A download or API call that failed. [retryable]: trying again can work, so the row offers Retry.
+ * [autoRetry]: it's worth trying again by itself, later (a lost connection, a timeout, a server
+ * error), not something only the user can judge (a checksum mismatch that deleted the file).
+ */
+class DownloadException(
+    message: String,
+    val retryable: Boolean = true,
+    val autoRetry: Boolean = retryable,
+    cause: Throwable? = null,
+) : Exception(message, cause)
 
 /**
  * HTTPS GETs for models: the Hub API and file downloads. Every hop, the first and each redirect, must
@@ -76,10 +86,13 @@ class ModelHttp(private val network: ModelNetwork) {
                     }
                 }
             } catch (e: java.net.UnknownHostException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 // The pinned DNS refuses a private answer with a "Blocked:" message; anything else is offline.
                 if (e.message?.startsWith("Blocked:") == true) throw DownloadException(e.message!!, retryable = false)
                 throw DownloadException("No connection to ${url.host}. Check the internet connection.")
             } catch (e: java.io.IOException) {
+                // Cancelling the job closes the connection, which surfaces here as an I/O error: it stays a cancel.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 throw DownloadException("The connection to ${url.host} broke: ${e.message ?: e::class.simpleName}.")
             }
             when (outcome) {

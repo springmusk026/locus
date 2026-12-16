@@ -76,6 +76,8 @@ fun ExternalChatRoute(
     onOpenProject: (String) -> Unit = {},
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
+    /** Report and hide for the agent's replies (docs/design/report-reply.md). */
+    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
 ) {
     // Apart from the live reply and the terminals' output, which only the parts that show them read.
     val state by viewModel.screen.collectAsStateWithLifecycle()
@@ -108,6 +110,11 @@ fun ExternalChatRoute(
         onSaveExport = viewModel::saveExport,
         focusMessageId = focusMessageId,
     )
+    // Report and hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat.
+    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
+    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
+    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
+    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
         ExternalChatScreen(
             header = header,
@@ -133,6 +140,7 @@ fun ExternalChatRoute(
             listenOnOpen = startVoice,
             onOpenWorkspaceFile = onOpenWorkspaceFile,
         )
+    }
     }
 }
 
@@ -355,7 +363,10 @@ private fun ChatBody(
             val links = remember(state.transcript.items, body.openFile) {
                 LinkContext(outsideContent = true, namedHosts = userHosts(state.transcript.items), openFile = body.openFile)
             }
-            val parts = TranscriptParts(header.spec.name, actions.changes, body.extras, readAloud, links, body.streamed, body.terminals)
+            val parts = TranscriptParts(
+                header.spec.name, actions.changes, body.extras, readAloud, links, body.streamed, body.terminals,
+                reportModel = externalModel(state, header.spec.name), rows = body.rows,
+            )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey)
         }
     }

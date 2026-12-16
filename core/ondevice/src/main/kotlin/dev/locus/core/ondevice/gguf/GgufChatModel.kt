@@ -6,7 +6,6 @@ import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmFailure
-import dev.locus.core.llm.StopReason
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Part
 import dev.locus.core.model.PowerPolicy
@@ -14,6 +13,7 @@ import dev.locus.core.model.TokenUsage
 import dev.locus.core.ondevice.Accelerator
 import dev.locus.core.ondevice.HeatStop
 import dev.locus.core.ondevice.LIGHT_CPU_THREADS
+import dev.locus.core.ondevice.onDeviceStopReason
 import dev.locus.core.ondevice.LIGHT_MAX_OUTPUT_TOKENS
 import dev.locus.core.ondevice.OnDeviceEngines
 import dev.locus.core.ondevice.TurnSpeed
@@ -145,11 +145,11 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                     AssistantTurn(
                         text = text,
                         toolCalls = calls,
-                        stopReason = when {
-                            calls.isNotEmpty() -> StopReason.TOOL_USE
-                            reply.stop == "length" || reply.stop == "context" -> StopReason.MAX_TOKENS
-                            else -> StopReason.END_TURN
-                        },
+                        // Stopped for heat is cut off too, like the length and context limits.
+                        stopReason = onDeviceStopReason(
+                            hasCalls = calls.isNotEmpty(),
+                            cutOff = stoppedHot.get() || reply.stop == "length" || reply.stop == "context",
+                        ),
                         format = ApiFormat.ON_DEVICE,
                         rawPayload = null,
                         usage = TokenUsage(input = reply.promptTokens, output = reply.generatedTokens, cacheRead = reply.reusedTokens),

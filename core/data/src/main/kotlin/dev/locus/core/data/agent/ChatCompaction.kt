@@ -103,8 +103,8 @@ internal class ChatCompaction(
         val turn = model.stream(compactionRequest(conversation, history, chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
             .filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn.usage, startedAt)
+        Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
-        if (summary.length < Compaction.MIN_SUMMARY_CHARS) error("the model returned no summary")
         conversations.append(
             Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(Compaction.checkpoint(summary, history, provider.contextWindow)), System.currentTimeMillis()),
         )
@@ -140,8 +140,8 @@ internal class ChatCompaction(
         val request = compactionRequest(conversation, context, chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
         val turn = model.stream(request).filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn.usage, startedAt)
+        Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
-        if (summary.length < Compaction.MIN_SUMMARY_CHARS) error("the model returned no summary")
         val checkpoint = Compaction.checkpointFrom(summary, context, from.start, provider.contextWindow, clearing = clearing)
         val leaf = conversations.activeLeaf(conversationId)
         slot.update(conversationId) { it.withProgress(null).copy(summaryDraft = SummaryDraft(messageId, leaf, checkpoint)) }

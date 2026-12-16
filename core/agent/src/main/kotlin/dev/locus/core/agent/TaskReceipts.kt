@@ -32,6 +32,9 @@ import dev.locus.core.agent.workflow.WorkflowRender
  * Pure, so every field is tested from fixtures. Receipts are UI only and never reach a model.
  */
 object TaskReceipts {
+    /** Activity entries that record something other than a tool decision. */
+    private val NOT_DECISIONS = setOf(TASK_BUDGET_ENTRY, dev.locus.core.model.ProjectRules.ENTRY, dev.locus.core.model.REPLY_REPORT_ENTRY)
+
 
     /** One model request: who answered, what it used, when it was stored. */
     data class Usage(
@@ -165,7 +168,7 @@ object TaskReceipts {
         }
 
         val chats = started.mapTo(HashSet()) { it.conversationId } + record.conversationId
-        val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName != TASK_BUDGET_ENTRY && it.toolName != dev.locus.core.model.ProjectRules.ENTRY }.map { it.decision }
+        val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName !in NOT_DECISIONS }.map { it.decision }
         val approvals = ReceiptApprovals(
             approved = decisions.count { it in ReceiptApprovals.APPROVED },
             declined = decisions.count { it in ReceiptApprovals.DECLINED },

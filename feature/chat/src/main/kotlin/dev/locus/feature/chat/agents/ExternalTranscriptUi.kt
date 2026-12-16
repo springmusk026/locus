@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
@@ -20,6 +21,7 @@ import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.feature.chat.ArchivedReplyText
+import dev.locus.feature.chat.ReplyRef
 import dev.locus.feature.chat.ChangesCard
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatTranscriptList
@@ -90,7 +92,11 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
         if (row.streaming) {
             LiveReply(parts.streamed)
         } else if (row.text.isNotBlank()) {
-            ArchivedReplyText(row.text, reading = parts.readAloud.reading == row.key, onReadAloud = { parts.readAloud.toggle(row.key, row.text) })
+            // Report and Hide in its menu, as a Locus reply has (docs/design/report-reply.md).
+            ArchivedReplyText(
+                row.text, reading = parts.readAloud.reading == row.key, onReadAloud = { parts.readAloud.toggle(row.key, row.text) },
+                report = ReplyRef(row.key, parts.reportModel, prompt = { externalPromptBefore(parts.rows, row.key) }),
+            )
         }
         ReplyFiles(row.item.files, row.refs, parts.extras.files)
     }
@@ -124,4 +130,18 @@ private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical
     ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION -> Tone.Caution
     else -> Tone.Neutral
+}
+
+/** The model a coding agent's reply came from, for a report: the agent, and its model option when it has one ("claude-code · sonnet"). */
+internal fun externalModel(state: ExternalChatState, agentName: String): String {
+    val agent = state.agent?.name?.ifBlank { null } ?: agentName
+    val model = state.options.firstOrNull { it.category == "model" || it.id == "model" }?.current?.ifBlank { null }
+    return if (model == null) agent else "$agent · $model"
+}
+
+/** The user's message before reply [key] in a coding agent's transcript. */
+internal fun externalPromptBefore(rows: List<ExternalRow>, key: String): String? {
+    val at = rows.indexOfFirst { it.key == key }
+    if (at < 0) return null
+    return rows.subList(0, at).filterIsInstance<ExternalRow.User>().lastOrNull()?.item?.text?.ifBlank { null }
 }

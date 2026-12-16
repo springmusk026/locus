@@ -102,6 +102,8 @@ sealed interface ChatItem {
         val model: dev.locus.core.model.ModelRef? = null,
         /** Set when the turn answered a Compare send: "Keep this one", or that this one was kept. UI only. */
         val compare: ComparePick? = null,
+        /** The model id that wrote it, as saved with the reply; null for older replies. For a report (docs/design/report-reply.md). */
+        val replyModel: String? = null,
     ) : ChatItem
 
     /** The end of a turn that has no reply text) (it stopped, failed or ended on a step): its branch controls. */
@@ -1633,7 +1635,7 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                 return@forEach
             }
             message.reasoning?.let { r -> add(ChatItem.Thought("${message.id}:thought", r.content, r.durationMs, inSteps = message.toolCalls.isNotEmpty())) }
-            if (message.text.isNotBlank()) add(ChatItem.Assistant(message.id, message.text, fallbackNote = fallbackNote(message)))
+            if (message.text.isNotBlank()) add(ChatItem.Assistant(message.id, message.text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }))
             message.toolCalls.forEach { made ->
                 // A tool run through call_tool shows as that tool (docs/design/tool-discovery.md).
                 val call = dev.locus.core.model.DiscoveryTools.unwrap(made.name, made.argumentsJson)

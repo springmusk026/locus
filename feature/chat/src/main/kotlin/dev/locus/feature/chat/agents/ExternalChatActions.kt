@@ -137,4 +137,7 @@ internal class TranscriptParts(
     val links: dev.locus.feature.chat.LinkContext,
     val streamed: () -> String,
     val terminals: () -> Map<String, dev.locus.core.data.acp.ExternalTerminalView>,
+    /** The model a reply is reported as ([externalModel]); the rows, for the message a reply answered. */
+    val reportModel: String = agentName,
+    val rows: List<ExternalRow> = emptyList(),
 )

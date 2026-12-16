@@ -490,6 +490,16 @@ class SettingsScreenshots : ScreenshotTest() {
         snap("settings-about", heightDp = 1600) { AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState()) }
     }
 
+    /** A build with `-Plocus.privacyUrl`: Privacy policy under the privacy map. */
+    @Test
+    fun aboutPrivacyPolicy() {
+        val vm = UpdatesViewModel(graph.updates())
+        runBlocking { withTimeout(10_000) { vm.uiState.first { it.info != null } } }
+        snap("settings-about-privacy-policy", heightDp = 1700) {
+            AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState(), privacyUrl = "https://example.org/locus/privacy")
+        }
+    }
+
     // ---- Where your data goes, the privacy map (docs/design/privacy-map.md): set up, and nothing set up
 
     private val privacyConfigured: PrivacyMap by lazy {
@@ -632,6 +642,18 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test
     fun chatGptSignedOut() = snap("settings-chatgpt-signed-out", heightDp = 300) {
         OnScreen { ChatGptAccountSection("chatgpt", signedIn = false, email = null, actions = ChatGptActions.None) }
+    }
+
+    /** The Google Play build: a ChatGPT provider saved before keeps working, with a note that new ones aren't offered. */
+    @Test
+    fun chatGptNotOffered() = snap("settings-chatgpt-not-offered", heightDp = 500) {
+        OnScreen { ChatGptAccountSection("chatgpt", signedIn = true, email = "maya.okafor@fastmail.com", actions = ChatGptActions({ _, _ -> null }, { _, _ -> }, {}, planOffered = false)) }
+    }
+
+    /** Signed out in the Play build (a restored backup, after Sign out): no Continue with ChatGPT, only the pointer to an API key. */
+    @Test
+    fun chatGptNotOfferedSignedOut() = snap("settings-chatgpt-not-offered-signed-out", heightDp = 400) {
+        OnScreen { ChatGptAccountSection("chatgpt", signedIn = false, email = null, actions = ChatGptActions({ _, _ -> null }, { _, _ -> }, {}, planOffered = false)) }
     }
 
     // ---- Every sheet and state not reached above

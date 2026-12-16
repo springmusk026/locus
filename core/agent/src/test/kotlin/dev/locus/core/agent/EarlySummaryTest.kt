@@ -280,6 +280,28 @@ class EarlySummaryTest {
     }
 
     @Test
+    fun `a background summary cut off, calling a tool or too short isn't used, and the ordinary one replaces it`() = runTest {
+        val bad = listOf(
+            summary.copy(stopReason = StopReason.MAX_TOKENS),
+            summary.copy(toolCalls = listOf(Part.ToolCall("s1", "touch", """{"path":"a.jpg"}""")), stopReason = StopReason.TOOL_USE),
+            summary.copy(text = "Renamed photos."),
+        )
+        for (turn in bad) {
+            val model = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 760), done), listOf(turn, summary), summaryDelay = 1)
+            val store = Store().apply { messages += task }
+            val events = loop(model, store).run(conversation, listOf(task)).toList()
+
+            assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+            assertEquals(2, model.summaryRequests.size, "the bad one, then the ordinary summary at the threshold")
+            // Not used, but billed: the provider answered.
+            assertEquals(1, events.count { it is AgentEvent.SummaryUnused })
+            val part = checkpointIn(store).checkpoint()
+            assertNull(part.coversUpTo)
+            assertTrue(summary.text in part.summary, part.summary)
+        }
+    }
+
+    @Test
     fun `too much after it falls back to the ordinary summary, and the unused one is billed`() = runTest {
         // Step 2 jumps from 770 to 1,350 tokens: keeping that after the summary would leave too big a context.
         val model = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 1_300), done), listOf(summary, summary), summaryDelay = 1)

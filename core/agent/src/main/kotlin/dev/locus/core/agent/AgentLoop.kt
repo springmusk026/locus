@@ -1187,11 +1187,11 @@ class AgentLoop(
         }
         budget?.record(turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second)
         turn.declinedAttempts.forEach { budget?.record(it.usage, serving.servedBy.first, it.model) }
-        val text = turn.text.trim()
-        if (text.length < Compaction.MIN_SUMMARY_CHARS) {
-            emit(AgentEvent.CompactionFailed("the model returned no summary"))
+        Compaction.summaryProblem(turn)?.let { problem ->
+            emit(AgentEvent.CompactionFailed(problem))
             return false
         }
+        val text = turn.text.trim()
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, tainted)), clock())
         val replaced = transcript.size
         store.append(checkpoint)
@@ -1316,7 +1316,8 @@ class AgentLoop(
         val last = covered.lastOrNull()
         val kept = transcript.drop(covered.size)
         val limit = setup.limit
-        val usable = last != null && text.length >= Compaction.MIN_SUMMARY_CHARS && limit != null &&
+        // Checked as the ordinary summary is: one cut off, calling a tool or too short is never stored.
+        val usable = last != null && Compaction.summaryProblem(turn) == null && limit != null &&
             // The run's transcript still starts with what it summarised.
             transcript.size >= covered.size && transcript[covered.size - 1].id == last.id &&
             // The turns kept after it must not depend on the exact transcript before them (preserved thinking,
@@ -1583,11 +1584,13 @@ class AgentLoop(
             }
         }
         val first = into.size
+        // Calls whose audit entry was being written: one that failed there is never written a second time.
+        val recorded = mutableSetOf<String>()
         try {
             for (deferred in running) {
                 val (ran, events) = deferred.await().getOrThrow()
                 events.forEach { emit(it) }
-                val (part, event) = settle(conversationId, ran, taint)
+                val (part, event) = settle(conversationId, ran, taint, recorded)
                 into += part
                 emit(event)
             }
@@ -1601,7 +1604,7 @@ class AgentLoop(
                     // A call cancelled with the run didn't finish; one that failed did, with its error.
                     val ran = if (deferred.isCompleted && !deferred.isCancelled) runCatching { deferred.await().getOrThrow().first } else null
                     into += when {
-                        ran?.isSuccess == true -> runCatching { settle(conversationId, ran.getOrThrow(), taint).first }.getOrElse { skipped(call, internalError(it)) }
+                        ran?.isSuccess == true -> settleAfter(e, conversationId, ran.getOrThrow(), taint, recorded)
                         ran != null -> skipped(call, internalError(ran.exceptionOrNull()!!))
                         e is CancellationException -> skipped(call, CANCELLED)
                         else -> skipped(call, internalError(e))
@@ -1610,6 +1613,17 @@ class AgentLoop(
             }
             throw e
         }
+    }
+
+    /**
+     * The result of a call in a batch that finished but wasn't settled when [e] stopped the batch ([executeTogether]).
+     * One whose audit entry was already being written when it happened (its id in [recorded]) isn't written again:
+     * after a cancellation it keeps its real result, after a failure it's answered as stopped by an internal error.
+     */
+    private suspend fun settleAfter(e: Throwable, conversationId: String, ran: Ran, taint: RunTaint, recorded: Set<String>): Part.ToolResult {
+        val writing = ran.call.id in recorded
+        if (writing && e !is CancellationException) return skipped(ran.original, internalError(e))
+        return runCatching { settle(conversationId, ran, taint, audit = !writing).first }.getOrElse { skipped(ran.original, internalError(it)) }
     }
 
     /** The run's taint and loaded skills, from its scope and what [history] holds, plus [extra] sources. */
@@ -1710,7 +1724,15 @@ class AgentLoop(
      * returns the result with the [AgentEvent.ToolFinished] still to emit. A cancelled batch settles the calls that
      * already finished this way, since a cancelled flow can't emit.
      */
-    private suspend fun settle(conversationId: String, ran: Ran, taint: RunTaint): Pair<Part.ToolResult, AgentEvent> {
+    private suspend fun settle(
+        conversationId: String,
+        ran: Ran,
+        taint: RunTaint,
+        /** Gets the call's id just before its audit entry is written ([executeTogether] never writes it twice). */
+        recorded: MutableSet<String>? = null,
+        /** False: the entry was written (or was being written) already; only the result is built. */
+        audit: Boolean = true,
+    ): Pair<Part.ToolResult, AgentEvent> {
         val call = ran.call
         val decision = ran.decision
         val result = ran.result
@@ -1735,20 +1757,23 @@ class AgentLoop(
         if (decision in RAN && call.name == "skill_use" && !result.isError) SkillScope.loadedName(result.content)?.let { taint.skills.active += it }
 
         val bounded = bound(ran.tool, call.name, result)
-        store.record(
-            AuditEntry(
-                id = ids(),
-                conversationId = conversationId,
-                callId = call.id,
-                toolName = call.name,
-                argumentsJson = call.argumentsJson,
-                decision = decision,
-                resultPreview = bounded.content.take(500).let { preview -> reviewed?.prefix(preview) ?: preview },
-                isError = bounded.isError,
-                startedAt = startedAt,
-                finishedAt = clock(),
-            ),
-        )
+        if (audit) {
+            recorded?.add(call.id)
+            store.record(
+                AuditEntry(
+                    id = ids(),
+                    conversationId = conversationId,
+                    callId = call.id,
+                    toolName = call.name,
+                    argumentsJson = call.argumentsJson,
+                    decision = decision,
+                    resultPreview = bounded.content.take(500).let { preview -> reviewed?.prefix(preview) ?: preview },
+                    isError = bounded.isError,
+                    startedAt = startedAt,
+                    finishedAt = clock(),
+                ),
+            )
+        }
         val event = AgentEvent.ToolFinished(call.id, call.name, bounded, decision)
         // The result answers the call the model made: a call_tool's keeps that name, which providers match it by.
         // It says who let an asking call run, so the model can't tell the user "after you approved it" when the

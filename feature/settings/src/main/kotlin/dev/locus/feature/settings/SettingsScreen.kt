@@ -105,7 +105,8 @@ fun SettingsRoute(
         onDeleteSsh = viewModel::deleteSshHost,
         onSetIntegrationKey = viewModel::setIntegrationKey,
         onListModels = viewModel::listModels,
-        chatGpt = ChatGptActions(viewModel::signInChatGpt, viewModel::signOutChatGpt, { viewModel.discardChatGpt(it) }),
+        chatGpt = ChatGptActions(viewModel::signInChatGpt, viewModel::signOutChatGpt, { viewModel.discardChatGpt(it) }, planOffered = viewModel.store.chatGptPlanOffered),
+        privacyUrl = viewModel.store.privacyUrl,
         telegram = viewModel.telegramActions,
         email = viewModel.emailActions,
         reachMe = viewModel.reachMeActions,
@@ -173,6 +174,8 @@ internal object SettingsTrail {
 @Composable
 internal fun SettingsScreen(
     state: SettingsUiState,
+    /** The privacy policy About & privacy links to; empty leaves the row out (docs/research/google-play.md §6). */
+    privacyUrl: String = "",
     onBack: () -> Unit,
     initialPage: SettingsDestination? = null,
     onOpenConnectors: () -> Unit,
@@ -315,7 +318,7 @@ internal fun SettingsScreen(
                 val (lock, lockActions) = rememberAppLockSection(hiltViewModel())
                 AboutSettings(
                     onBack = back, onRunSetup = onRunSetup, onOpenDiagnostics = { open(SettingsPage.Diagnostics) }, onOpenActivity = onOpenActivity,
-                    onOpenPrivacy = { open(SettingsPage.Privacy) }, lock = lock, lockActions = lockActions,
+                    onOpenPrivacy = { open(SettingsPage.Privacy) }, lock = lock, lockActions = lockActions, privacyUrl = privacyUrl,
                 )
             }
             SettingsPage.Privacy -> PrivacyRoute(

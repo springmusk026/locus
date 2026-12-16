@@ -33,7 +33,10 @@ internal fun AboutSettings(
     /** Lock Locus (docs/design/app-lock.md); null leaves the section out. */
     lock: AppLockSectionState? = null,
     lockActions: AppLockSectionActions = AppLockSectionActions(),
+    /** The privacy policy page (`-Plocus.privacyUrl`); empty leaves the row out. */
+    privacyUrl: String = "",
 ) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val version = appVersion()
     val updates by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val updateActions = remember(updatesViewModel) { updatesViewModel.actions() }
@@ -54,6 +57,17 @@ internal fun AboutSettings(
                     leading = { IconTile(LocusIcons.Shield) },
                     trailing = { RowChevron() },
                 )
+                privacyPolicyLink(privacyUrl)?.let { link ->
+                    GroupDivider(inset = Insets.iconRow)
+                    ListRow(
+                        title = stringResource(R.string.settings_about_privacy_policy_title),
+                        subtitle = stringResource(R.string.settings_about_privacy_policy_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = { uriHandler.openUri(link) },
+                        leading = { IconTile(LocusIcons.Note) },
+                        trailing = { androidx.compose.material3.Icon(LocusIcons.OpenExternal, contentDescription = null) },
+                    )
+                }
             }
         }
         item { DestinationLink(destinationPath(stringResource(R.string.settings_about_activity_name)), onNavigate = onOpenActivity, modifier = NotePadding, hint = stringResource(R.string.settings_about_activity_hint)) }
@@ -101,3 +115,6 @@ internal fun AboutSettings(
         }
     }
 }
+
+/** The privacy policy row's address: the build's `locus.privacyUrl` when it's an https address; null leaves the row out. */
+internal fun privacyPolicyLink(url: String): String? = url.trim().takeIf { it.startsWith("https://") && it.length > "https://".length }

@@ -18,6 +18,7 @@
     <string name="data_linux_reinstalled_with">Se reinstaló Linux con %1$s.</string>
     <string name="data_linux_installed">Se instaló %1$s.</string>
     <string name="data_linux_cancelled">Cancelado. No se conservó nada de lo descargado.</string>
+    <string name="data_linux_not_started">No se pudo iniciar la configuración de Linux (%1$s). Inténtalo de nuevo.</string>
     <string name="data_linux_repaired">Reparado. Alpine Linux %1$s arranca con normalidad.</string>
     <string name="data_linux_removed">Se quitó Linux. Los archivos de tu espacio de trabajo siguen aquí.</string>
     <string name="data_linux_update_timed_out">apk update agotó el tiempo de espera.</string>

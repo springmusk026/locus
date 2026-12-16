@@ -245,6 +245,8 @@ fun LinuxHealthRoute(
         )
     }
     if (phantomHelp) PhantomHelpSheet(report?.phantom, onDismiss = { phantomHelp = false })
+    val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
+    consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
 }
 
 /** How the checks' buttons run and show progress; one fix at a time. */
