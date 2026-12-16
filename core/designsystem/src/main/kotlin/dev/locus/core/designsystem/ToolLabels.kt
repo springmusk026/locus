@@ -123,6 +123,7 @@ private val phraseRes: Map<ToolPhrase, PhraseRes> = EnumMap<ToolPhrase, PhraseRe
             ToolPhrase.ASK_USER to PhraseRes(past = R.string.designsystem_tool_ask_user_past, present = R.string.designsystem_tool_ask_user_present),
             ToolPhrase.TASK_BUDGET_PAUSED to PhraseRes(past = R.string.designsystem_tool_task_budget_paused_past, present = R.string.designsystem_tool_task_budget_paused_present),
             ToolPhrase.TASK_BUDGET to PhraseRes(past = R.string.designsystem_tool_task_budget_past, present = R.string.designsystem_tool_task_budget_present),
+            ToolPhrase.REPORT_REPLY to PhraseRes(past = R.string.designsystem_tool_report_reply_past, present = R.string.designsystem_tool_report_reply_present),
             ToolPhrase.PROJECT_RULE to PhraseRes(past = R.string.designsystem_tool_project_rule_past, present = R.string.designsystem_tool_project_rule_present),
             ToolPhrase.RUN_COMMAND to PhraseRes(past = R.string.designsystem_tool_run_command_past, present = R.string.designsystem_tool_run_command_present),
             ToolPhrase.REMEMBER to PhraseRes(past = R.string.designsystem_tool_remember_past, present = R.string.designsystem_tool_remember_present),

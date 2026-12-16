@@ -22,6 +22,7 @@ import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.feature.chat.ArchivedReplyText
+import dev.locus.feature.chat.ReplyRef
 import dev.locus.feature.chat.ChangeActions
 import dev.locus.feature.chat.ChangesCard
 import dev.locus.feature.chat.ChatItem
@@ -63,14 +64,14 @@ internal fun Transcript(
             // replaces while the list scrolls can be left drawn over the reply.
             val transient = row is ExternalRow.Working || row is ExternalRow.Live
             Box(if (transient) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) {
-                TranscriptLine(row, state, changeActions, agentName, extras, readAloud)
+                TranscriptLine(row, state, changeActions, agentName, extras, readAloud, rows)
             }
         }
     }
 }
 
 @Composable
-private fun TranscriptLine(row: ExternalRow, state: ExternalChatState, changeActions: ChangeActions, agentName: String, extras: TranscriptExtras, readAloud: ReadAloud) {
+private fun TranscriptLine(row: ExternalRow, state: ExternalChatState, changeActions: ChangeActions, agentName: String, extras: TranscriptExtras, readAloud: ReadAloud, rows: List<ExternalRow>) {
     when (row) {
         ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, agentName), Modifier.fillMaxWidth())
         is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, agentName) }, Modifier.fillMaxWidth())
@@ -82,7 +83,10 @@ private fun TranscriptLine(row: ExternalRow, state: ExternalChatState, changeAct
                 if (row.streaming) {
                     StreamingAssistantMarkdown(row.text)
                 } else {
-                    ArchivedReplyText(row.text, reading = readAloud.reading == row.key, onReadAloud = { readAloud.toggle(row.key, row.text) })
+                    ArchivedReplyText(
+                        row.text, reading = readAloud.reading == row.key, onReadAloud = { readAloud.toggle(row.key, row.text) },
+                        report = ReplyRef(row.key, externalModel(state, agentName), prompt = { externalPromptBefore(rows, row.key) }),
+                    )
                 }
             }
             ReplyFiles(row.item.files, row.refs, extras.files)
@@ -114,4 +118,18 @@ private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical
     ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION -> Tone.Caution
     else -> Tone.Neutral
+}
+
+/** The model a coding agent's reply came from, for a report: the agent, and its model option when it has one ("claude-code · sonnet"). */
+internal fun externalModel(state: ExternalChatState, agentName: String): String {
+    val agent = state.agent?.name?.ifBlank { null } ?: agentName
+    val model = state.options.firstOrNull { it.category == "model" || it.id == "model" }?.current?.ifBlank { null }
+    return if (model == null) agent else "$agent · $model"
+}
+
+/** The user's message before reply [key] in a coding agent's transcript. */
+internal fun externalPromptBefore(rows: List<ExternalRow>, key: String): String? {
+    val at = rows.indexOfFirst { it.key == key }
+    if (at < 0) return null
+    return rows.subList(0, at).filterIsInstance<ExternalRow.User>().lastOrNull()?.item?.text?.ifBlank { null }
 }

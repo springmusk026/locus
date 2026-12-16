@@ -40,6 +40,19 @@ android {
         val updateCheck = if (playStore) "false" else providers.gradleProperty("locus.updateCheck").orNull?.trim()?.lowercase() ?: "true"
         require(updateCheck == "true" || updateCheck == "false") { "locus.updateCheck must be true or false, was $updateCheck" }
         buildConfigField("boolean", "UPDATE_CHECK_ENABLED", updateCheck)
+        // Play compliance (docs/research/google-play.md §5, §6, §9). `-Plocus.reportUrl=https://…` is where
+        // "Report" on a reply posts (tools/report-endpoint); empty, the sheet only hides the reply and links
+        // to a GitHub issue. `-Plocus.privacyUrl=https://…` adds Privacy policy to About & privacy.
+        fun httpsUrl(name: String): String {
+            val url = providers.gradleProperty(name).orNull?.trim().orEmpty()
+            require(url.isEmpty() || (url.startsWith("https://") && url.none { it == '"' || it == '\\' || it.isWhitespace() })) { "$name must be empty or an https:// URL, was $url" }
+            return url
+        }
+        buildConfigField("String", "REPORT_URL", "\"${httpsUrl("locus.reportUrl")}\"")
+        buildConfigField("String", "PRIVACY_URL", "\"${httpsUrl("locus.privacyUrl")}\"")
+        // The ChatGPT-plan sign-in (Codex OAuth) isn't offered in the Play build: Play's Device and Network
+        // Abuse policy and OpenAI's terms for third-party apps (google-play.md §5). A saved one keeps working.
+        buildConfigField("boolean", "CHATGPT_PLAN_OFFERED", (!playStore).toString())
 
         // Instrumentation tests (docs/TESTING.md): a Hilt test application that starts as LocusApplication
         // does, with a scripted model provider. They run against the debug app (dev.locus.debug), never

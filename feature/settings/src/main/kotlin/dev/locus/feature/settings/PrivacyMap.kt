@@ -35,6 +35,8 @@ internal data class PrivacyMap(
     /** Names of the user's own coding-agent commands (Coding agents → Custom). */
     val customAgents: List<String>,
     val updates: UpdatesDestination?,
+    /** Where Report on a reply sends (`-Plocus.reportUrl`); null when this build sends no reports. */
+    val reports: String? = null,
 )
 
 /** A model provider: [host] is null for one that runs on this phone. [proxy] is "host:port" when its requests go through one. */
@@ -121,6 +123,8 @@ internal fun privacyMap(
     extras: PrivacyExtras,
     updates: UpdateInfo?,
     now: Long,
+    /** The report endpoint's host, when this build sends reports. */
+    reportHost: String? = null,
 ): PrivacyMap = PrivacyMap(
     providers = modelDestinations(settings),
     helper = helperDestination(settings),
@@ -133,6 +137,7 @@ internal fun privacyMap(
     machines = settings.sshHosts,
     customAgents = settings.customAgents.map { it.name },
     updates = updates?.let(::updatesDestination),
+    reports = reportHost,
 )
 
 /** Every provider, the default first, then as Settings → Models lists them. */

@@ -26,7 +26,7 @@ class LinuxViewModelTest {
         try {
             val g = TestGraph(backgroundScope)
             var closed = 0
-            val vm = host.add(LinuxViewModel(g.linuxSetup, g.linux) { closed++ })
+            val vm = host.add(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository) { closed++ })
             backgroundScope.launch { vm.uiState.collect {} }
 
             val offer = vm.uiState.first { it.panel is LinuxPanel.NotInstalled }

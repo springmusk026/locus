@@ -83,6 +83,9 @@ fun LinuxCard(
     viewModel: LinuxViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
+    val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
+    consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
     val feedback = Locus.feedback
     val resources = LocalResources.current
     LaunchedEffect(state.message) {
