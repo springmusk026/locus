@@ -137,9 +137,13 @@ and quotes the provider.
 **A summary is checked before it replaces anything.** Every path that stores one (a run's ordinary
 summary, the summary started early, Compact now and Summarise from here) checks the reply with
 `Compaction.summaryProblem` and keeps the history as it was when it's cut off at the length limit
-(`max_tokens`, or a paused turn), calls a tool instead of answering, or is shorter than
+(`max_tokens`, or a paused turn), is a refusal, calls a tool instead of answering, or is shorter than
 `MIN_SUMMARY_CHARS`. Before, only the length was checked, so a summary cut off mid-sentence could
-replace the whole history. A rejected summary is still billed; a run carries on uncompacted (the chat
+replace the whole history. On-device models say they were cut off too: llama.cpp reports its length and
+context stops, and a reply stopped for heat counts as cut off. LiteRT-LM (0.19) doesn't say why decoding
+ended (`MessageCallback.onDone()` has no reason), so Locus treats a reply that stopped for heat, or that
+decoded light mode's whole output cap (the runtime's decode count), as cut off; a reply that hit the context
+window without the cap isn't detected. A rejected summary is still billed; a run carries on uncompacted (the chat
 says why), an early one falls back to the ordinary summary, and Compact now and Summarise from here
 show the reason as their error.
 

@@ -435,7 +435,8 @@ class AgentRunner @Inject constructor(
                 notes.forEach { queue.add(parentConversationId, "For $label, which finished before it read this: $it") }
             }
         }
-        scope.launch { recoverAtStartup() }
+        // Completed on the job's end as well: a recovery cancelled before its first line never reaches its finally.
+        scope.launch { recoverAtStartup() }.invokeOnCompletion { recovered.complete(Unit) }
         // Each chat shows whether its side jobs are on hold for heat or battery saver.
         scope.launch {
             deferred.paused.collect { all ->
@@ -1052,9 +1053,23 @@ class AgentRunner @Inject constructor(
         val record = RunRecord(UUID.randomUUID().toString(), keep)
         // Created lazily and started only once it holds the chat's slot, so a caller that loses the race
         // runs nothing and changes nothing.
-        val job = scope.launch(start = CoroutineStart.LAZY) { runJob(conversationId, record, task, coroutineContext[Job]!!, block) }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            record.ran = true
+            runJob(conversationId, record, task, coroutineContext[Job]!!, block)
+        }
         val started = takeSlot(conversationId, job) && startHeld(conversationId, auto, record, job)
+        // Stopped after it started but before its first line ran, runJob never runs: its cleanup does it here.
+        if (started) job.invokeOnCompletion { if (!record.ran) scope.launch(start = CoroutineStart.ATOMIC) { endUnstarted(conversationId, record, job) } }
         return if (started) record.id else null
+    }
+
+    /** A run stopped before its job's first line ([startRun]): what the user sent is kept, then the usual cleanup frees the slot. */
+    private suspend fun endUnstarted(conversationId: String, record: RunRecord, self: Job) {
+        try {
+            keepStopped(record)
+        } finally {
+            endJob(conversationId, record, null, kotlinx.coroutines.CancellationException("Stopped before it started"), self)
+        }
     }
 
     /**
@@ -1066,14 +1081,28 @@ class AgentRunner @Inject constructor(
         try {
             recovered.await()
         } catch (e: kotlinx.coroutines.CancellationException) {
-            record.keep?.let { keep -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { recovered.await(); keep() } }
+            keepStopped(record)
+            // Always the Stop itself, whatever keeping the message did.
             throw e
+        }
+    }
+
+    /**
+     * Stores what the user sent with a run stopped before it started ([RunRecord.keep]), once recovery is done. Not
+     * for a chat being deleted ([forget] drops it) or already gone; a failure to store it never hides the Stop.
+     */
+    private suspend fun keepStopped(record: RunRecord) {
+        if (record.keep == null) return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            recovered.await()
+            record.keep?.let { keep -> runCatching { keep() } }
         }
     }
 
     /** A message [append]s without running: not in an external agent's chat, with the plan-mode note a send would have. */
     private fun keepUnsent(conversationId: String, append: suspend (planNote: String?) -> Unit): suspend () -> Unit = {
-        if (!refusesExternal(conversationId)) append(ModeNote.PLAN_MODE.takeIf { conversations.get(conversationId)?.planMode == true })
+        val conversation = conversations.get(conversationId)
+        if (conversation != null && !conversation.external) append(ModeNote.PLAN_MODE.takeIf { conversation.planMode })
     }
 
     /** [edit]'s message, kept as the edit of [messageId] (the branch shown) when its run is stopped before it starts. */
@@ -1204,9 +1233,12 @@ class AgentRunner @Inject constructor(
     /** One run of a chat, from taking its slot to freeing it: the reply it ended with and how it ended. */
     private class RunRecord(
         val id: String,
-        /** Stores the user's message when the run is stopped before it starts ([startRun]); null when there's none. */
-        val keep: (suspend () -> Unit)? = null,
+        /** Stores the user's message when the run is stopped before it starts ([startRun]); null when there's none, or dropped by [forget]. */
+        @Volatile var keep: (suspend () -> Unit)? = null,
     ) {
+        /** Set by the job's first line: a job cancelled before it never ran runJob ([startRun]). */
+        @Volatile var ran = false
+
         /** The text of this run's latest reply; null when its latest reply had none (only tool calls). */
         @Volatile var reply: String? = null
         val result = CompletableDeferred<BackgroundRun>()
@@ -1268,6 +1300,8 @@ class AgentRunner @Inject constructor(
      * it is taken over and stops at its next step boundary, with nothing queued to continue.
      */
     suspend fun forget(conversationId: String) {
+        // A run stopped before it started keeps nothing in a chat that's going.
+        runRecords[conversationId]?.keep = null
         queue.clear(conversationId)
         overrides.drop(conversationId)
         takeovers[conversationId]?.let { takeOver(conversationId, it) }
@@ -1446,7 +1480,10 @@ class AgentRunner @Inject constructor(
         if (recovery.missingResults.isNotEmpty()) {
             conversations.append(Message(UUID.randomUUID().toString(), conversationId, Role.TOOL, recovery.missingResults, System.currentTimeMillis()))
         }
-        if (recovery.unfinished) {
+        // Not when a run of the user's is waiting for recovery to take the chat on: it finishes the turn, so there's
+        // nothing to Continue (and the run's own end never clears the mark).
+        val waiting = jobs[conversationId]?.let { it !in quietJobs } == true
+        if (recovery.unfinished && !waiting) {
             update(conversationId) { it.copy(interrupted = true).withNotice(RunNote.ClosedMidTask) }
         }
     }

@@ -144,6 +144,7 @@ class CompactionTest {
             summary.copy(stopReason = StopReason.MAX_TOKENS) to "cut off",
             summary.copy(toolCalls = listOf(Part.ToolCall("s1", "touch", """{"path":"a.jpg"}""")), stopReason = StopReason.TOOL_USE) to "called a tool",
             summary.copy(text = "Renamed photos.") to "no summary",
+            summary.copy(stopReason = StopReason.REFUSAL) to "declined",
         )
         for ((turn, reason) in bad) {
             val model = Scripted(touch("c1", 900), turn, done)

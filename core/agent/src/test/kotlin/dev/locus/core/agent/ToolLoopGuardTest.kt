@@ -211,18 +211,35 @@ class ToolLoopGuardTest {
     }
 
     @Test
-    fun `a step whose failing calls differ, or that has a success, doesn't count as a repeat`() {
+    fun `the same failing call beside a succeeding one, step after step, is stopped`() {
         val guard = ToolLoopGuard()
-        val same = Part.ToolCall("a", "web_search", """{"q":"rings"}""")
+        val write = Part.ToolCall("w", "write_file", """{"path":"a.txt"}""")
+        val status = Part.ToolCall("s", "job_status", "{}")
+        fun step(): ToolLoop? = guard.afterStep(
+            listOf(status, write),
+            listOf(Part.ToolResult("s", "job_status", "still running"), Part.ToolResult("w", "write_file", "Permission denied.", isError = true)),
+        )
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(step()) }
+        val loop = step()
+        assertEquals(ToolLoop.Kind.REPEATED, loop?.kind)
+        assertEquals("write_file", loop?.tool)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop?.count)
+    }
+
+    @Test
+    fun `a failure's streak ends at a step without it, and each failure keeps its own`() {
+        val guard = ToolLoopGuard()
+        val rings = Part.ToolCall("a", "web_search", """{"q":"rings"}""")
+        val moons = Part.ToolCall("b", "web_search", """{"q":"moons"}""")
         fun failed(c: Part.ToolCall) = Part.ToolResult(c.id, c.name, "No connection.", isError = true)
-        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(guard.afterStep(listOf(same), listOf(failed(same)))) }
-        // A step that also tried something else breaks the run of identical failures.
-        val other = Part.ToolCall("b", "web_search", """{"q":"moons"}""")
-        assertNull(guard.afterStep(listOf(same, other), listOf(failed(same), failed(other))))
-        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(guard.afterStep(listOf(same), listOf(failed(same)))) }
-        val ok = Part.ToolCall("c", "job_status", "{}")
-        assertNull(guard.afterStep(listOf(same, ok), listOf(failed(same), Part.ToolResult(ok.id, ok.name, "still running"))))
-        assertNull(guard.afterStep(listOf(same), listOf(failed(same))))
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(guard.afterStep(listOf(rings), listOf(failed(rings)))) }
+        // A step without it: the model tried something else.
+        assertNull(guard.afterStep(listOf(moons), listOf(failed(moons))))
+        assertNull(guard.afterStep(listOf(rings), listOf(failed(rings))))
+        // Two failures side by side each count once per step.
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 2) { assertNull(guard.afterStep(listOf(rings, moons), listOf(failed(rings), failed(moons)))) }
+        val loop = guard.afterStep(listOf(rings, moons), listOf(failed(rings), failed(moons)))
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop?.count)
     }
 
     @Test

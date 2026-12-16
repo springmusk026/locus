@@ -96,11 +96,12 @@ object Compaction {
      * Why [turn] can't stand in for the history it summarises, or null when it can. Every path that stores a
      * summary checks it (a run's ordinary and early summaries, Compact now, Summarise from here), and on a
      * problem the history stays as it was. A reply that stopped at the length limit (or paused mid-turn) is
-     * missing its end; one that calls a tool answered something else; one shorter than [MIN_SUMMARY_CHARS]
+     * missing its end; a refusal and one that calls a tool answered something else; one shorter than [MIN_SUMMARY_CHARS]
      * isn't a summary. The reason is said in the chat's notice.
      */
     fun summaryProblem(turn: AssistantTurn): String? = when {
         turn.stopReason == StopReason.MAX_TOKENS || turn.stopReason == StopReason.PAUSE_TURN -> "the summary was cut off before it ended"
+        turn.stopReason == StopReason.REFUSAL -> "the model declined to summarise"
         turn.toolCalls.isNotEmpty() -> "the model called a tool instead of summarising"
         turn.text.trim().length < MIN_SUMMARY_CHARS -> "the model returned no summary"
         else -> null

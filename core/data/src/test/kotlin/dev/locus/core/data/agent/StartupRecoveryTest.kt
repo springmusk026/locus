@@ -19,7 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,9 +47,9 @@ class StartupRecoveryTest {
         autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false,
     )
 
-    private fun TestGraph.answerAll() {
+    private fun TestGraph.answerAll(reply: String = "Done.") {
         http = { request ->
-            if (request.url.host == "llm.test") respond(ScriptedProvider.text("Done."), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            if (request.url.host == "llm.test") respond(ScriptedProvider.text(reply), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else respond("", HttpStatusCode.NotFound)
         }
     }
@@ -78,7 +81,18 @@ class StartupRecoveryTest {
         assertEquals(call + 1, result, history.joinToString { "${it.role}:${it.id}" })
     }
 
+    /** In the message tree, whatever branch the chat shows: [tag]'s cut-off call is answered right after it, and only that. */
+    private fun TestGraph.assertRecoveredFirstInTree(tag: String) {
+        val children = database.messageRows.filter { it.parentId == "a1$tag" }
+        assertEquals(1, children.size, "$tag: ${children.map { it.role }}")
+        assertEquals(Role.TOOL.name, children.single().role, tag)
+        assertTrue("k1$tag" in children.single().partsJson, tag)
+    }
+
     private var clock = 1_000L
+
+    /** AgentRunner's wait for a deleted chat's run (its FORGET_WAIT_MS). */
+    private val forgetWaitMs = 5_000L
     private fun assistant(chat: String, id: String, vararg parts: Part) = Message(id, chat, Role.ASSISTANT, parts.toList(), clock++)
 
     @Test
@@ -93,11 +107,18 @@ class StartupRecoveryTest {
         assertRecoveredFirst(history)
         assertEquals("and the hidden ones", history.last { it.role == Role.USER }.userText)
         assertEquals("Done.", history.last().text)
+        // Recovered while the run waited: the turn it ran finished it, so the chat doesn't offer Continue.
+        val state = g.runner.states.value.getValue(chat)
+        assertFalse(state.interrupted)
+        assertTrue(state.noticeNote != RunNote.ClosedMidTask, state.noticeNote.toString())
     }
 
     @Test
     fun `sends, edits, summaries, rewinds, branch switches and scheduled runs all wait for recovery`() = runTest {
         val g = graph()
+        // Long enough to be a summary, so Summarise from here leaves a draft.
+        val reply = "Listed the files: notes.md, plan.md and a hidden .env, nothing else in the folder."
+        g.answerAll(reply)
         val chats = listOf("send", "edit", "summary", "rewind", "branch", "scheduled").associateWith { g.cutOffChat(it) }
         val firstUser = chats.mapValues { (_, chat) -> g.conversations.history(chat).first { it.role == Role.USER }.id }
         // The branch chat shows an edit of its first message; the switch goes back to the cut-off branch.
@@ -124,19 +145,22 @@ class StartupRecoveryTest {
         assertFalse(scheduled.isCompleted)
 
         gate.complete(Unit)
-        assertEquals("Done.", scheduled.await().answer)
+        assertEquals(reply, scheduled.await().answer)
         rewind.await()
         chats.values.forEach { idleOf(runner, it) }
 
+        // Every cut-off call was answered right after it, before anything these wrote.
+        chats.keys.forEach { g.assertRecoveredFirstInTree(it) }
         assertRecoveredFirst(g.conversations.history(chats.getValue("send")), "send")
         assertRecoveredFirst(g.conversations.history(chats.getValue("scheduled")), "scheduled")
         assertTrue(g.conversations.activeLeaf(chats.getValue("branch")) != edited)
         assertRecoveredFirst(g.conversations.history(chats.getValue("branch")), "branch")
-        // The send and the edit ran after recovery, and Summarise from here ended one way or the other.
-        assertEquals("Done.", g.conversations.history(chats.getValue("send")).last().text)
-        assertEquals("Done.", g.conversations.history(chats.getValue("edit")).last().text)
+        assertEquals(reply, g.conversations.history(chats.getValue("send")).last().text)
+        assertEquals(reply, g.conversations.history(chats.getValue("edit")).last().text)
+        // Summarise from here read the recovered transcript and left its draft.
         val summary = runner.states.value.getValue(chats.getValue("summary"))
-        assertTrue(summary.errorNote != null || summary.summaryDraft != null, summary.toString())
+        assertNull(summary.errorNote, summary.errorNote.toString())
+        assertEquals(reply, summary.summaryDraft?.checkpoint?.summary)
     }
 
     @Test
@@ -199,6 +223,67 @@ class StartupRecoveryTest {
         assertNotNull(runner.sendFromApp(other, "check again", "[note]"))
         idleOf(runner, other)
         assertRecoveredFirst(g.conversations.history(other), "worker")
+    }
+
+    @Test
+    fun `a chat deleted while its stopped run waits for recovery gets nothing written`() = runTest {
+        val g = graph()
+        val chat = g.cutOffChat("gone")
+        val gate = CompletableDeferred<Unit>()
+        val runner = g.runner
+        runner.beforeRecovery = { gate.await() }
+        runner.send(chat, "and the hidden ones")
+        runCurrent()
+
+        // Deleting the chat stops its run, waits for it as long as it does, then deletes the rows.
+        val deleting = async {
+            runner.forget(chat)
+            g.conversations.delete(chat)
+        }
+        advanceTimeBy(forgetWaitMs + 1)
+        runCurrent()
+        assertTrue(deleting.isCompleted)
+        gate.complete(Unit)
+        runCurrent()
+        while (runner.activeCount > 0) delay(5)
+        runCurrent()
+
+        assertNull(g.conversations.get(chat))
+        assertTrue(g.database.messageRows.none { it.conversationId == chat && "and the hidden ones" in it.partsJson })
+    }
+
+    @Test
+    fun `a recovery cancelled before it started still lets everything run`() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        val g = TestGraph(scope, settings, dispatcher = StandardTestDispatcher(testScheduler)).also { it.answerAll() }
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val runner = g.runner
+        // The scope goes before recovery's first line ran.
+        scope.cancel()
+
+        val run = withTimeoutOrNull(60_000) { runCatching { runner.runInBackground(chat, "check the files") } }
+        assertNotNull(run, "everything would wait for recovery forever")
+    }
+
+    @Test
+    fun `stopped before its job first ran, a send keeps its message and frees the chat`() = runTest {
+        val g = graph()
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val runner = g.runner
+        runCurrent()
+
+        runner.send(chat, "hello")
+        // Stop before the job had its first turn on the thread.
+        runner.cancel(chat)
+        runCurrent()
+        while (runner.activeCount > 0) delay(5)
+        runCurrent()
+
+        assertFalse(runner.states.value.getValue(chat).running)
+        assertEquals(listOf("hello"), g.conversations.history(chat).map { it.userText })
+        assertEquals(0, g.chatRequests())
+        assertNotNull(runner.sendFromApp(chat, "again", "[note]"))
+        idleOf(runner, chat)
     }
 
     @Test
