@@ -43,15 +43,21 @@ class OpenAiChatModel(
         var withEffort = effort() != null
         var withCache = cacheHints(request).any
         var withUsage = true
+        // Strict schemas the provider refused: the request once more without them (StrictFallback).
+        var sending = request
+        var loose = false
         while (true) {
             var retryWithout = false
+            val wire = buildBody(sending, withEffort, withCache, withUsage)
+            val strictSent = !loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/chat/completions") {
                 if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), buildBody(request, withEffort, withCache, withUsage)))
+                setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->
                 val status = response.status.value
-                if ((withEffort || withCache || withUsage) && (status == 400 || status == 422)) {
+                val canRetry = withEffort || withCache || withUsage || strictSent
+                if (canRetry && (status == 400 || status == 422)) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
                     val lower = body.lowercase()
                     // A server that doesn't take the usage option: once more without it. The reply then has no usage.
@@ -76,9 +82,17 @@ class OpenAiChatModel(
                         retryWithout = true
                         return@execute
                     }
+                    // Last: only an error none of the checks above explains is put down to the strict schemas.
+                    if (strictSent && StrictFallback.refuses(body)) {
+                        sending = StrictFallback.loose(request)
+                        loose = true
+                        retryWithout = true
+                        return@execute
+                    }
                     throw httpError(config.name, status, body.take(2000), response.retryAfterMs())
                 }
                 response.throwIfFailed(config.name)
+                if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 var done = false
                 response.forEachSseEvent { sse ->
@@ -152,8 +166,10 @@ class OpenAiChatModel(
      * Every value is fixed per chat (the key comes from [PromptCacheKey]), so the bytes stay the same
      * from turn to turn.
      */
+    private fun host(): String? = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+
     internal fun cacheHints(request: ChatRequest): CacheHints {
-        val host = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+        val host = host()
         val key = request.cacheKey?.takeIf { it.isNotBlank() }
         return when (host) {
             "openrouter.ai" -> CacheHints(
@@ -212,7 +228,11 @@ class OpenAiChatModel(
                         putJsonObject("function") {
                             put("name", tool.name)
                             put("description", tool.description)
-                            put("parameters", tool.inputSchema)
+                            // Strict only for a chat created with it, on OpenAI's own API (StrictTools.openAi); gateways
+                            // and Gemini's compatibility layer get the schema as before, cleaned for what they accept.
+                            val strictSchema = if (host() == "api.openai.com") StrictTools.openAi(tool, config.model) else null
+                            put("parameters", strictSchema ?: ProviderSchemas.forHost(host(), tool.inputSchema))
+                            if (strictSchema != null) put("strict", true)
                         }
                     })
                 }

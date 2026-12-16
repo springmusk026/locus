@@ -259,8 +259,35 @@ class GgufInstallTest {
         val gone = GgufDownloads(g.context, answering(404), g.ggufModels)
         assertEquals(DownloadOutcome.Failed, gone.run(id) {})
         assertFalse((gone.download(id)!!.state as GgufDownloadState.Failed).retryable)
-        val busy = GgufDownloads(g.context, answering(503), g.ggufModels)
-        assertEquals(DownloadOutcome.RetryLater, busy.run(id) {})
+        // Its own folder: nothing here depends on when the first instance's start-up work runs.
+        val g2 = graph(this)
+        pending(g2, offer())
+        val busy = GgufDownloads(g2.context, answering(503), g2.ggufModels)
+        assertEquals(DownloadOutcome.RetryLater, busy.run(id) {}, "row=${busy.download(id)}")
+    }
+
+    /**
+     * Found as a flaky test: every instance rewrites downloads.json when it starts, and all of them
+     * wrote through one temporary name, so one renamed the file over the index while another was still
+     * writing into it. A reader then got an empty or spliced index and lost the row (and wrote that
+     * loss back). Many instances over one folder at once must never lose it.
+     */
+    @Test
+    fun instancesStartingTogetherNeverLoseTheIndex() = runBlocking {
+        val id = GgufDownloads.idFor(offer())
+        var lost = 0
+        repeat(20) {
+            val g = graph(this)
+            pending(g, offer())
+            val writers = (1..6).map { Thread { GgufDownloads(g.context, offline, g.ggufModels) } }
+            writers.forEach(Thread::start)
+            val end = System.nanoTime() + 20_000_000L
+            while (System.nanoTime() < end) {
+                if (GgufDownloads(g.context, offline, g.ggufModels).download(id) == null) lost++
+            }
+            writers.forEach(Thread::join)
+        }
+        assertEquals(0, lost, "instances that started with an empty list")
     }
 
     @Test

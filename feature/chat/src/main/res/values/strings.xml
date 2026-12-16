@@ -2065,6 +2065,7 @@
     <string name="external_gone_body">It was deleted.</string>
     <string name="external_back">Back</string>
     <string name="external_header" translatable="false">%1$s · %2$s</string>
+    <string name="external_header_where" translatable="false"> · %1$s</string>
     <string name="external_empty_title">Chat with %1$s</string>
     <string name="external_empty_where">%1$s, in %2$s</string>
     <string name="external_empty_tools">%1$s uses its own tools here: it runs commands and edits files without Locus\'s approvals. It asks you when it wants permission.</string>
@@ -2087,6 +2088,16 @@
     <string name="external_permission_allow">Allow</string>
     <string name="external_permission_deny">Deny</string>
     <string name="external_composer_placeholder">Message %1$s</string>
+    <string name="external_composer_busy">%1$s is working. Your next message can go when it\'s done.</string>
+    <string name="external_not_sent">Not sent</string>
+    <string name="external_unsent">Your message didn\'t reach %1$s.</string>
+    <string name="external_link_remote">%1$s is on %2$s, so it can\'t be opened on this phone.</string>
+    <string name="external_link_unreachable">Locus can\'t open %1$s: only files in the workspace open here.</string>
+    <string name="external_files_hint">Any file; Locus copies it into this chat\'s folder for the agent to read.</string>
+    <string name="external_attach_title">Some files weren\'t attached</string>
+    <string name="external_attach_too_big">%1$s: over 25 MB, too big to send to %2$s.</string>
+    <string name="external_attach_secret">%1$s: looks like a key or credential, so Locus won\'t send it to %2$s.</string>
+    <string name="external_attach_no_route">%1$s: couldn\'t be copied to %2$s\'s folder, and %2$s only takes small text files in a message.</string>
     <string name="external_mode_description">Mode: %1$s</string>
     <string name="external_mode_change">Change mode</string>
     <string name="external_connecting_start">Starting %1$s…</string>

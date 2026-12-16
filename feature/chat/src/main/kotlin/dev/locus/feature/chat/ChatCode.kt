@@ -41,6 +41,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.horizontalScrollEdges
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberCopyFeedback
 import dev.locus.core.markdown.FenceKind
@@ -80,6 +81,8 @@ internal fun chatMarkdownComponents(streaming: Boolean): MarkdownComponents = ma
         MarkdownCodeBlock(m.content, m.node, m.typography.code) { code, language, style -> LocusCodeCard(code, language, style, streaming) }
     },
     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
+    // A table that scrolls sideways shows it at its edges, in Locus's chat and an agent's alike.
+    table = { ChatTable(it) },
 )
 
 internal val SavedChatComponents = chatMarkdownComponents(streaming = false)
@@ -118,6 +121,7 @@ internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, st
             // A theme switch re-highlights from scratch rather than briefly showing the old colours.
             key(isDark) {
                 val text = rememberHighlighted(code, syntax, isDark, streaming)
+                val scroll = rememberScrollState()
                 Text(
                     text,
                     style = style,
@@ -125,7 +129,9 @@ internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, st
                     softWrap = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        // A long line fades at the edge it runs past, as a wide table does.
+                        .horizontalScrollEdges(scroll)
+                        .horizontalScroll(scroll)
                         .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
                 )
             }

@@ -12,7 +12,8 @@ import kotlinx.coroutines.Deferred
 /** What the chat can do; the route wires it to [ExternalChatViewModel]. */
 internal class ExternalChatActions(
     val onBack: () -> Unit = {},
-    val onSend: (String) -> Unit = {},
+    /** Sends the box's text; false when it can't go yet (a send is still going out), and the text stays in the box. */
+    val onSend: (String) -> Boolean = { true },
     val onStop: () -> Unit = {},
     val onAnswer: (Long, String?) -> Unit = { _, _ -> },
     val onMode: (String) -> Unit = {},
@@ -53,8 +54,29 @@ internal class ExternalChatActions(
     val onSwitch: (agentId: String, draft: String) -> Unit = { _, _ -> },
     /** The agent's questions (elicitation): answered, declined, or an opened link's Done. */
     val questions: ExternalQuestionActions = ExternalQuestionActions(),
-    /** Opens another chat that waits for the user (the waiting banner). */
+    /** The message that didn't reach the agent ([dev.locus.core.data.acp.ExternalChatState.unsent]). */
+    val unsent: UnsentActions = UnsentActions(),
+    /** Closes the dock's note about files that couldn't go. */
+    val onDismissAttachNotice: () -> Unit = {},
+)
+
+/** Send again, or Discard (which gives the text back, for the box), for a message that didn't reach the agent. */
+internal class UnsentActions(val onResend: () -> Unit = {}, val onDiscard: () -> String? = { null })
+
+/**
+ * What the chat's header and frame get from the app around it (docs/design/unified-agent-chats.md, "One frame"):
+ * the lock, other chats waiting, the project's page, saving an export, and where to open (a search result).
+ */
+internal class ExternalChrome(
+    /** The chat's title before the agent's session is open (the header needs the session). */
+    val title: String = "",
+    val lockButton: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+    val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},
+    val onOpenProject: ((String) -> Unit)? = null,
+    val onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
+    /** Open at this transcript item (a search result) rather than at the end. */
+    val focusMessageId: String? = null,
 )
 
 /** The earlier sessions sheet's actions. */
@@ -69,12 +91,8 @@ internal class SessionsActions(
 /** The chat's own sheets the dock's banners open: the sign-in sheet again, and the agent's output. */
 internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Unit = {})
 
-/** [this] for an agent that takes no pictures: the composer offers none. */
-internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
-    onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
-    onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
-    onRefreshQuota, onDraftChange, onUnadopt, onSwitch, questions, onOpenWaiting,
-)
+/** Files that couldn't go to the agent: each name and why (too big, a credential, nowhere to put it). */
+data class AttachNotice(val files: List<Pair<String, dev.locus.core.data.acp.AttachRefusal>>)
 
 /** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */
 internal class ComposerOffer(
@@ -91,6 +109,8 @@ internal class ComposerOffer(
     val onToggle: (AcpConfigOption, Boolean) -> Unit = { _, _ -> },
     /** The other agents for `/acp` and their words (after the agent's own commands); null where they aren't offered. */
     val switchTo: dev.locus.feature.chat.ComposerAgentSlash? = null,
+    /** Start dictating into the box on arrival (the Voice shortcut opened this chat), once. */
+    val listenOnOpen: Boolean = false,
 )
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */
@@ -112,4 +132,31 @@ internal class ExternalQuestionActions(
     val onAnswer: (id: Long, answer: AcpElicitAnswer) -> Unit = { _, _ -> },
     /** An opened link's Done: the card goes. */
     val onDone: (id: Long) -> Unit = {},
+)
+
+/**
+ * What's written live, as lambdas read only inside the parts that show it (the reply, a thought, a running tool, a
+ * terminal), so a streamed chunk recomposes those alone. [probe]: told each time a row or live text is drawn (tests).
+ */
+@androidx.compose.runtime.Immutable
+internal class LiveParts(
+    val streamed: () -> String,
+    val terminals: () -> Map<String, dev.locus.core.data.acp.ExternalTerminalView>,
+    val steps: () -> ExternalLiveSteps = { ExternalLiveSteps() },
+    val probe: ((String) -> Unit)? = null,
+)
+
+/** What the agent's rows need besides the rows themselves; the live parts in [live]. */
+@androidx.compose.runtime.Immutable
+internal class TranscriptParts(
+    val agentName: String,
+    val changeActions: ChangeActions,
+    val extras: TranscriptExtras,
+    val readAloud: dev.locus.feature.chat.ReadAloud,
+    /** The links' context outside a reply (who the user named): a reply sets whether it read outside content. */
+    val links: dev.locus.feature.chat.LinkContext,
+    val live: LiveParts,
+    /** The model a reply is reported as ([externalModel]); the rows, for the message a reply answered. */
+    val reportModel: String = agentName,
+    val rows: List<ExternalRow> = emptyList(),
 )

@@ -371,8 +371,27 @@ private class McpCall(private val clients: McpClients) : Tool {
         val arguments = args["arguments"] ?: JsonObject(emptyMap())
         val problems = JsonSchemas.problems(tool.schemaJson(), arguments)
         if (problems.isEmpty()) return null
-        return "The arguments don't fit $name's schema, so it wasn't called:\n" + problems.joinToString("\n") { "- $it" } +
-            "\nFix them and call again. Its schema: ${McpSchemas.compact(tool)}"
+        // The fixes first, each with the value sent and, where it can be worked out, what to send instead.
+        return "Not called: the arguments don't fit $name's schema.\n" + problems.joinToString("\n") { "- $it" } +
+            "\nCall again with only these fixed. Its schema: ${McpSchemas.compact(tool)}"
+    }
+
+    /**
+     * The server tool's `arguments` with exact, safe type fixes for its own schema (`"5"` → 5 where it takes an
+     * integer, see [JsonSchemas.coerce]), and `arguments` sent as a JSON string holding an object read as that
+     * object. A tool Locus can't find (unknown, or the server unreachable) is left as it is.
+     */
+    override suspend fun coerce(args: JsonObject): dev.locus.core.agent.Coerced {
+        val sent = args["arguments"]
+        val parsed = (sent as? JsonPrimitive)?.takeIf { it.isString }
+            ?.let { runCatching { dev.locus.core.llm.LlmJson.parseToJsonElement(it.content) as? JsonObject }.getOrNull() }
+        val arguments = parsed ?: sent as? JsonObject
+        val tool = if (arguments == null) null else runCatching { find(args.str("connector").orEmpty(), args.str("tool").orEmpty()) }.getOrNull()
+        val fixed = if (tool == null || arguments == null) null else JsonSchemas.coerce(tool.schemaJson(), arguments)
+        val unpacked = if (parsed != null && sent != null) listOf(dev.locus.core.agent.Coercion("arguments", sent, parsed, "object")) else emptyList()
+        val changes = unpacked + fixed?.changes.orEmpty()
+        val value = fixed?.value ?: arguments
+        return if (changes.isEmpty() || value == null) dev.locus.core.agent.Coerced(args, emptyList()) else dev.locus.core.agent.Coerced(JsonObject(args + ("arguments" to value)), changes)
     }
 
     /** The tool from the cached list; a tool missing from it may be new, so the list is read once more. Null when unreachable or unknown. */

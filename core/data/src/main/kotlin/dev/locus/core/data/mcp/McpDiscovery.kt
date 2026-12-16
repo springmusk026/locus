@@ -5,6 +5,14 @@ import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -23,13 +31,38 @@ class McpDiscovery(
     private val servers: () -> List<Server>,
     /** A connector's tool list if it was already fetched; never asks the server. */
     private val alreadyListed: (String) -> List<io.modelcontextprotocol.kotlin.sdk.types.Tool>? = { null },
+    /** Servers listed ahead of a chat's first request ([warm]): remote ones; a local one would start a Linux process. */
+    private val warmable: (String) -> Boolean = { false },
 ) : DiscoverableTools {
     constructor(clients: McpClients, home: AgentHome) : this(
         tools = { id -> clients.tools(id) },
         trusted = clients::trusted,
         servers = { home.connectors().filter { it.kind == "mcp" }.map { Server(it.id, it.name) } },
         alreadyListed = clients::cachedTools,
+        warmable = { id -> home.connector(id)?.isLocalMcp == false },
     )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Servers whose listing [warm] started in this process, so a server that can't be reached is tried once, not before every run. */
+    private val warming = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /**
+     * Lists the remote servers not listed yet, so provider-native tool search ([cached]) offers their tools as real,
+     * typed tools from the first request instead of only after find_tools or mcp_list_tools. Each server is started
+     * once per process; this waits at most [WARM_WAIT_MS] for them and lets slower ones finish in the background.
+     */
+    override suspend fun warm() {
+        // Only listings this call starts are waited for: a server still listing from an earlier run doesn't hold up this one.
+        val started = runCatching { servers() }.getOrDefault(emptyList())
+            .filter { alreadyListed(it.id) == null && warmable(it.id) && !warming.containsKey(it.id) }
+            .mapNotNull { server ->
+                val job = scope.launch(start = CoroutineStart.LAZY) { runCatching { withTimeout(LIST_TIMEOUT_MS) { tools(server.id) } } }
+                if (warming.putIfAbsent(server.id, job) == null) job.also { it.start() } else null.also { job.cancel() }
+            }
+        if (started.isEmpty()) return
+        withTimeoutOrNull(WARM_WAIT_MS) { started.joinAll() }
+    }
 
     /**
      * The tools of servers Locus has already listed, as real tools with their own names and schemas for
@@ -76,8 +109,11 @@ class McpDiscovery(
         }
     }
 
-    private companion object {
+    internal companion object {
         /** A server that takes longer than this to list its tools is left out of that search, and named. */
         const val LIST_TIMEOUT_MS = 15_000L
+
+        /** How long a run's first request waits for [warm]; a server still listing after this joins later requests. */
+        const val WARM_WAIT_MS = 1_500L
     }
 }

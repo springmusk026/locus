@@ -203,25 +203,31 @@ object LocalFileRefs {
     // ![alt](target "title") or [label](target), target optionally in <>.
     private val LINK = Regex("""(!?)\[([^\]\n]*)]\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\s*\)""")
 
+    /**
+     * [markdown] with its local file links taken out. Text without one comes back exactly as it was; with one,
+     * only the lines outside code change: a line a picture was taken from is dropped when nothing else was on it,
+     * so no run of blank lines is left, and fenced code keeps every character.
+     */
     fun extract(markdown: String): Extracted {
-        if ('[' !in markdown) return Extracted(markdown, emptyList())
         val refs = mutableListOf<Ref>()
-        val out = StringBuilder()
+        val lines = ArrayList<String>()
         var fenced = false
-        markdown.split('\n').forEachIndexed { i, line ->
-            if (i > 0) out.append('\n')
-            if (line.trimStart().startsWith("```") || line.trimStart().startsWith("~~~")) {
-                fenced = !fenced
-                out.append(line)
-                return@forEachIndexed
+        markdown.split('\n').forEach { line ->
+            val fence = line.trimStart().startsWith("```") || line.trimStart().startsWith("~~~")
+            if (fence) fenced = !fenced
+            if (fence || fenced) {
+                lines += line
+                return@forEach
             }
-            if (fenced) {
-                out.append(line)
-                return@forEachIndexed
-            }
-            out.append(replaceOutsideCode(line, refs))
+            val before = refs.size
+            val replaced = replaceOutsideCode(line, refs)
+            // A line that held only a picture goes, with a blank line next to it, rather than leaving gaps.
+            val emptied = refs.size > before && replaced.isBlank()
+            // A picture taken out of a line leaves no trailing space behind it.
+            if (!emptied) lines += if (refs.size > before) replaced.trimEnd() else replaced else if (lines.lastOrNull()?.isBlank() == true) lines.removeAt(lines.lastIndex)
         }
-        val text = out.toString().replace(Regex("\n{3,}"), "\n\n").trim()
+        if (refs.isEmpty()) return Extracted(markdown, emptyList())
+        val text = lines.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }.joinToString("\n")
         return Extracted(text, refs.distinctBy { it.path })
     }
 

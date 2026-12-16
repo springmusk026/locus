@@ -30,6 +30,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.accentFor
+import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.core.ui.largeFont
 import dev.locus.feature.chat.ChatDiffHighlighter
@@ -51,7 +52,8 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
                     if (permission.fromLocus) stringResource(R.string.external_permission_locus_title, agentName) else stringResource(R.string.external_permission_title, agentName),
                     style = LocusType.cardTitle,
                 )
-                SupportingText(call.title, style = LocusType.rowSupporting, maxLines = 3)
+                // Whole, with its `code` as code: what's asked is read in full before it's allowed (the dock's cards scroll).
+                SupportingText(codeSpans(call.title), style = LocusType.rowSupporting)
                 if (permission.fromLocus) SupportingText(stringResource(R.string.external_permission_locus_body))
             }
         }

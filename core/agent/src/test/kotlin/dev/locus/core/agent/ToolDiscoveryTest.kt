@@ -332,7 +332,7 @@ class ToolDiscoveryTest {
         assertEquals(0, look.runs)
         assertEquals(List(5) { ApprovalDecision.INVALID_INPUT }, store.audit.map { it.decision })
         val results = store.messages.first { it.role == Role.TOOL }.toolResults
-        assertTrue("type string" in results[0].content)
+        assertTrue("Argument 'url': expected string, got number 5. Send {\"url\": \"5\"}" in results[0].content, results[0].content)
         assertTrue("find_tools" in results[1].content)
         assertTrue("call call_tool directly" in results[2].content)
         assertTrue("Missing `name`" in results[3].content)

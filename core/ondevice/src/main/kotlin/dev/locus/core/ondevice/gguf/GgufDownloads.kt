@@ -78,6 +78,9 @@ class GgufDownloads @Inject constructor(
     private val failures by lazy { TransientFailures(dir) }
     private val dir = File(context.filesDir, "gguf-downloads").apply { mkdirs() }
     private val index = File(dir, "downloads.json")
+
+    /** Shared by every instance over [dir] (one in the app, several in tests): one reader or writer of the index at a time. */
+    private val indexLock: Any = lockFor(dir)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _downloads = MutableStateFlow(readIndex())
@@ -316,7 +319,11 @@ class GgufDownloads @Inject constructor(
 
     private fun workName(id: String) = "gguf-download-$id"
 
-    private fun readIndex(): List<GgufDownload> = runCatching {
+    private fun readIndex(): List<GgufDownload> = synchronized(indexLock) { readIndexLocked() }
+
+    private fun readIndexLocked(): List<GgufDownload> = runCatching {
+        // Temporary files a write left when the process died; nobody else is writing while the lock is held.
+        dir.listFiles { f -> f.name.startsWith(TMP_PREFIX) && f.name.endsWith(TMP_SUFFIX) }?.forEach { it.delete() }
         if (!index.isFile) return@runCatching emptyList()
         (Json.parseToJsonElement(index.readText()) as JsonArray).mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -327,18 +334,33 @@ class GgufDownloads @Inject constructor(
         }
     }.getOrDefault(emptyList())
 
-    /** Only downloads still to finish are kept across restarts; an installed one is in [GgufModels]. */
-    @Synchronized
-    private fun writeIndex() {
+    /**
+     * Only downloads still to finish are kept across restarts; an installed one is in [GgufModels].
+     * Written to a temporary file of its own and renamed over the index, under the folder's lock: with
+     * one shared temporary name, two writers wrote into the same file and one renamed it over the index
+     * while the other was still writing, so a reader got an empty or spliced index and lost every row.
+     */
+    private fun writeIndex() = synchronized(indexLock) {
         val keep = _downloads.value.filter { it.state !is GgufDownloadState.Installed }
-        val tmp = File(dir, "downloads.json.tmp")
-        tmp.writeText(JsonArray(keep.map { buildJsonObject { put("offer", GgufOfferJson.encode(it.offer)); put("unmeteredOnly", it.unmeteredOnly) } }).toString())
-        tmp.renameTo(index)
+        val tmp = File.createTempFile(TMP_PREFIX, TMP_SUFFIX, dir)
+        try {
+            tmp.writeText(JsonArray(keep.map { buildJsonObject { put("offer", GgufOfferJson.encode(it.offer)); put("unmeteredOnly", it.unmeteredOnly) } }).toString())
+            tmp.renameTo(index)
+        } finally {
+            tmp.delete() // only still there when the rename failed
+        }
     }
 
     private fun gb(bytes: Long) = "%.1f".format(java.util.Locale.ROOT, bytes / 1e9)
 
     companion object {
+        // "downloads.json.tmp" was the one shared name before each write got its own; it matches too.
+        private const val TMP_PREFIX = "downloads"
+        private const val TMP_SUFFIX = ".tmp"
+        private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+        private fun lockFor(dir: File): Any = locks.computeIfAbsent(dir.absolutePath) { Any() }
+
         /** A file-system safe id per download URL: "qwen3.5-2b-q4_k_m-1a2b3c4d". */
         fun idFor(offer: GgufOffer): String {
             val hash = MessageDigest.getInstance("SHA-256").digest(offer.url.toByteArray()).take(4).joinToString("") { "%02x".format(it) }

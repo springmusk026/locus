@@ -144,6 +144,10 @@ fun UnifiedChatRoute(
             onOpenChat = { id -> navigation.onOpenChat(id, null) },
             onSwitchChat = navigation.onOpenChat,
             draft = draft,
+            // A search result opens at its message, and the Voice shortcut dictates, as in a Locus chat.
+            focusMessageId = focusMessageId,
+            startVoice = startVoice,
+            onOpenProject = navigation.onOpenProject,
             // A chat turned into an agent's a second time gets a new view model: the first let its agent go.
             viewModel = hiltViewModel<dev.locus.feature.chat.agents.ExternalChatViewModel, dev.locus.feature.chat.agents.ExternalChatViewModel.Factory>(
                 key = if (agentTurn <= 1) conversationId else "$conversationId#$agentTurn",

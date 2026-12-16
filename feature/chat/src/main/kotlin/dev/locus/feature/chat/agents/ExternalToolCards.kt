@@ -45,12 +45,9 @@ import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.feature.chat.ChatDiffHighlighter
-import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.CodeBlock
 import dev.locus.feature.chat.R
-import dev.locus.feature.chat.StepNote
 import dev.locus.feature.chat.StepsCard
-import dev.locus.feature.chat.ThoughtRow
 import dev.locus.feature.chat.ToolRowStatus
 import dev.locus.feature.chat.ToolStepRow
 
@@ -58,12 +55,12 @@ import dev.locus.feature.chat.ToolStepRow
 @Composable
 internal fun ExternalSteps(
     row: ExternalRow.Steps,
-    working: Boolean,
-    terminals: Map<String, ExternalTerminalView>,
+    live: LiveParts,
     files: Map<String, ExternalFileView>,
     actions: ExternalToolActions,
 ) {
     val calls = row.calls
+    val working = row.working
     StepsCard(
         firstKey = row.steps.first().key,
         count = calls.size,
@@ -72,12 +69,14 @@ internal fun ExternalSteps(
         failed = calls.count { it.call.status == AcpToolStatus.FAILED },
         anyRunning = working && calls.any { it.call.status.running },
         latestNote = (row.steps.lastOrNull { it is ExternalItem.Agent } as ExternalItem.Agent?)?.text,
+        // Folded, the latest narration as the agent wrote it, two lines of it: nothing taken out of it.
+        note = { n -> NarrationPreview(n) },
         list = {
             row.steps.forEach { step ->
                 when (step) {
-                    is ExternalItem.Tool -> ExternalToolRow(step, working, terminals, files, actions)
-                    is ExternalItem.Agent -> StepNote(step.text)
-                    is ExternalItem.Thought -> ThoughtRow(ChatItem.Thought(step.key, step.text, durationMs = 0, inSteps = true), Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
+                    is ExternalItem.Tool -> ExternalToolRow(step, working, live, files, actions)
+                    is ExternalItem.Agent -> NarrationNote(step.text)
+                    is ExternalItem.Thought -> LiveThought(step, live, inSteps = true, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
                     else -> Unit
                 }
             }
@@ -85,16 +84,21 @@ internal fun ExternalSteps(
     )
 }
 
-/** One of the agent's tool calls as a step row ([ToolStepRow]): tap for its input, output and diffs. */
+/**
+ * One of the agent's tool calls as a step row ([ToolStepRow]): tap for its input, output and diffs. Agents put
+ * whole commands in titles: two lines show, and a tap shows the rest, with `code` drawn as code.
+ */
 @Composable
 private fun ExternalToolRow(
     item: ExternalItem.Tool,
     working: Boolean,
-    terminals: Map<String, ExternalTerminalView>,
+    live: LiveParts,
     files: Map<String, ExternalFileView>,
     actions: ExternalToolActions,
 ) {
-    val call = item.call
+    // While it runs, its output comes from [live]: only this row redraws as it grows.
+    val call = live.steps().call(item)
+    val terminals = live.terminals
     val texts = call.content.filterIsInstance<AcpToolContent.Text>().filter { it.text.isNotBlank() }
     val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
     val hasDetails = call.input != null || texts.isNotEmpty() || diffs.isNotEmpty() || call.locations.size > 1
@@ -106,8 +110,17 @@ private fun ExternalToolRow(
         status = toolStatus(call, working),
         extras = { ToolExtras(call, working, terminals, files, actions) },
         details = if (!hasDetails) null else { { ToolDetails(call, texts, diffs) } },
+        labelLines = TITLE_LINES,
+        expandable = call.title.length > LONG_TITLE,
+        codeInLabel = true,
     )
 }
+
+/** A closed tool row's title lines; open, it shows whole. */
+private const val TITLE_LINES = 2
+
+/** A title this long may not fit two lines on a phone: the row opens to show it whole even without details. */
+private const val LONG_TITLE = 60
 
 /** Running (while the turn runs), not run (the turn ended first), done, or failed. */
 @Composable
@@ -120,11 +133,12 @@ private fun toolStatus(call: AcpToolCall, working: Boolean): ToolRowStatus = whe
 
 /** Under the title, always shown: the file it's about, its terminals, and the files it made. */
 @Composable
-private fun ToolExtras(call: AcpToolCall, working: Boolean, terminals: Map<String, ExternalTerminalView>, files: Map<String, ExternalFileView>, actions: ExternalToolActions) {
+private fun ToolExtras(call: AcpToolCall, working: Boolean, terminals: () -> Map<String, ExternalTerminalView>, files: Map<String, ExternalFileView>, actions: ExternalToolActions) {
     val inset = Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)
     call.locations.firstOrNull()?.let { loc -> LocationLine(loc, call.title, actions.onOpenFile, inset) }
     call.content.filterIsInstance<AcpToolContent.Terminal>().forEach { t ->
-        TerminalBlock(terminals[t.id], t, working, actions.onStopTerminal, inset)
+        // Read here, so a terminal's output recomposes its block alone.
+        TerminalBlock(terminals()[t.id], t, working, actions.onStopTerminal, inset)
     }
     call.content.filterIsInstance<AcpToolContent.File>().forEach { f ->
         ExternalFileCard(fileKey(f.file), f.file.name, files, inset)
@@ -139,7 +153,8 @@ private fun ToolDetails(call: AcpToolCall, texts: List<AcpToolContent.Text>, dif
     texts.forEach { CodeBlock(stringResource(R.string.chat_screen_result), it.text) }
     diffs.forEach { c ->
         val diff = remember(c) { EditPreview.of(c.path, c.oldText, c.newText) }
-        SupportingText(c.path, maxLines = 1)
+        // The file's name is what to keep when the path doesn't fit: cut in the middle.
+        SupportingText(c.path.removePrefix(ProjectFiles.GUEST_ROOT + "/"), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         FileDiffRows(diff, highlighter = ChatDiffHighlighter)
     }
 }
@@ -162,10 +177,11 @@ private fun LocationLine(location: AcpLocation, title: String, onOpen: ((String,
             style = LocusType.mono,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // The file's name and line are what to keep when the path doesn't fit: cut in the middle.
+            overflow = TextOverflow.MiddleEllipsis,
         )
     } else {
-        SupportingText(shown, modifier, style = LocusType.mono, maxLines = 1)
+        SupportingText(shown, modifier, style = LocusType.mono, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
     }
 }
 

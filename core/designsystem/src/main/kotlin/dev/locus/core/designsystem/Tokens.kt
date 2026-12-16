@@ -204,6 +204,8 @@ fun SupportingText(
     textAlign: TextAlign? = null,
     /** False for text that scrolls sideways rather than wrapping: a stack trace, a long command. */
     softWrap: Boolean = true,
+    /** Where a line that doesn't fit is cut: at its end, or in the middle for a path whose file name matters. */
+    overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
     Text(
         text,
@@ -211,7 +213,7 @@ fun SupportingText(
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
+        overflow = overflow,
         textAlign = textAlign,
         softWrap = softWrap,
     )

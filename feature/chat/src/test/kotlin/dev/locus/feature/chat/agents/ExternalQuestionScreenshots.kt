@@ -159,7 +159,7 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
         }
     }
 
-    /** The agent's question in its chat, with another chat waiting: the banner above the dock. */
+    /** The agent's question in its chat, with another chat waiting: the banner under the header, as in a Locus chat. */
     @Test
     fun inChatWithBanner() = snap("external-question-in-chat", heightDp = 1100) {
         val transcript = ExternalTranscript(items = listOf(ExternalItem.User("u0", "Add a database for the garden log", 0)), next = 1)
@@ -172,7 +172,7 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
             header, true,
             ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, questions = listOf(question)),
             emptyMap(), null, ExternalChatActions(),
-            waiting = WaitingBannerState(2, WaitingEntry("other", WaitingKind.APPROVAL, "Trip plan")),
+            chrome = ExternalChrome(waiting = WaitingBannerState(2, WaitingEntry("other", WaitingKind.APPROVAL, "Trip plan"))),
         )
     }
 }
