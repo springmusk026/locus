@@ -34,6 +34,8 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var temporaryChats: dagger.Lazy<dev.locus.core.data.repository.TemporaryChats>
     @Inject lateinit var reminders: dagger.Lazy<dev.locus.core.data.device.Reminders>
     @Inject lateinit var appLock: dev.locus.core.data.lock.AppLock
+    @Inject lateinit var attention: dagger.Lazy<dev.locus.core.data.attention.AttentionNotifier>
+    @Inject lateinit var finished: dagger.Lazy<dev.locus.core.data.attention.RunFinishedWatch>
 
     private var rescheduleTasks = false
 
@@ -65,6 +67,10 @@ class LocusApplication : Application(), Configuration.Provider {
         appLock.start()
         // Pinned and recent chats as launcher and Direct Share shortcuts (docs/design/android-bridge.md).
         shortcuts.get().start()
+        // One notification per approval, question, budget pause and coding agent's ask, whatever runs (docs/design/needs-you.md).
+        attention.get().start()
+        // "Finished" and "failed" for coding agents' turns, agent installs and downloads that end in the background.
+        finished.get().start()
         // Approvals by Telegram button and remote mode, when the user turned them on (docs/design/telegram-remote.md).
         telegramRemote.get().start()
         // The home-screen widget follows the agent's status and the latest task result.

@@ -27,10 +27,10 @@ class ModelDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_MODEL) ?: return Result.failure()
         val name = models.model(id)?.name ?: return Result.failure()
-        return job(models, id, inputData.getBoolean(KEY_WIFI_ONLY, true)) { bytes, total -> setForeground(foregroundInfo(name, bytes, total)) }
+        return job(models, id, inputData.getBoolean(KEY_WIFI_ONLY, true)) { bytes, total -> setForeground(foregroundInfo(DownloadNotificationIds.liteRt(id), name, bytes, total)) }
     }
 
-    private fun foregroundInfo(name: String, bytes: Long, total: Long): ForegroundInfo {
+    private fun foregroundInfo(notificationId: Int, name: String, bytes: Long, total: Long): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         val res = applicationContext.resources
         manager.createNotificationChannel(NotificationChannel(CHANNEL, res.getString(R.string.ondevice_download_channel), NotificationManager.IMPORTANCE_LOW))
@@ -45,8 +45,8 @@ class ModelDownloadWorker @AssistedInject constructor(
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else ForegroundInfo(NOTIFICATION_ID, notification)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(notificationId, notification)
     }
 
     companion object {
@@ -77,6 +77,5 @@ class ModelDownloadWorker @AssistedInject constructor(
             }
         }
         private const val CHANNEL = "model_downloads"
-        private const val NOTIFICATION_ID = 7
     }
 }

@@ -893,4 +893,6 @@
     <string name="ui_text_action_failed_title">未能获得回答</string>
     <string name="ui_text_action_failed_text">请求没有完成。请检查网络连接后重试。</string>
     <string name="ui_text_action_copied">已复制</string>
+    <string name="ui_notifications_off">通知已关闭：你将收不到审批提醒。</string>
+    <string name="ui_notifications_turn_on">开启</string>
 </resources>

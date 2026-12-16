@@ -2,6 +2,7 @@ package dev.locus.feature.chat.agents
 
 import android.net.Uri
 import dev.locus.core.data.acp.AcpConfigOption
+import dev.locus.core.data.acp.AcpElicitAnswer
 import dev.locus.core.data.acp.ExternalFileView
 import dev.locus.core.model.Part
 import dev.locus.feature.chat.ChangeActions
@@ -51,6 +52,8 @@ internal class ExternalChatActions(
     val onUnadopt: () -> Unit = {},
     /** A new chat with another agent ([agentId]) in the same project, with [draft] in its box (`/acp`, an agent's word). */
     val onSwitch: (agentId: String, draft: String) -> Unit = { _, _ -> },
+    /** The agent's questions (elicitation): answered, declined, or an opened link's Done. */
+    val questions: ExternalQuestionActions = ExternalQuestionActions(),
     /** The message that didn't reach the agent ([dev.locus.core.data.acp.ExternalChatState.unsent]). */
     val unsent: UnsentActions = UnsentActions(),
     /** Closes the dock's note about files that couldn't go. */
@@ -122,6 +125,13 @@ internal class ExternalToolActions(
 internal class TranscriptExtras(
     val files: Map<String, ExternalFileView> = emptyMap(),
     val tools: ExternalToolActions = ExternalToolActions(),
+)
+
+/** What the question card's buttons do: answer (accept, decline or cancel), and for a link, open it and say done. */
+internal class ExternalQuestionActions(
+    val onAnswer: (id: Long, answer: AcpElicitAnswer) -> Unit = { _, _ -> },
+    /** An opened link's Done: the card goes. */
+    val onDone: (id: Long) -> Unit = {},
 )
 
 /**

@@ -359,6 +359,16 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun answer(id: Long, optionId: String?) = session.value?.answer(id, optionId)
 
+    /** The user's answer to the agent's question [id] (elicitation): accept with the form's values, decline or cancel. */
+    fun answerQuestion(id: Long, answer: dev.locus.core.data.acp.AcpElicitAnswer) {
+        session.value?.answerQuestion(id, answer)
+    }
+
+    /** An opened link's Done: the card goes; the agent goes on when the page it sent is finished. */
+    fun dismissQuestion(id: Long) {
+        session.value?.dismissQuestion(id)
+    }
+
     fun setMode(modeId: String) = session.value?.setMode(modeId)
 
     fun authenticate(methodId: String) = session.value?.authenticate(methodId)

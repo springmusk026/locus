@@ -20,6 +20,9 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
         NOT_FOUND,
         TIMED_OUT,
         TOO_LARGE,
+
+        /** Provider, status (431, 494, or a 400 whose page says so): a gateway refused the request's headers. */
+        HEADERS_TOO_LARGE,
         RATE_LIMITED,
         INTERNAL_ERROR,
         BAD_GATEWAY,
@@ -112,6 +115,7 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
             Kind.NOT_FOUND -> "${v[0]} couldn't find the model or the address (HTTP 404). Check the base URL and model in Settings → Models."
             Kind.TIMED_OUT -> "The request to ${v[0]} timed out (HTTP 408). Try again."
             Kind.TOO_LARGE -> "The request was too large for ${v[0]} (HTTP 413). Try a shorter message or fewer attachments."
+            Kind.HEADERS_TOO_LARGE -> "${v[0]}'s gateway refused the request because its headers were too large (HTTP ${v[1]}). Check this provider's API key and custom headers in Settings → Models."
             Kind.RATE_LIMITED -> "${v[0]} is limiting how often requests can be made (HTTP 429). Wait a moment and try again."
             Kind.INTERNAL_ERROR -> "${v[0]} had an internal error (HTTP 500). This is usually temporary. Try again."
             Kind.BAD_GATEWAY -> "${v[0]}'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again."

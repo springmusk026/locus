@@ -101,6 +101,7 @@ class ExternalAgentSession(
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
     private val _state = MutableStateFlow(ExternalChatState(transcript = initial, unsent = ExternalUnsent.of(initial)))
+    private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
 
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
     @Volatile private var outgoing: ExternalUnsent? = null
@@ -118,7 +119,6 @@ class ExternalAgentSession(
     private var turnJob: Job? = null
     private var persistJob: Job? = null
     private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
-    private val permissionIds = AtomicLong(0)
     private val writes = AtomicLong(0)
 
     /**
@@ -245,12 +245,21 @@ class ExternalAgentSession(
         }
     }
 
-    /** The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. */
-    fun answer(id: Long, optionId: String?) {
-        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return
+    /**
+     * The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. False when
+     * it no longer waits (answered in the chat or a notification already, or the turn ended).
+     */
+    fun answer(id: Long, optionId: String?): Boolean {
+        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return false
         _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
-        deferred.complete(optionId)
+        return deferred.complete(optionId)
     }
+
+    /** The user's [answer] to the agent's question [id] ([ExternalChatState.questions]); false when it no longer waits. */
+    fun answerQuestion(id: Long, answer: AcpElicitAnswer): Boolean = questionDesk.answer(id, answer)
+
+    /** Closes the card of a link the user opened from question [id]. */
+    fun dismissQuestion(id: Long) = questionDesk.dismiss(id)
 
     fun setMode(modeId: String) {
         val c = client
@@ -361,7 +370,7 @@ class ExternalAgentSession(
             offline(launchProblem(e, where))
             return null
         }
-        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null)
+        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
         client = c
         terminals = terminalStarter?.let { starter -> ExternalTerminals(scope, starter, where.cwd, blockReason, onChange = ::terminalChanged) }
         c.start()
@@ -579,6 +588,8 @@ class ExternalAgentSession(
         val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
         _state.update { it.copy(permissions = emptyList()) }
         pending.forEach { it.complete(null) }
+        // The agent's questions end with the turn the same way: answered "cancel".
+        questionDesk.cancelAll()
     }
 
     /** A terminal's output or end, live in the chat. */
@@ -615,7 +626,7 @@ class ExternalAgentSession(
 
     /** Asks the user; returns the chosen option id, or null when cancelled. */
     private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
-        val id = permissionIds.incrementAndGet()
+        val id = ExternalRequestIds.shared.next()
         val deferred = CompletableDeferred<String?>()
         synchronized(waiting) { waiting[id] = deferred }
         _state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }
@@ -642,7 +653,10 @@ class ExternalAgentSession(
 
         override fun onNotification(method: String, params: kotlinx.serialization.json.JsonObject) {
             if (method == KIRO_METADATA) QuotaParsers.kiroMetering(params)?.let { onQuota(QuotaSignal.Credits(it)) }
+            if (method == ELICITATION_COMPLETE) (params["elicitationId"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(questionDesk::complete)
         }
+
+        override suspend fun elicit(request: AcpElicitation): AcpElicitAnswer = questionDesk.ask(request)
 
         // The bytes of a file or picture go to a file first ([saved]); the transcript keeps its path.
         private fun applyUpdate(update: AcpUpdate) {
@@ -722,6 +736,9 @@ class ExternalAgentSession(
 
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
+
+        /** The agent's word that a link opened from a question is done (protocol/v1/elicitation, "URL completion"). */
+        const val ELICITATION_COMPLETE = "elicitation/complete"
 
         /** Exit status of a program the shell couldn't find. */
         private const val NOT_FOUND = 127

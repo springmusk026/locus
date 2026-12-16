@@ -185,6 +185,7 @@
     <!-- Lock Locus and locked chats in notifications (LockedNotifications, docs/design/app-lock.md) -->
     <string name="data_lock_public_text">Desbloquea el teléfono para ver los detalles</string>
     <string name="data_lock_chat_waiting">Un chat bloqueado te espera. Abre Locus para verlo.</string>
+    <string name="data_lock_chat_finished">Un chat bloqueado tiene novedades. Abre Locus para verlo.</string>
     <string name="data_lock_reminder_text">Recordatorio de un chat bloqueado</string>
     <string name="data_reminder_snooze">Posponer 10 min</string>
     <string name="data_reminder_done">Hecho</string>
@@ -260,6 +261,13 @@
     <string name="data_notif_question_title">%1$s pregunta</string>
     <string name="data_notif_question_title_locus">Locus pregunta</string>
     <string name="data_notif_question_choices">Responde con tus opciones.</string>
+    <string name="data_notif_agent_permission_title">%1$s pide permiso</string>
+    <string name="data_notif_agent_plan_title">%1$s tiene un plan listo</string>
+    <string name="data_notif_agent_link_title">%1$s te pide que abras un enlace</string>
+    <string name="data_notif_agent_link_text">Abre el chat para revisar antes la dirección completa: %1$s</string>
+    <string name="data_notif_agent_question_open">Abre el chat para responder.</string>
+    <string name="data_notif_agent_sign_in_title">%1$s necesita que inicies sesión</string>
+    <string name="data_notif_agent_sign_in_text">Tu mensaje está esperando. Se enviará cuando inicies sesión.</string>
     <string name="data_notif_action_deny">Rechazar</string>
     <string name="data_notif_action_allow">Permitir</string>
     <string name="data_notif_action_stop">Detener</string>
@@ -272,6 +280,19 @@
     <string name="data_notif_research_done">Investigación terminada</string>
     <string name="data_notif_research_budget">La investigación se detuvo en su presupuesto</string>
     <string name="data_notif_research_failed">La investigación no terminó</string>
+    <string name="data_notif_run_done">Locus terminó</string>
+    <string name="data_notif_run_failed">Locus no pudo terminar</string>
+    <string name="data_notif_finished_open">Toca para ver el resultado.</string>
+    <string name="data_notif_failed_open">Toca para ver qué falló.</string>
+    <string name="data_notif_agent_done">%1$s terminó</string>
+    <string name="data_notif_agent_failed">%1$s se detuvo con un error</string>
+    <string name="data_notif_agent_not_sent">Tu mensaje a %1$s no se envió</string>
+    <string name="data_notif_install_done">%1$s está instalado</string>
+    <string name="data_notif_install_failed">%1$s no se instaló</string>
+    <string name="data_notif_linux_done">Linux está listo</string>
+    <string name="data_notif_linux_failed">Linux no se instaló</string>
+    <string name="data_notif_download_done">%1$s se descargó</string>
+    <string name="data_notif_download_failed">%1$s no se descargó</string>
     <string name="data_notif_task_failed">%1$s: con error</string>
     <string name="data_notif_task_stopped">%1$s: detenida</string>
     <string name="data_notif_reminder_line">Recordatorio de Locus · %1$s</string>

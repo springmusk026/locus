@@ -205,6 +205,7 @@ private fun externalActions(
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
+    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion),
     unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
     onDismissAttachNotice = viewModel::dismissAttachNotice,
 )

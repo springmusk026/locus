@@ -55,12 +55,13 @@ internal fun ExternalDock(
         follower,
         onJumpToLatest,
         // While the agent asks, answering matters more than the transcript: its card gets more of the height.
-        waiting = state.permissions.isNotEmpty(),
+        waiting = state.permissions.isNotEmpty() || state.questions.isNotEmpty(),
         cards = {
             UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
             dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
             PhaseBanner(header, state, actions, dock.sheets)
             state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
+            state.questions.forEach { q -> ExternalQuestionCard(q, header.spec.name, actions.questions) }
         },
         composer = {
             ExternalComposer(

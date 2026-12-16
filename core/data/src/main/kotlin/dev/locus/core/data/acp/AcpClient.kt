@@ -31,6 +31,12 @@ interface AcpClientHost {
     /** fs/write_text_file. Only called when the client was built with files on. */
     suspend fun writeTextFile(sessionId: String, path: String, content: String)
 
+    /**
+     * elicitation/create: the agent asks the user ([AcpElicitation], form or URL mode); returns what they did.
+     * Only called when the client was built with elicitation on.
+     */
+    suspend fun elicit(request: AcpElicitation): AcpElicitAnswer = notOffered("elicitation/create")
+
     /** terminal/create: starts [request]'s command; returns the terminal's id. Only called when the client was built with terminals on. */
     suspend fun createTerminal(sessionId: String, request: AcpTerminalRequest): String = notOffered("terminal/create")
 
@@ -56,7 +62,9 @@ private fun notOffered(method: String): Nothing = throw AcpException(AcpExceptio
  * fs/write_text_file) and [terminals] (terminal/create and the other terminal methods, run in Locus's
  * Linux in the session's folder) only for an agent on the phone, where the project's folder is Locus's to
  * guard; [terminalAuth] (AuthMethodTerminal, where Locus opens its terminal) likewise. Boolean session
- * options are taken (session.configOptions.boolean). A method Locus doesn't offer is answered "method not found".
+ * options are taken (session.configOptions.boolean). With [elicitation], the agent may ask the user questions
+ * (elicitation/create, form and URL mode, protocol/v1/elicitation); without it Claude drops AskUserQuestion and
+ * Codex answers its own questions with nothing. A method Locus doesn't offer is answered "method not found".
  */
 class AcpClient(
     private val transport: AcpTransport,
@@ -66,6 +74,7 @@ class AcpClient(
     private val terminalAuth: Boolean,
     private val clientVersion: String = "1",
     private val terminals: Boolean = false,
+    private val elicitation: Boolean = false,
 ) {
     val connection = AcpConnection(transport, scope, Handler())
 
@@ -93,6 +102,16 @@ class AcpClient(
                         )
                         put("terminal", terminals)
                         put("auth", buildJsonObject { put("terminal", terminalAuth) })
+                        // Each mode explicitly: an empty object advertises none (protocol/v1/elicitation, "Checking support").
+                        if (elicitation) {
+                            put(
+                                "elicitation",
+                                buildJsonObject {
+                                    put("form", JsonObject(emptyMap()))
+                                    put("url", JsonObject(emptyMap()))
+                                },
+                            )
+                        }
                         // Boolean options (fast mode…) are shown as switches (ClientSessionCapabilities.configOptions).
                         put("session", buildJsonObject { put("configOptions", buildJsonObject { put("boolean", JsonObject(emptyMap())) }) })
                     },
@@ -200,6 +219,12 @@ class AcpClient(
                         },
                     )
                 }
+            }
+            "elicitation/create" -> {
+                if (!elicitation) notFound(method)
+                // A mode Locus didn't advertise, or a malformed request: -32602, as the spec says.
+                val request = AcpElicitation.parse(params, form = true, url = true) ?: invalid("Unsupported or malformed elicitation")
+                host.elicit(request).toJson()
             }
             "fs/read_text_file", "fs/write_text_file" -> file(method, params)
             "terminal/create", "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release" -> terminal(method, params)

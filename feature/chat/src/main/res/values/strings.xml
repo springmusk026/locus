@@ -8,6 +8,7 @@
     <string name="chat_error_not_found">%1$s couldn\'t find the model or the address (HTTP 404). Check the base URL and model in Settings → Models.</string>
     <string name="chat_error_timed_out">The request to %1$s timed out (HTTP 408). Try again.</string>
     <string name="chat_error_too_large">The request was too large for %1$s (HTTP 413). Try a shorter message or fewer attachments.</string>
+    <string name="chat_error_headers_too_large">%1$s\'s gateway refused the request because its headers were too large (HTTP %2$s). Check this provider\'s API key and custom headers in Settings → Models.</string>
     <string name="chat_error_rate_limited">%1$s is limiting how often requests can be made (HTTP 429). Wait a moment and try again.</string>
     <string name="chat_error_internal">%1$s had an internal error (HTTP 500). This is usually temporary. Try again.</string>
     <string name="chat_error_bad_gateway">%1$s\'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again.</string>
@@ -1550,6 +1551,7 @@
     <string name="chat_waiting_kind_approval">Needs your approval</string>
     <string name="chat_waiting_kind_question">Has a question for you</string>
     <string name="chat_waiting_kind_budget">Paused at its budget</string>
+    <string name="chat_waiting_kind_sign_in">Needs you to sign in</string>
     <!-- Which chat, then why: "“Trip plan” · Needs your approval". -->
     <string name="chat_waiting_detail" translatable="false">%1$s · %2$s</string>
     <string name="chat_needs_you_title">Needs you</string>
@@ -1565,6 +1567,11 @@
     <string name="chat_needs_you_locked_proposal">Proposed an action</string>
     <string name="chat_needs_you_question">Asks you a question</string>
     <string name="chat_needs_you_budget">Paused at its budget</string>
+    <string name="chat_needs_you_agent_permission">%1$s asks for permission</string>
+    <string name="chat_needs_you_agent_plan">%1$s has a plan ready for you</string>
+    <string name="chat_needs_you_agent_question">%1$s asks you a question</string>
+    <string name="chat_needs_you_agent_sign_in_title">Sign in to %1$s</string>
+    <string name="chat_needs_you_agent_sign_in">Your message goes once you sign in</string>
     <string name="chat_needs_you_proposes">%1$s proposes</string>
     <string name="chat_needs_you_proposed">%1$s proposed</string>
     <plurals name="chat_needs_you_expires_in">
@@ -2273,6 +2280,38 @@
     <string name="agents_slash_acp">Pick a coding agent for this chat</string>
     <string name="agents_unadopt">Use Locus instead</string>
     <string name="agents_switch_to">Switch to</string>
+    <string name="external_question_title">%1$s asks</string>
+    <string name="external_question_send">Send</string>
+    <string name="external_question_decline">Decline</string>
+    <string name="external_question_not_now">Not now</string>
+    <string name="external_question_optional">%1$s (optional)</string>
+    <string name="external_question_fix">Fix the fields marked above to send.</string>
+    <string name="external_question_unsupported">This question has a field Locus can\'t show. Decline it, or answer it where %1$s runs.</string>
+    <string name="external_question_range">From %1$s to %2$s</string>
+    <string name="external_question_problem_required">Fill this in</string>
+    <string name="external_question_problem_too_short">At least %1$d characters</string>
+    <string name="external_question_problem_too_long">At most %1$d characters</string>
+    <string name="external_question_problem_pattern">Not in the form asked for</string>
+    <string name="external_question_problem_email">Enter an email address</string>
+    <string name="external_question_problem_uri">Enter a web address</string>
+    <string name="external_question_problem_date">Enter a date as YYYY-MM-DD</string>
+    <string name="external_question_problem_date_time">Enter a date and time as YYYY-MM-DDThh:mm with its time zone</string>
+    <string name="external_question_problem_number">Enter a number</string>
+    <string name="external_question_problem_integer">Enter a whole number</string>
+    <string name="external_question_problem_too_small">At least %1$s</string>
+    <string name="external_question_problem_too_large">At most %1$s</string>
+    <string name="external_question_problem_option">Pick one of the choices</string>
+    <string name="external_question_problem_too_few">Pick at least %1$d</string>
+    <string name="external_question_problem_too_many">Pick at most %1$d</string>
+    <string name="external_link_title">%1$s asks you to open a link</string>
+    <string name="external_link_host">Opens %1$s</string>
+    <string name="external_link_warning">Check this address carefully: it may not be the site it looks like.</string>
+    <string name="external_link_open">Open link</string>
+    <string name="external_link_waiting">Finish in your browser. %1$s goes on once you\'re done there.</string>
+    <string name="external_link_done">Done</string>
+    <string name="external_link_failed">No browser could open this link. Nothing was sent to the agent.</string>
+    <string name="external_link_not_web">Locus opens only web addresses here. Decline it, or open it where %1$s runs.</string>
+    <string name="external_question_secret">This asks for a password, token or key. Only enter it if you trust this agent with it.</string>
     <string name="chat_report_menu">Report</string>
     <string name="chat_report_title">Report this reply</string>
     <string name="chat_report_subtitle">Tell the developer about a reply that\'s offensive or harmful. Below is everything that\'s sent.</string>

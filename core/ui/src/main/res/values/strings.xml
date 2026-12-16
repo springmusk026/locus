@@ -972,4 +972,6 @@
     <string name="ui_text_action_failed_title">Couldn’t get an answer</string>
     <string name="ui_text_action_failed_text">The request didn’t finish. Check your connection and try again.</string>
     <string name="ui_text_action_copied">Copied</string>
+    <string name="ui_notifications_off">Notifications are off: you won\'t hear about approvals.</string>
+    <string name="ui_notifications_turn_on">Turn on</string>
 </resources>

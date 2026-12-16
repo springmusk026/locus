@@ -1,0 +1,73 @@
+package dev.locus.core.data.acp
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** What an agent's question can't make Locus do: hang on its regex, open any app, reuse an answer, hide a password ask. */
+class ElicitationSafetyTest {
+    @Test(timeout = 5_000)
+    fun `a catastrophic pattern can't hang the check, it's only advisory then`() {
+        // Polynomial backtracking (n^12): over a minute on a desktop JVM unbounded. (The JVM's own loop memoising
+        // makes the textbook `(a+)+$` quick, so it doesn't show the problem.)
+        val field = AcpElicitField.Text("t", pattern = "^(.*a){12}$")
+        val evil = "a".repeat(40) + "!"
+        val started = System.nanoTime()
+        // Too slow to decide: not held against the answer (the agent checks it again).
+        assertNull(field.problem(AcpElicitValue.Text(evil)))
+        assertTrue(System.nanoTime() - started < 1_000_000_000L, "took ${(System.nanoTime() - started) / 1_000_000} ms")
+        // A pattern still applies when it can be decided quickly.
+        assertEquals(AcpElicitProblem.PATTERN, field.problem(AcpElicitValue.Text("b")))
+        // A huge pattern or a huge answer isn't run at all.
+        assertNull(AcpElicitField.Text("t", pattern = "^x$" + "|y".repeat(5_000)).problem(AcpElicitValue.Text("z")))
+        assertNull(AcpElicitField.Text("t", pattern = "^x$").problem(AcpElicitValue.Text("z".repeat(20_000))))
+    }
+
+    @Test
+    fun `only a web address can be opened, never another app's scheme or Locus's own`() {
+        fun link(url: String) = AcpElicitation(AcpElicitation.Mode.URL, "Sign in", sessionId = "s1", url = url, elicitationId = "e1")
+        assertTrue(link("https://github.com/login/device").openable)
+        assertTrue(link("http://localhost:8080/callback").openable)
+        assertFalse(link("intent://scan/#Intent;scheme=zxing;end").openable)
+        assertFalse(link("file:///sdcard/secret.txt").openable)
+        assertFalse(link("content://dev.locus.files/x").openable)
+        assertFalse(link("locus-debug://signed-in?code=1").openable)
+        assertFalse(link("javascript:alert(1)").openable)
+        assertFalse(link("https:///nohost").openable)
+    }
+
+    @Test
+    fun `a question's id is never reused by a later session's question`() = runTest {
+        val ids = mutableSetOf<Long>()
+        val first = ExternalQuestionDesk { qs -> qs.forEach { ids += it.id } }
+        val second = ExternalQuestionDesk { qs -> qs.forEach { ids += it.id } }
+        val one = async { first.ask(AcpElicitation(AcpElicitation.Mode.FORM, "a", sessionId = "s1")) }
+        val two = async { second.ask(AcpElicitation(AcpElicitation.Mode.FORM, "b", sessionId = "s2")) }
+        testScheduler.runCurrent()
+        first.cancelAll()
+        second.cancelAll()
+        one.await()
+        two.await()
+        // Two sessions (a restart makes a new one): two ids, where per-session counters both said 1.
+        assertEquals(2, ids.size)
+        // A new process starts above what the last one handed out: ids follow the clock.
+        assertTrue(ExternalRequestIds { 1_000L }.next() < ExternalRequestIds { 2_000L }.next())
+    }
+
+    @Test
+    fun `a field asking for a password, token or key is flagged as secret`() {
+        assertTrue(AcpElicitField.Text("password").secret)
+        assertTrue(AcpElicitField.Text("x", title = "GitHub token").secret)
+        assertTrue(AcpElicitField.Text("x", description = "Your OpenAI API key").secret)
+        assertTrue(AcpElicitField.Text("api_key").secret)
+        assertTrue(AcpElicitField.Text("client_secret").secret)
+        assertTrue(AcpElicitField.Text("passphrase").secret)
+        assertFalse(AcpElicitField.Text("branch", title = "Branch name").secret)
+        assertFalse(AcpElicitField.Text("question_0_custom", title = "Other").secret)
+        assertFalse(AcpElicitField.Text("x", title = "Keyboard layout").secret)
+    }
+}
