@@ -3,7 +3,6 @@ package dev.locus.feature.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -56,7 +55,7 @@ internal fun ImportedMarker(source: ChatImportSource, modifier: Modifier = Modif
 internal fun ImportedDock(source: ChatImportSource, startedAt: Long, onContinue: () -> Unit) {
     FloatingLayer {
         BottomDock {
-            Column(Modifier.navigationBarsPadding().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) { // design-exception: in the chat's bottom band, like the composer, so it sits above the navigation bar (BottomDock asks for the insets inside it)
+            Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
                 Banner(
                     text = stringResource(
                         R.string.chat_imported_body,

@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Arrangement
@@ -153,13 +155,17 @@ private val RunDot = IconSize.dot * 0.75f
  * background colour with a short fade above it, so the transcript scrolling underneath fades out
  * instead of showing through the gaps between cards. Put it in the screen's bottom bar; the
  * transcript gets its height as bottom padding, so its last item is never hidden behind it.
+ *
+ * The dock owns the window insets: its content sits above the navigation bar and the keyboard while
+ * its background runs on under them (Locus is edge to edge, and a Scaffold's bottom bar gets no
+ * insets). Callers add no inset padding of their own.
  */
 @Composable
 fun BottomDock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(DockFade).background(Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg))))
-        Column(Modifier.fillMaxWidth().background(bg), content = content)
+        Column(Modifier.fillMaxWidth().background(bg).navigationBarsPadding().imePadding(), content = content)
     }
 }
 
