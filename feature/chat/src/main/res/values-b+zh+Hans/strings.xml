@@ -2141,6 +2141,9 @@
     <string name="external_link_open">打开链接</string>
     <string name="external_link_waiting">请在浏览器中完成。完成后 %1$s 会继续。</string>
     <string name="external_link_done">完成</string>
+    <string name="external_link_failed">没有浏览器能打开此链接。未向智能体发送任何内容。</string>
+    <string name="external_link_not_web">Locus 在这里只打开网页地址。请拒绝，或在运行 %1$s 的地方打开。</string>
+    <string name="external_question_secret">这里要求输入密码、令牌或密钥。只有在你信任这个智能体时才输入。</string>
     <string name="chat_report_menu">举报</string>
     <string name="chat_report_title">举报这条回复</string>
     <string name="chat_report_subtitle">向开发者反馈冒犯性或有害的回复。下方就是将发送的全部内容。</string>

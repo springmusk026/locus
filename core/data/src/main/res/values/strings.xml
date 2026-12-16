@@ -183,6 +183,7 @@
     <string name="data_lock_public_title" translatable="false">Locus</string>
     <string name="data_lock_public_text">Unlock your phone to see details</string>
     <string name="data_lock_chat_waiting">A locked chat is waiting for you. Open Locus to see it.</string>
+    <string name="data_lock_chat_finished">A locked chat has news. Open Locus to see it.</string>
     <string name="data_lock_reminder_text">Reminder from a locked chat</string>
     <string name="data_reminder_snooze">Snooze 10 min</string>
     <string name="data_reminder_done">Done</string>

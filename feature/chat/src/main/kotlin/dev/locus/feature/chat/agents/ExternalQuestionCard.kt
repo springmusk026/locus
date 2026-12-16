@@ -80,7 +80,8 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
     // What's typed in number fields, as typed: "1." is on the way to a number, not one yet.
     var typed by remember(question.id) { mutableStateOf(request.fields.filterIsInstance<AcpElicitField.Number>().associate { f -> f.name to values[f.name].shown() }) }
     var tried by remember(question.id) { mutableStateOf(false) }
-    val problems = request.problems(values)
+    // Checked when the values change, not on every frame: an agent's pattern runs here (AcpPattern bounds it).
+    val problems = remember(values) { request.problems(values) }
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         request.fields.forEach { field ->
             val problem = problems[field.name]?.takeIf { tried }
@@ -132,11 +133,12 @@ private fun Unsupported(question: ExternalQuestion, agentName: String, actions: 
 private fun LinkBody(question: ExternalQuestion, agentName: String, actions: ExternalQuestionActions) = Column(Modifier.fillMaxWidth()) {
     val request = question.request
     val url = request.url.orEmpty()
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var failed by remember(question.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.external_link_host, request.host ?: url), style = LocusType.rowTitle)
         CommandBlock(url, wrap = true)
-        if (request.suspicious) WrappingStatusLine(stringResource(R.string.external_link_warning), Tone.Critical, maxLines = 4)
+        if (request.suspicious && request.openable) WrappingStatusLine(stringResource(R.string.external_link_warning), Tone.Critical, maxLines = 4)
     }
     if (question.opened) {
         SupportingText(stringResource(R.string.external_link_waiting, agentName), Modifier.padding(top = Spacing.sm))
@@ -145,12 +147,24 @@ private fun LinkBody(question: ExternalQuestion, agentName: String, actions: Ext
         }
         return@Column
     }
+    if (!request.openable) {
+        // Not a web address (another app's scheme, a file): it can only be declined here.
+        WrappingStatusLine(stringResource(R.string.external_link_not_web, agentName), Tone.Critical, Modifier.padding(top = Spacing.sm), maxLines = 4)
+        QuestionButtons(
+            primary = stringResource(R.string.external_question_decline),
+            onPrimary = { actions.onAnswer(question.id, AcpElicitAnswer.Decline) },
+            onDecline = null,
+            onNotNow = { actions.onAnswer(question.id, AcpElicitAnswer.Cancel) },
+        )
+        return@Column
+    }
+    if (failed) WrappingStatusLine(stringResource(R.string.external_link_failed), Tone.Critical, Modifier.padding(top = Spacing.sm), maxLines = 4)
     QuestionButtons(
         primary = stringResource(R.string.external_link_open),
         onPrimary = {
-            // Accepted first: the agent hears the user consented, then the browser opens the address shown above.
-            actions.onAnswer(question.id, AcpElicitAnswer.Accept(emptyMap()))
-            runCatching { uri.openUri(url) }
+            // The browser first: the agent hears the user consented only once the address shown above is open.
+            failed = !openInBrowser(context, url)
+            if (!failed) actions.onAnswer(question.id, AcpElicitAnswer.Accept(emptyMap()))
         },
         onDecline = { actions.onAnswer(question.id, AcpElicitAnswer.Decline) },
         onNotNow = { actions.onAnswer(question.id, AcpElicitAnswer.Cancel) },

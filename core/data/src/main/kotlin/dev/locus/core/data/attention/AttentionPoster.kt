@@ -10,8 +10,11 @@ interface AttentionSink {
     /** Whether Locus may post notifications at all (the user can turn them off). */
     fun enabled(): Boolean
 
-    /** Posts or updates [item]'s notification; [alert]: sound and heads-up (the first time only). */
-    fun show(item: AttentionItem, alert: Boolean)
+    /**
+     * Posts or updates [item]'s notification; [alert]: sound and heads-up (the first time only). [brief]: it only
+     * alerts, then times out on its own (the Live Update carries the buttons).
+     */
+    fun show(item: AttentionItem, alert: Boolean, brief: Boolean = false)
 
     /** Removes the notification of the item with [key]. */
     fun cancel(key: String)
@@ -24,8 +27,11 @@ interface AttentionSink {
  * Keeps one notification per [AttentionItem] (docs/design/needs-you.md, "Notifications"): a new item is posted and
  * alerts once, a changed one is updated quietly, and one that leaves the list (answered anywhere, withdrawn, the turn
  * or the process ended) is cancelled at once. Nothing is posted while Locus is on screen: the waiting banner says it
- * there, and the posted ones are taken down. Back in the background they come back without alerting again. The one
- * the Live Update already offers buttons for ([update]'s `covered`) isn't posted twice.
+ * there, and the posted ones are taken down. Back in the background they come back without alerting again.
+ *
+ * The one the Live Update offers buttons for ([update]'s `covered`) isn't kept twice. But a Live Update is a
+ * low-importance notification and never alerts, so an item it covers before it ever alerted is posted once on the
+ * high channel, briefly: it sounds and peeks, then times out, leaving the Live Update's buttons.
  */
 class AttentionPoster(private val sink: AttentionSink) {
     private val shown = LinkedHashMap<String, Attention>()
@@ -34,16 +40,21 @@ class AttentionPoster(private val sink: AttentionSink) {
     private val alerted = HashSet<String>()
     private var summarized: List<String> = emptyList()
 
+    /** Keys posted only to alert, while the Live Update covers them. */
+    private val brief = HashSet<String>()
+
     /** Brings the notifications in line with [items]; [force] re-posts every shown one (the lock's settings changed). */
     @Synchronized
     fun update(items: List<AttentionItem>, appVisible: Boolean, covered: String? = null, force: Boolean = false) {
         alerted.retainAll(items.mapTo(HashSet()) { it.key })
-        val wanted = if (appVisible || !sink.enabled()) emptyList() else items.filter { it.key != covered }
+        val posting = if (appVisible || !sink.enabled()) emptyList() else items
+        val wanted = posting.filter { it.key != covered }
         val keys = wanted.mapTo(HashSet()) { it.key }
         shown.keys.filter { it !in keys }.forEach { key ->
             sink.cancel(key)
             shown.remove(key)
         }
+        alertCovered(posting.firstOrNull { it.key == covered }, keys)
         for (item in wanted) {
             if (!force && shown[item.key] == item.attention) continue
             sink.show(item, alert = item.key !in alerted)
@@ -56,6 +67,21 @@ class AttentionPoster(private val sink: AttentionSink) {
             sink.summary(summary)
             summarized = now
         }
+    }
+
+    /**
+     * The brief alert for [item], the covered one, the first time it's seen; a brief one that left the list (or that
+     * now has its own lasting notification, among [keys]) is taken down.
+     */
+    private fun alertCovered(item: AttentionItem?, keys: Set<String>) {
+        brief.filter { it != item?.key }.forEach { key ->
+            if (key !in keys) sink.cancel(key)
+            brief.remove(key)
+        }
+        if (item == null || item.key in alerted) return
+        sink.show(item, alert = true, brief = true)
+        alerted += item.key
+        brief += item.key
     }
 
     /** [key]'s notification was taken down from outside (its button found nothing to answer): the next [update] posts it again if it still waits. */

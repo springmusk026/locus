@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -153,12 +155,23 @@ internal fun WaitingChatsSlot(state: WaitingBannerState?, onOpen: (String) -> Un
 }
 
 /**
- * The waiting banner on screens away from the chats (Settings, Library, Tasks…; docs/design/needs-you.md): with
- * Locus on screen nothing is posted as a notification, so this says a chat waits wherever the user is. A tap opens
- * the chat that has waited longest.
+ * What the waiting banner on screens away from the chats says (Settings, Library, Tasks…; docs/design/needs-you.md):
+ * every waiting chat, none left out. Null: none waits.
  */
 @Composable
-fun AppWaitingBanner(onOpen: (String) -> Unit, modifier: Modifier = Modifier, viewModel: WaitingChatsViewModel = hiltViewModel()) {
+fun appWaitingBannerState(viewModel: WaitingChatsViewModel = hiltViewModel()): WaitingBannerState? {
     val entries = viewModel.entries.collectAsStateWithLifecycle().value
-    WaitingChatsSlot(androidx.compose.runtime.remember(entries) { waitingBanner(entries, exclude = emptySet()) }, onOpen, modifier)
+    return androidx.compose.runtime.remember(entries) { waitingBanner(entries, exclude = emptySet()) }
 }
+
+/**
+ * The waiting banner on screens away from the chats: with Locus on screen nothing is posted as a notification, so
+ * this says a chat waits wherever the user is. A tap opens the chat that has waited longest. TalkBack announces it
+ * when it comes or changes (a polite live region).
+ */
+@Composable
+fun AppWaitingBanner(state: WaitingBannerState?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) =
+    WaitingChatsSlot(
+        state, onOpen,
+        modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+    )

@@ -57,7 +57,8 @@ class AttentionNotifier @Inject constructor(
     /** The item the Live Update offers buttons for now ([cover]); it gets no notification of its own. */
     val covered: StateFlow<String?> = _covered.asStateFlow()
 
-    private val lock: AppLockSettings get() = appLock.status.value?.settings ?: AppLockSettings()
+    /** Until the lock's settings are read, every chat counts as locked ([AskLock]). */
+    private val lock: AskLock get() = AskLock.of(appLock.status.value?.settings)
 
     /** Once per process, from the Application. */
     fun start() {
@@ -66,12 +67,12 @@ class AttentionNotifier @Inject constructor(
         // What the last process posted is stale: whatever still waits is posted again from the list.
         sink.cancelStale()
         scope.launch {
-            var lastLock: AppLockSettings? = null
+            var lastLock: AskLock? = null
             combine(
                 list.items,
                 ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
                 _covered,
-                appLock.status.map { it?.settings ?: AppLockSettings() }.distinctUntilChanged(),
+                appLock.status.map { AskLock.of(it?.settings) }.distinctUntilChanged(),
                 again,
             ) { items, visible, covered, lock, _ -> Triple(items, visible to covered, lock) }
                 .collect { (items, view, lockNow) ->
@@ -101,11 +102,13 @@ class AttentionNotifier @Inject constructor(
 
         override fun enabled(): Boolean = manager.areNotificationsEnabled()
 
-        override fun show(item: AttentionItem, alert: Boolean) {
+        override fun show(item: AttentionItem, alert: Boolean, brief: Boolean) {
             val a = item.attention
             val channel = if (a.kind == dev.locus.core.data.agent.WaitingKind.QUESTION) QUESTION_CHANNEL else APPROVAL_CHANNEL
             val lock = lock
-            val builder = if (a.chatId in lock.lockedChats) lockedChat(channel, a.chatId) else describe(a, channel, lock)
+            val builder = if (lock.locked(a.chatId)) lockedChat(channel, a.chatId) else describe(a, channel, lock.privacy)
+            // Only to alert: the Live Update has the buttons, so this goes once it has peeked.
+            if (brief) builder.setTimeoutAfter(BRIEF_MILLIS)
             val notification = builder
                 .setSmallIcon(R.drawable.ic_stat_agent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -115,7 +118,7 @@ class AttentionNotifier @Inject constructor(
                 .setSortKey(item.since.toString().padStart(SORT_DIGITS, '0'))
                 .setWhen(item.since)
                 .setContentIntent(actions.open(a.chatId))
-                .privateWhenLocked(context, lock, channel)
+                .privateWhenLocked(context, lock.privacy, channel)
                 .build()
             @Suppress("MissingPermission")
             manager.notify(TAG, idOf(item.key), notification)
@@ -130,7 +133,7 @@ class AttentionNotifier @Inject constructor(
             }
             val lock = lock
             val style = NotificationCompat.InboxStyle()
-            items.take(SUMMARY_LINES).forEach { style.addLine(if (it.chatId in lock.lockedChats) LockedNotifications.lockedChatText(context) else words(lineOf(it.attention))) }
+            items.take(SUMMARY_LINES).forEach { style.addLine(if (lock.locked(it.chatId)) LockedNotifications.lockedChatText(context) else words(lineOf(it.attention))) }
             val title = context.resources.getQuantityString(R.plurals.data_needs_you_title, items.size, items.size)
             @Suppress("MissingPermission")
             manager.notify(
@@ -145,7 +148,7 @@ class AttentionNotifier @Inject constructor(
                     .setSilent(true)
                     .setNumber(items.size)
                     .setContentIntent(actions.open(null))
-                    .privateWhenLocked(context, lock, APPROVAL_CHANNEL)
+                    .privateWhenLocked(context, lock.privacy, APPROVAL_CHANNEL)
                     .build(),
             )
         }
@@ -237,6 +240,9 @@ class AttentionNotifier @Inject constructor(
         private const val GROUP = "needs_you_asks"
         private val SUMMARY_ID = "attention-summary".hashCode()
         private const val SUMMARY_LINES = 5
+
+        /** How long a covered item's alert stays before the Live Update alone carries it: about a heads-up's time. */
+        private const val BRIEF_MILLIS = 10_000L
         private const val SORT_DIGITS = 20
 
         /** The fixed ids the single approval and question notifications had before. */

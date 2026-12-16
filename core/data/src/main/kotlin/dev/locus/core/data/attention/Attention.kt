@@ -60,8 +60,11 @@ sealed interface Attention {
         /** The option a notification's Allow sends: the first that allows once. "Always" stays in the chat. */
         val allowOnce: String? get() = permission.options.firstOrNull { it.kind == AcpOptionKind.ALLOW_ONCE }?.id
 
-        /** The option a notification's Deny sends: the first that rejects once, else any reject. */
-        val rejectOnce: String? get() = (permission.options.firstOrNull { it.kind == AcpOptionKind.REJECT_ONCE } ?: permission.options.firstOrNull { it.kind == AcpOptionKind.REJECT_ALWAYS })?.id
+        /**
+         * The option a notification's or Telegram's Deny sends: the first that rejects once. Never "always reject",
+         * which changes what the agent may do from now on: without a reject-once option there is no Deny outside the chat.
+         */
+        val rejectOnce: String? get() = permission.options.firstOrNull { it.kind == AcpOptionKind.REJECT_ONCE }?.id
     }
 
     /** A coding agent's question (elicitation/create). */

@@ -115,7 +115,6 @@ class ExternalAgentSession(
     private var turnJob: Job? = null
     private var persistJob: Job? = null
     private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
-    private val permissionIds = AtomicLong(0)
     private val writes = AtomicLong(0)
 
     /**
@@ -579,7 +578,7 @@ class ExternalAgentSession(
 
     /** Asks the user; returns the chosen option id, or null when cancelled. */
     private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
-        val id = permissionIds.incrementAndGet()
+        val id = ExternalRequestIds.shared.next()
         val deferred = CompletableDeferred<String?>()
         synchronized(waiting) { waiting[id] = deferred }
         _state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }

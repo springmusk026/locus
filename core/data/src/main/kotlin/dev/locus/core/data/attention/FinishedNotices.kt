@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.NotificationIntents
 import dev.locus.core.data.agent.OpenChatLink
+import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.linux.EngineText
 
 /**
@@ -27,19 +28,33 @@ object FinishedNotices {
     /** A job's (an install, a download, Linux): [key] names it, so two downloads don't replace each other. */
     fun jobId(key: String): Int = ("job:$key").hashCode()
 
+    /**
+     * What [chatId]'s notice says (docs/design/app-lock.md): a locked chat, or any while the lock isn't read yet,
+     * says only that it has news, never its title, agent or reply.
+     */
+    internal fun shown(chatId: String, title: EngineText, text: EngineText, lock: AskLock): Pair<EngineText, EngineText> =
+        if (lock.locked(chatId)) EngineText.Res(R.string.data_lock_public_title) to EngineText.Res(R.string.data_lock_chat_finished) else title to text
+
     /** A chat's run ended; the tap opens [chatId]. */
-    fun chat(context: Context, chatId: String, title: EngineText, text: EngineText) =
-        post(context, finishedId(chatId), chatId, title, text)
-
-    /** A job ended; the tap opens Locus. */
-    fun job(context: Context, key: String, title: EngineText, text: EngineText) = post(context, jobId(key), null, title, text)
-
-    /** Never throws: a notification that can't be posted must not fail what ended. */
-    private fun post(context: Context, id: Int, chatId: String?, title: EngineText, text: EngineText) {
-        runCatching { postNow(context, id, chatId, title, text) }
+    internal fun chat(context: Context, chatId: String, title: EngineText, text: EngineText, lock: AskLock) {
+        val (t, x) = shown(chatId, title, text, lock)
+        post(context, Notice(finishedId(chatId), chatId, t, x), lock)
     }
 
-    private fun postNow(context: Context, id: Int, chatId: String?, title: EngineText, text: EngineText) {
+    /** A job ended; the tap opens Locus. */
+    internal fun job(context: Context, key: String, title: EngineText, text: EngineText, lock: AskLock) =
+        post(context, Notice(jobId(key), null, title, text), lock)
+
+    private class Notice(val id: Int, val chatId: String?, val title: EngineText, val text: EngineText)
+
+    /** Never throws: a notification that can't be posted must not fail what ended. */
+    private fun post(context: Context, notice: Notice, lock: AskLock) {
+        runCatching { postNow(context, notice, lock) }
+    }
+
+    private fun postNow(context: Context, notice: Notice, lock: AskLock) {
+        val id = notice.id
+        val chatId = notice.chatId
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -51,17 +66,18 @@ object FinishedNotices {
             if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, "finished", chatId), chatId)
             PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        val body = text.asString(context.resources)
+        val body = notice.text.asString(context.resources)
         @Suppress("MissingPermission")
         manager.notify(
             id,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_agent)
-                .setContentTitle(title.asString(context.resources))
+                .setContentTitle(notice.title.asString(context.resources))
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .privateWhenLocked(context, lock.privacy, CHANNEL)
                 .build(),
         )
     }

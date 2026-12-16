@@ -180,6 +180,7 @@ class RunFinishedWatch @Inject constructor(
     private val linux: LinuxSetup,
     private val models: OnDeviceModels,
     private val gguf: GgufDownloads,
+    private val appLock: dev.locus.core.data.lock.AppLock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val started = AtomicBoolean(false)
@@ -209,7 +210,7 @@ class RunFinishedWatch @Inject constructor(
         }
         val text = detail?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(TEXT_CHARS)?.let(EngineText::Plain)
             ?: EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open)
-        FinishedNotices.chat(context, chatId, title, text)
+        FinishedNotices.chat(context, chatId, title, text, AskLock.of(appLock.status.value?.settings))
     }
 
     private fun install(after: AgentInstall, end: RunEnd) {
@@ -222,7 +223,7 @@ class RunFinishedWatch @Inject constructor(
     private fun job(key: String, end: RunEnd, name: String, done: Int = R.string.data_notif_download_done, failed: Int = R.string.data_notif_download_failed) {
         if (appVisible()) return
         val title = EngineText.Res(if (end == RunEnd.DONE) done else failed, name)
-        FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open))
+        FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open), AskLock.of(appLock.status.value?.settings))
     }
 
     private companion object {

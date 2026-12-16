@@ -7,3 +7,7 @@
 - **Two approvals at once no longer replace each other**: each gets its own notification, and the budget pause now alerts with Stop and Continue. When notifications are off, Needs you and the approval cards say so, with Turn on.
 - **A gateway refusing oversized headers (HTTP 494 or 431) says what to check**: the provider's API key and custom headers.
 - Two model downloads at once each keep their own progress notification.
+
+### Security
+- **Answers from the lock screen need the unlock.** A coding agent's question answered from its notification, like Allow, now asks for the phone's unlock; a notification or Telegram never sends an agent's "always reject"; a locked chat's "finished" notification says only that it has news.
+- **An agent's question can't freeze Locus or open another app.** Its patterns are bounded in time, only web links open (and the agent hears yes only once the browser opened), and a field asking for a password, token or key is masked with a warning.

@@ -17,13 +17,12 @@ import dev.locus.core.data.agent.QuestionIntents
 import dev.locus.core.data.agent.QuestionReceiver
 import dev.locus.core.data.agent.questionButtons
 import dev.locus.core.data.agent.allOptionsAsButtons
-import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.model.AppLockSettings
 
 /**
  * The buttons on Locus's "needs you" notifications and the Live Update (docs/design/needs-you.md), and the tap that
- * opens a chat. Allow and Continue need the phone unlocked; with Lock Locus on every action does
- * ([LockedNotifications]). A coding agent's "always" options are never offered here: they change what the agent
+ * opens a chat. Allow, Continue and an agent's answers need the phone unlocked; with Lock Locus on every action does
+ * ([AskButton]). A coding agent's "always" options are never offered here: they change what the agent
  * may do from now on, so they stay in the chat.
  */
 internal class AttentionActions(private val context: Context) {
@@ -40,7 +39,7 @@ internal class AttentionActions(private val context: Context) {
                     .putExtra(AgentService.EXTRA_CALL_ID, callId).putExtra(AgentService.EXTRA_APPROVE, approve),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
-        ).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, approve)).build()
+        ).setAuthenticationRequired(button(approve).unlock(lock)).build()
         return allowDeny(lock) { approve, label -> action(approve, label) }
     }
 
@@ -56,9 +55,9 @@ internal class AttentionActions(private val context: Context) {
                     .putExtra(AgentService.EXTRA_CHAT_ID, conversationId).putExtra(AgentService.EXTRA_CONTINUE, continueTask),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
-        ).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, continueTask)).build()
+        ).setAuthenticationRequired((if (continueTask) AskButton.CONTINUE else AskButton.STOP).unlock(lock)).build()
         return listOf(false to context.getString(R.string.data_notif_action_stop), true to context.getString(R.string.data_notif_action_continue))
-            .filter { (continueTask, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, continueTask) }
+            .filter { (continueTask, _) -> (if (continueTask) AskButton.CONTINUE else AskButton.STOP).offered(lock, Build.VERSION.SDK_INT) }
             .map { (continueTask, label) -> action(continueTask, label) }
     }
 
@@ -71,11 +70,11 @@ internal class AttentionActions(private val context: Context) {
         question.options.take(questionButtons(question)).forEachIndexed { i, option ->
             val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.callId, i.toString()))
             val pending = PendingIntent.getBroadcast(context, (question.callId + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            actions += NotificationCompat.Action.Builder(0, option.take(LABEL_CHARS), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
+            actions += NotificationCompat.Action.Builder(0, option.take(LABEL_CHARS), pending).setAuthenticationRequired(AskButton.LOCUS_ANSWER.unlock(lock)).build()
         }
         if (!allOptionsAsButtons(question)) {
             val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.callId))
-            actions += reply(intent, (question.callId + "#reply").hashCode(), lock)
+            actions += reply(intent, (question.callId + "#reply").hashCode(), AskButton.LOCUS_ANSWER.unlock(lock))
         }
         return actions
     }
@@ -87,22 +86,27 @@ internal class AttentionActions(private val context: Context) {
             val data = NotificationIntents.data(AgentAskIntents.PERMISSION, ask.chatId, ask.permission.id.toString(), option)
             val intent = Intent(context, AgentAskReceiver::class.java).setData(data)
             NotificationCompat.Action.Builder(0, label, PendingIntent.getBroadcast(context, data.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-                .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, approve))
+                .setAuthenticationRequired(button(approve).unlock(lock))
                 .build()
         }
 
-    /** A coding agent's question: its choices as buttons and Reply, as [QuestionReplies] allows. */
+    /**
+     * A coding agent's question: its choices as buttons and Reply, as [QuestionReplies] allows. Each needs the phone
+     * unlocked (the agent acts on the answer at once), so below Android 12 there are none and the tap opens the chat.
+     */
     fun agentQuestion(ask: Attention.AgentQuestion, replies: QuestionReplies, lock: AppLockSettings): List<NotificationCompat.Action> {
         val actions = mutableListOf<NotificationCompat.Action>()
+        if (!AskButton.AGENT_ANSWER.offered(lock, Build.VERSION.SDK_INT)) return actions
+        val unlock = AskButton.AGENT_ANSWER.unlock(lock)
         val qid = ask.question.id.toString()
         replies.choice?.options?.take(replies.buttons)?.forEachIndexed { i, option ->
             val data = NotificationIntents.data(AgentAskIntents.CHOICE, ask.chatId, qid, i.toString())
             val pending = PendingIntent.getBroadcast(context, data.hashCode(), Intent(context, AgentAskReceiver::class.java).setData(data), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            actions += NotificationCompat.Action.Builder(0, option.title.take(LABEL_CHARS), pending).setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false)).build()
+            actions += NotificationCompat.Action.Builder(0, option.title.take(LABEL_CHARS), pending).setAuthenticationRequired(unlock).build()
         }
         if (replies.reply != null) {
             val data = NotificationIntents.data(AgentAskIntents.REPLY, ask.chatId, qid)
-            actions += reply(Intent(context, AgentAskReceiver::class.java).setData(data), data.hashCode(), lock)
+            actions += reply(Intent(context, AgentAskReceiver::class.java).setData(data), data.hashCode(), unlock)
         }
         return actions
     }
@@ -117,14 +121,14 @@ internal class AttentionActions(private val context: Context) {
     /** Deny then Allow, each built by [build] (null: not offered); Allow only where Android can ask for the unlock. */
     private fun allowDeny(lock: AppLockSettings, build: (approve: Boolean, label: String) -> NotificationCompat.Action?): List<NotificationCompat.Action> =
         listOf(false to context.getString(R.string.data_notif_action_deny), true to context.getString(R.string.data_notif_action_allow))
-            .filter { (approve, _) -> LockedNotifications.actionOffered(lock, Build.VERSION.SDK_INT, approve) }
+            .filter { (approve, _) -> button(approve).offered(lock, Build.VERSION.SDK_INT) }
             .mapNotNull { (approve, label) -> build(approve, label) }
 
     /**
      * Reply with typed text. Mutable so the system can add the text; the intent is explicit (our own receiver) and
      * names what it answers only in its data, which a sender can't replace without FILL_IN_DATA (#371).
      */
-    private fun reply(intent: Intent, requestCode: Int, lock: AppLockSettings): NotificationCompat.Action {
+    private fun reply(intent: Intent, requestCode: Int, unlock: Boolean): NotificationCompat.Action {
         val input = RemoteInput.Builder(AgentService.KEY_REPLY).setLabel(context.getString(R.string.data_notif_reply_hint)).build()
         val pending = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Action.Builder(0, context.getString(R.string.data_notif_action_reply), pending)
@@ -132,9 +136,11 @@ internal class AttentionActions(private val context: Context) {
             .setAllowGeneratedReplies(false)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
-            .setAuthenticationRequired(LockedNotifications.authenticationRequired(lock, false))
+            .setAuthenticationRequired(unlock)
             .build()
     }
+
+    private fun button(approve: Boolean): AskButton = if (approve) AskButton.ALLOW else AskButton.DENY
 
     private companion object {
         /** An action's label is cut to this length. */

@@ -279,8 +279,8 @@ class AgentService : LifecycleService() {
          * "Research finished", when a long run (the research workflow, docs/design/deep-research.md) ends
          * while Locus isn't on screen. Tapping opens the chat with the report. One per chat; a newer one replaces it.
          */
-        fun postRunFinished(context: Context, conversationId: String, title: EngineText, text: EngineText) =
-            dev.locus.core.data.attention.FinishedNotices.chat(context, conversationId, title, text)
+        internal fun postRunFinished(context: Context, conversationId: String, title: EngineText, text: EngineText, lock: dev.locus.core.data.attention.AskLock) =
+            dev.locus.core.data.attention.FinishedNotices.chat(context, conversationId, title, text, lock)
 
         private fun ensureChannels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)

@@ -2341,6 +2341,9 @@
     <string name="external_link_open">Abrir enlace</string>
     <string name="external_link_waiting">Termina en tu navegador. %1$s seguirá cuando acabes allí.</string>
     <string name="external_link_done">Listo</string>
+    <string name="external_link_failed">Ningún navegador pudo abrir este enlace. No se envió nada al agente.</string>
+    <string name="external_link_not_web">Aquí Locus solo abre direcciones web. Recházalo o ábrelo donde se ejecuta %1$s.</string>
+    <string name="external_question_secret">Esto pide una contraseña, un token o una clave. Escríbela solo si confías en este agente.</string>
     <string name="chat_report_menu">Informar</string>
     <string name="chat_report_title">Informar de esta respuesta</string>
     <string name="chat_report_subtitle">Avisa al desarrollador de una respuesta ofensiva o dañina. Abajo está todo lo que se envía.</string>

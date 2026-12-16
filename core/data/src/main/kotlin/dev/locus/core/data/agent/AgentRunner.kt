@@ -1004,9 +1004,9 @@ class AgentRunner @Inject constructor(
      * a notification that opens the chat. Not after Stop (they were there to tap it); scheduled runs have their own
      * notification (TaskWorker). Replaced in tests.
      */
-    internal var onRunFinished: (conversationId: String, title: EngineText, text: EngineText) -> Unit = { id, title, text ->
+    internal var onRunFinished: (conversationId: String, title: EngineText, text: EngineText, lock: dev.locus.core.data.attention.AskLock) -> Unit = { id, title, text, lock ->
         if (dev.locus.core.data.attention.notifyRunEnd(userStarted = true, stopped = false, onScreen = dev.locus.core.data.attention.ChatPresence.onScreen(id))) {
-            AgentService.postRunFinished(context, id, title, text)
+            AgentService.postRunFinished(context, id, title, text, lock)
         }
     }
 
@@ -1026,7 +1026,10 @@ class AgentRunner @Inject constructor(
         val line = plan?.goal ?: history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text?.takeIf { done }
         val text = line?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(FINISHED_CHARS)?.let(EngineText::Plain)
             ?: EngineText.Res(if (done) R.string.data_notif_finished_open else R.string.data_notif_failed_open)
-        onRunFinished(conversationId, EngineText.Res(title), text)
+        // A locked chat's notice names nothing (FinishedNotices.shown); the hook gets what would be posted.
+        val lock = dev.locus.core.data.attention.AskLock.of(settings.current().appLock)
+        val (shownTitle, shownText) = dev.locus.core.data.attention.FinishedNotices.shown(conversationId, EngineText.Res(title), text, lock)
+        onRunFinished(conversationId, shownTitle, shownText, lock)
     }
 
     /**

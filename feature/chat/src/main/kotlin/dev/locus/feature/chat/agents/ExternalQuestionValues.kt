@@ -72,3 +72,15 @@ private fun boundText(problem: AcpElicitProblem, field: AcpElicitField): String 
     AcpElicitProblem.TOO_MANY -> stringResource(R.string.external_question_problem_too_many, (field as? AcpElicitField.Multi)?.maxItems ?: 0)
     else -> stringResource(R.string.external_question_problem_required)
 }
+
+/**
+ * Opens [url] (a web address, [AcpElicitation.openable]) in the browser: a browsable view, never back into Locus.
+ * False when nothing could open it, so the agent isn't told the user went.
+ */
+internal fun openInBrowser(context: android.content.Context, url: String): Boolean {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    val own = intent.resolveActivity(context.packageManager)?.packageName == context.packageName
+    return !own && runCatching { context.startActivity(intent) }.isSuccess
+}

@@ -16,12 +16,16 @@ class AttentionPosterTest {
         var summary: List<String> = emptyList()
 
         override fun enabled() = on
-        override fun show(item: AttentionItem, alert: Boolean) {
+        val brief = mutableSetOf<String>()
+
+        override fun show(item: AttentionItem, alert: Boolean, brief: Boolean) {
             shown[item.key] = alert
+            if (brief) this.brief += item.key else this.brief -= item.key
             log += "show ${item.key}" + if (alert) " alert" else " quiet"
         }
         override fun cancel(key: String) {
             shown.remove(key)
+            brief.remove(key)
             log += "cancel $key"
         }
         override fun summary(items: List<AttentionItem>) {
@@ -80,14 +84,29 @@ class AttentionPosterTest {
     }
 
     @Test
-    fun `the item the Live Update carries buttons for isn't posted twice`() {
+    fun `the item the Live Update carries buttons for alerts once, briefly, and isn't kept twice`() {
         val sink = FakeSink()
         val poster = AttentionPoster(sink)
+        // The Live Update is a low-importance notification and never alerts: a covers its buttons, so a is posted
+        // once on the high channel to alert, and only briefly (it times out), b as usual.
         poster.update(see(a, b), appVisible = false, covered = a.key)
-        assertEquals(setOf(b.key), sink.shown.keys)
-        // The Live Update moves on to b: a gets its own notification, and alerts, since it never did.
+        assertEquals(mapOf(a.key to true, b.key to true), sink.shown)
+        assertEquals(setOf(a.key), sink.brief)
+        // Updated again while still covered: a isn't posted again, so it doesn't stay beside the Live Update.
+        sink.log.clear()
+        poster.update(see(a, b), appVisible = false, covered = a.key)
+        assertTrue(sink.log.isEmpty(), sink.log.toString())
+        // The Live Update moves on to b: a gets its own lasting notification, without alerting again; b's goes.
         poster.update(see(a, b), appVisible = false, covered = b.key)
-        assertEquals(mapOf(a.key to true), sink.shown)
+        assertEquals(mapOf(a.key to false), sink.shown)
+        assertEquals(emptySet(), sink.brief)
+        // Answered: a's notification goes; a brief one that's answered goes too.
+        poster.update(see(b), appVisible = false, covered = b.key)
+        assertTrue(sink.shown.isEmpty())
+        poster.update(see(c), appVisible = false, covered = c.key)
+        assertEquals(setOf(c.key), sink.brief)
+        poster.update(emptyList(), appVisible = false)
+        assertTrue(sink.shown.isEmpty())
     }
 
     @Test

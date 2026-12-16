@@ -115,6 +115,18 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
         Card(ExternalQuestion(2, AcpElicitation(AcpElicitation.Mode.URL, "Sign in to GitHub so I can open the pull request.", sessionId = "s1", url = "https://github.com/login/device?code=WDJB-MJHT", elicitationId = "e1")))
     }
 
+    /** A field asking for a token: masked, with the warning. */
+    @Test
+    fun secret() = snap("external-question-secret", heightDp = 900) {
+        Card(form("I need a token to publish the package.", AcpElicitField.Text("npm_token", "npm token", "From npmjs.com → Access Tokens", required = true)))
+    }
+
+    /** Not a web address: it can only be declined. */
+    @Test
+    fun notWebLink() = snap("external-question-link-not-web", heightDp = 900) {
+        Card(ExternalQuestion(4, AcpElicitation(AcpElicitation.Mode.URL, "Open the scanner.", sessionId = "s1", url = "intent://scan/#Intent;scheme=zxing;end", elicitationId = "e3")))
+    }
+
     @Test
     fun suspiciousLink() = snap("external-question-link-warning", heightDp = 900) {
         Card(ExternalQuestion(3, AcpElicitation(AcpElicitation.Mode.URL, "Approve the payment.", sessionId = "s1", url = "http://xn--pypal-4ve.com/checkout/7731", elicitationId = "e2")))

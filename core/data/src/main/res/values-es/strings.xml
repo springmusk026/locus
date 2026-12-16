@@ -185,6 +185,7 @@
     <!-- Lock Locus and locked chats in notifications (LockedNotifications, docs/design/app-lock.md) -->
     <string name="data_lock_public_text">Desbloquea el teléfono para ver los detalles</string>
     <string name="data_lock_chat_waiting">Un chat bloqueado te espera. Abre Locus para verlo.</string>
+    <string name="data_lock_chat_finished">Un chat bloqueado tiene novedades. Abre Locus para verlo.</string>
     <string name="data_lock_reminder_text">Recordatorio de un chat bloqueado</string>
     <string name="data_reminder_snooze">Posponer 10 min</string>
     <string name="data_reminder_done">Hecho</string>

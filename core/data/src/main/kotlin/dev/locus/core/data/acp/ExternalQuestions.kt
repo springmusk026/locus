@@ -1,7 +1,6 @@
 package dev.locus.core.data.acp
 
 import kotlinx.coroutines.CompletableDeferred
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A question an agent asks in its chat (`elicitation/create`): a form to fill in, or a link to open. [opened]: a link
@@ -19,13 +18,12 @@ data class ExternalQuestion(val id: Long, val request: AcpElicitation, val opene
  * change goes to [onChange] with the list as it stands, for the chat's state.
  */
 internal class ExternalQuestionDesk(private val onChange: (List<ExternalQuestion>) -> Unit) {
-    private val ids = AtomicLong(0)
     private val waiting = LinkedHashMap<Long, CompletableDeferred<AcpElicitAnswer>>()
     private val shown = LinkedHashMap<Long, ExternalQuestion>()
 
     /** Shows [request] and waits for the user; an accepted link stays shown as opened. */
     suspend fun ask(request: AcpElicitation): AcpElicitAnswer {
-        val id = ids.incrementAndGet()
+        val id = ExternalRequestIds.shared.next()
         val deferred = CompletableDeferred<AcpElicitAnswer>()
         synchronized(this) {
             waiting[id] = deferred

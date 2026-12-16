@@ -22,6 +22,7 @@ import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.WrappingStatusLine
@@ -43,6 +44,10 @@ private fun FieldLabel(field: AcpElicitField) {
 
 @Composable
 internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
+    if (field.secret) {
+        SecretInput(field, value, problem, onChange)
+        return
+    }
     Column {
         FieldLabel(field)
         OutlinedTextField(
@@ -76,6 +81,25 @@ internal fun NumberInput(field: AcpElicitField.Number, value: String, problem: A
             supportingText = (problem?.let { problemText(it, field) } ?: rangeText(field))?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = if (field.integer) KeyboardType.Number else KeyboardType.Decimal),
             singleLine = true,
+        )
+    }
+}
+
+/**
+ * A field that asks for a password, token or key ([AcpElicitField.Text.secret]): masked, no suggestions or
+ * autocorrect, kept out of screenshots, with a warning that the agent gets what's typed.
+ */
+@Composable
+private fun SecretInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
+    Column {
+        field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it, maxLines = 4) }
+        WrappingStatusLine(stringResource(R.string.external_question_secret), Tone.Caution, Modifier.padding(vertical = Spacing.xxs), maxLines = 4)
+        PasswordField(
+            value = value,
+            onValueChange = onChange,
+            label = fieldLabel(field),
+            supportingText = problem?.let { problemText(it, field) },
+            isError = problem != null,
         )
     }
 }

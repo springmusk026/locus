@@ -57,6 +57,15 @@ data class AcpElicitation(
         return h.split('.').any { it.startsWith("xn--", ignoreCase = true) } || !u.startsWith("https://", ignoreCase = true) || NUMERIC_HOST.matches(h)
     }
 
+    /**
+     * Whether the link may be opened: a web address (http or https, with a host), never another app's scheme
+     * (`intent:`, `file:`, `content:`) or Locus's own sign-in return.
+     */
+    val openable: Boolean get() {
+        val uri = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
+        return uri?.scheme?.lowercase() in WEB_SCHEMES && !uri?.host.isNullOrEmpty()
+    }
+
     /** Each field's starting value: its schema default when it declares one, else empty. */
     fun defaults(): Map<String, AcpElicitValue> = fields.mapNotNull { f -> f.default?.let { f.name to it } }.toMap()
 
@@ -68,6 +77,7 @@ data class AcpElicitation(
         fields.mapNotNull { f -> f.problem(values[f.name])?.let { f.name to it } }.toMap()
 
     companion object {
+        private val WEB_SCHEMES = setOf("http", "https")
         private val NUMERIC_HOST = Regex("""[0-9.]+|\[[0-9a-fA-F:.]+]""")
 
         /**
@@ -160,7 +170,10 @@ sealed interface AcpElicitField {
         val maxLength: Int? = null,
         val pattern: String? = null,
         val format: String? = null,
-    ) : AcpElicitField
+    ) : AcpElicitField {
+        /** Asks for a password, token or key by its name, title or description: masked, and the card warns. */
+        val secret: Boolean get() = listOfNotNull(name, title, description).any { SECRET.containsMatchIn(it) }
+    }
 
     /** A single choice (a string with `enum` or titled `oneOf`). */
     data class Choice(
@@ -218,6 +231,10 @@ sealed interface AcpElicitField {
     }
 
     companion object {
+        internal val SECRET = Regex(
+            """pass(word|phrase|code)|\bpwd\b|token|secret|(api|access|private)[ _-]?key|credential|\bpin\b|\botp\b""",
+            RegexOption.IGNORE_CASE,
+        )
         private val EMAIL = Regex("""[^@\s]+@[^@\s]+\.[^@\s]+""")
         private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
         private val DATE_TIME = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})""")
@@ -230,7 +247,7 @@ sealed interface AcpElicitField {
             return when {
                 minLength != null && length < minLength -> AcpElicitProblem.TOO_SHORT
                 maxLength != null && length > maxLength -> AcpElicitProblem.TOO_LONG
-                pattern != null && runCatching { !Regex(pattern.orEmpty()).containsMatchIn(text) }.getOrDefault(false) -> AcpElicitProblem.PATTERN
+                pattern != null && !AcpPattern.matches(pattern.orEmpty(), text) -> AcpElicitProblem.PATTERN
                 else -> null
             }
         }
