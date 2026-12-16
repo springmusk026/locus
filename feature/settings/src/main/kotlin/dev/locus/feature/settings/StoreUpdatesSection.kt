@@ -97,26 +97,12 @@ internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: Stor
 
 @Composable
 private fun StoreUpdateCard(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
-    val uri = LocalUriHandler.current
     val urgent = (ui.state as? StoreUpdateState.Available)?.urgent == true
     LocusCard(Modifier.padding(top = Spacing.sm), glow = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            val title = if (ui.state == StoreUpdateState.Downloaded) R.string.settings_updates_store_ready_title else R.string.settings_updates_store_available_title
-            Text(stringResource(title), Modifier.semantics { heading() }, style = LocusType.cardTitle)
+            Text(stringResource(cardTitle(ui.state)), Modifier.semantics { heading() }, style = LocusType.cardTitle)
             when (val s = ui.state) {
-                is StoreUpdateState.Available -> {
-                    if (urgent) {
-                        Banner(text = stringResource(if (ui.busy) R.string.settings_updates_store_urgent_busy else R.string.settings_updates_store_urgent), tone = Tone.Critical)
-                    } else {
-                        SupportingText(stringResource(R.string.settings_updates_store_available_note))
-                    }
-                    Button(onClick = actions.update, enabled = s.flexibleAllowed, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-                        Text(stringResource(R.string.settings_updates_store_update))
-                    }
-                    TextButton(onClick = { uri.openUri(PLAY_LISTING) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-                        Text(stringResource(R.string.settings_updates_store_whats_new))
-                    }
-                }
+                is StoreUpdateState.Available -> AvailableControls(s, ui, actions)
                 StoreUpdateState.Pending -> Waiting(stringResource(R.string.settings_updates_store_pending))
                 is StoreUpdateState.Downloading -> {
                     Meter(s.fraction, tone = Tone.Live, size = MeterSize.Medium, contentDescription = stringResource(R.string.settings_updates_progress_description))
@@ -126,10 +112,54 @@ private fun StoreUpdateCard(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
                     )
                 }
                 StoreUpdateState.Downloaded -> RestartControls(ui, actions)
+                StoreUpdateState.Stalled -> StalledControls(ui, actions)
                 else -> Waiting(stringResource(R.string.settings_updates_store_installing))
             }
         }
     }
+}
+
+/** An update Play has: its note (urgent, full-screen only, or the usual), Update, and Play's listing. */
+@Composable
+private fun AvailableControls(s: StoreUpdateState.Available, ui: StoreUpdatesUi, actions: StoreUpdateActions) {
+    val uri = LocalUriHandler.current
+    val urgent = s.urgent
+    // Only Play's full-screen flow: it restarts Locus, so it waits for a running task.
+    val fullScreenOnly = !s.flexibleAllowed && s.immediateAllowed
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        when {
+            urgent -> Banner(text = stringResource(if (ui.busy) R.string.settings_updates_store_urgent_busy else R.string.settings_updates_store_urgent), tone = Tone.Critical)
+            fullScreenOnly -> SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_immediate_busy else R.string.settings_updates_store_immediate_note))
+            else -> SupportingText(stringResource(R.string.settings_updates_store_available_note))
+        }
+        Button(
+            onClick = actions.update,
+            enabled = s.flexibleAllowed || (fullScreenOnly && !ui.busy),
+            modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
+        ) {
+            Text(stringResource(R.string.settings_updates_store_update))
+        }
+        TextButton(onClick = { uri.openUri(PLAY_LISTING) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
+            Text(stringResource(R.string.settings_updates_store_whats_new))
+        }
+    }
+}
+
+/** Play's full-screen update stopped part way: Resume, which restarts Locus, so not under a running task. */
+@Composable
+private fun StalledControls(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
+    SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_immediate_busy else R.string.settings_updates_store_stalled_note))
+    Button(onClick = actions.update, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
+        Text(stringResource(R.string.settings_updates_store_resume))
+    }
+}
+
+private fun cardTitle(state: StoreUpdateState): Int = when (state) {
+    StoreUpdateState.Pending, is StoreUpdateState.Downloading -> R.string.settings_updates_store_downloading_title
+    StoreUpdateState.Downloaded -> R.string.settings_updates_store_ready_title
+    StoreUpdateState.Installing -> R.string.settings_updates_store_installing_title
+    StoreUpdateState.Stalled -> R.string.settings_updates_store_stalled_title
+    else -> R.string.settings_updates_store_available_title
 }
 
 /** Restart now, or once the running task ends; and the way back out of a waiting or imminent restart. */

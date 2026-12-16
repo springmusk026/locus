@@ -8,8 +8,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where a restart to install a downloaded update stands. */
 enum class StoreRestart {
@@ -45,6 +48,8 @@ class StoreUpdateCoordinator(
     private val cache: UpdateCacheStore,
     private val scope: CoroutineScope,
     private val restartDelayMillis: Long = RESTART_NOTICE_MILLIS,
+    /** Whether Locus shows its lock screen: the restart notice can't be seen or stopped then. */
+    private val locked: Flow<Boolean> = flowOf(false),
 ) {
     /** Whether this install updates through the store; About shows the store's section when it does. */
     val enabled: Boolean get() = updates != null
@@ -68,10 +73,18 @@ class StoreUpdateCoordinator(
 
     private var launcher: UpdateFlowLauncher? = null
     private var restartJob: Job? = null
+    private val _locked = MutableStateFlow(false)
+
+    /** The full-screen flow Locus started by itself and hasn't heard back from: its version code. */
+    private var immediateAsked: Int? = null
+
+    /** Versions whose full-screen flow the user closed or that failed: not forced again in this process. */
+    private val immediateDeclined = mutableSetOf<Int>()
 
     init {
         if (updates != null) {
             scope.launch { busyChanges.collect { _busy.value = busyNow() } }
+            scope.launch { locked.collect { _locked.value = it } }
             scope.launch {
                 // A run's state can change a moment before it stops counting: look again while a restart waits.
                 _restart.collectLatest { r ->
@@ -106,21 +119,26 @@ class StoreUpdateCoordinator(
 
     /**
      * Locus came to the front: asks the store again, resumes a full-screen update that stopped part
-     * way, and offers the store's consent screen when the update is due. [canPrompt] is false during setup.
+     * way, and offers the store's consent screen when the update is due. [canPrompt] is false during
+     * setup, when nothing opens by itself. A full-screen update the user closed, or that failed, isn't
+     * forced again for that version: the consent screen and About offer it instead.
      */
     fun onResume(canPrompt: Boolean) {
         val updates = updates ?: return
         scope.launch {
             updates.refresh()
             val launcher = launcher ?: return@launch
-            if (busy.value) return@launch
-            when (val s = updates.state.value) {
-                StoreUpdateState.Stalled -> updates.startFlow(StoreUpdateType.IMMEDIATE, launcher)
-                is StoreUpdateState.Available -> when {
-                    s.urgent && s.immediateAllowed -> updates.startFlow(StoreUpdateType.IMMEDIATE, launcher)
-                    canPrompt && s.flexibleAllowed && due(s) && firstAsk(s.versionCode) -> updates.startFlow(StoreUpdateType.FLEXIBLE, launcher)
-                }
-                else -> Unit
+            if (!canPrompt || busyFresh) return@launch
+            suspend fun startImmediate(key: Int) {
+                immediateAsked = key
+                if (!updates.startFlow(StoreUpdateType.IMMEDIATE, launcher)) immediateAsked = null
+            }
+            val s = updates.state.value
+            val immediate = immediateKey(s, immediateDeclined)
+            when {
+                immediate != null -> startImmediate(immediate)
+                s is StoreUpdateState.Available && s.flexibleAllowed && due(s) && cache.firstAsk(s.versionCode) ->
+                    updates.startFlow(StoreUpdateType.FLEXIBLE, launcher)
             }
         }
     }
@@ -131,20 +149,33 @@ class StoreUpdateCoordinator(
         scope.launch { updates.refresh() }
     }
 
-    /** Update, from About or the notice: the store's consent screen, then the download in the background. */
+    /**
+     * Update (or Resume), from About or the notice: the store's consent screen and a download in the
+     * background, or its full-screen flow when that's all the store allows or one stopped part way.
+     * The full-screen flow restarts Locus, so not while a task runs.
+     */
     fun update() {
-        val updates = updates ?: return
-        val launcher = launcher ?: return
-        scope.launch { updates.startFlow(StoreUpdateType.FLEXIBLE, launcher) }
+        val updates = updates
+        val launcher = launcher
+        if (updates == null || launcher == null) return
+        val s = updates.state.value
+        val immediate = s == StoreUpdateState.Stalled || (s is StoreUpdateState.Available && !s.flexibleAllowed && s.immediateAllowed)
+        if (immediate && busyFresh) return
+        scope.launch { updates.startFlow(if (immediate) StoreUpdateType.IMMEDIATE else StoreUpdateType.FLEXIBLE, launcher) }
     }
 
-    fun onFlowResult(resultCode: Int) = updates?.onFlowResult(resultCode)
+    fun onFlowResult(resultCode: Int) {
+        val updates = updates ?: return
+        immediateAsked?.let { if (resultCode != RESULT_OK) immediateDeclined += it }
+        immediateAsked = null
+        updates.onFlowResult(resultCode)
+    }
 
     /** Restart to update: now when nothing runs, else when the last task ends. */
     fun requestRestart() {
         val updates = updates ?: return
         if (updates.state.value != StoreUpdateState.Downloaded) return
-        if (busy.value) {
+        if (busyFresh) {
             _restart.value = StoreRestart.WaitingForTask
         } else {
             _restart.value = StoreRestart.None
@@ -161,35 +192,53 @@ class StoreUpdateCoordinator(
 
     fun dismissProblem() = updates?.dismissProblem()
 
+    /** Whether a task runs, asked now: a run counts a moment before [busyChanges] says so. */
+    private val busyFresh: Boolean get() = busyNow().also { _busy.value = it }
+
     private fun restartWhenIdle() {
         val updates = updates ?: return
-        if (!foreground()) {
+        when {
+            busyFresh -> _restart.value = StoreRestart.WaitingForTask
             // In the background the store installs it silently; nobody is interrupted.
-            _restart.value = StoreRestart.None
-            updates.completeUpdate()
-            return
+            !foreground() -> {
+                _restart.value = StoreRestart.None
+                updates.completeUpdate()
+            }
+            else -> countDownToRestart(updates)
         }
+    }
+
+    /** On screen: "Restarting to update" for [restartDelayMillis], then the restart unless stopped. */
+    private fun countDownToRestart(updates: StoreUpdates) {
         _restart.value = StoreRestart.Restarting
         restartJob?.cancel()
         restartJob = scope.launch {
-            delay(restartDelayMillis)
-            if (_restart.value == StoreRestart.Restarting && !busy.value) {
+            // The notice runs only while it can be seen: locking Locus starts it over after unlocking.
+            do {
+                _locked.first { !it }
+                val lockedDuring = withTimeoutOrNull(restartDelayMillis) { _locked.first { it } } != null
+            } while (lockedDuring)
+            if (_restart.value != StoreRestart.Restarting) return@launch
+            if (busyFresh) {
+                _restart.value = StoreRestart.WaitingForTask
+            } else {
                 _restart.value = StoreRestart.None
                 updates.completeUpdate()
             }
         }
     }
 
-    private suspend fun firstAsk(versionCode: Int): Boolean {
-        var first = false
-        cache.update { c -> if (c.storePromptedVersion == versionCode) c else c.copy(storePromptedVersion = versionCode).also { first = true } }
-        return first
-    }
 
     companion object {
         /** How long "Restarting to update" shows before Locus restarts, so Not now can be reached. */
         const val RESTART_NOTICE_MILLIS = 8_000L
         private const val RECHECK_MILLIS = 3_000L
+
+        /** [immediateDeclined]'s key for a stalled full-screen update, whose version the store doesn't say. */
+        private const val STALLED = -1
+
+        /** `Activity.RESULT_OK`: the store's screen was accepted. */
+        private const val RESULT_OK = -1
 
         /** Days an update has been out before Locus asks without being asked (docs/design/updates.md). */
         const val PROMPT_AFTER_DAYS = 3
@@ -209,7 +258,24 @@ class StoreUpdateCoordinator(
             present && !debug && installerName != null && installerName == StoreInstallers.nameOf(PLAY_INSTALLER)
 
         /** Whether an available update is due for the store's consent screen without the user asking. */
+        /**
+         * The full-screen flow Locus starts by itself for [s], as [immediateDeclined]'s key: a stalled one
+         * to resume, or an urgent one the store allows; none for a version the user already closed.
+         */
+        internal fun immediateKey(s: StoreUpdateState, declined: Set<Int>): Int? = when {
+            s == StoreUpdateState.Stalled -> STALLED
+            s is StoreUpdateState.Available && s.urgent && s.immediateAllowed -> s.versionCode
+            else -> null
+        }?.takeIf { it !in declined }
+
         fun due(s: StoreUpdateState.Available): Boolean =
             s.priority >= PROMPT_PRIORITY || (s.stalenessDays ?: 0) >= PROMPT_AFTER_DAYS
     }
+}
+
+/** Whether the store's consent screen hasn't opened by itself for [versionCode] yet; records that it now has. */
+private suspend fun UpdateCacheStore.firstAsk(versionCode: Int): Boolean {
+    var first = false
+    update { c -> if (c.storePromptedVersion == versionCode) c else c.copy(storePromptedVersion = versionCode).also { first = true } }
+    return first
 }

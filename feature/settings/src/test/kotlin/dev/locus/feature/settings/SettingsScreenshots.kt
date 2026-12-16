@@ -616,6 +616,16 @@ class SettingsScreenshots : ScreenshotTest() {
         content = store(dev.locus.core.data.updates.StoreUpdateState.Downloaded, busy = true, restart = dev.locus.core.data.updates.StoreRestart.WaitingForTask),
     )
     @Test fun storeUpdatesInstalling() = snap("settings-store-updates-installing", heightDp = 700, content = store(dev.locus.core.data.updates.StoreUpdateState.Installing))
+    @Test fun storeUpdatesStalled() = snap("settings-store-updates-stalled", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Stalled))
+    @Test fun storeUpdatesStalledBusy() = snap("settings-store-updates-stalled-busy", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Stalled, busy = true))
+    @Test fun storeUpdatesFullScreenOnly() = snap(
+        "settings-store-updates-full-screen-only", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110, flexibleAllowed = false, immediateAllowed = true)),
+    )
+    @Test fun storeUpdatesFullScreenOnlyBusy() = snap(
+        "settings-store-updates-full-screen-only-busy", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110, flexibleAllowed = false, immediateAllowed = true), busy = true),
+    )
     @Test fun storeUpdatesNotOwned() = snap(
         "settings-store-updates-not-owned", heightDp = 800,
         content = store(dev.locus.core.data.updates.StoreUpdateState.Failed(dev.locus.core.data.updates.StoreUpdateProblem.NotOwned)),

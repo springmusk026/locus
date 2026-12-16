@@ -3,6 +3,9 @@ package dev.locus.store.play
 import android.app.Activity
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.testing.FakeAppUpdateManager
 import com.google.android.play.core.install.model.ActivityResult
 import com.google.android.play.core.install.model.AppUpdateType
@@ -39,6 +42,18 @@ class PlayStoreUpdatesTest {
         fake.setUpdateNotAvailable()
         updates.refresh()
         assertEquals(StoreUpdateState.UpToDate, updates.state.value)
+    }
+
+    @Test
+    fun `a Play task that was cancelled doesn't leave the check spinning`() = runTest {
+        val cancelling = object : FakeAppUpdateManager(context) {
+            override fun getAppUpdateInfo(): Task<AppUpdateInfo> = Tasks.forCanceled()
+        }
+        val updates = PlayStoreUpdates(cancelling)
+        updates.refresh()
+        assertEquals(StoreUpdateState.Idle, updates.state.value)
+        assertFalse(updates.startFlow(StoreUpdateType.FLEXIBLE, launcher))
+        assertEquals(StoreUpdateState.Idle, updates.state.value)
     }
 
     @Test

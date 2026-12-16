@@ -154,7 +154,14 @@ class MainActivity : ComponentActivity() {
     @Suppress("OVERRIDE_DEPRECATION")
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
         appLock.expectReturn()
-        super.startActivityForResult(intent, requestCode, options)
+        var started = false
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+            started = true
+        } finally {
+            // Nothing opened (no app for it, or not allowed): there is no trip to come back from.
+            if (!started) appLock.returned()
+        }
     }
 
     /**
@@ -172,7 +179,13 @@ class MainActivity : ComponentActivity() {
         options: Bundle?,
     ) {
         appLock.expectReturn()
-        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+        var started = false
+        try {
+            super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+            started = true
+        } finally {
+            if (!started) appLock.returned()
+        }
     }
 
     /** Back on screen: a trip that was expected is over (or never left, as a dialog-style picker). */
@@ -369,7 +382,7 @@ private fun StoreUpdateHost(canPrompt: Boolean, vm: StoreUpdateNoticeViewModel =
             scope.launch {
                 runCatching {
                     launcher.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).setFillInIntent(fillIn).setFlags(flagsValues, flagsMask).build())
-                }
+                }.onFailure { vm.onFlowResult(android.app.Activity.RESULT_CANCELED) } // Play's screen never opened: as if closed.
             }
         }
         onDispose { detach() }

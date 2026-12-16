@@ -15,6 +15,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.ExternalRuns
 import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.di.IoDispatcher
 import dev.locus.core.data.repository.SettingsRepository
 import io.ktor.client.HttpClient
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import java.util.Optional
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -61,6 +63,7 @@ internal object UpdatesModule {
         build: UpdateBuild,
         runner: Provider<AgentRunner>,
         external: Provider<ExternalRuns>,
+        appLock: Provider<AppLock>,
         cache: UpdateCacheStore,
         @ApplicationScope scope: CoroutineScope,
     ): StoreUpdateCoordinator {
@@ -77,6 +80,7 @@ internal object UpdatesModule {
             foreground = { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
             cache = cache,
             scope = scope,
+            locked = appLock.get().status.map { it?.appLocked == true },
         )
     }
 

@@ -162,7 +162,8 @@ internal fun storeStatusLine(res: Resources, ui: StoreUpdatesUi): String = when 
     StoreUpdateState.Downloaded -> res.getString(
         if (ui.restart == StoreRestart.WaitingForTask) R.string.settings_updates_store_status_waiting else R.string.settings_updates_store_status_ready,
     )
-    StoreUpdateState.Installing, StoreUpdateState.Stalled -> res.getString(R.string.settings_updates_store_status_installing)
+    StoreUpdateState.Installing -> res.getString(R.string.settings_updates_store_status_installing)
+    StoreUpdateState.Stalled -> res.getString(R.string.settings_updates_store_stalled_title)
     is StoreUpdateState.Failed -> res.getString(R.string.settings_updates_store_status_failed)
 }
 

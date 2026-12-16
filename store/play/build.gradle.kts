@@ -17,7 +17,11 @@ android {
 
 dependencies {
     implementation(projects.core.data)
-    implementation(libs.play.appUpdate)
+    // Not in gradle/libs.versions.toml on purpose: F-Droid's scanner reads version catalogs, and its
+    // recipe deletes this folder, so the coordinate lives here and goes with it. 2.1.0 is the newest
+    // (maven.google.com, 2023-05-22) and is required for apps targeting Android 14+. No -ktx: its POM
+    // pulls fragment 1.1.0 and coroutines 1.5; TaskAwait.kt is the adapter instead.
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.robolectric)

@@ -13,7 +13,8 @@ that run side by side, plus two small jobs around them. Instrumentation tests
 | `unit-tests` | `unitTests` (every module's JVM unit tests), then the Kover reports (artifact `coverage`) and `:koverVerifyUnit` (the coverage bound) | no |
 | `lint` | `lintDebug detekt --continue` (Android lint, then detekt in every module) | no |
 | `debug-apk` | `:app:assembleDebug` (artifact `locus-debug-apk`) | yes |
-| `release-r8` | `:app:assembleRelease -Plocus.abi=arm64-v8a`: R8 plus `verifyReleaseR8KeptNames` | yes |
+| `release-r8` | `:app:assembleRelease -Plocus.abi=arm64-v8a`: R8 plus `verifyReleaseR8KeptNames`, then `tools/check_no_play_services.py` on the APK (no Google Play or Play services classes) | yes |
+| `play` | `-Plocus.store=play :store:play:testDebugUnitTest :app:bundleRelease`, then the bundle must hold Play's update library (`--expect-present`); only when the Play code or the build changes ([updates](updates.md#play-build)) | yes |
 | `build` | Needs all of the above; the one required check | – |
 
 The four Gradle jobs are a [matrix](https://docs.github.com/en/actions/using-jobs/using-a-matrix-for-your-jobs)
@@ -27,7 +28,7 @@ The release R8 build runs on every PR and is part of `build`. A missing keep rul
 release builds only. R8 is the slowest step (about 5 minutes), so `release-r8` is the job that decides
 how long CI takes.
 
-Only `debug-apk` and `release-r8` install the NDK: `core:terminal` runs ndk-build (libtermux.so) only
+Only `debug-apk`, `release-r8` and `play` install the NDK: `core:terminal` runs ndk-build (libtermux.so) only
 when an APK is packaged. Unit tests and lint never run `buildNdkBuild*`. `sdkmanager` installs the NDK
 in about 10 seconds, which is faster than restoring a 1–2 GB cache entry, so the NDK is not cached.
 
@@ -197,6 +198,7 @@ Gradle jobs its files can affect. The `changes` job lists the PR's files and bui
 | unit-tests, lint, debug-apk | any code (everything but docs) |
 | screenshots | feature screens, the design system, shared UI, markdown, the app module, any `src/main/res`, a screenshot test, or build setup |
 | release-r8 | the app module, keep rules (`*.pro`, `r8`), or build setup |
+| play | `store/`, `core/data`'s `updates` package, `tools/check_no_play_services.py`, or build setup |
 
 Build setup is `gradle/`, any `*.gradle.kts`, `build-logic/`, `gradle.properties` and `ci.yml`; it
 runs everything. Logic in core modules can't change what a screen draws, and a missing keep rule in

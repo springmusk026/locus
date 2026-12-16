@@ -1581,4 +1581,11 @@
     <string name="settings_update_notice_restarting_title">Reiniciando para actualizar</string>
     <string name="settings_update_notice_restarting_message">La tarea del agente terminó. Locus se reiniciará en unos segundos para instalar la actualización.</string>
     <string name="settings_privacy_updates_play">Google Play actualiza Locus. Locus pregunta a la app Play Store de este teléfono si hay una versión nueva, y Play comparte con Google sus datos habituales de la app y del dispositivo. No se envía nada a Locus.</string>
+    <string name="settings_updates_store_downloading_title">Descargando la actualización</string>
+    <string name="settings_updates_store_installing_title">Instalando la actualización</string>
+    <string name="settings_updates_store_stalled_title">Actualización en pausa</string>
+    <string name="settings_updates_store_stalled_note">La actualización a pantalla completa de Google Play se detuvo antes de terminar. Reanúdala para instalar la versión nueva.</string>
+    <string name="settings_updates_store_resume">Reanudar la actualización</string>
+    <string name="settings_updates_store_immediate_note">Google Play instala esta actualización a pantalla completa y luego reinicia Locus.</string>
+    <string name="settings_updates_store_immediate_busy">Google Play instala esta actualización a pantalla completa y reinicia Locus, así que espera a que termine tu tarea del agente.</string>
 </resources>

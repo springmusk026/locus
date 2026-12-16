@@ -51,13 +51,17 @@ jobs:
           # gate"). release-r8: R8 runs only for release builds, so a missing keep rule would otherwise
           # only show on a phone; verifyReleaseR8KeptNames checks app/r8-kept-names.txt; one ABI is
           # enough, and its APK (runner's debug key) is kept for reproducible-build comparisons
-          # (docs/FDROID.md). robolectric: the job runs Robolectric tests.
+          # (docs/FDROID.md). play: the Play build (-Plocus.store=play), which alone includes :store:play
+          # and Google's in-app update library: its tests, and its bundle, checked to hold that library
+          # (docs/design/updates.md, "Play build"); run only when the Play code or the build changes.
+          # robolectric: the job runs Robolectric tests.
           MATRIX='[
             {"name":"unit-tests","tasks":"unitTests :koverHtmlReportUnit :koverXmlReportUnit :koverVerifyUnit","ndk":false,"robolectric":true,"artifact":"coverage","artifact-path":"build/reports/kover/"},
             {"name":"screenshots","tasks":"recordRoborazziDebug","ndk":false,"robolectric":true},
             {"name":"lint","tasks":"lintDebug detekt --continue","ndk":false,"robolectric":false},
             {"name":"debug-apk","tasks":":app:assembleDebug","ndk":true,"robolectric":false,"artifact":"locus-debug-apk","artifact-path":"app/build/outputs/apk/debug/app-*-debug.apk"},
-            {"name":"release-r8","tasks":":app:assembleRelease -Plocus.abi=arm64-v8a","ndk":true,"robolectric":false,"artifact":"locus-release-arm64-v8a-debugkey","artifact-path":"app/build/outputs/apk/release/app-arm64-v8a-release.apk"}
+            {"name":"release-r8","tasks":":app:assembleRelease -Plocus.abi=arm64-v8a","ndk":true,"robolectric":false,"artifact":"locus-release-arm64-v8a-debugkey","artifact-path":"app/build/outputs/apk/release/app-arm64-v8a-release.apk"},
+            {"name":"play","tasks":"-Plocus.store=play -Plocus.privacyUrl=https://locus.basanta.app/ :store:play:testDebugUnitTest :app:bundleRelease","ndk":true,"robolectric":true}
           ]'
           pick() { echo "matrix=$(jq -c --argjson want "$1" '{include: [.[] | select(.name as $n | $want | index($n))]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"; }
           if [ -z "$PR" ]; then
@@ -100,6 +104,11 @@ jobs:
           # modules is still checked by R8 in the nightly run on main and in every release build.
           if [ "$many" = yes ] || grep -qE "$setup|^app/|proguard|\.pro$|r8" files.txt; then
             jobs="$jobs,\"release-r8\""
+          fi
+          # The Play build: its module, the update code it plugs into, the no-Play check, or build setup
+          # (which includes the dependency versions and verification metadata under gradle/).
+          if [ "$many" = yes ] || grep -qE "$setup|^store/|^core/data/src/main/kotlin/dev/locus/core/data/updates/|check_no_play_services" files.txt; then
+            jobs="$jobs,\"play\""
           fi
           pick "[$jobs]"
           echo "Jobs for this PR: [$jobs]"
@@ -160,6 +169,11 @@ jobs:
       - name: No Play code in the GitHub APK
         if: matrix.name == 'release-r8'
         run: python3 tools/check_no_play_services.py app/build/outputs/apk/release/app-arm64-v8a-release.apk
+
+      # The other way round: the Play bundle must hold Play's library, or in-app updates would be gone.
+      - name: Play code in the Play bundle
+        if: matrix.name == 'play'
+        run: python3 tools/check_no_play_services.py --expect-present app/build/outputs/bundle/release/app-release.aab
 
       - if: matrix.artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

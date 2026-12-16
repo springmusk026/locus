@@ -162,6 +162,12 @@ jobs:
           cp "$RUNNER_TEMP/mapping-arm64-v8a.txt" "dist/locus-${TAG}-mapping.txt"
           ls -l dist
 
+      # Every published APK must hold no Google Play or Play services code: only the Play build
+      # (-Plocus.store=play) includes :store:play (docs/design/updates.md, "Play build").
+      - name: No Play code in the release APKs
+        run: |
+          for APK in dist/*.apk; do python3 tools/check_no_play_services.py "$APK"; done
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-unsigned

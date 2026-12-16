@@ -41,8 +41,14 @@ class PlayStoreUpdates(private val manager: AppUpdateManager) : StoreUpdates {
     }
 
     override suspend fun refresh() {
-        if (_state.value == StoreUpdateState.Idle || _state.value is StoreUpdateState.Failed) _state.value = StoreUpdateState.Checking
-        info()?.let { _state.value = stateOf(it) }
+        val before = _state.value
+        if (before == StoreUpdateState.Idle || before is StoreUpdateState.Failed) _state.value = StoreUpdateState.Checking
+        try {
+            info()?.let { _state.value = stateOf(it) }
+        } finally {
+            // Play cancelled the task, or the caller went away: not left on "Checking".
+            if (_state.value == StoreUpdateState.Checking) _state.value = before
+        }
     }
 
     override suspend fun startFlow(type: StoreUpdateType, launcher: UpdateFlowLauncher): Boolean {
@@ -89,6 +95,9 @@ class PlayStoreUpdates(private val manager: AppUpdateManager) : StoreUpdates {
         manager.appUpdateInfo.await()
     } catch (e: CancellationException) {
         throw e
+    } catch (_: PlayTaskCancelled) {
+        // Nothing learned; the next check asks again.
+        null
     } catch (e: Exception) {
         _state.value = StoreUpdateState.Failed(problemOf(e))
         null

@@ -69,6 +69,7 @@ class UpdatesWordsTest {
         assertEquals("A new version is available", line(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110)))
         assertEquals("Google Play is downloading the update", line(dev.locus.core.data.updates.StoreUpdateState.Downloading(1, 2)))
         assertEquals("Update ready: restart to install", line(dev.locus.core.data.updates.StoreUpdateState.Downloaded))
+        assertEquals("Update paused", line(dev.locus.core.data.updates.StoreUpdateState.Stalled))
         assertEquals(
             "Update ready: Locus restarts when your task finishes",
             line(dev.locus.core.data.updates.StoreUpdateState.Downloaded, busy = true, restart = dev.locus.core.data.updates.StoreRestart.WaitingForTask),

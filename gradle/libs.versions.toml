@@ -37,10 +37,6 @@ greenmail = "2.1.15"
 webkit = "1.18.0"
 mcp = "0.16.0"
 sshlib = "0.6.6"
-# Google Play's in-app updates, the Play build only (:store:play; docs/design/updates.md "Play build"). 2.1.0
-# (2023-05-22) is the newest on maven.google.com and the one Android 14+ targets need. No -ktx: its POM
-# pulls fragment 1.1.0 and coroutines 1.5; :store:play has its own Task adapter.
-playAppUpdate = "2.1.0"
 # Apache MINA SSHD (Apache-2.0), test-only: the benchmark's fixture SSH server. 2.20.1 is the newest stable release (2026-10-15); 3.0.0-M7 is a milestone.
 sshd = "2.20.1"
 litertlm = "0.19.0"
@@ -133,7 +129,6 @@ androidx-javascriptengine = { group = "androidx.javascriptengine", name = "javas
 androidx-concurrent-futures-ktx = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version.ref = "concurrentFutures" }
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 sshlib = { group = "org.connectbot.sshlib", name = "sshlib", version.ref = "sshlib" }
-play-appUpdate = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
 sshd-core = { group = "org.apache.sshd", name = "sshd-core", version.ref = "sshd" }
 sshd-sftp = { group = "org.apache.sshd", name = "sshd-sftp", version.ref = "sshd" }
 mcp-client = { group = "io.modelcontextprotocol", name = "kotlin-sdk-client", version.ref = "mcp" }

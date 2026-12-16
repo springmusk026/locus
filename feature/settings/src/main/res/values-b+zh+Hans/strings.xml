@@ -1475,4 +1475,11 @@
     <string name="settings_update_notice_restarting_title">正在重启以更新</string>
     <string name="settings_update_notice_restarting_message">智能体任务已完成。Locus 将在几秒后重启以安装更新。</string>
     <string name="settings_privacy_updates_play">Google Play 负责更新 Locus。Locus 会询问本机的 Play 商店应用是否有新版本，Play 会照常向 Google 分享应用和设备信息。没有任何内容发送给 Locus。</string>
+    <string name="settings_updates_store_downloading_title">正在下载更新</string>
+    <string name="settings_updates_store_installing_title">正在安装更新</string>
+    <string name="settings_updates_store_stalled_title">更新已暂停</string>
+    <string name="settings_updates_store_stalled_note">Google Play 的全屏更新在完成前停止了。继续更新以安装新版本。</string>
+    <string name="settings_updates_store_resume">继续更新</string>
+    <string name="settings_updates_store_immediate_note">Google Play 会以全屏方式安装此更新，然后重启 Locus。</string>
+    <string name="settings_updates_store_immediate_busy">Google Play 会以全屏方式安装此更新并重启 Locus，因此会等你的智能体任务完成后再进行。</string>
 </resources>

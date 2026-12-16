@@ -1547,4 +1547,11 @@
     <string name="settings_update_notice_restarting_title">Restarting to update</string>
     <string name="settings_update_notice_restarting_message">Your agent task finished. Locus restarts in a few seconds to install the update.</string>
     <string name="settings_privacy_updates_play">Google Play updates Locus. Locus asks the Play Store app on this phone whether a new version is out, and Play shares its usual app and device details with Google. Nothing goes to Locus.</string>
+    <string name="settings_updates_store_downloading_title">Downloading update</string>
+    <string name="settings_updates_store_installing_title">Installing update</string>
+    <string name="settings_updates_store_stalled_title">Update paused</string>
+    <string name="settings_updates_store_stalled_note">Google Play\'s full-screen update stopped before it finished. Resume it to install the new version.</string>
+    <string name="settings_updates_store_resume">Resume update</string>
+    <string name="settings_updates_store_immediate_note">Google Play installs this update full screen, then restarts Locus.</string>
+    <string name="settings_updates_store_immediate_busy">Google Play installs this update full screen and restarts Locus, so it waits until your agent task finishes.</string>
 </resources>
