@@ -186,13 +186,15 @@ class ScheduledRun @Inject constructor(
         // Written before the prompt goes out: from here on, a retry of this work never sends it again.
         // False only if a run took over this claim as stale, which no live worker lets happen; leave it to that run.
         if (!tasks.markSent(taskId, workId, conversation.id)) return Result.SKIPPED
-        eventId?.let { tasks.recordEventRun(it, conversation.id, null, null) }
-        // The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
-        val eventNote = event?.let { e ->
-            val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
-            EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()))
-        }
+        // Everything from here is inside the try: a failure preparing the event (its row, the vault read that scrubs it)
+        // fails the run and releases the claim, rather than holding the task until the marker goes stale.
         try {
+            eventId?.let { tasks.recordEventRun(it, conversation.id, null, null) }
+            // The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
+            val eventNote = event?.let { e ->
+                val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
+                EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()))
+            }
             val notes = listOfNotNull(note, fromApp?.let { ModeNote.external(it, textFromApp = false) }, eventNote)
             // Its outward calls (an email, a calendar event, a new file) wait in Needs you under this task (docs/design/needs-you.md).
             val origin = dev.locus.core.data.needsyou.ProposalOrigin(taskId, task.title)

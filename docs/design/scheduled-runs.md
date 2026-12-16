@@ -119,7 +119,10 @@ before the prompt goes out and cleared when the worker returns. When a worker st
   recorded as stopped if it wasn't, and this run goes ahead.
 
 A stop keeps the marker on purpose: the retry must find it. Turning a task off clears it, since nothing
-retries cancelled work.
+retries cancelled work. A failure after the chat is named but before the prompt goes out (recording the
+event's run, reading the vault to scrub the event's text) fails the run, says so and clears the marker,
+as any other failure does; before, it escaped with the marker held, and the task's next run was skipped
+as busy until the marker went stale 15 minutes later.
 
 ### One run at a time: the claim
 

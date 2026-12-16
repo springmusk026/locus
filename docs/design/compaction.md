@@ -134,6 +134,15 @@ retried step still overflows, the run fails with a message that says so, names t
 new chat (whose agent can read this one with `chat_history_read`) or a model with a larger window,
 and quotes the provider.
 
+**A summary is checked before it replaces anything.** Every path that stores one (a run's ordinary
+summary, the summary started early, Compact now and Summarise from here) checks the reply with
+`Compaction.summaryProblem` and keeps the history as it was when it's cut off at the length limit
+(`max_tokens`, or a paused turn), calls a tool instead of answering, or is shorter than
+`MIN_SUMMARY_CHARS`. Before, only the length was checked, so a summary cut off mid-sentence could
+replace the whole history. A rejected summary is still billed; a run carries on uncompacted (the chat
+says why), an early one falls back to the ordinary summary, and Compact now and Summarise from here
+show the reason as their error.
+
 Anthropic's `model_context_window_exceeded` stop reason is not an error: the turn is treated as
 truncated (as `max_tokens` already was), and its usage, close to the full window, makes the next step
 boundary compact.
@@ -183,7 +192,8 @@ so nobody waits; Locus does the same.
   run waits for it (the chat shows "Summarising earlier messages…"): it started earlier than a new
   request would, so waiting is never slower, and a second request would be billed again. The run
   never sends a request over the threshold meanwhile. It falls back to the ordinary summary, at once, when:
-  - the request failed or came back with no summary (a failed request has no usage to record);
+  - the request failed, or its reply isn't a usable summary (`Compaction.summaryProblem`, below; a failed
+    request has no usage to record);
   - what the run added since it started, by the provider's own counts, plus the summary's view would be
     over half the compaction point (`Compaction.KEPT_AFTER_SHARE`): an ordinary summary leaves a smaller
     context;

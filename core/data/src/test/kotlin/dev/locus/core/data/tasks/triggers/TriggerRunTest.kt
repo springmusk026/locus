@@ -114,6 +114,34 @@ class TriggerRunTest {
     }
 
     @Test
+    fun `an event that can't be prepared fails the run and frees the task at once`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        // The vault can't be read, so the event's text can't be scrubbed of its values: the prompt never goes out.
+        val unreadable = SecretStore(
+            object : androidx.datastore.core.DataStore<Map<String, String>> {
+                override val data = kotlinx.coroutines.flow.flow<Map<String, String>> { throw java.io.IOException("vault file unreadable") }
+                override suspend fun updateData(transform: suspend (t: Map<String, String>) -> Map<String, String>): Map<String, String> =
+                    throw java.io.IOException("vault file unreadable")
+            },
+        )
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, unreadable)
+        run.clock = { f.now }
+        val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
+        val eventId = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"))).eventId!!
+        val notified = mutableListOf<String>()
+
+        val result = run.run(id, "w-1", runNow = false, stopReason = { WorkInfo.STOP_REASON_UNKNOWN }, notify = { _, text, _ -> notified += text }, eventId = eventId)
+
+        assertEquals(ScheduledRun.Result.FAILED, result)
+        assertEquals(0, g.requests.count { it.url.host == "llm.test" })
+        // Freed now, not after the 15 minutes a stale claim waits: the next run isn't left out as busy.
+        assertNull(g.tasks.marker(id))
+        assertTrue(notified.single().startsWith("Failed:"), notified.single())
+        assertEquals(TaskRunOutcome.FAILED.name, g.database.triggerEventRows.single { it.id == eventId }.outcome)
+    }
+
+    @Test
     fun `events within the gap are rate-limited, and a busy task records it`() = runTest {
         val f = fixture()
         val g = f.graph

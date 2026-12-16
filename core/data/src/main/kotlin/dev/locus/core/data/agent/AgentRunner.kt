@@ -398,6 +398,28 @@ class AgentRunner @Inject constructor(
     /** Runs keeping the app busy: chats' turns plus background helpers that outlive them. */
     val activeCount: Int get() = jobs.values.count { it !in quietJobs } + subagents.engine.activeCount
 
+    /**
+     * Completed once startup recovery ([recoverInterrupted]) has ended, however it ended. Everything that touches a
+     * transcript waits for it first (a run, a scheduled run, a branch switch, Rewind, a summary, an approved
+     * proposal), so recovery never answers a cut-off call after a message that was sent meanwhile. A run or a held
+     * slot waits inside the code that frees its slot, so one cancelled meanwhile (Stop) frees it; a scheduled run
+     * waits before it takes the slot, so its worker cancelled meanwhile holds nothing.
+     */
+    private val recovered = CompletableDeferred<Unit>()
+
+    /** Runs first in startup recovery; tests hold recovery here, or make it fail. */
+    internal var beforeRecovery: suspend () -> Unit = {}
+
+    /** Startup recovery, then [recovered] in any case: a failed recovery (reported by the app scope) holds nothing up. */
+    private suspend fun recoverAtStartup() {
+        try {
+            beforeRecovery()
+            recoverInterrupted()
+        } finally {
+            recovered.complete(Unit)
+        }
+    }
+
     init {
         subagents.parent = object : SubagentParent {
             override suspend fun requestApproval(parentConversationId: String, request: ApprovalRequest) = awaitApproval(parentConversationId, request)
@@ -413,7 +435,7 @@ class AgentRunner @Inject constructor(
                 notes.forEach { queue.add(parentConversationId, "For $label, which finished before it read this: $it") }
             }
         }
-        scope.launch { recoverInterrupted() }
+        scope.launch { recoverAtStartup() }
         // Each chat shows whether its side jobs are on hold for heat or battery saver.
         scope.launch {
             deferred.paused.collect { all ->
@@ -927,6 +949,7 @@ class AgentRunner @Inject constructor(
         if (jobs.containsKey(conversationId)) return null
         val job = scope.async(start = CoroutineStart.LAZY) {
             try {
+                recovered.await()
                 block()
             } finally {
                 jobs.remove(conversationId, coroutineContext[Job]!!)
@@ -1022,11 +1045,15 @@ class AgentRunner @Inject constructor(
 
     /** What a run's [self] job does ([startRun]): [block], what's waiting after it, then the cleanup however it ended. */
     private suspend fun runJob(conversationId: String, record: RunRecord, task: Boolean, self: Job, block: suspend () -> Unit) {
-        // The task's record for its receipt ([task] is false for a summary the user asked for: not a task).
-        taskEnds.remove(conversationId)
-        val taskId = if (task) receipts.begin(conversationId) else null
+        var taskId: String? = null
         var failure: Throwable? = null
         try {
+            // Not before startup recovery has answered the chat's cut-off calls. Inside the try: Stop while it
+            // waits ends the job through endJob, which frees the slot.
+            recovered.await()
+            // The task's record for its receipt ([task] is false for a summary the user asked for: not a task).
+            taskEnds.remove(conversationId)
+            taskId = if (task) receipts.begin(conversationId) else null
             // One budget for everything this job runs: the turn, and any continuation with helper reports.
             budgets.start(conversationId)
             block()
@@ -1314,7 +1341,8 @@ class AgentRunner @Inject constructor(
         // A proposal a dead process was running may or may not have happened: it is never run again.
         runCatching { proposals.recoverInterrupted() }
         // Tasks the app was killed in the middle of end now, as interrupted, so their receipts say so.
-        receipts.closeInterrupted { id -> jobs.containsKey(id) || _states.value[id]?.scheduled == true }
+        // Nothing has started yet: every run waits for this to end ([recovered]), so every open task is a dead process's.
+        receipts.closeInterrupted { false }
         recoverQueued()
         // Helpers cut off with the app keep their chat, are marked interrupted and are never offered "Continue".
         for (helperChat in conversations.helpersWithStatus(dev.locus.core.model.SubagentStatus.RUNNING)) {
@@ -1323,7 +1351,8 @@ class AgentRunner @Inject constructor(
         // allOnce() lists the user's chats only; hidden helper chats were handled above.
         for (conversation in conversations.allOnce()) {
             // Imported archives never ran here, so there's nothing to recover (and thousands of them shouldn't slow startup).
-            if (!jobs.containsKey(conversation.id) && !dev.locus.core.model.ImportedChats.isImported(conversation.id)) recoverChat(conversation.id)
+            // A chat whose run is waiting for this ([recovered]) is recovered too, before that run touches it.
+            if (!dev.locus.core.model.ImportedChats.isImported(conversation.id)) recoverChat(conversation.id)
         }
     }
 
@@ -1391,6 +1420,8 @@ class AgentRunner @Inject constructor(
         /** The task the run belongs to: its outward calls become proposals under it instead of being refused (docs/design/needs-you.md). */
         origin: dev.locus.core.data.needsyou.ProposalOrigin? = null,
     ): BackgroundRun {
+        // Not before startup recovery is done; waiting before the slot is taken, a worker cancelled meanwhile holds nothing.
+        recovered.await()
         // A marker for the slot: not cancelled by Stop (the worker owns this run's end), not counted as busy.
         val slot = Job()
         quietJobs += slot

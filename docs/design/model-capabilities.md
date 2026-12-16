@@ -224,9 +224,11 @@ with `Outcome.ToolLoopStopped`:
 - **Refused steps:** 3 steps in a row in which every call was refused before it ran. That means a chat
   or project limit, Deny, read-only (`POLICY_DENIED`), or a tool the chat doesn't have. It counts steps,
   not calls, so a model that calls three switched-off tools side by side and then answers isn't stopped.
-- **Repeated failures:** the same call (tool and arguments) failing with the same error 5 times in a
-  row, as Gemini CLI does. Only failures count: polling a job or a helper with the same call is how
-  waiting works.
+- **Repeated failures:** 5 steps in a row whose calls are all the same call (tool and arguments)
+  failing with the same error, as Gemini CLI stops at 5 identical calls. Only failures count: polling a
+  job or a helper with the same call is how waiting works. It counts steps, not calls: five identical
+  calls side by side in one step are one attempt, so a model that reads the five errors and then answers
+  isn't stopped. A step that also ran something else, or failed in more than one way, ends the streak.
 - **What doesn't count:** calls the user declined or the reviewer blocked (the reviewer has its own
   breaker).
 

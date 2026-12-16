@@ -19,10 +19,13 @@ import dev.locus.core.model.Part
  *   doesn't have. Each refusal already told the model to answer without that tool, so a model that has
  *   ignored it twice won't stop on its own. Counted by step, not by call, so a model that calls three
  *   switched-off tools side by side and then answers isn't stopped.
- * - **Repeated failures.** The same call (tool and arguments) failing the same way [REPEATED_FAILURES]
- *   times in a row. Gemini CLI's loop detection stops at 5 identical consecutive calls
+ * - **Repeated failures.** [REPEATED_FAILURES] steps in a row whose calls are all the same call (tool and
+ *   arguments) failing the same way. Gemini CLI's loop detection stops at 5 identical consecutive calls
  *   (`TOOL_CALL_LOOP_THRESHOLD`, packages/core/src/services/loopDetectionService.ts); here only failures
- *   count, because polling a job or a helper with the same call is how waiting works.
+ *   count, because polling a job or a helper with the same call is how waiting works. Counted by step,
+ *   not by call: a model that sends five identical calls side by side in one step, reads the five
+ *   errors and then answers made one attempt, not five. A step that also ran something else, or failed
+ *   in more than one way, ends the streak.
  *
  * The user's own answers never count: a call they declined, or one the safety reviewer blocked (the
  * reviewer has its own breaker, which hands the decision to the user).
@@ -40,18 +43,28 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
         if (results.isEmpty()) return null
         val byId = calls.associateBy { it.id }
         refusedSteps = if (results.all(::refused)) refusedSteps + 1 else 0
-        for (r in results) {
-            val call = byId[r.callId]
-            val key = if (r.isError && call != null) Triple(call.name, call.argumentsJson.trim(), r.content) else null
-            repeats = if (key != null && key == lastFailure) repeats + 1 else if (key != null) 1 else 0
-            lastFailure = key
+        val failure = sameFailure(byId, results)
+        repeats = when {
+            failure == null -> 0
+            failure == lastFailure -> repeats + 1
+            else -> 1
         }
+        lastFailure = failure
         val tool = results.last().toolName
         return when {
             refusedSteps >= REFUSED_STEPS -> ToolLoop(ToolLoop.Kind.REFUSED, tool, refusedSteps, unattended)
             repeats >= REPEATED_FAILURES -> ToolLoop(ToolLoop.Kind.REPEATED, tool, repeats, unattended)
             else -> null
         }
+    }
+
+    /** The one failure (tool, arguments, error) every result of the step shares; null when any differs or succeeded. */
+    private fun sameFailure(byId: Map<String, Part.ToolCall>, results: List<Part.ToolResult>): Triple<String, String, String>? {
+        val keys = results.map { r ->
+            val call = byId[r.callId]
+            if (r.isError && call != null) Triple(call.name, call.argumentsJson.trim(), r.content) else return null
+        }
+        return keys.distinct().singleOrNull()
     }
 
     companion object {

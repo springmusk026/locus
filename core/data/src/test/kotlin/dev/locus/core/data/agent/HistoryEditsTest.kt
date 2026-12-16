@@ -339,6 +339,24 @@ class HistoryEditsTest {
     }
 
     @Test
+    fun `compact now whose summary was cut off at the length limit keeps the chat as it was`() = runTest {
+        val f = fixture()
+        val cut = "## So far\nThe user planned a trip to the lakes; day 1 is set, and day 2 will"
+        val truncated = "data: {\"choices\":[{\"delta\":{\"content\":\"${cut.replace("\n", "\\n")}\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
+        f.graph.replies(ScriptedProvider.text("Day 1: lakeside."), ScriptedProvider.text("Day 2: hills."), truncated)
+        f.runner.send(f.chat, "plan a trip")
+        f.state { !it.running && f.requests == 1 }
+        f.runner.send(f.chat, "and day 2?")
+        f.state { !it.running && f.requests == 2 }
+        val stored = f.history()
+
+        f.runner.compactNow(f.chat)
+        val failed = f.state { !it.running && it.errorNote != null }
+        assertEquals(RunNote.CompactNowFailed("the summary was cut off before it ended"), failed.errorNote)
+        assertEquals(stored, f.history())
+    }
+
+    @Test
     fun `a summary can only be edited while it's the chat's last message, and a blank one is never used`() = runTest {
         val f = fixture()
         f.user("plan a trip")
