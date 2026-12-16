@@ -55,6 +55,9 @@ sealed interface ExternalPhase {
             HANDSHAKE,
             SESSION,
 
+            /** session/load is replaying a session Locus has no transcript of (one picked from the agent's list). */
+            HISTORY,
+
             /** An agent-handled `authenticate` is running. */
             SIGN_IN,
         }
@@ -120,6 +123,11 @@ data class ExternalChatState(
     val options: List<AcpConfigOption> = emptyList(),
     /** The agent's terminals (terminal/create) by id, live; a released one is kept in its tool call instead. */
     val terminals: Map<String, ExternalTerminalView> = emptyMap(),
+    /**
+     * A session picked from the agent's list whose earlier messages haven't come yet: the chat says they're loading
+     * rather than showing an empty chat. False once session/load (or resume, or a new session) has answered.
+     */
+    val earlier: Boolean = false,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting

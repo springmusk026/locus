@@ -100,7 +100,10 @@ class ExternalAgentSession(
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
-    private val _state = MutableStateFlow(ExternalChatState(transcript = initial, unsent = ExternalUnsent.of(initial)))
+    // A session picked from the agent's list has an id and no transcript yet: its earlier messages are still to come.
+    private val _state = MutableStateFlow(
+        ExternalChatState(transcript = initial, unsent = ExternalUnsent.of(initial), earlier = sessionId != null && initial.items.isEmpty()),
+    )
 
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
     @Volatile private var outgoing: ExternalUnsent? = null
@@ -123,18 +126,38 @@ class ExternalAgentSession(
 
     /**
      * session/load replays the history as updates: Locus already has it, so they're not shown twice. A session
-     * opened from the agent's list has no transcript in Locus yet: its replay is the transcript ([history]).
+     * opened from the agent's list has no transcript in Locus yet: its replay is the transcript, built apart in
+     * [history] and shown once when the load ends (one state change and one save, however long the history).
      */
     @Volatile private var replaying = false
-    @Volatile private var history = false
+    @Volatile private var history: ExternalReplay? = null
+
+    /** Updates replayed by the running session/load, for its timing line. */
+    @Volatile private var replayed = 0
+
+    /** The start running was asked for by opening the chat: picking the session up again isn't news then. */
+    @Volatile private var quiet = false
 
     /** Set while Locus itself ends the connection, so its end isn't reported as a problem. */
     @Volatile private var closing = false
 
     /** Starts the agent if it isn't running or starting. */
-    fun connect() {
+    fun connect() = connect(onOpen = false)
+
+    private fun connect(onOpen: Boolean) {
         if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
+        quiet = onOpen
         connectJob = scope.launch { start() }
+    }
+
+    /**
+     * The chat opened: the agent starts in the background, picking the session up again, so the user never has to
+     * press Reconnect for it. Not when it's running or starting, waits for a sign-in, or stopped with a problem
+     * (that stays, with its own action, until the user acts on it).
+     */
+    fun connectOnOpen() {
+        val phase = _state.value.phase
+        if (phase is ExternalPhase.Offline && phase.problem == null) connect(onOpen = true)
     }
 
     /** Set by [reconnect] with `anyway`: the next start doesn't ask [signedIn] first (Locus's check may be wrong). */
@@ -149,7 +172,7 @@ class ExternalAgentSession(
         scope.launch {
             shutdown()
             skipCheck = anyway
-            connect()
+            connect(onOpen = false)
         }
     }
 
@@ -344,11 +367,15 @@ class ExternalAgentSession(
     }
 
     private suspend fun start() = lock.withLock {
+        val began = System.nanoTime()
+        val announce = !quiet
+        quiet = false
         val c = launchAndGreet() ?: return@withLock
         val check = !skipCheck
         skipCheck = false
         // runCatching: opening the session fails in many ways (timeout, the agent ending); all are reported, not thrown.
-        runCatching { openSession(c, check) }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, c) }
+        runCatching { openSession(c, check, announce) }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, c) }
+        AcpTimings.log(chatId, "ready", (System.nanoTime() - began) / AcpTimings.NANOS_PER_MS, _state.value.phase::class.simpleName.orEmpty())
     }
 
     /** Starts the agent's program and does the handshake; null (with the chat's problem shown) when either fails. */
@@ -356,7 +383,7 @@ class ExternalAgentSession(
         closing = false
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING)) }
         // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem.
-        val transport = runCatching { launcher.launch(spec.launchCommand(where), where, scope) }.getOrElse { e ->
+        val transport = runCatching { AcpTimings.time(chatId, "spawn") { launcher.launch(spec.launchCommand(where), where, scope) } }.getOrElse { e ->
             if (e is CancellationException) throw e
             offline(launchProblem(e, where))
             return null
@@ -372,7 +399,7 @@ class ExternalAgentSession(
         // runCatching: the handshake's failures (timeout, version, the agent ending) are all reported, not thrown.
         return runCatching {
             _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HANDSHAKE)) }
-            val info = c.initialize(handshakeTimeout)
+            val info = AcpTimings.time(chatId, "initialize") { c.initialize(handshakeTimeout) }
             _state.update { it.copy(agent = info) }
             c
         }.getOrElse { e ->
@@ -388,19 +415,19 @@ class ExternalAgentSession(
      * for one instead of answering (Codex) never leaves the chat hanging. A session/new that times out
      * while the agent isn't signed in is a sign-in too, not a broken agent.
      */
-    private suspend fun openSession(c: AcpClient, check: Boolean) {
+    private suspend fun openSession(c: AcpClient, check: Boolean, announce: Boolean = true) {
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
         val info = _state.value.agent
         val previous = sessionId
-        val start = if (check && where is ExternalWhere.Phone && signedIn() == false) {
+        val start = if (check && where is ExternalWhere.Phone && AcpTimings.time(chatId, "auth-check") { signedIn() } == false) {
             signIn(info, ExternalPhase.SignIn.Why.NO_CREDENTIAL, stop = true)
             null
         } else {
-            previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it) } ?: newSession(c, info, previous)
+            previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it, announce) } ?: newSession(c, info, previous)
         } ?: return
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
-        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options) }
+        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options, earlier = false) }
         persistNow()
         _state.value.queued?.let { q ->
             val blocks = _state.value.queuedBlocks
@@ -412,28 +439,57 @@ class ExternalAgentSession(
     /**
      * Picks [previous] up again; null when the agent couldn't (a new session follows). With a transcript,
      * session/resume when the agent has it (nothing replayed), else session/load with its replay left out.
-     * Without one (a session picked from the agent's list), session/load, whose replay becomes the transcript.
+     * Without one (a session picked from the agent's list), session/load, whose replay becomes the transcript;
+     * a message typed meanwhile (the one waiting to go) isn't a transcript and goes after the replay.
+     * [announce]: a "Resumed" note marks it (a reconnect), not when the chat was just opened.
      */
-    private suspend fun resume(c: AcpClient, info: AcpAgentInfo?, previous: String): AcpSessionStart? {
-        val empty = _state.value.transcript.items.isEmpty()
+    private suspend fun resume(c: AcpClient, info: AcpAgentInfo?, previous: String, announce: Boolean): AcpSessionStart? {
+        val waiting = outgoing?.keys.orEmpty().toSet()
+        val empty = _state.value.transcript.items.all { it.key in waiting }
         val load = info?.loadSession == true && (empty || info.resumeSession != true)
+        replayed = 0
         replaying = true
-        history = empty && load
-        return try {
-            val opened = runCatching { if (load) c.loadSession(previous, where.cwd, sessionTimeout) else c.resumeSession(previous, where.cwd, sessionTimeout) }
-            opened.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            opened.getOrNull()?.also {
-                when {
-                    !empty -> add(ExternalItem.Notice.Kind.RESUMED)
-                    // A session picked from the agent's list that it can't replay: say its messages aren't shown.
-                    !load -> add(ExternalItem.Notice.Kind.RESUMED_WITHOUT_HISTORY)
-                    else -> _state.update { s -> s.copy(transcript = s.transcript.settle()) }
-                }
-            }
-        } finally {
-            replaying = false
-            history = false
+        if (empty && load) {
+            history = ExternalReplay()
+            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HISTORY)) }
         }
+        val began = System.nanoTime()
+        return try {
+            val method = if (load) "session/load" else "session/resume"
+            val opened = runCatching {
+                AcpTimings.time(chatId, method) { if (load) c.loadSession(previous, where.cwd, sessionTimeout) else c.resumeSession(previous, where.cwd, sessionTimeout) }
+            }
+            opened.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            opened.getOrNull()?.also { resumed(empty, load, announce) }
+        } finally {
+            endReplay(began)
+        }
+    }
+
+    /** The session was picked up: a note when that's news, or the replayed history as the transcript. */
+    private fun resumed(empty: Boolean, load: Boolean, announce: Boolean) {
+        when {
+            !empty -> if (announce) add(ExternalItem.Notice.Kind.RESUMED)
+            // A session picked from the agent's list that it can't replay: say its messages aren't shown.
+            !load -> add(ExternalItem.Notice.Kind.RESUMED_WITHOUT_HISTORY)
+            else -> showHistory()
+        }
+    }
+
+    /** The replay is over (shown, skipped, or failed): its timing line, and the chat no longer waits for earlier messages. */
+    private fun endReplay(began: Long) {
+        val items = history?.result()?.items?.size
+        replaying = false
+        history = null
+        _state.update { it.copy(earlier = false) }
+        val detail = "updates=$replayed" + (items?.let { " items=$it" } ?: " skipped")
+        AcpTimings.log(chatId, "replay", (System.nanoTime() - began) / AcpTimings.NANOS_PER_MS, detail)
+    }
+
+    /** The replayed history becomes the transcript, in one change; a message typed while it loaded follows it. */
+    private fun showHistory() {
+        val replay = history?.result()?.settle() ?: return
+        _state.update { s -> s.copy(transcript = replay.thenWaiting(s.transcript)) }
     }
 
     /** session/new; null when the agent needs a sign-in first (shown), including one that timed out while not signed in. */
@@ -598,7 +654,12 @@ class ExternalAgentSession(
     }
 
     private fun add(kind: ExternalItem.Notice.Kind, detail: String? = null) {
-        _state.update { it.copy(transcript = it.transcript.notice(kind, detail)) }
+        _state.update { s ->
+            // One "picked up again" or "new session" note in a row says it all: a second would only repeat it.
+            val last = s.transcript.items.lastOrNull() as? ExternalItem.Notice
+            val repeat = last != null && last.kind == kind && kind in SESSION_NOTES && last.detail == detail
+            if (repeat) s else s.copy(transcript = s.transcript.notice(kind, detail))
+        }
     }
 
     private fun persistSoon() {
@@ -637,6 +698,9 @@ class ExternalAgentSession(
                     else -> Unit
                 }
             }
+            if (replaying) replayed++
+            // A replay Locus already has the transcript of changes nothing shown: its files aren't saved again.
+            if (replaying && history == null && update.shown) return
             applyUpdate(saved(update))
         }
 
@@ -646,17 +710,26 @@ class ExternalAgentSession(
 
         // The bytes of a file or picture go to a file first ([saved]); the transcript keeps its path.
         private fun applyUpdate(update: AcpUpdate) {
+            // A replay that becomes the transcript is built apart and shown once ([showHistory]): not a state change per chunk.
+            val replay = history
+            if (replay != null && update.shown) {
+                replay.add(update)
+                return
+            }
             _state.update { s ->
                 when (update) {
                     is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))
                     is AcpUpdate.Commands -> s.copy(commands = update.commands)
                     is AcpUpdate.ConfigOptions -> s.copy(options = update.options)
-                    // The replay of a session Locus has a transcript of is history it already shows.
-                    else -> if (replaying && !history) s else s.copy(transcript = if (history) s.transcript.history(update) else s.transcript.apply(update))
+                    else -> s.copy(transcript = s.transcript.apply(update))
                 }
             }
             if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate || update is AcpUpdate.AgentFile) persistSoon()
         }
+
+        /** An update that goes into the transcript, not the mode switcher, the commands or the options. */
+        private val AcpUpdate.shown: Boolean
+            get() = this !is AcpUpdate.ModeChanged && this !is AcpUpdate.Commands && this !is AcpUpdate.ConfigOptions
 
         private fun saved(update: AcpUpdate): AcpUpdate = when (update) {
             is AcpUpdate.AgentFile -> update.copy(file = save(update.file))
@@ -722,6 +795,9 @@ class ExternalAgentSession(
 
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
+
+        /** Notes about the session itself, not said twice in a row ([add]). */
+        private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)
 
         /** Exit status of a program the shell couldn't find. */
         private const val NOT_FOUND = 127

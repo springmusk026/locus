@@ -140,7 +140,8 @@ class ExternalAgents @Inject constructor(
     /** Turning an empty Locus chat into an agent's and back, under its write lock (docs/design/unified-agent-chats.md). */
     private val chatRepository: dev.locus.core.data.repository.ConversationRepository,
 ) {
-    private val launcher: ExternalLauncher = AgentLauncher(linux, ssh)
+    /** Starts agents' programs; a fake in tests. */
+    internal var launcher: ExternalLauncher = AgentLauncher(linux, ssh)
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
     private val terminals: TerminalStarter = LinuxTerminalStarter(linux)
     private val media: ExternalMediaSink = WorkspaceMediaSink(workspace)
@@ -563,11 +564,14 @@ class ExternalAgents @Inject constructor(
             ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
         } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
         val projectId = conversations.get(chatId)?.projectId
+        // A long chat's transcript (megabytes of JSON) is decoded off the main thread; a short one isn't worth the hop.
+        val decode = { AcpTimings.time(chatId, "decode", { t -> "chars=${row.transcript.length} items=${t.items.size}" }) { ExternalTranscript.decode(row.transcript) } }
+        val initial = if (row.transcript.length > DECODE_INLINE_CHARS) withContext(Dispatchers.Default) { decode() } else decode()
         val session = ExternalAgentSession(
             chatId = chatId,
             spec = spec,
             where = where,
-            initial = ExternalTranscript.decode(row.transcript),
+            initial = initial,
             sessionId = row.acpSessionId,
             launcher = launcher,
             store = Store(),
@@ -590,6 +594,12 @@ class ExternalAgents @Inject constructor(
         if (where is ExternalWhere.Phone) watch(spec.id, session)
         session
     }
+
+    /**
+     * The chat screen opened: its session as [open] gives it (the saved transcript, there before anything starts),
+     * with its agent starting in the background ([ExternalAgentSession.connectOnOpen]).
+     */
+    suspend fun show(chatId: String): ExternalAgentSession? = open(chatId)?.also { it.connectOnOpen() }
 
     /** The chat screen closed: the agent stops now if it's idle, or when its turn ends. */
     fun left(chatId: String) {
@@ -648,17 +658,41 @@ class ExternalAgents @Inject constructor(
         val run = CoroutineScope(scope.coroutineContext + kotlinx.coroutines.SupervisorJob())
         var client: AcpClient? = null
         try {
-            val transport = launcher.launch(spec.launchCommand(where), where, run)
+            val transport = AcpTimings.time(agentId, "list-spawn") { launcher.launch(spec.launchCommand(where), where, run) }
             val c = AcpClient(transport, run, ListOnly, files = false, terminalAuth = false).also { client = it }
             c.start()
-            val info = c.initialize(LIST_TIMEOUT)
+            val info = AcpTimings.time(agentId, "list-initialize") { c.initialize(LIST_TIMEOUT) }
             if (!info.listSessions) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/list")
-            return c.listSessions(where.cwd, cursor, LIST_TIMEOUT)
+            val page = AcpTimings.time(agentId, "session/list", { p -> "sessions=${p.sessions.size}" }) { c.listSessions(where.cwd, cursor, LIST_TIMEOUT) }
+            if (cursor == null) sessionLists[listKey(agentId, null, where.cwd)] = page
+            return page
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) { client?.let { runCatching { it.stop() } } }
             run.coroutineContext[Job]?.cancel()
         }
     }
+
+    /**
+     * The last first page of each agent's sessions by folder ([listKey]), so the sheet shows it at once while the agent
+     * is asked again (starting it takes seconds on a phone). In memory: an app restart asks afresh.
+     */
+    private val sessionLists = ConcurrentHashMap<String, AcpSessionPage>()
+
+    /** [agentId]'s sessions in [projectId]'s folder on the phone as last listed; null when never asked since Locus started. */
+    suspend fun cachedSessions(agentId: String, projectId: String?): AcpSessionPage? =
+        sessionLists[listKey(agentId, null, ExternalWhere.Phone(projects.get(projectId)?.folder.orEmpty()).cwd)]
+
+    /** The sessions of [session]'s agent in its folder, as last listed. */
+    fun cachedSessions(session: ExternalAgentSession): AcpSessionPage? = sessionLists[listKey(session)]
+
+    /** [session]'s agent's earlier sessions ([ExternalAgentSession.listSessions]); the first page is kept for next time. */
+    suspend fun sessionsOf(session: ExternalAgentSession, cursor: String? = null): AcpSessionPage =
+        AcpTimings.time(session.chatId, "session/list", { p -> "sessions=${p.sessions.size}" }) { session.listSessions(cursor) }
+            .also { if (cursor == null) sessionLists[listKey(session)] = it }
+
+    private fun listKey(session: ExternalAgentSession) = listKey(session.spec.id, (session.where as? ExternalWhere.Ssh)?.hostId, session.where.cwd)
+
+    private fun listKey(agentId: String, hostId: String?, cwd: String) = "$agentId\u0000${hostId.orEmpty()}\u0000$cwd"
 
     /** The host of a run that only lists sessions: it shows nothing and allows nothing. */
     private object ListOnly : AcpClientHost {
@@ -712,6 +746,9 @@ class ExternalAgents @Inject constructor(
         /** Largest project file sent as its text (an embedded resource) rather than a link: 64 KB. */
         const val MAX_EMBED = 64L * 1024
         private val LIST_TIMEOUT = 45.seconds
+
+        /** Transcripts up to this size are decoded where [open] runs (well under a millisecond); longer ones off the main thread. */
+        private const val DECODE_INLINE_CHARS = 16_384
 
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")

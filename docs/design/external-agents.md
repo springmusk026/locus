@@ -66,7 +66,7 @@ An agent on the phone can ask Locus to run a command (`terminal/create`): `/bin/
 - **Attached files:** any file, as in a Locus chat; how each goes (picture, recording, a copy in the session's folder as a `resource_link`, or inline text) is in [unified agent chats](unified-agent-chats.md), "Phase 4", Attachments.
 - **`@` files:** the normal composer's `@` list. On the phone each named file goes as a `resource` block with its text when the agent says `embeddedContext` and the file is text of at most 64 KB, else as a `resource_link` (`file:///workspace/…`). Over SSH the paths stay in the text.
 - **Pictures:** when the agent says `promptCapabilities.image`, + offers photos and the camera; pictures go as `image` blocks and show in the user's bubble.
-- **Earlier sessions** (`session/list`, when the agent has it): from the chat's menu (the agent already running) and from the agent's sheet on the Agents screen (a short run of the agent started to ask). Loading, the list with titles and times and Show more (the `nextCursor`), none, or the error with Retry. Picking one opens it as its own chat (or the chat that already has it), which resumes or loads it.
+- **Earlier sessions** (`session/list`, when the agent has it): from the chat's menu (the agent already running) and from the agent's sheet on the Agents screen (a short run of the agent started to ask). The last first page for that agent and folder (kept in memory by `ExternalAgents`, shared by the chat and the Agents screen) shows at once with "Checking for newer sessions…" while the agent is asked again; the answer replaces it, and a failed ask keeps it with "Couldn't check for newer sessions" and Retry. With nothing from before: Loading, the list with titles and times and Show more (the `nextCursor`), none, or the error with Retry. Picking one opens it as its own chat (or the chat that already has it), which loads it on open ([Reopening a chat](#reopening-a-chat)).
 - **Context meter** (`usage_update`): the normal chat's ring in the header, with a sheet of tokens used of the window and the session's cost when the agent sends one. None of the agents sent it in the probe; the ring shows only once one does.
 - **Tool locations:** a location under `/workspace` opens the file in Files at its line (source view, the line highlighted).
 
@@ -114,7 +114,7 @@ States:
 
 | State | What the chat shows |
 |---|---|
-| Connecting | Starting, Handshake, Opening session, with Stop |
+| Connecting | a quiet line: Starting, Connecting, Opening the session, Loading earlier messages; Cancel only while the agent signs itself in. The box takes a message meanwhile (it waits, with Stop) |
 | Ready / working | the composer; while working, Stop |
 | Sign-in needed | why (no sign-in file, the agent asked, or it didn't answer while not signed in), Sign in (opens the sheet, which also opens by itself), "I've signed in" or, when only Locus's file check failed, "Try anyway", and Show agent output. The waiting message goes once signed in. Agents without a sheet keep their ACP methods and Open terminal; on a machine, How to sign in shows the command to run there |
 | Not installed | Install (phone) or the install command to run on the machine |
@@ -126,6 +126,20 @@ States:
 | Other protocol version | the version the agent wants |
 
 Reconnect uses `session/load` when the agent can, so the conversation goes on (a "Resumed" note marks it); otherwise it opens a new session and says so. The transcript is Locus's own copy, saved as it changes, so it's there after a restart even when the agent can't load sessions.
+
+### Reopening a chat
+
+The owner's bug (2026-12-16): earlier sessions took long to load, and opening one showed an empty chat until Reconnect. Causes found in the code: opening a chat only built its session (`ExternalAgents.open`); nothing started the agent until a message, the sessions list or Reconnect did, so a session picked from the agent's list (no transcript in Locus yet) stayed empty. Its replay, when it came, was one state change per replayed update, each redrawing and re-deriving the whole transcript on the main thread (about 12 ms per change at 6,000 items on a desktop JVM, so the main thread was busy for the whole replay), and the stored transcript was decoded on the main thread. The Agents screen's sessions sheet started the agent afresh each time it opened, with nothing shown meanwhile.
+
+Now (`ExternalAgents.show`, `ExternalAgentSession.connectOnOpen`, `ExternalReplay`):
+
+1. **The saved transcript first.** Opening a chat decodes its stored transcript off the main thread and shows it before the agent's program starts.
+2. **The agent starts by itself.** The chat's screen opening starts the agent in the background, picking the session up with `session/resume` or `session/load` (replay left out). Opening isn't news: no "Resumed" note then (Reconnect still adds one), and a "Resumed" or "New session" note never repeats one just before it. Not started again when it's running or starting, waits for a sign-in, or stopped with a problem: that stays with its own action (Reconnect, Install, Set up Linux…) until the user acts. Leaving the chat stops the agent as before, once it's idle.
+3. **The box works meanwhile.** A message sent while the agent starts waits (the existing queue, with Stop) and goes once the session is open.
+4. **A session from the agent's list** (an id and no transcript) loads on open. Until its messages come the chat says "Loading earlier messages…" (body and status line), or, when the agent isn't running, "Earlier messages not loaded yet" over the problem's banner. The replay is built apart from the chat's state (`ExternalReplay`, chunks of one message joined first) and shown in one change when `session/load` answers, then saved once. A message written while it loaded goes after it (the replay's keys move past the waiting message's). An agent that can only resume says plainly that it can't send the earlier messages and still remembers them.
+5. **Timings.** Debug builds log each step to Logcat (`adb logcat -s LocusAcp`), never any content: `decode` (characters and items), `spawn`, `initialize`, `auth-check`, `session/new|load|resume`, `replay` (updates and items), `ready` (the whole start), and for the sessions sheet `list-spawn`, `list-initialize`, `session/list` (count). `AcpTimings.sink` is set only when `BuildConfig.DEBUG`.
+
+Measured on the JVM with `FakeAcpAgent` (`ExternalReopenTest`), a replay of 2,000 turns (22,000 updates, 6,000 items): before, 22,002 state changes and 382 ms of replay work, plus the screen's per-change work above; after, 3 state changes (Opening, Loading earlier messages, the history) and 106 ms, saved once. Decoding a 6,000-item transcript (1.7 MB) takes 7 ms on the desktop JVM, now off the main thread. Phone numbers come from the debug log.
 
 ## Signing in
 

@@ -128,9 +128,13 @@ internal fun ExternalComposer(
     }
 }
 
-/** Something runs: a turn, the start, or a message waiting to go. A message waiting for a sign-in isn't running: the banner above says what to do, not Stop. */
-private val ExternalChatState.busy: Boolean
-    get() = working || connecting || (queued != null && phase !is ExternalPhase.SignIn)
+/**
+ * Something runs that Send would overtake: a turn, or a message waiting to go (Stop takes it back). The agent starting
+ * isn't: a message written meanwhile waits for it and goes once it's ready. A message waiting for a sign-in isn't
+ * running either: the banner above says what to do, not Stop.
+ */
+internal val ExternalChatState.busy: Boolean
+    get() = working || (queued != null && phase !is ExternalPhase.SignIn)
 
 /** The box takes text: not while signing in, nor with an agent of another protocol version. */
 private val ExternalChatState.typeable: Boolean
