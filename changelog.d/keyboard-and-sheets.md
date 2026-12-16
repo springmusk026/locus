@@ -1,0 +1,3 @@
+### Fixed
+- **A coding agent's composer rises above the keyboard.** In a chat with Claude Code, Codex, Gemini or another coding agent, the keyboard covered the message box, so what was being typed couldn't be seen. The band that holds every chat's composer now keeps its content above the keyboard and the navigation bar itself, so no chat can miss it. Checked in JVM tests with the keyboard's insets, not yet on a phone.
+- **Closing the last terminal tab lowers the keyboard.** After `exit` and Enter (or Close in the menu) closed the last tab, the keyboard the terminal had raised stayed up over "No terminal open". Not yet tried on a phone.
