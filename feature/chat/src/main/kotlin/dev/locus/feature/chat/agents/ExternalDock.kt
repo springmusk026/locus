@@ -38,6 +38,8 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
 
 @Composable
 private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Connecting.Step, onCancel: () -> Unit) {
+    // Quiet: the agent starts by itself when the chat opens, and the box takes a message meanwhile. Only a sign-in the
+    // agent runs itself (it can take minutes, waiting for a browser) can be cancelled here; a waiting message has Stop.
     val name = header.spec.name
     val machine = (header.where as? ExternalWhere.Ssh)?.hostLabel
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -46,12 +48,13 @@ private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Conne
                 ExternalPhase.Connecting.Step.STARTING -> machine?.let { stringResource(R.string.external_connecting_machine, name, it) } ?: stringResource(R.string.external_connecting_start, name)
                 ExternalPhase.Connecting.Step.HANDSHAKE -> stringResource(R.string.external_connecting_handshake, name)
                 ExternalPhase.Connecting.Step.SESSION -> stringResource(R.string.external_connecting_session)
+                ExternalPhase.Connecting.Step.HISTORY -> stringResource(R.string.external_connecting_history)
                 ExternalPhase.Connecting.Step.SIGN_IN -> stringResource(R.string.external_connecting_sign_in, name)
             },
             Tone.Live,
             Modifier.weight(1f),
         )
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.external_cancel)) }
+        if (step == ExternalPhase.Connecting.Step.SIGN_IN) TextButton(onClick = onCancel) { Text(stringResource(R.string.external_cancel)) }
     }
 }
 

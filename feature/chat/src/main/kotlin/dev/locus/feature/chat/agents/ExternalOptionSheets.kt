@@ -132,23 +132,16 @@ internal fun ExternalModeSheet(modes: AcpModes, onPick: (String) -> Unit, onDism
 }
 
 /** The agent's earlier sessions in this folder (session/list): loading, the list with More, none, or why not. */
-internal sealed interface SessionsUi {
-    data object Loading : SessionsUi
-
-    data class Loaded(val sessions: List<AcpSessionInfo>, val next: String?, val loadingMore: Boolean = false) : SessionsUi
-
-    data class Failed(val message: String) : SessionsUi
-}
-
 @Composable
 internal fun SessionsSheet(agentName: String, state: SessionsUi, onOpen: (AcpSessionInfo) -> Unit, onMore: () -> Unit, onRetry: () -> Unit, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.external_sessions_title), subtitle = stringResource(R.string.external_sessions_subtitle, agentName), onDismiss = onDismiss) {
         when (state) {
             SessionsUi.Loading -> LoadingState(Modifier.fillMaxWidth().heightIn(min = Sizes.inlineScroll), delayMs = 0)
             is SessionsUi.Failed -> ErrorState(stringResource(R.string.external_sessions_failed), state.message, onRetry = onRetry, modifier = Modifier.heightIn(min = Sizes.inlineScroll))
-            is SessionsUi.Loaded -> if (state.sessions.isEmpty()) {
+            is SessionsUi.Loaded -> if (state.sessions.isEmpty() && !state.refreshing) {
                 EmptyState(stringResource(R.string.external_sessions_empty_title), stringResource(R.string.external_sessions_empty_body, agentName), Modifier.heightIn(min = Sizes.inlineScroll), icon = LocusIcons.Chats)
             } else {
+                RefreshLine(state, onRetry)
                 CardGroup {
                     state.sessions.forEachIndexed { i, s ->
                         if (i > 0) GroupDivider()

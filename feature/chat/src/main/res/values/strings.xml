@@ -2104,6 +2104,11 @@
     <string name="external_connecting_machine">Starting %1$s on %2$s…</string>
     <string name="external_connecting_handshake">Connecting to %1$s…</string>
     <string name="external_connecting_session">Opening the session…</string>
+    <string name="external_connecting_history">Loading earlier messages…</string>
+    <string name="external_earlier_loading_title">Loading earlier messages…</string>
+    <string name="external_earlier_loading_body">%1$s is sending this session\'s messages. You can write meanwhile: your message goes once it\'s ready.</string>
+    <string name="external_earlier_waiting_title">Earlier messages not loaded yet</string>
+    <string name="external_earlier_waiting_body">They load once %1$s is running.</string>
     <string name="external_cancel">Cancel</string>
     <string name="external_sign_in_title">Sign in to %1$s</string>
     <string name="external_sign_in_terminal_body">Sign in with %1$s\'s own sign-in in Locus\'s terminal, then come back.</string>
@@ -2199,7 +2204,7 @@
     <string name="external_terminal_signal">Stopped (%1$s)</string>
     <string name="external_terminal_exit">Exit code %1$d</string>
     <string name="external_terminal_stop">Stop</string>
-    <string name="external_notice_resumed_without_history">Opened the agent\'s earlier session: its earlier messages aren\'t shown</string>
+    <string name="external_notice_resumed_without_history">This agent can\'t send its earlier messages, so they aren\'t shown here. It still remembers them.</string>
     <string name="external_option_turn_off">Turn off %1$s</string>
     <string name="external_option_description">%1$s: %2$s</string>
     <string name="external_option_change">Change %1$s</string>
@@ -2212,6 +2217,8 @@
     <string name="external_sessions_empty_body">%1$s has no other sessions in this folder.</string>
     <string name="external_sessions_untitled">Untitled session</string>
     <string name="external_sessions_more">Show more</string>
+    <string name="external_sessions_refreshing">Checking for newer sessions…</string>
+    <string name="external_sessions_refresh_failed">Couldn\'t check for newer sessions</string>
     <string name="external_sessions_note">A session opens as its own chat and goes on where it left off.</string>
     <string name="external_usage_cost">Cost of this session</string>
     <string name="external_usage_note">As %1$s last reported it.</string>

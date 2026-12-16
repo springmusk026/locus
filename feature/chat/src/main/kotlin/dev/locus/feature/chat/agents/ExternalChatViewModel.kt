@@ -150,7 +150,8 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     init {
         viewModelScope.launch {
-            val s = external.open(chatId)
+            // The saved transcript at once; the agent starts in the background (no Reconnect needed).
+            val s = external.show(chatId)
             _found.value = s != null
             session.value = s
             // The chat showing is a time to read its agent's plan, as often as its policy allows; on the phone only.
@@ -312,8 +313,10 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val _sessions = MutableStateFlow<SessionsUi?>(null)
     internal val sessions: StateFlow<SessionsUi?> = _sessions.asStateFlow()
 
+    /** The sheet with the last list at once when there is one, while the agent is asked again. */
     fun showSessions() {
-        _sessions.value = SessionsUi.Loading
+        val s = session.value
+        _sessions.value = SessionsUi.opening(s?.let(external::cachedSessions), s?.sessionIdNow)
         loadSessions(null)
     }
 
@@ -332,17 +335,10 @@ class ExternalChatViewModel @AssistedInject constructor(
         val s = session.value ?: return
         viewModelScope.launch {
             // An agent that can't list says why, with Retry; leaving the chat cancels the ask.
-            val asked = runCatching { s.listSessions(cursor) }
+            val asked = runCatching { external.sessionsOf(s, cursor) }
             asked.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             // The chat's own session is open already: it isn't listed.
-            val own = s.sessionIdNow
-            _sessions.update { now ->
-                val before = (now as? SessionsUi.Loaded)?.sessions.takeIf { cursor != null }.orEmpty()
-                asked.fold(
-                    onSuccess = { page -> SessionsUi.Loaded((before + page.sessions).filter { it.sessionId != own }.distinctBy { it.sessionId }, page.next) },
-                    onFailure = { e -> SessionsUi.Failed(e.message ?: e.javaClass.simpleName) },
-                ).takeIf { now != null }
-            }
+            _sessions.update { now -> SessionsUi.answered(now, cursor, asked, own = s.sessionIdNow) }
         }
     }
 

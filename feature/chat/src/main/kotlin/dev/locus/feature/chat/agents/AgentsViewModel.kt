@@ -176,10 +176,17 @@ class AgentsViewModel @Inject constructor(
     private val _sessions = MutableStateFlow<Sessions?>(null)
     internal val sessions: StateFlow<Sessions?> = _sessions.asStateFlow()
 
-    /** Asks [agentId], started on the phone for it, for its sessions in [projectId]'s folder (null: the whole workspace). */
+    /**
+     * Asks [agentId], started on the phone for it, for its sessions in [projectId]'s folder (null: the whole workspace).
+     * The last answer shows meanwhile, when there is one: starting the agent to ask takes seconds.
+     */
     fun showSessions(agentId: String, projectId: String?) {
         _sessions.value = Sessions(agentId, projectId, SessionsUi.Loading)
-        loadSessions(null)
+        viewModelScope.launch {
+            val cached = external.cachedSessions(agentId, projectId)
+            _sessions.update { now -> if (now?.agentId == agentId && now.projectId == projectId && now.ui == SessionsUi.Loading) now.copy(ui = SessionsUi.opening(cached)) else now }
+            loadSessions(null)
+        }
     }
 
     fun moreSessions() {
@@ -199,14 +206,11 @@ class AgentsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = runCatching { external.previousSessions(asked.agentId, asked.projectId, cursor) }
             result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-            val before = ((_sessions.value?.ui as? SessionsUi.Loaded)?.sessions.takeIf { cursor != null }).orEmpty()
-            val ui = result.fold(
-                onSuccess = { page -> SessionsUi.Loaded((before + page.sessions).distinctBy { it.sessionId }, page.next) },
-                // An agent that won't start or can't list says why, with Retry.
-                onFailure = { e -> SessionsUi.Failed(e.message ?: e.javaClass.simpleName) },
-            )
+            // An agent that won't start or can't list says why, with Retry; a list from last time stays, saying it's not new.
             // Closed, or opened again for another agent meanwhile: the answer is dropped.
-            _sessions.update { now -> if (now?.agentId == asked.agentId && now.projectId == asked.projectId) now.copy(ui = ui) else now }
+            _sessions.update { now ->
+                if (now?.agentId == asked.agentId && now.projectId == asked.projectId) SessionsUi.answered(now.ui, cursor, result)?.let { now.copy(ui = it) } else now
+            }
         }
     }
 

@@ -18,9 +18,9 @@ import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingStatusLine
+import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.feature.chat.ArchivedReplyText
 import dev.locus.feature.chat.ReplyRef
 import dev.locus.feature.chat.ChangesCard
@@ -114,7 +114,8 @@ private fun LiveReply(live: LiveParts) {
 
 @Composable
 private fun NoticeLine(item: ExternalItem.Notice) {
-    StatusLine(noticeText(item), noticeTone(item.kind), Modifier.fillMaxWidth())
+    // Wraps: a note that says why earlier messages aren't shown, or an agent's error, is read whole.
+    WrappingStatusLine(noticeText(item), noticeTone(item.kind), Modifier.fillMaxWidth(), maxLines = NOTICE_LINES)
 }
 
 @Composable
@@ -128,6 +129,8 @@ private fun noticeText(item: ExternalItem.Notice): String = when (item.kind) {
     ExternalItem.Notice.Kind.ENDED -> item.detail?.let { stringResource(R.string.external_notice_ended_detail, it) } ?: stringResource(R.string.external_notice_ended)
     ExternalItem.Notice.Kind.FAILED -> item.detail?.let { stringResource(R.string.external_notice_failed_detail, it) } ?: stringResource(R.string.external_notice_failed)
 }
+
+private const val NOTICE_LINES = 3
 
 private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical

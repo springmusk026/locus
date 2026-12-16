@@ -198,3 +198,28 @@ internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }
 /** The user's messages [keys] marked as not having reached the agent ([notSent]) or as sent. */
 fun ExternalTranscript.markNotSent(keys: Collection<String>, notSent: Boolean): ExternalTranscript =
     if (keys.isEmpty()) this else copy(items = items.map { if (it is ExternalItem.User && it.key in keys) it.copy(notSent = notSent) else it })
+
+/**
+ * [history] (a replay) with the user's messages written while it loaded ([waiting], from this transcript's own
+ * numbering) after it: the replay's keys move past [waiting]'s, so every key stays unique and the waiting messages
+ * keep theirs (a queued message is known by its key).
+ */
+internal fun ExternalTranscript.thenWaiting(waiting: ExternalTranscript): ExternalTranscript {
+    if (waiting.items.isEmpty()) return this
+    val by = waiting.next
+    return copy(items = items.map { it.renumbered(by) } + waiting.items, next = next + by, ended = false, usage = usage ?: waiting.usage)
+}
+
+/** This item with its key's number moved up by [by] ("a3" to "a5"); a key that isn't Locus's own form stays. */
+private fun ExternalItem.renumbered(by: Int): ExternalItem {
+    val prefix = key.takeWhile { !it.isDigit() }
+    val n = key.substring(prefix.length).toIntOrNull() ?: return this
+    val k = prefix + (n + by)
+    return when (this) {
+        is ExternalItem.User -> copy(key = k)
+        is ExternalItem.Agent -> copy(key = k)
+        is ExternalItem.Thought -> copy(key = k)
+        is ExternalItem.Tool -> copy(key = k)
+        is ExternalItem.Notice -> copy(key = k)
+    }
+}

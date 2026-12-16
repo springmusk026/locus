@@ -61,6 +61,8 @@ class LocusApplication : Application(), Configuration.Provider {
         if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37) {
             StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder(StrictMode.getVmPolicy()).detectImplicitUriPermissionGrant().penaltyLog().build())
         }
+        // Debug builds log where an agent chat's opening time goes (steps and counts, no content): `adb logcat -s LocusAcp`.
+        if (BuildConfig.DEBUG) dev.locus.core.data.acp.AcpTimings.sink = { line -> Log.d("LocusAcp", line) }
         LocusStartup.afterInjection(rescheduleTasks, backup, integrity, diagnostics, scope)
         // Lock Locus follows the app in and out of the foreground (docs/design/app-lock.md). First, so the
         // first screen already knows whether it's locked.

@@ -367,6 +367,8 @@ private fun ChatBody(
         // The chat gate showed its spinner while it looked the chat up: a second one here would flash. The header
         // already has the title; the rest comes in a moment.
         header == null -> if (found == null) Unit else LoadingState(Modifier.padding(padding))
+        // A session picked from the agent's list: its messages are on their way, not an empty chat.
+        body.rows.isEmpty() && state.earlier -> EarlierMessages(header, state, Modifier.padding(padding).fillMaxSize())
         body.rows.isEmpty() -> EmptyChat(
             header, Modifier.padding(padding).fillMaxSize(),
             onUnadopt = actions.onUnadopt.takeIf { header.adopted && state.queued == null && !state.working },
