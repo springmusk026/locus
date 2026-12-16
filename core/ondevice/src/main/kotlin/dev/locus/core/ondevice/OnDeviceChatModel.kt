@@ -384,6 +384,19 @@ const val LIGHT_CPU_THREADS = 2
 /** Light mode's cap on a reply's length, in tokens: less decoding is less work, on any backend. */
 const val LIGHT_MAX_OUTPUT_TOKENS = 512
 
+/**
+ * How an on-device reply ended: [cutOff] when it stopped before the model ended it (heat, an output cap), which a
+ * summary is checked for (core/agent `Compaction.summaryProblem`).
+ */
+internal fun onDeviceStopReason(hasCalls: Boolean, cutOff: Boolean): StopReason = when {
+    hasCalls -> StopReason.TOOL_USE
+    cutOff -> StopReason.MAX_TOKENS
+    else -> StopReason.END_TURN
+}
+
+/** Whether a reply that decoded [decoded] tokens used all of its [cap] (null: no cap, or the runtime didn't say). */
+internal fun reachedOutputCap(decoded: Int?, cap: Int?): Boolean = decoded != null && cap != null && decoded >= cap
+
 /** The on-device engine's context window; new chats on it get a system prompt sized for it. */
 const val ON_DEVICE_CONTEXT_TOKENS = 16_384
 
@@ -560,7 +573,12 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                         AssistantTurn(
                             text = reply,
                             toolCalls = calls,
-                            stopReason = if (calls.isEmpty()) StopReason.END_TURN else StopReason.TOOL_USE,
+                            // LiteRT-LM's onDone() doesn't say why decoding ended; a reply stopped for heat, or one
+                            // that used light mode's whole output cap, was cut off (a summary must not pass as whole).
+                            stopReason = onDeviceStopReason(
+                                hasCalls = calls.isNotEmpty(),
+                                cutOff = stoppedHot.get() || reachedOutputCap(speed.decodeTokens, if (light) LIGHT_MAX_OUTPUT_TOKENS else null),
+                            ),
                             format = ApiFormat.ON_DEVICE,
                             rawPayload = null,
                             repairedCallIds = repairedIds,

@@ -19,10 +19,13 @@ import dev.locus.core.model.Part
  *   doesn't have. Each refusal already told the model to answer without that tool, so a model that has
  *   ignored it twice won't stop on its own. Counted by step, not by call, so a model that calls three
  *   switched-off tools side by side and then answers isn't stopped.
- * - **Repeated failures.** The same call (tool and arguments) failing the same way [REPEATED_FAILURES]
- *   times in a row. Gemini CLI's loop detection stops at 5 identical consecutive calls
+ * - **Repeated failures.** The same call (tool and arguments) failing the same way in [REPEATED_FAILURES]
+ *   steps in a row. Gemini CLI's loop detection stops at 5 identical consecutive calls
  *   (`TOOL_CALL_LOOP_THRESHOLD`, packages/core/src/services/loopDetectionService.ts); here only failures
- *   count, because polling a job or a helper with the same call is how waiting works.
+ *   count, because polling a job or a helper with the same call is how waiting works. Each distinct
+ *   failure keeps its own streak, counted once per step it appears in: five identical calls side by side
+ *   in one step are one attempt, not five; a call that succeeds beside it (a status poll) doesn't hide
+ *   it; a step without it ends its streak.
  *
  * The user's own answers never count: a call they declined, or one the safety reviewer blocked (the
  * reviewer has its own breaker, which hands the decision to the user).
@@ -32,24 +35,23 @@ import dev.locus.core.model.Part
  */
 internal class ToolLoopGuard(private val unattended: Boolean = false) {
     private var refusedSteps = 0
-    private var lastFailure: Triple<String, String, String>? = null
-    private var repeats = 0
+    /** Each failure (tool, arguments, error) of the last step, with how many steps in a row it has failed. */
+    private var streaks: Map<Triple<String, String, String>, Int> = emptyMap()
 
     /** Records one step's [calls] and their [results]; returns why to stop, or null to carry on. */
     fun afterStep(calls: List<Part.ToolCall>, results: List<Part.ToolResult>): ToolLoop? {
         if (results.isEmpty()) return null
         val byId = calls.associateBy { it.id }
         refusedSteps = if (results.all(::refused)) refusedSteps + 1 else 0
-        for (r in results) {
-            val call = byId[r.callId]
-            val key = if (r.isError && call != null) Triple(call.name, call.argumentsJson.trim(), r.content) else null
-            repeats = if (key != null && key == lastFailure) repeats + 1 else if (key != null) 1 else 0
-            lastFailure = key
+        // Successes are ignored; a failure missing from this step ends its streak.
+        val failures = results.mapNotNullTo(LinkedHashSet()) { r ->
+            byId[r.callId]?.takeIf { r.isError }?.let { call -> Triple(call.name, call.argumentsJson.trim(), r.content) }
         }
-        val tool = results.last().toolName
+        streaks = failures.associateWith { (streaks[it] ?: 0) + 1 }
+        val worst = streaks.maxByOrNull { it.value }
         return when {
-            refusedSteps >= REFUSED_STEPS -> ToolLoop(ToolLoop.Kind.REFUSED, tool, refusedSteps, unattended)
-            repeats >= REPEATED_FAILURES -> ToolLoop(ToolLoop.Kind.REPEATED, tool, repeats, unattended)
+            refusedSteps >= REFUSED_STEPS -> ToolLoop(ToolLoop.Kind.REFUSED, results.last().toolName, refusedSteps, unattended)
+            worst != null && worst.value >= REPEATED_FAILURES -> ToolLoop(ToolLoop.Kind.REPEATED, worst.key.first, worst.value, unattended)
             else -> null
         }
     }

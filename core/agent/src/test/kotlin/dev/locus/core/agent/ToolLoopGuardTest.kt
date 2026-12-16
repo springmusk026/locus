@@ -185,6 +185,64 @@ class ToolLoopGuardTest {
     }
 
     @Test
+    fun `one batch of identical failing calls side by side is one step, not five repeats`() = runTest {
+        val offline = Probe("web_search") { ToolResult.error("No connection.") }
+        val batch = AssistantTurn(
+            "", List(ToolLoopGuard.REPEATED_FAILURES) { Part.ToolCall("k${callIds++}", "web_search", """{"q":"rings"}""") },
+            StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null,
+        )
+        val (outcome, store) = run(Scripted(listOf(batch, answer)), offline)
+        assertEquals(Outcome.Completed, outcome)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, offline.runs)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, store.results().size)
+    }
+
+    @Test
+    fun `the same failing batch step after step is stopped after five steps`() {
+        val guard = ToolLoopGuard()
+        fun step(n: Int): ToolLoop? {
+            val calls = List(3) { i -> Part.ToolCall("s$n-$i", "web_search", """{"q":"rings"}""") }
+            return guard.afterStep(calls, calls.map { Part.ToolResult(it.id, it.name, "No connection.", isError = true) })
+        }
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(step(it)) }
+        val loop = step(ToolLoopGuard.REPEATED_FAILURES)
+        assertEquals(ToolLoop.Kind.REPEATED, loop?.kind)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop?.count)
+    }
+
+    @Test
+    fun `the same failing call beside a succeeding one, step after step, is stopped`() {
+        val guard = ToolLoopGuard()
+        val write = Part.ToolCall("w", "write_file", """{"path":"a.txt"}""")
+        val status = Part.ToolCall("s", "job_status", "{}")
+        fun step(): ToolLoop? = guard.afterStep(
+            listOf(status, write),
+            listOf(Part.ToolResult("s", "job_status", "still running"), Part.ToolResult("w", "write_file", "Permission denied.", isError = true)),
+        )
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(step()) }
+        val loop = step()
+        assertEquals(ToolLoop.Kind.REPEATED, loop?.kind)
+        assertEquals("write_file", loop?.tool)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop?.count)
+    }
+
+    @Test
+    fun `a failure's streak ends at a step without it, and each failure keeps its own`() {
+        val guard = ToolLoopGuard()
+        val rings = Part.ToolCall("a", "web_search", """{"q":"rings"}""")
+        val moons = Part.ToolCall("b", "web_search", """{"q":"moons"}""")
+        fun failed(c: Part.ToolCall) = Part.ToolResult(c.id, c.name, "No connection.", isError = true)
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 1) { assertNull(guard.afterStep(listOf(rings), listOf(failed(rings)))) }
+        // A step without it: the model tried something else.
+        assertNull(guard.afterStep(listOf(moons), listOf(failed(moons))))
+        assertNull(guard.afterStep(listOf(rings), listOf(failed(rings))))
+        // Two failures side by side each count once per step.
+        repeat(ToolLoopGuard.REPEATED_FAILURES - 2) { assertNull(guard.afterStep(listOf(rings, moons), listOf(failed(rings), failed(moons)))) }
+        val loop = guard.afterStep(listOf(rings, moons), listOf(failed(rings), failed(moons)))
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop?.count)
+    }
+
+    @Test
     fun `polling with the same call that succeeds is never stopped`() = runTest {
         val status = Probe("job_status") { ToolResult("still running") }
         val turns = List(8) { call("job_status", """{"q":"job 1"}""") } + answer

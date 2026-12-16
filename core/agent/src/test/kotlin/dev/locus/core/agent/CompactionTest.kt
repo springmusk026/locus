@@ -139,6 +139,31 @@ class CompactionTest {
     }
 
     @Test
+    fun `a summary cut off at the length limit, calling a tool or too short never replaces the history`() = runTest {
+        val bad = listOf(
+            summary.copy(stopReason = StopReason.MAX_TOKENS) to "cut off",
+            summary.copy(toolCalls = listOf(Part.ToolCall("s1", "touch", """{"path":"a.jpg"}""")), stopReason = StopReason.TOOL_USE) to "called a tool",
+            summary.copy(text = "Renamed photos.") to "no summary",
+            summary.copy(stopReason = StopReason.REFUSAL) to "declined",
+        )
+        for ((turn, reason) in bad) {
+            val model = Scripted(touch("c1", 900), turn, done)
+            val store = Store().apply { messages += task }
+            val events = loop(model, store).run(conversation, listOf(task)).toList()
+
+            assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+            assertTrue(store.messages.none { m -> m.parts.any { it is Part.Checkpoint } }, reason)
+            assertTrue(events.none { it is AgentEvent.Compacted }, reason)
+            val failed = events.filterIsInstance<AgentEvent.CompactionFailed>().single()
+            assertTrue(reason in failed.reason, failed.reason)
+            // The run carries on with its whole transcript: the task, the call and its result.
+            val next = model.requests[2].messages
+            assertEquals(3, next.size, reason)
+            assertEquals(task.id, next.first().id)
+        }
+    }
+
+    @Test
     fun `below the threshold, or with no known window, nothing is summarised`() = runTest {
         val low = Scripted(touch("c1", 700), done)
         loop(low, Store()).run(conversation, listOf(task)).toList()

@@ -39,11 +39,23 @@ class ParallelCallsTest {
         override fun stream(request: ChatRequest): Flow<ChatEvent> = flow { emit(ChatEvent.Completed(queue.removeFirst())) }
     }
 
-    private class Store : TranscriptStore {
+    private open class Store : TranscriptStore {
         val messages = mutableListOf<Message>()
         val audit = mutableListOf<AuditEntry>()
         override suspend fun append(message: Message) { messages += message }
         override suspend fun record(entry: AuditEntry) { audit += entry }
+    }
+
+    /** Stores [callId]'s audit entry, then fails once: a write that went through before its caller gave up. */
+    private class FailsAfterWrite(private val callId: String) : Store() {
+        private var failed = false
+        override suspend fun record(entry: AuditEntry) {
+            super.record(entry)
+            if (entry.callId == callId && !failed) {
+                failed = true
+                throw java.io.IOException("disk I/O error")
+            }
+        }
     }
 
     /** What happened, in order, across every tool and the gate. */
@@ -230,6 +242,25 @@ class ParallelCallsTest {
         assertEquals("result of read_c", results[2].content)
         assertEquals("Not run: an internal error stopped the run before this ran.", results[3].content)
         assertTrue(results[3].isError)
+    }
+
+    @Test
+    fun `an audit write that fails after it was stored is never written again`() = runTest {
+        val log = Log()
+        val store = FailsAfterWrite("k0")
+        // read_a finishes last, so the calls beside it are done when its audit write fails.
+        val tools = listOf(Timed("read_a", log, 30), Timed("read_b", log, 10), Timed("read_c", log, 20))
+        val failure = runCatching { loop(tools, turn("read_a" to "{}", "read_b" to "{}", "read_c" to "{}"), store, log).run(conversation, listOf(user)).toList() }
+            .exceptionOrNull()
+
+        assertTrue(failure is java.io.IOException, "the run still fails with the error: $failure")
+        // One entry per call: read_a's isn't written a second time.
+        assertEquals(listOf("k0", "k1", "k2"), store.audit.map { it.callId })
+        val results = store.results
+        assertEquals(listOf("k0", "k1", "k2"), results.map { it.callId })
+        assertTrue(results[0].isError && "may have run" in results[0].content, results[0].content)
+        // The calls beside it finished: their real results.
+        assertEquals(listOf("result of read_b", "result of read_c"), results.drop(1).map { it.content })
     }
 
     @Test
