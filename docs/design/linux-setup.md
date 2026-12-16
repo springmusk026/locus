@@ -48,16 +48,23 @@ exists, so every way the job can fail to run resets it:
 - WorkManager refuses the enqueue, at once (it throws) or later (the `Operation` fails): the card
   says the setup couldn't start, and Install works again.
 - The job ends before it reaches `execute` (cancelled from the notification while it waited, or
-  stopped by Android): the worker calls `LinuxSetup.jobEnded`, which resets the card.
+  stopped by Android): the worker calls `LinuxSetup.jobEnded`, which resets the card. Each run has
+  an id, passed to the job in its work data; an earlier job that ends after the user cancelled it
+  and started another names the old id and changes nothing.
 - An inline run, or Repair or Remove, whose coroutine is cancelled before its body starts resets too.
 
 **Unpacking.** `Tar` unpacks the checksum-pinned minirootfs into `files/linux/alpine`:
 
-- Nothing is written outside it. An entry with an absolute name or a `..` part is refused (skipped),
-  and so is one whose folders lead outside through a link unpacked earlier; the last part isn't
-  followed, so an entry replaces a link at its name instead of writing through it. A relative
-  symlink that climbs above the system's `/` is refused; absolute ones are kept, since proot reads
-  them inside the system. A hard link becomes a copy only of a regular file inside the system.
+- Nothing is written outside it. An entry with an absolute name, a `..` part or no name is
+  refused. Links unpacked earlier are followed the way Linux (proot) will see them, with the system's
+  folder as `/` (`TarPaths.resolve`): an absolute target starts again from that folder and `..` stops
+  at it, so `lib -> /usr/lib` puts `lib/x` in `usr/lib/x`, and no path can reach the phone's own
+  files. (Canonical paths would follow absolute links to the phone's `/` instead.) A link at the
+  entry's own name is replaced, never written through: a file, a folder (whose chmod would otherwise
+  change what the link points at) or a hard-link copy, dangling links included.
+- A relative symlink that climbs above the system's `/` is refused; absolute ones are kept. Hard
+  links become copies, made after every other entry, and both ends are resolved again then, so a
+  link unpacked later can't redirect one; the source must be a regular file inside the system.
 - An archive that stops partway (in a header, a file or its padding) is a `TarTruncatedException`,
   never a finished-looking system; a stream that answers 0 bytes falls back to single-byte reads,
   so it can't spin. A GNU long name or long link over 64 KiB, or a damaged number field, is a

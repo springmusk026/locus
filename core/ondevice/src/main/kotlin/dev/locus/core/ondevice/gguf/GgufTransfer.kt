@@ -143,7 +143,12 @@ class GgufTransfer(private val http: ModelHttp) {
                         onProgress(have, limit)
                     }
                 }
-                out.force(false)
+                try {
+                    out.force(false)
+                } catch (e: IOException) {
+                    // The last bytes didn't reach the disk (it's full): not something a retry fixes.
+                    throw DownloadException("Couldn't write the download: ${e.message}", retryable = false, cause = e)
+                }
                 onProgress(have, limit)
             }
             // A body that ends before the size the server announced is a broken connection, not a file.

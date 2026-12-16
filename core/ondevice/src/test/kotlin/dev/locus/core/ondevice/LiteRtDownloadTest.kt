@@ -115,11 +115,17 @@ class LiteRtDownloadTest {
     }
 
     @Test
-    fun `retries stop after the last attempt`() {
+    fun `transient failures are counted per download, across restarts, until reset`() {
+        val counts = TransientFailures(dir)
+        assertEquals(1, counts.record("tiny"))
+        assertEquals(2, TransientFailures(dir).record("tiny"), "kept in a file, so a new process counts on")
+        assertEquals(0, counts.count("other"))
+        counts.reset("tiny")
+        assertEquals(0, counts.count("tiny"))
         val transient = DownloadException("broke")
-        assertTrue(DownloadRetry.retryLater(transient, 0))
-        assertFalse(DownloadRetry.retryLater(transient, DownloadRetry.MAX_ATTEMPTS - 1))
-        assertFalse(DownloadRetry.retryLater(DownloadException("gone", retryable = false), 0))
+        assertTrue(DownloadRetry.retryLater(transient, 1))
+        assertFalse(DownloadRetry.retryLater(transient, DownloadRetry.MAX_ATTEMPTS))
+        assertFalse(DownloadRetry.retryLater(DownloadException("gone", retryable = false), 1))
     }
 
     @Test

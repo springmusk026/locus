@@ -2,6 +2,8 @@ package dev.locus.core.linux
 
 import android.system.Os
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /**
  * An archive Locus won't unpack: truncated, a header it can't read, or metadata too large to hold.
@@ -38,30 +40,68 @@ internal interface TarFs {
  * (docs/design/linux-setup.md, "Unpacking"). Paths are archive paths, `/`-separated.
  */
 internal object TarPaths {
+    /** The most links one path may go through, as Linux's own limit (ELOOP after 40). */
+    private const val MAX_LINKS = 40
+
     /**
-     * [name] as a path inside [root], or null when it must not be written: an absolute name, a `..`
-     * part, or a folder on the way that leads outside [root] through a link unpacked earlier. The
-     * folders are resolved (canonical paths follow links) but not the last part, so an entry replaces
-     * a link at its name instead of writing through it, as tar does.
+     * Where entry [name] goes, or null when it must not be written: an absolute name, a `..` part, or
+     * a loop of links. Links unpacked earlier are followed the way Linux will see them ([resolve]),
+     * except a link at the name itself, which the entry replaces instead of writing through, as tar does.
      */
     fun inside(root: File, name: String): File? {
         val clean = name.removePrefix("./")
         if (clean.startsWith("/") || clean.split('/').any { it == ".." }) return null
-        val file = File(root, clean)
-        val resolved = if (clean.trim('/').isEmpty() || file.name == ".") file.canonicalFile else File(file.parentFile.canonicalFile, file.name)
-        return resolved.takeIf { within(root, it) }
+        return resolve(root, clean, followLast = false)
     }
 
-    /** What a hard link named [name] copies: a regular file inside [root], with every link on the way resolved. */
-    fun source(root: File, name: String): File? =
-        inside(root, name)?.canonicalFile?.takeIf { within(root, it) && it.isFile }
+    /** What a hard link to [name] copies: a regular file inside [root], every link on the way followed. */
+    fun source(root: File, name: String): File? {
+        val clean = name.removePrefix("./")
+        if (clean.startsWith("/") || clean.split('/').any { it == ".." }) return null
+        return resolve(root, clean, followLast = true)?.takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
+    }
 
-    private fun within(root: File, file: File) = file == root || file.path.startsWith(root.path + File.separator)
+    /**
+     * [path] resolved as Linux (proot) resolves it inside the system, with [root] as `/`: an absolute
+     * link target starts again from [root], and `..` stops at it. So the result is always inside
+     * [root], and no folder on the way to it is a link (canonical paths would follow absolute links to
+     * the phone's own `/` instead). [followLast] follows a link at the last part too. Null for a loop.
+     */
+    fun resolve(root: File, path: String, followLast: Boolean): File? {
+        val pending = ArrayDeque(path.split('/'))
+        val parts = ArrayList<String>()
+        var links = 0
+        while (pending.isNotEmpty() && links <= MAX_LINKS) {
+            val part = pending.removeFirst()
+            val last = pending.none { it.isNotEmpty() && it != "." }
+            val target = step(root, parts, part, follow = followLast || !last)
+            if (target != null) {
+                links++
+                if (target.startsWith("/")) parts.clear()
+                target.split('/').asReversed().forEach(pending::addFirst)
+            }
+        }
+        return if (links > MAX_LINKS) null else File(root, parts.joinToString("/"))
+    }
+
+    /** Takes [part] onto [parts]; returns a link's target instead when [part] is a link to [follow]. */
+    private fun step(root: File, parts: MutableList<String>, part: String, follow: Boolean): String? {
+        when (part) {
+            "", "." -> Unit
+            ".." -> parts.removeLastOrNull()
+            else -> {
+                val here = File(root, (parts + part).joinToString("/")).toPath()
+                if (follow && Files.isSymbolicLink(here)) return Files.readSymbolicLink(here).toString()
+                parts += part
+            }
+        }
+        return null
+    }
 
     /**
      * Whether a symlink at [name] pointing to [target] stays in the Linux system. Linux (proot) reads
      * an absolute target from the system's own `/`, so it always does; a relative one must not climb
-     * above that `/` from [name]'s folder. Links are never followed while unpacking ([inside]).
+     * above that `/` from [name]'s folder. A link is only ever followed inside the system ([resolve]).
      */
     fun linkStaysInside(name: String, target: String): Boolean {
         if (target.isEmpty() || target.startsWith("/")) return target.isNotEmpty()

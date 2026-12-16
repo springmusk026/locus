@@ -381,12 +381,17 @@ downloads' "Model downloads" notification channel, so it carries on in the backg
 
 **Retries.** A lost connection, a timeout, a `408`, `429` or `5xx` doesn't fail the row: the job
 returns `Result.retry()` and WorkManager tries again with its exponential backoff (from 30 s), the row
-showing the download queued, up to `DownloadRetry.MAX_ATTEMPTS` (5) runs. What trying again can't
+showing the download queued, up to `DownloadRetry.MAX_ATTEMPTS` (5) failures in a row. They're
+counted in a `<id>.failures` file (`TransientFailures`), not by WorkManager's `runAttemptCount`, which
+also counts the times Android stopped the job (Wi-Fi lost); a success, a final failure or the user
+starting the download again resets the count. What trying again can't
 fix fails at once with its reason: a `404`/`410`, a gated repo, another `4xx`, too little storage, a
 file that isn't a usable GGUF. A checksum mismatch deletes the file and offers Retry, but doesn't
 download gigabytes again by itself. Cancelling the job (Pause) closes the connection, which OkHttp
 reports as an I/O error; `ModelHttp` checks for cancellation first, so a pause stays a pause and
-never turns into "Download failed" (`GgufInstallTest`).
+never turns into "Download failed", and an error the transfer reports while the job is being
+cancelled (the body ending early, say) leaves the row paused too (`GgufInstallTest`). A disk that
+fills while the last bytes are flushed is a permanent failure, not a retry.
 
 ### LiteRT-LM downloads
 
@@ -407,7 +412,11 @@ failure.
   at load; `isReady` checks again before every load. The file isn't re-hashed at start: the
   download hashed it before it wrote the marker. Tested in `LiteRtDownloadTest` and
   `GgufInstallTest`.
-- If Android refuses the foreground start, the row fails with that reason instead of waiting forever.
+- If Android refuses the foreground start, the row fails with that reason instead of waiting forever,
+  and so does any unexpected error during the download (a bad redirect address, a `SecurityException`),
+  instead of leaving the row on "Downloading".
+- Whether the job waits for Wi-Fi is in its work data, so a retry after Locus restarted still shows
+  "Waiting for Wi-Fi".
 
 No Room schema changed: downloads and the new model fields (`source`, `sha256`, `verified`) are in the
 GGUF JSON index files.

@@ -1,6 +1,8 @@
 package dev.locus.feature.settings.ondevice
 
+import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
+import dev.locus.core.ondevice.ModelDownloadWorker
 import dev.locus.core.ondevice.DownloadOutcome
 import dev.locus.core.ondevice.DownloadRetry
 import dev.locus.core.ondevice.ModelState
@@ -213,10 +215,40 @@ class GgufInstallTest {
         pending(g, offer())
         val downloads = GgufDownloads(g.context, offline, g.ggufModels)
         val id = GgufDownloads.idFor(offer())
-        assertEquals(DownloadOutcome.RetryLater, downloads.run(id, attempt = 0) {})
-        assertTrue(downloads.download(id)!!.state is GgufDownloadState.Queued, "waiting for the retry, not failed")
-        assertEquals(DownloadOutcome.Failed, downloads.run(id, attempt = DownloadRetry.MAX_ATTEMPTS - 1) {})
+        repeat(DownloadRetry.MAX_ATTEMPTS - 1) {
+            assertEquals(DownloadOutcome.RetryLater, downloads.run(id) {})
+            assertTrue(downloads.download(id)!!.state is GgufDownloadState.Queued, "waiting for the retry, not failed")
+        }
+        assertEquals(DownloadOutcome.Failed, downloads.run(id) {})
         assertTrue((downloads.download(id)!!.state as GgufDownloadState.Failed).retryable, "the last attempt fails, with Retry")
+        assertEquals(DownloadOutcome.RetryLater, downloads.run(id) {}, "a final failure starts the count again")
+    }
+
+    @Test
+    fun aPauseNoticedAsADownloadErrorStillPauses() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        // The body ends early just as the job is cancelled: the transfer reports "stopped early".
+        val cutting = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T {
+                val job = currentCoroutineContext().job
+                return block(object : ModelNetwork.Response {
+                    override val status = 200
+                    override fun header(name: String): String? = if (name == "Content-Length") "${gguf.size}" else null
+                    override val body = object : java.io.InputStream() {
+                        override fun read(): Int = -1
+                        override fun read(b: ByteArray, off: Int, len: Int): Int = -1.also { job.cancel() }
+                    }
+                })
+            }
+            override suspend fun refusal(url: Url): String? = null
+        }
+        val downloads = GgufDownloads(g.context, cutting, g.ggufModels)
+        val id = GgufDownloads.idFor(offer())
+        var caught: Throwable? = null
+        launch { try { downloads.run(id) {} } catch (e: Throwable) { caught = e; throw e } }.join()
+        assertTrue(caught is CancellationException, "got $caught")
+        assertTrue(downloads.download(id)!!.state is GgufDownloadState.Paused, "was ${downloads.download(id)!!.state}")
     }
 
     @Test
@@ -251,17 +283,53 @@ class GgufInstallTest {
     }
 
     @Test
-    fun liteRtFailuresRetryByThemselvesThenSayWhy() = runBlocking {
+    fun liteRtJobRetriesTransientFailuresThenFailsWithTheReason() = runBlocking {
         val g = graph(this)
         val id = OnDeviceCatalog.models.first().id
-        val offlineModels = OnDeviceModels(g.context, offline)
-        assertEquals(DownloadOutcome.RetryLater, offlineModels.runDownload(id, attempt = 0) { _, _ -> })
-        assertTrue(offlineModels.states.value[id] is ModelState.Downloading)
-        assertEquals(DownloadOutcome.Failed, offlineModels.runDownload(id, attempt = DownloadRetry.MAX_ATTEMPTS - 1) { _, _ -> })
-        assertTrue((offlineModels.states.value[id] as ModelState.Failed).message.contains("No connection"))
+        val models = OnDeviceModels(g.context, offline)
+        // What the worker returns, run after run: retry while transient failures are allowed, then failure.
+        repeat(DownloadRetry.MAX_ATTEMPTS - 1) {
+            assertEquals(ListenableWorker.Result.retry(), ModelDownloadWorker.job(models, id, wifiOnly = true) { _, _ -> })
+            val waiting = models.states.value[id] as ModelState.Downloading
+            assertTrue(waiting.wifiOnly, "the job's own network rule, not what the row said before")
+        }
+        assertEquals(ListenableWorker.Result.failure(), ModelDownloadWorker.job(models, id, wifiOnly = true) { _, _ -> })
+        assertTrue((models.states.value[id] as ModelState.Failed).message.contains("No connection"))
         val gone = OnDeviceModels(g.context, answering(404))
-        assertEquals(DownloadOutcome.Failed, gone.runDownload(id) { _, _ -> })
+        assertEquals(ListenableWorker.Result.failure(), ModelDownloadWorker.job(gone, id, wifiOnly = false) { _, _ -> })
         assertTrue((gone.states.value[id] as ModelState.Failed).message.contains("404"))
+    }
+
+    @Test
+    fun aLiteRtJobStoppedByAndroidDoesntUseUpItsRetries() = runBlocking {
+        val g = graph(this)
+        val id = OnDeviceCatalog.models.first().id
+        val stopping = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T {
+                currentCoroutineContext().job.cancel() // Wi-Fi lost: WorkManager stops the job
+                throw java.io.IOException("Canceled")
+            }
+            override suspend fun refusal(url: Url): String? = null
+        }
+        repeat(DownloadRetry.MAX_ATTEMPTS) {
+            launch { OnDeviceModels(g.context, stopping).runDownload(id, wifiOnly = true) { _, _ -> } }.join()
+        }
+        val models = OnDeviceModels(g.context, offline)
+        assertEquals(DownloadOutcome.RetryLater, models.runDownload(id, wifiOnly = true) { _, _ -> }, "stops aren't failures")
+    }
+
+    @Test
+    fun anUnexpectedErrorEndsTheLiteRtRowInsteadOfLeavingItDownloading() = runBlocking {
+        val g = graph(this)
+        val id = OnDeviceCatalog.models.first().id
+        val broken = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T =
+                throw SecurityException("Permission denied (missing INTERNET permission?)")
+            override suspend fun refusal(url: Url): String? = null
+        }
+        val models = OnDeviceModels(g.context, broken)
+        assertEquals(DownloadOutcome.Failed, models.runDownload(id, wifiOnly = false) { _, _ -> })
+        assertTrue((models.states.value[id] as ModelState.Failed).message.contains("SecurityException"))
     }
 
     @Test

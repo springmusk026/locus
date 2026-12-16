@@ -14,14 +14,32 @@ enum class DownloadOutcome { Done, RetryLater, Failed }
 /**
  * When a failed model download tries again by itself (WorkManager's `Result.retry()`, with its
  * exponential backoff from 30 s): a lost connection, a timeout or a server error, up to
- * [MAX_ATTEMPTS] runs in all. What retrying can't fix (a missing file, a checksum mismatch, a full
- * phone) fails at once with its reason, and so does the last attempt.
+ * [MAX_ATTEMPTS] such failures in a row. What retrying can't fix (a missing file, a checksum
+ * mismatch, a full phone) fails at once with its reason, and so does the last allowed failure.
+ * Failures are counted by [TransientFailures], not WorkManager's `runAttemptCount`, which also counts
+ * the times Android stopped the job (Wi-Fi lost, say).
  */
 object DownloadRetry {
     const val MAX_ATTEMPTS = 5
 
-    /** [attempt] is WorkManager's `runAttemptCount`: 0 on the first run. */
-    fun retryLater(e: DownloadException, attempt: Int): Boolean = e.autoRetry && attempt + 1 < MAX_ATTEMPTS
+    /** [failures]: transient failures in a row so far, this one included. */
+    fun retryLater(e: DownloadException, failures: Int): Boolean = e.autoRetry && failures < MAX_ATTEMPTS
+}
+
+/** Transient download failures in a row per download id, kept in [dir] across restarts (`<id>.failures`). */
+class TransientFailures(private val dir: File) {
+    private fun file(id: String) = File(dir, "$id.failures")
+
+    fun count(id: String): Int = runCatching { file(id).readText().trim().toInt() }.getOrDefault(0)
+
+    /** Records one more failure and returns how many there have been since the last [reset]. */
+    @Synchronized
+    fun record(id: String): Int = (count(id) + 1).also { n -> runCatching { file(id).writeText("$n") } }
+
+    /** After a success, a final failure, or the user starting the download again. */
+    fun reset(id: String) {
+        file(id).delete()
+    }
 }
 
 /**

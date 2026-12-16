@@ -28,9 +28,12 @@ class TarTest {
         FileTrees.delete(base)
     }
 
-    /** java.nio in place of android.system.Os, which JVM tests don't have. */
+    /** java.nio in place of android.system.Os, which JVM tests don't have; records chmods (Os.chmod follows links). */
     private object JvmFs : TarFs {
-        override fun chmod(path: String, mode: Int) = Unit
+        val chmods = mutableListOf<String>()
+        override fun chmod(path: String, mode: Int) {
+            chmods += File(path).canonicalPath
+        }
         override fun symlink(target: String, path: String) {
             Files.createSymbolicLink(File(path).toPath(), File(target).toPath())
         }
@@ -77,6 +80,7 @@ class TarTest {
     fun `a file is never written through a link that leads outside`() {
         extract(TarBuilder().symlink("out", outside.path).file("out/pwned", "x").end())
         assertFalse(File(outside, "pwned").exists())
+        assertTrue(File(root, outside.path.removePrefix("/") + "/pwned").isFile, "read as Linux reads it, inside the system")
     }
 
     @Test
@@ -87,6 +91,69 @@ class TarTest {
         assertEquals("replaced", File(root, "secret").readText())
         assertFalse(isLink(File(root, "etc/hosts")))
         assertEquals("127.0.0.1", File(root, "etc/hosts").readText())
+    }
+
+    @Test
+    fun `a hard link is checked when it's made, after a later link moved its folder`() {
+        // d/f is checked before d exists; then d becomes a link to the app's own files.
+        val archive = TarBuilder()
+            .file("etc/passwd", "root:x:0:0")
+            .hardLink("d/f", "etc/passwd")
+            .symlink("d", outside.path)
+            .end()
+        extract(archive)
+        assertFalse(File(outside, "f").exists(), "written outside the system")
+        // Linux reads the absolute link from the system's own /, so the copy lands there.
+        assertEquals("root:x:0:0", File(root, outside.path.removePrefix("/") + "/f").readText())
+    }
+
+    @Test
+    fun `a hard link replaces a dangling link at its name instead of writing through it`() {
+        val archive = TarBuilder()
+            .file("etc/passwd", "root:x:0:0")
+            .symlink("x", File(outside, "new").path)
+            .hardLink("x", "etc/passwd")
+            .end()
+        extract(archive)
+        assertFalse(File(outside, "new").exists())
+        assertFalse(isLink(File(root, "x")))
+        assertEquals("root:x:0:0", File(root, "x").readText())
+    }
+
+    @Test
+    fun `a folder entry replaces a link at its name and never changes what it points at`() {
+        JvmFs.chmods.clear()
+        extract(TarBuilder().symlink("data", outside.path).dir("data").end())
+        assertFalse(isLink(File(root, "data")))
+        assertTrue(File(root, "data").isDirectory)
+        assertFalse(outside.canonicalPath in JvmFs.chmods, "chmod followed the link to the app's folder")
+    }
+
+    @Test
+    fun `entries under an absolute link land where Linux will look for them`() {
+        val archive = TarBuilder()
+            .dir("usr/lib")
+            .symlink("lib", "/usr/lib")
+            .file("lib/libc.so", "ELF")
+            .hardLink("bin/libc-copy", "lib/libc.so")
+            .end()
+        extract(archive)
+        assertEquals("ELF", File(root, "usr/lib/libc.so").readText())
+        assertEquals("ELF", File(root, "bin/libc-copy").readText())
+    }
+
+    @Test
+    fun `links resolve with the system's root as slash and a loop is refused`() {
+        val sys = File(base, "sys").apply { mkdirs() }
+        Files.createSymbolicLink(File(sys, "up").toPath(), File("../../..").toPath())
+        Files.createSymbolicLink(File(sys, "loop").toPath(), File("loop").toPath())
+        assertEquals(File(sys, "etc"), TarPaths.resolve(sys, "up/etc", followLast = false))
+        assertEquals(null, TarPaths.resolve(sys, "loop/x", followLast = false))
+    }
+
+    @Test
+    fun `an entry with no name is a clear error`() {
+        assertFailsWith<TarException> { extract(TarBuilder().file("", "x").end()) }
     }
 
     @Test

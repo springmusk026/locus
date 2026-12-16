@@ -2,6 +2,7 @@ package dev.locus.core.linux
 
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
 
 /**
  * Minimal ustar/GNU tar extractor: enough for distro rootfs archives. Keeps permissions and
@@ -22,16 +23,17 @@ internal class Tar private constructor(
     private val header = ByteArray(TarStream.BLOCK)
     private var longName: String? = null
     private var longLink: String? = null
-    private val hardLinks = mutableListOf<Pair<File, String>>()
+    /** Hard links (name, what it copies), made once every file is there. */
+    private val hardLinks = mutableListOf<Pair<String, String>>()
 
     private fun run() {
         while (stream.readBlock(header) && header.any { it != 0.toByte() }) {
             checkCancelled()
             entry()
         }
-        hardLinks.forEach { (file, linkName) ->
+        hardLinks.forEach { (name, linkName) ->
             checkCancelled()
-            hardLink(file, linkName)
+            hardLink(name, linkName)
         }
     }
 
@@ -49,29 +51,34 @@ internal class Tar private constructor(
         longName = null
         longLink = null
         val mode = number(MODE_AT, MODE_LEN).toInt() and TarFs.PERMISSION_BITS
-        // Entries that would land outside the destination are refused: skipped, never written.
-        val target = TarPaths.inside(root, name)
+        val target = target(name, folder = type == '5')
         if (target == null) {
             stream.skip(size)
             return
         }
         when (type) {
             '0', '\u0000', '7' -> file(target, mode, size)
-            '5' -> {
-                target.mkdirs()
-                runCatching { fs.chmod(target.path, mode) }
-                stream.skip(size)
-            }
+            '5' -> directory(target, mode, size)
             '2' -> {
                 if (TarPaths.linkStaysInside(name, link)) symlink(target, link)
                 stream.skip(size)
             }
             '1' -> {
-                hardLinks += target to link
+                // Checked again when it's made: links unpacked after this entry can change where it goes.
+                hardLinks += name to link
                 stream.skip(size)
             }
             else -> stream.skip(size)
         }
+    }
+
+    /**
+     * Where entry [name] goes. Entries that would land outside the destination are refused (null):
+     * skipped, never written. So is anything but a [folder] at the destination itself.
+     */
+    private fun target(name: String, folder: Boolean): File? {
+        if (name.isEmpty()) throw TarException("The archive has an entry with no name.")
+        return TarPaths.inside(root, name)?.takeIf { it != root || folder }
     }
 
     /** The name in the header itself: ustar's prefix field, then the name field. */
@@ -88,17 +95,31 @@ internal class Tar private constructor(
         runCatching { fs.chmod(target.path, mode) }
     }
 
+    /** A folder; a link at its name is replaced, never followed (chmod would change what it points at). */
+    private fun directory(target: File, mode: Int, size: Long) {
+        if (Files.isSymbolicLink(target.toPath())) Files.delete(target.toPath())
+        target.mkdirs()
+        runCatching { fs.chmod(target.path, mode) }
+        stream.skip(size)
+    }
+
     private fun symlink(target: File, link: String) {
         target.parentFile?.mkdirs()
         target.delete()
         runCatching { fs.symlink(link, target.path) }
     }
 
-    /** A hard link becomes a copy of its source, which must be a file inside the destination too. */
-    private fun hardLink(file: File, linkName: String) {
+    /**
+     * A hard link becomes a copy of its source, which must be a file inside the destination too. Both
+     * are resolved now, with every file and link in place; whatever is at the name (a link included,
+     * even a dangling one) is removed first, and the copy never replaces or follows anything.
+     */
+    private fun hardLink(name: String, linkName: String) {
+        val file = TarPaths.inside(root, name)?.takeIf { it != root } ?: return
         val source = TarPaths.source(root, linkName)?.takeIf { it != file } ?: return
         file.parentFile?.mkdirs()
-        source.copyTo(file, overwrite = true)
+        Files.deleteIfExists(file.toPath())
+        Files.copy(source.toPath(), file.toPath())
         fs.mode(source.path)?.let { runCatching { fs.chmod(file.path, it) } }
     }
 

@@ -11,7 +11,10 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import dev.locus.core.ondevice.gguf.DownloadException
 import java.io.File
 import javax.inject.Inject
@@ -87,6 +90,7 @@ class OnDeviceModels @Inject constructor(
     val catalog = OnDeviceCatalog.models
 
     private val dir = File(context.filesDir, "models").apply { mkdirs() }
+    private val failures = TransientFailures(dir)
     private val files = LiteRtDownload(dev.locus.core.ondevice.gguf.GgufTransfer(dev.locus.core.ondevice.gguf.ModelHttp(network)), dir)
 
     private val _states = MutableStateFlow(catalog.associate { it.id to initialState(it) })
@@ -142,11 +146,12 @@ class OnDeviceModels @Inject constructor(
     private fun enqueue(id: String, unmeteredOnly: Boolean, policy: ExistingWorkPolicy) {
         if (model(id) == null || isReady(id)) return
         set(id, ModelState.Downloading(File(dir, "$id.part").takeIf { it.exists() }?.length() ?: 0, model(id)!!.sizeBytes, wifiOnly = unmeteredOnly))
+        failures.reset(id) // the user started it: a full set of automatic retries again
         WorkManager.getInstance(context).enqueueUniqueWork(
             workName(id),
             policy,
             OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL to id))
+                .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL to id, ModelDownloadWorker.KEY_WIFI_ONLY to unmeteredOnly))
                 // Gigabytes: by default only on an unmetered network (Settings → Battery & heat).
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(downloadNetwork(unmeteredOnly)).build())
                 .build(),
@@ -154,14 +159,14 @@ class OnDeviceModels @Inject constructor(
     }
 
     /**
-     * Called by [ModelDownloadWorker] on its [attempt] (WorkManager's `runAttemptCount`): the transfer,
-     * the check against the catalogue and the move into place. A lost connection or a server error
-     * asks to be tried again later ([DownloadRetry]); anything else, or the last attempt, ends in
-     * [ModelState.Failed] with the reason. A cancel is rethrown, never turned into a failure.
+     * Called by [ModelDownloadWorker]: the transfer, the check against the catalogue and the move into
+     * place. A lost connection or a server error asks to be tried again later, while [DownloadRetry]
+     * allows; anything else ends in [ModelState.Failed] with the reason, never a row left on
+     * "Downloading". A cancel is rethrown, never turned into a failure, even when it reached the
+     * download as an error. [wifiOnly] is the job's own network rule (its work data), for the row.
      */
-    suspend fun runDownload(id: String, attempt: Int = 0, onProgress: suspend (Long, Long) -> Unit): DownloadOutcome {
+    suspend fun runDownload(id: String, wifiOnly: Boolean, onProgress: suspend (Long, Long) -> Unit): DownloadOutcome {
         val model = model(id) ?: return DownloadOutcome.Failed
-        val wifiOnly = (_states.value[id] as? ModelState.Downloading)?.wifiOnly ?: false
         val failure = try {
             files.run(model, onVerifying = { set(id, ModelState.Verifying) }) { bytes, _ ->
                 set(id, ModelState.Downloading(bytes, model.sizeBytes, wifiOnly))
@@ -173,13 +178,32 @@ class OnDeviceModels @Inject constructor(
             throw e
         } catch (e: DownloadException) {
             e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+            // Anything else (a bad redirect address, an Error): the row says what broke instead of spinning.
+            DownloadException("Locus couldn't finish this download: ${dev.locus.core.ondevice.gguf.GgufErrorText.scrub(e)}", autoRetry = false, cause = e)
         }
-        return when {
-            failure == null -> DownloadOutcome.Done.also { set(id, ModelState.Ready) }
-            DownloadRetry.retryLater(failure, attempt) -> DownloadOutcome.RetryLater.also {
-                set(id, ModelState.Downloading(partialBytes(id), model.sizeBytes, wifiOnly))
-            }
-            else -> DownloadOutcome.Failed.also { set(id, ModelState.Failed(failure.message ?: failure.toString())) }
+        if (failure != null && !currentCoroutineContext().isActive) {
+            set(id, ModelState.NotDownloaded)
+            currentCoroutineContext().ensureActive()
+        }
+        return settle(model, failure, wifiOnly)
+    }
+
+    /** The row and the job's outcome after a run that ended in [failure] (null: it worked). */
+    private fun settle(model: OnDeviceModel, failure: DownloadException?, wifiOnly: Boolean): DownloadOutcome = when {
+        failure == null -> {
+            failures.reset(model.id)
+            set(model.id, ModelState.Ready)
+            DownloadOutcome.Done
+        }
+        failure.autoRetry && DownloadRetry.retryLater(failure, failures.record(model.id)) -> {
+            set(model.id, ModelState.Downloading(partialBytes(model.id), model.sizeBytes, wifiOnly))
+            DownloadOutcome.RetryLater
+        }
+        else -> {
+            failures.reset(model.id)
+            set(model.id, ModelState.Failed(failure.message ?: failure.toString()))
+            DownloadOutcome.Failed
         }
     }
 
@@ -199,6 +223,7 @@ class OnDeviceModels @Inject constructor(
         files.marker(model).delete()
         file(model).delete()
         files.part(model).delete()
+        failures.reset(id)
         set(id, ModelState.NotDownloaded)
     }
 

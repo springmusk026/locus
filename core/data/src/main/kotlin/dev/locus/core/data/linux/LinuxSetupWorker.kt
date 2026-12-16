@@ -50,12 +50,12 @@ class LinuxSetupWorker @AssistedInject constructor(
         work()
     } finally {
         // A job stopped before it reached execute (or failed on the way) must not leave the card on "Starting".
-        setup.jobEnded(stopped = isStopped)
+        setup.jobEnded(inputData.getString(KEY_RUN).orEmpty(), stopped = isStopped)
     }
 
     private suspend fun work(): Result {
         val packages = inputData.getStringArray(KEY_PACKAGES).orEmpty().mapNotNull { name -> LinuxPackage.entries.firstOrNull { it.name == name } }
-        val request = LinuxSetupRequest(packages, reinstall = inputData.getBoolean(KEY_REINSTALL, false))
+        val request = LinuxSetupRequest(packages, reinstall = inputData.getBoolean(KEY_REINSTALL, false), run = inputData.getString(KEY_RUN).orEmpty())
         // Android may refuse a foreground start (the app went to the background first); the install
         // still runs, as ordinary expedited work.
         runCatching { setForeground(foregroundInfo(resources.getString(R.string.data_linux_notification_setting_up), null)) }
@@ -110,6 +110,7 @@ class LinuxSetupWorker @AssistedInject constructor(
                     workDataOf(
                         KEY_PACKAGES to request.packages.map { it.name }.toTypedArray(),
                         KEY_REINSTALL to request.reinstall,
+                        KEY_RUN to request.run,
                     ),
                 )
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -128,6 +129,7 @@ class LinuxSetupWorker @AssistedInject constructor(
         const val WORK_NAME = "linux-setup"
         private const val KEY_PACKAGES = "packages"
         private const val KEY_REINSTALL = "reinstall"
+        private const val KEY_RUN = "run"
         private const val CHANNEL = "linux_setup"
         private const val NOTIFICATION_ID = 8
     }

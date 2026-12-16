@@ -44,7 +44,7 @@ class GgufDownloadWorker @AssistedInject constructor(
         }
         var lastUpdate = 0L
         val outcome = try {
-            downloads.run(id, runAttemptCount) { running ->
+            downloads.run(id) { running ->
                 val now = System.currentTimeMillis()
                 if (now - lastUpdate >= 1_000) {
                     lastUpdate = now

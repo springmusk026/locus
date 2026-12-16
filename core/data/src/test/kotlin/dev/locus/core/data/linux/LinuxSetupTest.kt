@@ -182,7 +182,9 @@ class LinuxSetupTest {
         // Shown as running at once, before the job starts; a second tap does nothing.
         assertTrue(setup.state.value.running)
         setup.install(setOf(LinuxPackage.Git))
-        assertEquals(listOf(LinuxSetupRequest(listOf(LinuxPackage.Python, LinuxPackage.Curl))), started)
+        // Each request names its run (an id), so only the packages and the flag are compared.
+        assertEquals(listOf(LinuxPackage.Python, LinuxPackage.Curl), started.single().packages)
+        assertFalse(started.single().reinstall)
 
         // The job calls execute, in the same process: the state the screens read follows it.
         setup.execute(started.single())
@@ -289,14 +291,14 @@ class LinuxSetupTest {
         val handoff = Handoff()
         val setup = setup(FakeLinux(), handoff)
         setup.install(emptyList())
-        setup.jobEnded(stopped = true) // cancelled from the notification while it waited
+        setup.jobEnded(handoff.started.last().run, stopped = true) // cancelled from the notification while it waited
         assertFalse(setup.state.value.running)
         assertTrue(setup.state.value.cancelled)
 
         setup.install(emptyList())
         setup.execute(handoff.started.last())
         val done = setup.state.value
-        setup.jobEnded(stopped = false)
+        setup.jobEnded(handoff.started.last().run, stopped = false)
         assertEquals(done, setup.state.value)
         assertFalse(done.cancelled)
     }
@@ -324,5 +326,24 @@ class LinuxSetupTest {
         scope2.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
         runCurrent()
         assertFalse(again.state.value.running, "a quick operation whose coroutine never ran recovers too")
+    }
+
+    @Test
+    fun `an earlier job ending can't reset a newer run`() = runTest {
+        val handoff = Handoff()
+        val setup = setup(FakeLinux(), handoff)
+        setup.install(emptyList())
+        val old = handoff.started.last().run
+        setup.cancel() // the user cancels the first install before its job ran
+        setup.install(listOf(LinuxPackage.Git)) // and starts another
+        val newer = handoff.started.last().run
+        assertTrue(old != newer)
+
+        // The first job's worker now finishes (its finally block) and reports a stop.
+        setup.jobEnded(old, stopped = true)
+        assertTrue(setup.state.value.running, "the new run is still shown")
+        assertFalse(setup.state.value.cancelled)
+        handoff.onRejected!!.invoke(IllegalStateException("late")) // the newer run's own rejection still counts
+        assertFalse(setup.state.value.running)
     }
 }
