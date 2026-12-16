@@ -62,6 +62,8 @@ class GgufTransfer(private val http: ModelHttp) {
             throw DownloadException(
                 "The file's checksum doesn't match the one Hugging Face publishes, so it was deleted. It may have been damaged on the way; download it again.",
                 retryable = true,
+                // Gigabytes again for a file that may come back the same: the user decides.
+                autoRetry = false,
             )
         }
         return actual
@@ -102,7 +104,7 @@ class GgufTransfer(private val http: ModelHttp) {
                     retryable = false,
                 )
                 404, 410 -> throw DownloadException("The file isn't there any more (HTTP ${r.status}).", retryable = false)
-                else -> throw DownloadException("The download failed (HTTP ${r.status}).")
+                else -> throw DownloadException("The download failed (HTTP ${r.status}).", autoRetry = transientStatus(r.status))
             }
             val expected = target.sizeBytes
             if (expected != null && total != null && total != expected) {
@@ -183,6 +185,12 @@ class GgufTransfer(private val http: ModelHttp) {
         private const val BUFFER = 256 * 1024
         private const val REPORT_EVERY = 1L * 1024 * 1024
         private const val SPACE_CHECK_EVERY = 64L * 1024 * 1024
+
+        /** A status that trying again later can fix: a timeout or a server error (429 is handled on its own). */
+        fun transientStatus(status: Int): Boolean = status == HTTP_TIMEOUT || status in HTTP_SERVER_ERRORS
+
+        private const val HTTP_TIMEOUT = 408
+        private val HTTP_SERVER_ERRORS = 500..599
 
         /** `bytes 100-199/1000` → (100, 1000); the total is null for `*`. */
         fun parseContentRange(header: String?): Pair<Long, Long?>? {

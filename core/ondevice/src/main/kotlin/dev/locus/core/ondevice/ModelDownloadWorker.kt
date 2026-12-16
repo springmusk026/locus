@@ -13,7 +13,10 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
-/** Downloads an on-device model in the foreground (with a progress notification) so it survives leaving the app. */
+/**
+ * Downloads an on-device model in the foreground (with a progress notification) so it survives leaving
+ * the app. A lost connection or a server error retries with WorkManager's backoff ([DownloadRetry]).
+ */
 @HiltWorker
 class ModelDownloadWorker @AssistedInject constructor(
     @Assisted context: Context,
@@ -24,9 +27,22 @@ class ModelDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_MODEL) ?: return Result.failure()
         val model = models.model(id) ?: return Result.failure()
-        setForeground(foregroundInfo(model.name, 0, 0))
-        models.runDownload(id) { bytes, total -> setForeground(foregroundInfo(model.name, bytes, total)) }
-        return Result.success()
+        try {
+            setForeground(foregroundInfo(model.name, 0, 0))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            // Android can refuse a foreground service from the background; the row must say so, not spin.
+            models.failed(id, "Android didn't let the download start in the background (${e.message}). Open Locus and try again.")
+            return Result.failure()
+        }
+        val outcome = models.runDownload(id, runAttemptCount) { bytes, total -> setForeground(foregroundInfo(model.name, bytes, total)) }
+        return when (outcome) {
+            DownloadOutcome.Done -> Result.success()
+            // WorkManager's backoff (exponential from 30 s); the row shows the download waiting meanwhile.
+            DownloadOutcome.RetryLater -> Result.retry()
+            DownloadOutcome.Failed -> Result.failure()
+        }
     }
 
     private fun foregroundInfo(name: String, bytes: Long, total: Long): ForegroundInfo {

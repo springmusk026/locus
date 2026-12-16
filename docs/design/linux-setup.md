@@ -10,7 +10,7 @@ Code:
 - `core/linux/.../LinuxEnvironment.kt`: progress, cancel, `repair()`, `diskUsage()` and the `androidKill` notice.
 - `feature/workspace/.../linux/`: `LinuxCard` and `LinuxViewModel`.
 
-Tests: `LinuxSetupTest` and `LinuxPanelTest` (core/data).
+Tests: `LinuxSetupTest` and `LinuxPanelTest` (core/data), `TarTest` (core/linux).
 
 ## Problem
 
@@ -42,13 +42,37 @@ Why a worker and not the alternatives:
 - A cancelled `run()` (for example during `apk add`) now stops its proot process instead of leaving it running.
 - Cancelling a job that hasn't started yet resets the card at once.
 
+**Never stuck on "Starting".** The card shows the run as soon as Install is tapped, before the job
+exists, so every way the job can fail to run resets it:
+
+- WorkManager refuses the enqueue, at once (it throws) or later (the `Operation` fails): the card
+  says the setup couldn't start, and Install works again.
+- The job ends before it reaches `execute` (cancelled from the notification while it waited, or
+  stopped by Android): the worker calls `LinuxSetup.jobEnded`, which resets the card.
+- An inline run, or Repair or Remove, whose coroutine is cancelled before its body starts resets too.
+
+**Unpacking.** `Tar` unpacks the checksum-pinned minirootfs into `files/linux/alpine`:
+
+- Nothing is written outside it. An entry with an absolute name or a `..` part is refused (skipped),
+  and so is one whose folders lead outside through a link unpacked earlier; the last part isn't
+  followed, so an entry replaces a link at its name instead of writing through it. A relative
+  symlink that climbs above the system's `/` is refused; absolute ones are kept, since proot reads
+  them inside the system. A hard link becomes a copy only of a regular file inside the system.
+- An archive that stops partway (in a header, a file or its padding) is a `TarTruncatedException`,
+  never a finished-looking system; a stream that answers 0 bytes falls back to single-byte reads,
+  so it can't spin. A GNU long name or long link over 64 KiB, or a damaged number field, is a
+  `TarException`. The card says the download is damaged and to install again.
+- Cancelling is checked before every entry and every 64 KiB written or skipped, so a cancel stops
+  unpacking at once. The status shows unpacking progress by how much of the archive has been read.
+- Any failure deletes the archive and the partial system, so the next try starts clean.
+
 **Card states** (`linuxPanel`, pure and tested):
 
 | State | Shows |
 |---|---|
 | Unavailable | Why this phone can't run it. Nothing to tap. |
 | Not installed | The third-party notice, tool chips, an estimate, and Install |
-| Working | The step, a `Meter` (determinate while downloading or adding packages, indeterminate while unpacking), and Cancel for installs |
+| Working | The step, a `Meter` (determinate while downloading, unpacking or adding packages), and Cancel for installs |
 | Installed | <ul><li>Version, space used and running services, each with Stop</li><li>Add tools</li><li>Open terminal and Repair</li><li>Reinstall and Remove, each behind a `ConfirmSheet`</li><li>An `onOpenHealth` slot for the Linux health screen</li></ul> |
 | Failed | `ErrorState` with the reason and Try again |
 | Killed by Android | A caution `Banner` on the Installed state, with `AndroidKill.REASON` and `.FIX` from #113 and a link to the guide. Commands, services and terminal tabs all record kills. |

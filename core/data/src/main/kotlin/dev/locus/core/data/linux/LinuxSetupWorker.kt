@@ -25,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.concurrent.ExecutionException
 
 /**
  * Runs a Linux install or reinstall ([LinuxSetup.execute]) as an expedited WorkManager job in the
@@ -45,7 +46,14 @@ class LinuxSetupWorker @AssistedInject constructor(
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(resources.getString(R.string.data_linux_notification_setting_up), null)
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        work()
+    } finally {
+        // A job stopped before it reached execute (or failed on the way) must not leave the card on "Starting".
+        setup.jobEnded(stopped = isStopped)
+    }
+
+    private suspend fun work(): Result {
         val packages = inputData.getStringArray(KEY_PACKAGES).orEmpty().mapNotNull { name -> LinuxPackage.entries.firstOrNull { it.name == name } }
         val request = LinuxSetupRequest(packages, reinstall = inputData.getBoolean(KEY_REINSTALL, false))
         // Android may refuse a foreground start (the app went to the background first); the install
@@ -96,7 +104,7 @@ class LinuxSetupWorker @AssistedInject constructor(
 
     /** Starts and cancels the one Linux setup job. */
     class Launcher(private val context: Context) : LinuxSetup.Background {
-        override fun start(request: LinuxSetupRequest) {
+        override fun start(request: LinuxSetupRequest, onRejected: (Throwable) -> Unit) {
             val work = OneTimeWorkRequestBuilder<LinuxSetupWorker>()
                 .setInputData(
                     workDataOf(
@@ -106,7 +114,9 @@ class LinuxSetupWorker @AssistedInject constructor(
                 )
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, work)
+            val result = WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, work).result
+            // The enqueue itself can fail later (its database write); then no job will ever run.
+            result.addListener({ runCatching { result.get() }.onFailure { onRejected((it as? ExecutionException)?.cause ?: it) } }, Runnable::run)
         }
 
         override fun cancel() {

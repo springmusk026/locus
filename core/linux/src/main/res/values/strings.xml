@@ -136,6 +136,7 @@
     <string name="linux_error_repair_exit">Linux still doesn\'t start (exit code %1$s). Reinstall it to fix this.</string>
     <string name="linux_error_with_output" translatable="false">%1$s\n%2$s</string>
     <string name="linux_error_checksum">Downloaded Linux image failed its checksum (got %1$s).</string>
+    <string name="linux_error_archive_damaged">Couldn\'t unpack Linux: the downloaded archive is damaged or incomplete. Install again to download it afresh.</string>
 
     <!-- The packages screen's errors (LinuxProbe); apk's own words stay as they are -->
     <string name="linux_packages_not_a_name">“%1$s” isn\'t a package name.</string>

@@ -21,6 +21,7 @@
     <string name="data_linux_reinstalled_with">Linux was reinstalled with %1$s.</string>
     <string name="data_linux_installed">Installed %1$s.</string>
     <string name="data_linux_cancelled">Cancelled. Nothing it downloaded was kept.</string>
+    <string name="data_linux_not_started">Linux setup couldn\'t start (%1$s). Try again.</string>
     <string name="data_linux_repaired">Repaired. Alpine Linux %1$s starts normally.</string>
     <string name="data_linux_removed">Linux was removed. Your workspace files are still here.</string>
     <string name="data_linux_update_timed_out">apk update timed out.</string>

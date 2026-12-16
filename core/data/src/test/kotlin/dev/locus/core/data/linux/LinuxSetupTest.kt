@@ -175,7 +175,7 @@ class LinuxSetupTest {
         var cancelled = 0
         val linux = FakeLinux()
         val setup = setup(linux, object : LinuxSetup.Background {
-            override fun start(request: LinuxSetupRequest) { started += request }
+            override fun start(request: LinuxSetupRequest, onRejected: (Throwable) -> Unit) { started += request }
             override fun cancel() { cancelled++ }
         })
         setup.install(setOf(LinuxPackage.Curl, LinuxPackage.Python))
@@ -241,5 +241,88 @@ class LinuxSetupTest {
         assertEquals(EngineText.Res(R.string.data_linux_removed), setup.state.value.message)
         setup.outcomeShown()
         assertNull(setup.state.value.message)
+    }
+
+    /** A background whose hand-off [fails] (thrown at once) or that keeps [onRejected] for a later failure. */
+    private class Handoff(val fails: Boolean = false) : LinuxSetup.Background {
+        var onRejected: ((Throwable) -> Unit)? = null
+        val started = mutableListOf<LinuxSetupRequest>()
+        override fun start(request: LinuxSetupRequest, onRejected: (Throwable) -> Unit) {
+            if (fails) throw IllegalStateException("WorkManager is not initialized properly")
+            started += request
+            this.onRejected = onRejected
+        }
+        override fun cancel() = Unit
+    }
+
+    @Test
+    fun `a job WorkManager refuses at once doesn't leave the card installing, and a retry starts`() = runTest {
+        val setup = setup(FakeLinux(), Handoff(fails = true))
+        setup.install(listOf(LinuxPackage.Git))
+        val s = setup.state.value
+        assertFalse(s.running)
+        assertEquals(EngineText.Res(R.string.data_linux_not_started, "WorkManager is not initialized properly"), s.error)
+        assertEquals(PackageState.Unknown, s.packages[LinuxPackage.Git] ?: PackageState.Unknown)
+
+        val working = Handoff()
+        val retry = setup(FakeLinux(), working)
+        retry.install(emptyList())
+        assertTrue(retry.state.value.running)
+        assertEquals(1, working.started.size)
+    }
+
+    @Test
+    fun `an enqueue that fails later resets the card`() = runTest {
+        val handoff = Handoff()
+        val setup = setup(FakeLinux(), handoff)
+        setup.install(emptyList())
+        assertTrue(setup.state.value.running)
+        handoff.onRejected!!(java.io.IOException("disk full"))
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Res(R.string.data_linux_not_started, "disk full"), setup.state.value.error)
+        setup.install(emptyList())
+        assertTrue(setup.state.value.running, "a new try starts")
+    }
+
+    @Test
+    fun `a job that ends before it ran resets the card, one that ran is left alone`() = runTest {
+        val handoff = Handoff()
+        val setup = setup(FakeLinux(), handoff)
+        setup.install(emptyList())
+        setup.jobEnded(stopped = true) // cancelled from the notification while it waited
+        assertFalse(setup.state.value.running)
+        assertTrue(setup.state.value.cancelled)
+
+        setup.install(emptyList())
+        setup.execute(handoff.started.last())
+        val done = setup.state.value
+        setup.jobEnded(stopped = false)
+        assertEquals(done, setup.state.value)
+        assertFalse(done.cancelled)
+    }
+
+    @Test
+    fun `an inline run cancelled before it starts recovers, and a user cancel stays a cancel`() = runTest {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val setup = LinuxSetup(FakeLinux(), scope, null)
+        setup.install(emptyList())
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        runCurrent()
+        assertFalse(setup.state.value.running)
+        assertNotNull(setup.state.value.error)
+
+        val scope2 = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val again = LinuxSetup(FakeLinux(), scope2, null)
+        again.install(emptyList())
+        again.cancel()
+        runCurrent()
+        assertFalse(again.state.value.running)
+        assertTrue(again.state.value.cancelled)
+        assertNull(again.state.value.error)
+
+        again.repair()
+        scope2.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        runCurrent()
+        assertFalse(again.state.value.running, "a quick operation whose coroutine never ran recovers too")
     }
 }

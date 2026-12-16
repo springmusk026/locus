@@ -19,7 +19,8 @@ import kotlinx.coroutines.launch
  * restarting it. Before this, a 2.6–3.7 GB model stayed loaded until the process died.
  *
  * [now] is a monotonic clock in milliseconds (virtual time in tests); [unload] may refuse (returns
- * false) when a reply started meanwhile, and the next idle period starts the wait again.
+ * false) when the model's lock is busy. It's then tried again every [retryMs] while the model stays
+ * idle, so a refusal never leaves it loaded for good; any work in between starts the wait again.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IdleUnloader(
@@ -27,6 +28,7 @@ class IdleUnloader(
     idle: Flow<Boolean>,
     conditions: Flow<DeviceState>,
     now: () -> Long = { System.nanoTime() / 1_000_000 },
+    retryMs: Long = RETRY_MS,
     unload: suspend () -> Boolean,
 ) {
     init {
@@ -38,11 +40,14 @@ class IdleUnloader(
                 .collectLatest { deadline ->
                     if (deadline == null) return@collectLatest
                     delay((deadline - now()).coerceAtLeast(0))
-                    unload()
+                    while (!unload()) delay(retryMs)
                 }
         }
     }
 }
+
+/** How long [IdleUnloader] waits before asking again when an unload was refused. */
+private const val RETRY_MS = 30_000L
 
 /** What an on-device reply stopped for critical heat ends with, so the user (and the model next turn) see why. */
 object HeatStop {

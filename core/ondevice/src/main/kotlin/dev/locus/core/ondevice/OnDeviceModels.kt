@@ -12,15 +12,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
+import dev.locus.core.ondevice.gguf.DownloadException
 import java.io.File
-import java.io.RandomAccessFile
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.coroutineContext
 
 /** A model that runs on the phone. Files come from the LiteRT community on Hugging Face (Apache-2.0). */
 data class OnDeviceModel(
@@ -84,20 +79,34 @@ sealed interface ModelState {
 }
 
 @Singleton
-class OnDeviceModels @Inject constructor(@param:ApplicationContext private val context: Context) {
+class OnDeviceModels @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    network: dev.locus.core.ondevice.gguf.ModelNetwork,
+) {
 
     val catalog = OnDeviceCatalog.models
 
     private val dir = File(context.filesDir, "models").apply { mkdirs() }
+    private val files = LiteRtDownload(dev.locus.core.ondevice.gguf.GgufTransfer(dev.locus.core.ondevice.gguf.ModelHttp(network)), dir)
 
     private val _states = MutableStateFlow(catalog.associate { it.id to initialState(it) })
     val states: StateFlow<Map<String, ModelState>> = _states.asStateFlow()
 
     fun model(id: String): OnDeviceModel? = catalog.firstOrNull { it.id == id }
 
-    fun file(model: OnDeviceModel) = File(dir, "${model.id}.litertlm")
+    fun file(model: OnDeviceModel) = files.file(model)
 
-    fun isReady(id: String) = _states.value[id] == ModelState.Ready
+    /**
+     * Whether [id] can be loaded: it finished downloading and its file and marker still match the
+     * catalogue. A file or marker that went away or changed turns it back into "not downloaded", so a
+     * load says so instead of failing in the engine.
+     */
+    fun isReady(id: String): Boolean {
+        if (_states.value[id] != ModelState.Ready) return false
+        val ok = model(id)?.let(files::installed) == true
+        if (!ok) set(id, ModelState.NotDownloaded)
+        return ok
+    }
 
     /** Bytes of a paused or interrupted download that [download] would resume from; 0 when there are none. */
     fun partialBytes(id: String): Long = File(dir, "$id.part").takeIf { it.exists() }?.length() ?: 0
@@ -116,10 +125,7 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
 
     private fun unknownMemory() = DeviceMemory(0, null, 0, false)
 
-    private fun initialState(model: OnDeviceModel): ModelState {
-        val file = file(model)
-        return if (file.exists() && file.length() == model.sizeBytes && File(dir, "${model.id}.verified").exists()) ModelState.Ready else ModelState.NotDownloaded
-    }
+    private fun initialState(model: OnDeviceModel): ModelState = if (files.installed(model)) ModelState.Ready else ModelState.NotDownloaded
 
     /**
      * Starts or resumes a download as a WorkManager job with a progress notification, so it keeps
@@ -147,28 +153,38 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
         )
     }
 
-    /** Called by [ModelDownloadWorker]; does the actual transfer and verification. */
-    internal suspend fun runDownload(id: String, onProgress: suspend (Long, Long) -> Unit) {
-        val model = model(id) ?: return
-        try {
-            val part = File(dir, "${model.id}.part")
-            fetch(model, part, onProgress)
-            set(id, ModelState.Verifying)
-            val actual = sha256(part)
-            if (actual != model.sha256) {
-                part.delete()
-                throw IllegalStateException("Download was corrupted (checksum mismatch). Try again.")
+    /**
+     * Called by [ModelDownloadWorker] on its [attempt] (WorkManager's `runAttemptCount`): the transfer,
+     * the check against the catalogue and the move into place. A lost connection or a server error
+     * asks to be tried again later ([DownloadRetry]); anything else, or the last attempt, ends in
+     * [ModelState.Failed] with the reason. A cancel is rethrown, never turned into a failure.
+     */
+    suspend fun runDownload(id: String, attempt: Int = 0, onProgress: suspend (Long, Long) -> Unit): DownloadOutcome {
+        val model = model(id) ?: return DownloadOutcome.Failed
+        val wifiOnly = (_states.value[id] as? ModelState.Downloading)?.wifiOnly ?: false
+        val failure = try {
+            files.run(model, onVerifying = { set(id, ModelState.Verifying) }) { bytes, _ ->
+                set(id, ModelState.Downloading(bytes, model.sizeBytes, wifiOnly))
+                onProgress(bytes, model.sizeBytes)
             }
-            part.renameTo(file(model))
-            File(dir, "${model.id}.verified").writeText(actual)
-            set(id, ModelState.Ready)
+            null
         } catch (e: kotlinx.coroutines.CancellationException) {
             set(id, ModelState.NotDownloaded)
             throw e
-        } catch (e: Exception) {
-            set(id, ModelState.Failed(e.message ?: e.toString()))
+        } catch (e: DownloadException) {
+            e
+        }
+        return when {
+            failure == null -> DownloadOutcome.Done.also { set(id, ModelState.Ready) }
+            DownloadRetry.retryLater(failure, attempt) -> DownloadOutcome.RetryLater.also {
+                set(id, ModelState.Downloading(partialBytes(id), model.sizeBytes, wifiOnly))
+            }
+            else -> DownloadOutcome.Failed.also { set(id, ModelState.Failed(failure.message ?: failure.toString())) }
         }
     }
+
+    /** Called by [ModelDownloadWorker] when the job failed outside [runDownload] (Android refused the foreground start). */
+    internal fun failed(id: String, message: String) = set(id, ModelState.Failed(message))
 
     fun cancel(id: String) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(id))
@@ -180,57 +196,10 @@ class OnDeviceModels @Inject constructor(@param:ApplicationContext private val c
     fun delete(id: String) {
         cancel(id)
         val model = model(id) ?: return
+        files.marker(model).delete()
         file(model).delete()
-        File(dir, "${model.id}.part").delete()
-        File(dir, "${model.id}.verified").delete()
+        files.part(model).delete()
         set(id, ModelState.NotDownloaded)
-    }
-
-    private suspend fun fetch(model: OnDeviceModel, part: File, onProgress: suspend (Long, Long) -> Unit) {
-        var have = if (part.exists()) part.length() else 0L
-        if (have >= model.sizeBytes) return
-        val connection = (URL(model.url).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 30_000
-            readTimeout = 60_000
-            if (have > 0) setRequestProperty("Range", "bytes=$have-")
-        }
-        val code = connection.responseCode
-        if (code == 200 && have > 0) have = 0 // server ignored the range; start over
-        if (code !in 200..299) throw IllegalStateException("Download failed (HTTP $code).")
-        RandomAccessFile(part, "rw").use { out ->
-            out.setLength(have)
-            out.seek(have)
-            connection.inputStream.use { input ->
-                val buf = ByteArray(256 * 1024)
-                var lastReport = 0L
-                while (coroutineContext.isActive) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    have += n
-                    if (have - lastReport > 8 * 1024 * 1024) {
-                        lastReport = have
-                        set(model.id, ModelState.Downloading(have, model.sizeBytes))
-                        onProgress(have, model.sizeBytes)
-                    }
-                }
-            }
-        }
-        if (have != model.sizeBytes) throw IllegalStateException("Download stopped early. Tap Download to resume.")
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(1024 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                digest.update(buf, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun set(id: String, state: ModelState) = _states.update { it + (id to state) }

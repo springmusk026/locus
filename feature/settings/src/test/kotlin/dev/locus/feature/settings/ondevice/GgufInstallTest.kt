@@ -1,6 +1,11 @@
 package dev.locus.feature.settings.ondevice
 
 import androidx.work.WorkInfo
+import dev.locus.core.ondevice.DownloadOutcome
+import dev.locus.core.ondevice.DownloadRetry
+import dev.locus.core.ondevice.ModelState
+import dev.locus.core.ondevice.OnDeviceCatalog
+import dev.locus.core.ondevice.OnDeviceModels
 import dev.locus.core.ondevice.gguf.GgufDownloadState
 import dev.locus.core.ondevice.gguf.GgufDownloads
 import dev.locus.core.ondevice.gguf.GgufErrorText
@@ -10,7 +15,11 @@ import dev.locus.core.ondevice.gguf.GgufReader
 import dev.locus.core.ondevice.gguf.ModelNetwork
 import dev.locus.core.testing.TestGraph
 import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
@@ -133,7 +142,7 @@ class GgufInstallTest {
         pending(g, offer())
         val downloads = GgufDownloads(g.context, crashing, g.ggufModels)
         val id = GgufDownloads.idFor(offer())
-        assertFalse(downloads.run(id) {})
+        assertEquals(DownloadOutcome.Failed, downloads.run(id) {})
         val failed = downloads.download(id)!!.state as GgufDownloadState.Failed
         assertTrue(failed.retryable)
         assertTrue(failed.message.contains("U_REGEX_RULE_SYNTAX"), failed.message)
@@ -185,5 +194,96 @@ class GgufInstallTest {
     fun reasonsAreScrubbed() {
         assertEquals("IllegalArgumentException: bad (path)", GgufErrorText.scrub(ExceptionInInitializerError(IllegalArgumentException("bad /data/user/0/dev.locus/files/x"))))
         assertEquals("IOException: see (address)", GgufErrorText.scrub(java.io.IOException("see https://cdn.example/sig?x=1")))
+    }
+
+    /** A server that answers every request with [status] and no body. */
+    private fun answering(status: Int) = object : ModelNetwork {
+        override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T =
+            block(object : ModelNetwork.Response {
+                override val status = status
+                override fun header(name: String): String? = null
+                override val body = java.io.ByteArrayInputStream(ByteArray(0))
+            })
+        override suspend fun refusal(url: Url): String? = null
+    }
+
+    @Test
+    fun aLostConnectionWaitsAndRetriesByItselfThenFails() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        val downloads = GgufDownloads(g.context, offline, g.ggufModels)
+        val id = GgufDownloads.idFor(offer())
+        assertEquals(DownloadOutcome.RetryLater, downloads.run(id, attempt = 0) {})
+        assertTrue(downloads.download(id)!!.state is GgufDownloadState.Queued, "waiting for the retry, not failed")
+        assertEquals(DownloadOutcome.Failed, downloads.run(id, attempt = DownloadRetry.MAX_ATTEMPTS - 1) {})
+        assertTrue((downloads.download(id)!!.state as GgufDownloadState.Failed).retryable, "the last attempt fails, with Retry")
+    }
+
+    @Test
+    fun aMissingFileFailsAtOnceAndAServerErrorRetries() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        val id = GgufDownloads.idFor(offer())
+        val gone = GgufDownloads(g.context, answering(404), g.ggufModels)
+        assertEquals(DownloadOutcome.Failed, gone.run(id) {})
+        assertFalse((gone.download(id)!!.state as GgufDownloadState.Failed).retryable)
+        val busy = GgufDownloads(g.context, answering(503), g.ggufModels)
+        assertEquals(DownloadOutcome.RetryLater, busy.run(id) {})
+    }
+
+    @Test
+    fun aPauseThatSurfacesAsABrokenConnectionStaysPaused() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        val cancelling = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T {
+                currentCoroutineContext().job.cancel() // what Pause does to the job; OkHttp then reports "Canceled"
+                throw java.io.IOException("Canceled")
+            }
+            override suspend fun refusal(url: Url): String? = null
+        }
+        val downloads = GgufDownloads(g.context, cancelling, g.ggufModels)
+        val id = GgufDownloads.idFor(offer())
+        var caught: Throwable? = null
+        launch { try { downloads.run(id) {} } catch (e: Throwable) { caught = e; throw e } }.join()
+        assertTrue(caught is CancellationException, "got $caught")
+        assertTrue(downloads.download(id)!!.state is GgufDownloadState.Paused)
+    }
+
+    @Test
+    fun liteRtFailuresRetryByThemselvesThenSayWhy() = runBlocking {
+        val g = graph(this)
+        val id = OnDeviceCatalog.models.first().id
+        val offlineModels = OnDeviceModels(g.context, offline)
+        assertEquals(DownloadOutcome.RetryLater, offlineModels.runDownload(id, attempt = 0) { _, _ -> })
+        assertTrue(offlineModels.states.value[id] is ModelState.Downloading)
+        assertEquals(DownloadOutcome.Failed, offlineModels.runDownload(id, attempt = DownloadRetry.MAX_ATTEMPTS - 1) { _, _ -> })
+        assertTrue((offlineModels.states.value[id] as ModelState.Failed).message.contains("No connection"))
+        val gone = OnDeviceModels(g.context, answering(404))
+        assertEquals(DownloadOutcome.Failed, gone.runDownload(id) { _, _ -> })
+        assertTrue((gone.states.value[id] as ModelState.Failed).message.contains("404"))
+    }
+
+    @Test
+    fun aLiteRtModelCountsAsInstalledOnlyWithAMatchingMarker() = runBlocking {
+        val g = graph(this)
+        val m = OnDeviceCatalog.models.first()
+        val dir = File(g.context.filesDir, "models").apply { mkdirs() }
+        val file = File(dir, "${m.id}.litertlm")
+        val marker = File(dir, "${m.id}.verified")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(m.sizeBytes) } // sparse: the right size, no gigabytes written
+            marker.writeText("stale")
+            assertEquals(ModelState.NotDownloaded, OnDeviceModels(g.context, offline).states.value[m.id])
+            marker.writeText(m.sha256)
+            val models = OnDeviceModels(g.context, offline)
+            assertTrue(models.isReady(m.id))
+            file.delete()
+            assertFalse(models.isReady(m.id), "a file that went away isn't loadable")
+            assertEquals(ModelState.NotDownloaded, models.states.value[m.id])
+        } finally {
+            file.delete()
+            marker.delete()
+        }
     }
 }

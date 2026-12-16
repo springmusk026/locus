@@ -379,6 +379,36 @@ downloads' "Model downloads" notification channel, so it carries on in the backg
   unrecorded `.gguf` behind. At start, such a file left by an earlier build is recorded (a pending
   verified download of it vouches for it) and a byte-for-byte `-2` copy is deleted.
 
+**Retries.** A lost connection, a timeout, a `408`, `429` or `5xx` doesn't fail the row: the job
+returns `Result.retry()` and WorkManager tries again with its exponential backoff (from 30 s), the row
+showing the download queued, up to `DownloadRetry.MAX_ATTEMPTS` (5) runs. What trying again can't
+fix fails at once with its reason: a `404`/`410`, a gated repo, another `4xx`, too little storage, a
+file that isn't a usable GGUF. A checksum mismatch deletes the file and offers Retry, but doesn't
+download gigabytes again by itself. Cancelling the job (Pause) closes the connection, which OkHttp
+reports as an I/O error; `ModelHttp` checks for cancellation first, so a pause stays a pause and
+never turns into "Download failed" (`GgufInstallTest`).
+
+### LiteRT-LM downloads
+
+The two LiteRT-LM models (`OnDeviceModels`, `ModelDownloadWorker`) download the same way as GGUF
+files: `LiteRtDownload` runs `GgufTransfer` through `ModelHttp` and `PublicModelNetwork`, so they
+get the same Range resume (a `200` starts over, a `206` at another offset is never spliced in), the
+same storage, size and SHA-256 checks against the catalogue, the same network rules and the same
+retries. Before, they used `HttpURLConnection` directly: every failure, a server error included,
+ended the job as a success with "Download failed", and a cancel during a read could be recorded as a
+failure.
+
+- **Promotion.** The checked `.part` moves over `<id>.litertlm` (atomic rename), then the
+  `<id>.verified` marker is written (through a temporary file) with the SHA-256. A move that fails
+  is a failure, not "Ready", and keeps the checked `.part`, so Retry only checks and moves it.
+- **The marker.** A model is installed only when its file has the catalogue's size and the marker
+  holds the catalogue's SHA-256. An old, empty or unreadable marker, or a file that went missing or
+  changed size, shows the model as not downloaded (with Download) instead of failing in the engine
+  at load; `isReady` checks again before every load. The file isn't re-hashed at start: the
+  download hashed it before it wrote the marker. Tested in `LiteRtDownloadTest` and
+  `GgufInstallTest`.
+- If Android refuses the foreground start, the row fails with that reason instead of waiting forever.
+
 No Room schema changed: downloads and the new model fields (`source`, `sha256`, `verified`) are in the
 GGUF JSON index files.
 

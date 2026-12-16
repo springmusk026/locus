@@ -179,8 +179,9 @@ constraint covers scheduled tasks, and the user can see their own battery.
     sees and the model reads next turn.
   - A tool call cut off this way isn't run. The conversation isn't reused.
 - **Idle unload** (`IdleUnloader`) counts from when the engine last finished work. A change of
-  conditions shortens the wait without restarting it. `unload()` refuses while a reply is in
-  progress. Before this, a 2.6–3.7 GB model stayed loaded until the process ended. Tested with
+  conditions shortens the wait without restarting it. `unload()` refuses while the model's lock is
+  held (a reply in progress); the unloader then asks again every 30 s while the model stays idle,
+  so a refusal never leaves it loaded for good, and new work stops the retries. Before this, a 2.6–3.7 GB model stayed loaded until the process ended. Tested with
   virtual time in `IdleUnloaderTest`.
 
 ### Scheduled tasks and downloads
