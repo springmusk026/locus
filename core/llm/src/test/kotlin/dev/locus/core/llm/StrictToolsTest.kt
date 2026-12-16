@@ -45,7 +45,7 @@ class StrictToolsTest {
             """{"type":"object","properties":{"n":{"oneOf":[{"type":"integer"},{"type":"string"}]}}}""",
             """{"type":"object","properties":{"meta":{"type":"object"}}}""",
             """{"type":"object","properties":{"s":{"type":"string","maxLength":5}}}""",
-            """{"type":"object","properties":{"s":{"type":"string","pattern":"^a"}}}""",
+            """{"type":"object","properties":{"s":{"type":"string","pattern":"^(?!a)"}}}""",
             """{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":true}""",
             """{"type":"object","properties":{"n":{"${'$'}ref":"#/${'$'}defs/N"}},"${'$'}defs":{"N":{"type":"object","properties":{"next":{"${'$'}ref":"#/${'$'}defs/N"}}}}}""",
             """{"type":"object","properties":{"x":{"${'$'}ref":"https://elsewhere/x"}}}""",
@@ -62,7 +62,7 @@ class StrictToolsTest {
     fun `OpenAI takes only tools whose arguments are all required`() {
         assertNull(StrictSchema.openAi(json(typed)))
         assertEquals(json(allRequired.dropLast(1) + ""","additionalProperties":false}"""), StrictSchema.openAi(json(allRequired)))
-        assertNull(StrictTools.openAi(spec("t", allRequired, strict = false)))
+        assertNull(StrictTools.openAi(spec("t", allRequired, strict = false), "gpt-5.5"))
     }
 
     @Test
@@ -121,5 +121,70 @@ class StrictToolsTest {
         // The plan route wraps functions in a namespace; none is strict there.
         val planTools = plan.buildBody(request(listOf(spec("both", allRequired)))).toString()
         assertTrue("\"strict\":false" in planTools && "\"strict\":true" !in planTools, planTools)
+    }
+
+    private val d = "${'$'}"
+
+    @Test
+    fun `Anthropic fixtures measured live on 2026-12-16`() {
+        // Accepted and answered with typed values: date-time, default, a plain pattern, anyOf [integer, null].
+        val accepted = """{"type":"object","properties":{"at":{"type":"string","format":"date-time"},"n":{"type":"integer","default":5},""" +
+            """"code":{"type":"string","pattern":"^[A-Z]{3}${d}"},"limit":{"anyOf":[{"type":"integer"},{"type":"null"}]}},"required":["at"]}"""
+        assertEquals(json(accepted.dropLast(1) + ""","additionalProperties":false}"""), StrictSchema.anthropic(json(accepted)))
+        // 400 "not supported": minimum on an integer.
+        assertNull(StrictSchema.anthropic(json("""{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}""")))
+        // A pattern with lookaround or a backreference isn't in the supported regex subset.
+        assertNull(StrictSchema.anthropic(json("""{"type":"object","properties":{"s":{"type":"string","pattern":"(a)\\1"}}}""")))
+    }
+
+    @Test
+    fun `allOf of two or more branches never goes strict`() {
+        val twoObjects = """{"type":"object","properties":{"a":{"allOf":[{"type":"object","properties":{"x":{"type":"string"}}},{"type":"object","properties":{"y":{"type":"string"}}}]}}}"""
+        val withRef = """{"type":"object","properties":{"a":{"allOf":[{"${d}ref":"#/${d}defs/A"},{"description":"more"}]}},"${d}defs":{"A":{"type":"object","properties":{"x":{"type":"string"}}}}}"""
+        listOf(twoObjects, withRef).forEach { assertNull(StrictSchema.anthropic(json(it)), it) }
+        // One branch is just a wrapper.
+        assertTrue(StrictSchema.anthropic(json("""{"type":"object","properties":{"a":{"allOf":[{"type":"string"}]}}}""")) != null)
+    }
+
+    @Test
+    fun `cost counts each use of a definition, through refs and allOf`() {
+        val defs = """"${d}defs":{"P":{"type":"object","properties":{"a":{"type":"integer"},"b":{"type":"integer"},"c":{"anyOf":[{"type":"integer"},{"type":"null"}]}}}}"""
+        val twice = json("""{"type":"object","properties":{"x":{"${d}ref":"#/${d}defs/P"},"y":{"allOf":[{"${d}ref":"#/${d}defs/P"}]}},"required":["x","y"],$defs}""")
+        assertEquals(StrictSchema.Cost(optional = 6, unions = 2), StrictSchema.cost(twice))
+        // A definition nobody uses costs nothing.
+        assertEquals(StrictSchema.Cost(0, 0), StrictSchema.cost(json("""{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],$defs}""")))
+        // So a tool whose refs reach past the limits isn't chosen, though its own properties look small.
+        val big = """"${d}defs":{"B":{"type":"object","properties":{${(1..13).joinToString(",") { "\"o$it\":{\"type\":\"integer\"}" }}}}}"""
+        val reused = spec("reused", """{"type":"object","properties":{"a":{"${d}ref":"#/${d}defs/B"},"b":{"${d}ref":"#/${d}defs/B"}},"required":["a","b"],$big}""")
+        assertTrue(StrictTools.anthropic(listOf(reused), emptyList()).isEmpty())
+        // The limits are shared with deferred tools.
+        val twelve = spec("twelve", """{"type":"object","properties":{${(1..12).joinToString(",") { "\"o$it\":{\"type\":\"integer\"}" }}}}""")
+        val chosen = StrictTools.anthropic(listOf(twelve, twelve.copy(name = "twelve2")), listOf(spec("mcp__x__one", typed)))
+        assertEquals(listOf("twelve", "twelve2"), chosen.keys.toList())
+    }
+
+    @Test
+    fun `free-form and no-argument objects, untyped properties and arrays without items stay non-strict`() {
+        val refused = listOf(
+            """{"type":"object"}""",
+            """{"type":"object","properties":{}}""",
+            """{"type":"object","properties":{"m":{"type":"object","properties":{}}}}""",
+            """{"type":"object","properties":{"m":{"type":"object","additionalProperties":{"type":"string"}}}}""",
+            """{"type":"object","properties":{"x":{"description":"anything"}},"required":["x"]}""",
+            """{"type":"object","properties":{"l":{"type":"array"}},"required":["l"]}""",
+        )
+        refused.forEach {
+            assertNull(StrictSchema.anthropic(json(it)), it)
+            assertNull(StrictSchema.openAi(json(it)), it)
+        }
+    }
+
+    @Test
+    fun `OpenAI fine-tuned models get no strict tools`() {
+        val all = """{"type":"object","properties":{"q":{"type":"string"},"n":{"type":"integer"}},"required":["q","n"]}"""
+        val ft = OpenAiChatModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "ft:gpt-4.1-mini:acme::abc"), "k")
+        assertFalse("\"strict\":true" in ft.buildBody(request(listOf(spec("both", all)))).toString())
+        val responses = OpenAiResponsesModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "ft:gpt-4.1-mini:acme::abc"), "k")
+        assertFalse("\"strict\":true" in responses.buildBody(request(listOf(spec("both", all)))).toString())
     }
 }

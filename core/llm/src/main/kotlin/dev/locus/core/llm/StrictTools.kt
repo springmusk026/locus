@@ -67,8 +67,13 @@ object StrictTools {
     private fun within(tools: Int, optional: Int, unions: Int): Boolean =
         tools < ANTHROPIC_MAX_TOOLS && optional <= ANTHROPIC_MAX_OPTIONAL && unions <= ANTHROPIC_MAX_UNIONS
 
-    /** The schema to send strict on OpenAI for [tool], or null to send it as before. */
-    fun openAi(tool: ToolSpec): JsonObject? = if (tool.strict) StrictSchema.openAi(tool.inputSchema) else null
+    /**
+     * The schema to send strict on OpenAI for [tool] with [model], or null to send it as before. Never for a
+     * fine-tuned model (`ft:`): its strict mode doesn't take `pattern`, `format`, numeric or item-count limits
+     * (structured-outputs guide, "Some type-specific keywords are not yet supported").
+     */
+    fun openAi(tool: ToolSpec, model: String): JsonObject? =
+        if (tool.strict && !model.trim().startsWith("ft:")) StrictSchema.openAi(tool.inputSchema) else null
 
     private fun ordered(tools: List<ToolSpec>): List<ToolSpec> =
         tools.sortedWith(compareByDescending<ToolSpec> { StrictSchema.typed(it.inputSchema) }.thenBy { it.name })
@@ -82,7 +87,7 @@ internal object StrictSchema {
 
     private val ANTHROPIC_KEYS = setOf(
         "type", "description", "title", "properties", "required", "additionalProperties", "items", "enum", "const",
-        "anyOf", "allOf", "\$ref", "\$defs", "definitions", "default", "format", "minItems",
+        "anyOf", "allOf", "\$ref", "\$defs", "definitions", "default", "format", "minItems", "pattern",
     )
     private val ANTHROPIC_FORMATS = setOf("date-time", "time", "date", "duration", "email", "hostname", "uri", "ipv4", "ipv6", "uuid")
 
@@ -93,10 +98,16 @@ internal object StrictSchema {
     )
     private val OPENAI_FORMATS = setOf("date-time", "time", "date", "duration", "email", "hostname", "ipv4", "ipv6", "uuid")
 
-    private class Rules(val keys: Set<String>, val formats: Set<String>, val allRequired: Boolean, val anthropic: Boolean)
+    /** [typing]: the keys that say what a property is; one of them is required on each (an untyped one is free-form). */
+    private class Rules(val keys: Set<String>, val formats: Set<String>, val allRequired: Boolean, val anthropic: Boolean, val typing: Set<String>)
 
-    private val ANTHROPIC = Rules(ANTHROPIC_KEYS, ANTHROPIC_FORMATS, allRequired = false, anthropic = true)
-    private val OPENAI = Rules(OPENAI_KEYS, OPENAI_FORMATS, allRequired = true, anthropic = false)
+    private val ANTHROPIC = Rules(
+        ANTHROPIC_KEYS, ANTHROPIC_FORMATS, allRequired = false, anthropic = true, typing = setOf("type", "anyOf", "allOf", "\$ref", "enum", "const"),
+    )
+    private val OPENAI = Rules(OPENAI_KEYS, OPENAI_FORMATS, allRequired = true, anthropic = false, typing = setOf("type", "anyOf", "\$ref"))
+
+    /** Regex features outside Anthropic's supported subset: lookaround and backreferences. */
+    private val UNSUPPORTED_REGEX = Regex("""\(\?<?[=!]|\\[1-9]|\\k<""")
 
     /** Values that are data, not schemas: never looked into. */
     private val DATA = setOf("enum", "const", "default", "required", "examples")
@@ -115,7 +126,7 @@ internal object StrictSchema {
         return if (ref != null) {
             refOk(ref, n, root, rules, depth, refs)
         } else {
-            localOk(n, rules) && objectOk(n, rules, depth) && children(n).all { it is JsonObject && eligible(it, root, rules, depth + 1, refs) }
+            localOk(n, rules) && objectOk(n, rules) && children(n).all { it is JsonObject && eligible(it, root, rules, depth + 1, refs) }
         }
     }
 
@@ -131,20 +142,30 @@ internal object StrictSchema {
         val itemsOk = !rules.anthropic || ((n["minItems"] as? JsonPrimitive)?.longOrNull ?: 0) <= 1
         val enumOk = (n["enum"] as? JsonArray)?.all { it is JsonPrimitive } ?: true
         val anyOfAlone = n["anyOf"] == null || (n["type"] == null && n["properties"] == null)
-        return listOf(formatOk, itemsOk, enumOk, anyOfAlone).all { it }
+        // allOf with two or more branches: Anthropic refuses it beside refs and unions, and closing each branch
+        // (additionalProperties: false) would make an intersection of objects accept nothing.
+        val allOfOk = ((n["allOf"] as? JsonArray)?.size ?: 0) <= 1
+        val patternOk = (n["pattern"] as? JsonPrimitive)?.contentOrNull?.let { !UNSUPPORTED_REGEX.containsMatchIn(it) } ?: true
+        // An array without items takes anything.
+        val arrayOk = "array" !in SchemaRefs.types(n) || n["items"] is JsonObject
+        return listOf(formatOk, itemsOk, enumOk, anyOfAlone, allOfOk, patternOk, arrayOk).all { it }
     }
 
-    /** An object closed to extra keys (or closable), with properties below the root, and all of them required where the rules ask. */
-    private fun objectOk(n: JsonObject, rules: Rules, depth: Int): Boolean {
+    /**
+     * An object closed to extra keys (or closable), with properties, each saying what it is, and all of them
+     * required where the rules ask. One without properties is free-form: once closed it could only be `{}`. A tool
+     * that takes no arguments isn't sent strict either: there's nothing to type, and each provider's no-argument
+     * shape would be a guess.
+     */
+    private fun objectOk(n: JsonObject, rules: Rules): Boolean {
         if ("object" !in SchemaRefs.types(n)) return true
-        val props = n["properties"] as? JsonObject
+        val props = (n["properties"] as? JsonObject)?.takeIf { it.isNotEmpty() }
         val extra = n["additionalProperties"]
         val required = (n["required"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().toSet()
         val extraOk = extra == null || (extra as? JsonPrimitive)?.booleanOrNull == false
-        // A free-form object (no properties) could only ever be `{}` once additionalProperties is false.
-        val propsOk = props != null || depth == 0
-        val requiredOk = !rules.allRequired || props == null || required.containsAll(props.keys)
-        return extraOk && propsOk && requiredOk
+        val typedOk = props?.values?.all { p -> p is JsonObject && rules.typing.any { it in p } } == true
+        val requiredOk = !rules.allRequired || required.containsAll(props?.keys.orEmpty())
+        return props != null && extraOk && typedOk && requiredOk
     }
 
     /** The schemas inside [n]: its properties, items, branches and definitions. */
@@ -172,26 +193,31 @@ internal object StrictSchema {
         else -> e
     }
 
-    /** Optional parameters (not in `required`) and union-typed ones (`anyOf`, or a type list), at every depth. */
+    /**
+     * Optional parameters (not in `required`) and union-typed values (`anyOf`, or a type list), at every depth, as
+     * the provider counts them: with refs inlined, so a definition used twice counts twice and one nobody uses
+     * counts nothing, and through `allOf`.
+     */
     fun cost(schema: JsonObject): Cost {
         var optional = 0
         var unions = 0
-        fun walk(e: JsonElement?, depth: Int) {
-            val n = e as? JsonObject ?: return
-            if (depth > MAX_DEPTH) return
-            (n["properties"] as? JsonObject)?.let { props ->
-                val required = (n["required"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().toSet()
-                optional += props.keys.count { it !in required }
-                props.values.forEach { p ->
-                    if (p is JsonObject && (p["anyOf"] != null || p["type"] is JsonArray)) unions++
-                    walk(p, depth + 1)
+        fun walk(e: JsonElement?, depth: Int, refs: Set<String>) {
+            val n = (e as? JsonObject)?.takeIf { depth <= MAX_DEPTH } ?: return
+            val ref = (n["\$ref"] as? JsonPrimitive)?.contentOrNull
+            if (ref != null) {
+                if (ref !in refs) walk(SchemaRefs.pointer(schema, ref), depth + 1, refs + ref)
+            } else {
+                if (depth > 0 && (n["anyOf"] != null || n["type"] is JsonArray)) unions++
+                (n["properties"] as? JsonObject)?.let { props ->
+                    val required = (n["required"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().toSet()
+                    optional += props.keys.count { it !in required }
+                    props.values.forEach { walk(it, depth + 1, refs) }
                 }
+                walk(n["items"], depth + 1, refs)
+                listOf("anyOf", "allOf").forEach { k -> (n[k] as? JsonArray)?.forEach { walk(it, depth + 1, refs) } }
             }
-            walk(n["items"], depth + 1)
-            (n["anyOf"] as? JsonArray)?.forEach { walk(it, depth + 1) }
-            listOf("\$defs", "definitions").forEach { k -> (n[k] as? JsonObject)?.values?.forEach { walk(it, depth + 1) } }
         }
-        walk(schema, 0)
+        walk(schema, 0, emptySet())
         return Cost(optional, unions)
     }
 

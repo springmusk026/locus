@@ -550,6 +550,16 @@ class ConversationRepository @Inject constructor(
     override suspend fun record(entry: AuditEntry) = audit.insert(entry.toEntity())
 
     /**
+     * The provider refused this chat's strict tool schemas ([dev.locus.core.llm.ChatEvent.StrictOff]): its version
+     * gets [DiscoveryTools.STRICT_OFF], so its later runs send the same definitions as the request that went through.
+     */
+    override suspend fun strictOff(conversationId: String) = writes.withLock {
+        val chat = conversations.get(conversationId) ?: return@withLock
+        val loose = dev.locus.core.model.DiscoveryTools.withoutStrict(chat.toolDiscovery)
+        if (loose != chat.toolDiscovery) conversations.setToolDiscovery(conversationId, loose)
+    }
+
+    /**
      * What the audit log says about [conversationId]'s tool calls that have no result: call id to decision, for those
      * that finished ([dev.locus.core.agent.recoverTranscript] after a restart).
      */

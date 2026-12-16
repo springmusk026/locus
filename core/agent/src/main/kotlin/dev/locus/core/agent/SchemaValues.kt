@@ -53,16 +53,20 @@ internal object SchemaValues {
 
     private fun number(e: JsonElement): BigDecimal? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.content?.toBigDecimalOrNull()
 
+    /** The largest integer an IEEE double (a JavaScript number) holds exactly: 2^53 − 1. */
+    private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
+
     private val INTEGER = Regex("-?(0|[1-9][0-9]*)")
     private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
     /**
      * The value [text] stands for as [type], only when that is exact: `"5"` is 5 for an integer, `"2.5"` is
      * 2.5 for a number, `"true"`/`"false"` are booleans. Anything else is null: `"5.5"` for an integer, `"05"`,
-     * `" 5"`, `"1,5"`, `"yes"`, a decimal a double can't hold exactly.
+     * `" 5"`, `"1,5"`, `"yes"`, a decimal a double can't hold exactly, an integer past ±(2^53 − 1).
      */
     fun convert(text: String, type: String): JsonPrimitive? = when (type) {
-        "integer" -> if (INTEGER.matches(text)) text.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text.toBigInteger()) else null
+        // Past ±(2^53 − 1) a server written in JavaScript reads the number rounded: left as sent, for the checker to report.
+        "integer" -> if (INTEGER.matches(text)) text.toLongOrNull()?.takeIf { it in -MAX_SAFE_INTEGER..MAX_SAFE_INTEGER }?.let(::JsonPrimitive) else null
         "number" -> when {
             INTEGER.matches(text) -> convert(text, "integer")
             NUMBER.matches(text) -> text.toDouble().takeIf { it.isFinite() && BigDecimal(text).compareTo(BigDecimal(it.toString())) == 0 }?.let(::JsonPrimitive)

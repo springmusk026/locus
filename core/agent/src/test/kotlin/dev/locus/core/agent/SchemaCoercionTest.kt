@@ -53,7 +53,9 @@ class SchemaCoercionTest {
     fun `safe conversions`() {
         assertEquals(el("5"), coerced("""{"type":"integer"}""", "\"5\""))
         assertEquals(el("-12"), coerced("""{"type":"integer"}""", "\"-12\""))
-        assertEquals(el("12345678901234567890"), coerced("""{"type":"integer"}""", "\"12345678901234567890\""))
+        // The largest integers a JavaScript server reads exactly (±(2^53 − 1)).
+        assertEquals(el("9007199254740991"), coerced("""{"type":"integer"}""", "\"9007199254740991\""))
+        assertEquals(el("-9007199254740991"), coerced("""{"type":"number"}""", "\"-9007199254740991\""))
         assertEquals(el("2.5"), coerced("""{"type":"number"}""", "\"2.5\""))
         assertEquals(el("7"), coerced("""{"type":"number"}""", "\"7\""))
         assertEquals(el("true"), coerced("""{"type":"boolean"}""", "\"true\""))
@@ -89,6 +91,10 @@ class SchemaCoercionTest {
             """{"type":"integer"}""" to "\" 5\"",
             """{"type":"integer"}""" to "\"5.0\"",
             """{"type":"integer"}""" to "\"\"",
+            // Past ±(2^53 − 1) a JavaScript server would round it: the checker reports it instead.
+            """{"type":"integer"}""" to "\"9007199254740993\"",
+            """{"type":"integer"}""" to "\"12345678901234567890\"",
+            """{"type":"number"}""" to "\"-9007199254740993\"",
             """{"type":"number"}""" to "\"NaN\"",
             """{"type":"number"}""" to "\"1,5\"",
             """{"type":"number"}""" to "\"0.1000000000000000000001\"",
@@ -155,5 +161,18 @@ class SchemaCoercionTest {
         assertEquals(listOf("limit", "page.size"), JsonSchemas.failedFields(text))
         assertEquals(listOf("limit"), JsonSchemas.failedFields("Argument 'limit': expected integer, got string \"x\""))
         assertEquals(emptyList(), JsonSchemas.failedFields("Something else went wrong"))
+    }
+
+    @Test
+    fun `open schemas - extra keys are converted only by a schema that types them`() {
+        val open = json("""{"type":"object","properties":{"q":{"type":"string"}}}""")
+        assertEquals(el("""{"q":"a","extra":"5"}"""), JsonSchemas.coerce(open, el("""{"q":"a","extra":"5"}""")).value)
+        val typedExtras = json("""{"type":"object","properties":{"q":{"type":"string"}},"additionalProperties":{"type":"integer"}}""")
+        val c = JsonSchemas.coerce(typedExtras, el("""{"q":"5","extra":"5"}"""))
+        assertEquals(el("""{"q":"5","extra":5}"""), c.value)
+        assertEquals(listOf("extra"), c.changes.map { it.field })
+        // A free-form object (no properties) is passed through as sent.
+        val free = json("""{"type":"object","properties":{"meta":{"type":"object"}}}""")
+        assertEquals(el("""{"meta":{"n":"5","b":"true"}}"""), JsonSchemas.coerce(free, el("""{"meta":{"n":"5","b":"true"}}""")).value)
     }
 }

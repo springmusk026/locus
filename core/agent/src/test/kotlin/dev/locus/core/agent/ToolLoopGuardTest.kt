@@ -74,12 +74,14 @@ class ToolLoopGuardTest {
         vararg tools: Tool,
         restrict: (suspend (Tool, JsonObject) -> String?)? = null,
         unattended: Boolean = false,
+        chat: Conversation = conversation,
+        maxResultChars: Int = AgentConfig().maxResultChars,
     ): Pair<Outcome, Store> {
         val store = Store()
         var n = 0
-        val config = AgentConfig(restrict = restrict, unattended = unattended, readOnly = unattended)
+        val config = AgentConfig(restrict = restrict, unattended = unattended, readOnly = unattended, maxResultChars = maxResultChars)
         val events = AgentLoop(model, ToolRegistry(tools.toList()), { ToolPolicy.ALLOW }, { true }, store, config, ids = { "id${n++}" })
-            .run(conversation, listOf(user)).toList()
+            .run(chat, listOf(user)).toList()
         return (events.last() as AgentEvent.Finished).outcome to store
     }
 
@@ -272,25 +274,50 @@ class ToolLoopGuardTest {
         assertTrue(ToolLoopGuard.refused(Part.ToolResult("k", "x", "Not allowed", isError = true, decision = ApprovalDecision.POLICY_DENIED)))
     }
     /** A tool with an integer `limit`, as the built-in validator and coercion see it. */
-    private class Counted : Tool {
+    private class Counted(private val output: String = "counted") : Tool {
         val seen = mutableListOf<JsonObject>()
         override val risk = ToolRisk.READ
         override val spec = ToolSpec("count_things", "count", ObjectSchema().string("q", "q").integer("limit", "how many").build())
         override fun describe(args: JsonObject) = "count"
         override suspend fun isObservation(args: JsonObject) = true
-        override suspend fun execute(args: JsonObject): ToolResult = ToolResult("counted").also { seen += args }
+        override suspend fun execute(args: JsonObject): ToolResult = ToolResult(output).also { seen += args }
     }
+
+    /** A chat made since the "Locus:" line rule covers conversions (discovery v3); older chats' frozen prompts don't. */
+    private val v3 = conversation.copy(toolDiscovery = "v3")
 
     @Test
     fun `a quoted integer is converted, the call runs, and the result says so`() = runTest {
         val tool = Counted()
-        val (outcome, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), tool)
+        val (outcome, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), tool, chat = v3)
         assertIs<Outcome.Completed>(outcome)
         assertEquals("""{"q":"x","limit":5}""", tool.seen.single().toString())
         val result = store.results().single()
         assertTrue(!result.isError && result.content.endsWith("[Locus: sent limit as 5 (integer), not \"5\". Send integers without quotes.]"), result.content)
         // The model's own call stays as it made it.
         assertEquals("""{"q":"x","limit":"5"}""", store.messages.first { it.role == Role.ASSISTANT }.toolCalls.single().argumentsJson)
+    }
+
+    @Test
+    fun `an older chat's calls are converted silently, its prompt never told it about these lines`() = runTest {
+        listOf(conversation, conversation.copy(toolDiscovery = "v1"), conversation.copy(toolDiscovery = "v2")).forEach { chat ->
+            val tool = Counted()
+            val (_, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), tool, chat = chat)
+            assertEquals("""{"q":"x","limit":5}""", tool.seen.single().toString())
+            assertEquals("counted", store.results().single().content)
+        }
+        // A v3 chat whose strict mode was turned off still has the v3 prompt.
+        val (_, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), Counted(), chat = conversation.copy(toolDiscovery = "v3-loose"))
+        assertTrue(store.results().single().content.endsWith("Send integers without quotes.]"))
+    }
+
+    @Test
+    fun `the note comes after a long result is cut, so it's never lost or saved with the output`() = runTest {
+        val long = "x".repeat(5_000)
+        val (_, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), Counted(long), chat = v3, maxResultChars = 1_000)
+        val content = store.results().single().content
+        assertTrue(content.endsWith("\n\n[Locus: sent limit as 5 (integer), not \"5\". Send integers without quotes.]"), content.takeLast(300))
+        assertTrue(content.length < 1_400, "${content.length}")
     }
 
     @Test

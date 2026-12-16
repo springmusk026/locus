@@ -5,5 +5,5 @@
 - **MCP tools in Gemini and llama.cpp chats.** Tool schemas that use references or optional types are rewritten into a form those providers accept, so the arguments stay typed.
 
 ### Changed
-- **New chats use strict tool mode where the provider has it.** On Anthropic's and OpenAI's own APIs, tools whose arguments fit are sent in strict mode, so the model can't send the wrong type. Existing chats keep their tool definitions. *Not yet tried with live keys.*
+- **New chats use strict tool mode where the provider has it.** On Anthropic's and OpenAI's own APIs, tools whose arguments fit are sent in strict mode, so the model can't send the wrong type. If the provider refuses a tool's strict form, the chat carries on without strict mode, with nothing to fix. Existing chats keep their tool definitions. *Checked against Anthropic's API; OpenAI not yet tried with a live key.*
 - **MCP tools are ready sooner.** Remote MCP servers are listed when a chat starts, so models with built-in tool search see their tools, with typed arguments, from the first message.

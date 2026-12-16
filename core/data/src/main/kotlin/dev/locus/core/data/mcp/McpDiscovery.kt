@@ -6,6 +6,7 @@ import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -52,11 +53,15 @@ class McpDiscovery(
      * once per process; this waits at most [WARM_WAIT_MS] for them and lets slower ones finish in the background.
      */
     override suspend fun warm() {
-        val jobs = runCatching { servers() }.getOrDefault(emptyList())
-            .filter { alreadyListed(it.id) == null && warmable(it.id) }
-            .map { server -> warming.computeIfAbsent(server.id) { scope.launch { runCatching { withTimeout(LIST_TIMEOUT_MS) { tools(server.id) } } } } }
-        if (jobs.isEmpty()) return
-        withTimeoutOrNull(WARM_WAIT_MS) { jobs.joinAll() }
+        // Only listings this call starts are waited for: a server still listing from an earlier run doesn't hold up this one.
+        val started = runCatching { servers() }.getOrDefault(emptyList())
+            .filter { alreadyListed(it.id) == null && warmable(it.id) && !warming.containsKey(it.id) }
+            .mapNotNull { server ->
+                val job = scope.launch(start = CoroutineStart.LAZY) { runCatching { withTimeout(LIST_TIMEOUT_MS) { tools(server.id) } } }
+                if (warming.putIfAbsent(server.id, job) == null) job.also { it.start() } else null.also { job.cancel() }
+            }
+        if (started.isEmpty()) return
+        withTimeoutOrNull(WARM_WAIT_MS) { started.joinAll() }
     }
 
     /**
@@ -104,7 +109,7 @@ class McpDiscovery(
         }
     }
 
-    private companion object {
+    internal companion object {
         /** A server that takes longer than this to list its tools is left out of that search, and named. */
         const val LIST_TIMEOUT_MS = 15_000L
 

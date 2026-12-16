@@ -124,4 +124,19 @@ class McpArgumentTypesTest {
         discovery.warm()
         assertEquals(listOf("remote"), listed)
     }
+
+    @Test
+    fun `the warm-up waits at most its cap, and a later run doesn't wait again for a slow server`() = runBlocking<Unit> {
+        val discovery = McpDiscovery(
+            tools = { kotlinx.coroutines.delay(30_000); emptyList() },
+            trusted = { false },
+            servers = { listOf(McpDiscovery.Server("slow", "Slow")) },
+            alreadyListed = { null },
+            warmable = { true },
+        )
+        val first = kotlin.system.measureTimeMillis { discovery.warm() }
+        assertTrue(first in McpDiscovery.WARM_WAIT_MS..McpDiscovery.WARM_WAIT_MS + 1_000, "$first ms")
+        val second = kotlin.system.measureTimeMillis { discovery.warm() }
+        assertTrue(second < 200, "$second ms")
+    }
 }

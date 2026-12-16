@@ -55,21 +55,27 @@ class OpenAiResponsesModel(
         var plan = midChatPlan(request)
         // The system prompt as the first developer input item (SystemPlacement): what this chat's earlier requests did.
         var systemInInput = systemInInput(request)
+        // Strict schemas the provider refused: the request once more without them (StrictFallback).
+        var sending = request
+        var loose = false
         while (true) {
             var retryWithout = false
             val token = bearer?.token() ?: apiKey
             val sentPlan = plan?.takeIf { withReasoning }
+            val wire = buildBody(sending, withReasoning, withCacheKey, sentPlan, systemInInput)
+            val strictSent = !loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/responses") {
                 if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), buildBody(request, withReasoning, withCacheKey, sentPlan, systemInInput)))
+                setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->
                 val requestId = requestIdOf(response.headers)
                 // Models without reasoning reject the reasoning settings; ask once more without them.
                 // `prompt_cache_key` is not on the ChatGPT preview's omit list, but if a server refuses it,
                 // drop it the same way rather than fail the chat.
                 val perMessage = sentPlan?.any == true
-                if ((response.status.value == 400 || response.status.value == 422) && (withReasoning || withCacheKey || perMessage || systemInInput)) {
+                val canRetry = withReasoning || withCacheKey || perMessage || systemInInput || strictSent
+                if ((response.status.value == 400 || response.status.value == 422) && canRetry) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
                     // A model or mode without configuration updates: once more with the effort at the top level,
                     // and that way for this provider from now on. Before the reasoning check, which the same
@@ -100,6 +106,13 @@ class OpenAiResponsesModel(
                         retryWithout = true
                         return@execute
                     }
+                    // Last: only an error none of the checks above explains is put down to the strict schemas.
+                    if (strictSent && StrictFallback.refuses(body)) {
+                        sending = StrictFallback.loose(request)
+                        loose = true
+                        retryWithout = true
+                        return@execute
+                    }
                     val status = response.status.value
                     if (chatGpt) throw ChatGptErrors.fromHttp(status, body).withIds(requestId)
                     throw httpError(config.name, status, body.take(2000)).withIds(requestId)
@@ -112,6 +125,7 @@ class OpenAiResponsesModel(
                 } catch (e: LlmException) {
                     throw e.withIds(requestId)
                 }
+                if (loose) emit(ChatEvent.StrictOff)
                 var final: JsonObject? = null
                 var responseId: String? = null
                 var incomplete: JsonObject? = null
@@ -308,7 +322,7 @@ class OpenAiResponsesModel(
         if (deferred) put("defer_loading", true)
         // Our schemas mark optional properties as optional, which strict mode doesn't allow: strict only for a chat
         // created with it, on OpenAI's own API, and a tool whose arguments are all required (StrictTools.openAi).
-        val strictSchema = if (openAiApi) StrictTools.openAi(tool) else null
+        val strictSchema = if (openAiApi) StrictTools.openAi(tool, config.model) else null
         put("parameters", strictSchema ?: tool.inputSchema)
         put("strict", strictSchema != null)
     }

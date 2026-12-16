@@ -51,6 +51,9 @@ class AnthropicChatModel(
         if (firstParty) AnthropicCapabilities.ensure(http, config.baseUrl, apiKey, model)
         // Per-message effort (MidChatEffort): the plan says what this chat's earlier requests sent.
         var plan = midChatPlan(request)
+        // Strict schemas the provider refused: the request once more without them (StrictFallback).
+        var sending = request
+        var loose = false
         while (true) {
             val perMessage = plan?.takeIf { it.any }
             val betas = buildList {
@@ -60,8 +63,10 @@ class AnthropicChatModel(
                 if (taskBudgetFor(request) != null) add(BETA_TASK_BUDGETS)
                 if (perMessage != null) add(MidChatEffort.ANTHROPIC_BETA)
             }
-            val body = buildBody(request, plan)
+            val body = buildBody(sending, plan)
+            val strictSent = !loose && StrictFallback.sent(body)
             var retryOldWay = false
+            var retryLoose = false
             http.preparePost("${config.baseUrl.trimEnd('/')}/v1/messages") {
                 header("x-api-key", apiKey)
                 header("anthropic-version", API_VERSION)
@@ -71,16 +76,21 @@ class AnthropicChatModel(
             }.execute { response ->
                 // Refused per-message effort (no beta here, a model without it): once more the old way, and
                 // the old way for this provider from now on.
-                if (perMessage != null && response.status.value == 400) {
+                if ((perMessage != null || strictSent) && response.status.value == 400) {
                     val text = runCatching { response.bodyAsText() }.getOrDefault("")
-                    if (refusesPerMessageEffort(text)) {
+                    if (perMessage != null && refusesPerMessageEffort(text)) {
                         MidChatEffort.reject(config)
                         retryOldWay = true
+                        return@execute
+                    }
+                    if (strictSent && StrictFallback.refuses(text)) {
+                        retryLoose = true
                         return@execute
                     }
                     throw httpError("Anthropic", 400, text.take(2000), response.retryAfterMs())
                 }
                 response.throwIfFailed("Anthropic")
+                if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 response.forEachSseEvent { sse ->
                     if (sse.data.isBlank()) return@forEachSseEvent
@@ -92,8 +102,14 @@ class AnthropicChatModel(
                 val turn = acc.finish()
                 emit(ChatEvent.Completed(if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn))
             }
-            if (!retryOldWay) break
-            plan = null
+            if (retryLoose) {
+                sending = StrictFallback.loose(request)
+                loose = true
+            } else if (retryOldWay) {
+                plan = null
+            } else {
+                break
+            }
         }
     }
 
