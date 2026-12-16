@@ -59,9 +59,9 @@ class OnboardingViewModelTest {
 
     private val anthropic = ProviderPresets.all.first { it.format == ApiFormat.ANTHROPIC_MESSAGES }
 
-    private fun TestScope.vm(graph: TestGraph, saved: SavedStateHandle = SavedStateHandle()) = host.add(OnboardingViewModel(
+    private fun TestScope.vm(graph: TestGraph, saved: SavedStateHandle = SavedStateHandle(), store: dev.locus.core.data.store.StoreBuild = dev.locus.core.data.store.StoreBuild()) = host.add(OnboardingViewModel(
         saved, graph.settingsRepository, graph.tools, graph.onDeviceModels, graph.onDevice, graph.linux, graph.linuxSetup, graph.ssh,
-        graph.library, graph.conversations, graph.home, graph.access, graph.chatGpt, graph.helper, graph.telegram, graph.email, graph.reachMe, graph.updates(), graph.io,
+        graph.library, graph.conversations, graph.home, graph.access, graph.chatGpt, graph.helper, graph.telegram, graph.email, graph.reachMe, graph.updates(), graph.io, store,
     )).also { runCurrent() }
 
     /**
@@ -423,6 +423,43 @@ class OnboardingViewModelTest {
         model.setUpdateCheck(false)
         settle { !g.updateWork.scheduled }
         assertFalse(g.settingsRepository.current().updateCheck)
+    }
+
+    @Test
+    fun `setting up Linux asks the install notice first, and installs only once it's accepted`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val model = vm(g)
+        model.setUpLinux()
+        settle { model.linuxConsent.asking.value != null }
+        // Nothing started: the notice comes before any download.
+        assertNull(g.linuxSetup.state.value.operation)
+
+        model.linuxConsent.dismiss()
+        assertNull(model.linuxConsent.asking.value)
+        assertNull(g.linuxSetup.state.value.operation)
+
+        model.setUpLinux()
+        settle { model.linuxConsent.asking.value != null }
+        model.linuxConsent.accept()
+        settle { g.linuxSetup.state.value.operation != null }
+        assertEquals(dev.locus.core.model.LinuxConsent.VERSION, g.settingsRepository.current().linuxConsentVersion)
+    }
+
+    @Test
+    fun `the Play build doesn't offer the ChatGPT plan on the model step`() = runTest {
+        val g = TestGraph(backgroundScope)
+        assertTrue(vm(g).presets.any { it.format == ApiFormat.CHATGPT })
+        val play = vm(g, store = dev.locus.core.data.store.StoreBuild(chatGptPlanOffered = false))
+        assertTrue(play.presets.none { it.format == ApiFormat.CHATGPT })
+    }
+
+    @Test
+    fun `the Play build never starts a ChatGPT sign-in, even for a ChatGPT draft`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val play = vm(g, store = dev.locus.core.data.store.StoreBuild(chatGptPlanOffered = false))
+        play.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.CHATGPT })
+        play.signInChatGpt()
+        assertEquals(Job(), play.chatGptSignIn)
     }
 }
 

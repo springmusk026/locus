@@ -886,6 +886,14 @@ render_suspend | <every argument> | true => Phrase(RENDER_SUSPEND, done=true, ar
 render_suspend | <every argument> | false => Phrase(RENDER_SUSPEND, done=false, args=[String:v_service], count=null) => Suspend v_service on Render => Suspend v_service on Render
 render_suspend | <every flag> | true => Phrase(RENDER_SUSPEND, done=true, args=[String:true], count=null) => Suspended true on Render => Suspended true on Render
 render_suspend | <every flag> | false => Phrase(RENDER_SUSPEND, done=false, args=[String:true], count=null) => Suspend true on Render => Suspend true on Render
+reply_report | {} | true => Phrase(REPORT_REPLY, done=true, args=[], count=null) => Reported a reply to the developer => Reported a reply to the developer
+reply_report | {} | false => Phrase(REPORT_REPLY, done=false, args=[], count=null) => Report a reply to the developer => Report a reply to the developer
+reply_report | not json | true => Phrase(REPORT_REPLY, done=true, args=[], count=null) => Reported a reply to the developer => Reported a reply to the developer
+reply_report | not json | false => Phrase(REPORT_REPLY, done=false, args=[], count=null) => Report a reply to the developer => Report a reply to the developer
+reply_report | <every argument> | true => Phrase(REPORT_REPLY, done=true, args=[], count=null) => Reported a reply to the developer => Reported a reply to the developer
+reply_report | <every argument> | false => Phrase(REPORT_REPLY, done=false, args=[], count=null) => Report a reply to the developer => Report a reply to the developer
+reply_report | <every flag> | true => Phrase(REPORT_REPLY, done=true, args=[], count=null) => Reported a reply to the developer => Reported a reply to the developer
+reply_report | <every flag> | false => Phrase(REPORT_REPLY, done=false, args=[], count=null) => Report a reply to the developer => Report a reply to the developer
 run_command | {} | true => Phrase(RUN_COMMAND, done=true, args=[String:…], count=null) => Ran `…` => Ran `…`
 run_command | {} | false => Phrase(RUN_COMMAND, done=false, args=[String:…], count=null) => Run `…` => Run `…`
 run_command | not json | true => Phrase(RUN_COMMAND, done=true, args=[String:…], count=null) => Ran `…` => Ran `…`

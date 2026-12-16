@@ -395,11 +395,30 @@ class ExternalAgents @Inject constructor(
         }
     }
 
-    /** Installs [agentId] in Locus's Linux with its documented steps ([ExternalAgentSpec.phoneInstall]). */
+    /**
+     * The Linux install notice (docs/design/linux-setup.md, "Consent") before an agent's install, which
+     * downloads its npm package and what it needs: the agent's id while it's showing. Accepted once per
+     * notice version, shared with Linux's own install, so someone who set up Linux before the notice
+     * existed reads it before their first agent install.
+     */
+    private val installConsent = dev.locus.core.data.linux.LinuxConsentGate<String>(settings, scope)
+    val installConsentAsking: StateFlow<String?> = installConsent.asking
+
+    fun acceptInstallConsent() = installConsent.accept()
+
+    fun dismissInstallConsent() = installConsent.dismiss()
+
+    /** Installs [agentId] in Locus's Linux with its documented steps ([ExternalAgentSpec.phoneInstall]), after the install notice. */
     fun install(agentId: String) {
         val spec = AgentCatalog.builtIn.firstOrNull { it.id == agentId }
-        val script = spec?.installScript()
-        if (installJob?.isActive == true || spec == null || script == null) return
+        if (installJob?.isActive == true || spec?.installScript() == null) return
+        installConsent.run(agentId) { startInstall(spec) }
+    }
+
+    private fun startInstall(spec: ExternalAgentSpec) {
+        val agentId = spec.id
+        val script = spec.installScript()
+        if (installJob?.isActive == true || script == null) return
         val total = spec.phoneInstall.orEmpty().size
         _install.value = AgentInstall(agentId, 1, total, "")
         // Kept alive by the foreground service like a turn or a sign-in: an install takes minutes, and Locus may go

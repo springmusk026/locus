@@ -27,7 +27,7 @@ class ToolLabelTableTest {
         "mcp_list_tools", "memory_forget", "memory_read", "memory_save", "memory_search", "move_path", "multi_edit", "netlify_deploy", "netlify_deploys",
         "netlify_env", "netlify_env_set", "netlify_sites", "notify_me", "photos_pick", "project_info", "project_rule", "provider_draft", "read_file",
         "remind_me", "reminder_cancel", "reminders_list", "render_deploy", "render_deploys", "render_env", "render_env_set", "render_logs",
-        "render_services", "render_suspend", "run_command", "search_files", "send_file", "sftp_download", "sftp_upload", "skill_create", "skill_read_file",
+        "render_services", "render_suspend", "reply_report", "run_command", "search_files", "send_file", "sftp_download", "sftp_upload", "skill_create", "skill_read_file",
         "skill_use", "ssh_exec", "ssh_hosts", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "supabase_api_keys", "supabase_branches",
         "supabase_function_deploy", "supabase_functions", "supabase_projects", "supabase_query", "supabase_sql", "task_budget", "vercel_deploy",
         "vercel_deployments", "vercel_env", "vercel_env_set", "vercel_projects", "view_image", "weather", "web_read", "web_search", "wikipedia",

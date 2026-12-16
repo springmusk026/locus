@@ -52,14 +52,19 @@ data class LinuxUiState(
 class LinuxViewModel(
     private val setup: LinuxSetup,
     private val linux: LinuxEnvironment,
+    /** Where the Linux install notice's acceptance is kept ([LinuxConsentGate]). */
+    settings: dev.locus.core.data.repository.SettingsRepository,
     /** Where the services are read (Dispatchers.IO in the app); a test passes its graph's dispatcher. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Closes every terminal tab, before Linux is removed or reinstalled from under them. */
     private val closeTerminals: () -> Unit,
 ) : ViewModel() {
 
-    @Inject constructor(setup: LinuxSetup, linux: LinuxEnvironment, terminals: TerminalSessions, @IoDispatcher io: CoroutineDispatcher) :
-        this(setup, linux, io, { terminals.closeAll() })
+    @Inject constructor(setup: LinuxSetup, linux: LinuxEnvironment, settings: dev.locus.core.data.repository.SettingsRepository, terminals: TerminalSessions, @IoDispatcher io: CoroutineDispatcher) :
+        this(setup, linux, settings, io, { terminals.closeAll() })
+
+    /** The Linux install notice: every download of Linux asks through it first (docs/design/linux-setup.md, "Consent"). */
+    val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
 
     private val selected = MutableStateFlow(DEFAULT_PACKAGES)
     private val facts = MutableStateFlow(LinuxFacts(version = linux.version))
@@ -115,7 +120,11 @@ class LinuxViewModel(
     }
 
     /** Installs Linux (when missing) and the ticked packages; also Try again after a failure. */
-    fun install() = setup.install(selected.value - setup.state.value.installedPackages)
+    fun install() {
+        val packages = selected.value - setup.state.value.installedPackages
+        val estimate = dev.locus.core.data.linux.InstallEstimate.of(packages, linuxInstalled = linux.status.value == LinuxStatus.Ready)
+        consent.run(estimate) { setup.install(packages) }
+    }
 
     fun cancel() = setup.cancel()
 
@@ -123,8 +132,11 @@ class LinuxViewModel(
 
     /** Removes everything and installs it again, with the packages that were installed. */
     fun reinstall() {
-        closeTerminals()
-        setup.install(setup.state.value.installedPackages, reinstall = true)
+        val packages = setup.state.value.installedPackages
+        consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
+            closeTerminals()
+            setup.install(packages, reinstall = true)
+        }
     }
 
     fun remove() {

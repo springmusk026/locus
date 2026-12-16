@@ -45,6 +45,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,7 +86,12 @@ class MainActivity : ComponentActivity() {
                     LockedRecents()
                     // Shares, notification taps, shortcuts, the tile and the widget all land here, so all of
                     // them go through the lock (docs/design/app-lock.md).
-                    AppFeedback { AppLockGate(appLock) { LocusNavigation(shareIntents, appLock) } }
+                    AppFeedback {
+                        AppLockGate(appLock) {
+                            LocusNavigation(shareIntents, appLock)
+                            AgentInstallConsent()
+                        }
+                    }
                 }
             }
         }
@@ -124,6 +130,24 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var terminals: TerminalSessions
 
     @Inject lateinit var appLock: AppLock
+
+    @Inject lateinit var externalAgents: dev.locus.core.data.acp.ExternalAgents
+
+    /**
+     * The Linux install notice before a coding agent's install (docs/design/linux-setup.md, "Consent"),
+     * here so every place that offers Install (Agents, the model sheet, a chat's dock, `/` words) shows it.
+     */
+    @Composable
+    private fun AgentInstallConsent() {
+        val asking by externalAgents.installConsentAsking.collectAsState()
+        val agentId = asking ?: return
+        val name = dev.locus.core.data.acp.AgentCatalog.builtIn.firstOrNull { it.id == agentId }?.name ?: agentId
+        dev.locus.core.designsystem.AgentInstallConsentSheet(
+            agentName = name,
+            onAccept = externalAgents::acceptInstallConsent,
+            onDismiss = externalAgents::dismissInstallConsent,
+        )
+    }
 
     /**
      * Everything Locus starts for a result (the photo, contact and file pickers, Android 8 to 9's

@@ -585,7 +585,7 @@ class AnalyticsRepository @Inject constructor(
             private val toolCalls = HashMap<String, Int>()
             private val toolFailures = HashMap<String, Int>()
             // A task's budget entries (a pause, its answer, the total) are in the log but aren't tool calls.
-            private val toolRows = audit.filter { it.toolName != TASK_BUDGET_ENTRY }
+            private val toolRows = audit.filter { it.toolName != TASK_BUDGET_ENTRY && it.toolName != dev.locus.core.model.REPLY_REPORT_ENTRY }
 
             init {
                 for (row in toolRows) {

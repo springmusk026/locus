@@ -18,6 +18,7 @@ It adds no data collection: the view model reads settings, the vault's key *name
 | Your machines (SSH) | each SSH host | SSH |
 | Coding agents and voice | the external agents (run in Linux or over SSH, talk to their own vendor under their own sign-in; Locus passes them no keys: [external agents](external-agents.md#security)), the user's custom agents by name; speech recognition ([voice mode](voice-mode.md#speechrecognizer)) | Coding agents, Voice |
 | Locus itself | the update check from `UpdateInfo` (daily, Check now only, off, not in this build, or the store's job: [updates](updates.md)); no analytics or crash reporting (crash details stay in [Diagnostics](diagnostics.md) until shared); downloads the user starts (on-device models, Linux packages, skills) | About, Diagnostics |
+| Locus itself: reports | only in a build with `-Plocus.reportUrl` (the Google Play build): the host a reply's Report sheet posts to, and what a report holds (the reply, reason, note, model, app version, and the user's message only when turned on), sent only on Send ([report a reply](report-reply.md)) | Activity |
 | Stays on this phone | files, memory and chats; keys and passwords; backups (`allowBackup="false"`, so only the file the user picks) | Backup |
 
 Each section that can be empty has an empty row that says what that means ("Nothing is sent until you add one", "Notifications stay on this phone") and opens the place to set it up. While the settings load the page shows `LoadingState`.

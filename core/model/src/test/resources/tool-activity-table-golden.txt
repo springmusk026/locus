@@ -339,6 +339,7 @@
 [render_some_tool] => RENDER => Working on Render => Working on Render
 [render_suspend] => RENDER => Working on Render => Working on Render
 [render_x] => RENDER => Working on Render => Working on Render
+[reply_report] => FILES => Working with files => Working with files
 [run_comman] => FILES => Working with files => Working with files
 [run_command] => RUNNING_COMMAND => Running a command => Running a command
 [run_command ] => FILES => Working with files => Working with files

@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.ui.SshAddressFields
 import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.UiText
 import androidx.compose.foundation.clickable
@@ -141,6 +142,9 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
         }
     }
 
+    // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
+    val consent by viewModel.linuxConsent.asking.collectAsStateWithLifecycle()
+    consent?.let { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.linuxConsent::accept, onDismiss = viewModel.linuxConsent::dismiss) }
     val toInstall = LinuxPackage.entries.filter { it in viewModel.packages && setup.packages[it] != PackageState.Installed }
     val needsLinux = linux != LinuxStatus.Ready
     val busy = setup.running || linux is LinuxStatus.Installing

@@ -1,6 +1,7 @@
 package dev.locus.feature.settings
 
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.data.store.StoreBuild
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
@@ -48,9 +49,9 @@ class SettingsViewModelTest {
 
     private class Fixture(val graph: TestGraph, val vm: SettingsViewModel)
 
-    private fun TestScope.fixture(settings: AppSettings = AppSettings()): Fixture {
+    private fun TestScope.fixture(settings: AppSettings = AppSettings(), store: StoreBuild = StoreBuild()): Fixture {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
-        val vm = host.add(SettingsViewModel(g.settingsRepository, g.tools, g.ssh, g.onDeviceModels, g.onDevice, g.ggufModels, g.chatGpt, g.telegram, g.email, g.reachMe, g.mcpPreference, g.io, g.directory, g.conversations))
+        val vm = host.add(SettingsViewModel(g.settingsRepository, g.tools, g.ssh, g.onDeviceModels, g.onDevice, g.ggufModels, g.chatGpt, g.telegram, g.email, g.reachMe, g.mcpPreference, g.io, g.directory, g.conversations, store))
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return Fixture(g, vm)
@@ -283,5 +284,13 @@ class SettingsViewModelTest {
         val moved = f.vm.state { s -> s.providers.none { it.offersModelDefault } }
         assertEquals("", moved.providers.first { it.config.id == "o" }.config.effort)
         assertEquals(dev.locus.core.model.Effort.HIGH, f.graph.conversations.get(chat.id)?.effort)
+    }
+
+    @Test
+    fun `the Play build never starts a ChatGPT sign-in`() = runTest {
+        val f = fixture(store = StoreBuild(chatGptPlanOffered = false))
+        var result: Result<Boolean>? = null
+        assertNull(f.vm.signInChatGpt("openai-plan") { result = it })
+        assertTrue(result?.exceptionOrNull() is kotlinx.coroutines.CancellationException)
     }
 }

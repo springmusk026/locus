@@ -199,7 +199,8 @@ gh attestation verify locus-v<version>-arm64-v8a.apk --repo springmusk026/locus 
 - **机密信息保持机密。** API 密钥、令牌和保存的登录信息使用 Tink 在 Android Keystore 密钥下加密，除非你选择包含，否则不会进入备份，也永远不会展示给模型。显示密钥或密码的界面会禁止截屏。
 - **没有遥测。** 没有分析、崩溃上报或 Locus 服务器。诊断是一份本地日志，已清除机密信息，只有你点按“分享”时才会离开手机（[诊断](docs/design/diagnostics.md)）。网络请求只发往你配置的提供商和服务；模型目录（models.dev）和更新检查在你开启之前都是关闭的。
 - **不使用 AccessibilityService。** Locus 无法读取或控制其他应用。它把内容交给它们，由你在那里确认。
-- **Linux 不是沙盒。** Linux 命令以应用自己的用户身份运行。Locus 会隐藏自己的进程，并保护自己的设置不被 Linux 修改，但请把 Linux 程序视为你选择以 Locus 的权限运行的代码（[Linux 隔离](docs/design/linux-isolation.md)）。
+- **Linux 不是沙盒。** Linux 命令以应用自己的用户身份运行。Locus 会隐藏自己的进程，并保护自己的设置不被 Linux 修改，但请把 Linux 程序视为你选择以 Locus 的权限运行的代码（[Linux 隔离](docs/design/linux-isolation.md)）。首次下载 Linux 之前，会有一则说明告诉你会下载什么、从哪里下载、无人审核以及它以 Locus 的权限运行；在你点按 **我已了解，安装** 之前不会下载任何内容。
+- **举报回复（即将推出）。** 回复的 ⋯ 菜单里有 **举报**：选择原因、添加备注，并能看到将要发送的确切内容（回复、模型、应用版本，以及仅在你开启时附上的你的消息）。Google Play 版会发送到开发者的举报地址并记录在“活动”中；其他版本不发送任何内容，而是提供 GitHub issue。**隐藏这条回复**在所有版本中都可用，仅在本机生效（[举报回复](docs/design/report-reply.md)）。
 - **撤销。** “活动”记录每一个操作并可搜索，删除的文件会进入回收站，可以从中恢复。
 
 发现了漏洞？请按照 [SECURITY.md](SECURITY.md) 的说明[私下报告](https://github.com/springmusk026/locus/security/advisories/new)。

@@ -247,6 +247,16 @@ data class AppSettings(
      * Approve with another model asks first. A model at another provider than the chat's always asks.
      */
     val planRunConfirmed: Boolean = false,
+    /**
+     * The version of the Linux install notice the user accepted ("I understand, install"); 0 for never
+     * (docs/design/linux-setup.md, "Consent"). A newer notice ([dev.locus.core.model.LinuxConsent.VERSION]) asks again.
+     */
+    val linuxConsentVersion: Int = 0,
+    /**
+     * Replies the user hid from a report sheet, as "conversationId/replyId", newest last, at most
+     * [HiddenReplies.MAX] (docs/design/report-reply.md). On the phone only; Show brings one back.
+     */
+    val hiddenReplies: List<String> = emptyList(),
 ) {
     /**
      * Whether to open onboarding at launch. People who set up a provider before onboarding existed

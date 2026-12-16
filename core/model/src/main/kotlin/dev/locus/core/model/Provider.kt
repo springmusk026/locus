@@ -92,4 +92,7 @@ object ProviderPresets {
         ProviderPreset("LM Studio / llama.cpp (your network)", ApiFormat.OPENAI_CHAT, "http://192.168.1.10:1234/v1", "", false, "Any OpenAI-compatible server on your network."),
         ProviderPreset("Custom", ApiFormat.OPENAI_CHAT, "", "", true, "Any OpenAI-compatible endpoint."),
     )
+
+    /** The presets to offer when adding a provider: without "ChatGPT (your plan)" when [chatGptPlan] is false (the Play build). */
+    fun offered(chatGptPlan: Boolean): List<ProviderPreset> = if (chatGptPlan) all else all.filterNot { it.format == ApiFormat.CHATGPT }
 }

@@ -194,7 +194,8 @@ The full model, including what is and isn't isolated, is in [SECURITY.md](SECURI
 - **Secrets stay secret.** API keys, tokens and saved logins are encrypted with Tink under an Android Keystore key, kept out of backups unless you include them, and never shown to the model. Screens that show a key or password block screenshots.
 - **No telemetry.** No analytics, crash reporting or Locus server. Diagnostics is a local log, scrubbed of secrets, that leaves only if you tap Share ([diagnostics](docs/design/diagnostics.md)). The only network requests go to the providers and services you configure; the model catalogue (models.dev) and the update check are off until you turn them on.
 - **No AccessibilityService.** Locus can't read or control other apps. It hands things to them, and you confirm there.
-- **Linux is not a sandbox.** Linux commands run as the app's own user. Locus hides its processes and seals its settings against changes from Linux, but treat Linux programs as code you chose to run with Locus's rights ([Linux isolation](docs/design/linux-isolation.md)).
+- **Linux is not a sandbox.** Linux commands run as the app's own user. Locus hides its processes and seals its settings against changes from Linux, but treat Linux programs as code you chose to run with Locus's rights ([Linux isolation](docs/design/linux-isolation.md)). Before Linux is first downloaded, a notice says what comes from where, that nobody reviews it and that it runs with Locus's permissions, and nothing is downloaded until you tap **I understand, install** ([Linux setup](docs/design/linux-setup.md#consent)).
+- **Report a reply (next).** A reply's ⋯ menu has **Report**: pick a reason, add a note, and see exactly what would be sent (the reply, the model, the app version, and your message only if you turn it on). The Google Play build sends it to the developer's report address and lists it in Activity; other builds send nothing and offer a GitHub issue instead. **Hide this reply** works in every build, on the phone only ([report a reply](docs/design/report-reply.md)).
 - **Undo.** Activity logs every action and can be searched, and deleted files go to a trash you can restore from.
 
 Found a vulnerability? Please [report it privately](https://github.com/springmusk026/locus/security/advisories/new), as [SECURITY.md](SECURITY.md) describes.
@@ -252,7 +253,7 @@ Locus is free. You pay your model provider directly for what you use, at their p
 <details>
 <summary><strong>What leaves my phone?</strong></summary>
 
-Only requests to the providers and services you set up. There's no Locus server and no telemetry. The update check and the models.dev catalogue are off until you turn them on. See [Safety and privacy model](#safety-and-privacy-model).
+Only requests to the providers and services you set up. There's no Locus server and no telemetry. The update check and the models.dev catalogue are off until you turn them on. In the Google Play build, a reply you report goes to the developer's report address, and only when you tap Send. See [Safety and privacy model](#safety-and-privacy-model).
 </details>
 
 <details>
