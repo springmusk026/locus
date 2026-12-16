@@ -833,4 +833,20 @@
     <string name="designsystem_approval_row_value_calendar_later">Se pregunta cuando se permita el acceso al calendario</string>
     <string name="designsystem_approval_row_value_at_start">Al empezar</string>
     <string name="designsystem_approval_row_value_minutes_before">%1$d min antes</string>
+    <string name="designsystem_tool_report_reply_past">Se informó de una respuesta al desarrollador</string>
+    <string name="designsystem_tool_report_reply_present">Informar de una respuesta al desarrollador</string>
+    <string name="designsystem_linux_consent_title">Antes de instalar Linux</string>
+    <string name="designsystem_linux_consent_message">Linux permite que el agente y la terminal ejecuten programas que no vienen con Locus. Lee lo que eso implica.</string>
+    <string name="designsystem_linux_consent_download_title">Qué se descarga</string>
+    <string name="designsystem_linux_consent_download_body">Alpine Linux y las herramientas que elegiste, desde réplicas de alpinelinux.org. Después, los paquetes que instales tú o el agente, y paquetes de npm o PyPI para conectores locales (servidores MCP).</string>
+    <string name="designsystem_linux_consent_review_title">Nadie lo revisa</string>
+    <string name="designsystem_linux_consent_review_body">Ni Google Play, ni F-Droid ni Locus revisan este software. Locus solo comprueba la suma de verificación de la imagen de Alpine antes de descomprimirla.</string>
+    <string name="designsystem_linux_consent_rights_title">Se ejecuta como Locus</string>
+    <string name="designsystem_linux_consent_rights_body">Linux se ejecuta dentro del espacio aislado de Locus con los permisos de Locus: su acceso a la red, tu espacio de trabajo y los archivos de Locus. Trátalo como código que elegiste ejecutar e instala solo lo que confíes.</string>
+    <string name="designsystem_linux_consent_size_title">Tamaño</string>
+    <string name="designsystem_linux_consent_agent_title">Antes de instalar %1$s</string>
+    <string name="designsystem_linux_consent_agent_download">%1$s de su editor, con lo que descargan sus pasos de instalación: su paquete de npm y sus dependencias desde el registro de npm, y los paquetes de Alpine que necesite. Se ejecuta en el Linux de Locus.</string>
+    <string name="designsystem_linux_consent_agent_size">Depende del agente. Su instalación muestra cada paso mientras se ejecuta.</string>
+    <string name="designsystem_linux_consent_accept">Entendido, instalar</string>
+    <string name="designsystem_linux_consent_not_now">Ahora no</string>
 </resources>

@@ -9,6 +9,9 @@ import kotlinx.serialization.json.contentOrNull
 /** The tool name of Activity entries that record a task's budget: a pause and its answer, or what the task used. */
 const val TASK_BUDGET_ENTRY = "task_budget"
 
+/** The tool name of Activity entries that record a reply the user reported (docs/design/report-reply.md). */
+const val REPLY_REPORT_ENTRY = "reply_report"
+
 /** Human wording for a tool call: past tense once it has run, otherwise what it would do. */
 fun toolLabel(name: String, argumentsJson: String, done: Boolean = true): String = toolLabelText(name, argumentsJson, done).english
 
@@ -135,6 +138,8 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("ask_user") { say(ToolPhrase.ASK_USER, arg("question").take(QUOTE_QUESTION)) }
     // Not a tool: Locus's own Activity entry for a task's budget (see TASK_BUDGET_ENTRY).
     on(TASK_BUDGET_ENTRY) { say(if (opt("event") == "paused") ToolPhrase.TASK_BUDGET_PAUSED else ToolPhrase.TASK_BUDGET) }
+    // Not a tool either: a report the user sent about a reply (see REPLY_REPORT_ENTRY).
+    on(REPLY_REPORT_ENTRY) { say(ToolPhrase.REPORT_REPLY) }
     // Not a tool either: a project rule's run (docs/design/rules.md, ProjectRules.ENTRY).
     on(ProjectRules.ENTRY) { say(ToolPhrase.PROJECT_RULE, arg("rule")) }
     on("run_command") { say(ToolPhrase.RUN_COMMAND, firstLine(arg("command"), QUOTE_LONG)) }

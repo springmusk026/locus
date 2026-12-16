@@ -163,6 +163,8 @@ class SettingsViewModel @Inject constructor(
     private val directory: dev.locus.core.data.repository.ModelDirectory,
     /** For the one-tap move to the model's effort, which keeps existing chats on their level. */
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
+    /** What this build offers for store policies: the ChatGPT-plan sign-in and the privacy policy link. */
+    val store: dev.locus.core.data.store.StoreBuild,
 ) : ViewModel() {
 
     /** A draft the chat card asked to open (docs/design/provider-drafts.md). */
@@ -223,8 +225,13 @@ class SettingsViewModel @Inject constructor(
     /** The Gotify and Webhook sheets' actions. A blank secret means the one already saved, for the same address. */
     val reachMeActions = dev.locus.core.ui.ReachMeActions.of(reachMe, viewModelScope)
 
-    fun signInChatGpt(providerId: String, onResult: (Result<Boolean>) -> Unit) = viewModelScope.launch {
-        onResult(runCatching { chatGpt.signIn(providerId) })
+    /** The browser sign-in; never in the Play build (docs/research/google-play.md §5), where it ends at once as cancelled. */
+    fun signInChatGpt(providerId: String, onResult: (Result<Boolean>) -> Unit): kotlinx.coroutines.Job? {
+        if (!store.chatGptPlanOffered) {
+            onResult(Result.failure(kotlinx.coroutines.CancellationException("ChatGPT plan sign-in isn't offered in this build")))
+            return null
+        }
+        return viewModelScope.launch { onResult(runCatching { chatGpt.signIn(providerId) }) }
     }
 
     fun signOutChatGpt(providerId: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {

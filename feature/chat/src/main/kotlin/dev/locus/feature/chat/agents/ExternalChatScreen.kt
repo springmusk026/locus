@@ -79,6 +79,8 @@ fun ExternalChatRoute(
     draft: String? = null,
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
+    /** Report and hide for the agent's replies (docs/design/report-reply.md). */
+    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -98,6 +100,10 @@ fun ExternalChatRoute(
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
     val pictures = state.agent?.promptImage == true
+    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
+    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
+    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
+    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
         ExternalChatScreen(
             header = header,
@@ -117,6 +123,7 @@ fun ExternalChatRoute(
             quota = quota,
             chatCredits = chatCredits,
         )
+    }
     }
 }
 

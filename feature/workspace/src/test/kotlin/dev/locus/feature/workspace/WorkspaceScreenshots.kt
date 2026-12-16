@@ -125,7 +125,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         uiState.await { it.openFile?.name == name }
     }
 
-    private fun linuxCard(g: TestGraph) = LinuxViewModel(g.linuxSetup, g.linux, g.io) {}
+    private fun linuxCard(g: TestGraph) = LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {}
 
     private fun screen(vm: WorkspaceViewModel, linux: LinuxViewModel): @androidx.compose.runtime.Composable () -> Unit = {
         WithViewModels(linux) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
@@ -370,7 +370,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     )
 
     private fun health(g: TestGraph, source: LinuxHealthSource, until: (LinuxHealthUiState) -> Boolean): LinuxHealthViewModel {
-        val vm = LinuxHealthViewModel(g.linux, g.linuxSetup, source) {}
+        val vm = LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {}
         vm.uiState.await(until)
         return vm
     }

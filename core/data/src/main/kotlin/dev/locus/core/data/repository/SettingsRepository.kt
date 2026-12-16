@@ -356,6 +356,17 @@ class SettingsRepository @Inject constructor(
     /** The temporary-chat explanation was shown ([AppSettings.temporaryChatExplained]). */
     suspend fun setTemporaryChatExplained() = store.updateData { it.copy(temporaryChatExplained = true) }
 
+    /** The user accepted the Linux install notice ([AppSettings.linuxConsentVersion]). */
+    suspend fun acceptLinuxConsent(version: Int = dev.locus.core.model.LinuxConsent.VERSION) =
+        store.updateData { if (it.linuxConsentVersion >= version) it else it.copy(linuxConsentVersion = version) }
+
+    /** Hides a reply on this phone, or shows it again ([AppSettings.hiddenReplies]). */
+    suspend fun setReplyHidden(conversationId: String, replyId: String, hidden: Boolean) = store.updateData {
+        val list = if (hidden) dev.locus.core.model.HiddenReplies.hide(it.hiddenReplies, conversationId, replyId)
+        else dev.locus.core.model.HiddenReplies.show(it.hiddenReplies, conversationId, replyId)
+        if (list == it.hiddenReplies) it else it.copy(hiddenReplies = list)
+    }
+
     /** The external-agent explanation was read ([AppSettings.externalAgentsExplained]). */
     suspend fun setExternalAgentsExplained() = store.updateData { it.copy(externalAgentsExplained = true) }
 

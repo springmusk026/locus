@@ -55,7 +55,7 @@ class LinuxHealthViewModelTest {
         try {
             val g = TestGraph(backgroundScope)
             val source = FakeSource(report())
-            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source) {})
+            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {})
             backgroundScope.launch { vm.uiState.collect {} }
             val state = vm.uiState.first()
             assertEquals(LinuxStatus.NotInstalled, state.status)
@@ -73,7 +73,7 @@ class LinuxHealthViewModelTest {
             val g = TestGraph(backgroundScope)
             g.linux.readyWithoutShell()
             val source = FakeSource(report()).apply { freed = 200 * mb }
-            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source) {})
+            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {})
             backgroundScope.launch { vm.uiState.collect {} }
 
             val loaded = vm.uiState.first { it.report != null && !it.loading }
@@ -107,7 +107,7 @@ class LinuxHealthViewModelTest {
             fun service(name: String, lost: Boolean = false, exit: Int? = null) =
                 LinuxEnvironment.ServiceStatus(name, "npx serve", running = false, lostOnRestart = lost, startedAt = 1, exitCode = exit)
             val source = FakeSource(report().copy(storage = report().storage?.copy(caches = emptyList()), services = listOf(service("web", lost = true))))
-            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source) {})
+            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {})
             backgroundScope.launch { vm.uiState.collect {} }
 
             val quiet = vm.uiState.first { it.report != null && !it.loading }
@@ -141,7 +141,7 @@ class LinuxHealthViewModelTest {
             val g = TestGraph(backgroundScope)
             g.linux.readyWithoutShell()
             val source = FakeSource(report()).apply { failWith = java.io.IOException("disk read failed") }
-            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source) {})
+            val vm = host.add(LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {})
             backgroundScope.launch { vm.uiState.collect {} }
             assertEquals(UiText.Plain("disk read failed"), vm.uiState.first { it.error != null }.error)
             source.failWith = null

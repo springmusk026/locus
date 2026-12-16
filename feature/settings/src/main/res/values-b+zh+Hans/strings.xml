@@ -1429,4 +1429,10 @@
     </plurals>
     <string name="settings_models_agents_title">编程智能体</string>
     <string name="settings_models_agents_note">Claude Code、Codex 等在每个对话的模型面板中选择。在这里设置它们。</string>
+    <string name="settings_about_privacy_policy_title">隐私政策</string>
+    <string name="settings_about_privacy_policy_subtitle">Locus 如何处理你的数据的完整说明。在浏览器中打开。</string>
+    <string name="settings_chatgpt_not_offered_note">此 Google Play 版 Locus 不为新提供商提供 ChatGPT 套餐登录。此提供商仍可继续使用。</string>
+    <string name="settings_chatgpt_not_offered_signed_out">此 Google Play 版 Locus 不提供 ChatGPT 套餐登录。要在这里使用 OpenAI，请移除此提供商，然后用 API 密钥添加 OpenAI。</string>
+    <string name="settings_privacy_reports_title">你发送的举报</string>
+    <string name="settings_privacy_reports_body">仅当你在回复的举报面板中点按“发送”时：回复、原因、你的备注、模型和应用版本，以及你开启时附上的消息。发送至 %1$s。每条都会列在“活动”中。</string>
 </resources>
