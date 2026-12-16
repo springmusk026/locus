@@ -269,6 +269,8 @@ dependencies {
     implementation(projects.feature.tasks)
     implementation(projects.feature.onboarding)
     implementation(projects.feature.analytics)
+    // Google Play's in-app updates, the Play build only (settings.gradle.kts includes the module then).
+    if (playStore) implementation(project(":store:play"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)

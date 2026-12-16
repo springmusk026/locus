@@ -40,10 +40,13 @@ internal fun AboutSettings(
     val version = appVersion()
     val updates by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val updateActions = remember(updatesViewModel) { updatesViewModel.actions() }
+    val storeActions = remember(updatesViewModel) { updatesViewModel.storeActions() }
     UpdatesResumeEffect(updatesViewModel)
     SettingsPageScaffold(stringResource(R.string.settings_about_title), onBack) {
         // First, so "Update available" (and the notification that opens this page) is in view.
-        updatesSection(updates, updateActions)
+        // Installed from Play in the Play build: Play's own updates instead (docs/design/updates.md, "Play build").
+        val store = updates.store
+        if (store != null) storeUpdatesSection(store, storeActions) else updatesSection(updates, updateActions)
 
         item { SectionLabel(stringResource(R.string.settings_about_leaves_section), SectionPadding) }
         item {

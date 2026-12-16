@@ -99,6 +99,9 @@ internal enum class UpdatesDestination {
 
     /** The store that installed Locus updates it. */
     Store,
+
+    /** The Play build installed from Play: Locus asks the Play Store app on the phone (docs/design/updates.md, "Play build"). */
+    PlayInApp,
 }
 
 /** What [privacyMap] reads besides [AppSettings]: values kept in the vault or the agent's home, read on IO. */
@@ -125,6 +128,8 @@ internal fun privacyMap(
     now: Long,
     /** The report endpoint's host, when this build sends reports. */
     reportHost: String? = null,
+    /** Google Play's in-app updates run (the Play build, installed from Play). */
+    playUpdates: Boolean = false,
 ): PrivacyMap = PrivacyMap(
     providers = modelDestinations(settings),
     helper = helperDestination(settings),
@@ -136,7 +141,7 @@ internal fun privacyMap(
     channels = channelDestinations(settings, keyed, extras, now),
     machines = settings.sshHosts,
     customAgents = settings.customAgents.map { it.name },
-    updates = updates?.let(::updatesDestination),
+    updates = if (playUpdates) UpdatesDestination.PlayInApp else updates?.let(::updatesDestination),
     reports = reportHost,
 )
 

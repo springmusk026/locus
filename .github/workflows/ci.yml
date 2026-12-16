@@ -154,6 +154,13 @@ jobs:
       - name: Gradle
         run: ./gradlew ${{ matrix.tasks }}
 
+      # The GitHub APK (which F-Droid reproduces) must hold no Google Play or Play services code: only the
+      # Play build (-Plocus.store=play) includes :store:play (docs/design/updates.md, "Play build"). Reads
+      # the APK this job just built; no extra build.
+      - name: No Play code in the GitHub APK
+        if: matrix.name == 'release-r8'
+        run: python3 tools/check_no_play_services.py app/build/outputs/apk/release/app-arm64-v8a-release.apk
+
       - if: matrix.artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -39,6 +39,7 @@ Builds:
       - core/linux/src/main/jniLibs/x86_64/libproot.so
       - core/linux/src/main/jniLibs/x86_64/libproot-loader.so
       - core/ondevice/src/main/jniLibs
+      - store/play
     scanignore:
       - bench/tasks/multi/organize-inbox/workspace/inbox/archive.tar.gz
     build:
@@ -71,6 +72,7 @@ Builds:
       - core/linux/src/main/jniLibs/x86_64/libproot.so
       - core/linux/src/main/jniLibs/x86_64/libproot-loader.so
       - core/ondevice/src/main/jniLibs
+      - store/play
     scanignore:
       - bench/tasks/multi/organize-inbox/workspace/inbox/archive.tar.gz
     build:

@@ -56,6 +56,8 @@ class AppGraphTest {
     @Inject lateinit var diagnostics: Provider<DiagnosticsRepository>
     @Inject lateinit var widget: Provider<LocusWidgetUpdater>
     @Inject lateinit var terminals: Provider<TerminalSessions>
+    @Inject lateinit var storeUpdates: java.util.Optional<dev.locus.core.data.updates.StoreUpdates>
+    @Inject lateinit var storeCoordinator: Provider<dev.locus.core.data.updates.StoreUpdateCoordinator>
 
     @Before
     fun inject() {
@@ -87,5 +89,29 @@ class AppGraphTest {
         val intent = Intent(AutomationContract.ACTION_START_CHAT)
         val activity = Robolectric.buildActivity(AutomationActivity::class.java, intent).setup().get()
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun `only the Play build has store updates`() {
+        // Unit tests run the GitHub build's graph: no :store:play module, so nothing binds StoreUpdates
+        // and nothing asks Play (docs/design/updates.md, "Play build").
+        assertTrue(storeUpdates.isEmpty)
+        assertTrue(!storeCoordinator.get().enabled)
+    }
+
+    @Test
+    fun `returning from an IntentSender screen doesn't lock Locus`() {
+        // Google Play's update screens launch through StartIntentSenderForResult, which reaches
+        // startIntentSenderForResult, not startActivityForResult (docs/design/app-lock.md).
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        activity.appLock = appLock.get()
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val sender = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
+        assertTrue(!appLock.get().expectingReturn)
+        runCatching {
+            @Suppress("DEPRECATION")
+            activity.startIntentSenderForResult(sender, 1, null, 0, 0, 0, null)
+        }
+        assertTrue(appLock.get().expectingReturn)
     }
 }

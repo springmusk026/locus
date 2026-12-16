@@ -117,6 +117,9 @@ class AppLock internal constructor(
      */
     fun expectReturn() = session.update(LockSessions::expectReturn)
 
+    /** Whether a trip [expectReturn] announced is under way (MainActivity's launches, checked by its tests). */
+    val expectingReturn: Boolean get() = session.value.expectingReturn
+
     /** The trip [expectReturn] announced is over (its result arrived). */
     fun returned() = session.update { it.copy(expectingReturn = false) }
 
