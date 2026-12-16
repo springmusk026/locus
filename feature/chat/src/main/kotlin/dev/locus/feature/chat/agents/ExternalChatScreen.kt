@@ -93,12 +93,12 @@ fun ExternalChatRoute(
     val quota by viewModel.quota.collectAsStateWithLifecycle()
     val chatCredits by viewModel.chatCredits.collectAsStateWithLifecycle()
     val others by viewModel.others.collectAsStateWithLifecycle()
+    val attachNotice by viewModel.attachNotice.collectAsStateWithLifecycle()
     // The `@` list: the session folder's files, for an agent on the phone.
     val where = header?.where
     val projectId = header?.projectId
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
-    val pictures = state.agent?.promptImage == true
     val chrome = ExternalChrome(
         title = title,
         lockButton = rememberChatLockButton(chatId),
@@ -116,10 +116,11 @@ fun ExternalChatRoute(
             changed = changed,
             install = install?.takeIf { it.agentId == header?.spec?.id },
             signIn = signIn,
-            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-                .let { a -> if (pictures) a else a.withoutPictures() },
+            // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
+            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) },
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
             others = others,
+            attachNotice = attachNotice,
             files = files,
             attachments = attachments,
             mentions = mentions,
@@ -187,6 +188,7 @@ private fun externalActions(
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
     unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
+    onDismissAttachNotice = viewModel::dismissAttachNotice,
 )
 
 @Composable
@@ -218,6 +220,8 @@ internal fun ExternalChatScreen(
     now: Long = System.currentTimeMillis(),
     /** The other agents, for `/acp` and their words ("Switch to"). */
     others: List<AgentRow> = emptyList(),
+    /** Files that couldn't go to the agent, and why. */
+    attachNotice: AttachNotice? = null,
     /** The reply being written; a lambda so only the live reply reads (and recomposes on) it. By default from [state]. */
     streamingText: () -> String = { state.streamingText },
     /** The terminals' live output; a lambda for the same reason. */
@@ -262,7 +266,7 @@ internal fun ExternalChatScreen(
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     listenOnOpen = listenOnOpen,
                 )
-                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer)
+                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
                     actions.onSend(text)
                     text = ""
@@ -387,4 +391,4 @@ private fun fileOpener(
 }
 
 /** The dock's own pieces from the screen: the sheets its banners open, and the box. */
-internal class DockParts(val sheets: DockSheets, val text: String, val onTextChange: (String) -> Unit, val offer: ComposerOffer)
+internal class DockParts(val sheets: DockSheets, val text: String, val onTextChange: (String) -> Unit, val offer: ComposerOffer, val attachNotice: AttachNotice? = null)

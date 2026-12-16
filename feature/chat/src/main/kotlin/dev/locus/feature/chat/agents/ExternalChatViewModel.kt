@@ -74,6 +74,8 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Where Share's "Save to workspace" writes the export. */
     private val exportFiles: dev.locus.core.agent.tools.Workspace,
     private val projects: dev.locus.core.data.repository.ProjectRepository,
+    /** Sends attached files the way the agent takes them (docs/design/unified-agent-chats.md, "Attachments"). */
+    private val attachFiles: dev.locus.core.data.acp.AgentAttachments,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -156,7 +158,15 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
-    /** Pictures waiting to go with the next message (Locus's copies in the workspace's inbox). */
+    /** Files that couldn't be attached or sent, and why; the dock says so until it's closed. */
+    private val _attachNotice = MutableStateFlow<AttachNotice?>(null)
+    val attachNotice: StateFlow<AttachNotice?> = _attachNotice.asStateFlow()
+
+    fun dismissAttachNotice() {
+        _attachNotice.value = null
+    }
+
+    /** Files waiting to go with the next message (Locus's copies in the workspace's inbox). */
     private val _attachments = MutableStateFlow<List<Part.Attachment>>(emptyList())
     val attachments: StateFlow<List<Part.Attachment>> = _attachments.asStateFlow()
 
@@ -194,27 +204,39 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
         val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
         undone.clear()
-        val pictures = _attachments.value
+        val files = _attachments.value
         _attachments.value = emptyList()
         val agent = s.state.value.agent
         viewModelScope.launch {
             val where = s.where
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
-            val images = if (agent?.promptImage == false) emptyList() else pictures.mapNotNull { a ->
-                external.pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
-            }
-            val sent = mentioned + images
+            val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
+            val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
+            val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
+            noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
+            val sent = mentioned + attached
+            if (text.isBlank() && sent.isEmpty()) return@launch
             s.send(text, sent.map { it.first }, sent.map { it.second }, preface)
         }
     }
 
-    /** Copies picked, shot or pasted pictures in; completes with how many couldn't be (not pictures, or unreadable). */
+    /**
+     * Copies picked, shot or pasted files in, as a Locus chat does; one too big or holding a credential is dropped
+     * and the dock says why. Completes with how many couldn't be read.
+     */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val (added, failed) = importEach(uris) { uri ->
-            workspace.importAttachment(uri).also { if (!it.mimeType.startsWith("image/")) error("Not a picture") }
+        val (added, failed) = importEach(uris) { uri -> workspace.importAttachment(uri) }
+        val refused = added.mapNotNull { a ->
+            attachFiles.check(java.io.File(a.path), a.name)?.let { why -> a to why }
         }
-        _attachments.update { it + added }
+        refused.forEach { (a, _) -> runCatching { java.io.File(a.path).delete() } }
+        _attachments.update { it + (added - refused.map { it.first }.toSet()) }
+        noticeOf(refused.map { (a, why) -> a.name to why })
         failed
+    }
+
+    private fun noticeOf(failed: List<Pair<String, dev.locus.core.data.acp.AttachRefusal>>) {
+        if (failed.isNotEmpty()) _attachNotice.value = AttachNotice(failed)
     }
 
     fun removeAttachment(a: Part.Attachment) = _attachments.update { it - a }

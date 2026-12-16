@@ -8,5 +8,8 @@
 - **A coding agent's chat follows the reply like a Locus chat.** It stays at the end while the reply streams, keeps your place when you scroll up, offers Jump to latest, and no longer shows two spinners while opening. Not yet tried on a phone.
 - **The Voice shortcut dictates into a coding agent's chat.** Opened from it, the chat starts dictation into the box, as a Locus chat does. Not yet tried on a phone.
 
+### Added
+- **Attach any file in a coding agent's chat.** Not just pictures: Photos, Camera and Files, as in a Locus chat. A picture or recording goes as itself when the agent takes those; anything else is copied into the chat's folder (on the phone, or uploaded to the computer over SSH) so the agent reads it with its own tools. Files over 25 MB, key and credential files, and files holding a vault value aren't sent, and the chat says which and why. Not yet tried on a phone.
+
 ### Changed
 - **Coding agent chats share the Locus chat's frame.** The header (title while starting, project chip, lock, Share), the bottom dock (capped to a share of the screen instead of a fixed height), messages, the draft (saved half a second after typing stops) and the transcript list are now the same components in both chats, so fixes to one reach the other. Not yet tried on a phone.

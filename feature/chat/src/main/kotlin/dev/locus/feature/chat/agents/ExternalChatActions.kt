@@ -52,6 +52,8 @@ internal class ExternalChatActions(
     val onSwitch: (agentId: String, draft: String) -> Unit = { _, _ -> },
     /** The message that didn't reach the agent ([dev.locus.core.data.acp.ExternalChatState.unsent]). */
     val unsent: UnsentActions = UnsentActions(),
+    /** Closes the dock's note about files that couldn't go. */
+    val onDismissAttachNotice: () -> Unit = {},
 )
 
 /** Send again, or Discard (which gives the text back, for the box), for a message that didn't reach the agent. */
@@ -85,12 +87,8 @@ internal class SessionsActions(
 /** The chat's own sheets the dock's banners open: the sign-in sheet again, and the agent's output. */
 internal class DockSheets(val onSignIn: () -> Unit = {}, val onOutput: () -> Unit = {})
 
-/** [this] for an agent that takes no pictures: the composer offers none. */
-internal fun ExternalChatActions.withoutPictures(): ExternalChatActions = ExternalChatActions(
-    onBack, onSend, onStop, onAnswer, onMode, onAuthenticate, onReconnect, onRetry, onDismissFailure, onTryAnyway, signIn, onInstall,
-    onDismissInstall, onOpenTerminal, onOpenLinux, onDelete, changes, onOption, onAttach = null, onRemoveAttachment, onStopTerminal, onOpenFile, sessions,
-    onRefreshQuota, onDraftChange, onUnadopt, onSwitch, unsent,
-)
+/** Files that couldn't go to the agent: each name and why (too big, a credential, nowhere to put it). */
+data class AttachNotice(val files: List<Pair<String, dev.locus.core.data.acp.AttachRefusal>>)
 
 /** What the composer offers beyond text, from what the agent advertises; null or empty where it doesn't. */
 internal class ComposerOffer(

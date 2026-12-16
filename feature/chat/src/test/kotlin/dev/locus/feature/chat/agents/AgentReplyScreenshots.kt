@@ -138,6 +138,24 @@ class AgentReplyScreenshots : ScreenshotTest() {
             .let { ExternalChatScreen(phone, true, it, emptyMap(), null, ExternalChatActions()) }
     }
 
+    /** Files waiting to go (any kind, in the normal chat's chips), and the note on the ones that couldn't. */
+    @Test
+    fun attachments() = snap("agent-attachments", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
+        val pdf = Part.Attachment("spec.pdf", "application/pdf", "/data/inbox/spec.pdf", "inbox/spec.pdf", 482_000)
+        val log = Part.Attachment("build.log", "text/plain", "/data/inbox/build.log", "inbox/build.log", 12_400)
+        val notice = AttachNotice(listOf("deploy.pem" to dev.locus.core.data.acp.AttachRefusal.SECRET, "screen-recording.mp4" to dev.locus.core.data.acp.AttachRefusal.TOO_BIG))
+        ExternalChatScreen(
+            phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = ExternalTranscript().user(user, 0)), emptyMap(), null,
+            ExternalChatActions(), attachments = listOf(pdf, log), attachNotice = notice, initialText = "Why does this fail?",
+        )
+    }
+
+    /** The + sheet: photos, the camera and any file, for every agent. */
+    @Test
+    fun attachSheet() = snap("agent-attach-sheet", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {})
+    }
+
     /** The keyboard up: the composer above it, the dock's cards capped so the reply still shows. */
     @Test
     fun keyboardOpen() = snap("agent-keyboard", steps = listOf(keyboard), variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {

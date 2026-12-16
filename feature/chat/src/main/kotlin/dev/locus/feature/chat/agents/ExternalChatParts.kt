@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.Banner
@@ -57,6 +58,7 @@ internal fun ExternalDock(
         waiting = state.permissions.isNotEmpty(),
         cards = {
             UnsentBanner(header, state, actions.unsent, onRestore = { t -> if (dock.text.isBlank()) dock.onTextChange(t) })
+            dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
             PhaseBanner(header, state, actions, dock.sheets)
             state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
         },
@@ -90,6 +92,26 @@ private fun UnsentBanner(header: ExternalChatHeader, state: ExternalChatState, a
         TextButton(onClick = { actions.onDiscard()?.let(onRestore) }) { Text(stringResource(R.string.chat_screen_discard)) }
         TextButton(onClick = actions.onResend) { Text(stringResource(R.string.chat_screen_send)) }
     }
+}
+
+/** Files that couldn't go to the agent, each kind of reason in a line of its own, until closed. */
+@Composable
+private fun AttachNoticeBanner(agentName: String, notice: AttachNotice, onDismiss: () -> Unit) {
+    val lines = notice.files.groupBy({ it.second }, { it.first }).map { (why, names) ->
+        val list = names.joinToString(", ")
+        when (why) {
+            AttachRefusal.TOO_BIG -> stringResource(R.string.external_attach_too_big, list, agentName)
+            AttachRefusal.SECRET -> stringResource(R.string.external_attach_secret, list, agentName)
+            AttachRefusal.NO_ROUTE -> stringResource(R.string.external_attach_no_route, list, agentName)
+        }
+    }
+    Banner(
+        lines.joinToString("\n"),
+        Tone.Caution,
+        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        title = stringResource(R.string.external_attach_title),
+        onDismiss = onDismiss,
+    )
 }
 
 /** Deleting the chat: asked first. */
