@@ -552,7 +552,7 @@ class AgentRunner @Inject constructor(
         }
         // A new message moves on: earlier blocked calls are no longer offered.
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
-        val started = start(conversationId) {
+        val started = start(conversationId, keep = keepUnsent(conversationId) { plan -> conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, results = listOfNotNull(picked)) }) {
             if (refusesExternal(conversationId)) return@start
             // Before the context overflows, fold older turns into a summary (where the provider doesn't do it itself).
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
@@ -594,7 +594,7 @@ class AgentRunner @Inject constructor(
         val nothing = text.isBlank() && attachments.isEmpty() && picked == null
         if (nothing || dev.locus.core.model.ImportedChats.isImported(conversationId) || jobs.containsKey(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
-        return start(conversationId) {
+        return start(conversationId, keep = keepUnsent(conversationId) { plan -> conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, results = listOfNotNull(picked)) }) {
             if (refusesExternal(conversationId)) return@start
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId)
@@ -646,7 +646,7 @@ class AgentRunner @Inject constructor(
     fun sendWorkflow(conversationId: String, rendered: dev.locus.core.agent.workflow.RenderedWorkflow, extraNotes: List<String> = emptyList()): String? {
         if (jobs.containsKey(conversationId)) return null
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
-        return startRun(conversationId) {
+        return startRun(conversationId, keep = keepUnsent(conversationId) { plan -> conversations.appendUserMessage(conversationId, rendered.text, modeNote = plan, extraNotes = listOfNotNull(rendered.note) + extraNotes) }) {
             if (refusesExternal(conversationId)) return@startRun
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId)
@@ -670,7 +670,7 @@ class AgentRunner @Inject constructor(
      */
     fun sendFromApp(conversationId: String, text: String, note: String): String? {
         if (text.isBlank() || jobs.containsKey(conversationId)) return null
-        return startRun(conversationId) {
+        return startRun(conversationId, keep = keepUnsent(conversationId) { plan -> conversations.appendUserMessage(conversationId, text.trim(), modeNote = plan, extraNotes = listOf(note)) }) {
             if (refusesExternal(conversationId)) return@startRun
             val planMode = conversations.get(conversationId)?.planMode == true
             conversations.appendUserMessage(conversationId, text.trim(), modeNote = ModeNote.PLAN_MODE.takeIf { planMode }, extraNotes = listOf(note))
@@ -783,7 +783,7 @@ class AgentRunner @Inject constructor(
     fun edit(conversationId: String, messageId: String, text: String, attachments: List<Part.Attachment> = emptyList()): Boolean {
         if ((text.isBlank() && attachments.isEmpty()) || busy(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
-        return start(conversationId) {
+        return start(conversationId, keep = keepEdit(conversationId, messageId, text, attachments)) {
             val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@start
             val planMode = conversations.get(conversationId)?.planMode == true
             conversations.appendUserMessage(
@@ -1027,21 +1027,61 @@ class AgentRunner @Inject constructor(
      * False when the chat already has a turn going, or when Locus started it on its own ([auto]: a
      * helper's report, a queued message) and Android refused the foreground service (nothing started).
      */
-    private fun start(conversationId: String, auto: BackgroundStart? = null, task: Boolean = true, block: suspend () -> Unit): Boolean =
-        startRun(conversationId, auto, task, block) != null
+    private fun start(
+        conversationId: String,
+        auto: BackgroundStart? = null,
+        task: Boolean = true,
+        keep: (suspend () -> Unit)? = null,
+        block: suspend () -> Unit,
+    ): Boolean = startRun(conversationId, auto, task, keep, block) != null
 
-    /** As [start], returning the new run's id (for [awaitRun]) instead; null when nothing started. */
-    private fun startRun(conversationId: String, auto: BackgroundStart? = null, task: Boolean = true, block: suspend () -> Unit): String? {
+    /**
+     * As [start], returning the new run's id (for [awaitRun]) instead; null when nothing started. [keep] stores what the
+     * user sent when the run is stopped before [block] starts (while it waits for [recovered]), so Stop never loses it.
+     */
+    private fun startRun(
+        conversationId: String,
+        auto: BackgroundStart? = null,
+        task: Boolean = true,
+        keep: (suspend () -> Unit)? = null,
+        block: suspend () -> Unit,
+    ): String? {
         // An imported chat is a read-only archive (docs/design/import-chats.md): nothing ever runs in it, so
         // its messages never become a provider request. Its screen offers no way to send; this is the backstop.
         if (jobs.containsKey(conversationId) || dev.locus.core.model.ImportedChats.isImported(conversationId)) return null
-        val record = RunRecord(UUID.randomUUID().toString())
+        val record = RunRecord(UUID.randomUUID().toString(), keep)
         // Created lazily and started only once it holds the chat's slot, so a caller that loses the race
         // runs nothing and changes nothing.
         val job = scope.launch(start = CoroutineStart.LAZY) { runJob(conversationId, record, task, coroutineContext[Job]!!, block) }
         val started = takeSlot(conversationId, job) && startHeld(conversationId, auto, record, job)
         return if (started) record.id else null
     }
+
+    /**
+     * Waits for startup recovery ([recovered]). Stopped meanwhile, the run keeps what the user sent ([RunRecord.keep]),
+     * as Stop leaves a run that hadn't asked the model yet: stored in the chat once recovery is done, still holding
+     * the slot, so it lands after recovery's answers and before any later run.
+     */
+    private suspend fun awaitRecovery(record: RunRecord) {
+        try {
+            recovered.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            record.keep?.let { keep -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { recovered.await(); keep() } }
+            throw e
+        }
+    }
+
+    /** A message [append]s without running: not in an external agent's chat, with the plan-mode note a send would have. */
+    private fun keepUnsent(conversationId: String, append: suspend (planNote: String?) -> Unit): suspend () -> Unit = {
+        if (!refusesExternal(conversationId)) append(ModeNote.PLAN_MODE.takeIf { conversations.get(conversationId)?.planMode == true })
+    }
+
+    /** [edit]'s message, kept as the edit of [messageId] (the branch shown) when its run is stopped before it starts. */
+    private fun keepEdit(conversationId: String, messageId: String, text: String, attachments: List<Part.Attachment>): suspend () -> Unit =
+        keepUnsent(conversationId) { plan ->
+            val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@keepUnsent
+            conversations.appendUserMessage(conversationId, text.trim(), (original.attachments + attachments).distinct(), modeNote = plan, replacing = messageId)
+        }
 
     /** What a run's [self] job does ([startRun]): [block], what's waiting after it, then the cleanup however it ended. */
     private suspend fun runJob(conversationId: String, record: RunRecord, task: Boolean, self: Job, block: suspend () -> Unit) {
@@ -1050,7 +1090,7 @@ class AgentRunner @Inject constructor(
         try {
             // Not before startup recovery has answered the chat's cut-off calls. Inside the try: Stop while it
             // waits ends the job through endJob, which frees the slot.
-            recovered.await()
+            awaitRecovery(record)
             // The task's record for its receipt ([task] is false for a summary the user asked for: not a task).
             taskEnds.remove(conversationId)
             taskId = if (task) receipts.begin(conversationId) else null
@@ -1162,7 +1202,11 @@ class AgentRunner @Inject constructor(
 
 
     /** One run of a chat, from taking its slot to freeing it: the reply it ended with and how it ended. */
-    private class RunRecord(val id: String) {
+    private class RunRecord(
+        val id: String,
+        /** Stores the user's message when the run is stopped before it starts ([startRun]); null when there's none. */
+        val keep: (suspend () -> Unit)? = null,
+    ) {
         /** The text of this run's latest reply; null when its latest reply had none (only tool calls). */
         @Volatile var reply: String? = null
         val result = CompletableDeferred<BackgroundRun>()

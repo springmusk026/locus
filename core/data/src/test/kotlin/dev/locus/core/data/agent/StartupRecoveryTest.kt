@@ -157,33 +157,43 @@ class StartupRecoveryTest {
     }
 
     @Test
-    fun `a run stopped while it waits for recovery frees its chat and never runs`() = runTest {
+    fun `a run stopped while it waits for recovery keeps the message, frees its chat and never runs`() = runTest {
         val g = graph()
         val chat = g.cutOffChat("stop")
+        val edited = g.cutOffChat("edit")
         val other = g.cutOffChat("worker")
         val before = g.conversations.history(chat)
+        val firstUser = g.conversations.history(edited).first { it.role == Role.USER }.id
         val gate = CompletableDeferred<Unit>()
         val runner = g.runner
         runner.beforeRecovery = { gate.await() }
 
         runner.send(chat, "and the hidden ones")
+        assertTrue(runner.edit(edited, firstUser, "list every file"))
         // A scheduled run's worker cancelled meanwhile (WorkManager stopped it).
         val worker = async { runner.runInBackground(other, "check the files") }
         runCurrent()
         assertTrue(runner.states.value.getValue(chat).running)
         runner.cancel(chat)
+        runner.cancel(edited)
         worker.cancel()
         runCurrent()
+        assertFalse(runner.states.value[other]?.scheduled == true)
+        gate.complete(Unit)
+        idleOf(runner, chat)
+        idleOf(runner, edited)
 
         assertFalse(runner.states.value.getValue(chat).running)
         assertEquals(0, runner.activeCount)
-        assertFalse(runner.states.value[other]?.scheduled == true)
-        gate.complete(Unit)
-        runCurrent()
-        // Only recovery wrote to the chat: the message never went in, and nothing was asked.
+        // Stopped before it started, as Stop leaves a run that hadn't asked yet: the message is in the chat, after
+        // recovery's answer, and nothing was asked.
         val after = g.conversations.history(chat)
-        assertEquals(before, after.dropLast(1))
-        assertEquals(listOf("k1stop"), after.last().toolResults.map { it.callId })
+        assertEquals(before, after.take(before.size))
+        assertEquals(listOf("k1stop"), after[before.size].toolResults.map { it.callId })
+        assertEquals("and the hidden ones", after.last().userText)
+        assertEquals(before.size + 2, after.size)
+        // The edit is kept too, as the branch shown.
+        assertEquals("list every file", g.conversations.history(edited).last().userText)
         assertEquals(0, g.chatRequests())
         // The worker's chat is free: a new run takes it at once.
         assertNotNull(runner.sendFromApp(other, "check again", "[note]"))
