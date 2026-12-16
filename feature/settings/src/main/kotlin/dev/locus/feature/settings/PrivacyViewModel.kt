@@ -41,6 +41,8 @@ class PrivacyViewModel @Inject constructor(
     @param:dev.locus.core.data.di.IoDispatcher private val io: CoroutineDispatcher,
     /** Whether this build sends reports, and where. */
     private val store: dev.locus.core.data.store.StoreBuild,
+    /** Google Play's in-app updates, when they run (the Play build installed from Play). */
+    private val storeUpdates: dev.locus.core.data.updates.StoreUpdateCoordinator,
 ) : ViewModel() {
 
     private val extras = MutableStateFlow<PrivacyExtras?>(null)
@@ -54,7 +56,7 @@ class PrivacyViewModel @Inject constructor(
         val keyed = { i: dev.locus.core.agent.integrations.Integration ->
             if (i.id == Integrations.telegram.id) telegramConnected else i.secret in keys
         }
-        PrivacyUiState(privacyMap(s, keyed, extra, info, System.currentTimeMillis(), store.reportHost))
+        PrivacyUiState(privacyMap(s, keyed, extra, info, System.currentTimeMillis(), store.reportHost, playUpdates = storeUpdates.enabled))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivacyUiState())
 
     /**

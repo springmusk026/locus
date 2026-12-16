@@ -1,6 +1,8 @@
 package dev.locus
 
 import android.content.Intent
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -15,6 +17,8 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.shortcuts.ChatShortcuts
 import dev.locus.core.data.updates.UpdateBuild
+import dev.locus.core.model.LockSession
+import dev.locus.core.model.LockSessions
 import dev.locus.core.terminal.TerminalSessions
 import dev.locus.widget.LocusWidgetUpdater
 import org.junit.Before
@@ -28,6 +32,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -56,6 +61,8 @@ class AppGraphTest {
     @Inject lateinit var diagnostics: Provider<DiagnosticsRepository>
     @Inject lateinit var widget: Provider<LocusWidgetUpdater>
     @Inject lateinit var terminals: Provider<TerminalSessions>
+    @Inject lateinit var storeUpdates: java.util.Optional<dev.locus.core.data.updates.StoreUpdates>
+    @Inject lateinit var storeCoordinator: Provider<dev.locus.core.data.updates.StoreUpdateCoordinator>
 
     @Before
     fun inject() {
@@ -87,5 +94,36 @@ class AppGraphTest {
         val intent = Intent(AutomationContract.ACTION_START_CHAT)
         val activity = Robolectric.buildActivity(AutomationActivity::class.java, intent).setup().get()
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun `only the Play build has store updates`() {
+        // Unit tests run the GitHub build's graph: no :store:play module, so nothing binds StoreUpdates
+        // and nothing asks Play (docs/design/updates.md, "Play build").
+        assertTrue(storeUpdates.isEmpty)
+        assertTrue(!storeCoordinator.get().enabled)
+    }
+
+    @Test
+    fun `returning from an IntentSender screen doesn't lock Locus`() {
+        // Google Play's update screens launch through StartIntentSenderForResult, which reaches
+        // startIntentSenderForResult, not startActivityForResult (docs/design/app-lock.md).
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        val lock = appLock.get()
+        activity.appLock = lock
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val sender = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
+        val launcher = activity.activityResultRegistry.register("play-update", ActivityResultContracts.StartIntentSenderForResult()) {}
+        assertTrue(!lock.expectingReturn)
+        launcher.launch(IntentSenderRequest.Builder(sender).build())
+        assertTrue(lock.expectingReturn, "the launch went through startIntentSenderForResult")
+
+        // Lock after "immediately": the trip to Play's screen and back keeps Locus open.
+        val unlocked = LockSession(unlocked = true, expectingReturn = lock.expectingReturn)
+        val away = LockSessions.background(unlocked, now = 1_000)
+        val back = LockSessions.foreground(away, now = 4_000, lockAfterMinutes = 0)
+        assertTrue(back.unlocked, "still open after Play's screen")
+        // Without the override it would have locked.
+        assertFalse(LockSessions.foreground(LockSessions.background(LockSession(unlocked = true), 1_000), 4_000, 0).unlocked)
     }
 }

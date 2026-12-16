@@ -10,6 +10,12 @@ import dev.locus.core.data.updates.UpdateProblem
 import dev.locus.core.data.updates.UpdateState
 import dev.locus.core.data.updates.Updates
 import dev.locus.core.data.updates.ReleaseSource
+import dev.locus.core.data.updates.StoreRestart
+import dev.locus.core.data.updates.StoreUpdateCoordinator
+import dev.locus.core.data.updates.StoreUpdateProblem
+import dev.locus.core.data.updates.StoreUpdateState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -23,11 +29,28 @@ import javax.inject.Inject
 data class UpdatesUiState(
     val info: UpdateInfo? = null,
     val state: UpdateState = UpdateState.Idle,
+    /** The store's own updates (the Play build installed from Play); when set, About shows them instead of GitHub's. */
+    val store: StoreUpdatesUi? = null,
+)
+
+/** What About shows for updates the store runs itself (docs/design/updates.md, "Play build"). */
+data class StoreUpdatesUi(
+    val state: StoreUpdateState,
+    /** An agent task runs: a restart waits for it. */
+    val busy: Boolean = false,
+    val restart: StoreRestart = StoreRestart.None,
 )
 
 @HiltViewModel
-class UpdatesViewModel @Inject constructor(private val updates: Updates) : ViewModel() {
-    val uiState: StateFlow<UpdatesUiState> = combine(updates.info, updates.state, ::UpdatesUiState)
+class UpdatesViewModel @Inject constructor(
+    private val updates: Updates,
+    /** Google Play's in-app updates; About's store section calls it directly ([storeActions]). */
+    internal val store: StoreUpdateCoordinator,
+) : ViewModel() {
+    private val storeUi: Flow<StoreUpdatesUi?> =
+        if (store.enabled) combine(store.state, store.busy, store.restart, ::StoreUpdatesUi) else flowOf(null)
+
+    val uiState: StateFlow<UpdatesUiState> = combine(updates.info, updates.state, storeUi, ::UpdatesUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpdatesUiState(state = updates.state.value))
 
     fun setEnabled(on: Boolean) = viewModelScope.launch { updates.setEnabled(on) }
@@ -44,6 +67,23 @@ class UpdatesViewModel @Inject constructor(private val updates: Updates) : ViewM
     /** Back in front, maybe from "Install unknown apps". */
     fun onResume() = updates.onReturnFromSettings()
 }
+
+/** What the store's Updates section can do; the coordinator's functions in the app, no-ops in previews. */
+internal data class StoreUpdateActions(
+    val check: () -> Unit = {},
+    val update: () -> Unit = {},
+    val restart: () -> Unit = {},
+    val cancelRestart: () -> Unit = {},
+    val dismiss: () -> Unit = {},
+)
+
+internal fun UpdatesViewModel.storeActions() = StoreUpdateActions(
+    check = store::check,
+    update = { store.update() },
+    restart = store::requestRestart,
+    cancelRestart = store::cancelRestart,
+    dismiss = store::dismissProblem,
+)
 
 // ---- Words (plain functions so they are easy to test) ----
 
@@ -110,6 +150,29 @@ internal fun problemMessage(res: Resources, problem: UpdateProblem, timeOf: (Lon
     is UpdateProblem.InstallFailed -> problem.message?.takeIf { it.isNotBlank() }
         ?.let { res.getString(R.string.settings_updates_problem_install_failed_reason, it) }
         ?: res.getString(R.string.settings_updates_problem_install_failed)
+}
+
+/** What About says under "Check for updates" when the store runs them. */
+internal fun storeStatusLine(res: Resources, ui: StoreUpdatesUi): String = when (val s = ui.state) {
+    StoreUpdateState.Idle -> res.getString(R.string.settings_updates_store_status_idle)
+    StoreUpdateState.Checking -> res.getString(R.string.settings_updates_store_status_checking)
+    StoreUpdateState.UpToDate -> res.getString(R.string.settings_updates_store_status_up_to_date)
+    is StoreUpdateState.Available -> res.getString(R.string.settings_updates_store_status_available)
+    StoreUpdateState.Pending, is StoreUpdateState.Downloading -> res.getString(R.string.settings_updates_store_status_downloading)
+    StoreUpdateState.Downloaded -> res.getString(
+        if (ui.restart == StoreRestart.WaitingForTask) R.string.settings_updates_store_status_waiting else R.string.settings_updates_store_status_ready,
+    )
+    StoreUpdateState.Installing -> res.getString(R.string.settings_updates_store_status_installing)
+    StoreUpdateState.Stalled -> res.getString(R.string.settings_updates_store_stalled_title)
+    is StoreUpdateState.Failed -> res.getString(R.string.settings_updates_store_status_failed)
+}
+
+/** Why the store couldn't update Locus, in words. */
+internal fun storeProblemMessage(res: Resources, problem: StoreUpdateProblem): String = when (problem) {
+    StoreUpdateProblem.NotOwned -> res.getString(R.string.settings_updates_store_problem_not_owned)
+    StoreUpdateProblem.StoreMissing -> res.getString(R.string.settings_updates_store_problem_missing)
+    StoreUpdateProblem.Unavailable -> res.getString(R.string.settings_updates_store_problem_unavailable)
+    is StoreUpdateProblem.Failed -> res.getString(R.string.settings_updates_store_problem_failed, problem.code)
 }
 
 internal fun releaseOf(state: UpdateState) = when (state) {

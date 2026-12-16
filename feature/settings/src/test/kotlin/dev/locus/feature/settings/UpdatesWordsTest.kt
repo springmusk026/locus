@@ -61,4 +61,25 @@ class UpdatesWordsTest {
         assertEquals("1.5 of 17.1 MB", downloadProgress(res, 1_500_000, 17_053_000))
         assertEquals("0.3 MB", downloadProgress(res, 300_000, -1))
     }
+
+    @Test fun `the Play build's status line follows Play, and a restart waiting for a task says so`() {
+        fun line(state: dev.locus.core.data.updates.StoreUpdateState, busy: Boolean = false, restart: dev.locus.core.data.updates.StoreRestart = dev.locus.core.data.updates.StoreRestart.None) =
+            storeStatusLine(res, StoreUpdatesUi(state, busy, restart))
+        assertEquals("Up to date · checked by Google Play", line(dev.locus.core.data.updates.StoreUpdateState.UpToDate))
+        assertEquals("A new version is available", line(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110)))
+        assertEquals("Google Play is downloading the update", line(dev.locus.core.data.updates.StoreUpdateState.Downloading(1, 2)))
+        assertEquals("Update ready: restart to install", line(dev.locus.core.data.updates.StoreUpdateState.Downloaded))
+        assertEquals("Update paused", line(dev.locus.core.data.updates.StoreUpdateState.Stalled))
+        assertEquals(
+            "Update ready: Locus restarts when your task finishes",
+            line(dev.locus.core.data.updates.StoreUpdateState.Downloaded, busy = true, restart = dev.locus.core.data.updates.StoreRestart.WaitingForTask),
+        )
+    }
+
+    @Test fun `each Play problem says what to do`() {
+        assertTrue(storeProblemMessage(res, dev.locus.core.data.updates.StoreUpdateProblem.NotOwned).contains("wasn't installed from Google Play"))
+        assertTrue(storeProblemMessage(res, dev.locus.core.data.updates.StoreUpdateProblem.StoreMissing).contains("Play Store app"))
+        assertTrue(storeProblemMessage(res, dev.locus.core.data.updates.StoreUpdateProblem.Unavailable).contains("Play Store app"))
+        assertTrue(storeProblemMessage(res, dev.locus.core.data.updates.StoreUpdateProblem.Failed(-100)).contains("-100"))
+    }
 }

@@ -266,6 +266,13 @@ class TestGraph(
         )
 
     /**
+     * The store-update coordinator as the Play build makes it when the store installed Locus ([store]
+     * given), or as every other build does (null). Nothing runs while [busy] is false.
+     */
+    fun storeUpdates(store: dev.locus.core.data.updates.StoreUpdates? = null, busy: kotlinx.coroutines.flow.MutableStateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)) =
+        dev.locus.core.data.updates.StoreUpdateCoordinator(store, { busy.value }, busy, { true }, updateCache, scope)
+
+    /**
      * Imports one read-only chat through the real importer, from a minimal export of [source]
      * (docs/design/import-chats.md): [turns] alternate user and assistant, starting with the user.
      * Returns its Locus id.

@@ -57,3 +57,6 @@ include(":feature:library")
 include(":feature:tasks")
 include(":feature:onboarding")
 include(":feature:analytics")
+// Google Play's in-app updates: only the Play build (`-Plocus.store=play`) has this module, so no other
+// build resolves the Play library (docs/design/updates.md, "Play build"; docs/FDROID.md).
+if (providers.gradleProperty("locus.store").orNull?.trim()?.lowercase() == "play") include(":store:play")

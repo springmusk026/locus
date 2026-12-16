@@ -37,9 +37,11 @@ import androidx.compose.ui.Modifier
 import android.Manifest
 import android.os.Build
 import android.content.Intent
+import android.content.IntentSender
 import android.os.Bundle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharedFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -160,7 +162,38 @@ class MainActivity : ComponentActivity() {
     @Suppress("OVERRIDE_DEPRECATION")
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
         appLock.expectReturn()
-        super.startActivityForResult(intent, requestCode, options)
+        var started = false
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+            started = true
+        } finally {
+            // Nothing opened (no app for it, or not allowed): there is no trip to come back from.
+            if (!started) appLock.returned()
+        }
+    }
+
+    /**
+     * The same for an [IntentSender] (`StartIntentSenderForResult`): Google Play's update screens in the
+     * Play build come back through here, and without it returning from one locked Locus.
+     */
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun startIntentSenderForResult(
+        intent: IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        appLock.expectReturn()
+        var started = false
+        try {
+            super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+            started = true
+        } finally {
+            if (!started) appLock.returned()
+        }
     }
 
     /** Back on screen: a trip that was expected is over (or never left, as a dialog-style picker). */
@@ -247,6 +280,8 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     StorageNotice()
     SavedKeysReset()
     ShareFailures(share)
+    // Never Play's own update prompt during setup.
+    StoreUpdateHost(canPrompt = backStack.lastOrNull() !is OnboardingRoute)
     val activity = androidx.activity.compose.LocalActivity.current
     // Never empty the back stack (NavDisplay requires an entry); leaving home closes the app.
     val pop: () -> Unit = { AppNavigation.back(backStack) { activity?.finish() } }
@@ -367,6 +402,38 @@ private fun SavedKeysReset() {
             SettingsLinkIn(text, destination = dev.locus.core.model.SettingsDestination.Diagnostics, beforeOpen = vm::notNow)
         }
         TextButton(onClick = vm::notNow, enabled = !busy) { Text(stringResource(DesignR.string.common_not_now)) }
+    }
+}
+
+/**
+ * Google Play's in-app updates in the Play build (docs/design/updates.md, "Play build"): starts Play's
+ * screens, asks Play again whenever Locus comes back to the front, and says "Update ready" once.
+ * Restart waits for a running agent task. Nothing in other builds.
+ */
+@Composable
+private fun StoreUpdateHost(canPrompt: Boolean, vm: StoreUpdateNoticeViewModel = hiltViewModel()) {
+    if (!vm.enabled) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.onFlowResult(it.resultCode) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(launcher) {
+        val detach = vm.attach { sender, fillIn, flagsMask, flagsValues ->
+            // Play answers on its own threads; the launcher belongs to the main one.
+            scope.launch {
+                runCatching {
+                    launcher.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).setFillInIntent(fillIn).setFlags(flagsValues, flagsMask).build())
+                }.onFailure { vm.onFlowResult(android.app.Activity.RESULT_CANCELED) } // Play's screen never opened: as if closed.
+            }
+        }
+        onDispose { detach() }
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(canPrompt) {
+        vm.onResume(canPrompt)
+        onPauseOrDispose {}
+    }
+    when (val notice = vm.notice.collectAsStateWithLifecycle().value) {
+        is StoreUpdateNotice.Ready -> dev.locus.feature.settings.StoreUpdateReadySheet(notice.busy, onRestart = vm::restart, onNotNow = vm::notNow)
+        StoreUpdateNotice.Restarting -> dev.locus.feature.settings.StoreUpdateRestartingSheet(onRestartNow = vm::restartNow, onNotNow = vm::cancelRestart)
+        null -> Unit
     }
 }
 
