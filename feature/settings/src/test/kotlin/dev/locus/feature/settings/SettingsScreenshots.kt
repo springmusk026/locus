@@ -485,7 +485,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     fun about() {
-        val vm = UpdatesViewModel(graph.updates())
+        val vm = UpdatesViewModel(graph.updates(), graph.storeUpdates())
         runBlocking { withTimeout(10_000) { vm.uiState.first { it.info != null } } }
         snap("settings-about", heightDp = 1600) { AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState()) }
     }
@@ -493,7 +493,7 @@ class SettingsScreenshots : ScreenshotTest() {
     /** A build with `-Plocus.privacyUrl`: Privacy policy under the privacy map. */
     @Test
     fun aboutPrivacyPolicy() {
-        val vm = UpdatesViewModel(graph.updates())
+        val vm = UpdatesViewModel(graph.updates(), graph.storeUpdates())
         runBlocking { withTimeout(10_000) { vm.uiState.first { it.info != null } } }
         snap("settings-about-privacy-policy", heightDp = 1700) {
             AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState(), privacyUrl = "https://example.org/locus/privacy")
@@ -570,7 +570,10 @@ class SettingsScreenshots : ScreenshotTest() {
     private val info = UpdateInfo(UpdateAvailability.Available, enabled = true, checkedAt = now - 2 * hour, installedVersion = "0.1.4")
 
     private fun updates(ui: UpdatesUiState) = @androidx.compose.runtime.Composable {
-        SettingsPageScaffold("About & privacy", onBack = {}) { updatesSection(ui, UpdateActions()) }
+        SettingsPageScaffold("About & privacy", onBack = {}) {
+            val store = ui.store
+            if (store != null) storeUpdatesSection(store, StoreUpdateActions()) else updatesSection(ui, UpdateActions())
+        }
     }
 
     @Test fun updatesUpToDate() = snap("settings-updates-up-to-date", heightDp = 500, content = updates(UpdatesUiState(info, UpdateState.UpToDate("0.1.4"))))
@@ -592,6 +595,44 @@ class SettingsScreenshots : ScreenshotTest() {
 
     /** Beta on, nothing newer: the switch is on under the daily check. */
     @Test fun updatesBetaUpToDate() = snap("settings-updates-beta-up-to-date", heightDp = 600, content = updates(UpdatesUiState(info.copy(beta = true), UpdateState.UpToDate("0.1.4"))))
+
+    // ---- The Play build's Updates section (installed from Google Play) and its app-wide notices
+
+    private fun store(state: dev.locus.core.data.updates.StoreUpdateState, busy: Boolean = false, restart: dev.locus.core.data.updates.StoreRestart = dev.locus.core.data.updates.StoreRestart.None) =
+        updates(UpdatesUiState(info, store = StoreUpdatesUi(state, busy, restart)))
+
+    @Test fun storeUpdatesUpToDate() = snap("settings-store-updates-up-to-date", heightDp = 500, content = store(dev.locus.core.data.updates.StoreUpdateState.UpToDate))
+    @Test fun storeUpdatesChecking() = snap("settings-store-updates-checking", heightDp = 500, content = store(dev.locus.core.data.updates.StoreUpdateState.Checking))
+    @Test fun storeUpdatesAvailable() = snap("settings-store-updates-available", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110)))
+    @Test fun storeUpdatesUrgentBusy() = snap(
+        "settings-store-updates-urgent-busy", heightDp = 900,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110, priority = 5, immediateAllowed = true), busy = true),
+    )
+    @Test fun storeUpdatesDownloading() = snap("settings-store-updates-downloading", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Downloading(12_300_000, 17_100_000)))
+    @Test fun storeUpdatesReady() = snap("settings-store-updates-ready", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Downloaded))
+    @Test fun storeUpdatesReadyBusy() = snap("settings-store-updates-ready-busy", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Downloaded, busy = true))
+    @Test fun storeUpdatesWaitingForTask() = snap(
+        "settings-store-updates-waiting", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Downloaded, busy = true, restart = dev.locus.core.data.updates.StoreRestart.WaitingForTask),
+    )
+    @Test fun storeUpdatesInstalling() = snap("settings-store-updates-installing", heightDp = 700, content = store(dev.locus.core.data.updates.StoreUpdateState.Installing))
+    @Test fun storeUpdatesStalled() = snap("settings-store-updates-stalled", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Stalled))
+    @Test fun storeUpdatesStalledBusy() = snap("settings-store-updates-stalled-busy", heightDp = 800, content = store(dev.locus.core.data.updates.StoreUpdateState.Stalled, busy = true))
+    @Test fun storeUpdatesFullScreenOnly() = snap(
+        "settings-store-updates-full-screen-only", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110, flexibleAllowed = false, immediateAllowed = true)),
+    )
+    @Test fun storeUpdatesFullScreenOnlyBusy() = snap(
+        "settings-store-updates-full-screen-only-busy", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Available(versionCode = 110, flexibleAllowed = false, immediateAllowed = true), busy = true),
+    )
+    @Test fun storeUpdatesNotOwned() = snap(
+        "settings-store-updates-not-owned", heightDp = 800,
+        content = store(dev.locus.core.data.updates.StoreUpdateState.Failed(dev.locus.core.data.updates.StoreUpdateProblem.NotOwned)),
+    )
+    @Test fun storeUpdateReadySheet() = snap("settings-store-update-ready-sheet") { StoreUpdateReadySheet(busy = false, onRestart = {}, onNotNow = {}) }
+    @Test fun storeUpdateReadySheetBusy() = snap("settings-store-update-ready-sheet-busy") { StoreUpdateReadySheet(busy = true, onRestart = {}, onNotNow = {}) }
+    @Test fun storeUpdateRestartingSheet() = snap("settings-store-update-restarting-sheet") { StoreUpdateRestartingSheet(onRestartNow = {}, onNotNow = {}) }
 
     // ---- Sheets
 

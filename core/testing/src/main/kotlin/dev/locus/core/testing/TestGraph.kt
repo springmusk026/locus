@@ -191,6 +191,7 @@ class TestGraph(
         database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets,
         // The time of day the fake was asked for, as the real one records it.
         DailySlots { id -> taskWork.timesOfDay[id]?.let { DailySlot(it, null) } },
+        dev.locus.core.data.tasks.TaskResultNotices { taskWork.resultsSeen += it },
     )
 
     /** remind_me's alarms and notifications, recorded instead of set (docs/design/phone-integrations.md). */
@@ -263,6 +264,13 @@ class TestGraph(
         dev.locus.core.data.updates.Updates(
             settingsRepository, dev.locus.core.data.updates.ReleaseSource(httpClient, now), updateCache, updateWork, updatePlatform, build, scope, io, "dev.locus", now,
         )
+
+    /**
+     * The store-update coordinator as the Play build makes it when the store installed Locus ([store]
+     * given), or as every other build does (null). Nothing runs while [busy] is false.
+     */
+    fun storeUpdates(store: dev.locus.core.data.updates.StoreUpdates? = null, busy: kotlinx.coroutines.flow.MutableStateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)) =
+        dev.locus.core.data.updates.StoreUpdateCoordinator(store, { busy.value }, busy, { true }, updateCache, scope)
 
     /**
      * Imports one read-only chat through the real importer, from a minimal export of [source]

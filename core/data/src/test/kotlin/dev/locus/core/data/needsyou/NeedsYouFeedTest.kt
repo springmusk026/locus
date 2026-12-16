@@ -54,6 +54,26 @@ class NeedsYouFeedTest {
     ) = needsYouFeed(states, proposals, tasks, titles, emptyMap(), lock, now) { key -> seen[key] ?: 0L }
 
     @Test
+    fun `a coding agent's permission, question and sign-in wait in Needs you too, a locked chat's redacted`() {
+        val call = dev.locus.core.data.acp.AcpToolCall("t1", "rm -rf build", dev.locus.core.data.acp.AcpToolKind.EXECUTE)
+        val agents = mapOf(
+            "b" to dev.locus.core.data.attention.AgentAsks(
+                "Claude",
+                permissions = listOf(dev.locus.core.data.acp.ExternalPermission(1, call, emptyList())),
+                signIn = true,
+            ),
+            "locked" to dev.locus.core.data.attention.AgentAsks("Codex", signIn = true),
+        )
+        val f = needsYouFeed(emptyMap(), emptyList(), emptyList(), titles, emptyMap(), locked, now, agents) { key -> if ("permission" in key) 9L else 5L }
+        assertEquals(listOf("agent:b:permission:1", "agent:b:sign-in", "agent:locked:sign-in"), f.waiting.map { it.key })
+        val first = f.waiting.first() as Waiting.Agent
+        assertEquals("Fix tests", first.chatTitle)
+        assertTrue(first.ask is dev.locus.core.data.attention.Attention.AgentPermission)
+        assertTrue(f.waiting.last().redacted)
+        assertEquals(3, f.count)
+    }
+
+    @Test
     fun `waiting items from every chat, newest first, with their chats' titles`() {
         val states = mapOf(
             "a" to RunState(approvals = listOf(approval("a", "c1"))),

@@ -30,6 +30,8 @@ data class UpdateCache(
     val notifiedVersion: String? = null,
     /** Whether [release] and [etag] came from the beta channel's list; the other channel doesn't reuse them. */
     val beta: Boolean = false,
+    /** The store version code Locus last opened the store's update screen for by itself (the Play build); each is asked once. */
+    val storePromptedVersion: Int = 0,
 )
 
 /** Reads and changes the [UpdateCache]; a DataStore in the app, a variable in tests. */

@@ -79,7 +79,7 @@ class GgufDownloadWorker @AssistedInject constructor(
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
-        val notificationId = NOTIFICATION_BASE + (id.hashCode() and 0xfff)
+        val notificationId = dev.locus.core.ondevice.DownloadNotificationIds.gguf(id)
         return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else ForegroundInfo(notificationId, notification)
     }
@@ -88,7 +88,6 @@ class GgufDownloadWorker @AssistedInject constructor(
         const val KEY_ID = "gguf-download"
         /** The LiteRT-LM downloads' channel: one "Model downloads" channel in Android's settings. */
         private const val CHANNEL = "model_downloads"
-        private const val NOTIFICATION_BASE = 0x6000
     }
 }
 

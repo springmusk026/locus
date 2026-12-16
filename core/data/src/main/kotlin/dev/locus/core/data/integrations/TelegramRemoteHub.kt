@@ -52,6 +52,9 @@ class TelegramRemoteHub @Inject constructor(
     private val runner: dagger.Lazy<AgentRunner>,
     private val conversations: ConversationRepository,
     private val integrityKey: IntegrityKey,
+    /** Every approval waiting, Locus's and the coding agents' (docs/design/needs-you.md). */
+    private val attention: dagger.Lazy<dev.locus.core.data.attention.AttentionList>,
+    private val externalAgents: dagger.Lazy<dev.locus.core.data.acp.ExternalAgents>,
 ) {
     private val started = AtomicBoolean(false)
     private val chatLock = Mutex()
@@ -63,10 +66,8 @@ class TelegramRemoteHub @Inject constructor(
         override suspend fun remote(): Pair<Boolean, Long> = settings.current().telegramRemote.let { it.inboundOn(now()) to it.since }
 
         override fun answer(callId: String, approve: Boolean): Boolean {
-            val agents = runner.get()
-            if (agents.pendingApprovals.none { it.callId == callId }) return false
-            agents.answer(callId, approve)
-            return true
+            val agentCall = dev.locus.core.data.attention.AgentTelegram.agentCall(callId)
+            return if (agentCall != null) answerAgent(agentCall.first, agentCall.second, approve) else answerOwn(callId, approve)
         }
 
         override suspend fun task(text: String): String = startTask(text)
@@ -77,6 +78,33 @@ class TelegramRemoteHub @Inject constructor(
 
         override fun now(): Long = System.currentTimeMillis()
     }
+
+    /** Locus's own approval [callId], answered by Telegram's button; false when it no longer waits. */
+    private fun answerOwn(callId: String, approve: Boolean): Boolean {
+        val agents = runner.get()
+        val waiting = agents.pendingApprovals.any { it.callId == callId }
+        if (waiting) agents.answer(callId, approve)
+        return waiting
+    }
+
+    /** A coding agent's permission request [id] in chat [chatId], answered by Telegram's button: allow or reject once. */
+    private fun answerAgent(chatId: String, id: Long, approve: Boolean): Boolean {
+        val ask = attention.get().items.value.map { it.attention }
+            .filterIsInstance<dev.locus.core.data.attention.Attention.AgentPermission>()
+            .firstOrNull { it.chatId == chatId && it.permission.id == id }
+        val option = ask?.let { dev.locus.core.data.attention.AgentTelegram.option(it, approve) }
+        return option != null && externalAgents.get().answerPermission(chatId, id, option)
+    }
+
+    /** Every approval waiting: Locus's own, then the coding agents' permission requests. */
+    private fun pendingApprovals(items: List<dev.locus.core.data.attention.AttentionItem>): List<dev.locus.core.agent.ApprovalRequest> =
+        items.mapNotNull {
+            when (val a = it.attention) {
+                is dev.locus.core.data.attention.Attention.Approval -> a.request
+                is dev.locus.core.data.attention.Attention.AgentPermission -> dev.locus.core.data.attention.AgentTelegram.request(a)
+                else -> null
+            }
+        }
 
     private val channel = TelegramRemote.Channel(
         http, host,
@@ -110,9 +138,8 @@ class TelegramRemoteHub @Inject constructor(
                 offeredTick.value++
                 return@collectLatest
             }
-            val agents = runner.get()
             combine(
-                agents.states.map { agents.pendingApprovals }.distinctUntilChanged { a, b -> a.map { it.callId } == b.map { it.callId } },
+                attention.get().items.map(::pendingApprovals).distinctUntilChanged { a, b -> a.map { it.callId } == b.map { it.callId } },
                 ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
             ) { pending, visible -> pending to visible }
                 .collect { (pending, visible) ->

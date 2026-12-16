@@ -7,7 +7,7 @@ Where Locus is published, and what only the owner can do. Updated 2026-11-05; th
 | GitHub releases | Live. One signed APK per ABI per release. | [RELEASING.md](RELEASING.md) |
 | F-Droid | Submitted 2026-11-05 as fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897), closed the same day as too new (Quality point 6: 3 months of development). Resubmit on or after 2027-01-31; 0.1.6 reproduces against its release APKs. | [FDROID.md](FDROID.md) |
 | IzzyOnDroid | Request text ready. Likely declined under its generative-AI policy; owner's call. | [FDROID.md](FDROID.md#izzyondroid) |
-| Google Play | **Closed testing** since 2026-12-08: 0.2.0 approved for the closed track; production access needs 12 testers for 14 days. Built with `-Plocus.store=play` (`:app:bundleRelease`), signed with the owner's upload key, Play App Signing. Testers join through the README's Google Play steps. | [research/google-play.md](research/google-play.md), [ROADMAP.md](ROADMAP.md#recommended-next-after-020) |
+| Google Play | **Closed testing** since 2026-12-08: 0.2.0 approved for the closed track; production access needs 12 testers for 14 days. Built with `-Plocus.store=play` (`:app:bundleRelease`), signed with the owner's upload key, Play App Signing. Testers join through the README's Google Play steps. Updates through Play's in-app updates (`:store:play`, only in this build; [updates](design/updates.md#play-build)). | [research/google-play.md](research/google-play.md), [ROADMAP.md](ROADMAP.md#recommended-next-after-020) |
 | Android developer verification | Not registered. Needed before the 2027 global rollout. | Below |
 
 ## Android developer verification
@@ -43,3 +43,13 @@ Sources, read 2026-11-03: [Android developer verification](https://developer.and
 6. **Only if F-Droid signs Locus with its own key** (the recipe's fallback without `binary`): download F-Droid's APK, take its SHA-256 fingerprint, and on `dev.locus` click **Add key** (under 50 F-Droid installs) or **Select key**, then follow the guide's upload steps with that APK.
 
 Nothing here has been registered; it needs the owner's identity and payment. Do it before the 2027 rollout starts, and preferably before submitting to F-Droid, so F-Droid users never see the "unverified developer" warning.
+
+## Google Play: in-app updates
+
+The Play build (`-Plocus.store=play`) includes `:store:play`, Google Play's in-app update library, and no other build does ([updates](design/updates.md#play-build)). What it means for releasing:
+
+- **Build**: `./gradlew :app:bundleRelease -Plocus.store=play -Plocus.privacyUrl=https://…` as before; the module comes in with the property. `gradle/verification-metadata.xml` lists the Play artifacts (app-update, core-common, play-services-basement, play-services-tasks), so the build verifies them like everything else.
+- **Testing before a release**: internal app sharing. Install version N from its sharing link, upload N+1 and open its link but don't tap Update, then open Locus: About shows the update, **Update** opens Play's screen, and **Restart to update** installs it. "Internal app sharing" must be on in the Play Store app's settings, and the account must own the app.
+- **Priority**: Play only takes `inAppUpdatePriority` from the Play Developer API (`Edits.tracks.releases`), not the Console. Uploading by hand gives every release priority 0, so Locus only asks by itself once an update is 3 days old. To push an urgent fix (priority 4 or 5: Play's full-screen update when no agent task runs), the release has to go through the API.
+- **Data safety**: Play's in-app updates are Play's own service on the phone; the Play Store app sends Google the app version and device details it always does. Locus sends nothing to its own servers. Mention it in the Data safety notes; the privacy map says the same.
+- **The GitHub and F-Droid builds** never include the module; CI checks the GitHub APK has no `com.google.android.play` or `com.google.android.gms` classes, and F-Droid's recipe deletes `store/play` before its scan ([FDROID.md](FDROID.md)).

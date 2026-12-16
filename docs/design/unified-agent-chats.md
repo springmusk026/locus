@@ -123,7 +123,7 @@ The agent chat drifted from the normal chat because it had its own copy of every
 4. **One composer and header** (the frame built, section 5; the composer still to move): the agent chat uses `LocusComposer` in an agent variant (the ACP model and thought level as the model and effort pills; plan, tools, budget, compare, voice and aside hidden) and the normal top bar.
 5. **Handoff:** picking an agent in a chat with history starts a new agent chat with a local digest of the chat's text (scrubbed of secrets, previewed and editable) as an `ExternalItem.Handoff`; the reverse attaches the agent transcript's digest to a new Locus chat as outside content. The source chat is never edited.
 6. **Agents screen, setup only:** its chats list and home's top-bar button go; entry points from the picker, Settings and projects; "Start a chat" after install or sign-in.
-7. **Leftovers:** hiding Locus-only actions in agent chats, Needs you entries for agent permission questions.
+7. **Leftovers:** hiding Locus-only actions in agent chats (open); Needs you entries for agent permission questions: **built 2026-12-16** ([needs you](needs-you.md), "One list"): an agent chat's permission requests, plan approval, questions and sign-in wait in Needs you, the waiting banner (also above the agent chat's dock and app-wide) and their own notifications, and Telegram offers its permissions.
 
 ## 7. Risks
 

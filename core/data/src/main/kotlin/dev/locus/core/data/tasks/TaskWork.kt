@@ -109,6 +109,19 @@ interface TaskWork {
     fun eventRuns(taskId: String): Flow<RunNowStatus?>
 }
 
+/** Takes down result notifications: [seen] when tasks' latest results were seen (docs/design/needs-you.md, "Finished"). */
+fun interface TaskResultNotices {
+    fun seen(taskIds: Collection<String>)
+}
+
+/** [TaskResultNotices] on Android's notifications. */
+internal class AndroidTaskResultNotices(private val context: Context) : TaskResultNotices {
+    override fun seen(taskIds: Collection<String>) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(context)
+        taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
+    }
+}
+
 /**
  * Each task's time of day and planned next run, when it runs at a time of day: what the home-screen
  * widget's "Next" line is worked out from. Apart from [TaskWork], which only schedules.
@@ -131,6 +144,7 @@ data class DailySlot(val minuteOfDay: Int, val planned: Long?)
 /** [TaskWork] on WorkManager. */
 internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
     private val work get() = WorkManager.getInstance(context)
+
     private val times by lazy { TaskTimes(context) }
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: () -> ZoneId = ZoneId::systemDefault

@@ -158,6 +158,9 @@ class PrivacyMapTest {
         assertEquals(UpdatesDestination.Manual, map(updates = info(UpdateAvailability.DebugBuild, false)).updates)
         assertEquals(UpdatesDestination.NotInBuild, map(updates = info(UpdateAvailability.DisabledInBuild, false)).updates)
         assertEquals(UpdatesDestination.Store, map(updates = info(UpdateAvailability.FromStore("com.android.vending"), false)).updates)
+        // The Play build installed from Play asks the Play Store app itself (docs/design/updates.md, "Play build").
+        val play = privacyMap(AppSettings(), { false }, PrivacyExtras(), info(UpdateAvailability.DisabledInBuild, false), now, playUpdates = true)
+        assertEquals(UpdatesDestination.PlayInApp, play.updates)
     }
 
     @Test

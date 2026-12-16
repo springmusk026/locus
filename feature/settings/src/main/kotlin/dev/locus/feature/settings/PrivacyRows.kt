@@ -95,6 +95,7 @@ internal fun updatesText(updates: UpdatesDestination): String {
         UpdatesDestination.Off -> stringResource(R.string.settings_privacy_updates_off, host)
         UpdatesDestination.NotInBuild -> stringResource(R.string.settings_privacy_updates_not_in_build)
         UpdatesDestination.Store -> stringResource(R.string.settings_privacy_updates_store)
+        UpdatesDestination.PlayInApp -> stringResource(R.string.settings_privacy_updates_play)
     }
 }
 
