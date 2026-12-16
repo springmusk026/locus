@@ -43,20 +43,30 @@ internal object AgentAskIntents {
     }
 
     /** [data] is the delivered intent's data string; [reply] the RemoteInput text, if any. Null for anything else. */
-    fun answer(data: String?, reply: String?): Answer? {
-        NotificationIntents.parts(data, PERMISSION)?.takeIf { it.size == 3 && it[0].isNotEmpty() && it[2].isNotEmpty() }?.let { p ->
-            return p[1].toLongOrNull()?.let { Answer.Permission(p[0], it, p[2]) }
-        }
-        NotificationIntents.parts(data, CHOICE)?.takeIf { it.size == 3 && it[0].isNotEmpty() }?.let { p ->
-            val id = p[1].toLongOrNull() ?: return null
-            return p[2].toIntOrNull()?.takeIf { it >= 0 }?.let { Answer.Choice(p[0], id, it) }
-        }
-        NotificationIntents.parts(data, REPLY)?.takeIf { it.size == 2 && it[0].isNotEmpty() }?.let { p ->
-            val id = p[1].toLongOrNull() ?: return null
-            return reply?.let { Answer.Reply(p[0], id, it) }
-        }
-        return null
+    fun answer(data: String?, reply: String?): Answer? =
+        permission(NotificationIntents.parts(data, PERMISSION)) ?: choice(NotificationIntents.parts(data, CHOICE))
+            ?: reply(NotificationIntents.parts(data, REPLY), reply)
+
+    /** chatId, request id, option id. */
+    private fun permission(p: List<String>?): Answer? =
+        p?.takeIf { it.size == PERMISSION_PARTS && it[0].isNotEmpty() && it[2].isNotEmpty() }
+            ?.let { parts -> parts[1].toLongOrNull()?.let { Answer.Permission(parts[0], it, parts[2]) } }
+
+    /** chatId, request id, button index. */
+    private fun choice(p: List<String>?): Answer? = p?.takeIf { it.size == CHOICE_PARTS && it[0].isNotEmpty() }?.let { parts ->
+        val id = parts[1].toLongOrNull()
+        val index = parts[2].toIntOrNull()?.takeIf { it >= 0 }
+        if (id == null || index == null) null else Answer.Choice(parts[0], id, index)
     }
+
+    /** chatId, request id; the text comes from RemoteInput. */
+    private fun reply(p: List<String>?, text: String?): Answer? = p?.takeIf { it.size == 2 && it[0].isNotEmpty() }?.let { parts ->
+        val id = parts[1].toLongOrNull()
+        if (id == null || text == null) null else Answer.Reply(parts[0], id, text)
+    }
+
+    private const val PERMISSION_PARTS = 3
+    private const val CHOICE_PARTS = 3
 }
 
 /** Where a notification's answer goes: the agent chats' sessions ([ExternalAgents]), or a fake in tests. */

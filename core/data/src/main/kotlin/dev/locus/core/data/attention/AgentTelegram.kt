@@ -17,11 +17,10 @@ object AgentTelegram {
 
     /** The chat and request id in [callId], or null when it is Locus's own call. */
     fun agentCall(callId: String): Pair<String, Long>? {
-        if (!callId.startsWith(PREFIX)) return null
-        val rest = callId.removePrefix(PREFIX)
-        val id = rest.substringBefore(':').toLongOrNull() ?: return null
-        val chatId = rest.substringAfter(':', "").takeIf { it.isNotEmpty() } ?: return null
-        return chatId to id
+        val rest = callId.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)
+        val id = rest?.substringBefore(':')?.toLongOrNull()
+        val chatId = rest?.substringAfter(':', "")?.takeIf { it.isNotEmpty() }
+        return if (id == null || chatId == null) null else chatId to id
     }
 
     /**

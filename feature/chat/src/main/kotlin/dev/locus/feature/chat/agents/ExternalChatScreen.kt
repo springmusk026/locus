@@ -257,10 +257,7 @@ internal fun ExternalChatScreen(
                 )
                 androidx.compose.foundation.layout.Column {
                     dev.locus.feature.chat.WaitingChatsSlot(waiting, actions.onOpenWaiting, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs))
-                    ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) {
-                        actions.onSend(text)
-                        text = ""
-                    }
+                    ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) { actions.onSend(text); text = "" }
                 }
             }
         },

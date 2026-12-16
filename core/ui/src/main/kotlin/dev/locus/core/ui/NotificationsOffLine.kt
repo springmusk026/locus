@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,14 +19,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.Tone
-
-/** Whether Locus may post notifications, as [NotificationsOffLine] reads it; set in screenshots, null: ask Android. */
-val LocalNotificationsEnabled = staticCompositionLocalOf<Boolean?> { null }
-
-/** Shows what's under [content] as if notifications were [enabled] (screenshots). */
-@Composable
-fun ProvideNotificationsEnabled(enabled: Boolean, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalNotificationsEnabled provides enabled, content = content)
 
 /**
  * "Notifications are off: you won't hear about approvals." with Turn on, which opens Android's notification
@@ -39,10 +29,9 @@ fun ProvideNotificationsEnabled(enabled: Boolean, content: @Composable () -> Uni
 @Composable
 fun NotificationsOffLine(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val forced = LocalNotificationsEnabled.current
-    var enabled by remember { mutableStateOf(forced ?: NotificationManagerCompat.from(context).areNotificationsEnabled()) }
-    LifecycleResumeEffect(forced) {
-        enabled = forced ?: NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var enabled by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
         onPauseOrDispose {}
     }
     if (enabled) return

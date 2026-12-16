@@ -87,8 +87,8 @@ data class QuestionReplies(
     /** The answer for the [index]th option's button; null when it doesn't make a valid answer. */
     fun choose(request: AcpElicitation, index: Int): AcpElicitAnswer.Accept? {
         val field = choice ?: return null
-        val option = field.options.getOrNull(index)?.takeIf { index < buttons } ?: return null
-        return valid(request, request.defaults() + (field.name to AcpElicitValue.Text(option.value)))
+        val option = field.options.getOrNull(index)?.takeIf { index < buttons }
+        return option?.let { valid(request, request.defaults() + (field.name to AcpElicitValue.Text(it.value))) }
     }
 
     /** The answer for Reply with [text]; null when it doesn't make a valid answer (the notification then opens the chat). */
@@ -104,8 +104,10 @@ data class QuestionReplies(
         private const val MAX_ACTIONS = 3
 
         /** What [request]'s notification can offer. */
-        fun of(request: AcpElicitation): QuestionReplies {
-            if (request.mode != AcpElicitation.Mode.FORM || !request.answerable) return QuestionReplies()
+        fun of(request: AcpElicitation): QuestionReplies =
+            if (request.mode == AcpElicitation.Mode.FORM && request.answerable) ofForm(request) else QuestionReplies()
+
+        private fun ofForm(request: AcpElicitation): QuestionReplies {
             val choices = request.fields.filterIsInstance<AcpElicitField.Choice>()
             val texts = request.fields.filterIsInstance<AcpElicitField.Text>()
             val choice = choices.singleOrNull()

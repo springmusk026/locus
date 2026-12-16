@@ -66,11 +66,8 @@ class TelegramRemoteHub @Inject constructor(
         override suspend fun remote(): Pair<Boolean, Long> = settings.current().telegramRemote.let { it.inboundOn(now()) to it.since }
 
         override fun answer(callId: String, approve: Boolean): Boolean {
-            dev.locus.core.data.attention.AgentTelegram.agentCall(callId)?.let { (chatId, id) -> return answerAgent(chatId, id, approve) }
-            val agents = runner.get()
-            if (agents.pendingApprovals.none { it.callId == callId }) return false
-            agents.answer(callId, approve)
-            return true
+            val agentCall = dev.locus.core.data.attention.AgentTelegram.agentCall(callId)
+            return if (agentCall != null) answerAgent(agentCall.first, agentCall.second, approve) else answerOwn(callId, approve)
         }
 
         override suspend fun task(text: String): String = startTask(text)
@@ -82,13 +79,21 @@ class TelegramRemoteHub @Inject constructor(
         override fun now(): Long = System.currentTimeMillis()
     }
 
+    /** Locus's own approval [callId], answered by Telegram's button; false when it no longer waits. */
+    private fun answerOwn(callId: String, approve: Boolean): Boolean {
+        val agents = runner.get()
+        val waiting = agents.pendingApprovals.any { it.callId == callId }
+        if (waiting) agents.answer(callId, approve)
+        return waiting
+    }
+
     /** A coding agent's permission request [id] in chat [chatId], answered by Telegram's button: allow or reject once. */
     private fun answerAgent(chatId: String, id: Long, approve: Boolean): Boolean {
         val ask = attention.get().items.value.map { it.attention }
             .filterIsInstance<dev.locus.core.data.attention.Attention.AgentPermission>()
-            .firstOrNull { it.chatId == chatId && it.permission.id == id } ?: return false
-        val option = dev.locus.core.data.attention.AgentTelegram.option(ask, approve) ?: return false
-        return externalAgents.get().answerPermission(chatId, id, option)
+            .firstOrNull { it.chatId == chatId && it.permission.id == id }
+        val option = ask?.let { dev.locus.core.data.attention.AgentTelegram.option(it, approve) }
+        return option != null && externalAgents.get().answerPermission(chatId, id, option)
     }
 
     /** Every approval waiting: Locus's own, then the coding agents' permission requests. */

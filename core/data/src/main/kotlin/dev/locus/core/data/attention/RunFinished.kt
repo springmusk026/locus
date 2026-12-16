@@ -99,12 +99,24 @@ data class TurnSnapshot(
 /** How an agent chat's turn ended going from [before] to [after], or null when nothing ended worth saying. Pure. */
 fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String?>? = when {
     // A message waiting for the agent to start didn't go: the start failed.
-    before.queued && !after.queued && !after.working && !after.ready && !after.signIn && after.problem != null -> RunEnd.NOT_SENT to null
+    notSent(before, after) -> RunEnd.NOT_SENT to null
     !before.working || after.working -> null
     // The user pressed Stop, or Locus stopped the agent: they know.
     before.stopping || after.lastNotice == ExternalItem.Notice.Kind.STOPPED -> null
     // Signing in is on the needs-you list instead.
     after.signIn -> null
+    else -> workedEnd(after)
+}
+
+/** A queued message stopped waiting without the agent starting, ready or asking for a sign-in: it never went. */
+private fun notSent(before: TurnSnapshot, after: TurnSnapshot): Boolean {
+    val idle = !after.working && !after.ready && !after.signIn
+    val dequeued = before.queued && !after.queued
+    return dequeued && idle && after.problem != null
+}
+
+/** How a turn that was working ended, as [after] shows it. */
+private fun workedEnd(after: TurnSnapshot): Pair<RunEnd, String?>? = when {
     after.failed != null -> RunEnd.FAILED to after.failed
     after.problem != null -> RunEnd.FAILED to null
     after.ready -> RunEnd.DONE to after.lastReply
@@ -113,8 +125,8 @@ fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String
 
 /** How an install ended, going from [before] to [after]; null while it runs, or when it was cancelled. Pure. */
 fun installEnd(before: AgentInstall?, after: AgentInstall?): RunEnd? {
-    if (before?.running != true || after == null || after.running || after.agentId != before.agentId) return null
-    return when (after.result) {
+    val ended = after?.takeIf { before?.running == true && !it.running && it.agentId == before.agentId }
+    return when (ended?.result) {
         AgentInstall.Result.DONE -> RunEnd.DONE
         AgentInstall.Result.FAILED, AgentInstall.Result.LINUX_MISSING -> RunEnd.FAILED
         AgentInstall.Result.CANCELLED, null -> null
@@ -123,8 +135,9 @@ fun installEnd(before: AgentInstall?, after: AgentInstall?): RunEnd? {
 
 /** How a Linux install or reinstall ended; null while it runs, for other operations, or when cancelled. Pure. */
 fun linuxEnd(before: LinuxSetupState, after: LinuxSetupState): RunEnd? {
-    if (!before.running || after.running || after.cancelled) return null
-    if (before.operation != LinuxOperation.Install && before.operation != LinuxOperation.Reinstall) return null
+    val installing = before.operation == LinuxOperation.Install || before.operation == LinuxOperation.Reinstall
+    val ended = before.running && !after.running && !after.cancelled
+    if (!installing || !ended) return null
     return if (after.error != null) RunEnd.FAILED else RunEnd.DONE
 }
 

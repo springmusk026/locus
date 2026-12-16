@@ -82,16 +82,17 @@ data class AcpElicitation(
             val requestId = (params["requestId"] as? JsonPrimitive)?.content
             if (sessionId == null && requestId == null) return null
             return when (params["mode"].str()) {
-                "form" -> if (!form) null else parseForm(params["requestedSchema"].obj() ?: return null, message, sessionId, toolCallId, requestId)
-                "url" -> if (!url) {
-                    null
-                } else {
-                    val link = params["url"].str()?.takeIf { it.isNotBlank() } ?: return null
-                    val id = params["elicitationId"].str()?.takeIf { it.isNotEmpty() } ?: return null
-                    AcpElicitation(Mode.URL, message, sessionId, toolCallId, requestId, url = link, elicitationId = id)
-                }
+                "form" -> params["requestedSchema"].obj()?.takeIf { form }?.let { parseForm(it, message, sessionId, toolCallId, requestId) }
+                "url" -> if (url) parseUrl(params, message, sessionId, toolCallId, requestId) else null
                 else -> null
             }
+        }
+
+        /** A URL-mode request: null without the address or the id `elicitation/complete` will name. */
+        private fun parseUrl(params: JsonObject, message: String, sessionId: String?, toolCallId: String?, requestId: String?): AcpElicitation? {
+            val link = params["url"].str()?.takeIf { it.isNotBlank() }
+            val id = params["elicitationId"].str()?.takeIf { it.isNotEmpty() }
+            return if (link == null || id == null) null else AcpElicitation(Mode.URL, message, sessionId, toolCallId, requestId, url = link, elicitationId = id)
         }
 
         private fun parseForm(schema: JsonObject, message: String, sessionId: String?, toolCallId: String?, requestId: String?): AcpElicitation {
@@ -221,18 +222,26 @@ sealed interface AcpElicitField {
         private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
         private val DATE_TIME = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})""")
 
-        private fun Text.textProblem(text: String): AcpElicitProblem? {
+        private fun Text.textProblem(text: String): AcpElicitProblem? = shapeProblem(text) ?: formatProblem(text)
+
+        /** Length and pattern. */
+        private fun Text.shapeProblem(text: String): AcpElicitProblem? {
             val length = text.codePointCount(0, text.length)
             return when {
                 minLength != null && length < minLength -> AcpElicitProblem.TOO_SHORT
                 maxLength != null && length > maxLength -> AcpElicitProblem.TOO_LONG
                 pattern != null && runCatching { !Regex(pattern.orEmpty()).containsMatchIn(text) }.getOrDefault(false) -> AcpElicitProblem.PATTERN
-                format == "email" && !EMAIL.matches(text) -> AcpElicitProblem.EMAIL
-                format == "uri" && runCatching { java.net.URI(text).scheme == null }.getOrDefault(true) -> AcpElicitProblem.URI
-                format == "date" && !DATE.matches(text) -> AcpElicitProblem.DATE
-                format == "date-time" && !DATE_TIME.matches(text) -> AcpElicitProblem.DATE_TIME
                 else -> null
             }
+        }
+
+        /** The declared format: email, uri, date or date-time. */
+        private fun Text.formatProblem(text: String): AcpElicitProblem? = when (format) {
+            "email" -> AcpElicitProblem.EMAIL.takeUnless { EMAIL.matches(text) }
+            "uri" -> AcpElicitProblem.URI.takeIf { runCatching { java.net.URI(text).scheme == null }.getOrDefault(true) }
+            "date" -> AcpElicitProblem.DATE.takeUnless { DATE.matches(text) }
+            "date-time" -> AcpElicitProblem.DATE_TIME.takeUnless { DATE_TIME.matches(text) }
+            else -> null
         }
 
         private fun Multi.multiProblem(picked: List<String>): AcpElicitProblem? = when {
@@ -284,14 +293,20 @@ sealed interface AcpElicitField {
                     Number(name, title, description, required, default, integer, schema.num("minimum"), schema.num("maximum"))
                 }
                 "boolean" -> Bool(name, title, description, required, schema["default"].bool()?.let(AcpElicitValue::Bool))
-                "array" -> {
-                    val items = schema["items"].obj() ?: return null
-                    val options = options(items["anyOf"]) ?: items["enum"].arr().mapNotNull { it.str() }.takeIf { items["type"].str() == "string" && it.isNotEmpty() }?.map { AcpElicitOption(it, it) }
-                        ?: return null
-                    val default = schema["default"].arr().mapNotNull { it.str() }.filter { d -> options.any { it.value == d } }.takeIf { (schema["default"] as? JsonArray) != null }
-                    Multi(name, title, description, required, default?.let(AcpElicitValue::Many), options, schema.int("minItems"), schema.int("maxItems"))
-                }
+                "array" -> parseMulti(name, title, description, required, schema)
                 else -> null
+            }
+        }
+
+        /** A multi-select (an array of string options); null for any other array. */
+        private fun parseMulti(name: String, title: String?, description: String?, required: Boolean, schema: JsonObject): Multi? {
+            val items = schema["items"].obj()
+            val options = items?.let { i ->
+                options(i["anyOf"]) ?: i["enum"].arr().mapNotNull { it.str() }.takeIf { i["type"].str() == "string" && it.isNotEmpty() }?.map { AcpElicitOption(it, it) }
+            }
+            return options?.let { opts ->
+                val default = schema["default"].arr().mapNotNull { it.str() }.filter { d -> opts.any { it.value == d } }.takeIf { (schema["default"] as? JsonArray) != null }
+                Multi(name, title, description, required, default?.let(AcpElicitValue::Many), opts, schema.int("minItems"), schema.int("maxItems"))
             }
         }
 

@@ -158,8 +158,7 @@ internal fun WaitingChatsSlot(state: WaitingBannerState?, onOpen: (String) -> Un
  * the chat that has waited longest.
  */
 @Composable
-fun AppWaitingBanner(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    val viewModel: WaitingChatsViewModel = hiltViewModel()
+fun AppWaitingBanner(onOpen: (String) -> Unit, modifier: Modifier = Modifier, viewModel: WaitingChatsViewModel = hiltViewModel()) {
     val entries = viewModel.entries.collectAsStateWithLifecycle().value
     WaitingChatsSlot(androidx.compose.runtime.remember(entries) { waitingBanner(entries, exclude = emptySet()) }, onOpen, modifier)
 }

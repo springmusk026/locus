@@ -2,6 +2,7 @@ package dev.locus
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -188,6 +189,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * A chat waiting for the user, on the screens away from the chats (docs/design/needs-you.md); home and the chats
+ * show it themselves, and screens with their own bottom controls (terminal, browser) don't.
+ */
+@Composable
+private fun BoxScope.AppWaitingOverlay(route: NavKey?, onOpen: (String) -> Unit) {
+    if (!waitingBannerShown(route)) return
+    dev.locus.feature.chat.AppWaitingBanner(
+        onOpen = onOpen,
+        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = Sizes.contentMax)
+            .navigationBarsPadding().imePadding() // design-exception: an overlay above every screen, outside any LocusScreen, so it keeps clear of the bars itself
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+    )
+}
+
 @Composable
 private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
@@ -250,16 +266,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
                 setupEntries(backStack, pop)
             },
         )
-        // A chat waiting for the user, on the screens away from the chats (docs/design/needs-you.md); home and
-        // the chats show it themselves, and screens with their own bottom controls (terminal, browser) don't.
-        if (waitingBannerShown(backStack.lastOrNull())) {
-            dev.locus.feature.chat.AppWaitingBanner(
-                onOpen = { id -> AppNavigation.openChat(backStack, id) },
-                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = Sizes.contentMax)
-                    .navigationBarsPadding().imePadding()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            )
-        }
+        AppWaitingOverlay(backStack.lastOrNull()) { id -> AppNavigation.openChat(backStack, id) }
     }
     } // ProvideSettingsLinks
 }

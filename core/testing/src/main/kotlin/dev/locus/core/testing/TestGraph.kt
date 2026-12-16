@@ -191,6 +191,7 @@ class TestGraph(
         database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets,
         // The time of day the fake was asked for, as the real one records it.
         DailySlots { id -> taskWork.timesOfDay[id]?.let { DailySlot(it, null) } },
+        dev.locus.core.data.tasks.TaskResultNotices { taskWork.resultsSeen += it },
     )
 
     /** remind_me's alarms and notifications, recorded instead of set (docs/design/phone-integrations.md). */

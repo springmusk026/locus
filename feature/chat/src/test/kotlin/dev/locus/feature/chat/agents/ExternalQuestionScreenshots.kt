@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import android.app.NotificationManager
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -26,10 +28,11 @@ import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.agent.WaitingKind
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.screenshot.ScreenshotTest
-import dev.locus.core.ui.ProvideNotificationsEnabled
 import dev.locus.feature.chat.WaitingBannerState
 import dev.locus.feature.chat.WaitingEntry
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 /**
  * A coding agent's questions (ACP elicitation, docs/design/external-agents.md, "Questions"): each kind of field, a
@@ -136,8 +139,10 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
 
     /** Notifications are off: the permission card says the next request would go unnoticed, with Turn on. */
     @Test
-    fun notificationsOff() = snap("external-permission-notifications-off", heightDp = 900) {
-        ProvideNotificationsEnabled(false) {
+    fun notificationsOff() {
+        val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(NotificationManager::class.java)
+        shadowOf(manager).setNotificationsEnabled(false)
+        snap("external-permission-notifications-off", heightDp = 900) {
             OnBackground { PermissionCard(ExternalPermission(1, ask, options), claude.name) { _, _ -> } }
         }
     }

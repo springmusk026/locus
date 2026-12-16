@@ -107,9 +107,19 @@ interface TaskWork {
 
     /** Where [taskId]'s event runs stand: RUNNING while one runs, QUEUED while one waits, null when none does. */
     fun eventRuns(taskId: String): Flow<RunNowStatus?>
+}
 
-    /** [taskIds]' latest results were seen: their result notifications go (docs/design/needs-you.md, "Finished"). */
-    fun resultsSeen(taskIds: Collection<String>)
+/** Takes down result notifications: [seen] when tasks' latest results were seen (docs/design/needs-you.md, "Finished"). */
+fun interface TaskResultNotices {
+    fun seen(taskIds: Collection<String>)
+}
+
+/** [TaskResultNotices] on Android's notifications. */
+internal class AndroidTaskResultNotices(private val context: Context) : TaskResultNotices {
+    override fun seen(taskIds: Collection<String>) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(context)
+        taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
+    }
 }
 
 /**
@@ -135,10 +145,6 @@ data class DailySlot(val minuteOfDay: Int, val planned: Long?)
 internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
     private val work get() = WorkManager.getInstance(context)
 
-    override fun resultsSeen(taskIds: Collection<String>) {
-        val manager = androidx.core.app.NotificationManagerCompat.from(context)
-        taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
-    }
     private val times by lazy { TaskTimes(context) }
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: () -> ZoneId = ZoneId::systemDefault

@@ -19,6 +19,12 @@ object ProviderErrorText {
     /** The provider's message, cut to this length for the chat. */
     private const val MAX_MESSAGE_CHARS = 500
 
+    /** Request Header Fields Too Large (RFC 6585). */
+    private const val HEADERS_TOO_LARGE_STATUS = 431
+
+    /** nginx's own "Request Header Too Large". */
+    private const val NGINX_HEADERS_TOO_LARGE_STATUS = 494
+
     /** The message for a failed response from [provider]. */
     fun message(provider: String, status: Int, body: String): String = messageText(provider, status, body).english
 
@@ -53,7 +59,8 @@ object ProviderErrorText {
      * fixed headers and the user's custom headers, so one of the last two is what to check.
      */
     fun headersTooLarge(status: Int, title: String?): Boolean =
-        status == 431 || status == 494 || (status == 400 && title != null && HEADER_TOO_LARGE.containsMatchIn(title))
+        status == HEADERS_TOO_LARGE_STATUS || status == NGINX_HEADERS_TOO_LARGE_STATUS ||
+            (status == 400 && title != null && HEADER_TOO_LARGE.containsMatchIn(title))
 
     /** Whether [text] holds HTML or XML tags. */
     fun isMarkup(text: String): Boolean = TAG.containsMatchIn(text)
@@ -75,7 +82,7 @@ object ProviderErrorText {
             404 -> of(LlmErrorText.Kind.NOT_FOUND)
             408 -> of(LlmErrorText.Kind.TIMED_OUT)
             413 -> of(LlmErrorText.Kind.TOO_LARGE)
-            431, 494 -> of(LlmErrorText.Kind.HEADERS_TOO_LARGE, status.toString())
+            HEADERS_TOO_LARGE_STATUS, NGINX_HEADERS_TOO_LARGE_STATUS -> of(LlmErrorText.Kind.HEADERS_TOO_LARGE, status.toString())
             429 -> of(LlmErrorText.Kind.RATE_LIMITED)
             500 -> of(LlmErrorText.Kind.INTERNAL_ERROR)
             502 -> of(LlmErrorText.Kind.BAD_GATEWAY)
