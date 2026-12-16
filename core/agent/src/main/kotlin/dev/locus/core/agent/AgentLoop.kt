@@ -20,6 +20,7 @@ import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.Conversation
+import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
@@ -30,6 +31,7 @@ import dev.locus.core.model.Role
 import dev.locus.core.model.startsTurn
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -56,6 +58,9 @@ import java.io.IOException
 interface TranscriptStore {
     suspend fun append(message: Message)
     suspend fun record(entry: AuditEntry)
+
+    /** The provider refused the chat's strict tool schemas ([ChatEvent.StrictOff]): record that the chat sends none from now on. */
+    suspend fun strictOff(conversationId: String) = Unit
 }
 
 data class ApprovalRequest(
@@ -635,6 +640,8 @@ class AgentLoop(
         var compactedAtStep = Int.MIN_VALUE / 2
         // Whether this run already sent its completion-check note (the transcript is checked too, for the task).
         var completionAsked = false
+        // Whether the MCP servers' tools were fetched for provider-native search before the first request (DiscoverableTools.warm).
+        var warmed = false
         // Stops a model that keeps calling tools it can't use, whatever the model (ToolLoopGuard).
         val loopGuard = ToolLoopGuard(unattended = config.unattended)
         // Set once the budget stopped the run and it's finishing from what it has ([AgentConfig.budgetWrapUp]):
@@ -692,6 +699,7 @@ class AgentLoop(
     /** One step: its request, the reply, then the end of the task or the reply's calls and the step boundary. Null: another step. */
     private suspend fun FlowCollector<AgentEvent>.step(s: StepRun): Outcome? = with(s) {
         emit(AgentEvent.StepStarted(step))
+        warmDiscovery(s)
         send(s)?.let { return it }
         val turn = streamed.turn
         val replied = storeReply(s)
@@ -704,6 +712,13 @@ class AgentLoop(
         // transcript, and the next request sees it.
         if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
         stop
+    }
+
+    /** Before the run's first request: remote MCP servers not listed yet are listed (briefly), so native tool search offers their typed tools. */
+    private suspend fun warmDiscovery(s: StepRun) {
+        if (s.warmed) return
+        s.warmed = true
+        if (tools.discovers) runCatching { tools.discoverable?.warm() }.onFailure { if (it is CancellationException) throw it }
     }
 
     /**
@@ -719,8 +734,8 @@ class AgentLoop(
             // cleared only past a cold-cache boundary, for the model serving it (rebuilt after a fallback).
             val build = {
                 ChatRequest(
-                    conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), tools.specs, cacheKey,
-                    taskBudget = serverBudget, deferredTools = tools.requestDeferred(), longCache = config.longCache,
+                    conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), specsFor(conversation.id), cacheKey,
+                    taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
                 ).also { request = it }
             }
             val e = attempt(s, build) { request } ?: break
@@ -749,7 +764,7 @@ class AgentLoop(
      */
     private suspend fun FlowCollector<AgentEvent>.attempt(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? = with(s) {
         try {
-            streamed = streamWithRetry(build(), serving, rebuild = build)
+            streamed = streamWithRetry(build(), serving, rebuild = build, conversationId = conversation.id)
             sent = last()
             null
         } catch (e: CancellationException) {
@@ -829,9 +844,9 @@ class AgentLoop(
             // but still answer every call so the transcript stays valid for the next request.
             StopReason.REFUSAL -> turn.toolCalls.map { skipped(it, "Not run: the response was declined.") }
             StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
-            else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint)
+            else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint, DiscoveryTools.notes(conversation.toolDiscovery))
             }
-        }
+        }.let { if (interrupted) it else loopGuard.hint(turn.toolCalls, it) }
         appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
         if (interrupted) return Outcome.Interrupted
         // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
@@ -908,8 +923,8 @@ class AgentLoop(
         early.tried = true
         val covered = transcript.toList()
         val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
-        val request = Compaction.request(conversation.systemPrompt, covered, tools.specs, cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
-            .copy(deferredTools = tools.requestDeferred())
+        val request = Compaction.request(conversation.systemPrompt, covered, specsFor(conversation.id), cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
+            .copy(deferredTools = deferredFor(conversation.id))
         // If it's cancelled before it comes back, its prompt is counted from this: the context plus the
         // question, the part the last request read or wrote in the provider's cache read from it again.
         val cached = turn.usage?.takeIf { it.cacheRead > 0 || it.cacheWrite > 0 }?.input ?: 0
@@ -1169,8 +1184,8 @@ class AgentLoop(
         for (attempt in 1..MAX_COMPACTION_TRIES) {
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
             try {
-                val summaryRequest = Compaction.request(conversation.systemPrompt, source, tools.specs, cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
-                summary = complete(summaryRequest.copy(deferredTools = tools.requestDeferred()), serving.model)
+                val summaryRequest = Compaction.request(conversation.systemPrompt, source, specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
+                summary = complete(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model)
                 break
             } catch (e: CancellationException) {
                 throw e
@@ -1369,6 +1384,23 @@ class AgentLoop(
     /** Why a run ended on a context-overflow error, and what the user can do about it. */
     private fun overflowText(e: Exception, model: String, summarised: Boolean) = ContextOverflowText(model, summarised, e.message.orEmpty().take(500))
 
+    /**
+     * Chats whose provider refused their strict tool schemas in this loop ([ChatEvent.StrictOff]); recorded on the chat
+     * too ([TranscriptStore.strictOff]), so its later runs start strict-off from [ToolRegistry.strict].
+     */
+    private val looseChats: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun strictRefused(conversationId: String) {
+        if (looseChats.add(conversationId)) store.strictOff(conversationId)
+    }
+
+    /** The declared tools for [conversationId]'s requests: strict as the chat was made, until the provider refuses strict. */
+    private fun specsFor(conversationId: String): List<ToolSpec> =
+        if (conversationId in looseChats) tools.specs.map { if (it.strict) it.copy(strict = false) else it } else tools.specs
+
+    private fun deferredFor(conversationId: String): List<ToolSpec> =
+        tools.requestDeferred().let { d -> if (conversationId in looseChats) d.map { if (it.strict) it.copy(strict = false) else it } else d }
+
     /** How long a model turn took, on the attempt that succeeded (see [ReplyInfo]). */
     private class Timing(val firstTokenMs: Long?, val totalMs: Long)
 
@@ -1391,7 +1423,12 @@ class AgentLoop(
      * is discarded, never sent on, so a reply is never stitched from two models. Each model gets its
      * own retries. A dropped connection doesn't switch: it's the phone's network, not the model.
      */
-    private suspend fun FlowCollector<AgentEvent>.streamWithRetry(first: ChatRequest, serving: Serving, rebuild: () -> ChatRequest = { first }): Streamed {
+    private suspend fun FlowCollector<AgentEvent>.streamWithRetry(
+        first: ChatRequest,
+        serving: Serving,
+        rebuild: () -> ChatRequest = { first },
+        conversationId: String? = null,
+    ): Streamed {
         var request = first
         var attempt = 0
         while (true) {
@@ -1424,6 +1461,7 @@ class AgentLoop(
                             emit(AgentEvent.ToolCallStarted(event.id, event.name))
                         }
                         is ChatEvent.Completed -> completed = event.turn
+                        ChatEvent.StrictOff -> conversationId?.let { strictRefused(it) }
                     }
                 }
                 stopThinking()
@@ -1486,11 +1524,14 @@ class AgentLoop(
         transcript: List<Message>,
         review: RunReview?,
         taint: RunTaint,
+        /** Whether the chat's prompt knows Locus's conversion notes ([DiscoveryTools.notes]); without, values are converted silently. */
+        notes: Boolean = false,
     ): List<Part.ToolResult> {
         val results = mutableListOf<Part.ToolResult>()
         // A call_tool becomes the call of the tool it names before anything else looks at it (see
         // ToolRegistry.resolve), so it runs exactly as a direct call would.
-        val resolved = calls.map { tools.resolve(it) }
+        val resolved = calls.map { tools.resolve(it) }.map { coerced(conversationId, it, transcript, review, taint) }
+            .map { if (notes) it else it.copy(note = null) }
         // How many calls were started: the one being handled when something fails may have run.
         var started = 0
         try {
@@ -1524,6 +1565,25 @@ class AgentLoop(
             throw e
         }
         return results
+    }
+
+    /**
+     * [resolved] with exact, safe type fixes to its arguments ([Tool.coerce]: `"5"` → 5 for an integer), so every
+     * check after this, the approval card and the call itself see the fixed values. The model's own call stays as
+     * it was in the transcript; its result ends with a note naming what was converted ([ResolvedCall.note]).
+     */
+    private suspend fun coerced(conversationId: String, resolved: ResolvedCall, transcript: List<Message>, review: RunReview?, taint: RunTaint): ResolvedCall {
+        val tool = tools[resolved.call.name]?.takeIf { resolved.error == null }
+        val args = tool?.let { runCatching { LlmJson.parseToJsonElement(resolved.call.argumentsJson) as JsonObject }.getOrNull() }?.takeIf { INVALID_INPUT_KEY !in it }
+        val c = if (tool == null || args == null) {
+            null
+        } else {
+            withContext(callContext(conversationId, resolved.call.id, transcript, review, taint) + ChatScope.element(limits.project)) {
+                runCatching { tool.coerce(args) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            }
+        }
+        val value = c?.takeIf { it.changed }?.value as? JsonObject
+        return if (value == null) resolved else resolved.copy(call = resolved.call.copy(argumentsJson = value.toString()), note = c?.note())
     }
 
     /**
@@ -1678,6 +1738,8 @@ class AgentLoop(
         val result: ToolResult,
         val review: ReviewAudit?,
         val startedAt: Long,
+        /** What Locus converted before the call ([coerced]), added to the result by [settle]. */
+        val note: String? = null,
     )
 
     private suspend fun FlowCollector<AgentEvent>.execute(
@@ -1710,7 +1772,7 @@ class AgentLoop(
             else -> validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeAndRun(conversationId, call, tool, args, transcript, review, taint)
         }
-        return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt)
+        return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt, resolved.note)
     }
 
     private suspend fun FlowCollector<AgentEvent>.finish(conversationId: String, ran: Ran, taint: RunTaint): Part.ToolResult {
@@ -1779,7 +1841,10 @@ class AgentLoop(
         // It says who let an asking call run, so the model can't tell the user "after you approved it" when the
         // reviewer or a saved rule did (approvalLine). Last, so results read by their first line (a command's exit
         // code, a helper's report) read the same.
-        val content = approvalLine(decision)?.let { line -> "${bounded.content}\n\n$line" } ?: bounded.content
+        // Before it, what Locus converted before the call ([coerced]), so the model learns without a failed call. Both after
+        // bound(), so neither is cut off with a long result or saved to its file.
+        val noted = ran.note?.let { "${bounded.content}\n\n$it" } ?: bounded.content
+        val content = approvalLine(decision)?.let { line -> "$noted\n\n$line" } ?: noted
         return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images) to event
     }
 

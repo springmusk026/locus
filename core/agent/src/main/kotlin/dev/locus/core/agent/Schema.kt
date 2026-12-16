@@ -9,8 +9,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -50,7 +48,9 @@ class ObjectSchema {
 /**
  * Checks arguments against a tool's declared object schema (required keys and primitive types).
  * Needed because streamed tool input is not validated by the provider. Returns an error message
- * for the model, or null when the arguments are acceptable.
+ * for the model, or null when the arguments are acceptable. A wrong type names the value sent and,
+ * when it can be worked out from it, what to send instead (the agent loop has already made the exact
+ * conversions, see [JsonSchemas.coerce], so what's left here is what the model must change itself).
  */
 fun validateArguments(schema: JsonObject, args: JsonObject): String? {
     val properties = schema["properties"] as? JsonObject ?: JsonObject(emptyMap())
@@ -58,27 +58,22 @@ fun validateArguments(schema: JsonObject, args: JsonObject): String? {
     required.filter { args[it] == null || args[it] is JsonNull }.takeIf { it.isNotEmpty() }?.let {
         return "Missing required argument(s): ${it.joinToString()}"
     }
-    for ((key, value) in args) {
-        val declared = properties[key] as? JsonObject ?: return "Unknown argument '$key'"
-        val type = declared["type"]?.jsonPrimitive?.contentOrNull ?: continue
-        if (!matchesType(type, value)) return "Argument '$key' must be of type $type"
-    }
-    return null
+    return args.entries.firstNotNullOfOrNull { (key, value) -> argumentProblem(properties, key, value) }
 }
 
-private fun matchesType(type: String, value: JsonElement): Boolean {
-    if (value is JsonNull) return true
-    val primitive = value as? JsonPrimitive
-    return when (type) {
-        "string" -> primitive?.isString == true
-        "integer" -> primitive != null && !primitive.isString && primitive.intOrNull != null
-        "boolean" -> primitive != null && !primitive.isString && primitive.booleanOrNull != null
-        "object" -> runCatching { value.jsonObject }.isSuccess
-        "array" -> runCatching { value.jsonArray }.isSuccess
-        else -> true
-    }
+/** What's wrong with argument [key]'s [value], or null when it fits (or its type isn't one Locus checks). */
+private fun argumentProblem(properties: JsonObject, key: String, value: JsonElement): String? {
+    val declared = properties[key] as? JsonObject
+        ?: return "Unknown argument '$key'. This tool takes: ${properties.keys.joinToString().ifEmpty { "no arguments" }}."
+    val type = (declared["type"] as? JsonPrimitive)?.contentOrNull
+    val fits = type == null || value is JsonNull || SchemaValues.matches(type, value)
+    val problem = if (fits) null else JsonSchemas.problems(buildJsonObject { putJsonObject("properties") { put(key, declared) } }, buildJsonObject { put(key, value) }).firstOrNull()
+    return if (fits) null else "Argument '$key': " + (problem?.substringAfter(": ") ?: "expected $type, got ${SchemaValues.describe(value)}")
 }
 
 fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+/** [key] as an Int: `5`, `5.0` and `"5"` alike; null when absent, not a whole number, or outside Int's range. */
+fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { p ->
+    p.intOrNull ?: p.content.toBigDecimalOrNull()?.let { d -> runCatching { d.intValueExact() }.getOrNull() }
+}
 fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull

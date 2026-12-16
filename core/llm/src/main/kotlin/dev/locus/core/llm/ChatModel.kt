@@ -120,6 +120,12 @@ sealed interface ChatEvent {
     data class ReasoningDelta(val text: String) : ChatEvent
     data class ToolCallStarted(val id: String, val name: String) : ChatEvent
     data class Completed(val turn: AssistantTurn) : ChatEvent
+
+    /**
+     * The provider refused the request's strict tool schemas, and the adapter sent it once more without strict
+     * ([StrictFallback]); what follows is that request's reply. The agent loop keeps strict off for the chat.
+     */
+    data object StrictOff : ChatEvent
 }
 
 /** One provider endpoint. Implementations translate [ChatRequest] to a wire format and stream back. */

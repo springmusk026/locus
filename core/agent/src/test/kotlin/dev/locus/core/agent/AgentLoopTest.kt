@@ -134,7 +134,7 @@ class AgentLoopTest {
         assertEquals(0, tool.runs)
         assertEquals(listOf(ApprovalDecision.INVALID_INPUT, ApprovalDecision.INVALID_INPUT), store.audit.map { it.decision })
         assertTrue("INVALID_JSON" in store.messages[1].toolResults.single().content)
-        assertTrue("type string" in store.messages[3].toolResults.single().content)
+        assertTrue("Argument 'path': expected string, got number 5" in store.messages[3].toolResults.single().content)
     }
 
     @Test

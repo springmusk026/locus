@@ -92,7 +92,11 @@ class ToolDiscoveryChatsTest {
         val v1 = g.conversations.create(quiet.defaultProviderId)
         g.conversations.discoveryForNewChats = DiscoveryTools.CURRENT
         val v2 = g.conversations.create(quiet.defaultProviderId)
-        assertEquals("v2", v2.toolDiscovery)
+        // v3 declares v2's set (browser_login included) and adds strict tool definitions.
+        assertEquals("v3", v2.toolDiscovery)
+        // Strict tool definitions are for new chats only: an older chat's tools go out exactly as before.
+        assertTrue(g.tools.forChat(v2).let { r -> r.specs.all { it.strict } && r.deferredSpecs.all { it.strict } })
+        assertTrue(g.tools.forChat(v1).let { r -> r.specs.none { it.strict } && r.deferredSpecs.none { it.strict } })
 
         val (v1Tools, v1Wire) = g.declared(v1.id, "hi")
         val (v2Tools, v2Wire) = g.declared(v2.id, "hi")
@@ -105,6 +109,33 @@ class ToolDiscoveryChatsTest {
         assertEquals(v2.systemPrompt, g.conversations.get(v2.id)!!.systemPrompt)
         assertEquals(v1Wire, g.declared(v1.id, "again").second)
         assertEquals(v2Wire, g.declared(v2.id, "again").second)
+    }
+
+    @Test
+    fun `a v2 chat never sends strict, and a v3 chat whose provider refused strict stays without it`() = runTest {
+        val g = graph()
+        g.conversations.discoveryForNewChats = "v2"
+        val v2 = g.conversations.create(quiet.defaultProviderId)
+        assertEquals("v2", v2.toolDiscovery)
+        assertTrue(g.tools.forChat(v2).let { r -> r.specs.none { it.strict } && r.deferredSpecs.none { it.strict } })
+        g.conversations.discoveryForNewChats = DiscoveryTools.CURRENT
+        val v3 = g.conversations.create(quiet.defaultProviderId)
+        val strictNames = g.tools.forChat(v3).specs.map { it.name }
+        // What the agent loop records after the adapter's fallback (ChatEvent.StrictOff).
+        g.conversations.strictOff(v3.id)
+        val loose = g.conversations.get(v3.id)!!
+        assertFalse(DiscoveryTools.strict(loose.toolDiscovery))
+        assertTrue(g.tools.forChat(loose).specs.none { it.strict })
+        // Everything else about the chat is v3: the same tools, the same frozen prompt, Locus's notes.
+        assertEquals(strictNames, g.tools.forChat(loose).specs.map { it.name })
+        assertEquals(v3.systemPrompt, loose.systemPrompt)
+        assertTrue(DiscoveryTools.notes(loose.toolDiscovery))
+        // Recorded once: a second refusal changes nothing.
+        g.conversations.strictOff(v3.id)
+        assertEquals(loose.toolDiscovery, g.conversations.get(v3.id)!!.toolDiscovery)
+        // An older chat has nothing to turn off.
+        g.conversations.strictOff(v2.id)
+        assertEquals("v2", g.conversations.get(v2.id)!!.toolDiscovery)
     }
 
     @Test

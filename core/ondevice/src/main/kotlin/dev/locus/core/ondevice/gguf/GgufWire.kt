@@ -59,7 +59,8 @@ object GgufWire {
             buildJsonObject {
                 put("name", spec.name)
                 put("description", spec.description)
-                put("parameters", spec.inputSchema)
+                // llama.cpp's grammar builder handles nested refs badly: inlined (ProviderSchemas; unchanged without refs).
+                put("parameters", dev.locus.core.llm.ProviderSchemas.inlineRefs(spec.inputSchema))
             },
         )
     }

@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.tools.Workspace
@@ -139,7 +140,7 @@ class ToolCatalog @Inject constructor(
             return cache.getOrPut(mcpFirst to toolDiscovery) {
                 val kept = base.without(dev.locus.core.agent.integrations.McpFirst.leftOut(mcpFirst))
                 // A chat from before tool discovery keeps the list it had: tools added since are found on demand only.
-                if (core == null) kept.without(dev.locus.core.agent.ToolDiscovery.DISCOVERY_ONLY) else kept.deferring(core, extras)
+                if (core == null) kept.without(dev.locus.core.agent.ToolDiscovery.DISCOVERY_ONLY) else kept.deferring(core, extras, DiscoveryTools.strict(toolDiscovery))
             }
         }
 

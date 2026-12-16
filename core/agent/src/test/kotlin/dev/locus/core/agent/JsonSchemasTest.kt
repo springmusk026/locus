@@ -57,16 +57,16 @@ class JsonSchemasTest {
         val bad = json("""{"priority":"high","state":"blocked","labels":[1],"assignee":{"email":"a@b"},"color":"red","due":5,"parent":{}}""")
         val problems = JsonSchemas.problems(schema, bad)
         val all = problems.joinToString("\n")
-        assertTrue("arguments.title is required" in all, all)
-        assertTrue("arguments.priority must be integer, got a string" in all, all)
-        assertTrue("arguments.state must be one of \"todo\", \"doing\", \"done\"" in all, all)
-        assertTrue("arguments.labels[0] must be string" in all, all)
-        assertTrue("arguments.assignee.id is required" in all, all)
+        assertTrue("arguments.title: missing, and it's required (string: Issue title)" in all, all)
+        assertTrue("arguments.priority: expected integer (one of 0, 1, 2, 3, 4), got string \"high\"" in all, all)
+        assertTrue("arguments.state: expected one of \"todo\", \"doing\", \"done\", got \"blocked\"" in all, all)
+        assertTrue("arguments.labels[0]: expected string, got number 1. Send \"1\" at arguments.labels[0]" in all, all)
+        assertTrue("arguments.assignee.id: missing, and it's required (string" in all, all)
         assertTrue(problems.size <= JsonSchemas.MAX_PROBLEMS)
         val more = JsonSchemas.problems(schema, json("""{"title":"x","color":"red","due":5,"parent":{}}""")).joinToString("\n")
         assertTrue("arguments.color isn't an argument this tool takes" in more, more)
-        assertTrue("arguments.due doesn't match any of the allowed forms" in more, more)
-        assertTrue("arguments.parent.id is required" in more, more)
+        assertTrue("arguments.due: expected string (date) or null, got number 5" in more, more)
+        assertTrue("arguments.parent.id: missing, and it's required (string)" in more, more)
     }
 
     @Test
