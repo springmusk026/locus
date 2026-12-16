@@ -164,6 +164,10 @@ No prompt or tool list changes, so it can be toggled mid-chat. What Locus alread
 - A one-paragraph summary of each finished chat, made on the helper and indexed for `chat_history_search`.
 - Never injected into prompts.
 
+## Tool argument formats (2026-12)
+
+Argument formats are not the user's facts, so they stay out of memory: the system prompt of chats made since tells the agent not to save them, and the after-task reflection no longer asks for "a pitfall with this tool" (only machines, sites and multi-step ways of doing something). Within a run, Locus teaches the format itself, without a model: an exact conversion it made is named at the end of the result (`[Locus: sent limit as 5 (integer), not "5". …]`), refusals say what to send, and the same field refused twice gets a firmer hint ([argument types](mcp-connectors.md#argument-types-2026-12)). Carrying a fix over to later chats (per-tool notes written by Locus from a refused or converted call followed by a success, keyed by the tool's pin hash, shown on the connector's screen) is designed but not built yet; see the paper report's §4.
+
 ## Not done, on purpose
 
 - No automatic injection into existing chats. It would break the prompt cache.

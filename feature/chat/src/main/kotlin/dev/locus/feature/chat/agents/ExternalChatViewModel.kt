@@ -51,6 +51,10 @@ data class ExternalChatHeader(
     val projectId: String? = null,
     /** A Locus chat turned into this agent's (docs/design/unified-agent-chats.md): it can go back while nothing was sent. */
     val adopted: Boolean = false,
+    /** The project's name, for the chip under the title; null outside a project. */
+    val projectName: String? = null,
+    /** When the chat started, for its export. */
+    val createdAt: Long = 0,
 )
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
@@ -67,6 +71,11 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
     /** The box's unsent text, kept like a Locus chat's (#319), and handed over when a Locus chat became this one. */
     private val drafts: dev.locus.core.data.repository.ChatDrafts,
+    /** Where Share's "Save to workspace" writes the export. */
+    private val exportFiles: dev.locus.core.agent.tools.Workspace,
+    private val projects: dev.locus.core.data.repository.ProjectRepository,
+    /** Sends attached files the way the agent takes them (docs/design/unified-agent-chats.md, "Attachments"). */
+    private val attachFiles: dev.locus.core.data.acp.AgentAttachments,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -77,14 +86,38 @@ class ExternalChatViewModel @AssistedInject constructor(
     val state: StateFlow<ExternalChatState> = session.flatMapLatest { it?.state ?: emptyFlow() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
 
+    /** [state] split for the screen ([ExternalScreenFlows]): a streamed chunk redraws only the part that shows it. */
+    private val flows = ExternalScreenFlows(state, viewModelScope)
+
+    /** [state] as the screen draws it ([forScreen]): the same from one streamed chunk to the next. */
+    val screen: StateFlow<ExternalChatState> = flows.screen
+
+    /** The reply being written, apart from [screen]: only the live reply reads it. */
+    val streamed: StateFlow<String> = flows.streamed
+
+    /** The thought being written and running tool calls' output, apart from [screen]: only their rows read them. */
+    internal val liveSteps: StateFlow<ExternalLiveSteps> = flows.liveSteps
+
+    /** The agent's terminals' live output, apart from [screen]: only the terminal blocks read it. */
+    val terminals: StateFlow<Map<String, dev.locus.core.data.acp.ExternalTerminalView>> = flows.terminals
+
+    /** The chat's title as soon as the chat is looked up, before the agent's session is open. */
+    val title: StateFlow<String> = conversations.observe(chatId).map { it?.title.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
     val header: StateFlow<ExternalChatHeader?> = session.flatMapLatest { s ->
         if (s == null) {
             emptyFlow()
         } else {
-            combine(external.chats, conversations.observe(chatId)) { rows, chat ->
+            combine(external.chats, conversations.observe(chatId), projects.all) { rows, chat, all ->
                 val row = rows.firstOrNull { it.id == chatId }
                 // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
-                ExternalChatHeader(row?.title ?: s.spec.name, s.spec, s.where, row?.projectId, adopted = chat?.systemPrompt?.isNotBlank() == true)
+                ExternalChatHeader(
+                    row?.title ?: s.spec.name, s.spec, s.where, row?.projectId,
+                    adopted = chat?.systemPrompt?.isNotBlank() == true,
+                    projectName = all.firstOrNull { it.id == row?.projectId }?.name,
+                    createdAt = chat?.createdAt ?: 0,
+                )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -125,7 +158,15 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
-    /** Pictures waiting to go with the next message (Locus's copies in the workspace's inbox). */
+    /** Files that couldn't be attached or sent, and why; the dock says so until it's closed. */
+    private val _attachNotice = MutableStateFlow<AttachNotice?>(null)
+    val attachNotice: StateFlow<AttachNotice?> = _attachNotice.asStateFlow()
+
+    fun dismissAttachNotice() {
+        _attachNotice.value = null
+    }
+
+    /** Files waiting to go with the next message (Locus's copies in the workspace's inbox). */
     private val _attachments = MutableStateFlow<List<Part.Attachment>>(emptyList())
     val attachments: StateFlow<List<Part.Attachment>> = _attachments.asStateFlow()
 
@@ -135,45 +176,100 @@ class ExternalChatViewModel @AssistedInject constructor(
      */
     @Volatile private var deleted = false
 
+    /** The box's draft, kept and written as every chat's is ([dev.locus.feature.chat.DraftKeeper]). */
+    private val draft = dev.locus.feature.chat.DraftKeeper(viewModelScope, drafts, chatId)
+
     /** The text left in the box: what was typed here before, or what the Locus chat this was had in its box. */
-    val savedDraft: String? get() = drafts.get(chatId)
+    val savedDraft: String? get() = draft.saved
 
-    /** The box's text changed: kept in memory now, written when the chat is left. */
-    fun setDraft(text: String) {
-        drafts.set(chatId, text, inMemory = true)
-    }
+    /** The box's text changed: kept in memory now, written once typing pauses, so it survives the app being closed. */
+    fun setDraft(text: String) = draft.set(text)
 
-    fun send(text: String) {
-        drafts.set(chatId, "")
-        val s = session.value ?: return
-        if (s.state.value.transcript.items.none { it is ExternalItem.User }) {
-            // The chat is named after its first message, as a Locus chat is.
-            val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }
-            if (title != null) viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
-        }
-        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
-        undone.clear()
-        val pictures = _attachments.value
-        _attachments.value = emptyList()
-        val agent = s.state.value.agent
-        viewModelScope.launch {
+    /** Sends the message that didn't reach the agent again ([ExternalChatState.unsent]). */
+    fun resend() = session.value?.resend()
+
+    /** Drops the message that didn't reach the agent; returns its text, for the box. */
+    fun discardUnsent(): String? = session.value?.discardUnsent()
+
+    /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
+    suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
+
+    /** One send at a time: the files go before the prompt, and a second Send mustn't overtake or vanish. */
+    private val sends = SendGate(viewModelScope)
+
+    /**
+     * Sends [text] and the files waiting, unless a send is still going out or the agent is busy: then false, and the
+     * text stays in the box (an agent takes one message at a time).
+     */
+    fun send(text: String): Boolean {
+        val s = session.value
+        // The agent takes one message at a time, and a send still uploading its files comes first.
+        val now = s?.state?.value?.takeIf { !it.working && it.queued == null }
+        if (s == null || now == null || sends.busy) return false
+        val files = _attachments.value
+        val agent = now.agent
+        val first = now.transcript.items.none { it is ExternalItem.User }
+        return sends.offer {
             val where = s.where
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
-            val images = if (agent?.promptImage == false) emptyList() else pictures.mapNotNull { a ->
-                external.pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
+            val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
+            val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
+            val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
+            noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
+            val sent = mentioned + attached
+            if (text.isBlank() && sent.isEmpty()) return@offer
+            if (first) nameAfter(text)
+            s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
+        }.also { taken ->
+            if (taken) {
+                draft.replace("")
+                _attachments.value = emptyList()
             }
-            val sent = mentioned + images
-            s.send(text, sent.map { it.first }, sent.map { it.second }, preface)
         }
     }
 
-    /** Copies picked, shot or pasted pictures in; completes with how many couldn't be (not pictures, or unreadable). */
+    /** The chat is named after its first message, as a Locus chat is. */
+    private fun nameAfter(text: String) {
+        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: return
+        viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
+    }
+
+    /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
+    private fun takePreface(): String? {
+        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
+        undone.clear()
+        return preface
+    }
+
+    /**
+     * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
+     * name or a file over the cap is kept out before it's copied, and one holding a vault value is removed once read
+     * (the inbox is the agent's to read); the dock says which and why. Completes with how many couldn't be read.
+     */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
+        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, dev.locus.core.data.remote.SyncRules::isSecretName)
+        val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
         val (added, failed) = importEach(uris) { uri ->
-            workspace.importAttachment(uri).also { if (!it.mimeType.startsWith("image/")) error("Not a picture") }
+            try {
+                workspace.importAttachment(uri, limit = limit)
+            } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
+                refused += e.name to if (e.tooBig) dev.locus.core.data.acp.AttachRefusal.TOO_BIG else dev.locus.core.data.acp.AttachRefusal.SECRET
+                null
+            }
         }
-        _attachments.update { it + added }
+        val kept = added.filterNotNull().filter { a ->
+            val why = attachFiles.check(java.io.File(a.path), a.name) ?: return@filter true
+            runCatching { java.io.File(a.path).delete() }
+            refused += a.name to why
+            false
+        }
+        _attachments.update { it + kept }
+        noticeOf(refused)
         failed
+    }
+
+    private fun noticeOf(failed: List<Pair<String, dev.locus.core.data.acp.AttachRefusal>>) {
+        if (failed.isNotEmpty()) _attachNotice.value = AttachNotice(failed)
     }
 
     fun removeAttachment(a: Part.Attachment) = _attachments.update { it - a }
@@ -192,7 +288,8 @@ class ExternalChatViewModel @AssistedInject constructor(
         if (s == null) {
             emptyFlow()
         } else {
-            s.state.map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
+            // From the state without the text being written, so a reply's files are looked up when it's done, not per chunk.
+            s.state.map { it.forScreen() }.distinctUntilChanged().map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
                 val onPhone = s.where is ExternalWhere.Phone
                 refs.mapValues { (_, ref) ->
                     when (ref) {
@@ -261,6 +358,16 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun stop() = session.value?.stop()
 
     fun answer(id: Long, optionId: String?) = session.value?.answer(id, optionId)
+
+    /** The user's answer to the agent's question [id] (elicitation): accept with the form's values, decline or cancel. */
+    fun answerQuestion(id: Long, answer: dev.locus.core.data.acp.AcpElicitAnswer) {
+        session.value?.answerQuestion(id, answer)
+    }
+
+    /** An opened link's Done: the card goes; the agent goes on when the page it sent is finished. */
+    fun dismissQuestion(id: Long) {
+        session.value?.dismissQuestion(id)
+    }
 
     fun setMode(modeId: String) = session.value?.setMode(modeId)
 
@@ -331,6 +438,7 @@ class ExternalChatViewModel @AssistedInject constructor(
      */
     fun unadopt() {
         viewModelScope.launch {
+            draft.flush()
             drafts.get(chatId)?.let { drafts.set(chatId, it) }
             external.unadopt(chatId)
         }
@@ -351,14 +459,14 @@ class ExternalChatViewModel @AssistedInject constructor(
             val projectId = conversations.get(chatId)?.projectId
             val host = (s.where as? ExternalWhere.Ssh)?.hostId
             val id = runCatching { external.create(agentId, projectId, host) }.getOrNull() ?: return@launch
-            drafts.set(chatId, "")
+            this@ExternalChatViewModel.draft.replace("")
             onOpen(id, draft.takeIf { it.isNotBlank() })
         }
     }
 
     override fun onCleared() {
-        // What's left in the box is kept for next time (in memory until now).
-        if (!deleted) drafts.get(chatId)?.let { drafts.set(chatId, it) }
+        // What's left in the box is kept for next time: the last keystrokes, whatever the pause was waiting for.
+        if (!deleted) draft.flush()
         // The agent stops once it's idle: leaving the chat doesn't cut a running turn short.
         external.left(chatId)
     }

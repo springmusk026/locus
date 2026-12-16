@@ -160,6 +160,12 @@ interface DiscoverableTools {
      */
     fun cached(): List<ToolSpec> = emptyList()
 
+    /**
+     * Fetches what [cached] can't offer yet (servers not listed in this process), waiting only briefly, before a
+     * chat's first request, so provider-native tool search sees real typed tools early. Never throws. No-op by default.
+     */
+    suspend fun warm() = Unit
+
     /** The registered tool and arguments that run [name] with [arguments]; null when [name] isn't one of these. */
     fun route(name: String, arguments: JsonObject): Pair<String, JsonObject>?
 
@@ -178,6 +184,8 @@ data class ResolvedCall(
     val call: Part.ToolCall,
     /** Set when [original] is a call_tool that names nothing runnable; [call] is then [original]. */
     val error: String? = null,
+    /** What Locus converted in [call]'s arguments before it ran ([Coerced.note]), for the end of its result. */
+    val note: String? = null,
 )
 
 /**

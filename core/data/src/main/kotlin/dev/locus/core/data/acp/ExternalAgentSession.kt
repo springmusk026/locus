@@ -99,7 +99,12 @@ class ExternalAgentSession(
     private val onQuota: (QuotaSignal) -> Unit = {},
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    private val _state = MutableStateFlow(ExternalChatState(transcript = initial))
+    // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
+    private val _state = MutableStateFlow(ExternalChatState(transcript = initial, unsent = ExternalUnsent.of(initial)))
+    private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
+
+    /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
+    @Volatile private var outgoing: ExternalUnsent? = null
 
     /** The agent's id for the session this chat is in; null before the first one opened. */
     val sessionIdNow: String? get() = sessionId
@@ -114,7 +119,6 @@ class ExternalAgentSession(
     private var turnJob: Job? = null
     private var persistJob: Job? = null
     private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
-    private val permissionIds = AtomicLong(0)
     private val writes = AtomicLong(0)
 
     /**
@@ -163,22 +167,64 @@ class ExternalAgentSession(
         val prompt = text.trim()
         val busy = _state.value.working || _state.value.queued != null
         if ((prompt.isEmpty() && blocks.isEmpty()) || busy) return
-        _state.update { it.copy(transcript = it.transcript.user(prompt, clock(), attachments), failed = null) }
+        // A message that wasn't sent goes first: both bubbles show, so the agent gets both.
+        val before = _state.value.unsent
+        _state.update { s ->
+            val t = s.transcript.markNotSent(before?.keys.orEmpty(), notSent = false).user(prompt, clock(), attachments)
+            s.copy(transcript = t, failed = null, unsent = null)
+        }
         persistSoon()
-        val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
+        val message = ExternalUnsent(listOfNotNull(_state.value.transcript.turnKey), prompt, preface, blocks)
+        go(before?.then(message) ?: message)
+    }
+
+    /** Sends [message] now when the session is open, else once the agent has started. */
+    private fun go(message: ExternalUnsent) {
+        outgoing = message
         if (_state.value.phase == ExternalPhase.Ready) {
-            runPrompt(wire, blocks)
+            runPrompt(message.wire, message.blocks)
         } else {
-            _state.update { it.copy(queued = wire, queuedBlocks = blocks) }
+            _state.update { it.copy(queued = message.wire, queuedBlocks = message.blocks) }
             connect()
         }
+    }
+
+    /** Sends the message that wasn't sent ([ExternalChatState.unsent]) again, starting the agent when it isn't running. */
+    fun resend() {
+        val unsent = _state.value.unsent ?: return
+        if (_state.value.working || _state.value.queued != null) return
+        _state.update { it.copy(unsent = null, transcript = it.transcript.markNotSent(unsent.keys, notSent = false)) }
+        persistSoon()
+        go(unsent)
+    }
+
+    /** Drops the message that wasn't sent, its bubble too (the agent never saw it); returns its text, for the box. */
+    fun discardUnsent(): String? {
+        val unsent = _state.value.unsent ?: return null
+        _state.update { s -> s.copy(unsent = null, transcript = s.transcript.copy(items = s.transcript.items.filterNot { it.key in unsent.keys })) }
+        persistSoon()
+        return unsent.text
+    }
+
+    /**
+     * The waiting message didn't go (the start failed, or Stop): kept as [ExternalChatState.unsent], every bubble in it
+     * marked not sent in the transcript (saved, so it says so after a restart too).
+     */
+    private fun ExternalChatState.queuedUnsent(): ExternalChatState {
+        if (queued == null) return this
+        val bubble = transcript.items.lastOrNull { it is ExternalItem.User } as ExternalItem.User?
+        // A retry or a sign-in requeues without a message of its own: then it's the last bubble.
+        val kept = outgoing ?: bubble?.let { ExternalUnsent(listOf(it.key), it.text, blocks = queuedBlocks) }
+        outgoing = null
+        persistSoon()
+        return copy(queued = null, queuedBlocks = emptyList(), unsent = kept ?: unsent, transcript = transcript.markNotSent(kept?.keys.orEmpty(), notSent = true))
     }
 
     /** Stop: cancels the turn; stops the program if the agent doesn't end it in time. */
     fun stop() {
         val phase = _state.value.phase
         if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
-            _state.update { it.copy(queued = null, queuedBlocks = emptyList()) }
+            _state.update { it.queuedUnsent() }
             scope.launch { shutdown() }
             return
         }
@@ -199,12 +245,21 @@ class ExternalAgentSession(
         }
     }
 
-    /** The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. */
-    fun answer(id: Long, optionId: String?) {
-        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return
+    /**
+     * The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. False when
+     * it no longer waits (answered in the chat or a notification already, or the turn ended).
+     */
+    fun answer(id: Long, optionId: String?): Boolean {
+        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return false
         _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
-        deferred.complete(optionId)
+        return deferred.complete(optionId)
     }
+
+    /** The user's [answer] to the agent's question [id] ([ExternalChatState.questions]); false when it no longer waits. */
+    fun answerQuestion(id: Long, answer: AcpElicitAnswer): Boolean = questionDesk.answer(id, answer)
+
+    /** Closes the card of a link the user opened from question [id]. */
+    fun dismissQuestion(id: Long) = questionDesk.dismiss(id)
 
     fun setMode(modeId: String) {
         val c = client
@@ -315,7 +370,7 @@ class ExternalAgentSession(
             offline(launchProblem(e, where))
             return null
         }
-        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null)
+        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
         client = c
         terminals = terminalStarter?.let { starter -> ExternalTerminals(scope, starter, where.cwd, blockReason, onChange = ::terminalChanged) }
         c.start()
@@ -416,6 +471,7 @@ class ExternalAgentSession(
         val failed = _state.value.failed ?: return
         if (_state.value.working || _state.value.queued != null) return
         _state.update { it.copy(failed = null) }
+        outgoing = null
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(failed.prompt, failed.blocks)
         } else {
@@ -453,6 +509,7 @@ class ExternalAgentSession(
             try {
                 // Text first (every agent takes it), then files and pictures.
                 val stop = c.prompt(id, listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + blocks)
+                outgoing = null
                 val notice = noticeFor(stop)
                 _state.update { s -> s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t }) }
                 if (client === c) _state.update { it.copy(phase = ExternalPhase.Ready) }
@@ -469,6 +526,7 @@ class ExternalAgentSession(
                     // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help.
                     val words = ExternalFailure.readable(e.message.orEmpty())
                     val failure = ExternalFailure(words, text, blocks)
+                    outgoing = null
                     _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, words.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure) }
                 }
             } finally {
@@ -490,8 +548,7 @@ class ExternalAgentSession(
                 s.copy(
                     phase = ExternalPhase.Offline(problem),
                     transcript = if (s.transcript.items.isEmpty()) s.transcript else s.transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, endDetail(end)),
-                    queued = null,
-                )
+                ).queuedUnsent()
             }
         }
         scope.launch { persistNow() }
@@ -511,7 +568,7 @@ class ExternalAgentSession(
     }
 
     private fun offline(problem: ExternalProblem) {
-        _state.update { it.copy(phase = ExternalPhase.Offline(problem), queued = null) }
+        _state.update { it.copy(phase = ExternalPhase.Offline(problem)).queuedUnsent() }
     }
 
     private suspend fun shutdown() {
@@ -531,6 +588,8 @@ class ExternalAgentSession(
         val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
         _state.update { it.copy(permissions = emptyList()) }
         pending.forEach { it.complete(null) }
+        // The agent's questions end with the turn the same way: answered "cancel".
+        questionDesk.cancelAll()
     }
 
     /** A terminal's output or end, live in the chat. */
@@ -567,7 +626,7 @@ class ExternalAgentSession(
 
     /** Asks the user; returns the chosen option id, or null when cancelled. */
     private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
-        val id = permissionIds.incrementAndGet()
+        val id = ExternalRequestIds.shared.next()
         val deferred = CompletableDeferred<String?>()
         synchronized(waiting) { waiting[id] = deferred }
         _state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }
@@ -594,7 +653,10 @@ class ExternalAgentSession(
 
         override fun onNotification(method: String, params: kotlinx.serialization.json.JsonObject) {
             if (method == KIRO_METADATA) QuotaParsers.kiroMetering(params)?.let { onQuota(QuotaSignal.Credits(it)) }
+            if (method == ELICITATION_COMPLETE) (params["elicitationId"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(questionDesk::complete)
         }
+
+        override suspend fun elicit(request: AcpElicitation): AcpElicitAnswer = questionDesk.ask(request)
 
         // The bytes of a file or picture go to a file first ([saved]); the transcript keeps its path.
         private fun applyUpdate(update: AcpUpdate) {
@@ -674,6 +736,9 @@ class ExternalAgentSession(
 
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
+
+        /** The agent's word that a link opened from a question is done (protocol/v1/elicitation, "URL completion"). */
+        const val ELICITATION_COMPLETE = "elicitation/complete"
 
         /** Exit status of a program the shell couldn't find. */
         private const val NOT_FOUND = 127

@@ -717,12 +717,10 @@ internal fun ChatScreen(
     TranscriptEffects(state, state.rows, listState, ui, branches)
     val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, onOpenActivity)
     // The chat hosts its own messages, so they show above the composer rather than over it.
-    ProvideLocusFeedback(feedbackState) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { LocusFeedbackHost(feedbackState) },
+    ChatFrame(
+            feedbackState,
             topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport) },
-            bottomBar = {
+            dock = {
                 val dock = DockActions(
                     onSend = onSend, onStop = onStop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
                     onOpenBrowser = onOpenBrowser, onContinueImported = onContinueImported, onAnswer = onAnswer, onRemember = onRemember,
@@ -740,8 +738,7 @@ internal fun ChatScreen(
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
             val actions = TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted)
             ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
-        }
-    } // ProvideLocusFeedback
+    }
 }
 
 /**
@@ -1229,27 +1226,24 @@ private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState,
 private fun TranscriptEffects(state: ChatUiState, rows: List<TranscriptRow>, listState: LazyListState, ui: ChatScreenState, branches: BranchActions) {
     // Bring a search result's message into view: switch to its branch if it's on another one (once),
     // then scroll to its row and wash it briefly so the eye finds it.
-    LaunchedEffect(ui.focus, rows, state.loading) {
-        val target = ui.focus ?: return@LaunchedEffect
-        if (state.loading) return@LaunchedEffect
-        val index = rows.indexOfFirst { row -> row.containsKey(target) }
-        when {
-            index >= 0 -> {
-                listState.scrollToItem(index)
-                ui.flashKey = rows[index].key
-                ui.focus = null
+    SearchFocusEffect(
+        ui.focus, ready = !state.loading, rowsVersion = rows, list = listState,
+        indexOf = { target -> rows.indexOfFirst { row -> row.containsKey(target) } },
+        onShow = { index ->
+            ui.flashKey = rows[index].key
+            ui.focus = null
+        },
+        onMiss = { target ->
+            if (!ui.askedBranch) {
+                ui.askedBranch = true
+                branches.switchTo(target)
+            } else {
+                ui.focus = null // not in this chat any more (deleted): just show the chat
             }
-            !ui.askedBranch -> { ui.askedBranch = true; branches.switchTo(target) }
-            else -> ui.focus = null // not in this chat any more (deleted): just show the chat
-        }
-    }
+        },
+    )
     // Its own effect: clearing focus above restarts that one, which would cancel the wait.
-    LaunchedEffect(ui.flashKey) {
-        if (ui.flashKey != null) {
-            delay(1_600)
-            ui.flashKey = null
-        }
-    }
+    FlashEffect(ui.flashKey) { ui.flashKey = null }
     // A queued message being edited was sent meanwhile: stop editing it.
     LaunchedEffect(ui.editingQueued, state.run.queued, state.loading) {
         val id = ui.editingQueued ?: return@LaunchedEffect
@@ -1303,7 +1297,7 @@ private fun ChatTopBar(
     // The task's spend toward its budget, while one is set and the task runs. Tap for its use
     // and limits (changes there apply to the next task). Then the context in use.
     val budgetMeter = state.run.budget?.takeIf { state.run.running }
-    val meters: (@Composable () -> Unit)? = if (budgetMeter != null || state.tokens.context > 0) {
+    val meters: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (budgetMeter != null || state.tokens.context > 0) {
         {
             budgetMeter?.let { BudgetMeterChip(it, paused = state.run.budgetPause != null, onClick = { ui.sheet = ControlSheet.Budget }) }
             if (state.tokens.context > 0) ContextMeter(state.tokens, onClick = { ui.showTokens = true })
@@ -1311,38 +1305,25 @@ private fun ChatTopBar(
     } else {
         null
     }
-    // At a large font the meters move under the title, so the title keeps the width.
-    val metersBelow = meters != null && largeFont()
     // A temporary chat says so under its title, where a project chip would be (it's never in one).
     val titleHeader: (@Composable () -> Unit)? = when {
         state.importedFrom != null -> ({ ImportedMarker(state.importedFrom) })
         state.controls.temporary -> ({ TemporaryMarker(onClick = { ui.temporarySheet = true }) })
         else -> slots.projectHeader
     }
-    // Other chats waiting for the user sit under the title, on the bar's own background so the transcript doesn't show through.
-    Surface(color = MaterialTheme.colorScheme.background) { Column {
-    LocusTopBar(
+    ChatHeader(
         state.title,
         onBack = onBack,
-        status = if (metersBelow) {
-            {
-                Column {
-                    titleHeader?.invoke()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { meters?.invoke() }
-                }
-            }
-        } else {
-            titleHeader
-        },
+        status = titleHeader,
+        meters = meters,
         actions = {
-            if (!metersBelow) meters?.invoke()
             slots.lockButton?.invoke()
             // Nothing to share until the chat has a message.
             if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport)
         },
+        // Other chats waiting for the user sit under the title.
+        below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
     )
-    WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs))
-    } }
 }
 
 /** Under the header: a new chat's suggestions, or the transcript, optionally beside a live view: above it on phones, beside it on wide screens. */
@@ -1401,66 +1382,47 @@ private fun Transcript(
     val planChangePrefix = stringResource(R.string.chat_screen_plan_change_prefix)
     // Links in the transcript ask first when they could carry data out (LinkGuard); a reply sets its own taint.
     androidx.compose.runtime.CompositionLocalProvider(LocalLinkContext provides state.links) {
-    Box(modifier) {
-        LazyColumn(
-            state = content.list,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.lg,
-                top = top + Spacing.sm,
-                // The dock's height already includes its fade (DockFade), which is the gap above it.
-                bottom = bottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            items(content.rows, key = { it.key }, contentType = { it.contentType }) { row ->
-                // Replies swap in for the streamed turn in the same frame: no fade, so nothing flashes.
-                val swap = row is TranscriptRow.Single && row.item is ChatItem.Assistant
-                val wash by androidx.compose.animation.animateColorAsState(
-                    if (row.key == ui.flashKey) Tone.Brand.container() else androidx.compose.ui.graphics.Color.Transparent,
-                    label = "search result",
-                )
-                Box(
-                    (if (swap) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem())
-                        .background(wash, MaterialTheme.shapes.large),
-                ) {
-                    when (row) {
-                        is TranscriptRow.Single -> TranscriptItem(row.item, state, ui, content.index, actions, planChangePrefix)
-                        is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool)
+        ChatTranscriptList(
+            content.list, content.rows, key = { it.key }, contentType = { it.contentType },
+            top = top, bottom = bottom, modifier = modifier, flashKey = ui.flashKey,
+            // Replies swap in for the streamed turn in the same frame: no fade, so nothing flashes.
+            instant = { row -> row is TranscriptRow.Single && row.item is ChatItem.Assistant },
+            trailing = {
+                // After a rewind: the later messages are one tap away, on their branch.
+                if (state.laterBranch != null && !state.run.running) item(key = "later-branch", contentType = "later-branch") {
+                    Box(Modifier.animateItem()) { LaterBranchRow(onShow = { state.laterBranch?.let(actions.branches.switchTo) }) }
+                }
+                // A summary waiting for review: used only when the user says so.
+                state.run.summaryDraft?.let { d ->
+                    if (!state.run.running) item(key = "summary-draft", contentType = "summary-draft") {
+                        Box(Modifier.animateItem()) { PendingSummaryCard(d, onReview = { ui.reviewing = true }, onDiscard = actions.history.discardSummary) }
                     }
                 }
-            }
-            // After a rewind: the later messages are one tap away, on their branch.
-            if (state.laterBranch != null && !state.run.running) item(key = "later-branch", contentType = "later-branch") {
-                Box(Modifier.animateItem()) { LaterBranchRow(onShow = { state.laterBranch?.let(actions.branches.switchTo) }) }
-            }
-            // A summary waiting for review: used only when the user says so.
-            state.run.summaryDraft?.let { d ->
-                if (!state.run.running) item(key = "summary-draft", contentType = "summary-draft") {
-                    Box(Modifier.animateItem()) { PendingSummaryCard(d, onReview = { ui.reviewing = true }, onDiscard = actions.history.discardSummary) }
+                if (content.showLive) item(key = "live", contentType = "live") {
+                    Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { LiveTurn(state, streamed = content.streamed, reasoning = content.reasoning) }
                 }
-            }
-            if (content.showLive) item(key = "live", contentType = "live") {
-                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { LiveTurn(state, streamed = content.streamed, reasoning = content.reasoning) }
-            }
-            // Sent while the agent works: they join the chat at its next step (or start the next turn).
-            items(state.run.queued, key = { "queued:${it.id}" }, contentType = { "queued" }) { queued ->
-                Box(Modifier.animateItem()) {
-                    QueuedBubble(
-                        queued,
-                        running = state.run.running,
-                        editing = ui.editingQueued == queued.id,
-                        onEdit = { ui.beginEdit(queued.text); ui.editing = null; ui.editingQueued = queued.id },
-                        onCancel = {
-                            if (ui.editingQueued == queued.id) ui.endEdit()
-                            actions.queue.cancel(queued.id)
-                        },
-                    )
+                // Sent while the agent works: they join the chat at its next step (or start the next turn).
+                items(state.run.queued, key = { "queued:${it.id}" }, contentType = { "queued" }) { queued ->
+                    Box(Modifier.animateItem()) {
+                        QueuedBubble(
+                            queued,
+                            running = state.run.running,
+                            editing = ui.editingQueued == queued.id,
+                            onEdit = { ui.beginEdit(queued.text); ui.editing = null; ui.editingQueued = queued.id },
+                            onCancel = {
+                                if (ui.editingQueued == queued.id) ui.endEdit()
+                                actions.queue.cancel(queued.id)
+                            },
+                        )
+                    }
                 }
+            },
+        ) { row ->
+            when (row) {
+                is TranscriptRow.Single -> TranscriptItem(row.item, state, ui, content.index, actions, planChangePrefix)
+                is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool)
             }
         }
-    }
     }
 }
 
@@ -1613,34 +1575,23 @@ private fun ChatDock(
         ImportedDock(imported, state.createdAt, dock.onContinueImported)
         return
     }
-    FloatingLayer { BottomDock {
-        // Jump to latest has its own spot at the band's top edge, at the end, so it never covers a card.
-        AnimatedVisibility(
-            visible = follower.hasUnseen && !follower.following,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.End) {
-                JumpToLatest(onClick = onJumpToLatest)
-            }
-        }
-        DockCards(state, ui, dock)
-        ChatComposer(state, ui, index, dock)
-    } }
+    // While an approval or a question waits, the transcript matters less than answering it: the cards
+    // get more of the height, and the card scrolls its own buttons into view (a large font).
+    ChatDockFrame(
+        follower,
+        onJumpToLatest,
+        waiting = state.pendingApproval != null || state.pendingQuestion != null,
+        cards = { DockCards(state, ui, dock) },
+        composer = { ChatComposer(state, ui, index, dock) },
+    )
 }
 
 /** The cards above the composer: the run's banners, edits, approvals and questions, then follow-ups. */
 @Composable
 private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions) {
     val bannerModifier = dockBannerModifier()
-    // The cards above the composer scroll within at most ~45% of what the keyboard leaves, so
-    // on a small phone they can't push the text box off screen.
-    val imeHeight = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-    // While an approval or a question waits, the transcript matters less than answering it: the cards
-    // get more of the height, and the card scrolls its own buttons into view (a large font).
-    val waiting = state.pendingApproval != null || state.pendingQuestion != null
-    val cardsMax = (LocalConfiguration.current.screenHeightDp.dp - imeHeight) * if (waiting) 0.6f else 0.45f
-    Column(Modifier.heightIn(max = cardsMax).verticalScroll(rememberScrollState())) {
+    // In the dock frame's column, which caps and scrolls the cards (ChatDockFrame).
+    run {
         RunBanners(state, ui, dock)
         state.browserHandoff?.let {
             Banner(it, Tone.Caution, bannerModifier, title = stringResource(R.string.chat_screen_browser_title)) { Button(onClick = dock.onOpenBrowser) { Text(stringResource(R.string.chat_screen_open)) } }
@@ -2012,6 +1963,8 @@ internal fun StepsCard(
     latestNote: String?,
     list: @Composable () -> Unit,
     footer: (@Composable (divided: Boolean) -> Unit)? = null,
+    /** How the folded card shows [latestNote]; by default plain, without its emphasis and code marks. */
+    note: @Composable (String) -> Unit = { n -> SupportingText(n.asNote(), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm), maxLines = 2) },
 ) {
     var expanded by rememberSaveable(firstKey) { mutableStateOf(false) }
     LocusCard(contentPadding = PaddingValues(0.dp)) {
@@ -2043,9 +1996,7 @@ internal fun StepsCard(
                     modifier = Modifier.size(IconSize.small).rotate(if (expanded) 270f else 90f),
                 )
             }
-            if (!expanded && latestNote != null) {
-                SupportingText(latestNote.asNote(), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm), maxLines = 2)
-            }
+            if (!expanded && latestNote != null) note(latestNote)
         }
         // One place for the list, open or folded, so its rows keep their state.
         AnimatedVisibility(!collapsible || expanded) { Column { list() } }
@@ -2476,18 +2427,25 @@ internal fun ToolStepRow(
     muted: Boolean,
     status: ToolRowStatus,
     extras: @Composable androidx.compose.foundation.layout.ColumnScope.(expanded: Boolean) -> Unit = {},
-    details: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)?,
+    details: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
+    /** How many lines the label takes while the row is closed; open, it shows whole (an agent's command). */
+    labelLines: Int = 1,
+    /** Opens on a tap even without [details], so a long label can be read whole. */
+    expandable: Boolean = false,
+    /** The label's `code` spans drawn as inline code, not as backticks (an agent's titles). */
+    codeInLabel: Boolean = false,
 ) {
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().then(if (details != null) Modifier.clickable { expanded = !expanded } else Modifier).padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    val opens = details != null || expandable
+    Column(Modifier.fillMaxWidth().then(if (opens) Modifier.clickable { expanded = !expanded } else Modifier).padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AccentTile(accent.first, accent.second, size = IconSize.large)
             Text(
-                label,
+                if (codeInLabel) codeSpans(label) else AnnotatedString(label),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
                 style = LocusType.rowSupporting,
                 color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = if (expanded) Int.MAX_VALUE else labelLines,
                 overflow = TextOverflow.Ellipsis,
             )
             when (status) {
@@ -2888,13 +2846,6 @@ internal fun transcriptIndex(items: List<ChatItem>): TranscriptIndex {
         }
     }
     return TranscriptIndex(tasks, lastUser, terminal, browser)
-}
-
-/** Shown when the user has scrolled up and something new arrived below. */
-@Composable
-private fun JumpToLatest(onClick: () -> Unit) {
-    // The send arrow, pointing down.
-    FloatingIconButton(LocusIcons.Send, stringResource(R.string.chat_screen_jump), onClick = onClick, rotation = 180f)
 }
 
 /**

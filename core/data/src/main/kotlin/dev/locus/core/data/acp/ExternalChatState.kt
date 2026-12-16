@@ -109,18 +109,55 @@ data class ExternalChatState(
     val queued: String? = null,
     /** The files and pictures that go with [queued]. */
     val queuedBlocks: List<AcpPromptBlock> = emptyList(),
+    /**
+     * A message that never reached the agent: it was waiting for the agent to start, and the start failed or the
+     * user pressed Stop. Its bubble stays, marked not sent, with Send again and Discard.
+     */
+    val unsent: ExternalUnsent? = null,
     /** The last message the agent answered with an error (not a sign-in): its words, for a banner with Retry. */
     val failed: ExternalFailure? = null,
     /** The session's options (model, effort, mode, fast mode…), as the agent last listed them; empty when it offers none. */
     val options: List<AcpConfigOption> = emptyList(),
     /** The agent's terminals (terminal/create) by id, live; a released one is kept in its tool call instead. */
     val terminals: Map<String, ExternalTerminalView> = emptyMap(),
+    /** The agent's questions (elicitation/create) waiting for the user, oldest first, and links opened from them. */
+    val questions: List<ExternalQuestion> = emptyList(),
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
     val connecting: Boolean get() = phase is ExternalPhase.Connecting
 
     /** The agent's modes as their own control: only when no option has the mode category (options supersede modes). */
     val modePicker: AcpModes? get() = modes?.takeIf { m -> m.available.size > 1 && options.none { it.category == AcpConfigOption.MODE } }
+}
+
+/** A message that wasn't sent ([ExternalChatState.unsent]): its bubbles, the user's words, and what goes with them. */
+data class ExternalUnsent(
+    /** Every bubble in it: a message sent after one that didn't go joins it. */
+    val keys: List<String>,
+    /** What the user wrote, the bubbles' texts in order: Discard gives this back. */
+    val text: String,
+    /** Locus's note that goes before it (the user undid some of the agent's writes); never shown, never doubled. */
+    val preface: String? = null,
+    val blocks: List<AcpPromptBlock> = emptyList(),
+) {
+    /** What goes to the agent: the note, then the user's words. */
+    val wire: String get() = listOfNotNull(preface, text.takeIf { it.isNotEmpty() }).joinToString("\n\n")
+
+    /** [next] after this one: both bubbles, both texts, the notes once each, all the files. */
+    fun then(next: ExternalUnsent): ExternalUnsent = ExternalUnsent(
+        keys + next.keys,
+        listOf(text, next.text).filter { it.isNotEmpty() }.joinToString("\n\n"),
+        listOfNotNull(preface, next.preface).distinct().joinToString("\n\n").ifEmpty { null },
+        blocks + next.blocks,
+    )
+
+    companion object {
+        /** The messages [transcript] marks not sent, as one (their files aren't kept across a restart). */
+        fun of(transcript: ExternalTranscript): ExternalUnsent? {
+            val users = transcript.items.filterIsInstance<ExternalItem.User>().filter { it.notSent }
+            return if (users.isEmpty()) null else ExternalUnsent(users.map { it.key }, users.map { it.text }.filter { it.isNotEmpty() }.joinToString("\n\n"))
+        }
+    }
 }
 
 /** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */

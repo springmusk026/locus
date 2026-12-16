@@ -1,0 +1,277 @@
+package dev.locus.feature.chat
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.designsystem.BottomDock
+import dev.locus.core.designsystem.FloatingIconButton
+import dev.locus.core.designsystem.FloatingLayer
+import dev.locus.core.designsystem.LocusFeedbackHost
+import dev.locus.core.designsystem.LocusFeedbackState
+import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocusTopBar
+import dev.locus.core.designsystem.ProvideLocusFeedback
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.container
+import dev.locus.core.ui.largeFont
+import kotlinx.coroutines.delay
+
+/*
+ * The frame every chat shares (docs/design/unified-agent-chats.md, "One frame"): Locus's chat and a coding agent's
+ * draw their header, transcript list and dock with these, and plug their own rows, cards and composer into them,
+ * so the two can't drift apart.
+ */
+
+/**
+ * A chat's screen: [topBar] over the transcript ([content], given the bars' padding), [dock] at the bottom, and the
+ * chat's own message host, so short messages show above the composer rather than over it.
+ */
+@Composable
+internal fun ChatFrame(
+    feedbackState: LocusFeedbackState,
+    topBar: @Composable () -> Unit,
+    dock: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    ProvideLocusFeedback(feedbackState) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { LocusFeedbackHost(feedbackState) },
+            topBar = topBar,
+            bottomBar = dock,
+            content = content,
+        )
+    }
+}
+
+/**
+ * A chat's header: the title, [status] under it (a project chip, where the chat runs), then [meters] and
+ * [actions]. At a large font the meters move under the status line, so the title keeps the width. [below] sits
+ * under the bar on its background (other chats waiting), so the transcript doesn't show through.
+ */
+@Composable
+internal fun ChatHeader(
+    title: String,
+    onBack: () -> Unit,
+    status: (@Composable () -> Unit)?,
+    meters: (@Composable RowScope.() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    below: @Composable () -> Unit = {},
+) {
+    val metersBelow = meters != null && largeFont()
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column {
+            LocusTopBar(
+                title,
+                onBack = onBack,
+                status = if (metersBelow) {
+                    {
+                        Column {
+                            status?.invoke()
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { meters?.invoke(this) }
+                        }
+                    }
+                } else {
+                    status
+                },
+                actions = {
+                    if (!metersBelow) meters?.invoke(this)
+                    actions()
+                },
+            )
+            below()
+        }
+    }
+}
+
+/**
+ * The band under the transcript: "jump to latest" at its top edge while the user reads further up and something
+ * new arrived, then the chat's [cards] (banners, questions, approvals), then the [composer]. The cards scroll
+ * within at most ~45% of the height the keyboard leaves (60% while a question or approval [waiting] for an
+ * answer), so on a small phone, in landscape or at a large font they can't push the composer off screen.
+ * [BottomDock] keeps all of it above the keyboard and the navigation bar.
+ */
+@Composable
+internal fun ChatDockFrame(
+    follower: TranscriptFollower?,
+    onJumpToLatest: () -> Unit,
+    waiting: Boolean,
+    cards: @Composable ColumnScope.() -> Unit,
+    composer: @Composable () -> Unit,
+) {
+    FloatingLayer {
+        BottomDock {
+            AnimatedVisibility(
+                visible = follower != null && follower.hasUnseen && !follower.following,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.End) {
+                    JumpToLatest(onClick = onJumpToLatest)
+                }
+            }
+            Column(Modifier.heightIn(max = dockCardsMax(waiting)).verticalScroll(rememberScrollState()), content = cards)
+            composer()
+        }
+    }
+}
+
+/** How tall the dock's cards may grow: a share of the height the keyboard leaves. */
+@Composable
+internal fun dockCardsMax(waiting: Boolean): Dp {
+    val imeHeight = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    val free = (LocalConfiguration.current.screenHeightDp.dp - imeHeight).coerceAtLeast(0.dp)
+    return free * if (waiting) WAITING_SHARE else CARDS_SHARE
+}
+
+private const val CARDS_SHARE = 0.45f
+private const val WAITING_SHARE = 0.6f
+
+/** Shown when the user has scrolled up and something new arrived below. */
+@Composable
+internal fun JumpToLatest(onClick: () -> Unit) {
+    // The send arrow, pointing down.
+    FloatingIconButton(LocusIcons.Send, stringResource(R.string.chat_screen_jump), onClick = onClick, rotation = 180f)
+}
+
+/**
+ * The transcript list: [rows] by their stable [key], spaced as every chat's, its ends kept clear of the header
+ * ([top]) and the dock ([bottom]; the dock's height already includes its fade). The row a search result or a
+ * receipt link points at ([flashKey]) is washed briefly so the eye finds it. Rows that swap in for the live turn
+ * in the same frame ([instant]) don't fade, so nothing flashes. [trailing] adds items after the rows.
+ */
+@Composable
+internal fun <T> ChatTranscriptList(
+    list: LazyListState,
+    rows: List<T>,
+    key: (T) -> String,
+    contentType: (T) -> Any?,
+    top: Dp,
+    bottom: Dp,
+    modifier: Modifier = Modifier,
+    flashKey: String? = null,
+    instant: (T) -> Boolean = { false },
+    trailing: LazyListScope.() -> Unit = {},
+    row: @Composable (T) -> Unit,
+) {
+    Box(modifier) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = top + Spacing.sm, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            items(rows, key = key, contentType = contentType) { item ->
+                val wash by animateColorAsState(if (key(item) == flashKey) Tone.Brand.container() else Color.Transparent, label = "search result")
+                Box(
+                    (if (instant(item)) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem())
+                        .background(wash, MaterialTheme.shapes.large),
+                ) { row(item) }
+            }
+            trailing()
+        }
+    }
+}
+
+/**
+ * Brings a search result into view: once the transcript is [ready], scrolls to the row holding [target] (found by
+ * [indexOf]) and calls [onShow] with it, or [onMiss] when no row has it.
+ */
+@Composable
+internal fun SearchFocusEffect(
+    target: String?,
+    ready: Boolean,
+    rowsVersion: Any?,
+    list: LazyListState,
+    indexOf: (String) -> Int,
+    onShow: (index: Int) -> Unit,
+    onMiss: (String) -> Unit,
+) {
+    val find by rememberUpdatedState(indexOf)
+    val show by rememberUpdatedState(onShow)
+    val miss by rememberUpdatedState(onMiss)
+    LaunchedEffect(target, rowsVersion, ready) {
+        val t = target?.takeIf { ready } ?: return@LaunchedEffect
+        val index = find(t)
+        if (index >= 0) {
+            list.scrollToItem(index)
+            show(index)
+        } else {
+            miss(t)
+        }
+    }
+}
+
+/** A washed row ([ChatTranscriptList]'s flashKey) goes back to normal after a moment. */
+@Composable
+internal fun FlashEffect(flashKey: String?, clear: () -> Unit) {
+    val done by rememberUpdatedState(clear)
+    LaunchedEffect(flashKey) {
+        if (flashKey != null) {
+            delay(FLASH_MS)
+            done()
+        }
+    }
+}
+
+private const val FLASH_MS = 1_600L
+
+/** The header's lock for [chatId], where the phone has a screen lock to ask with (docs/design/app-lock.md); null otherwise. */
+@Composable
+internal fun rememberChatLockButton(chatId: String, chatLock: ChatLockViewModel = hiltViewModel()): (@Composable () -> Unit)? {
+    val lockStatus by chatLock.status.collectAsStateWithLifecycle()
+    val locker = rememberChatLocker(chatLock)
+    return lockStatus?.takeIf { it.available || it.isLockedChat(chatId) }?.let { status ->
+        val locked = status.isLockedChat(chatId)
+        ({ ChatLockButton(locked) { locker.toggle(chatId, !locked, false) } })
+    }
+}
+
+/** Other chats waiting for the user, for the banner under a chat's header (all but [chatId]). */
+@Composable
+internal fun rememberWaitingChats(chatId: String, waitingChats: WaitingChatsViewModel = hiltViewModel()): WaitingBannerState? {
+    val entries by waitingChats.entries.collectAsStateWithLifecycle()
+    return remember(entries, chatId) { waitingBanner(entries, exclude = setOf(chatId)) }
+}

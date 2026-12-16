@@ -166,4 +166,35 @@ class WorkspaceRepositoryTest {
         // Nothing was copied.
         assertFalse(g.workspace.base.resolve("inbox/data.csv").exists())
     }
+
+    @Test
+    fun `a limited import refuses a credential's name before reading a byte, and stops a stream past the cap`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val limit = ImportLimit(maxBytes = 1_000, refuseName = { it == ".env" })
+        var opened = false
+        val credential = assertFailsWith<AttachmentRefusedException> {
+            g.workspaceRepository.importStream(".env", "text/plain", declaredSize = 10, limit = limit) { opened = true; "KEY=1".byteInputStream() }
+        }
+        assertFalse(credential.tooBig)
+        assertFalse(opened, "nothing read")
+        // Said to be too big: refused before it's opened.
+        assertFailsWith<AttachmentRefusedException> {
+            g.workspaceRepository.importStream("movie.mp4", "video/mp4", declaredSize = 5_000_000_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
+        }.also { assertTrue(it.tooBig) }
+        assertFalse(opened)
+        // Size unknown (or wrong): the copy stops just past the cap, and nothing is left behind.
+        var read = 0L
+        val endless = object : java.io.InputStream() {
+            override fun read(): Int = 1.also { read++ }
+            override fun read(b: ByteArray, off: Int, len: Int): Int { java.util.Arrays.fill(b, off, off + len, 1); read += len; return len }
+        }
+        assertFailsWith<AttachmentRefusedException> {
+            g.workspaceRepository.importStream("stream.bin", "application/octet-stream", declaredSize = null, limit = limit) { endless }
+        }.also { assertTrue(it.tooBig) }
+        assertTrue(read < 100_000, "read $read bytes")
+        assertTrue(g.workspace.resolve("inbox").listFiles().orEmpty().isEmpty(), "the part copied was removed")
+        // Within the cap it's copied as before.
+        val ok = g.workspaceRepository.importStream("notes.txt", "text/plain", declaredSize = 5, limit = limit) { "hello".byteInputStream() }
+        assertEquals("hello", File(ok.path).readText())
+    }
 }

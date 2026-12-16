@@ -30,6 +30,10 @@ import dev.locus.core.model.Part
  * The user's own answers never count: a call they declined, or one the safety reviewer blocked (the
  * reviewer has its own breaker, which hands the decision to the user).
  *
+ * Before either rule stops anything, [hint] makes a repeated argument mistake hard to miss: the same field of
+ * the same tool refused by Locus's own argument checks a second time in a run (sending `"10"` after `"5"` is the
+ * same mistake, though not the same call) gets a firm, specific sentence in front of the refusal.
+ *
  * [unattended]: the run is a scheduled or triggered task nobody watches, so the stop message points at
  * the task and its model rather than the chat's tools menu ([ToolLoop.message]).
  */
@@ -38,6 +42,30 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
     /** Each failure (tool, arguments, error) of the last step, with how many steps in a row it has failed. */
     private var streaks: Map<Triple<String, String, String>, Int> = emptyMap()
 
+    /** How many times each (tool, field) was refused by Locus's argument checks in this run. */
+    private val fieldMisses = mutableMapOf<Pair<String, String>, Int>()
+
+    /**
+     * [results] with a hint in front of each argument refusal whose field already failed the same way on the
+     * same tool earlier in this run: what the field must be, what was sent, and the exact fix when the
+     * refusal has one. Only Locus's own refusals ([ApprovalDecision.INVALID_INPUT]) count; a server's errors
+     * are its own text. Call once per step, before [afterStep].
+     */
+    fun hint(calls: List<Part.ToolCall>, results: List<Part.ToolResult>): List<Part.ToolResult> {
+        val byId = calls.associateBy { it.id }
+        return results.map { r ->
+            val call = byId[r.callId]
+            if (call == null || !r.isError || r.decision != ApprovalDecision.INVALID_INPUT) return@map r
+            val tool = target(call)
+            val repeated = JsonSchemas.failedFields(r.content).mapNotNull { field ->
+                val n = (fieldMisses[tool to field] ?: 0) + 1
+                fieldMisses[tool to field] = n
+                (field to n).takeIf { n >= 2 }
+            }
+            if (repeated.isEmpty()) r else r.copy(content = hintText(tool, repeated, r.content) + "\n\n" + r.content)
+        }
+    }
+
     /** Records one step's [calls] and their [results]; returns why to stop, or null to carry on. */
     fun afterStep(calls: List<Part.ToolCall>, results: List<Part.ToolResult>): ToolLoop? {
         if (results.isEmpty()) return null
@@ -45,7 +73,7 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
         refusedSteps = if (results.all(::refused)) refusedSteps + 1 else 0
         // Successes are ignored; a failure missing from this step ends its streak.
         val failures = results.mapNotNullTo(LinkedHashSet()) { r ->
-            byId[r.callId]?.takeIf { r.isError }?.let { call -> Triple(call.name, call.argumentsJson.trim(), r.content) }
+            byId[r.callId]?.takeIf { r.isError }?.let { call -> Triple(call.name, call.argumentsJson.trim(), unhinted(r.content)) }
         }
         streaks = failures.associateWith { (streaks[it] ?: 0) + 1 }
         val worst = streaks.maxByOrNull { it.value }
@@ -58,6 +86,38 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
 
     companion object {
         const val REFUSED_STEPS = 3
+
+        /** How a repeated-mistake hint starts; [afterStep] reads past it, so a hinted failure still counts as the same failure. */
+        const val HINT_PREFIX = "Same mistake again: "
+
+        private fun unhinted(content: String): String =
+            if (content.startsWith(HINT_PREFIX)) content.substringAfter("\n\n") else content
+
+        /** The tool a call really reaches: an MCP server's tool by connector and name, call_tool's target by its name. */
+        private fun target(call: Part.ToolCall): String {
+            val args = runCatching { dev.locus.core.llm.LlmJson.parseToJsonElement(call.argumentsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+            val named = args?.str("name")?.takeIf { call.name == dev.locus.core.model.DiscoveryTools.CALL_TOOL }
+            val mcp = args?.str("tool")?.let { t -> args.str("connector")?.let { "$it · $t" } }?.takeIf { call.name == "mcp_call" }
+            return mcp ?: named ?: call.name
+        }
+
+        /**
+         * "Same mistake again: `limit` on github · list_issues was refused 2 times in this task. It must be integer; you sent
+         * string "x". Change only that field, exactly as the line below says, and don't send these arguments again."
+         */
+        private fun hintText(tool: String, repeated: List<Pair<String, Int>>, content: String): String {
+            val lines = content.lines()
+            val each = repeated.joinToString(" ") { (field, n) ->
+                val line = lines.firstOrNull { "arguments.$field:" in it || "Argument '$field'" in it }.orEmpty()
+                val expected = line.substringAfter("expected ", "").substringBefore(", got", "").takeIf { it.isNotBlank() }
+                val sent = line.substringAfter(", got ", "").substringBefore(". Send").takeIf { it.isNotBlank() }
+                val fix = line.substringAfter(". Send ", "").takeIf { it.isNotBlank() }
+                "`$field` on $tool was refused $n times in this task." +
+                    (expected?.let { " It must be $it" + (sent?.let { s -> "; you sent $s" }.orEmpty()) + "." }.orEmpty()) +
+                    (fix?.let { " Send $it." }.orEmpty())
+            }
+            return "$HINT_PREFIX$each Change only what the error names, and don't send these arguments again."
+        }
         const val REPEATED_FAILURES = 5
 
         /** Refused before it ran, by a rule rather than by the user or the reviewer. */

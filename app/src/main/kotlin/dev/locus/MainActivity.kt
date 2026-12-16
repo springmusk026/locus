@@ -2,6 +2,9 @@ package dev.locus
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -20,6 +23,11 @@ import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.navigation3.runtime.NavKey
+import dev.locus.core.designsystem.Spacing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -216,6 +224,33 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * The app's screens, with the waiting banner under them on the screens away from the chats (docs/design/needs-you.md):
+ * home and the chats show it themselves, and screens with their own bottom controls (terminal, browser) don't. The
+ * banner takes its own room, so it never covers a screen's last rows: while it shows the screen above it ends there
+ * (the navigation bar is the banner's). It steps aside while the keyboard is open, so it never sits over a field.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content: @Composable () -> Unit) {
+    val waiting = dev.locus.feature.chat.appWaitingBannerState()
+    val banner = waiting.takeIf { waitingBannerShown(route) && !WindowInsets.isImeVisible }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), horizontalAlignment = Alignment.CenterHorizontally) {
+        // On tablets and in landscape, keep content at a readable width instead of stretching edge to edge.
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .then(if (banner != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier), // design-exception: the banner below takes the navigation bar, so the screen above doesn't pad for it too
+            contentAlignment = Alignment.TopCenter,
+        ) { content() }
+        dev.locus.feature.chat.AppWaitingBanner(
+            banner, onOpen,
+            Modifier.widthIn(max = Sizes.contentMax)
+                .navigationBarsPadding() // design-exception: under the screens, outside any LocusScreen, so it keeps clear of the bar itself
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        )
+    }
+}
+
 @Composable
 private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
@@ -251,11 +286,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     // Never empty the back stack (NavDisplay requires an entry); leaving home closes the app.
     val pop: () -> Unit = { AppNavigation.back(backStack) { activity?.finish() } }
 
-    // On tablets and in landscape, keep content at a readable width instead of stretching edge to edge.
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    WithWaitingBanner(backStack.lastOrNull(), onOpen = { id -> AppNavigation.openChat(backStack, id) }) {
         NavDisplay(
             modifier = Modifier.widthIn(max = Sizes.contentMax),
             backStack = backStack,
@@ -282,6 +313,14 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
         )
     }
     } // ProvideSettingsLinks
+}
+
+/** Whether the app-wide waiting banner shows over [route]: the lists and settings, not home, a chat or a screen with its own bottom controls. */
+internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
+    is SettingsRoute, OnDeviceModelsRoute, is OnDeviceSearchRoute, is OnDeviceModelRoute, is WorkspaceRoute, is AgentsRoute,
+    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, ProjectsRoute, is ProjectRoute,
+    -> true
+    else -> false
 }
 
 /** A restore that didn't finish at startup, or restored tasks that couldn't be scheduled, said once. */

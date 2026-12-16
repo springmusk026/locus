@@ -1,7 +1,11 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.data.attention.Attention
+import dev.locus.core.data.attention.AttentionList
+import dev.locus.core.data.attention.attentionOf
 import dev.locus.core.data.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -12,7 +16,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** What a chat is waiting for the user to do, most pressing first. */
-enum class WaitingKind { APPROVAL, QUESTION, BUDGET }
+enum class WaitingKind {
+    APPROVAL,
+    QUESTION,
+
+    /** A coding agent needs a sign-in before the message waiting for it can go. */
+    SIGN_IN,
+    BUDGET,
+}
 
 /** A chat waiting for the user: what for, and since when (the first time Locus saw it waiting). */
 data class WaitingChat(val chatId: String, val kind: WaitingKind, val since: Long)
@@ -22,18 +33,11 @@ data class WaitingChat(val chatId: String, val kind: WaitingKind, val since: Lon
  * `ask_user` question, else a budget pause. Scheduled runs never wait for anyone (they're read-only),
  * and a chat with none of these isn't listed. Pure.
  */
-fun waitingKinds(states: Map<String, RunState>): Map<String, WaitingKind> = buildMap {
-    for ((id, s) in states) {
-        if (s.scheduled) continue
-        val kind = when {
-            s.approvals.isNotEmpty() -> WaitingKind.APPROVAL
-            s.questions.isNotEmpty() -> WaitingKind.QUESTION
-            s.budgetPause != null -> WaitingKind.BUDGET
-            else -> null
-        }
-        if (kind != null) put(id, kind)
-    }
-}
+fun waitingKinds(states: Map<String, RunState>): Map<String, WaitingKind> = waitingByChat(attentionOf(states, emptyMap()))
+
+/** Each chat on [items] with the most pressing thing it waits for ([WaitingKind]'s order). Pure. */
+fun waitingByChat(items: List<Attention>): Map<String, WaitingKind> =
+    items.groupBy { it.chatId }.mapValues { (_, asks) -> asks.minOf { it.kind } }
 
 /**
  * The waiting list after [now] is seen at [at]: a chat that was already waiting keeps its time (even
@@ -47,17 +51,17 @@ fun trackWaiting(previous: List<WaitingChat>, now: Map<String, WaitingKind>, at:
 }
 
 /**
- * Every chat waiting for the user, oldest first: the source of the "questions waiting" banner on home
- * and in a chat (docs/design/approvals-waiting.md). Built on [AgentRunner.states], the flow the status
- * notification and the widget use; nothing is polled. Kept for the app's life, so "oldest" means the
- * chat that has waited longest even while no screen showed the banner.
+ * Every chat waiting for the user, oldest first: the source of the "questions waiting" banner on home, in a chat,
+ * in an agent chat and over every other screen (docs/design/approvals-waiting.md). Built on [AttentionList], the
+ * one list Locus's runs and the coding agents' asks share; nothing is polled. Kept for the app's life, so "oldest"
+ * means the chat that has waited longest even while no screen showed the banner.
  */
 @Singleton
-class WaitingChats internal constructor(states: kotlinx.coroutines.flow.Flow<Map<String, RunState>>, scope: CoroutineScope, clock: () -> Long) {
-    @Inject constructor(runner: AgentRunner, @ApplicationScope scope: CoroutineScope) : this(runner.states, scope, System::currentTimeMillis)
+class WaitingChats internal constructor(attention: Flow<List<Attention>>, scope: CoroutineScope, clock: () -> Long) {
+    @Inject constructor(list: AttentionList, @ApplicationScope scope: CoroutineScope) : this(list.items.map { items -> items.map { it.attention } }, scope, System::currentTimeMillis)
 
-    val chats: StateFlow<List<WaitingChat>> = states
-        .map(::waitingKinds)
+    val chats: StateFlow<List<WaitingChat>> = attention
+        .map(::waitingByChat)
         .distinctUntilChanged()
         .runningFold(emptyList<WaitingChat>()) { previous, now -> trackWaiting(previous, now, clock()) }
         .distinctUntilChanged()
@@ -65,7 +69,10 @@ class WaitingChats internal constructor(states: kotlinx.coroutines.flow.Flow<Map
 
     companion object {
         /** For tests: [states] as the runner's, on [scope], with [clock]. */
-        fun forTest(states: kotlinx.coroutines.flow.Flow<Map<String, RunState>>, scope: CoroutineScope, clock: () -> Long): WaitingChats =
-            WaitingChats(states, scope, clock)
+        fun forTest(states: Flow<Map<String, RunState>>, scope: CoroutineScope, clock: () -> Long): WaitingChats =
+            WaitingChats(states.map { attentionOf(it, emptyMap()) }, scope, clock)
+
+        /** For tests: straight from the one list's items. */
+        fun forAttention(attention: Flow<List<Attention>>, scope: CoroutineScope, clock: () -> Long): WaitingChats = WaitingChats(attention, scope, clock)
     }
 }

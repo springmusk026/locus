@@ -88,4 +88,21 @@ class ProviderErrorTextTest {
         assertEquals("ChatGPT refused the request (HTTP 403).", ChatGptErrors.fromHttp(403, "<html>Forbidden</html>").message)
         assertEquals("ChatGPT refused the request: nope", ChatGptErrors.fromHttp(403, """{"detail":"nope"}""").message)
     }
+
+    @Test
+    fun `a gateway refusing oversized headers says to check the key or custom headers`() {
+        val expected = "OpenRouter's gateway refused the request because its headers were too large (HTTP 494). Check this provider's API key and custom headers in Settings → Models."
+        // nginx's own 494 page, and one with JSON words: the status says more than the page.
+        assertEquals(expected, httpError("OpenRouter", 494, "<html><head><title>494 Request Header Too Large</title></head></html>").message)
+        assertEquals(expected, httpError("OpenRouter", 494, "").message)
+        assertEquals(expected.replace("494", "431"), httpError("OpenRouter", 431, """{"error":{"message":"Request Header Fields Too Large"}}""").message)
+        // nginx usually answers with a 400 page whose title names it.
+        assertEquals(expected.replace("494", "400"), httpError("OpenRouter", 400, "<html><head><title>400 Request Header Or Cookie Too Large</title></head></html>").message)
+        val e = httpError("OpenRouter", 494, "")
+        assertFalse(e.retryable)
+        assertEquals(LlmFailure.OTHER, e.kind)
+        assertEquals(LlmErrorText.Kind.HEADERS_TOO_LARGE, e.text?.kind)
+        // A plain 400 is still the provider's own words.
+        assertEquals("X returned HTTP 400: bad temperature", httpError("X", 400, """{"error":{"message":"bad temperature"}}""").message)
+    }
 }

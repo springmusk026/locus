@@ -101,6 +101,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
     // A locked chat asks for authentication first, however it was opened (docs/design/app-lock.md). Any chat id
     // goes through the gate, which opens Locus's chat or a coding agent's (docs/design/unified-agent-chats.md).
     entry<ChatRoute> { key ->
+        ChatOnScreen(key.conversationId)
         ChatLockGate(appLock, key.conversationId, onBack = pop) {
             UnifiedChatRoute(
                 conversationId = key.conversationId,
@@ -251,9 +252,24 @@ internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavK
     }
     // The old route of an agent chat, kept for saved back stacks: the same gate and lock as ChatRoute.
     entry<ExternalChatRoute> { key ->
+        ChatOnScreen(key.chatId)
         ChatLockGate(appLock, key.chatId, onBack = pop) {
             UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, pop))
         }
+    }
+}
+
+/**
+ * [chatId]'s chat is on screen while this entry is started (docs/design/needs-you.md): its "needs you" asks show as
+ * the banner rather than notifications, a run ending there posts no "finished", and its finished and tap-to-continue
+ * notifications go as it opens.
+ */
+@androidx.compose.runtime.Composable
+private fun ChatOnScreen(chatId: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    androidx.lifecycle.compose.LifecycleStartEffect(chatId) {
+        dev.locus.core.data.attention.ChatPresence.shown(context, chatId)
+        onStopOrDispose { dev.locus.core.data.attention.ChatPresence.hidden(chatId) }
     }
 }
 

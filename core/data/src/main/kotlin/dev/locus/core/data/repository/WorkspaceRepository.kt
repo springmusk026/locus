@@ -130,9 +130,15 @@ class WorkspaceRepository @Inject constructor(
      * is the one read_file, ls and Linux's `/workspace` resolve. Photos are downscaled to at most
      * 1568 px on the long edge (larger images cost more and gain nothing for vision models) and saved
      * as JPEG.
+     *
+     * With a [limit] (a coding agent's chat, where the inbox is the agent's to read), a credential's name is refused
+     * before anything is read, a file the provider says is too big before it's opened, and the copy stops at the cap
+     * whatever the provider said: [AttachmentRefusedException], with nothing left in the inbox. A photo is still
+     * downscaled, so its copy is small whatever the original's size.
      */
-    suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null): Part.Attachment = withContext(io) {
+    suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null, limit: ImportLimit? = null): Part.Attachment = withContext(io) {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        limit?.let { refuseByName(uri, it) }
         if (mime.startsWith("image/") && mime != "image/gif") {
             val bitmap = decodePhoto(uri)
             if (bitmap != null) {
@@ -143,10 +149,54 @@ class WorkspaceRepository @Inject constructor(
             }
         }
         val name = displayName(uri) ?: "imported-${System.currentTimeMillis()}"
+        if (limit != null) return@withContext importLimited(uri, name, mime, scope, limit)
         val input = context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
         val finalMime = if (name.endsWith(".jpg") && mime.startsWith("image/")) "image/jpeg" else mime
         input.use { source -> saveAttachment(name, finalMime, scope) { source.copyTo(it) } }
     }
+
+    /**
+     * Copies the stream [open] gives into the inbox as [name], within [limit]: its name and [declaredSize] checked
+     * before [open] is called, then the copy capped at [ImportLimit.maxBytes] (a partial copy is removed).
+     */
+    internal suspend fun importStream(
+        name: String,
+        mime: String,
+        declaredSize: Long?,
+        scope: ChatScopeSpec? = null,
+        limit: ImportLimit,
+        open: () -> java.io.InputStream,
+    ): Part.Attachment = withContext(io) {
+        if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
+        if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, tooBig = true)
+        withContext(ChatScope.element(scope)) {
+            val target = uniqueFile(workspace.resolve(INBOX), name)
+            val copied = open().use { source -> workspace.write(target) { out -> copyCapped(source, out, limit.maxBytes) } }
+            if (copied == null) {
+                // More than the provider said, or it didn't say: what was copied goes.
+                FileTrees.delete(target)
+                throw AttachmentRefusedException(name, tooBig = true)
+            }
+            attachment(target, mime)
+        }
+    }
+
+    /** A credential's name is refused before a byte of it is read, the photo path included. */
+    private fun refuseByName(uri: Uri, limit: ImportLimit) {
+        val name = displayName(uri) ?: return
+        if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
+    }
+
+    private suspend fun importLimited(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, limit: ImportLimit) =
+        importStream(name, mime, declaredSize(uri), scope, limit) {
+            context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
+        }
+
+    /** What the provider says [uri]'s size is, or null when it doesn't know. */
+    private fun declaredSize(uri: Uri): Long? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
 
     /**
      * The picture at [uri], decoded already subsampled toward [PHOTO_EDGE] ([photoSampleSize]): its size is
@@ -277,3 +327,24 @@ internal fun photoSampleSize(width: Int, height: Int): Int {
     while (edge / (sample * 2) >= PHOTO_EDGE) sample *= 2
     return sample
 }
+
+/** What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): at most [maxBytes], no name [refuseName] refuses. */
+class ImportLimit(val maxBytes: Long, val refuseName: (String) -> Boolean)
+
+/** A file kept out of the inbox before it was copied: [tooBig], else its name is a credential's. */
+class AttachmentRefusedException(val name: String, val tooBig: Boolean) : java.io.IOException(if (tooBig) "$name is too big" else "$name looks like a credential")
+
+/** Copies [source] to [out] up to [max] bytes; the count, or null when there was more than [max]. */
+internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, max: Long): Long? {
+    val buf = ByteArray(COPY_BUFFER)
+    var total = 0L
+    while (true) {
+        val n = source.read(buf)
+        if (n < 0) return total
+        total += n
+        if (total > max) return null
+        out.write(buf, 0, n)
+    }
+}
+
+private const val COPY_BUFFER = 64 * 1024

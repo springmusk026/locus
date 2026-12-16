@@ -40,10 +40,12 @@ class TaskRepository(
     private val vault: SecretStore,
     /** Each task's time of day and planned run, as WorkManager's side records them; none in tests that don't need them. */
     private val slots: DailySlots = DailySlots { null },
+    /** Result notifications to take down once seen; none in tests that don't look. */
+    private val notices: TaskResultNotices = TaskResultNotices {},
 ) {
     @Inject
     constructor(@ApplicationContext context: Context, dao: ScheduledTaskDao, eventDao: TriggerEventDao, vault: SecretStore) :
-        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context))
+        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context), AndroidTaskResultNotices(context))
 
     /**
      * Bumped each time a task is scheduled: a time of day lives beside the table ([DailySlots]), so a change to
@@ -205,6 +207,7 @@ class TaskRepository(
     /** The user has seen task [id]'s latest result (opened or dismissed it in Needs you). */
     suspend fun markSeen(id: String) {
         dao.markSeen(id)
+        notices.seen(listOf(id))
     }
 
     /**
@@ -212,12 +215,15 @@ class TaskRepository(
      * chat was opened (Needs you, Tasks, the result's notification, the chat list).
      */
     suspend fun markSeenForChat(conversationId: String) {
-        dao.markSeenForChat(conversationId)
+        if (dao.markSeenForChat(conversationId) > 0) {
+            notices.seen(dao.observeAll().first().filter { it.lastConversationId == conversationId }.map { it.id })
+        }
     }
 
     /** Every task's latest result counts as seen ("Mark all read" in Needs you). */
     suspend fun markAllSeen() {
         dao.markAllSeen()
+        notices.seen(dao.observeAll().first().map { it.id })
     }
 
     /**

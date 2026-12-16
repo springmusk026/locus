@@ -27,6 +27,8 @@ data class AcpAgentInfo(
     val authMethods: List<AcpAuthMethod>,
     /** promptCapabilities.embeddedContext: a file's text may go in the prompt as a `resource` block. */
     val promptEmbedded: Boolean = false,
+    /** promptCapabilities.audio: a recording may go in the prompt as an `audio` block. */
+    val promptAudio: Boolean = false,
     /** sessionCapabilities.list: `session/list` lists the agent's earlier sessions. */
     val listSessions: Boolean = false,
     /** sessionCapabilities.resume: `session/resume` picks a session up again without replaying it. */
@@ -51,6 +53,7 @@ data class AcpAgentInfo(
                 promptImage = prompt?.get("image").bool() == true,
                 authMethods = AcpAuthMethod.parseAll(o["authMethods"]),
                 promptEmbedded = prompt?.get("embeddedContext").bool() == true,
+                promptAudio = prompt?.get("audio").bool() == true,
                 // A capability is an object when supported, null or missing when not (SessionCapabilities).
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,

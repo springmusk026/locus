@@ -13,9 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.agent.WaitingChat
@@ -129,6 +133,7 @@ private fun waitingDetail(state: WaitingBannerState): String {
             WaitingKind.APPROVAL -> R.string.chat_waiting_kind_approval
             WaitingKind.QUESTION -> R.string.chat_waiting_kind_question
             WaitingKind.BUDGET -> R.string.chat_waiting_kind_budget
+            WaitingKind.SIGN_IN -> R.string.chat_waiting_kind_sign_in
         },
     )
     return stringResource(R.string.chat_waiting_detail, name, why)
@@ -148,3 +153,25 @@ internal fun WaitingChatsSlot(state: WaitingBannerState?, onOpen: (String) -> Un
         (state ?: last[0])?.let { WaitingChatsBanner(it, onOpen, modifier) }
     }
 }
+
+/**
+ * What the waiting banner on screens away from the chats says (Settings, Library, Tasks…; docs/design/needs-you.md):
+ * every waiting chat, none left out. Null: none waits.
+ */
+@Composable
+fun appWaitingBannerState(viewModel: WaitingChatsViewModel = hiltViewModel()): WaitingBannerState? {
+    val entries = viewModel.entries.collectAsStateWithLifecycle().value
+    return androidx.compose.runtime.remember(entries) { waitingBanner(entries, exclude = emptySet()) }
+}
+
+/**
+ * The waiting banner on screens away from the chats: with Locus on screen nothing is posted as a notification, so
+ * this says a chat waits wherever the user is. A tap opens the chat that has waited longest. TalkBack announces it
+ * when it comes or changes (a polite live region).
+ */
+@Composable
+fun AppWaitingBanner(state: WaitingBannerState?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) =
+    WaitingChatsSlot(
+        state, onOpen,
+        modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+    )

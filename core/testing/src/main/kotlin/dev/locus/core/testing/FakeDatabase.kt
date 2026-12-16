@@ -159,6 +159,7 @@ class FakeDatabase {
         }
         override suspend fun setPlanMode(id: String, on: Boolean) = updateConversation(id) { it.copy(planMode = on) }
         override suspend fun setChatOnly(id: String, on: Boolean) = updateConversation(id) { it.copy(chatOnly = on) }
+        override suspend fun setToolDiscovery(id: String, version: String?) = updateConversation(id) { it.copy(toolDiscovery = version) }
         override suspend fun setAgentType(id: String, agentType: String?, hidden: Boolean) =
             updateConversation(id) { it.copy(agentType = agentType, hidden = hidden) }
         override suspend fun setDisabledTools(id: String, keys: String) = updateConversation(id) { it.copy(disabledTools = keys) }

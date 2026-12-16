@@ -227,6 +227,15 @@ sealed interface AcpPromptBlock {
         }
     }
 
+    /** A recording (AudioContent), base64: only when the agent takes audio. */
+    data class Audio(val data: String, val mimeType: String) : AcpPromptBlock {
+        override fun toJson() = buildJsonObject {
+            put("type", "audio")
+            put("data", data)
+            put("mimeType", mimeType)
+        }
+    }
+
     /** A picture (ImageContent), base64: only when the agent takes images. */
     data class Image(val data: String, val mimeType: String) : AcpPromptBlock {
         override fun toJson() = buildJsonObject {

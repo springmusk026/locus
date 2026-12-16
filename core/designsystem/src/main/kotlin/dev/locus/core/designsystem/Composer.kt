@@ -18,13 +18,15 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -68,7 +70,7 @@ object ComposerSizes {
     /** The live dot on a bar button whose panel is running. */
     val liveDot = 6.dp
 
-    /** How far the composer's shadow lifts it off the chat scrolling underneath. */
+    /** How far the composer's shadow lifts it off the chat scrolling underneath: the shadow's blur. */
     val elevation = 8.dp
 
     /** How much wider than [pillLabel] a pill's label may grow with a large font. */
@@ -76,15 +78,22 @@ object ComposerSizes {
 }
 
 /** The composer's shadow: soft black in both themes (the one colour literal the design system allows a screen). */
-private val ComposerShadow = Color.Black.copy(alpha = 0.25f) // design-exception: a shadow is black in both themes
+/** The shadow's blur and how far it falls, as shares of [ComposerSizes.elevation]. */
+private const val SHADOW_BLUR = 2
+private const val SHADOW_DROP = 0.25f
+
+private val ComposerShadow = Color.Black.copy(alpha = 0.12f) // design-exception: a shadow is black in both themes
 
 /**
  * The surface something floating over content sits on (the composer): the card colour, a hairline edge
  * and a soft shadow that lifts it off what scrolls underneath. [shape] defaults to the sheet radius.
+ *
+ * The shadow is drawn, not cast: an elevation shadow is lit from the top of the window, so at the bottom of a tall
+ * one (a tablet, a foldable, a long screenshot) it falls well below the composer and reads as a second card behind it.
  */
 fun Modifier.floatingSurface(shape: Shape? = null): Modifier = composed {
     val s = shape ?: MaterialTheme.shapes.extraLarge
-    shadow(ComposerSizes.elevation, s, ambientColor = ComposerShadow, spotColor = ComposerShadow)
+    dropShadow(s, Shadow(radius = ComposerSizes.elevation * SHADOW_BLUR, color = ComposerShadow, offset = DpOffset(0.dp, ComposerSizes.elevation * SHADOW_DROP)))
         .background(Locus.colors.card, s)
         .border(Stroke.hairline, Locus.colors.hairline, s)
 }

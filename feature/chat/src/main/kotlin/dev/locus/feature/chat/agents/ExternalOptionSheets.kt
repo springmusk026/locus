@@ -60,6 +60,7 @@ import dev.locus.feature.chat.takePhoto
 @Composable
 internal fun ExternalMoreSheet(
     options: List<AcpConfigOption>,
+    /** False where nothing can be attached (the chat offers no attaching at all). */
     pictures: Boolean,
     onAttach: (List<Uri>) -> Unit,
     onOption: (AcpConfigOption) -> Unit,
@@ -67,6 +68,8 @@ internal fun ExternalMoreSheet(
     onDismiss: () -> Unit,
 ) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { onDismiss(); onAttach(it) }
+    // Any file, as in a Locus chat: the agent gets a picture as a picture when it takes those, else a copy it reads.
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onDismiss(); onAttach(it) }
     val context = LocalContext.current
     val shot = rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> onDismiss(); attachShot(saved, shot, onAttach) }
@@ -78,6 +81,8 @@ internal fun ExternalMoreSheet(
                 })
                 GroupDivider(inset = Insets.iconRow)
                 SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = { takePhoto(context, shot, camera) })
+                GroupDivider(inset = Insets.iconRow)
+                SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.external_files_hint), onClick = { documents.launch(arrayOf("*/*")) })
             }
         }
         if (options.isNotEmpty()) {

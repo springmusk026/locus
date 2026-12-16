@@ -149,6 +149,8 @@ fun ApprovalCard(
                 request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
             }
         }
+        // With notifications off, the next approval would go unnoticed while Locus is in the background.
+        if (answerable) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
         // Exactly what the call writes or deletes, field by field (an event's title, time and guests); guests in caution.
         request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter) }
         if (onDetails == null) {

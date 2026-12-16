@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -87,6 +88,7 @@ internal fun ExternalComposer(
     val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
+    ListenOnOpen(offer.listenOnOpen && canListen) { runCatching { speech.launch(speechIntent()) } }
     var more by rememberSaveable { mutableStateOf(false) }
     val slash = if (enabled) SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
@@ -104,7 +106,8 @@ internal fun ExternalComposer(
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         ComposerFieldRow(
             text, flags,
-            ComposerPlaceholder(stringResource(R.string.external_composer_placeholder, header.spec.name), planMode = false),
+            // While the agent works the box takes text, but an agent takes one message at a time: say when it can go.
+            ComposerPlaceholder(stringResource(placeholderOf(state), header.spec.name), planMode = false),
             onSend, focus, panels = emptyList(), state = box, attach = acceptPictures,
         )
         val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
@@ -270,3 +273,20 @@ private fun AcpPlanEntry.toTodo() = TodoItem(content, TodoStatus.parse(status) ?
 private val AcpCommand.slashed: String get() = SLASH + word
 
 private const val SLASH = "/"
+
+/** Opened from the Voice shortcut: dictate into the box once, as a Locus chat opens voice mode. */
+@Composable
+private fun ListenOnOpen(listen: Boolean, start: () -> Unit) {
+    var listened by rememberSaveable { mutableStateOf(false) }
+    val launch by androidx.compose.runtime.rememberUpdatedState(start)
+    LaunchedEffect(listen) {
+        if (listen && !listened) {
+            listened = true
+            launch()
+        }
+    }
+}
+
+/** The box's hint: who it's for, or, while the agent works, when the next message can go. */
+private fun placeholderOf(state: ExternalChatState): Int =
+    if (state.working) R.string.external_composer_busy else R.string.external_composer_placeholder

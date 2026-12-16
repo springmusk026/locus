@@ -101,7 +101,46 @@ One notification for all waiting proposals, never one per item (`NeedsYouNotifie
 - It has **no actions**: a tap opens Locus, which shows its own lock first. Approving happens on the card in Locus, never from the shade, Telegram or voice, so there is no action to guard with `setAuthenticationRequired` on Android 12+.
 - Its channel is "Needs you". **A run that proposed something posts only this one**: `TaskWorker` holds the run's own result notification until the run ends and drops it when `ProposalRepository.proposedSince(start)` is true, since the summary announces the run and its result waits in Needs you as an unread result. A run that proposed nothing posts its result notification as before, and a run stopped or failed part-way posts what it held at once.
 
-Live approvals, questions and budget pauses keep their own notifications from the running chat (AgentService), as before.
+Live approvals, questions, budget pauses and coding agents' asks have their own notifications, one each (below).
+
+## One list
+
+Before 2026-12-16 a coding agent (Claude, Codex… through ACP) asking for permission, a plan approval or a sign-in notified nobody: AgentService only looked at Locus's own runner, the waiting banner and Needs you only at `RunState`, and an agent's turn that ended in the background said nothing. Now everything that waits on the user is one list, `AttentionList` (core/data `attention/`), and every surface reads it:
+
+| Item (`Attention`) | Key | From |
+|---|---|---|
+| `Approval` | `chat:approval:<callId>` | Locus's approvals, helpers' included |
+| `Question` | `chat:question:<callId>` | `ask_user` |
+| `Budget` | `chat:budget` | a task paused at its budget |
+| `AgentPermission` | `chat:permission:<id>` | an agent's `session/request_permission`; Claude's plan approval (`switch_mode`) is one, said "has a plan ready" |
+| `AgentQuestion` | `chat:elicitation:<id>` | an agent's `elicitation/create` ([external agents](external-agents.md), "Questions") |
+| `AgentSignIn` | `chat:sign-in` | an agent that needs a sign-in while a message waits for it |
+
+Keys are `chatId:id` because an agent's request ids are only unique in its session. Scheduled runs never wait (they're read-only). Each item keeps the time the list first saw it, oldest first (`trackAttention`).
+
+- **Notifications** (`AttentionNotifier`, started by the Application for the process's life, not tied to AgentService, so a sign-in after the turn ended still notifies): one per item, id from its key, on the high-importance approvals or questions channel, in one group with an Inbox summary when two or more show. An item that leaves the list (answered in the chat, in Telegram, by another notification; withdrawn; the turn ended) is cancelled at once. The planning is pure (`AttentionPoster`, tested with a fake sink): each item alerts once; with Locus on screen nothing is posted and the posted ones go (the banner says it); back in the background they return silently. Notifications off: nothing is posted.
+  - Locus's approval: Deny, and Allow (needs the phone unlocked, so Android 12+ only, as before). Question: its options and Reply. Budget pause: Stop and Continue, now on the high channel too (it used to be on the low status notification only).
+  - Agent permission: Deny (reject once) and Allow (allow once, needs the unlock). "Always" options (allow always, reject always) are never offered or sent outside the chat: they change what the agent may do from now on. A request with no allow-once option has no Allow; one with no reject-once option has no Deny.
+  - Agent question: when its form is a single choice and/or one short text field, the choices as buttons (up to three; two with Reply) and Reply (`QuestionReplies`); the answer is the form's defaults plus that value, checked against the schema, and a reply the form refuses isn't sent. Every one of these needs the phone unlocked (`AskButton.AGENT_ANSWER`): the agent acts on the answer at once, so below Android 12, where that can't be enforced, there are none. Anything else, and a link to open, has no actions: the tap opens the chat.
+  - Agent sign-in: "Claude needs you to sign in · Your message is waiting", the tap opens the chat.
+  - The receiver (`AgentAskReceiver`) reads only the intent's data (chat, request, option), answers through `ExternalAgents`, and when nothing was answered (the session is gone, already answered) takes the notification down; one still waiting comes back from the list.
+  - A locked chat's item is the locked notification without actions, as before; with Lock Locus on, `VISIBILITY_PRIVATE`. Until `AppLock` has read its settings (its status is null at start) every chat counts as locked and the lock as on (`AskLock`), so nothing is named or answered early.
+  - Request ids come from `ExternalRequestIds`, which follows the clock: a reconnected or restarted session never reuses an earlier one's number, so an old notification's or Telegram's button finds nothing instead of answering a new request.
+  - **Live Update** (Android 16): when the status notification already carries the first item's buttons, AgentService says so (`AttentionNotifier.cover`) and that item isn't kept twice. The Live Update is on the low-importance status channel and never alerts, so an item it covers before it ever alerted is posted once on the high channel to sound and peek, and times out after 10 s (`setTimeoutAfter`), leaving the Live Update's buttons. When the Live Update moves on, the item gets its lasting notification without alerting again.
+- **Waiting banner** (`WaitingChats`, from the same list; a sign-in is its own kind, "Needs you to sign in"): on home, in a Locus chat, under an agent chat's header as in a Locus chat (`ExternalChrome.waiting`, the frame both chats share), and app-wide under Settings, Library, Tasks, Workspace, Agents, Activity, Analytics and Projects (`AppWaitingBanner` below `MainActivity`'s navigation; not with the terminal or browser, which have their own bottom controls). It takes its own room: the screen above ends where it starts (it takes the navigation bar, consumed for the screen), so it never covers a list's last rows; it steps aside while the keyboard is open, so it never sits over a field; TalkBack announces it (a polite live region).
+- **Needs you**: an agent's ask is a row (`Waiting.Agent`): what it asks, who, the chat; the tap opens the chat. A locked chat's row is redacted as the others.
+- **Telegram** approvals by button: an agent's permission is offered like Locus's (`AgentTelegram`: call id `agent:<id>:<chat>`), Allow sends allow once, Deny reject once; without an allow-once option it's sent without buttons, to be answered in Locus.
+- **Notifications off**: Needs you, Locus's approval card and an agent's permission card say "Notifications are off: you won't hear about approvals." with Turn on (Android's notification settings for Locus), read again on every resume (`NotificationsOffLine`, core/ui).
+
+## Finished
+
+"Finished" or "failed" when something the user started ends while they aren't looking (`FinishedNotices`, one per chat or job, the "Finished" channel; `notifyRunEnd`: user-started, not stopped, its chat not on screen). A locked chat's notice (or any while the lock isn't read yet) says only "Locus · A locked chat has news", never its title, agent or reply (`FinishedNotices.shown`); with Lock Locus on every one is `VISIBILITY_PRIVATE` with the public "Unlock your phone to see details".
+
+- **Locus runs**: any run the user started (before: research only), not a scheduled run (TaskWorker has its own), not a summary, not after Stop, not when a queued message starts the next turn. "Locus finished" with the reply's first line, or "Locus couldn't finish".
+- **Agent turns** (`RunFinishedWatch`, from each open agent chat's state): done with the reply's first line, an error with its message, the agent ending or dropping, and "Your message to Claude wasn't sent" when it couldn't start. Not after Stop, and not for a sign-in (that's on the list).
+- **Agent installs** (now kept alive by the foreground service, `ExternalRuns.busy("install:<id>")`, as sign-ins are), **Linux** installs and **model downloads** (LiteRT and GGUF): done or failed, while Locus isn't on screen.
+- Opening a chat, however it's opened, takes its finished and tap-to-continue notifications down (`ChatPresence`, from the chat routes); a task's result seen (opened, marked read, Mark all read) takes its result notification down (`TaskWork.resultsSeen`).
+- Two downloads at once each keep their own progress notification (`DownloadNotificationIds`; the LiteRT one had one fixed id, GGUF's low 12 bits collided).
 
 ## Tests
 
@@ -112,6 +151,10 @@ Live approvals, questions and budget pauses keep their own notifications from th
 - `NeedsYouHomeTest` (feature/chat, through the home view model): a scheduled run's proposal and result reach home, Approve runs it and says so, Decline says so, a result opened is marked read, a locked chat's items are redacted until the unlock.
 - `HomeScreenshots`: home with the feed (waiting items, proposals, results, locked items), an empty feed, a proposal card, an expired proposal and a locked chat's items.
 
+- `AskSafetyTest` (core/data): Allow and Deny send only the once options (the fixture's allow always never), no Deny or Telegram buttons without reject once, which buttons need the unlock, an unknown lock counted as locked, a locked chat's finished notice. `ElicitationSafetyTest`: a catastrophic pattern can't hang the check, only web links open, ids aren't reused across sessions, secret-looking fields.
+- `AttentionListTest`, `AttentionPosterTest` (fake sink and clock), `QuestionRepliesTest`, `AgentAskReceiverTest` (the receiver's answers against a scripted ACP agent), `RunFinishedTest` (core/data); `NeedsYouFeedTest` has the agent rows; `TaskRepositoryTest` the result notifications taken down; `DownloadNotificationIdsTest` (core/ondevice).
+- `ExternalQuestionScreenshots` (feature/chat): the notifications-off line on a permission card, the banner in an agent chat.
+
 ## Not covered
 
 - Approving from the notification, Telegram or voice. A proposal is approved on its card in Locus only.
@@ -120,3 +163,5 @@ Live approvals, questions and budget pauses keep their own notifications from th
 - `edit_file` and other tools beyond the three above; adding one means checking that its effects can be shown on a card and still make sense days later.
 - A per-task history of results: Needs you shows each task's latest run, like Tasks.
 - "Pause when the user takes over" and "unmetered-only" from the same roadmap line are separate items.
+- An agent's question answered from a notification isn't added to the chat's transcript (it isn't when answered in the chat either); the agent's own reply says what it did with it.
+- The notifications, the Live Update cover and the app-wide banner are not yet tried on the phone.

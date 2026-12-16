@@ -51,6 +51,9 @@ class AnthropicChatModel(
         if (firstParty) AnthropicCapabilities.ensure(http, config.baseUrl, apiKey, model)
         // Per-message effort (MidChatEffort): the plan says what this chat's earlier requests sent.
         var plan = midChatPlan(request)
+        // Strict schemas the provider refused: the request once more without them (StrictFallback).
+        var sending = request
+        var loose = false
         while (true) {
             val perMessage = plan?.takeIf { it.any }
             val betas = buildList {
@@ -60,8 +63,10 @@ class AnthropicChatModel(
                 if (taskBudgetFor(request) != null) add(BETA_TASK_BUDGETS)
                 if (perMessage != null) add(MidChatEffort.ANTHROPIC_BETA)
             }
-            val body = buildBody(request, plan)
+            val body = buildBody(sending, plan)
+            val strictSent = !loose && StrictFallback.sent(body)
             var retryOldWay = false
+            var retryLoose = false
             http.preparePost("${config.baseUrl.trimEnd('/')}/v1/messages") {
                 header("x-api-key", apiKey)
                 header("anthropic-version", API_VERSION)
@@ -71,16 +76,21 @@ class AnthropicChatModel(
             }.execute { response ->
                 // Refused per-message effort (no beta here, a model without it): once more the old way, and
                 // the old way for this provider from now on.
-                if (perMessage != null && response.status.value == 400) {
+                if ((perMessage != null || strictSent) && response.status.value == 400) {
                     val text = runCatching { response.bodyAsText() }.getOrDefault("")
-                    if (refusesPerMessageEffort(text)) {
+                    if (perMessage != null && refusesPerMessageEffort(text)) {
                         MidChatEffort.reject(config)
                         retryOldWay = true
+                        return@execute
+                    }
+                    if (strictSent && StrictFallback.refuses(text)) {
+                        retryLoose = true
                         return@execute
                     }
                     throw httpError("Anthropic", 400, text.take(2000), response.retryAfterMs())
                 }
                 response.throwIfFailed("Anthropic")
+                if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 response.forEachSseEvent { sse ->
                     if (sse.data.isBlank()) return@forEachSseEvent
@@ -92,8 +102,14 @@ class AnthropicChatModel(
                 val turn = acc.finish()
                 emit(ChatEvent.Completed(if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn))
             }
-            if (!retryOldWay) break
-            plan = null
+            if (retryLoose) {
+                sending = StrictFallback.loose(request)
+                loose = true
+            } else if (retryOldWay) {
+                plan = null
+            } else {
+                break
+            }
         }
     }
 
@@ -143,25 +159,27 @@ class AnthropicChatModel(
             // tool replaces them, but a turn that used them (on another model) still names declared tools.
             val (deferredHere, loaded) = if (search) request.tools.partition { it.name in DISCOVERY_TOOL_NAMES } else emptyList<dev.locus.core.model.ToolSpec>() to request.tools
             val sorted = loaded.sortedBy { it.name }
+            // Every deferred tool's full definition goes in every request; the API keeps them out of
+            // the cached prefix and expands only those a search returns (tool search tool docs).
+            val deferred = if (!search) emptyList() else (deferredHere + request.deferredTools.filter { PORTABLE_TOOL_NAME.matches(it.name) })
+                .distinctBy { it.name }.filter { d -> loaded.none { it.name == d.name } }
+            // Strict tool use for a chat created with it, on Anthropic's own API and a model that has it (StrictTools).
+            val strict = if (firstParty && StrictTools.anthropicModel(model)) StrictTools.anthropic(sorted, deferred) else emptyMap()
             putJsonArray("tools") {
                 if (search) add(buildJsonObject { put("type", TOOL_SEARCH_TYPE); put("name", TOOL_SEARCH_NAME) })
                 // Sorted by name so the tool block (part of the cached, signed prefix) is stable.
                 sorted.forEachIndexed { i, tool ->
-                    val definition = toolDefinition(tool, deferred = false)
+                    val definition = toolDefinition(tool, deferred = false, strict[tool.name])
                     // Without a system prompt, the frozen prefix ends at the last tool instead. Never on a
                     // deferred tool, which can't carry cache_control.
                     add(if (cache && !hasSystem && i == sorted.lastIndex) withCacheBreakpoint(definition, prefixCacheControl) else definition)
                 }
                 if (search) {
-                    // Every deferred tool's full definition goes in every request; the API keeps them out of
-                    // the cached prefix and expands only those a search returns (tool search tool docs).
-                    val deferred = (deferredHere + request.deferredTools.filter { PORTABLE_TOOL_NAME.matches(it.name) })
-                        .distinctBy { it.name }.filter { d -> loaded.none { it.name == d.name } }
                     val names = deferred.map { it.name }.toSet() + loaded.map { it.name }
                     // A tool a past search returned must still be defined (else a 400), even if it's gone since
                     // (an MCP server removed): it gets a stub that says so.
                     val gone = referencedTools(request.messages).filter { it !in names }
-                    (deferred + gone.map { stubTool(it) }).sortedBy { it.name }.forEach { add(toolDefinition(it, deferred = true)) }
+                    (deferred + gone.map { stubTool(it) }).sortedBy { it.name }.forEach { add(toolDefinition(it, deferred = true, strict[it.name])) }
                 }
             }
         }
@@ -200,10 +218,12 @@ class AnthropicChatModel(
         }
     }
 
-    private fun toolDefinition(tool: dev.locus.core.model.ToolSpec, deferred: Boolean) = buildJsonObject {
+    /** [strictSchema]: the tool goes out with `strict: true` and this schema ([StrictTools.anthropic]); null sends it as it is. */
+    private fun toolDefinition(tool: dev.locus.core.model.ToolSpec, deferred: Boolean, strictSchema: JsonObject? = null) = buildJsonObject {
         put("name", tool.name)
         put("description", tool.description)
-        put("input_schema", tool.inputSchema)
+        put("input_schema", strictSchema ?: tool.inputSchema)
+        if (strictSchema != null) put("strict", true)
         put("eager_input_streaming", true)
         if (deferred) put("defer_loading", true)
     }

@@ -55,6 +55,7 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.NOT_FOUND -> s(R.string.chat_error_not_found, v[0])
         LlmErrorText.Kind.TIMED_OUT -> s(R.string.chat_error_timed_out, v[0])
         LlmErrorText.Kind.TOO_LARGE -> s(R.string.chat_error_too_large, v[0])
+        LlmErrorText.Kind.HEADERS_TOO_LARGE -> s(R.string.chat_error_headers_too_large, v[0], v[1])
         LlmErrorText.Kind.RATE_LIMITED -> s(R.string.chat_error_rate_limited, v[0])
         LlmErrorText.Kind.INTERNAL_ERROR -> s(R.string.chat_error_internal, v[0])
         LlmErrorText.Kind.BAD_GATEWAY -> s(R.string.chat_error_bad_gateway, v[0])

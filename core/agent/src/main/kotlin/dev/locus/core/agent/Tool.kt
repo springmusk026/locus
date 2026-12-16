@@ -215,6 +215,14 @@ interface Tool {
     suspend fun precheck(args: JsonObject): String? = null
 
     /**
+     * [args] with exact, safe type fixes for this tool's schema (`"5"` → 5 for an integer, see
+     * [JsonSchemas.coerce]), applied before anything else looks at the call; what was converted is named at
+     * the end of the result. Runs with the call's [ToolCallContext]. An MCP call fixes its `arguments`
+     * against the server tool's own schema.
+     */
+    suspend fun coerce(args: JsonObject): Coerced = JsonSchemas.coerce(spec.inputSchema, args)
+
+    /**
      * Whether this call only looks at things, so it may run in read-only (background) mode.
      * Reading a web page counts; clicking, typing, writing or sending does not.
      */
@@ -288,6 +296,11 @@ class ToolRegistry(
     private val deferred: Set<String> = emptySet(),
     /** Tools found and run through discovery that aren't in the registry (MCP servers'); null for none. */
     val discoverable: DiscoverableTools? = null,
+    /**
+     * The chat was created with strict tool definitions ([DiscoveryTools.strict]): every spec it sends carries
+     * [ToolSpec.strict], and adapters use the provider's strict mode where a schema fits. Fixed per chat.
+     */
+    val strict: Boolean = false,
 ) {
     private val byName = tools.associateBy { it.spec.name }
 
@@ -303,10 +316,12 @@ class ToolRegistry(
      * prefix. A denied tool simply refuses to run. With discovery, the deferred tools are left out
      * (for the chat's whole life) and reached through find_tools and call_tool.
      */
-    val specs: List<ToolSpec> = all.filter { it.spec.name !in deferred }.map { it.spec }
+    val specs: List<ToolSpec> = all.filter { it.spec.name !in deferred }.map { marked(it.spec) }
 
     /** The tools this chat can run but doesn't declare up front (see [deferring]). Empty without discovery. */
-    val deferredSpecs: List<ToolSpec> = all.filter { it.spec.name in deferred }.map { it.spec }
+    val deferredSpecs: List<ToolSpec> = all.filter { it.spec.name in deferred }.map { marked(it.spec) }
+
+    private fun marked(spec: ToolSpec) = if (strict) spec.copy(strict = true) else spec
 
     /**
      * What a request sends as [dev.locus.core.llm.ChatRequest.deferredTools]: the deferred tools, plus the
@@ -315,7 +330,7 @@ class ToolRegistry(
      */
     fun requestDeferred(): List<ToolSpec> {
         if (!discovers) return emptyList()
-        val extra = discoverable?.cached().orEmpty().filter { it.name !in byName }.distinctBy { it.name }.sortedBy { it.name }
+        val extra = discoverable?.cached().orEmpty().filter { it.name !in byName }.distinctBy { it.name }.sortedBy { it.name }.map(::marked)
         return deferredSpecs + extra
     }
 
@@ -330,16 +345,16 @@ class ToolRegistry(
      * whole life, so its cached prefix stays stable.
      */
     fun without(names: Set<String>): ToolRegistry =
-        if (names.none { it in byName }) this else ToolRegistry(all.filter { it.spec.name !in names }, deferred - names, discoverable)
+        if (names.none { it in byName }) this else ToolRegistry(all.filter { it.spec.name !in names }, deferred - names, discoverable, strict)
 
     /**
      * This registry for a chat with tool discovery: [core] declared, everything else deferred, plus
      * find_tools and call_tool. [extras] adds tools found and run through discovery only (MCP servers').
      */
-    fun deferring(core: Set<String>, extras: DiscoverableTools?): ToolRegistry {
+    fun deferring(core: Set<String>, extras: DiscoverableTools?, strict: Boolean = false): ToolRegistry {
         val base = all.filter { it.spec.name != DiscoveryTools.FIND_TOOLS && it.spec.name != DiscoveryTools.CALL_TOOL }
         val later = base.filter { it.spec.name !in core }
-        return ToolRegistry(base + FindTools(later.map { it.spec }, extras) + CallTool(), later.map { it.spec.name }.toSet(), extras)
+        return ToolRegistry(base + FindTools(later.map { it.spec }, extras) + CallTool(), later.map { it.spec.name }.toSet(), extras, strict)
     }
 
     /**
