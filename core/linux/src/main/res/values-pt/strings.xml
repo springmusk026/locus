@@ -122,6 +122,7 @@
     <string name="linux_error_repair_timed_out">O Linux ainda não inicia (tempo esgotado). Reinstale-o para resolver.</string>
     <string name="linux_error_repair_exit">O Linux ainda não inicia (código de saída %1$s). Reinstale-o para resolver.</string>
     <string name="linux_error_checksum">A imagem do Linux baixada falhou na verificação de checksum (obtido %1$s).</string>
+    <string name="linux_error_archive_damaged">Não foi possível descompactar o Linux: o arquivo baixado está danificado ou incompleto. Instale de novo para baixá-lo outra vez.</string>
 
     <!-- The packages screen's errors (LinuxProbe); apk's own words stay as they are -->
     <string name="linux_packages_not_a_name">“%1$s” não é um nome de pacote.</string>

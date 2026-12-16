@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,10 +191,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 download(arch.url, archive, arch.sha256) { fraction -> _status.value = LinuxStatus.Installing(downloading, fraction, downloadingText) }
 
                 currentCoroutineContext().ensureActive()
-                _status.value = LinuxStatus.Installing("Unpacking", stepText = EngineText.Res(R.string.linux_status_unpacking))
-                FileTrees.delete(rootfs)
-                rootfs.mkdirs()
-                GZIPInputStream(archive.inputStream().buffered()).use { Tar.extract(it, rootfs) }
+                unpack(archive)
                 archive.delete()
 
                 currentCoroutineContext().ensureActive()
@@ -206,8 +204,38 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 _status.value = initialStatus()
                 throw e
             } catch (e: Exception) {
+                // Nothing half-installed stays behind: the next try downloads and unpacks afresh.
+                archive.delete()
+                FileTrees.delete(rootfs)
                 _status.value = LinuxStatus.Failed(e.message ?: e.toString(), e.engineText())
                 throw e
+            }
+        }
+    }
+
+    /**
+     * Unpacks [archive] into an empty [rootfs], with progress by how much of the archive has been read.
+     * A cancel stops it within one 64 KiB step ([Tar.extract]); the caller deletes what was unpacked.
+     */
+    private suspend fun unpack(archive: File) {
+        val step = "Unpacking"
+        val stepText = EngineText.Res(R.string.linux_status_unpacking)
+        _status.value = LinuxStatus.Installing(step, 0f, stepText)
+        FileTrees.delete(rootfs)
+        rootfs.mkdirs()
+        val job = currentCoroutineContext().job
+        val total = archive.length().coerceAtLeast(1)
+        var lastPercent = 0
+        CountingInputStream(archive.inputStream()).use { counted ->
+            GZIPInputStream(counted.buffered()).use { gz ->
+                Tar.extract(gz, rootfs) {
+                    job.ensureActive()
+                    val percent = (counted.count * PERCENT / total).toInt()
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        _status.value = LinuxStatus.Installing(step, (percent / PERCENT.toFloat()).coerceIn(0f, 1f), stepText)
+                    }
+                }
             }
         }
     }
@@ -948,6 +976,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         /** How long [run] keeps reading output after the command ended or was stopped. */
         const val OUTPUT_GRACE_MS = 2_000L
         private const val ALPINE_VERSION = "3.24.3"
+        private const val PERCENT = 100
         private val FAKE_PROC = listOf("stat", "loadavg", "uptime", "vmstat")
 
     }

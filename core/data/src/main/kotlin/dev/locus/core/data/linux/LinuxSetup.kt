@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -73,8 +74,11 @@ data class LinuxSetupState(
     val cancellable: Boolean get() = running && (operation == LinuxOperation.Install || operation == LinuxOperation.Reinstall)
 }
 
-/** An install run: [packages] to add (base Linux comes first when missing), after removing everything when [reinstall]. */
-data class LinuxSetupRequest(val packages: List<LinuxPackage>, val reinstall: Boolean = false)
+/**
+ * An install run: [packages] to add (base Linux comes first when missing), after removing everything
+ * when [reinstall]. [run] names this run, so a job left over from an earlier one can't reset it.
+ */
+data class LinuxSetupRequest(val packages: List<LinuxPackage>, val reinstall: Boolean = false, val run: String = "")
 
 /** What [LinuxSetup] needs from Linux, so the state machine can be tested without a phone. */
 interface LinuxOps {
@@ -122,7 +126,8 @@ class LinuxSetup(
 
     /** Starts and cancels [execute] somewhere that outlives the screen. */
     interface Background {
-        fun start(request: LinuxSetupRequest)
+        /** Hands [request] over; [onRejected] is called if it turns out it wasn't accepted (WorkManager's enqueue failed). */
+        fun start(request: LinuxSetupRequest, onRejected: (Throwable) -> Unit)
         fun cancel()
     }
 
@@ -140,13 +145,19 @@ class LinuxSetup(
     @Volatile
     private var pending = false
 
+    /** The run the card shows ([LinuxSetupRequest.run]): what a job's end ([jobEnded], [notStarted]) must name to reset it. */
+    @Volatile
+    private var currentRun = ""
+
+    private fun newRun(): String = java.util.UUID.randomUUID().toString().also { currentRun = it }
+
     /**
      * Installs Linux if it's missing, then [packages] that aren't installed yet. With [reinstall], first
      * removes Linux (packages included; the workspace stays). Ignored while something else runs.
      */
     fun install(packages: Collection<LinuxPackage>, reinstall: Boolean = false) {
         if (_state.value.running || pending) return
-        val request = LinuxSetupRequest(LinuxPackage.entries.filter { it in packages }, reinstall)
+        val request = LinuxSetupRequest(LinuxPackage.entries.filter { it in packages }, reinstall, newRun())
         pending = true
         // Show it at once; the job may take a moment to start.
         _state.update {
@@ -160,15 +171,55 @@ class LinuxSetup(
                 cancelled = false,
             )
         }
-        if (background != null) background.start(request) else inline = scope.launch { execute(request) }
+        if (background == null) {
+            inline = launchGuarded(request.run) { execute(request) }
+            return
+        }
+        try {
+            background.start(request) { e -> notStarted(e, request.run) }
+        } catch (e: Throwable) {
+            // WorkManager refused it outright: no job will ever call execute.
+            notStarted(e, request.run)
+        }
     }
 
     /** Cancels an install or reinstall; whatever it downloaded and unpacked so far is deleted. */
     fun cancel() {
         if (!_state.value.cancellable) return
-        background?.cancel() ?: inline?.cancel()
         // A job cancelled before it started never runs execute, which would otherwise reset this.
+        // Reset first, so the job's own end (jobEnded, notStarted) finds nothing left to do.
         if (!executing) finish(cancelled = true)
+        background?.cancel() ?: inline?.cancel()
+    }
+
+    /**
+     * Called by [LinuxSetupWorker] when its job ends, however it ended. A job stopped or failed before
+     * it reached [execute] (cancelled from the notification while waiting, say) resets the card,
+     * which would otherwise say "Starting" until Locus restarts. A job of an earlier [run] (one the
+     * user cancelled before starting another) changes nothing.
+     */
+    fun jobEnded(run: String, stopped: Boolean) {
+        if (run != currentRun || executing || !pending) return
+        finish(cancelled = stopped)
+    }
+
+    /** [run] was never started ([cause]): the card says so and a new try can start. */
+    private fun notStarted(cause: Throwable, run: String) {
+        if (run != currentRun || executing || !pending) return
+        val why = cause.message ?: cause::class.simpleName.orEmpty()
+        _state.update { it.copy(error = EngineText.Res(R.string.data_linux_not_started, why)) }
+        finish(cancelled = false)
+    }
+
+    /** [block] in [scope]; if the coroutine is cancelled before its body starts, [run] is reset ([notStarted]). */
+    private fun launchGuarded(run: String, block: suspend () -> Unit): Job {
+        val started = AtomicBoolean(false)
+        return scope.launch {
+            started.set(true)
+            block()
+        }.also { job ->
+            job.invokeOnCompletion { cause -> if (cause != null && !started.get()) notStarted(cause, run) }
+        }
     }
 
     @Volatile
@@ -181,6 +232,8 @@ class LinuxSetup(
      */
     suspend fun execute(request: LinuxSetupRequest) = lock.withLock {
         executing = true
+        // A job WorkManager re-ran after Locus restarted owns the card from here.
+        currentRun = request.run
         pending = true
         val chosen = request.packages
         _state.update { s ->
@@ -303,7 +356,7 @@ class LinuxSetup(
         if (_state.value.running || pending) return
         pending = true
         _state.update { it.copy(running = true, operation = operation, phase = EngineText.Res(phase), progress = null, error = null, message = null, cancelled = false) }
-        scope.launch {
+        launchGuarded(newRun()) {
             lock.withLock {
                 try {
                     val done = block()

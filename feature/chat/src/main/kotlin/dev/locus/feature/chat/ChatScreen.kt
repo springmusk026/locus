@@ -73,8 +73,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
@@ -1602,7 +1600,7 @@ private fun ChatDock(
         ImportedDock(imported, state.createdAt, dock.onContinueImported)
         return
     }
-    FloatingLayer { BottomDock { Column(Modifier.navigationBarsPadding().imePadding()) {
+    FloatingLayer { BottomDock {
         // Jump to latest has its own spot at the band's top edge, at the end, so it never covers a card.
         AnimatedVisibility(
             visible = follower.hasUnseen && !follower.following,
@@ -1615,7 +1613,7 @@ private fun ChatDock(
         }
         DockCards(state, ui, dock)
         ChatComposer(state, ui, index, dock)
-    } } }
+    } }
 }
 
 /** The cards above the composer: the run's banners, edits, approvals and questions, then follow-ups. */

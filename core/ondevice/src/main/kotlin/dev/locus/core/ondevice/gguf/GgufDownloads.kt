@@ -8,6 +8,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.ondevice.DownloadOutcome
+import dev.locus.core.ondevice.DownloadRetry
+import dev.locus.core.ondevice.TransientFailures
 import dev.locus.core.ondevice.downloadNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +75,7 @@ class GgufDownloads @Inject constructor(
     private val http = ModelHttp(network)
     val sources = GgufSources(http)
     private val transfer = GgufTransfer(http)
+    private val failures by lazy { TransientFailures(dir) }
     private val dir = File(context.filesDir, "gguf-downloads").apply { mkdirs() }
     private val index = File(dir, "downloads.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -188,6 +193,7 @@ class GgufDownloads @Inject constructor(
         writeIndex()
         WorkManager.getInstance(context).cancelUniqueWork(workName(id))
         part(id).delete()
+        failures.reset(id)
     }
 
     /**
@@ -217,6 +223,7 @@ class GgufDownloads @Inject constructor(
             return
         }
         setState(id) { GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, unmeteredOnly) }
+        failures.reset(id) // the user started it: a full set of automatic retries again
         WorkManager.getInstance(context).enqueueUniqueWork(
             workName(id),
             policy,
@@ -229,14 +236,15 @@ class GgufDownloads @Inject constructor(
     }
 
     /**
-     * Called by [GgufDownloadWorker]: the transfer, the checks and the install. Every way it can end
-     * (Errors included) leaves the row in a final state; false when it failed.
+     * Called by [GgufDownloadWorker]: the transfer, the checks and the install. A lost connection or a server error leaves the row waiting and asks
+     * to be tried again later ([DownloadRetry]); every other way it can end (Errors included) leaves
+     * the row in a final state. A cancel that surfaces as an error stays a cancel (the row is paused).
      */
-    suspend fun run(id: String, onProgress: suspend (GgufDownloadState.Running) -> Unit): Boolean {
-        val d = download(id) ?: return false
+    suspend fun run(id: String, onProgress: suspend (GgufDownloadState.Running) -> Unit): DownloadOutcome {
+        val d = download(id) ?: return DownloadOutcome.Failed
         val part = part(id)
         val rate = TransferRate()
-        try {
+        return try {
             val sha = transfer.download(
                 GgufTransfer.Target(d.offer.url, d.offer.sizeBytes, d.offer.sha256),
                 part,
@@ -257,25 +265,44 @@ class GgufDownloads @Inject constructor(
             }
             setState(id) { GgufDownloadState.Installed(model.id, sha, d.offer.sha256 != null || model.verified, existing = already) }
             writeIndex()
-            return true
+            failures.reset(id)
+            DownloadOutcome.Done
         } catch (e: CancellationException) {
-            if (download(id) != null) setState(id) { s -> if (s is GgufDownloadState.Installed) s else GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes) }
+            paused(d)
             throw e
         } catch (e: DownloadException) {
-            fail(id, e.message.orEmpty(), e.retryable)
+            if (!coroutineContext.isActive) {
+                // Paused or cancelled, and the transfer noticed it as an error first: still a pause.
+                paused(d)
+                coroutineContext.ensureActive()
+            }
+            if (e.autoRetry && DownloadRetry.retryLater(e, failures.record(id))) {
+                setState(id) { GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, d.unmeteredOnly) }
+                DownloadOutcome.RetryLater
+            } else {
+                fail(id, e.message.orEmpty(), e.retryable)
+                DownloadOutcome.Failed
+            }
         } catch (e: HfError) {
             fail(id, e.message.orEmpty(), retryable = true)
+            DownloadOutcome.Failed
         } catch (e: Throwable) {
             // Anything else, Errors included (a class that failed to initialise): the row says what broke.
             fail(id, "Locus couldn't finish this download: ${GgufErrorText.scrub(e)}", retryable = true)
+            DownloadOutcome.Failed
         }
-        return false
+    }
+
+    /** The row of [d] after its job was cancelled: paused with what's downloaded, unless it was already installed. */
+    private fun paused(d: GgufDownload) {
+        if (download(d.id) != null) setState(d.id) { s -> if (s is GgufDownloadState.Installed) s else GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes) }
     }
 
     /** Called by [GgufDownloadWorker] when the job failed outside [run]. */
     fun failed(id: String, e: Throwable) = fail(id, "Locus couldn't finish this download: ${GgufErrorText.scrub(e)}", retryable = true)
 
     private fun fail(id: String, message: String, retryable: Boolean) {
+        failures.reset(id)
         val d = download(id) ?: return
         setState(id) { GgufDownloadState.Failed(message, partBytes(d), d.offer.sizeBytes, retryable) }
     }
