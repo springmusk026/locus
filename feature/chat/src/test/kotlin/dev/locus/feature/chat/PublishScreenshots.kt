@@ -83,7 +83,7 @@ class PublishScreenshots : ScreenshotTest() {
     fun shareChatPublish() = snap("sheet-share-chat-publish", heightDp = 800) {
         val save: suspend (String, File) -> String = { name, _ -> "exports/$name" }
         CompositionLocalProvider(LocalChatPublish provides {}) {
-            PrivateComposable("dev.locus.feature.chat.ShareChatKt", "ShareChatSheet", "Fix checkout tests", Fx.T0, Fx.finished, save, {})
+            PrivateComposable("dev.locus.feature.chat.ShareChatKt", "ShareChatSheet", "Fix checkout tests", Fx.T0, Fx.finished, save, null, {})
         }
     }
 }

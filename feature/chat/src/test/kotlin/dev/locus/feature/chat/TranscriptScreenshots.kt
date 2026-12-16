@@ -402,7 +402,7 @@ class TranscriptScreenshots : ScreenshotTest() {
     @Test
     fun shareChat() = snap("sheet-share-chat", heightDp = 600) {
         val save: suspend (String, File) -> String = { name, _ -> "exports/$name" }
-        PrivateComposable("dev.locus.feature.chat.ShareChatKt", "ShareChatSheet", "Fix checkout tests", Fx.T0, Fx.finished, save, {})
+        PrivateComposable("dev.locus.feature.chat.ShareChatKt", "ShareChatSheet", "Fix checkout tests", Fx.T0, Fx.finished, save, null, {})
     }
 
     // ---- Above the composer: questions, reviewer blocks, side questions

@@ -2124,6 +2124,16 @@
     <string name="external_permission_allow">Permitir</string>
     <string name="external_permission_deny">Negar</string>
     <string name="external_composer_placeholder">Mensagem para %1$s</string>
+    <string name="external_composer_busy">%1$s está trabalhando. Sua próxima mensagem poderá ser enviada quando terminar.</string>
+    <string name="external_not_sent">Não enviada</string>
+    <string name="external_unsent">Sua mensagem não chegou a %1$s.</string>
+    <string name="external_link_remote">%1$s está em %2$s, então não dá para abrir neste celular.</string>
+    <string name="external_link_unreachable">O Locus não consegue abrir %1$s: aqui só abrem arquivos do espaço de trabalho.</string>
+    <string name="external_files_hint">Qualquer arquivo; o Locus copia para a pasta deste chat para o agente ler.</string>
+    <string name="external_attach_title">Alguns arquivos não foram anexados</string>
+    <string name="external_attach_too_big">%1$s: mais de 25 MB, grande demais para enviar a %2$s.</string>
+    <string name="external_attach_secret">%1$s: parece uma chave ou credencial, então o Locus não vai enviar a %2$s.</string>
+    <string name="external_attach_no_route">%1$s: não deu para copiar para a pasta de %2$s, e %2$s só aceita arquivos de texto pequenos numa mensagem.</string>
     <string name="external_mode_description">Modo: %1$s</string>
     <string name="external_mode_change">Mudar modo</string>
     <string name="external_connecting_start">Iniciando %1$s…</string>

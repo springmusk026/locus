@@ -1,68 +1,59 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalChatState
-import dev.locus.core.data.acp.ExternalPhase
-import androidx.compose.runtime.CompositionLocalProvider
 import dev.locus.core.data.acp.ExternalFileView
+import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalTerminalView
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.LoadingState
+import dev.locus.core.designsystem.LocusFeedbackState
+import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Part
+import dev.locus.feature.chat.ChatFrame
 import dev.locus.feature.chat.ComposerMentions
 import dev.locus.feature.chat.ComposerMentionsViewModel
-import dev.locus.feature.chat.ContextMeter
+import dev.locus.feature.chat.FlashEffect
+import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
-import dev.locus.feature.chat.rememberComposerMentions
-import dev.locus.core.designsystem.BottomDock
-import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LoadingState
-import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusScreen
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Sizes
-import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SearchFocusEffect
+import dev.locus.feature.chat.rememberChatLockButton
+import dev.locus.feature.chat.rememberComposerMentions
+import dev.locus.feature.chat.rememberReadAloud
+import dev.locus.feature.chat.rememberTranscriptFollower
+import dev.locus.feature.chat.rememberWaitingChats
+import kotlinx.coroutines.launch
 
-/** A chat with an external agent (docs/design/external-agents.md, "The chat"). */
+/** A chat with an external agent (docs/design/external-agents.md, "The chat"), in the frame every chat shares. */
 @Composable
 fun ExternalChatRoute(
     chatId: String,
@@ -77,13 +68,23 @@ fun ExternalChatRoute(
     onSwitchChat: (id: String, draft: String?) -> Unit = { _, _ -> },
     /** Text for the box on arrival (a new chat started from another with the box's text); the chat's own draft goes first. */
     draft: String? = null,
+    /** Open at this transcript item (a search result). */
+    focusMessageId: String? = null,
+    /** Dictate into the box on arrival (the Voice shortcut). */
+    startVoice: Boolean = false,
+    /** Opens the chat's project (the chip under the title). */
+    onOpenProject: (String) -> Unit = {},
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
     /** Report and hide for the agent's replies (docs/design/report-reply.md). */
-    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    // Apart from the live reply and the terminals' output, which only the parts that show them read.
+    val state by viewModel.screen.collectAsStateWithLifecycle()
+    val streamed = viewModel.streamed.collectAsStateWithLifecycle()
+    val terminals = viewModel.terminals.collectAsStateWithLifecycle()
+    val liveSteps = viewModel.liveSteps.collectAsStateWithLifecycle()
     val header by viewModel.header.collectAsStateWithLifecycle()
+    val title by viewModel.title.collectAsStateWithLifecycle()
     val changed by viewModel.changed.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
     val found by viewModel.found.collectAsStateWithLifecycle()
@@ -94,16 +95,22 @@ fun ExternalChatRoute(
     val quota by viewModel.quota.collectAsStateWithLifecycle()
     val chatCredits by viewModel.chatCredits.collectAsStateWithLifecycle()
     val others by viewModel.others.collectAsStateWithLifecycle()
+    val attachNotice by viewModel.attachNotice.collectAsStateWithLifecycle()
     // The `@` list: the session folder's files, for an agent on the phone.
     val where = header?.where
     val projectId = header?.projectId
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
-    val pictures = state.agent?.promptImage == true
-    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
-    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
-    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
-    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions) {
+    val chrome = ExternalChrome(
+        title = title,
+        lockButton = rememberChatLockButton(chatId),
+        waiting = rememberWaitingChats(chatId),
+        onOpenWaiting = onOpenChat,
+        onOpenProject = onOpenProject,
+        onSaveExport = viewModel::saveExport,
+        focusMessageId = focusMessageId,
+    )
+    AgentReplyReports(chatId) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
         ExternalChatScreen(
             header = header,
@@ -112,19 +119,39 @@ fun ExternalChatRoute(
             changed = changed,
             install = install?.takeIf { it.agentId == header?.spec?.id },
             signIn = signIn,
-            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-                .let { a -> if (pictures) a else a.withoutPictures() },
+            // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
+            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) },
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
             others = others,
+            attachNotice = attachNotice,
             files = files,
             attachments = attachments,
             mentions = mentions,
             sessions = sessions,
             quota = quota,
             chatCredits = chatCredits,
+            streamingText = remember(streamed) { { streamed.value } },
+            terminals = remember(terminals) { { terminals.value } },
+            liveSteps = remember(liveSteps) { { liveSteps.value } },
+            chrome = chrome,
+            listenOnOpen = startVoice,
+            onOpenWorkspaceFile = onOpenWorkspaceFile,
         )
     }
     }
+}
+
+/** Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat. */
+@Composable
+private fun AgentReplyReports(
+    chatId: String,
+    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
+    content: @Composable () -> Unit,
+) {
+    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
+    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
+    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
+    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions, content)
 }
 
 /** What the chat's controls do, wired to [viewModel] and the app's navigation. */
@@ -178,6 +205,8 @@ private fun externalActions(
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
+    unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
+    onDismissAttachNotice = viewModel::dismissAttachNotice,
 )
 
 @Composable
@@ -209,114 +238,122 @@ internal fun ExternalChatScreen(
     now: Long = System.currentTimeMillis(),
     /** The other agents, for `/acp` and their words ("Switch to"). */
     others: List<AgentRow> = emptyList(),
+    /** Files that couldn't go to the agent, and why. */
+    attachNotice: AttachNotice? = null,
+    /** The reply being written; a lambda so only the live reply reads (and recomposes on) it. By default from [state]. */
+    streamingText: () -> String = { state.streamingText },
+    /** The terminals' live output; a lambda for the same reason. */
+    terminals: () -> Map<String, ExternalTerminalView> = { state.terminals },
+    /** The thought being written and running tool calls' output; a lambda for the same reason. */
+    liveSteps: () -> ExternalLiveSteps = { state.liveSteps },
+    chrome: ExternalChrome = ExternalChrome(),
+    /** Dictate into the box on arrival (the Voice shortcut). */
+    listenOnOpen: Boolean = false,
+    /** Opens a workspace file (relative path) at a line: a file link in a reply. */
+    onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
+    feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
+    /** Told each time a row, or the live text in one, is drawn (tests count redraws with it); null in the app. */
+    rowProbe: ((String) -> Unit)? = null,
 ) {
+    // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
+    val shown = remember(state) { state.forScreen() }
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
-    // The sign-in sheet opens by itself when the agent comes to need one; closed, the banner's Sign in opens it again.
-    val needsSignIn = state.phase is ExternalPhase.SignIn
-    var signInOpen by rememberSaveable { mutableStateOf(needsSignIn && signInSheet) }
-    var neededBefore by rememberSaveable { mutableStateOf(needsSignIn) }
-    if (needsSignIn != neededBefore) {
-        neededBefore = needsSignIn
-        signInOpen = needsSignIn
-    }
-    var outputOpen by rememberSaveable { mutableStateOf(initialOutput) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    // The agent's own sheets: "mode", "usage" or "option:<id>".
-    var sheet by rememberSaveable { mutableStateOf(if (initialUsage) USAGE_SHEET else null) }
+    val ui = rememberExternalUi(shown, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
-    LocusScreen(
-        title = header?.title ?: header?.spec?.name.orEmpty(),
-        onBack = actions.onBack,
-        status = header?.let { h -> { HeaderLine(h) } },
-        actions = {
+    val rows = remember(shown.transcript, shown.working, shown.unsent, changed) { externalRows(shown, changed) }
+    val list = rememberLazyListState()
+    val follower = rememberTranscriptFollower(
+        list = list,
+        ready = rows.isNotEmpty(),
+        contentVersion = rows.size to rows.lastOrNull()?.key,
+        // Anything written live moves the list along: the reply, a thought, a running tool's output.
+        streamLength = { streamingText().length + liveSteps().size },
+        lastUserKey = rows.lastOrNull { it is ExternalRow.User }?.key,
+        holdPosition = ui.focus != null,
+    )
+    FocusEffects(ui, rows, list)
+    val scope = rememberCoroutineScope()
+    ChatFrame(
+        feedbackState,
+        topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions, streamingText) },
+        dock = {
             if (header != null) {
-                UsageButton(state, plan != null) { sheet = USAGE_SHEET }
-                ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { confirmDelete = true }
-            }
-        },
-        bottomBar = {
-            if (header != null) {
-                val sheets = DockSheets(onSignIn = { signInOpen = true }, onOutput = { outputOpen = true })
                 val offer = ComposerOffer(
                     attachments = attachments,
                     onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
                     mentions = mentions,
-                    onOption = { o -> sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
+                    onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
-                    switchTo = rememberAgentSwitch(header, state, others, setText, actions.onSwitch),
+                    switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
+                    listenOnOpen = listenOnOpen,
                 )
-                ChatDock(header, state, actions, sheets, text, onTextChange = setText, offer) {
-                    actions.onSend(text)
-                    text = ""
+                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice)
+                ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
+                    // Refused (the last message is still going out): the text stays where it was typed.
+                    if (actions.onSend(text)) text = ""
                 }
             }
         },
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
-        ChatBody(header, found, state, changed, actions, padding, extras)
+        val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile))
+        ChatBody(header, found, shown, actions, padding, body)
     }
-    if (header != null) AgentSheets(header, state, actions, sessions, sheet, UsagePlan(plan, now, chatCredits)) { sheet = null }
-    if (confirmDelete) DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { confirmDelete = false; actions.onDelete() }) { confirmDelete = false }
+    if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
+    ScreenSheets(header, shown, install, signIn, actions, ui)
+}
+
+/** Opening at a search result: brought into view once its row is there, then washed for a moment. */
+@Composable
+private fun FocusEffects(ui: ExternalUi, rows: List<ExternalRow>, list: LazyListState) {
+    SearchFocusEffect(
+        ui.focus, ready = rows.isNotEmpty(), rowsVersion = rows, list = list,
+        indexOf = { target -> rows.indexOfFirst { it.shows(target) } },
+        onShow = { index -> ui.flashKey = rows[index].key; ui.focus = null },
+        onMiss = { ui.focus = null },
+    )
+    FlashEffect(ui.flashKey) { ui.flashKey = null }
+}
+
+/** Deleting asked first; the sign-in, install and output sheets. */
+@Composable
+private fun ScreenSheets(header: ExternalChatHeader?, state: ExternalChatState, install: AgentInstall?, signIn: AgentSignIn?, actions: ExternalChatActions, ui: ExternalUi) {
+    if (ui.confirmDelete) DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { ui.confirmDelete = false; actions.onDelete() }) { ui.confirmDelete = false }
     if (header != null) {
         ChatSheets(
             header, state, install, signIn, actions,
-            signInOpen = signInOpen && needsSignIn,
-            outputOpen = outputOpen,
-            onCloseSignIn = { signInOpen = false },
-            onCloseOutput = { outputOpen = false },
+            signInOpen = ui.signInOpen && state.phase is ExternalPhase.SignIn,
+            outputOpen = ui.outputOpen,
+            onCloseSignIn = { ui.signInOpen = false },
+            onCloseOutput = { ui.outputOpen = false },
         )
     }
 }
 
-/** Deleting the chat: asked first. */
-@Composable
-private fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmSheet(
-        title = stringResource(R.string.external_delete_title),
-        message = stringResource(R.string.external_delete_body, agentName),
-        confirmLabel = stringResource(R.string.external_delete),
-        onConfirm = onDelete,
-        onDismiss = onDismiss,
-        tone = Tone.Critical,
-    )
-}
-
-/** The agent's option, mode, usage and earlier-sessions sheets; [sheet] names the open one of the first three. */
-@Composable
-private fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, close: () -> Unit) {
-    val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
-    val usage = state.transcript.usage
-    val modes = state.modePicker
-    when {
-        option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
-        sheet == USAGE_SHEET && (usage != null || plan.view != null) -> UsageSheet(
-            header.spec.name, usage, onDismiss = close,
-            plan = plan,
-            onRefreshQuota = actions.onRefreshQuota,
-            onTerminal = { command -> close(); actions.onOpenTerminal(command) },
-        )
-        sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
-    }
-    if (sessions != null) {
-        SessionsSheet(header.spec.name, sessions, onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide)
-    }
-}
-
-private const val MODE_SHEET = "mode"
-private const val USAGE_SHEET = "usage"
-private const val OPTION_SHEET = "option:"
+/** The transcript's parts, from the screen to its body. */
+internal class BodyParts(
+    val rows: List<ExternalRow>,
+    val list: LazyListState,
+    val extras: TranscriptExtras,
+    val live: LiveParts,
+    val flashKey: String?,
+    /** Puts text in the box (a new chat's starters). */
+    val onPick: (String) -> Unit = {},
+    /** Opens a file link in a reply ([AgentLink]); null: links go to the link guard. */
+    val openFile: ((String) -> Boolean)? = null,
+)
 
 @Composable
 private fun ChatBody(
     header: ExternalChatHeader?,
     found: Boolean?,
     state: ExternalChatState,
-    changed: Map<String, List<TrackedChange>>,
     actions: ExternalChatActions,
     padding: PaddingValues,
-    extras: TranscriptExtras = TranscriptExtras(),
+    body: BodyParts,
 ) {
     when {
         found == false -> ErrorState(
@@ -326,138 +363,58 @@ private fun ChatBody(
             modifier = Modifier.padding(padding),
             action = { OutlinedButton(onClick = actions.onBack) { Text(stringResource(R.string.external_back)) } },
         )
-        header == null -> LoadingState(Modifier.padding(padding))
-        state.transcript.items.isEmpty() -> EmptyChat(header, Modifier.padding(padding), onUnadopt = actions.onUnadopt.takeIf { header.adopted && state.queued == null && !state.working })
-        else -> Transcript(state, changed, actions.changes, header.spec.name, padding, extras)
-    }
-}
-
-/** The top bar's menu: the agent's earlier sessions (when it lists them), Reconnect and Delete. */
-@Composable
-private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onSessions: (() -> Unit)?, onDelete: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.external_more)) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            onSessions?.let { show ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.external_sessions_title)) }, onClick = { menu = false; show() })
+        // The chat gate showed its spinner while it looked the chat up: a second one here would flash. The header
+        // already has the title; the rest comes in a moment.
+        header == null -> if (found == null) Unit else LoadingState(Modifier.padding(padding))
+        body.rows.isEmpty() -> EmptyChat(
+            header, Modifier.padding(padding).fillMaxSize(),
+            onUnadopt = actions.onUnadopt.takeIf { header.adopted && state.queued == null && !state.working },
+            commands = state.commands.map { it.word },
+            onPick = body.onPick,
+        )
+        else -> {
+            val readAloud = rememberReadAloud()
+            // The hosts the user named in this chat count as theirs for its links, as in a Locus chat.
+            val links = remember(state.transcript.items, body.openFile) {
+                LinkContext(outsideContent = true, namedHosts = userHosts(state.transcript.items), openFile = body.openFile)
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.external_reconnect)) },
-                enabled = !connecting,
-                onClick = { menu = false; onReconnect() },
+            val parts = TranscriptParts(
+                header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
+                reportModel = externalModel(state, header.spec.name), rows = body.rows,
             )
-            DropdownMenuItem(text = { Text(stringResource(R.string.external_delete)) }, onClick = { menu = false; onDelete() })
-        }
-    }
-}
-
-/** The bottom: what stands in the way (starting, signing in, a problem), the agent's questions, then the composer. */
-@Composable
-private fun ChatDock(
-    header: ExternalChatHeader,
-    state: ExternalChatState,
-    actions: ExternalChatActions,
-    sheets: DockSheets,
-    text: String,
-    onTextChange: (String) -> Unit,
-    offer: ComposerOffer,
-    onSend: () -> Unit,
-) {
-    BottomDock {
-        // At a large font a long problem or question scrolls in place, so the composer stays on screen.
-        Column(Modifier.heightIn(max = Sizes.inlineScroll * 2).verticalScroll(rememberScrollState())) {
-            PhaseBanner(header, state, actions, sheets)
-            state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
-        }
-        ExternalComposer(
-            text = text,
-            onTextChange = onTextChange,
-            state = state,
-            header = header,
-            onSend = onSend,
-            onStop = actions.onStop,
-            offer = offer,
-        )
-    }
-}
-
-/** Under the title: the agent's logo and name, and where it runs. */
-@Composable
-private fun HeaderLine(header: ExternalChatHeader) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        AgentLogo(header.spec, size = IconSize.medium)
-        SupportingText(stringResource(R.string.external_header, header.spec.name, whereLabel(header.where)), maxLines = 1)
-    }
-}
-
-/** A new chat: who it's with, where, and the one thing to know about its tools. */
-@Composable
-private fun EmptyChat(header: ExternalChatHeader, modifier: Modifier = Modifier, onUnadopt: (() -> Unit)? = null) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.xxl),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AgentLogo(header.spec, size = IconSize.hero)
-        Text(
-            stringResource(R.string.external_empty_title, header.spec.name),
-            Modifier.padding(top = Spacing.lg),
-            style = LocusType.stateTitle,
-            textAlign = TextAlign.Center,
-        )
-        SupportingText(
-            stringResource(R.string.external_empty_where, whereLabel(header.where), header.where.cwd),
-            Modifier.padding(top = Spacing.sm).widthIn(max = Sizes.readable),
-            style = LocusType.rowSupporting,
-            textAlign = TextAlign.Center,
-        )
-        SupportingText(
-            stringResource(R.string.external_empty_tools, header.spec.name),
-            Modifier.padding(top = Spacing.md).widthIn(max = Sizes.readable),
-            textAlign = TextAlign.Center,
-        )
-        // Turned into the agent's chat from an empty Locus chat: until something is sent, it can go back.
-        if (onUnadopt != null) {
-            OutlinedButton(onClick = onUnadopt, modifier = Modifier.padding(top = Spacing.lg)) {
-                Text(stringResource(R.string.agents_unadopt))
-            }
+            Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey)
         }
     }
 }
 
 /**
- * The other agents for this chat's `/` list (docs/design/unified-agent-chats.md, "Slash commands"): `/acp` and their
- * words, after the agent's own commands, which win when a word is both. A pick starts a new chat with that agent
- * where this one runs, the text after the word in its box.
+ * Links in the agent's replies to its files (`src/Foo.kt:12`, `/workspace/…`) open in Locus's viewer; one the phone
+ * can't open says why instead of doing nothing. Web links keep the normal chat's handling.
  */
 @Composable
-private fun rememberAgentSwitch(
-    header: ExternalChatHeader,
-    state: ExternalChatState,
-    others: List<AgentRow>,
-    onTextChange: (String) -> Unit,
-    onSwitch: (String, String) -> Unit,
-): dev.locus.feature.chat.ComposerAgentSlash? {
-    if (others.isEmpty()) return null
-    val own = remember(state.commands) { state.commands.map { it.word.lowercase() }.toSet() }
-    val specs = others.map { it.spec }
-    val shortcuts = remember(specs, own) {
-        dev.locus.feature.chat.AgentShortcuts.of(specs, own).mapNotNull { s ->
-            val free = s.words.filter { it !in own }
-            free.firstOrNull()?.let { s.copy(word = it, aliases = free.drop(1)) }
-        }
-    }
-    // On a computer, the new chat runs there too; on the phone, only agents that run on the phone can.
-    val machine = (header.where as? ExternalWhere.Ssh)?.let { AgentMachine(it.hostId, it.hostLabel, it.cwd) }
-    val switch by androidx.compose.runtime.rememberUpdatedState(onSwitch)
-    return remember(shortcuts, others, machine) {
-        dev.locus.feature.chat.ComposerAgentSlash(
-            shortcuts,
-            dev.locus.feature.chat.AgentPickerData(agents = others, machine = machine),
-            temporary = false,
-            onPick = { id, draft -> onTextChange(draft); switch(id, draft) },
-            onAcp = { onTextChange("/acp ") },
-        )
+private fun rememberFileOpener(where: ExternalWhere?, onOpen: (String, Int?) -> Unit): ((String) -> Boolean)? {
+    val feedback = dev.locus.core.designsystem.Locus.feedback
+    val resources = LocalResources.current
+    val open by rememberUpdatedState(onOpen)
+    return remember(where, feedback, resources) {
+        where?.let { w -> fileOpener(w, open = { p, l -> open(p, l) }, say = { text, tone -> feedback.show(text, tone) }, resources = resources) }
     }
 }
+
+/** What a tap on [uri] does in a chat whose agent runs at [where]: open the file, or say why it can't. */
+private fun fileOpener(
+    where: ExternalWhere,
+    open: (String, Int?) -> Unit,
+    say: (String, Tone) -> Unit,
+    resources: android.content.res.Resources,
+): (String) -> Boolean = { uri ->
+    when (val link = AgentLink.of(uri, where)) {
+        AgentLink.Web -> false
+        is AgentLink.Workspace -> true.also { open(link.path, link.line) }
+        is AgentLink.Remote -> true.also { say(resources.getString(R.string.external_link_remote, link.path, link.host), Tone.Neutral) }
+        is AgentLink.Unreachable -> true.also { say(resources.getString(R.string.external_link_unreachable, link.path), Tone.Caution) }
+    }
+}
+
+/** The dock's own pieces from the screen: the sheets its banners open, and the box. */
+internal class DockParts(val sheets: DockSheets, val text: String, val onTextChange: (String) -> Unit, val offer: ComposerOffer, val attachNotice: AttachNotice? = null)

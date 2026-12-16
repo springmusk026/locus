@@ -1924,6 +1924,16 @@
     <string name="external_permission_allow">允许</string>
     <string name="external_permission_deny">拒绝</string>
     <string name="external_composer_placeholder">给 %1$s 发消息</string>
+    <string name="external_composer_busy">%1$s 正在工作，完成后才能发送下一条消息。</string>
+    <string name="external_not_sent">未发送</string>
+    <string name="external_unsent">你的消息没有送达 %1$s。</string>
+    <string name="external_link_remote">%1$s 在 %2$s 上，无法在这台手机上打开。</string>
+    <string name="external_link_unreachable">Locus 无法打开 %1$s：这里只能打开工作区中的文件。</string>
+    <string name="external_files_hint">任意文件；Locus 会把它复制到此聊天的文件夹，供智能体读取。</string>
+    <string name="external_attach_title">部分文件未能附加</string>
+    <string name="external_attach_too_big">%1$s：超过 25 MB，太大，无法发送给 %2$s。</string>
+    <string name="external_attach_secret">%1$s：看起来是密钥或凭据，Locus 不会把它发送给 %2$s。</string>
+    <string name="external_attach_no_route">%1$s：无法复制到 %2$s 的文件夹，而 %2$s 只接受消息中的小型文本文件。</string>
     <string name="external_mode_description">模式：%1$s</string>
     <string name="external_mode_change">更改模式</string>
     <string name="external_connecting_start">正在启动 %1$s…</string>

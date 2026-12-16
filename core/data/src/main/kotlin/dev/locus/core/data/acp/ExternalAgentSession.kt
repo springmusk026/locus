@@ -99,7 +99,11 @@ class ExternalAgentSession(
     private val onQuota: (QuotaSignal) -> Unit = {},
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    private val _state = MutableStateFlow(ExternalChatState(transcript = initial))
+    // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
+    private val _state = MutableStateFlow(ExternalChatState(transcript = initial, unsent = ExternalUnsent.of(initial)))
+
+    /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
+    @Volatile private var outgoing: ExternalUnsent? = null
 
     /** The agent's id for the session this chat is in; null before the first one opened. */
     val sessionIdNow: String? get() = sessionId
@@ -163,22 +167,64 @@ class ExternalAgentSession(
         val prompt = text.trim()
         val busy = _state.value.working || _state.value.queued != null
         if ((prompt.isEmpty() && blocks.isEmpty()) || busy) return
-        _state.update { it.copy(transcript = it.transcript.user(prompt, clock(), attachments), failed = null) }
+        // A message that wasn't sent goes first: both bubbles show, so the agent gets both.
+        val before = _state.value.unsent
+        _state.update { s ->
+            val t = s.transcript.markNotSent(before?.keys.orEmpty(), notSent = false).user(prompt, clock(), attachments)
+            s.copy(transcript = t, failed = null, unsent = null)
+        }
         persistSoon()
-        val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
+        val message = ExternalUnsent(listOfNotNull(_state.value.transcript.turnKey), prompt, preface, blocks)
+        go(before?.then(message) ?: message)
+    }
+
+    /** Sends [message] now when the session is open, else once the agent has started. */
+    private fun go(message: ExternalUnsent) {
+        outgoing = message
         if (_state.value.phase == ExternalPhase.Ready) {
-            runPrompt(wire, blocks)
+            runPrompt(message.wire, message.blocks)
         } else {
-            _state.update { it.copy(queued = wire, queuedBlocks = blocks) }
+            _state.update { it.copy(queued = message.wire, queuedBlocks = message.blocks) }
             connect()
         }
+    }
+
+    /** Sends the message that wasn't sent ([ExternalChatState.unsent]) again, starting the agent when it isn't running. */
+    fun resend() {
+        val unsent = _state.value.unsent ?: return
+        if (_state.value.working || _state.value.queued != null) return
+        _state.update { it.copy(unsent = null, transcript = it.transcript.markNotSent(unsent.keys, notSent = false)) }
+        persistSoon()
+        go(unsent)
+    }
+
+    /** Drops the message that wasn't sent, its bubble too (the agent never saw it); returns its text, for the box. */
+    fun discardUnsent(): String? {
+        val unsent = _state.value.unsent ?: return null
+        _state.update { s -> s.copy(unsent = null, transcript = s.transcript.copy(items = s.transcript.items.filterNot { it.key in unsent.keys })) }
+        persistSoon()
+        return unsent.text
+    }
+
+    /**
+     * The waiting message didn't go (the start failed, or Stop): kept as [ExternalChatState.unsent], every bubble in it
+     * marked not sent in the transcript (saved, so it says so after a restart too).
+     */
+    private fun ExternalChatState.queuedUnsent(): ExternalChatState {
+        if (queued == null) return this
+        val bubble = transcript.items.lastOrNull { it is ExternalItem.User } as ExternalItem.User?
+        // A retry or a sign-in requeues without a message of its own: then it's the last bubble.
+        val kept = outgoing ?: bubble?.let { ExternalUnsent(listOf(it.key), it.text, blocks = queuedBlocks) }
+        outgoing = null
+        persistSoon()
+        return copy(queued = null, queuedBlocks = emptyList(), unsent = kept ?: unsent, transcript = transcript.markNotSent(kept?.keys.orEmpty(), notSent = true))
     }
 
     /** Stop: cancels the turn; stops the program if the agent doesn't end it in time. */
     fun stop() {
         val phase = _state.value.phase
         if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
-            _state.update { it.copy(queued = null, queuedBlocks = emptyList()) }
+            _state.update { it.queuedUnsent() }
             scope.launch { shutdown() }
             return
         }
@@ -416,6 +462,7 @@ class ExternalAgentSession(
         val failed = _state.value.failed ?: return
         if (_state.value.working || _state.value.queued != null) return
         _state.update { it.copy(failed = null) }
+        outgoing = null
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(failed.prompt, failed.blocks)
         } else {
@@ -453,6 +500,7 @@ class ExternalAgentSession(
             try {
                 // Text first (every agent takes it), then files and pictures.
                 val stop = c.prompt(id, listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + blocks)
+                outgoing = null
                 val notice = noticeFor(stop)
                 _state.update { s -> s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t }) }
                 if (client === c) _state.update { it.copy(phase = ExternalPhase.Ready) }
@@ -469,6 +517,7 @@ class ExternalAgentSession(
                     // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help.
                     val words = ExternalFailure.readable(e.message.orEmpty())
                     val failure = ExternalFailure(words, text, blocks)
+                    outgoing = null
                     _state.update { s -> s.copy(transcript = s.transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, words.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure) }
                 }
             } finally {
@@ -490,8 +539,7 @@ class ExternalAgentSession(
                 s.copy(
                     phase = ExternalPhase.Offline(problem),
                     transcript = if (s.transcript.items.isEmpty()) s.transcript else s.transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, endDetail(end)),
-                    queued = null,
-                )
+                ).queuedUnsent()
             }
         }
         scope.launch { persistNow() }
@@ -511,7 +559,7 @@ class ExternalAgentSession(
     }
 
     private fun offline(problem: ExternalProblem) {
-        _state.update { it.copy(phase = ExternalPhase.Offline(problem), queued = null) }
+        _state.update { it.copy(phase = ExternalPhase.Offline(problem)).queuedUnsent() }
     }
 
     private suspend fun shutdown() {

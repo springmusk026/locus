@@ -412,7 +412,6 @@ data class ChatUiState(
 }
 
 /** How long typing pauses before the composer's draft is written to disk (#319). */
-private const val DRAFT_WRITE_DELAY_MS = 500L
 
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
 class ChatViewModel @AssistedInject constructor(
@@ -766,9 +765,7 @@ class ChatViewModel @AssistedInject constructor(
 
     /** The box's text, now the agent chat's draft: this view model stops keeping it, so leaving doesn't write it back. */
     private fun handDraftToAgent(text: String) {
-        draftWrite?.cancel()
-        lastDraft = null
-        drafts?.set(conversationId, text)
+        draft.replace(text)
     }
 
     fun keepAnswer(userMessageId: String, kept: ModelRef) {
@@ -786,8 +783,7 @@ class ChatViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         // The last keystrokes before leaving are kept, whatever the debounce was waiting for.
-        draftWrite?.cancel()
-        lastDraft?.let { drafts?.set(conversationId, it, inMemory = !draftOnDisk) }
+        draft.flush()
         // Leaving a temporary chat deletes it (once a running task ends); other chats are untouched.
         if (conversationTemporary) drafts?.clear(conversationId)
         temporaryChats?.left(conversationId)
@@ -797,20 +793,20 @@ class ChatViewModel @AssistedInject constructor(
     // ---- The composer's draft (#319) ----------------------------------------------------------------
 
     /** The text left unsent in this chat's composer last time; empty when none. */
-    val savedDraft: String get() = drafts?.get(conversationId).orEmpty()
+    val savedDraft: String get() = draft.saved.orEmpty()
 
-    /** Whether this chat's draft may go to disk: known not to be a temporary chat (which keeps nothing). */
-    @Volatile private var draftOnDisk = false
+    /** A temporary chat keeps nothing: its draft stays in memory, and goes when the chat is left. */
     @Volatile private var conversationTemporary = false
-    private var lastDraft: String? = null
-    private var draftWrite: kotlinx.coroutines.Job? = null
+
+    /** Kept and written as every chat's is ([DraftKeeper]); not to disk until the chat is known not to be temporary. */
+    private val draft = DraftKeeper(viewModelScope, drafts, conversationId).apply { onDisk = false }
 
     init {
         drafts?.let {
             viewModelScope.launch {
                 val temporary = conversations.get(conversationId)?.temporary == true
                 conversationTemporary = temporary
-                draftOnDisk = !temporary
+                draft.onDisk = !temporary
             }
         }
     }
@@ -820,15 +816,7 @@ class ChatViewModel @AssistedInject constructor(
      * so the chat list shows it, and written after typing pauses; blank drops it.
      */
     fun setDraft(text: String) {
-        val drafts = drafts ?: return
-        if (text == lastDraft) return
-        lastDraft = text
-        drafts.set(conversationId, text, inMemory = true)
-        draftWrite?.cancel()
-        draftWrite = viewModelScope.launch {
-            kotlinx.coroutines.delay(DRAFT_WRITE_DELAY_MS)
-            drafts.set(conversationId, text, inMemory = !draftOnDisk)
-        }
+        draft.set(text)
     }
 
     private val runState = runner.states.map { it[conversationId] ?: RunState() }
@@ -1406,16 +1394,7 @@ class ChatViewModel @AssistedInject constructor(
     }
 
     /** Copies a chat export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
-    suspend fun saveExport(name: String, source: java.io.File): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val stem = name.substringBeforeLast('.')
-        val extension = name.substringAfterLast('.', "")
-        var target = files.resolve("exports/$name")
-        var n = 2
-        while (dev.locus.core.model.FileTrees.exists(target)) target = files.resolve("exports/$stem (${n++}).$extension")
-        // Never through a link a Linux program left at the name or on the way.
-        files.write(target) { out -> source.inputStream().use { it.copyTo(out) } }
-        files.relative(target)
-    }
+    suspend fun saveExport(name: String, source: java.io.File): String = saveChatExport(files, name, source)
 
     /** Writes an artifact's source into the workspace's `artifacts` folder (never overwriting); returns its workspace path. */
     suspend fun saveArtifact(name: String, content: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {

@@ -62,10 +62,18 @@ internal fun ShareChatButton(
     startedAt: Long,
     items: List<ChatItem>,
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
+    /** Who wrote the replies, when not Locus (a coding agent's chat: "Claude Code"). */
+    replier: String? = null,
+    /** The items as they stand when Share is tapped, the reply being written included; [items] when null. */
+    itemsNow: (() -> List<ChatItem>)? = null,
 ) {
     var sheet by remember { mutableStateOf(false) }
     IconButton(onClick = { sheet = true }, enabled = items.isNotEmpty()) { Icon(LocusIcons.Share, contentDescription = stringResource(R.string.chat_share_title)) }
-    if (sheet) ShareChatSheet(title, startedAt, items, onSaveToWorkspace, onDismiss = { sheet = false })
+    if (sheet) {
+        // Taken once, as the sheet opens: what's shared doesn't shift under the user while the reply goes on.
+        val shared = remember { itemsNow?.invoke() ?: items }
+        ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, onDismiss = { sheet = false })
+    }
 }
 
 @Composable
@@ -74,6 +82,7 @@ private fun ShareChatSheet(
     startedAt: Long,
     items: List<ChatItem>,
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
+    replier: String?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -85,7 +94,7 @@ private fun ShareChatSheet(
     fun run(format: ExportFormat, save: Boolean) {
         busy = true
         scope.launch {
-            val file = runCatching { exportFile(context, title, startedAt, items, format) }.getOrNull()
+            val file = runCatching { exportFile(context, title, startedAt, items, format, replier) }.getOrNull()
             when {
                 file == null -> feedback.show(resources.getString(R.string.chat_share_make_failed, format.label), Tone.Critical)
                 save -> runCatching { onSaveToWorkspace(file.name, file) }
@@ -128,9 +137,9 @@ private fun ShareChatSheet(
 }
 
 /** Writes the export to cache/exports (old exports there are cleared after an hour). */
-private suspend fun exportFile(context: Context, title: String, startedAt: Long, items: List<ChatItem>, format: ExportFormat): File =
+private suspend fun exportFile(context: Context, title: String, startedAt: Long, items: List<ChatItem>, format: ExportFormat, replier: String? = null): File =
     withContext(Dispatchers.IO) {
-        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context))
+        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier))
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
         dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
@@ -146,7 +155,7 @@ private suspend fun exportFile(context: Context, title: String, startedAt: Long,
  * The export's words in the app's language ([context]'s resources), its date on the phone's 12/24-hour
  * clock: the same strings the chat and the published page use where they say the same thing.
  */
-internal fun exportWords(context: Context): ExportWords {
+internal fun exportWords(context: Context, replier: String? = null): ExportWords {
     val res = context.resources
     val locale = res.configuration.locales[0]
     return ExportWords(
@@ -155,7 +164,7 @@ internal fun exportWords(context: Context): ExportWords {
         undated = res.getString(R.string.chat_export_undated),
         speaker = res.getString(R.string.chat_export_speaker),
         you = res.getString(R.string.chat_publish_page_you),
-        locus = res.getString(R.string.chat_publish_page_locus),
+        locus = replier ?: res.getString(R.string.chat_publish_page_locus),
         attached = res.getString(R.string.chat_publish_page_attached),
         summarised = res.getString(R.string.chat_export_summarised),
         ranAnyway = res.getString(R.string.chat_export_ran_anyway),
@@ -210,4 +219,18 @@ internal suspend fun shareArtifactImage(context: Context, name: String, png: Byt
     } catch (_: ActivityNotFoundException) {
         feedback.show(context.getString(R.string.chat_share_no_app_picture), Tone.Critical)
     }
+}
+
+/**
+ * Copies an export into the workspace's exports folder (Share's "Save to workspace"), under a name not yet taken,
+ * never through a link a Linux program left at the name or on the way; returns its workspace path. Every chat's.
+ */
+internal suspend fun saveChatExport(files: dev.locus.core.agent.tools.Workspace, name: String, source: File): String = withContext(Dispatchers.IO) {
+    val stem = name.substringBeforeLast('.')
+    val extension = name.substringAfterLast('.', "")
+    var target = files.resolve("exports/$name")
+    var n = 2
+    while (dev.locus.core.model.FileTrees.exists(target)) target = files.resolve("exports/$stem (${n++}).$extension")
+    files.write(target) { out -> source.inputStream().use { it.copyTo(out) } }
+    files.relative(target)
 }

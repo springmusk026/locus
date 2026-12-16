@@ -1,0 +1,243 @@
+package dev.locus.feature.chat.agents
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import dev.locus.core.data.acp.AttachRefusal
+import dev.locus.core.data.acp.ExternalChatState
+import dev.locus.core.data.acp.ExternalWhere
+import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.Sizes
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.SuggestionRow
+import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.Tone
+import dev.locus.feature.chat.AgentPickerData
+import dev.locus.feature.chat.AgentShortcuts
+import dev.locus.feature.chat.ChatDockFrame
+import dev.locus.feature.chat.ComposerAgentSlash
+import dev.locus.feature.chat.R
+import dev.locus.feature.chat.TranscriptFollower
+
+/**
+ * The bottom, in the frame every chat shares ([ChatDockFrame]: above the keyboard, jump to latest, the cards capped
+ * to a share of the screen): a message that didn't go, what stands in the way (starting, signing in, a problem), the
+ * agent's questions, then the composer.
+ */
+@Composable
+internal fun ExternalDock(
+    header: ExternalChatHeader,
+    state: ExternalChatState,
+    actions: ExternalChatActions,
+    dock: DockParts,
+    follower: TranscriptFollower?,
+    onJumpToLatest: () -> Unit,
+    onSend: () -> Unit,
+) {
+    ChatDockFrame(
+        follower,
+        onJumpToLatest,
+        // While the agent asks, answering matters more than the transcript: its card gets more of the height.
+        waiting = state.permissions.isNotEmpty(),
+        cards = {
+            UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
+            dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
+            PhaseBanner(header, state, actions, dock.sheets)
+            state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
+        },
+        composer = {
+            ExternalComposer(
+                text = dock.text,
+                onTextChange = dock.onTextChange,
+                state = state,
+                header = header,
+                onSend = onSend,
+                onStop = actions.onStop,
+                offer = dock.offer,
+            )
+        },
+    )
+}
+
+/**
+ * The message that didn't reach the agent (it didn't start, or Stop while it started), as the normal chat's unsent
+ * messages: Send sends it again (starting the agent), Discard drops it and puts its text back in the box
+ * ([restoredDraft]).
+ */
+@Composable
+private fun UnsentBanner(header: ExternalChatHeader, state: ExternalChatState, actions: UnsentActions, onRestore: (String) -> Unit) {
+    if (state.unsent == null || state.connecting || state.queued != null) return
+    Banner(
+        stringResource(R.string.external_unsent, header.spec.name),
+        Tone.Brand,
+        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        actionsBelow = true,
+    ) {
+        TextButton(onClick = { actions.onDiscard()?.let(onRestore) }) { Text(stringResource(R.string.chat_screen_discard)) }
+        TextButton(onClick = actions.onResend) { Text(stringResource(R.string.chat_screen_send)) }
+    }
+}
+
+/** The box after Discard gives back [discarded]: after what's typed there already, never instead of it. */
+internal fun restoredDraft(box: String, discarded: String): String = when {
+    discarded.isEmpty() -> box
+    box.isBlank() -> discarded
+    else -> box.trimEnd() + "\n\n" + discarded
+}
+
+/** Files that couldn't go to the agent, each kind of reason in a line of its own, until closed. */
+@Composable
+private fun AttachNoticeBanner(agentName: String, notice: AttachNotice, onDismiss: () -> Unit) {
+    val lines = notice.files.groupBy({ it.second }, { it.first }).map { (why, names) ->
+        val list = names.joinToString(", ")
+        when (why) {
+            AttachRefusal.TOO_BIG -> stringResource(R.string.external_attach_too_big, list, agentName)
+            AttachRefusal.SECRET -> stringResource(R.string.external_attach_secret, list, agentName)
+            AttachRefusal.NO_ROUTE -> stringResource(R.string.external_attach_no_route, list, agentName)
+        }
+    }
+    Banner(
+        lines.joinToString("\n"),
+        Tone.Caution,
+        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        title = stringResource(R.string.external_attach_title),
+        onDismiss = onDismiss,
+    )
+}
+
+/** Deleting the chat: asked first. */
+@Composable
+internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmSheet(
+        title = stringResource(R.string.external_delete_title),
+        message = stringResource(R.string.external_delete_body, agentName),
+        confirmLabel = stringResource(R.string.external_delete),
+        onConfirm = onDelete,
+        onDismiss = onDismiss,
+        tone = Tone.Critical,
+    )
+}
+
+/** The agent's option, mode, usage and earlier-sessions sheets; [sheet] names the open one of the first three. */
+@Composable
+internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, close: () -> Unit) {
+    val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
+    val usage = state.transcript.usage
+    val modes = state.modePicker
+    when {
+        option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
+        sheet == USAGE_SHEET && (usage != null || plan.view != null) -> UsageSheet(
+            header.spec.name, usage, onDismiss = close,
+            plan = plan,
+            onRefreshQuota = actions.onRefreshQuota,
+            onTerminal = { command -> close(); actions.onOpenTerminal(command) },
+        )
+        sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
+    }
+    if (sessions != null) {
+        SessionsSheet(header.spec.name, sessions, onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide)
+    }
+}
+
+/**
+ * A new chat: who it's with, where, and the one thing to know about its tools; then the agent's own `/` commands
+ * as starters (a tap puts one in the box), as a Locus chat offers its suggestions.
+ */
+@Composable
+internal fun EmptyChat(
+    header: ExternalChatHeader,
+    modifier: Modifier = Modifier,
+    onUnadopt: (() -> Unit)? = null,
+    commands: List<String> = emptyList(),
+    onPick: (String) -> Unit = {},
+) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(Spacing.xxl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AgentLogo(header.spec, size = IconSize.hero)
+        Text(
+            stringResource(R.string.external_empty_title, header.spec.name),
+            Modifier.padding(top = Spacing.lg),
+            style = LocusType.stateTitle,
+            textAlign = TextAlign.Center,
+        )
+        SupportingText(
+            stringResource(R.string.external_empty_where, whereLabel(header.where), header.where.cwd),
+            Modifier.padding(top = Spacing.sm).widthIn(max = Sizes.readable),
+            style = LocusType.rowSupporting,
+            textAlign = TextAlign.Center,
+        )
+        SupportingText(
+            stringResource(R.string.external_empty_tools, header.spec.name),
+            Modifier.padding(top = Spacing.md).widthIn(max = Sizes.readable),
+            textAlign = TextAlign.Center,
+        )
+        if (commands.isNotEmpty()) {
+            SuggestionRow(commands.take(STARTERS).map { "/$it" }, onPick = { onPick("$it ") }, Modifier.padding(top = Spacing.lg))
+        }
+        // Turned into the agent's chat from an empty Locus chat: until something is sent, it can go back.
+        if (onUnadopt != null) {
+            OutlinedButton(onClick = onUnadopt, modifier = Modifier.padding(top = Spacing.lg)) {
+                Text(stringResource(R.string.agents_unadopt))
+            }
+        }
+    }
+}
+
+/** How many of the agent's commands a new chat offers as starters. */
+private const val STARTERS = 6
+
+/**
+ * The other agents for this chat's `/` list (docs/design/unified-agent-chats.md, "Slash commands"): `/acp` and their
+ * words, after the agent's own commands, which win when a word is both. A pick starts a new chat with that agent
+ * where this one runs, the text after the word in its box.
+ */
+@Composable
+internal fun rememberAgentSwitch(
+    header: ExternalChatHeader,
+    state: ExternalChatState,
+    others: List<AgentRow>,
+    onTextChange: (String) -> Unit,
+    onSwitch: (String, String) -> Unit,
+): ComposerAgentSlash? {
+    if (others.isEmpty()) return null
+    val own = remember(state.commands) { state.commands.map { it.word.lowercase() }.toSet() }
+    val specs = others.map { it.spec }
+    val shortcuts = remember(specs, own) {
+        AgentShortcuts.of(specs, own).mapNotNull { s ->
+            val free = s.words.filter { it !in own }
+            free.firstOrNull()?.let { s.copy(word = it, aliases = free.drop(1)) }
+        }
+    }
+    // On a computer, the new chat runs there too; on the phone, only agents that run on the phone can.
+    val machine = (header.where as? ExternalWhere.Ssh)?.let { AgentMachine(it.hostId, it.hostLabel, it.cwd) }
+    val switch by rememberUpdatedState(onSwitch)
+    return remember(shortcuts, others, machine) {
+        ComposerAgentSlash(
+            shortcuts,
+            AgentPickerData(agents = others, machine = machine),
+            temporary = false,
+            onPick = { id, draft -> onTextChange(draft); switch(id, draft) },
+            onAcp = { onTextChange("/acp ") },
+        )
+    }
+}

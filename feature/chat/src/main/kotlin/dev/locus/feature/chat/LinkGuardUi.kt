@@ -9,15 +9,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -45,7 +45,15 @@ import kotlinx.coroutines.launch
  * whether the text was written after the chat read outside content, and the hosts the user named or set
  * up. The default is the careful one, for text outside a known reply (helpers, side questions).
  */
-data class LinkContext(val outsideContent: Boolean = true, val namedHosts: Set<String> = emptySet())
+data class LinkContext(
+    val outsideContent: Boolean = true,
+    val namedHosts: Set<String> = emptySet(),
+    /**
+     * Opens a link that isn't a web address in a chat that knows where its files are (a coding agent's: a path in
+     * the session's folder). Returns false for a link it leaves to the guard; null: every link goes there.
+     */
+    val openFile: ((String) -> Boolean)? = null,
+)
 
 internal val LocalLinkContext = compositionLocalOf { LinkContext() }
 
@@ -61,6 +69,7 @@ internal fun GuardedLinks(content: @Composable () -> Unit) {
     val guarded = remember(system) {
         object : UriHandler {
             override fun openUri(uri: String) {
+                if (context.openFile?.invoke(uri) == true) return
                 val check = LinkGuard.check(uri, context.outsideContent, context.namedHosts)
                 if (check == null) runCatching { system.openUri(uri) } else confirm = check
             }
