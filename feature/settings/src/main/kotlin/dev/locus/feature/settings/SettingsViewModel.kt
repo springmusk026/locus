@@ -163,6 +163,8 @@ class SettingsViewModel @Inject constructor(
     private val directory: dev.locus.core.data.repository.ModelDirectory,
     /** For the one-tap move to the model's effort, which keeps existing chats on their level. */
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
+    /** What this build offers for store policies: the ChatGPT-plan sign-in and the privacy policy link. */
+    val store: dev.locus.core.data.store.StoreBuild = dev.locus.core.data.store.StoreBuild(),
 ) : ViewModel() {
 
     /** A draft the chat card asked to open (docs/design/provider-drafts.md). */

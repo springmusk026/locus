@@ -253,6 +253,12 @@ class ComponentScreenshots : ScreenshotTest() {
         }
     }
 
+    /** The Linux install notice (docs/design/linux-setup.md, "Consent"): shown once before Linux is downloaded. */
+    @Test
+    fun linuxConsentSheet() = snap("linux-consent-sheet", heightDp = 1400) {
+        LinuxConsentSheet("About 20 MB to download, 54 MB on the phone. Usually about 2 minutes on Wi-Fi.", onAccept = {}, onDismiss = {})
+    }
+
     @Test
     fun confirmSheetLongLabel() = snap("confirm-sheet-long-label", heightDp = 360) {
         ConfirmSheet("Trust this certificate for every provider?", "Trust for every provider", onConfirm = {}, onDismiss = {}, message = "Locus will accept it on any connection.", tone = Tone.Caution)

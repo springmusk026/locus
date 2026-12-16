@@ -185,6 +185,8 @@ fun ChatRoute(
     onOpenMemory: (String) -> Unit = {},
     /** Coding agents' links from the model sheet (docs/design/unified-agent-chats.md): the Agents screen, Linux, the terminal. */
     agentLinks: AgentPickActions = AgentPickActions(),
+    /** Report a reply and Hide this reply (docs/design/report-reply.md). */
+    replyReports: ReplyReportViewModel = hiltViewModel(key = "reports:$conversationId"),
 ) {
     val viewModel = hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = conversationId) { it.create(conversationId) }
     // Each chat has its own browser; the full-screen browser opened from here shows this chat's.
@@ -276,6 +278,9 @@ fun ChatRoute(
         { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
     }
     val rewindPreview by viewModel.rewindPreview.collectAsStateWithLifecycle()
+    val hiddenReplies by replyReports.hidden.collectAsStateWithLifecycle()
+    val reportSheet by replyReports.sheet.collectAsStateWithLifecycle()
+    val reporting = remember(replyReports, hiddenReplies, conversationId) { replyReports.reporting(conversationId, hiddenReplies) }
     // Lock this chat from its top bar, where the phone has a screen lock to ask with (docs/design/app-lock.md).
     val chatLock: ChatLockViewModel = hiltViewModel()
     val lockStatus by chatLock.status.collectAsStateWithLifecycle()
@@ -303,6 +308,7 @@ fun ChatRoute(
         LocalOpenWorkspaceFile provides onOpenWorkspaceFile,
         LocalBrowserPages provides viewModel::pageAt,
     ) { // (body not re-indented, to keep the diff small)
+    ReplyReportHost(reporting, reportSheet, replyReports.actions) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // "Continue in Locus" on an imported archive: a new chat whose first message (a draft the user sends) names this one.
     val continueDraft = state.importedFrom?.let { stringResource(R.string.chat_imported_continue_draft, state.title, it.displayName, conversationId) }
@@ -384,6 +390,7 @@ fun ChatRoute(
         )
     }
     PublishSheetHost(publishing, chatLock, lockStatus, conversationId)
+    }
     }
     }
 }
@@ -1546,6 +1553,12 @@ private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatS
             onSaveWorkflow = actions.workflows.saveFromTask?.let { save ->
                 index.taskByReply[item.key]?.let { id -> { save(id) } }
             },
+            // Not in an imported archive: those replies weren't written through Locus.
+            report = if (state.importedFrom != null) null else ReplyRef(
+                replyId = item.key,
+                model = item.replyModel ?: state.controls.model,
+                prompt = { promptBefore(state.items, item.key) },
+            ),
         )
     }
 }
@@ -2236,8 +2249,8 @@ private fun TurnEndRow(turn: TurnBranch, onRegenerate: (String) -> Unit, onSwitc
 
 /** A reply in another chat of this module (an external agent's): read only, with Copy and Read aloud. */
 @Composable
-internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -> Unit) =
-    AssistantText(text, archive = true, reading = reading, onReadAloud = onReadAloud)
+internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -> Unit, report: ReplyRef? = null) =
+    AssistantText(text, archive = true, reading = reading, onReadAloud = onReadAloud, report = report)
 
 /**
  * A reply, with quiet actions under it: copy, regenerate, a menu (read aloud, fork, what was sent;
@@ -2274,7 +2287,14 @@ private fun AssistantText(
     /** An answer of a Compare turn: "Keep this one", or "Kept" once picked (docs/design/compare-models.md). */
     compare: ComparePick? = null,
     onKeep: () -> Unit = {},
+    /** Report and hide ([LocalReplyReporting]): the reply's id, the message it answered and its model; null where not offered. */
+    report: ReplyRef? = null,
 ) {
+    val reporting = LocalReplyReporting.current?.takeIf { report != null }
+    if (reporting != null && report != null && reporting.isHidden(report.replyId)) {
+        HiddenReplyRow(onShow = { reporting.show(report.replyId) })
+        return
+    }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val copied = rememberCopyFeedback()
@@ -2356,6 +2376,13 @@ private fun AssistantText(
                             text = { Text(stringResource(if (kept) R.string.chat_sent_title else R.string.chat_screen_sent_not_kept)) },
                             leadingIcon = { Icon(LocusIcons.Code, null) },
                             onClick = { menu = false; onWhatWasSent() },
+                        )
+                    }
+                    if (reporting != null && report != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_report_menu)) },
+                            leadingIcon = { Icon(LocusIcons.Alert, null) },
+                            onClick = { menu = false; reporting.report(report.target(reporting.conversationId, text)) },
                         )
                     }
                 }

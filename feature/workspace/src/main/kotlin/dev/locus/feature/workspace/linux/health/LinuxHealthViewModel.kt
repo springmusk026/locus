@@ -74,10 +74,12 @@ class LinuxHealthViewModel(
     private val linux: LinuxEnvironment,
     private val setup: LinuxSetup,
     private val source: LinuxHealthSource,
+    /** Where the Linux install notice's acceptance is kept ([dev.locus.core.data.linux.LinuxConsentGate]). */
+    settings: dev.locus.core.data.repository.SettingsRepository,
     private val closeTerminals: () -> Unit,
 ) : ViewModel() {
 
-    @Inject constructor(linux: LinuxEnvironment, setup: LinuxSetup, terminals: TerminalSessions) : this(
+    @Inject constructor(linux: LinuxEnvironment, setup: LinuxSetup, settings: dev.locus.core.data.repository.SettingsRepository, terminals: TerminalSessions) : this(
         linux,
         setup,
         object : LinuxHealthSource {
@@ -86,8 +88,12 @@ class LinuxHealthViewModel(
             override suspend fun network() = probe.network()
             override suspend fun cleanCaches() = probe.cleanCaches()
         },
+        settings,
         { terminals.closeAll() },
     )
+
+    /** Reinstall downloads Linux again, so it asks through the install notice first (docs/design/linux-setup.md, "Consent"). */
+    val consent = dev.locus.core.data.linux.LinuxConsentGate(settings, viewModelScope)
 
     private val local = MutableStateFlow(LinuxHealthUiState(linux.status.value))
     private var load: Job? = null
@@ -197,8 +203,11 @@ class LinuxHealthViewModel(
 
     /** Alpine from scratch with Locus's offered tools put back; terminals close first, as from the card. */
     fun reinstall() {
-        closeTerminals()
-        setup.install(setup.state.value.installedPackages, reinstall = true)
+        val packages = setup.state.value.installedPackages
+        consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
+            closeTerminals()
+            setup.install(packages, reinstall = true)
+        }
     }
 
     fun messageShown() = local.update { it.copy(message = null) }

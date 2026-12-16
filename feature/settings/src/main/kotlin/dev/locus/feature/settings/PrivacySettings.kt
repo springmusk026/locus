@@ -224,6 +224,11 @@ private fun LazyListScope.locusSection(map: PrivacyMap, nav: PrivacyNavigation) 
                 PrivacyRow(stringResource(R.string.settings_about_privacy_updates_title), updatesText(updates), LocusIcons.Clock) { nav.page(SettingsPage.About) }
                 GroupDivider(inset = Insets.iconRow)
             }
+            // Report a reply (docs/design/report-reply.md): only what the user previews and sends, to this host.
+            map.reports?.let { host ->
+                PrivacyRow(stringResource(R.string.settings_privacy_reports_title), stringResource(R.string.settings_privacy_reports_body, host), LocusIcons.Alert) { nav.activity() }
+                GroupDivider(inset = Insets.iconRow)
+            }
             PrivacyRow(stringResource(R.string.settings_privacy_telemetry_title), stringResource(R.string.settings_privacy_telemetry_body), LocusIcons.Activity) {
                 nav.page(SettingsPage.Diagnostics)
             }

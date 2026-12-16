@@ -267,6 +267,7 @@ internal fun ModelsSettings(
                 )
             },
             onDismiss = { editing = null },
+            chatGptPlan = chatGpt.planOffered,
         )
         Editing.AddFallback -> FallbackPicker(
             providers = state.providers.map { it.config }.filter { it.format != ApiFormat.ON_DEVICE },
@@ -433,10 +434,10 @@ private fun FallbackPicker(
 }
 
 @Composable
-private fun PresetPicker(onPick: (ProviderPreset) -> Unit, onDismiss: () -> Unit) {
+private fun PresetPicker(onPick: (ProviderPreset) -> Unit, onDismiss: () -> Unit, chatGptPlan: Boolean = true) {
     LocusSheet(title = stringResource(R.string.settings_models_add_provider), subtitle = stringResource(R.string.settings_models_preset_subtitle), onDismiss = onDismiss) {
         CardGroup {
-            ProviderPresets.all.forEachIndexed { i, preset ->
+            ProviderPresets.offered(chatGptPlan).forEachIndexed { i, preset ->
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
                 ListRow(
                     title = preset.displayName(LocalResources.current),

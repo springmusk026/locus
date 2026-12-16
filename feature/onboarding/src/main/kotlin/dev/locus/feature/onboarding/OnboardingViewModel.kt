@@ -173,6 +173,8 @@ class OnboardingViewModel @Inject constructor(
     private val updates: dev.locus.core.data.updates.Updates,
     /** Where the persona files are read and written: Dispatchers.IO in the app, the test graph's IO in tests. */
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    /** Whether this build offers the ChatGPT-plan sign-in (not in the Google Play build). */
+    store: dev.locus.core.data.store.StoreBuild = dev.locus.core.data.store.StoreBuild(),
 ) : ViewModel() {
 
     /**
@@ -260,7 +262,7 @@ class OnboardingViewModel @Inject constructor(
 
     // ---- Model provider -------------------------------------------------------------------------
 
-    val presets = ProviderPresets.all
+    val presets = ProviderPresets.offered(store.chatGptPlanOffered)
 
     var provider by mutableStateOf<ProviderDraft?>(null)
         private set
@@ -521,8 +523,13 @@ class OnboardingViewModel @Inject constructor(
     /** Installs Alpine if needed, then each ticked package that isn't installed yet. */
     fun setUpLinux(withPackages: Boolean = true) {
         val installed = setup.state.value.installedPackages
-        setup.install(if (withPackages) packages - installed else emptySet())
+        val chosen = if (withPackages) packages - installed else emptySet()
+        val estimate = dev.locus.core.data.linux.InstallEstimate.of(chosen, linuxInstalled = linuxEnv.status.value == dev.locus.core.linux.LinuxStatus.Ready)
+        linuxConsent.run(estimate) { setup.install(chosen) }
     }
+
+    /** The Linux install notice: setting Linux up asks through it first (docs/design/linux-setup.md, "Consent"). */
+    val linuxConsent = dev.locus.core.data.linux.LinuxConsentGate(settings, viewModelScope)
 
     /** Cancels an install in progress; what it downloaded is deleted. */
     fun cancelLinux() = setup.cancel()

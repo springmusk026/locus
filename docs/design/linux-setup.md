@@ -66,6 +66,19 @@ A running operation takes precedence over the status, so a reinstall that passes
 - `LINUX_INSTALL_PATH` is now "Home → Files → Linux", and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
 - The terminal's empty state offers "Set up Linux", which goes back to the Workspace instead of opening onboarding.
 
+### Consent
+
+Before Linux is downloaded, every build shows the install notice (`LinuxConsentSheet` in core/designsystem), Google Play's [prominent-disclosure](https://support.google.com/googleplay/android-developer/answer/10144311) pattern (docs/research/google-play.md §6, §9):
+
+- **What's downloaded:** Alpine Linux and the picked tools from alpinelinux.org mirrors; later, packages the user or the agent installs, and npm or PyPI packages for local MCP servers.
+- **Nobody reviews it:** neither Google Play, F-Droid nor Locus. Locus only checks the Alpine image's checksum.
+- **It runs as Locus:** inside Locus's app sandbox with Locus's own permissions, as SECURITY.md ("Linux commands and the app's uid") says; install only what you trust.
+- **Size:** the install's `InstallEstimate`.
+
+**I understand, install** stores `AppSettings.linuxConsentVersion` and starts the install that asked; **Not now** downloads nothing. The notice is versioned (`LinuxConsent.VERSION`): raise it when the text changes and everyone is asked again.
+
+`LinuxConsentGate` (core/data) is the one gate. Every path that downloads Linux goes through it: the Linux card's Install, Try again and Reinstall (`LinuxViewModel`), Linux health's Reinstall (`LinuxHealthViewModel`) and onboarding's Linux step (`OnboardingViewModel.setUpLinux`). The other "Set up Linux" buttons (terminal, health, packages, the agent picker, coding agents, project rules) only open the Linux card, so they reach the same gate. Tests: `LinuxConsentGateTest`, `LinuxConsentEntryPointsTest` and `OnboardingViewModelTest`.
+
 ## Not done
 
 - The chat doesn't turn the agent's "install Linux" message into a link. `ChatScreen` belongs to another work package. The message names the path instead.

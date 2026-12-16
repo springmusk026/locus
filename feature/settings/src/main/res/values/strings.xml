@@ -1501,4 +1501,9 @@
     </plurals>
     <string name="settings_models_agents_title">Coding agents</string>
     <string name="settings_models_agents_note">Claude Code, Codex and the others are picked per chat, in its model sheet. Set them up here.</string>
+    <string name="settings_about_privacy_policy_title">Privacy policy</string>
+    <string name="settings_about_privacy_policy_subtitle">What Locus does with your data, in full. Opens in your browser.</string>
+    <string name="settings_chatgpt_not_offered_note">This version of Locus, from Google Play, doesn\'t offer ChatGPT plan sign-in for new providers. This provider keeps working.</string>
+    <string name="settings_privacy_reports_title">Reports you send</string>
+    <string name="settings_privacy_reports_body">Only when you tap Send in a reply\'s Report sheet: the reply, the reason, your note, the model and app version, and your message if you turn it on. To %1$s. Each one is listed in Activity.</string>
 </resources>

@@ -47,6 +47,11 @@ internal class ChatGptActions(
     val signOut: (providerId: String, onResult: (Boolean) -> Unit) -> Unit,
     /** Drops the sign-in of a provider that was never saved. */
     val discard: (providerId: String) -> Unit,
+    /**
+     * Whether "ChatGPT (your plan)" is offered when adding a provider: false in the Google Play build
+     * (docs/research/google-play.md §5). A provider saved before keeps working, with a note.
+     */
+    val planOffered: Boolean = true,
 ) {
     companion object {
         val None = ChatGptActions({ _, _ -> null }, { _, _ -> }, {})
@@ -73,6 +78,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
     val resources = LocalResources.current
     val signOutUnconfirmed = stringResource(R.string.settings_chatgpt_signout_unconfirmed)
 
+    if (!actions.planOffered) Banner(stringResource(R.string.settings_chatgpt_not_offered_note), Tone.Info)
     if (signedIn) {
         // The account and what can be done with it, in one card.
         CardGroup {

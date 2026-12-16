@@ -866,4 +866,17 @@
     <string name="designsystem_approval_row_value_calendar_later">Asked once calendar access is allowed</string>
     <string name="designsystem_approval_row_value_at_start">At the start</string>
     <string name="designsystem_approval_row_value_minutes_before">%1$d min before</string>
+    <string name="designsystem_tool_report_reply_past">Reported a reply to the developer</string>
+    <string name="designsystem_tool_report_reply_present">Report a reply to the developer</string>
+    <string name="designsystem_linux_consent_title">Before you install Linux</string>
+    <string name="designsystem_linux_consent_message">Linux lets the agent and the terminal run programs that don\'t come with Locus. Please read what that means.</string>
+    <string name="designsystem_linux_consent_download_title">What\'s downloaded</string>
+    <string name="designsystem_linux_consent_download_body">Alpine Linux and the tools you picked, from alpinelinux.org mirrors. Later, packages you or the agent install, and npm or PyPI packages for local connectors (MCP servers).</string>
+    <string name="designsystem_linux_consent_review_title">Nobody reviews it</string>
+    <string name="designsystem_linux_consent_review_body">Neither Google Play, F-Droid nor Locus reviews this software. Locus only checks the Alpine image\'s checksum before unpacking it.</string>
+    <string name="designsystem_linux_consent_rights_title">It runs as Locus</string>
+    <string name="designsystem_linux_consent_rights_body">Linux runs inside Locus\'s app sandbox with Locus\'s own permissions: its network access, your workspace and Locus\'s files. Treat it as code you chose to run, and install only what you trust.</string>
+    <string name="designsystem_linux_consent_size_title">Size</string>
+    <string name="designsystem_linux_consent_accept">I understand, install</string>
+    <string name="designsystem_linux_consent_not_now">Not now</string>
 </resources>
