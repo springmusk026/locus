@@ -113,6 +113,7 @@ fun TerminalRoute(
             viewModel.openIfNone()
         }
     }
+    KeyboardDownWithoutTerminal(noTerminal = tabs.isEmpty())
     val resources = LocalResources.current
     LaunchedEffect(message) {
         message?.let { feedback.show(it.asString(resources)); viewModel.messageShown() }

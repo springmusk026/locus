@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1055,7 +1054,6 @@ private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (S
         sheet = sheet,
         onSheet = { sheet = it },
         onSend = { onStart(text); text = "" },
-        modifier = Modifier.navigationBarsPadding().imePadding(),
         attachments = composer.attachments,
         placeholder = stringResource(if (composer.settings.controls.temporary) R.string.chat_home_ask_temporary else R.string.chat_home_ask),
         imeSend = true,

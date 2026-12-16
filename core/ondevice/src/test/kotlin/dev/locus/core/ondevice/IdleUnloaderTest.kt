@@ -91,6 +91,48 @@ class IdleUnloaderTest {
         assertEquals(0, rig.unloads)
     }
 
+    @Test fun `a refused unload is tried again while the model stays idle`() = runTest {
+        val idle = MutableStateFlow(true)
+        var asked = 0
+        var busy = true
+        IdleUnloader(backgroundScope, idle, MutableStateFlow(DeviceState()), now = { testScheduler.currentTime }, retryMs = 30_000) {
+            asked++
+            if (busy) false else true.also { idle.value = false }
+        }
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS + 1)
+        runCurrent()
+        assertEquals(1, asked, "refused: the lock was busy")
+        advanceTimeBy(30_001)
+        runCurrent()
+        assertEquals(2, asked, "asked again, still idle")
+        busy = false
+        advanceTimeBy(30_001)
+        runCurrent()
+        assertEquals(3, asked)
+        assertEquals(false, idle.value, "unloaded")
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS * 2)
+        runCurrent()
+        assertEquals(3, asked, "nothing more once it's unloaded")
+    }
+
+    @Test fun `work after a refusal stops the retries`() = runTest {
+        val idle = MutableStateFlow(true)
+        var asked = 0
+        IdleUnloader(backgroundScope, idle, MutableStateFlow(DeviceState()), now = { testScheduler.currentTime }, retryMs = 30_000) {
+            asked++
+            false
+        }
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS + 1)
+        runCurrent()
+        idle.value = false
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS)
+        runCurrent()
+        assertEquals(1, asked)
+    }
+
     @Test fun `the stop note says why and what was dropped`() {
         val note = HeatStop.note(droppedCalls = 1)
         assertTrue("critical temperature" in note && "kept" in note && "tool call" in note, note)

@@ -18,6 +18,7 @@
     <string name="data_linux_reinstalled_with">已重新安装 Linux，并装好 %1$s。</string>
     <string name="data_linux_installed">已安装 %1$s。</string>
     <string name="data_linux_cancelled">已取消。下载的内容均未保留。</string>
+    <string name="data_linux_not_started">无法开始设置 Linux（%1$s）。请重试。</string>
     <string name="data_linux_repaired">已修复。Alpine Linux %1$s 可以正常启动。</string>
     <string name="data_linux_removed">已移除 Linux。你的工作区文件仍在。</string>
     <string name="data_linux_update_timed_out">apk update 超时。</string>

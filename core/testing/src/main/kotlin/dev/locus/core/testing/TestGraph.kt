@@ -167,7 +167,13 @@ class TestGraph(
     /** Saved site logins, in the vault (docs/design/browser.md, "Saved logins"). */
     val siteLogins = dev.locus.core.data.logins.SiteLoginStore(secrets)
     val browser = AgentBrowser(context, workspace, siteLogins, browserPages)
-    val onDeviceModels = OnDeviceModels(context)
+    /** The network model downloads use: offline, so no test reaches Hugging Face. */
+    val modelNetwork: dev.locus.core.ondevice.gguf.ModelNetwork = object : dev.locus.core.ondevice.gguf.ModelNetwork {
+        override suspend fun <T> get(url: io.ktor.http.Url, headers: Map<String, String>, block: suspend (dev.locus.core.ondevice.gguf.ModelNetwork.Response) -> T): T =
+            throw java.net.UnknownHostException(url.host)
+        override suspend fun refusal(url: io.ktor.http.Url): String? = null
+    }
+    val onDeviceModels = OnDeviceModels(context, modelNetwork)
     /** The phone's heat, battery and network; set it to drive Battery & heat decisions. */
     val conditions = dev.locus.core.llm.FixedDeviceConditions()
     val ggufModels = dev.locus.core.ondevice.gguf.GgufModels(context, onDeviceModels)
