@@ -306,10 +306,15 @@ class OpenAiResponsesModel(
         put("name", tool.name)
         put("description", tool.description)
         if (deferred) put("defer_loading", true)
-        put("parameters", tool.inputSchema)
-        // Our schemas mark optional properties as optional, which strict mode doesn't allow.
-        put("strict", false)
+        // Our schemas mark optional properties as optional, which strict mode doesn't allow: strict only for a chat
+        // created with it, on OpenAI's own API, and a tool whose arguments are all required (StrictTools.openAi).
+        val strictSchema = if (openAiApi) StrictTools.openAi(tool) else null
+        put("parameters", strictSchema ?: tool.inputSchema)
+        put("strict", strictSchema != null)
     }
+
+    /** OpenAI's own Responses API (not the ChatGPT plan route or a gateway). */
+    private val openAiApi: Boolean get() = !chatGpt && runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase() }.getOrNull() == "api.openai.com"
 
     /**
      * Whether this request uses hosted `tool_search`: the chat has deferred tools and the model is

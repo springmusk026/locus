@@ -1,0 +1,125 @@
+package dev.locus.core.llm
+
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.Role
+import dev.locus.core.model.ToolSpec
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Provider strict tool mode for chats created with it (docs/design/mcp-connectors.md, "Strict tool mode"):
+ * which schemas qualify per provider, what's changed to make them fit, which tools are chosen within
+ * Anthropic's per-request limits, and the exact JSON each adapter sends. Older chats send what they always did.
+ */
+class StrictToolsTest {
+    private val http = HttpClient(MockEngine { respond("") })
+    private fun json(text: String): JsonObject = LlmJson.parseToJsonElement(text).jsonObject
+    private fun spec(name: String, schema: String, strict: Boolean = true) = ToolSpec(name, "Does $name", json(schema), strict)
+
+    private val typed = """{"type":"object","properties":{"q":{"type":"string"},"limit":{"type":"integer"}},"required":["q"],"additionalProperties":false}"""
+    private val allRequired = """{"type":"object","properties":{"q":{"type":"string"},"n":{"type":"integer"}},"required":["q","n"]}"""
+
+    @Test
+    fun `Anthropic eligibility and the lossless change`() {
+        // additionalProperties: false is added where it's missing.
+        assertEquals(
+            json("""{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"boolean"}},"additionalProperties":false}},"additionalProperties":false}"""),
+            StrictSchema.anthropic(json("""{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"boolean"}}}}}""")),
+        )
+        assertEquals(json(typed), StrictSchema.anthropic(json(typed)))
+        val refused = listOf(
+            """{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}""",
+            """{"type":"object","properties":{"n":{"oneOf":[{"type":"integer"},{"type":"string"}]}}}""",
+            """{"type":"object","properties":{"meta":{"type":"object"}}}""",
+            """{"type":"object","properties":{"s":{"type":"string","maxLength":5}}}""",
+            """{"type":"object","properties":{"s":{"type":"string","pattern":"^a"}}}""",
+            """{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":true}""",
+            """{"type":"object","properties":{"n":{"${'$'}ref":"#/${'$'}defs/N"}},"${'$'}defs":{"N":{"type":"object","properties":{"next":{"${'$'}ref":"#/${'$'}defs/N"}}}}}""",
+            """{"type":"object","properties":{"x":{"${'$'}ref":"https://elsewhere/x"}}}""",
+            """{"type":"object","properties":{"x":{"type":"string","examples":["a"]}}}""",
+            """{"type":"array","items":{"type":"string"}}""",
+        )
+        refused.forEach { assertNull(StrictSchema.anthropic(json(it)), it) }
+        // A non-recursive ref, anyOf with null, and date formats are fine.
+        val ok = """{"type":"object","properties":{"p":{"${'$'}ref":"#/${'$'}defs/P"},"d":{"anyOf":[{"type":"string","format":"date"},{"type":"null"}]}},"${'$'}defs":{"P":{"type":"object","properties":{"id":{"type":"integer"}},"additionalProperties":false}},"additionalProperties":false}"""
+        assertEquals(json(ok), StrictSchema.anthropic(json(ok)))
+    }
+
+    @Test
+    fun `OpenAI takes only tools whose arguments are all required`() {
+        assertNull(StrictSchema.openAi(json(typed)))
+        assertEquals(json(allRequired.dropLast(1) + ""","additionalProperties":false}"""), StrictSchema.openAi(json(allRequired)))
+        assertNull(StrictTools.openAi(spec("t", allRequired, strict = false)))
+    }
+
+    @Test
+    fun `Anthropic choice stays within the per-request limits, declared tools first, typed ones before the rest`() {
+        val many = (1..30).map { spec("t%02d".format(it), typed) }
+        val chosen = StrictTools.anthropic(many, emptyList())
+        // One optional parameter each: 24 fit the optional budget, under the 20-tool cap.
+        assertEquals(StrictTools.ANTHROPIC_MAX_TOOLS, chosen.size)
+        assertEquals(many.take(20).map { it.name }, chosen.keys.toList())
+        val untyped = spec("a_strings", """{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}""")
+        val mcp = spec("mcp__x__list", typed)
+        val small = StrictTools.anthropic(listOf(untyped, spec("z_typed", typed)), listOf(mcp))
+        assertEquals(listOf("z_typed", "a_strings", "mcp__x__list"), small.keys.toList())
+        // Optional parameters across tools: 5 tools with 6 optional ones each stop at 24.
+        val six = """{"type":"object","properties":{${(1..6).joinToString(",") { "\"o$it\":{\"type\":\"integer\"}" }}}}"""
+        assertEquals(4, StrictTools.anthropic((1..5).map { spec("s$it", six) }, emptyList()).size)
+        // Union-typed parameters: 16 at most.
+        val unions = """{"type":"object","properties":{${(1..5).joinToString(",") { "\"u$it\":{\"type\":[\"integer\",\"null\"]}" }}},"required":[${(1..5).joinToString(",") { "\"u$it\"" }}]}"""
+        assertEquals(3, StrictTools.anthropic((1..5).map { spec("u$it", unions) }, emptyList()).size)
+        // Tools of an older chat are never strict.
+        assertTrue(StrictTools.anthropic(listOf(spec("old", typed, strict = false)), emptyList()).isEmpty())
+    }
+
+    private fun request(tools: List<ToolSpec>) = ChatRequest("sys", listOf(Message("u", "c", Role.USER, listOf(Part.Text("hi")), 0)), tools, "key")
+
+    @Test
+    fun `Anthropic sends strict true with the strict schema, only on its own API and a model that has it`() {
+        val model = AnthropicChatModel(http, ProviderConfig("a", "A", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5"), "k")
+        val tools = model.buildBody(request(listOf(spec("find", typed), spec("free", """{"type":"object","properties":{"m":{"type":"object"}}}""")))).getValue("tools").jsonArray.map { it.jsonObject }
+        val find = tools.single { it["name"] == JsonPrimitive("find") }
+        assertEquals(JsonPrimitive(true), find["strict"])
+        assertEquals(json(typed), find["input_schema"])
+        assertFalse("strict" in tools.single { it["name"] == JsonPrimitive("free") })
+        val gateway = AnthropicChatModel(http, ProviderConfig("a", "A", ApiFormat.ANTHROPIC_MESSAGES, "https://gateway.example/v1", "claude-opus-5-5"), "k")
+        val older = AnthropicChatModel(http, ProviderConfig("a", "A", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-sonnet-4-5"), "k")
+        listOf(gateway, older).forEach { m -> assertFalse("\"strict\"" in m.buildBody(request(listOf(spec("find", typed)))).toString()) }
+        // An older chat's tools are sent byte for byte as before.
+        assertFalse("\"strict\"" in model.buildBody(request(listOf(spec("find", typed, strict = false)))).toString())
+    }
+
+    @Test
+    fun `OpenAI Chat and Responses send strict only for an all-required tool on OpenAI's own API`() {
+        val chat = OpenAiChatModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "gpt-5.5"), "k")
+        val fns = chat.buildBody(request(listOf(spec("both", allRequired), spec("opt", typed)))).getValue("tools").jsonArray.map { it.jsonObject.getValue("function").jsonObject }
+        assertEquals(JsonPrimitive(true), fns.single { it["name"] == JsonPrimitive("both") }["strict"])
+        assertEquals(JsonPrimitive(false), fns.single { it["name"] == JsonPrimitive("both") }.getValue("parameters").jsonObject["additionalProperties"])
+        assertFalse("strict" in fns.single { it["name"] == JsonPrimitive("opt") })
+        val compat = OpenAiChatModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "x"), "k")
+        assertFalse("\"strict\"" in compat.buildBody(request(listOf(spec("both", allRequired)))).toString())
+
+        val responses = OpenAiResponsesModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5.5"), "k")
+        val rt = responses.buildBody(request(listOf(spec("both", allRequired), spec("opt", typed)))).getValue("tools").jsonArray.map { it.jsonObject }
+        assertEquals(JsonPrimitive(true), rt.single { it["name"] == JsonPrimitive("both") }["strict"])
+        assertEquals(JsonPrimitive(false), rt.single { it["name"] == JsonPrimitive("opt") }["strict"])
+        val plan = OpenAiResponsesModel(http, ProviderConfig("o", "ChatGPT", ApiFormat.CHATGPT, "https://chatgpt.com/backend-api/codex", "gpt-5.5"), null)
+        // The plan route wraps functions in a namespace; none is strict there.
+        val planTools = plan.buildBody(request(listOf(spec("both", allRequired)))).toString()
+        assertTrue("\"strict\":false" in planTools && "\"strict\":true" !in planTools, planTools)
+    }
+}

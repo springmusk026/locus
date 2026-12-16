@@ -152,8 +152,10 @@ class OpenAiChatModel(
      * Every value is fixed per chat (the key comes from [PromptCacheKey]), so the bytes stay the same
      * from turn to turn.
      */
+    private fun host(): String? = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+
     internal fun cacheHints(request: ChatRequest): CacheHints {
-        val host = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+        val host = host()
         val key = request.cacheKey?.takeIf { it.isNotBlank() }
         return when (host) {
             "openrouter.ai" -> CacheHints(
@@ -212,7 +214,11 @@ class OpenAiChatModel(
                         putJsonObject("function") {
                             put("name", tool.name)
                             put("description", tool.description)
-                            put("parameters", tool.inputSchema)
+                            // Strict only for a chat created with it, on OpenAI's own API (StrictTools.openAi); gateways
+                            // and Gemini's compatibility layer get the schema as before, cleaned for what they accept.
+                            val strictSchema = if (host() == "api.openai.com") StrictTools.openAi(tool) else null
+                            put("parameters", strictSchema ?: ProviderSchemas.forHost(host(), tool.inputSchema))
+                            if (strictSchema != null) put("strict", true)
                         }
                     })
                 }

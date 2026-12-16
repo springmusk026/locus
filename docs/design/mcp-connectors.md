@@ -427,3 +427,56 @@ If the seal breaks (the settings file was changed outside Locus), `PolicySeal.re
 - **Coarser than per tool.** Approval covers everything waiting on that server. Keeping a tool held back means leaving its change unapproved.
 - **A server that rewrites descriptions often** (version strings, dates) asks for approval on each change. That is the point, but it can be noisy.
 - **Only the listing is pinned.** A pinned tool's results still come from the server. They are marked, stripped of hidden characters and taint the run, as before.
+
+## Argument types (2026-12)
+
+Code: `core/agent/.../JsonSchemas.kt`, `SchemaCheck.kt`, `SchemaCoercion.kt`, `SchemaValues.kt`, `Schema.kt` (`validateArguments`), `ToolLoopGuard.kt`, `AgentLoop.coerced`; `core/data/.../mcp/McpTools.kt` (`McpCall.coerce`, `precheck`), `McpDiscovery.warm`; `core/llm/.../StrictTools.kt`, `ProviderSchemas.kt`. Tests: `SchemaCoercionTest`, `JsonSchemasTest`, `ValidateArgumentsTest`, `ToolLoopGuardTest`, `McpArgumentTypesTest`, `StrictToolsTest`, `ProviderSchemasTest`.
+
+### The problem
+
+The owner saw the agent call MCP tools with `"5"` where the schema says integer, again and again. Nothing in Locus turns numbers into strings (every provider parser keeps types, and the MCP SDK sends our `JsonElement`s unchanged); the model quotes them. Locus made it likely and then made it stick:
+
+1. In most chats the model never sees an MCP tool's real schema as a tool definition: `mcp_call.arguments` and `call_tool.arguments` are bare objects, and the schema is text in an earlier tool result.
+2. A value that could be fixed exactly was refused.
+3. The refusal was vague: no value, no fix, and `Optional[int]` (`anyOf: [integer, null]`, common in Python servers) got "doesn't match any of the allowed forms".
+4. Nothing got firmer when the same field failed again with another value (`"10"` after `"5"` is a new call to the loop breaker).
+5. Built-in tools refused integers above 2^31 (calendar event ids are longs) and whole doubles, and ignored `number`.
+
+### What Locus does now
+
+- **Provider strict mode, new chats.** Below.
+- **Exact coercion before anything looks at the call** (`Tool.coerce`, applied in `AgentLoop.executeAll` right after `ToolRegistry.resolve`). `"5"` → 5 for an integer, `"2.5"` → 2.5 for a number (only when a double holds it exactly), `"true"`/`"false"` for a boolean, `"2"` → 2 for a numeric enum, following `$ref`s (`$defs` and draft-07 `definitions`), `anyOf`/`oneOf`/`allOf` branches (`Optional[int]` included), nested objects and array items. Never lossy or ambiguous: `"5.5"` for an integer, `"05"`, `" 5"`, `"5.0"`, `"1,5"`, `"yes"`, `"TRUE"`, and any string a branch accepts as a string stay as sent. Numbers are never turned into strings. `mcp_call` coerces `arguments` against the server tool's own schema, and reads `arguments` sent as a JSON string holding an object as that object. The policy, the approval card, the reviewer, the precheck and the call all see the fixed values; the transcript keeps the model's call as it made it, and the result ends with `[Locus: sent limit as 5 (integer), not "5". Send integers without quotes.]`, so the model learns without a failed call. This follows the paper report's advice to coerce only the representation, never the scale or unit, and always say what was converted.
+- **Fix-first errors.** Every problem names the path, what's expected, the value sent, and what to send when Locus can work it out from the model's own value: `arguments.limit: expected integer or null, got string "5". Send {"limit": 5}`; `arguments.id: expected string, got number 42. Send {"id": "42"}`; `arguments.filter: expected object, got string "{…}". Send {"filter": {…}}`; enums list the allowed values and fix a case-only mismatch; required fields say their type and the start of their description; unknown keys list what the tool takes and a near name ("Did you mean "limit"?"). An `anyOf` lists each branch's type. `mcp_call`'s refusal starts "Not called: …" and ends "Call again with only these fixed." with the schema. Built-in tools give the same text after `Argument '<name>':`.
+- **Schema fidelity.** Refs into draft-07 `definitions` are followed like `$defs`. A ref that can't be followed makes that one value unknown (the server decides); its neighbours are still checked. The Kotlin MCP SDK 0.16.0 keeps only `$schema`, `type`, `properties`, `required` and `$defs` of an input schema (its `ToolSchema` has no other fields and no raw JSON), so root-level `definitions`, `anyOf`/`oneOf` and `additionalProperties` never reach Locus; refs into them are unknown, as above. `McpTool.schemaJson()` is unchanged on purpose: it feeds the pin hash, and a change would put every approved tool up for review.
+- **A firmer hint on the second miss** (`ToolLoopGuard.hint`). The same field of the same tool (an MCP tool counts by connector and name) refused by Locus's own argument checks a second time in a run gets a sentence in front of the refusal: "Same mistake again: `limit` on files · search was refused 2 times in this task. It must be integer; you sent string "ten". Change only what the error names, and don't send these arguments again." Only Locus's refusals count, never a server's text. The loop breaker reads past the hint, so it still stops five identical failures.
+- **Built-in tools.** `validateArguments` accepts any integer JSON can hold and whole doubles, checks `number`, and words its errors like the above; `JsonObject.int` reads `5.0`.
+- **Native typed tools sooner.** See [tool discovery](tool-discovery.md#mcp-servers): remote servers are listed before a chat's first request.
+
+### Strict tool mode
+
+Anthropic's strict tool use page says that without it "Claude might return incompatible types (`"2"` instead of `2`)", and that with `"strict": true` beside `input_schema` "Tool `input` strictly follows the `input_schema`" (platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use, read 2026-12-16). OpenAI's function calling guide: "Setting `strict` to `true` will ensure function calls reliably adhere to the function schema", which needs `additionalProperties: false` on every object and every property in `required` (optional ones as `["T", "null"]`); "Chat Completions requests remain non-strict by default", while Responses "attempt to normalize your schema into strict mode when possible" unless `strict: false` is sent (developers.openai.com/api/docs/guides/function-calling, read 2026-12-16).
+
+- **New chats only.** A chat's tool definitions are part of its cached prefix and never change (tool discovery's frozen list). Discovery version v3 (`DiscoveryTools.CURRENT`) declares v2's tools and marks them `ToolSpec.strict`; `ToolCatalog.forChoices` builds v3 registries with `strict = true`, which marks the deferred and MCP specs too. v1, v2 and pre-discovery chats send exactly the bytes they did. The choice is a pure function of the chat's specs, the adapter and the model, so it is the same on every request of the chat (compaction, side questions and reflection send the same specs).
+- **Anthropic** (`StrictTools.anthropic`, on Anthropic's own API and a model on the strict page's list): a tool qualifies when its schema fits the JSON Schema limitations of the structured outputs page (build-with-claude/structured-outputs): no `oneOf`, `not`, numeric or length bounds, `minItems` above 1, `pattern`, `examples`, recursive or external refs, `anyOf` beside `type`/`properties`, complex enum values, free-form objects; formats from its list. The one change made is adding `additionalProperties: false` where it's missing, which only stops keys the tool doesn't take. Per request at most 20 strict tools, 24 optional parameters and 16 union-typed parameters across them: Locus fills that budget with the chat's declared tools first (so their choice never depends on which MCP servers happen to be listed, keeping the cached prefix stable), then the deferred ones (the typed MCP tools); within each, tools with numbers, booleans or non-string enums first, then by name. A tool that doesn't fit, or would exceed a limit, goes out as before.
+- **OpenAI** (`StrictTools.openAi`, OpenAI's own Chat Completions and Responses, not the ChatGPT plan route or gateways): only tools whose arguments are all required qualify, because making optional arguments required-and-nullable would change what a call means for Locus's tools. Responses keeps sending `strict: false` for the rest, so its own normalisation doesn't change them either.
+- **Everyone else** (gateways, OpenRouter, Gemini's compatibility layer, llama.cpp, on-device): no strict mode, since none is documented there; coercion and the checks above cover them.
+- **Unverified live** (no keys here): strict on a `defer_loading` tool, and beside `eager_input_streaming`, on Anthropic. Neither page says they conflict. The first use of a new schema adds grammar compile time (structured outputs page: "The first time you use a specific schema, there is additional latency while the grammar compiles"; grammars are cached 24 hours).
+
+### Schemas per provider
+
+`ProviderSchemas` cleans what a provider is known to reject or misread, and returns any other schema unchanged (the same object), so Locus's own tools and every chat's cached prefix stay byte for byte as they were.
+
+| Provider | Documented subset | What Locus changes |
+|---|---|---|
+| Anthropic (non-strict) | "A JSON Schema object" (define-tools); no subset | nothing |
+| OpenAI (non-strict) | JSON Schema, best effort | nothing |
+| Gemini, OpenAI-compatible endpoint | maps onto Gemini's OpenAPI-style Schema (ai.google.dev/api/caching#Schema: one `type`, `nullable`, `anyOf`; no `$ref`/`$defs`); community reports of 400s on `$ref` and type lists (pydantic-ai#3617) | local refs inlined (a recursive one ends in `{"type": "object"}`), `$defs`/`definitions` dropped, `type: [T, "null"]` → `type: T, nullable: true`, `anyOf: [X, {"type": "null"}]` → X plus `nullable: true`; `integer` kept |
+| llama.cpp | local refs, nested ones unreliable (grammars/README, #8073) | refs inlined (`GgufWire`) |
+| LiteRT on device | its own conversion | nothing |
+
+Gemini's own `parametersJsonSchema` takes full JSON Schema, but Locus reaches Gemini through the compatibility layer, which the docs don't describe; the changes above are the ones the Gemini schema documents. Not checked against a live Gemini key.
+
+### Not done yet
+
+- **Per-tool notes across chats** (a Locus-written store per connector and tool, keyed by the pin hash, filled only from a refused or converted call followed by a success, shown as a `[Locus: …]` line on listings, the first call in a chat and failures, never in tool definitions; listed with a Clear action on the connector's screen). Designed in the paper report (§4, medium confidence) and left for its own change.
+- A different `mcp_call` argument description ("typed as its schema says"): a description change alters every chat's cached prefix once, so it waits for the next tool-list version.

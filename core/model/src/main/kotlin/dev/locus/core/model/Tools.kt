@@ -19,6 +19,12 @@ data class ToolSpec(
     val description: String,
     /** JSON Schema for the arguments object. */
     val inputSchema: JsonObject,
+    /**
+     * The chat was created with strict tool definitions (tool discovery v3), so adapters may send this tool with
+     * the provider's strict mode where its schema fits (`StrictTools` in core/llm). Fixed per chat, like the
+     * tool list: an older chat's tools are never sent differently.
+     */
+    val strict: Boolean = false,
 )
 
 /**

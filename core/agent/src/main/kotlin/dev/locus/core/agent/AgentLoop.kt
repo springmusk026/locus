@@ -635,6 +635,8 @@ class AgentLoop(
         var compactedAtStep = Int.MIN_VALUE / 2
         // Whether this run already sent its completion-check note (the transcript is checked too, for the task).
         var completionAsked = false
+        // Whether the MCP servers' tools were fetched for provider-native search before the first request (DiscoverableTools.warm).
+        var warmed = false
         // Stops a model that keeps calling tools it can't use, whatever the model (ToolLoopGuard).
         val loopGuard = ToolLoopGuard(unattended = config.unattended)
         // Set once the budget stopped the run and it's finishing from what it has ([AgentConfig.budgetWrapUp]):
@@ -692,6 +694,7 @@ class AgentLoop(
     /** One step: its request, the reply, then the end of the task or the reply's calls and the step boundary. Null: another step. */
     private suspend fun FlowCollector<AgentEvent>.step(s: StepRun): Outcome? = with(s) {
         emit(AgentEvent.StepStarted(step))
+        warmDiscovery(s)
         send(s)?.let { return it }
         val turn = streamed.turn
         val replied = storeReply(s)
@@ -704,6 +707,13 @@ class AgentLoop(
         // transcript, and the next request sees it.
         if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
         stop
+    }
+
+    /** Before the run's first request: remote MCP servers not listed yet are listed (briefly), so native tool search offers their typed tools. */
+    private suspend fun warmDiscovery(s: StepRun) {
+        if (s.warmed) return
+        s.warmed = true
+        if (tools.discovers) runCatching { tools.discoverable?.warm() }.onFailure { if (it is CancellationException) throw it }
     }
 
     /**
@@ -831,7 +841,7 @@ class AgentLoop(
             StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
             else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint)
             }
-        }
+        }.let { if (interrupted) it else loopGuard.hint(turn.toolCalls, it) }
         appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
         if (interrupted) return Outcome.Interrupted
         // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
@@ -1490,7 +1500,7 @@ class AgentLoop(
         val results = mutableListOf<Part.ToolResult>()
         // A call_tool becomes the call of the tool it names before anything else looks at it (see
         // ToolRegistry.resolve), so it runs exactly as a direct call would.
-        val resolved = calls.map { tools.resolve(it) }
+        val resolved = calls.map { tools.resolve(it) }.map { coerced(conversationId, it, transcript, review, taint) }
         // How many calls were started: the one being handled when something fails may have run.
         var started = 0
         try {
@@ -1524,6 +1534,25 @@ class AgentLoop(
             throw e
         }
         return results
+    }
+
+    /**
+     * [resolved] with exact, safe type fixes to its arguments ([Tool.coerce]: `"5"` → 5 for an integer), so every
+     * check after this, the approval card and the call itself see the fixed values. The model's own call stays as
+     * it was in the transcript; its result ends with a note naming what was converted ([ResolvedCall.note]).
+     */
+    private suspend fun coerced(conversationId: String, resolved: ResolvedCall, transcript: List<Message>, review: RunReview?, taint: RunTaint): ResolvedCall {
+        val tool = tools[resolved.call.name]?.takeIf { resolved.error == null }
+        val args = tool?.let { runCatching { LlmJson.parseToJsonElement(resolved.call.argumentsJson) as JsonObject }.getOrNull() }?.takeIf { INVALID_INPUT_KEY !in it }
+        val c = if (tool == null || args == null) {
+            null
+        } else {
+            withContext(callContext(conversationId, resolved.call.id, transcript, review, taint) + ChatScope.element(limits.project)) {
+                runCatching { tool.coerce(args) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            }
+        }
+        val value = c?.takeIf { it.changed }?.value as? JsonObject
+        return if (value == null) resolved else resolved.copy(call = resolved.call.copy(argumentsJson = value.toString()), note = c?.note())
     }
 
     /**
@@ -1710,7 +1739,9 @@ class AgentLoop(
             else -> validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeAndRun(conversationId, call, tool, args, transcript, review, taint)
         }
-        return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt)
+        // What Locus converted before the call ([coerced]) is named at the end of its result, so the model learns without a failed call.
+        val noted = resolved.note?.let { result.copy(content = "${result.content}\n\n$it") } ?: result
+        return Ran(resolved.original, call, tool, decision, noted, reviewed, startedAt)
     }
 
     private suspend fun FlowCollector<AgentEvent>.finish(conversationId: String, ran: Ran, taint: RunTaint): Part.ToolResult {

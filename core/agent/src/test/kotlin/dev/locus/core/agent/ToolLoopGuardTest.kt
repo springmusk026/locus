@@ -271,4 +271,46 @@ class ToolLoopGuardTest {
         assertTrue(!ToolLoopGuard.refused(Part.ToolResult("k", "x", "blocked", isError = true, decision = ApprovalDecision.REVIEWER_DENIED)))
         assertTrue(ToolLoopGuard.refused(Part.ToolResult("k", "x", "Not allowed", isError = true, decision = ApprovalDecision.POLICY_DENIED)))
     }
+    /** A tool with an integer `limit`, as the built-in validator and coercion see it. */
+    private class Counted : Tool {
+        val seen = mutableListOf<JsonObject>()
+        override val risk = ToolRisk.READ
+        override val spec = ToolSpec("count_things", "count", ObjectSchema().string("q", "q").integer("limit", "how many").build())
+        override fun describe(args: JsonObject) = "count"
+        override suspend fun isObservation(args: JsonObject) = true
+        override suspend fun execute(args: JsonObject): ToolResult = ToolResult("counted").also { seen += args }
+    }
+
+    @Test
+    fun `a quoted integer is converted, the call runs, and the result says so`() = runTest {
+        val tool = Counted()
+        val (outcome, store) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"5"}"""), answer)), tool)
+        assertIs<Outcome.Completed>(outcome)
+        assertEquals("""{"q":"x","limit":5}""", tool.seen.single().toString())
+        val result = store.results().single()
+        assertTrue(!result.isError && result.content.endsWith("[Locus: sent limit as 5 (integer), not \"5\". Send integers without quotes.]"), result.content)
+        // The model's own call stays as it made it.
+        assertEquals("""{"q":"x","limit":"5"}""", store.messages.first { it.role == Role.ASSISTANT }.toolCalls.single().argumentsJson)
+    }
+
+    @Test
+    fun `the same field refused twice gets a firm, specific hint, and the stop rule still counts the failures`() = runTest {
+        val tool = Counted()
+        val model = Scripted(listOf(call("count_things", """{"q":"x","limit":"five"}"""), call("count_things", """{"q":"x","limit":"ten"}"""), answer))
+        val (_, store) = run(model, tool)
+        val (first, second) = store.results()
+        assertEquals("Argument 'limit': expected integer, got string \"five\"", first.content)
+        assertTrue(second.content.startsWith(ToolLoopGuard.HINT_PREFIX), second.content)
+        assertTrue("`limit` on count_things was refused 2 times in this task. It must be integer; you sent string \"ten\"." in second.content, second.content)
+        assertTrue(second.content.endsWith("Argument 'limit': expected integer, got string \"ten\""), second.content)
+        assertEquals(0, tool.seen.size)
+    }
+
+    @Test
+    fun `a hinted failure still counts toward the repeated-failure stop`() = runTest {
+        val (outcome, _) = run(Scripted(listOf(call("count_things", """{"q":"x","limit":"five"}"""))), Counted())
+        val loop = assertIs<Outcome.ToolLoopStopped>(outcome).loop
+        assertEquals(ToolLoop.Kind.REPEATED, loop.kind)
+        assertEquals(ToolLoopGuard.REPEATED_FAILURES, loop.count)
+    }
 }

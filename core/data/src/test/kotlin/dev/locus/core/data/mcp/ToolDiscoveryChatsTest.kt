@@ -92,7 +92,11 @@ class ToolDiscoveryChatsTest {
         val v1 = g.conversations.create(quiet.defaultProviderId)
         g.conversations.discoveryForNewChats = DiscoveryTools.CURRENT
         val v2 = g.conversations.create(quiet.defaultProviderId)
-        assertEquals("v2", v2.toolDiscovery)
+        // v3 declares v2's set (browser_login included) and adds strict tool definitions.
+        assertEquals("v3", v2.toolDiscovery)
+        // Strict tool definitions are for new chats only: an older chat's tools go out exactly as before.
+        assertTrue(g.tools.forChat(v2).let { r -> r.specs.all { it.strict } && r.deferredSpecs.all { it.strict } })
+        assertTrue(g.tools.forChat(v1).let { r -> r.specs.none { it.strict } && r.deferredSpecs.none { it.strict } })
 
         val (v1Tools, v1Wire) = g.declared(v1.id, "hi")
         val (v2Tools, v2Wire) = g.declared(v2.id, "hi")

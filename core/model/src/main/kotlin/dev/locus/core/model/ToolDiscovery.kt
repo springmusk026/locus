@@ -15,8 +15,14 @@ object DiscoveryTools {
     const val FIND_TOOLS = "find_tools"
     const val CALL_TOOL = "call_tool"
 
-    /** The version of the core set every new chat freezes ([Conversation.toolDiscovery]). */
-    const val CURRENT = "v2"
+    /**
+     * The version of the core set every new chat freezes ([Conversation.toolDiscovery]). v3 declares v2's set
+     * and marks its tools [ToolSpec.strict]: adapters use the provider's strict tool mode where a schema fits.
+     */
+    const val CURRENT = "v3"
+
+    /** Whether a chat of discovery [version] sends strict tool definitions where the provider has them; never for v1 and v2 chats. */
+    fun strict(version: String?): Boolean = !version.isNullOrBlank() && version != "v1" && version != "v2"
 
     /** Names of tools an MCP server offers through discovery: `mcp__<connector>__<tool>`. */
     const val MCP_PREFIX = "mcp__"
