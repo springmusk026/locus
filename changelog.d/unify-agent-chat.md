@@ -1,0 +1,12 @@
+### Fixed
+- **A coding agent's narration keeps every character.** Notes like "check `__init__` and **kwargs**" lost their underscores and stars; they now render as Markdown in the steps card, can be selected, and longer narration shows as a reply. Not yet tried on a phone.
+- **A coding agent's replies stream smoothly.** The reply's text was rewritten on every chunk (to find local pictures), so its Markdown was parsed again from the start, and every chunk redrew the whole chat. The text now only grows while it streams, pictures are found once it's done, and only the live reply and the terminal blocks redraw. Code blocks are never changed. Not yet tried on a phone.
+- **Separate agent messages stay separate.** Two replies from a coding agent, or a reply after a step, were glued into one bubble; a new message id or a turn's end now starts a new one. Not yet tried on a phone.
+- **File links in a coding agent's replies open.** `src/Foo.kt:12`, `./README.md` and `/workspace/…` links resolve against the chat's folder and open in Locus's viewer at the line; a file on a computer or outside the workspace says why it can't open. Not yet tried on a phone.
+- **A message sent while a coding agent starts isn't lost.** If the agent fails to start or Stop is pressed first, the message stays marked Not sent with Send and Discard, as in a Locus chat. While the agent works, the box says when the next message can go. Not yet tried on a phone.
+- **Long commands and paths in a coding agent's steps can be read.** Tool titles show two lines with their code as code and open to show the rest, paths are cut in the middle so the file name stays, a permission question shows its whole command, and the header wraps at large fonts. Not yet tried on a phone.
+- **A coding agent's chat follows the reply like a Locus chat.** It stays at the end while the reply streams, keeps your place when you scroll up, offers Jump to latest, and no longer shows two spinners while opening. Not yet tried on a phone.
+- **The Voice shortcut dictates into a coding agent's chat.** Opened from it, the chat starts dictation into the box, as a Locus chat does. Not yet tried on a phone.
+
+### Changed
+- **Coding agent chats share the Locus chat's frame.** The header (title while starting, project chip, lock, Share), the bottom dock (capped to a share of the screen instead of a fixed height), messages, the draft (saved half a second after typing stops) and the transcript list are now the same components in both chats, so fixes to one reach the other. Not yet tried on a phone.

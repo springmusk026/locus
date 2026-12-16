@@ -15,15 +15,25 @@ import dev.locus.core.data.repository.TrackedChange
 internal sealed interface ExternalRow {
     val key: String
 
-    data class User(val item: ExternalItem.User) : ExternalRow {
+    /** The user's message; [notSent]: it never reached the agent ([ExternalChatState.unsent]). */
+    data class User(val item: ExternalItem.User, val notSent: Boolean = false) : ExternalRow {
         override val key: String get() = item.key
     }
 
     /**
      * The agent's reply: its text with the local files it names taken out ([LocalFileRefs]), shown as
-     * file cards under it with the files it sent ([ExternalItem.Agent.files]).
+     * file cards under it with the files it sent ([ExternalItem.Agent.files]). While it [streaming], its text is
+     * left as the agent writes it (taking a file out would rewrite text already shown), and the screen reads it
+     * from the live stream rather than from here. [outside]: written after the agent read outside content (the
+     * web, a command's output), so its links follow the normal chat's rules for those ([LinkContext]).
      */
-    data class Reply(val item: ExternalItem.Agent, val text: String, val refs: List<LocalFileRefs.Ref>, val streaming: Boolean) : ExternalRow {
+    data class Reply(
+        val item: ExternalItem.Agent,
+        val text: String,
+        val refs: List<LocalFileRefs.Ref>,
+        val streaming: Boolean,
+        val outside: Boolean = true,
+    ) : ExternalRow {
         override val key: String get() = item.key
     }
 
@@ -32,8 +42,8 @@ internal sealed interface ExternalRow {
         override val key: String get() = item.key
     }
 
-    /** A run of tool calls, with the agent's narration ([ExternalItem.Agent]) and thoughts between them. */
-    data class Steps(val steps: List<ExternalItem>) : ExternalRow {
+    /** A run of tool calls, with the agent's short narration ([ExternalItem.Agent]) and thoughts between them. */
+    data class Steps(val steps: List<ExternalItem>, val working: Boolean = false, val outside: Boolean = true) : ExternalRow {
         override val key: String get() = "steps:" + steps.first().key
         val calls: List<ExternalItem.Tool> get() = steps.filterIsInstance<ExternalItem.Tool>()
     }
@@ -57,20 +67,45 @@ internal sealed interface ExternalRow {
     }
 }
 
+/** Whether this row shows the transcript item [key] (a search result, say). */
+internal fun ExternalRow.shows(key: String): Boolean = when (this) {
+    is ExternalRow.Steps -> steps.any { it.key == key }
+    else -> this.key == key
+}
+
 /**
  * [state]'s transcript as rows. Within a turn, everything up to its last tool call is the turn's work: tool
- * calls, the agent's narration between them and its thoughts share one steps card, as Locus's own steps
- * do. What comes after the last tool call is the reply. A reply that carries files stays a reply wherever
- * it is, so its cards show. The turn's changes close it once the next turn starts or it ends.
+ * calls, the agent's short narration between them and its thoughts share one steps card, as Locus's own steps
+ * do. What comes after the last tool call is the reply. Narration longer than a short note ([isNote]), and a
+ * reply that carries files, stays a reply wherever it is, so it's read in full and its cards show. The turn's
+ * changes close it once the next turn starts or it ends.
  */
 internal fun externalRows(state: ExternalChatState, changed: Map<String, List<TrackedChange>>): List<ExternalRow> {
     val items = state.transcript.items
     val lastTool = lastToolIndex(items)
-    val rows = RowBuilder(changed)
+    val rows = RowBuilder(changed, state.working, state.unsent?.key)
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state))
 }
+
+/**
+ * Narration short enough to read as a step: one paragraph of at most [NOTE_CHARS] characters with no headings,
+ * lists, tables, quotes or code blocks. Anything longer is the agent explaining, and shows as a reply.
+ */
+internal fun isNote(text: String): Boolean {
+    val t = text.trim()
+    return t.length <= NOTE_CHARS && "\n\n" !in t && t.lineSequence().none { BLOCK.containsMatchIn(it) }
+}
+
+private const val NOTE_CHARS = 280
+
+/** A Markdown line that starts a block: a heading, list item, quote, table row or fence. */
+private val BLOCK = Regex("""^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||```|~~~)""")
+
+/** Tools whose results bring outside content in (the web, a command's output, a tool Locus doesn't know), as Locus's own taint counts them. */
+private val AcpToolKind.readsOutside: Boolean
+    get() = this == AcpToolKind.FETCH || this == AcpToolKind.EXECUTE || this == AcpToolKind.OTHER
 
 /** For each item, the index of its turn's last tool call (-1 when none): narration before it is a step. */
 private fun lastToolIndex(items: List<ExternalItem>): IntArray {
@@ -97,32 +132,42 @@ private fun liveRow(state: ExternalChatState): ExternalRow? {
 }
 
 /** Gathers the rows: a run of work goes into one steps card, a turn ends with its changes. */
-private class RowBuilder(private val changed: Map<String, List<TrackedChange>>) {
+private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, private val working: Boolean, private val unsent: String?) {
     val rows = ArrayList<ExternalRow>()
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
+
+    /** The agent has read outside content by this point in the chat. */
+    private var outside = false
 
     fun add(item: ExternalItem, inWork: Boolean, streaming: Boolean) {
         when (item) {
             is ExternalItem.User -> {
                 closeTurn()
                 turn = item.key
-                rows += ExternalRow.User(item)
+                rows += ExternalRow.User(item, notSent = item.key == unsent)
             }
-            is ExternalItem.Tool -> run += item
+            is ExternalItem.Tool -> {
+                run += item
+                if (item.call.kind.readsOutside) outside = true
+            }
             is ExternalItem.Thought -> if (inWork) run += item else row(ExternalRow.Thought(item))
             is ExternalItem.Agent -> agent(item, inWork, streaming)
             is ExternalItem.Notice -> row(ExternalRow.Notice(item))
         }
     }
 
-    /** Narration within the work is a step; a reply, or narration that carries files, is a row of its own. */
+    /**
+     * Short narration within the work is a step; a reply, long narration, or narration that carries files is a row
+     * of its own. A reply being written isn't searched for files: that waits until it's done.
+     */
     private fun agent(item: ExternalItem.Agent, inWork: Boolean, streaming: Boolean) {
-        val extracted = LocalFileRefs.extract(item.text)
-        if (inWork && item.files.isEmpty() && extracted.refs.isEmpty()) {
+        val extracted = if (streaming) LocalFileRefs.Extracted(item.text, emptyList()) else LocalFileRefs.extract(item.text)
+        val plainNote = item.files.isEmpty() && extracted.refs.isEmpty() && isNote(item.text)
+        if (inWork && plainNote) {
             if (item.text.isNotBlank()) run += item
-        } else {
-            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming))
+        } else if (streaming || item.text.isNotBlank() || item.files.isNotEmpty()) {
+            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming, outside))
         }
     }
 
@@ -132,7 +177,7 @@ private class RowBuilder(private val changed: Map<String, List<TrackedChange>>) 
     }
 
     private fun flush() {
-        if (run.isNotEmpty()) rows += ExternalRow.Steps(run.toList())
+        if (run.isNotEmpty()) rows += ExternalRow.Steps(run.toList(), working, outside)
         run.clear()
     }
 

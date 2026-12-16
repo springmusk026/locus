@@ -85,10 +85,15 @@ data class ExternalTranscript(
     val next: Int = 0,
     /** The agent's last usage_update, null when it never sent one. */
     val usage: ExternalUsage? = null,
+    /**
+     * The last turn ended ([settle]) since the last item was added: the agent's next text is a new message, not
+     * the end of the one before it.
+     */
+    val ended: Boolean = false,
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 
-    fun add(item: (String) -> ExternalItem, prefix: String): ExternalTranscript = copy(items = items + item(key(prefix)), next = next + 1)
+    fun add(item: (String) -> ExternalItem, prefix: String): ExternalTranscript = copy(items = items + item(key(prefix)), next = next + 1, ended = false)
 
     fun user(text: String, at: Long, attachments: List<ExternalAttachment> = emptyList()): ExternalTranscript =
         add({ ExternalItem.User(it, text, at, attachments) }, "u").copy(plan = null)
@@ -105,7 +110,7 @@ data class ExternalTranscript(
         is AcpUpdate.AgentFile -> agentPart(update.messageId, "", update.file)
         is AcpUpdate.Thought -> {
             val last = items.lastOrNull()
-            if (last is ExternalItem.Thought) copy(items = items.dropLast(1) + last.copy(text = last.text + update.text)) else add({ ExternalItem.Thought(it, update.text) }, "t")
+            if (last is ExternalItem.Thought && !ended) copy(items = items.dropLast(1) + last.copy(text = last.text + update.text)) else add({ ExternalItem.Thought(it, update.text) }, "t")
         }
         is AcpUpdate.ToolCall -> upsertTool(update.call.id) { it?.apply(update.call.asPatch()) ?: update.call }
         is AcpUpdate.ToolCallUpdate -> upsertTool(update.patch.id) { it?.apply(update.patch) ?: update.patch.toCall() }
@@ -129,15 +134,17 @@ data class ExternalTranscript(
     }
 
     /**
-     * A chunk of the agent's reply, or a file in it: joins the reply it continues (same message, or either has
-     * no id), else starts one. Bytes never go into the transcript: a file not saved by now shows as missing.
+     * A chunk of the agent's reply, or a file in it: joins the reply it continues, else starts one. A chunk
+     * continues the last item when that is the agent's text in the same turn with the same message id (both
+     * none counts as the same: chunks of one message carry the same id or none). Another id, an id where there
+     * was none or the other way round, or a turn that ended in between, starts a new message, so two messages
+     * never run together. Bytes never go into the transcript: a file not saved by now shows as missing.
      */
     private fun agentPart(messageId: String?, text: String, file: ExternalFile?): ExternalTranscript {
         val kept = file?.let { if (it.inline) it.copy(data = null, text = null) else it }
         val last = items.lastOrNull() as? ExternalItem.Agent
-        val sameMessage = messageId == null || last?.messageId == null || last.messageId == messageId
-        return if (last != null && sameMessage) {
-            copy(items = items.dropLast(1) + last.copy(text = last.text + text, files = last.files + listOfNotNull(kept), messageId = last.messageId ?: messageId))
+        return if (last != null && !ended && last.messageId == messageId) {
+            copy(items = items.dropLast(1) + last.copy(text = last.text + text, files = last.files + listOfNotNull(kept)))
         } else {
             add({ ExternalItem.Agent(it, text, messageId, listOfNotNull(kept)) }, "a")
         }
@@ -156,6 +163,7 @@ data class ExternalTranscript(
         items = items.map { i ->
             if (i is ExternalItem.Tool && (i.call.status == AcpToolStatus.PENDING || i.call.status == AcpToolStatus.IN_PROGRESS)) i.copy(call = i.call.copy(status = AcpToolStatus.FAILED)) else i
         },
+        ended = true,
     )
 
     fun encode(): String = JSON.encodeToString(serializer(), this)

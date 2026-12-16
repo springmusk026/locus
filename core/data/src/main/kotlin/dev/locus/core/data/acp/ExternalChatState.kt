@@ -109,6 +109,11 @@ data class ExternalChatState(
     val queued: String? = null,
     /** The files and pictures that go with [queued]. */
     val queuedBlocks: List<AcpPromptBlock> = emptyList(),
+    /**
+     * A message that never reached the agent: it was waiting for the agent to start, and the start failed or the
+     * user pressed Stop. Its bubble stays, marked not sent, with Send again and Discard.
+     */
+    val unsent: ExternalUnsent? = null,
     /** The last message the agent answered with an error (not a sign-in): its words, for a banner with Retry. */
     val failed: ExternalFailure? = null,
     /** The session's options (model, effort, mode, fast mode…), as the agent last listed them; empty when it offers none. */
@@ -122,6 +127,9 @@ data class ExternalChatState(
     /** The agent's modes as their own control: only when no option has the mode category (options supersede modes). */
     val modePicker: AcpModes? get() = modes?.takeIf { m -> m.available.size > 1 && options.none { it.category == AcpConfigOption.MODE } }
 }
+
+/** A message that wasn't sent ([ExternalChatState.unsent]): its bubble's [key] and [text], and what goes to the agent ([prompt], [blocks]). */
+data class ExternalUnsent(val key: String, val text: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList())
 
 /** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */
 data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList()) {

@@ -1,96 +1,106 @@
 package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.acp.ExternalChatState
+import androidx.compose.ui.unit.Dp
 import dev.locus.core.data.acp.ExternalItem
-import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.feature.chat.ArchivedReplyText
-import dev.locus.feature.chat.ChangeActions
 import dev.locus.feature.chat.ChangesCard
 import dev.locus.feature.chat.ChatItem
+import dev.locus.feature.chat.ChatTranscriptList
+import dev.locus.feature.chat.LocalLinkContext
 import dev.locus.feature.chat.R
-import dev.locus.feature.chat.ReadAloud
 import dev.locus.feature.chat.StreamingAssistantMarkdown
 import dev.locus.feature.chat.ThoughtRow
 import dev.locus.feature.chat.UserBubble
-import dev.locus.feature.chat.rememberReadAloud
 
+/**
+ * The agent's transcript in the frame every chat shares ([ChatTranscriptList]): stable keys, the normal chat's
+ * spacing, a search result washed ([flashKey]), each row drawn by [row] (the agent's renderer by default).
+ */
 @Composable
 internal fun Transcript(
-    state: ExternalChatState,
-    changed: Map<String, List<TrackedChange>>,
-    changeActions: ChangeActions,
-    agentName: String,
-    padding: PaddingValues,
-    extras: TranscriptExtras = TranscriptExtras(),
+    rows: List<ExternalRow>,
+    list: LazyListState,
+    parts: TranscriptParts,
+    top: Dp,
+    bottom: Dp,
+    flashKey: String? = null,
+    row: @Composable (ExternalRow) -> Unit = { TranscriptLine(it, parts) },
 ) {
-    val rows = remember(state.transcript, state.working, changed) { externalRows(state, changed) }
-    val list = rememberLazyListState()
-    val readAloud = rememberReadAloud()
-    LaunchedEffect(state.working) { if (state.working) readAloud.stop() }
-    // Follows the agent while it writes.
-    LaunchedEffect(rows.size, state.transcript.items.lastOrNull()) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.lastIndex) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = list,
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            end = Spacing.lg,
-            top = padding.calculateTopPadding() + Spacing.sm,
-            bottom = padding.calculateBottomPadding() + Spacing.lg,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        items(rows, key = { it.key }, contentType = { it::class }) { row ->
-            // The live line goes without fading, as the normal chat's live turn does: a fading row the reply
-            // replaces while the list scrolls can be left drawn over the reply.
-            val transient = row is ExternalRow.Working || row is ExternalRow.Live
-            Box(if (transient) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()) {
-                TranscriptLine(row, state, changeActions, agentName, extras, readAloud)
-            }
-        }
+    val working = rows.any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
+    LaunchedEffect(working) { if (working) parts.readAloud.stop() }
+    CompositionLocalProvider(LocalLinkContext provides parts.links) {
+        ChatTranscriptList(
+            list, rows, key = { it.key }, contentType = { it::class },
+            top = top, bottom = bottom, flashKey = flashKey,
+            // The live line and the reply being written go without fading, as the normal chat's live turn does: a
+            // fading row the reply replaces while the list scrolls can be left drawn over the reply.
+            instant = { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true },
+            row = row,
+        )
     }
 }
 
 @Composable
-private fun TranscriptLine(row: ExternalRow, state: ExternalChatState, changeActions: ChangeActions, agentName: String, extras: TranscriptExtras, readAloud: ReadAloud) {
+internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
     when (row) {
-        ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, agentName), Modifier.fillMaxWidth())
-        is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, agentName) }, Modifier.fillMaxWidth())
-        is ExternalRow.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), changeActions)
-        // The normal chat's bubble, as in an imported archive: copy, no edit or fork (the agent keeps its own history).
-        is ExternalRow.User -> UserBubble(row.item.text, row.item.attachments.map { it.asPart() }, onEdit = {}, archive = true)
-        is ExternalRow.Reply -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (row.text.isNotBlank()) {
-                if (row.streaming) {
-                    StreamingAssistantMarkdown(row.text)
-                } else {
-                    ArchivedReplyText(row.text, reading = readAloud.reading == row.key, onReadAloud = { readAloud.toggle(row.key, row.text) })
-                }
-            }
-            ReplyFiles(row.item.files, row.refs, extras.files)
-        }
+        ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, parts.agentName), Modifier.fillMaxWidth())
+        is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, parts.agentName) }, Modifier.fillMaxWidth(), maxLines = 2)
+        is ExternalRow.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), parts.changeActions)
+        is ExternalRow.User -> UserLine(row)
+        is ExternalRow.Reply -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) { ReplyLine(row, parts) }
         is ExternalRow.Thought -> ThoughtRow(ChatItem.Thought(row.item.key, row.item.text, durationMs = 0, inSteps = false))
-        is ExternalRow.Steps -> ExternalSteps(row, state.working, state.terminals, extras.files, extras.tools)
+        is ExternalRow.Steps -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) {
+            ExternalSteps(row, parts.terminals, parts.extras.files, parts.extras.tools)
+        }
         is ExternalRow.Notice -> NoticeLine(row.item)
     }
+}
+
+/** The normal chat's bubble, as in an imported archive: copy, no edit or fork (the agent keeps its own history). */
+@Composable
+private fun UserLine(row: ExternalRow.User) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+        UserBubble(row.item.text, row.item.attachments.map { it.asPart() }, onEdit = {}, archive = true)
+        // It never reached the agent: the dock's banner offers Send again and Discard.
+        if (row.notSent) Text(stringResource(R.string.external_not_sent), style = LocusType.chip, color = Locus.colors.critical)
+    }
+}
+
+/** The agent's reply: while it's written, from the live stream (only this recomposes per chunk); then as saved, with its files. */
+@Composable
+private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        if (row.streaming) {
+            LiveReply(parts.streamed)
+        } else if (row.text.isNotBlank()) {
+            ArchivedReplyText(row.text, reading = parts.readAloud.reading == row.key, onReadAloud = { parts.readAloud.toggle(row.key, row.text) })
+        }
+        ReplyFiles(row.item.files, row.refs, parts.extras.files)
+    }
+}
+
+/** The reply being written: reads the stream here, so only this recomposes as it grows. */
+@Composable
+private fun LiveReply(streamed: () -> String) {
+    val text = streamed()
+    if (text.isNotEmpty()) StreamingAssistantMarkdown(text)
 }
 
 @Composable

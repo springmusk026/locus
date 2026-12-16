@@ -2080,6 +2080,11 @@
     <string name="external_permission_allow">Allow</string>
     <string name="external_permission_deny">Deny</string>
     <string name="external_composer_placeholder">Message %1$s</string>
+    <string name="external_composer_busy">%1$s is working. Your next message can go when it\'s done.</string>
+    <string name="external_not_sent">Not sent</string>
+    <string name="external_unsent">Your message didn\'t reach %1$s.</string>
+    <string name="external_link_remote">%1$s is on %2$s, so it can\'t be opened on this phone.</string>
+    <string name="external_link_unreachable">Locus can\'t open %1$s: only files in the workspace open here.</string>
     <string name="external_mode_description">Mode: %1$s</string>
     <string name="external_mode_change">Change mode</string>
     <string name="external_connecting_start">Starting %1$s…</string>

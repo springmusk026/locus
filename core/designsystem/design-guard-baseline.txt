@@ -25,7 +25,7 @@ raw-identifier	feature/settings/src/main/kotlin/dev/locus/feature/settings/Integ
 screen-scaffold	feature/activity/src/main/kotlin/dev/locus/feature/activity/ActivityScreen.kt	2
 screen-scaffold	feature/analytics/src/main/kotlin/dev/locus/feature/analytics/AnalyticsScreen.kt	2
 screen-scaffold	feature/browser/src/main/kotlin/dev/locus/feature/browser/BrowserScreen.kt	2
-screen-scaffold	feature/chat/src/main/kotlin/dev/locus/feature/chat/ChatScreen.kt	2
+screen-scaffold	feature/chat/src/main/kotlin/dev/locus/feature/chat/ChatFrame.kt	2
 screen-scaffold	feature/chat/src/main/kotlin/dev/locus/feature/chat/ConversationsScreen.kt	4
 screen-scaffold	feature/chat/src/main/kotlin/dev/locus/feature/chat/ProjectEditorScreen.kt	2
 screen-scaffold	feature/chat/src/main/kotlin/dev/locus/feature/chat/ProjectsScreen.kt	4

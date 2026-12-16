@@ -113,6 +113,20 @@ class ExternalMediaTest {
     }
 
     @Test
+    fun `extracting never touches fenced code or text without local files`() {
+        // A fence with blank lines and indentation, and a reply that has a `[` but names no local file.
+        val code = "```kotlin\nfun a() {\n\n\n\n    val x = list[0]\n}\n```"
+        val plain = "    indented first line\n\n\n\nSee [docs](https://example.com).\n\n"
+        assertEquals(plain, LocalFileRefs.extract(plain).text)
+        val withRef = "Look at [a.kt](/root/a.kt).\n\n$code\n"
+        val out = LocalFileRefs.extract(withRef)
+        assertTrue(code in out.text, out.text)
+        assertEquals(listOf("/root/a.kt"), out.refs.map { it.path })
+        // A picture taken out leaves no run of blank lines behind, outside the fence.
+        assertEquals("Before\n\nAfter", LocalFileRefs.extract("Before\n\n![p](/root/p.png)\n\nAfter").text)
+    }
+
+    @Test
     fun `Linux paths map into the system folder, the workspace and tmp, and never outside`() {
         val rootfs = tmp.newFolder("linux", "alpine")
         val ws = tmp.newFolder("ws")

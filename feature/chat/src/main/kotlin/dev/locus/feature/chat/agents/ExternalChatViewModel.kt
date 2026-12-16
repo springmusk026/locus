@@ -51,6 +51,10 @@ data class ExternalChatHeader(
     val projectId: String? = null,
     /** A Locus chat turned into this agent's (docs/design/unified-agent-chats.md): it can go back while nothing was sent. */
     val adopted: Boolean = false,
+    /** The project's name, for the chip under the title; null outside a project. */
+    val projectName: String? = null,
+    /** When the chat started, for its export. */
+    val createdAt: Long = 0,
 )
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
@@ -67,6 +71,9 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
     /** The box's unsent text, kept like a Locus chat's (#319), and handed over when a Locus chat became this one. */
     private val drafts: dev.locus.core.data.repository.ChatDrafts,
+    /** Where Share's "Save to workspace" writes the export. */
+    private val exportFiles: dev.locus.core.agent.tools.Workspace,
+    private val projects: dev.locus.core.data.repository.ProjectRepository,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -77,14 +84,38 @@ class ExternalChatViewModel @AssistedInject constructor(
     val state: StateFlow<ExternalChatState> = session.flatMapLatest { it?.state ?: emptyFlow() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
 
+    /**
+     * [state] as the screen draws it ([forScreen]): the same from one streamed chunk to the next, so the screen, its
+     * rows and its dock don't recompose per chunk (the normal chat's pattern, docs/design/unified-agent-chats.md).
+     */
+    val screen: StateFlow<ExternalChatState> = state.map { it.forScreen() }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ExternalChatState())
+
+    /** The reply being written, apart from [screen]: only the live reply reads it. */
+    val streamed: StateFlow<String> = state.map { it.streamingText }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** The agent's terminals' live output, apart from [screen]: only the terminal blocks read it. */
+    val terminals: StateFlow<Map<String, dev.locus.core.data.acp.ExternalTerminalView>> = state.map { it.terminals }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** The chat's title as soon as the chat is looked up, before the agent's session is open. */
+    val title: StateFlow<String> = conversations.observe(chatId).map { it?.title.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
     val header: StateFlow<ExternalChatHeader?> = session.flatMapLatest { s ->
         if (s == null) {
             emptyFlow()
         } else {
-            combine(external.chats, conversations.observe(chatId)) { rows, chat ->
+            combine(external.chats, conversations.observe(chatId), projects.all) { rows, chat, all ->
                 val row = rows.firstOrNull { it.id == chatId }
                 // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
-                ExternalChatHeader(row?.title ?: s.spec.name, s.spec, s.where, row?.projectId, adopted = chat?.systemPrompt?.isNotBlank() == true)
+                ExternalChatHeader(
+                    row?.title ?: s.spec.name, s.spec, s.where, row?.projectId,
+                    adopted = chat?.systemPrompt?.isNotBlank() == true,
+                    projectName = all.firstOrNull { it.id == row?.projectId }?.name,
+                    createdAt = chat?.createdAt ?: 0,
+                )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -135,16 +166,26 @@ class ExternalChatViewModel @AssistedInject constructor(
      */
     @Volatile private var deleted = false
 
-    /** The text left in the box: what was typed here before, or what the Locus chat this was had in its box. */
-    val savedDraft: String? get() = drafts.get(chatId)
+    /** The box's draft, kept and written as every chat's is ([dev.locus.feature.chat.DraftKeeper]). */
+    private val draft = dev.locus.feature.chat.DraftKeeper(viewModelScope, drafts, chatId)
 
-    /** The box's text changed: kept in memory now, written when the chat is left. */
-    fun setDraft(text: String) {
-        drafts.set(chatId, text, inMemory = true)
-    }
+    /** The text left in the box: what was typed here before, or what the Locus chat this was had in its box. */
+    val savedDraft: String? get() = draft.saved
+
+    /** The box's text changed: kept in memory now, written once typing pauses, so it survives the app being closed. */
+    fun setDraft(text: String) = draft.set(text)
+
+    /** Sends the message that didn't reach the agent again ([ExternalChatState.unsent]). */
+    fun resend() = session.value?.resend()
+
+    /** Drops the message that didn't reach the agent; returns its text, for the box. */
+    fun discardUnsent(): String? = session.value?.discardUnsent()
+
+    /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
+    suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
 
     fun send(text: String) {
-        drafts.set(chatId, "")
+        draft.replace("")
         val s = session.value ?: return
         if (s.state.value.transcript.items.none { it is ExternalItem.User }) {
             // The chat is named after its first message, as a Locus chat is.
@@ -192,7 +233,8 @@ class ExternalChatViewModel @AssistedInject constructor(
         if (s == null) {
             emptyFlow()
         } else {
-            s.state.map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
+            // From the state without the text being written, so a reply's files are looked up when it's done, not per chunk.
+            s.state.map { it.forScreen() }.distinctUntilChanged().map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
                 val onPhone = s.where is ExternalWhere.Phone
                 refs.mapValues { (_, ref) ->
                     when (ref) {
@@ -331,6 +373,7 @@ class ExternalChatViewModel @AssistedInject constructor(
      */
     fun unadopt() {
         viewModelScope.launch {
+            draft.flush()
             drafts.get(chatId)?.let { drafts.set(chatId, it) }
             external.unadopt(chatId)
         }
@@ -351,14 +394,14 @@ class ExternalChatViewModel @AssistedInject constructor(
             val projectId = conversations.get(chatId)?.projectId
             val host = (s.where as? ExternalWhere.Ssh)?.hostId
             val id = runCatching { external.create(agentId, projectId, host) }.getOrNull() ?: return@launch
-            drafts.set(chatId, "")
+            this@ExternalChatViewModel.draft.replace("")
             onOpen(id, draft.takeIf { it.isNotBlank() })
         }
     }
 
     override fun onCleared() {
-        // What's left in the box is kept for next time (in memory until now).
-        if (!deleted) drafts.get(chatId)?.let { drafts.set(chatId, it) }
+        // What's left in the box is kept for next time: the last keystrokes, whatever the pause was waiting for.
+        if (!deleted) draft.flush()
         // The agent stops once it's idle: leaving the chat doesn't cut a running turn short.
         external.left(chatId)
     }

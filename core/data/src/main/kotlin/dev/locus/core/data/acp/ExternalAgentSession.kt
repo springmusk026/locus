@@ -163,9 +163,16 @@ class ExternalAgentSession(
         val prompt = text.trim()
         val busy = _state.value.working || _state.value.queued != null
         if ((prompt.isEmpty() && blocks.isEmpty()) || busy) return
-        _state.update { it.copy(transcript = it.transcript.user(prompt, clock(), attachments), failed = null) }
+        // A message that wasn't sent goes first: both bubbles show, so the agent gets both.
+        val before = _state.value.unsent
+        _state.update { it.copy(transcript = it.transcript.user(prompt, clock(), attachments), failed = null, unsent = null) }
         persistSoon()
-        val wire = preface?.let { "$it\n\n$prompt" } ?: prompt
+        val wire = listOfNotNull(before?.prompt?.takeIf { it.isNotEmpty() }, preface, prompt.takeIf { it.isNotEmpty() }).joinToString("\n\n")
+        go(wire, before?.blocks.orEmpty() + blocks)
+    }
+
+    /** Sends [wire] now when the session is open, else once the agent has started. */
+    private fun go(wire: String, blocks: List<AcpPromptBlock>) {
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(wire, blocks)
         } else {
@@ -174,11 +181,35 @@ class ExternalAgentSession(
         }
     }
 
+    /** Sends the message that wasn't sent ([ExternalChatState.unsent]) again, starting the agent when it isn't running. */
+    fun resend() {
+        val unsent = _state.value.unsent ?: return
+        if (_state.value.working || _state.value.queued != null) return
+        _state.update { it.copy(unsent = null) }
+        go(unsent.prompt, unsent.blocks)
+    }
+
+    /** Drops the message that wasn't sent, its bubble too (the agent never saw it); returns its text, for the box. */
+    fun discardUnsent(): String? {
+        val unsent = _state.value.unsent ?: return null
+        _state.update { s -> s.copy(unsent = null, transcript = s.transcript.copy(items = s.transcript.items.filterNot { it.key == unsent.key })) }
+        persistSoon()
+        return unsent.text
+    }
+
+    /** The waiting message didn't go (the start failed, or Stop): kept as [ExternalChatState.unsent]. */
+    private fun ExternalChatState.queuedUnsent(): ExternalChatState {
+        val wire = queued ?: return this
+        val bubble = transcript.items.lastOrNull { it is ExternalItem.User } as ExternalItem.User?
+        val kept = bubble?.let { ExternalUnsent(it.key, it.text, wire, queuedBlocks) }
+        return copy(queued = null, queuedBlocks = emptyList(), unsent = kept ?: unsent)
+    }
+
     /** Stop: cancels the turn; stops the program if the agent doesn't end it in time. */
     fun stop() {
         val phase = _state.value.phase
         if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
-            _state.update { it.copy(queued = null, queuedBlocks = emptyList()) }
+            _state.update { it.queuedUnsent() }
             scope.launch { shutdown() }
             return
         }
@@ -490,8 +521,7 @@ class ExternalAgentSession(
                 s.copy(
                     phase = ExternalPhase.Offline(problem),
                     transcript = if (s.transcript.items.isEmpty()) s.transcript else s.transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, endDetail(end)),
-                    queued = null,
-                )
+                ).queuedUnsent()
             }
         }
         scope.launch { persistNow() }
@@ -511,7 +541,7 @@ class ExternalAgentSession(
     }
 
     private fun offline(problem: ExternalProblem) {
-        _state.update { it.copy(phase = ExternalPhase.Offline(problem), queued = null) }
+        _state.update { it.copy(phase = ExternalPhase.Offline(problem)).queuedUnsent() }
     }
 
     private suspend fun shutdown() {
