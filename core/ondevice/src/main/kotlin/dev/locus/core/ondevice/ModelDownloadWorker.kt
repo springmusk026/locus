@@ -13,7 +13,10 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
-/** Downloads an on-device model in the foreground (with a progress notification) so it survives leaving the app. */
+/**
+ * Downloads an on-device model in the foreground (with a progress notification) so it survives leaving
+ * the app. A lost connection or a server error retries with WorkManager's backoff ([DownloadRetry]).
+ */
 @HiltWorker
 class ModelDownloadWorker @AssistedInject constructor(
     @Assisted context: Context,
@@ -23,10 +26,8 @@ class ModelDownloadWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_MODEL) ?: return Result.failure()
-        val model = models.model(id) ?: return Result.failure()
-        setForeground(foregroundInfo(model.name, 0, 0))
-        models.runDownload(id) { bytes, total -> setForeground(foregroundInfo(model.name, bytes, total)) }
-        return Result.success()
+        val name = models.model(id)?.name ?: return Result.failure()
+        return job(models, id, inputData.getBoolean(KEY_WIFI_ONLY, true)) { bytes, total -> setForeground(foregroundInfo(name, bytes, total)) }
     }
 
     private fun foregroundInfo(name: String, bytes: Long, total: Long): ForegroundInfo {
@@ -50,6 +51,31 @@ class ModelDownloadWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_MODEL = "model"
+        /** Whether the job waits for an unmetered network, so the row says so again after a restart. */
+        const val KEY_WIFI_ONLY = "wifiOnly"
+
+        /**
+         * The job itself, apart from Android's worker: [foreground] shows the notification (first with
+         * no bytes). What [doWork] returns: retry for a transient failure while [DownloadRetry] allows,
+         * failure for anything else or once it no longer does.
+         */
+        suspend fun job(models: OnDeviceModels, id: String, wifiOnly: Boolean, foreground: suspend (Long, Long) -> Unit): Result {
+            try {
+                foreground(0, 0)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                // Android can refuse a foreground service from the background; the row must say so, not spin.
+                models.failed(id, "Android didn't let the download start in the background (${e.message}). Open Locus and try again.")
+                return Result.failure()
+            }
+            return when (models.runDownload(id, wifiOnly, foreground)) {
+                DownloadOutcome.Done -> Result.success()
+                // WorkManager's backoff (exponential from 30 s); the row shows the download waiting meanwhile.
+                DownloadOutcome.RetryLater -> Result.retry()
+                DownloadOutcome.Failed -> Result.failure()
+            }
+        }
         private const val CHANNEL = "model_downloads"
         private const val NOTIFICATION_ID = 7
     }

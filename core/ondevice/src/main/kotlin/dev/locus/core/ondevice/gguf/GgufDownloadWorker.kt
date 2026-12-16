@@ -13,6 +13,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dev.locus.core.ondevice.DownloadOutcome
 import dev.locus.core.ondevice.R
 import java.util.Locale
 
@@ -42,7 +43,7 @@ class GgufDownloadWorker @AssistedInject constructor(
             return Result.failure()
         }
         var lastUpdate = 0L
-        val ok = try {
+        val outcome = try {
             downloads.run(id) { running ->
                 val now = System.currentTimeMillis()
                 if (now - lastUpdate >= 1_000) {
@@ -55,9 +56,14 @@ class GgufDownloadWorker @AssistedInject constructor(
         } catch (e: Throwable) {
             // run() records its own failures; this is the boundary for anything that still escapes.
             downloads.failed(id, e)
-            false
+            DownloadOutcome.Failed
         }
-        return if (ok) Result.success() else Result.failure()
+        return when (outcome) {
+            DownloadOutcome.Done -> Result.success()
+            // WorkManager's backoff (exponential from 30 s); the row shows the download queued meanwhile.
+            DownloadOutcome.RetryLater -> Result.retry()
+            DownloadOutcome.Failed -> Result.failure()
+        }
     }
 
     private fun foregroundInfo(id: String, name: String, running: GgufDownloadState.Running?): ForegroundInfo {
