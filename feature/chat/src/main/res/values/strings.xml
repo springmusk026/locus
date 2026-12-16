@@ -2058,6 +2058,7 @@
     <string name="external_gone_body">It was deleted.</string>
     <string name="external_back">Back</string>
     <string name="external_header" translatable="false">%1$s · %2$s</string>
+    <string name="external_header_where" translatable="false"> · %1$s</string>
     <string name="external_empty_title">Chat with %1$s</string>
     <string name="external_empty_where">%1$s, in %2$s</string>
     <string name="external_empty_tools">%1$s uses its own tools here: it runs commands and edits files without Locus\'s approvals. It asks you when it wants permission.</string>

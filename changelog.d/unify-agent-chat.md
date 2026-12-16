@@ -6,6 +6,9 @@
 - **A message sent while a coding agent starts isn't lost.** If the agent fails to start or Stop is pressed first, the message stays marked Not sent with Send and Discard, as in a Locus chat. While the agent works, the box says when the next message can go. Not yet tried on a phone.
 - **Long commands and paths in a coding agent's steps can be read.** Tool titles show two lines with their code as code and open to show the rest, paths are cut in the middle so the file name stays, a permission question shows its whole command, and the header wraps at large fonts. Not yet tried on a phone.
 - **A coding agent's chat follows the reply like a Locus chat.** It stays at the end while the reply streams, keeps your place when you scroll up, offers Jump to latest, and no longer shows two spinners while opening. Not yet tried on a phone.
+- **Wide tables show they scroll.** A table wider than a reply, in a Locus chat or an agent's, now has its edge cut through a column with a fade, instead of ending cleanly between columns as if it had fewer; long code lines fade at the edge too. Not yet tried on a phone.
+- **No second card under the composer.** On tall screens the composer's shadow fell well below it and looked like another card behind; it's now drawn the same everywhere. Not yet tried on a phone.
+- **A coding agent's name stays readable in the header.** Next to a project, it read "Cl…"; now the project name shortens first. Not yet tried on a phone.
 - **The Voice shortcut dictates into a coding agent's chat.** Opened from it, the chat starts dictation into the box, as a Locus chat does. Not yet tried on a phone.
 
 ### Added

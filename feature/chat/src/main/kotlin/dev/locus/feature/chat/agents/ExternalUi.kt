@@ -118,15 +118,26 @@ internal fun ExternalTopBar(header: ExternalChatHeader?, state: ExternalChatStat
 }
 
 /**
- * The one line under the title, as a Locus chat's: the project's chip (opens it), then the agent's logo, name and
- * where it runs ([showAgent]; at a large font that goes under the bar instead, [AgentLine], so nothing is cut).
+ * The one line under the title, as a Locus chat's: the project's chip (opens it), then the agent's logo and name, and
+ * where it runs when there's no project ([showAgent]; at a large font the agent's line goes under the bar instead,
+ * [AgentLine], where it wraps).
  */
 @Composable
 private fun HeaderStatus(header: ExternalChatHeader, onOpenProject: ((String) -> Unit)?, showAgent: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         val project = header.projectId
-        if (header.projectName != null && project != null) ProjectChip(header.projectName, onClick = { onOpenProject?.invoke(project) })
-        if (showAgent) AgentLine(header, maxLines = 1)
+        // The agent's name never gives way. With a project its chip takes what's left (it says where the chat runs);
+        // without one, where it runs does, cut short.
+        val projectName = header.projectName
+        val inProject = projectName != null && project != null
+        if (projectName != null && project != null) {
+            ProjectChip(projectName, onClick = { onOpenProject?.invoke(project) }, Modifier.weight(1f, fill = false).padding(end = Spacing.md))
+        }
+        if (showAgent) {
+            AgentLogo(header.spec, size = IconSize.medium)
+            SupportingText(header.spec.name, Modifier.padding(start = Spacing.xs), maxLines = 1)
+            if (!inProject) SupportingText(stringResource(R.string.external_header_where, whereLabel(header.where)), Modifier.weight(1f, fill = false), maxLines = 1)
+        }
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -92,6 +93,22 @@ class AgentReplyScreenshots : ScreenshotTest() {
     @Test
     fun longReply() = snap("agent-long-reply", heightDp = 2000) {
         ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript(true)), emptyMap(), null, ExternalChatActions())
+    }
+
+    /**
+     * A table wider than the reply in Locus's own chat, saved and streaming: the cut column fades at the edge, as it does
+     * in an agent's reply (both draw tables with [dev.locus.feature.chat.ChatTable]).
+     */
+    @Test
+    fun chatTable() = snap("chat-table", heightDp = 320) {
+        val table = "| Step | Before | After |\n|---|---|---|\n| Install | 3m 40s | 22s |\n| Tests | 2 × 4m | 4m |"
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.padding(dev.locus.core.designsystem.Spacing.lg),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(dev.locus.core.designsystem.Spacing.lg),
+        ) {
+            dev.locus.feature.chat.AssistantMarkdown(table)
+            dev.locus.feature.chat.StreamingAssistantMarkdown(table)
+        }
     }
 
     /** Narration as Markdown, long command titles over two lines with code as code, paths cut in the middle, a long permission. */
