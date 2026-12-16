@@ -42,6 +42,14 @@ internal class ReplyRef(val replyId: String, val model: String, val prompt: () -
     fun target(conversationId: String, reply: String) = ReportTarget(conversationId, replyId, reply, prompt(), model)
 }
 
+/**
+ * The model a report names: the one saved with the reply, or "unknown". Never the chat's current
+ * model, which may not be the one that wrote it.
+ */
+internal fun reportedModel(saved: String?): String = saved?.trim()?.ifEmpty { null } ?: UNKNOWN_MODEL
+
+internal const val UNKNOWN_MODEL = "unknown"
+
 /** The user's message the reply [replyKey] answered: the last one before it in [items]. */
 internal fun promptBefore(items: List<ChatItem>, replyKey: String): String? {
     val at = items.indexOfFirst { it.key == replyKey }

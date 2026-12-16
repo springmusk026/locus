@@ -26,7 +26,7 @@ Play requires "in-app user reporting or flagging features that allow users to re
 - **Send report**, then Sending (locked), Sent, Failed (with the HTTP status, and Try again) or Offline (nothing tried; Try again).
 - **Hide this reply**, there and after sending.
 
-**What's sent**, and nothing else: `v`, `reason`, `note` (when given), `reply`, `prompt` (when turned on), `model` (the reply's saved model id, or the chat's model; for a coding agent, the agent and its model option), `app_version`. Never keys, other messages, files, memory, chat or message ids, or anything that identifies the phone. Values are cut to the endpoint's limits (16,000 characters of reply, 4,000 of prompt, 1,000 of note).
+**What's sent**, and nothing else: `v`, `reason`, `note` (when given), `reply`, `prompt` (when turned on), `model` (the reply's saved model id, or `unknown` when the reply has none; for a coding agent, the agent and its model option), `app_version`. Never keys, other messages, files, memory, chat or message ids, or anything that identifies the phone. Values are cut to the endpoint's limits (16,000 characters of reply, 4,000 of prompt, 1,000 of note).
 
 **Builds without a report address** (GitHub and F-Droid): the sheet says reports aren't sent from this build, offers Hide, and links to a new GitHub issue, the only path that leaves the app.
 
@@ -36,7 +36,7 @@ Play requires "in-app user reporting or flagging features that allow users to re
 
 **Privacy map.** With a report address, About & privacy → Where your data goes lists "Reports you send" and the host, opening Activity.
 
-**Endpoint.** `tools/report-endpoint/report.php`: one PHP file that checks the fields and sizes, rate-limits per client with an hourly salted hash, stores no IP address, and appends to a JSONL file outside the web root. Its README explains hosting and the build command.
+**Endpoint.** `tools/report-endpoint/report.php`: one PHP file that checks the fields and sizes, rate-limits per client (an IPv4 address or an IPv6 /64, under a file lock) and globally, stores no IP address, and appends to dated JSONL files outside the web root that roll off by total size. It refuses to run until its storage directory is set, and refuses one inside the web root. The app posts without following redirects; any 3xx counts as failed. Its README explains hosting and the build command.
 
 ## Tests
 

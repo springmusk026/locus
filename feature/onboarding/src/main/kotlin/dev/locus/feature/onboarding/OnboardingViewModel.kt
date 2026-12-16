@@ -174,7 +174,7 @@ class OnboardingViewModel @Inject constructor(
     /** Where the persona files are read and written: Dispatchers.IO in the app, the test graph's IO in tests. */
     @param:IoDispatcher private val io: CoroutineDispatcher,
     /** Whether this build offers the ChatGPT-plan sign-in (not in the Google Play build). */
-    store: dev.locus.core.data.store.StoreBuild = dev.locus.core.data.store.StoreBuild(),
+    private val store: dev.locus.core.data.store.StoreBuild,
 ) : ViewModel() {
 
     /**
@@ -308,7 +308,8 @@ class OnboardingViewModel @Inject constructor(
 
     /** "Continue with ChatGPT" for the draft: the browser sign-in, then its models. */
     fun signInChatGpt() {
-        val draft = provider?.takeIf { it.signsIn } ?: return
+        // Not in the Play build, whatever the draft (docs/research/google-play.md §5).
+        val draft = provider?.takeIf { it.signsIn && store.chatGptPlanOffered } ?: return
         chatGptSignInJob = runJob(chatGptSignIn, { chatGptSignIn = it }) {
             val first = chatGpt.signIn(draft.id)
             if (provider?.id == draft.id) {
@@ -529,7 +530,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /** The Linux install notice: setting Linux up asks through it first (docs/design/linux-setup.md, "Consent"). */
-    val linuxConsent = dev.locus.core.data.linux.LinuxConsentGate(settings, viewModelScope)
+    val linuxConsent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
 
     /** Cancels an install in progress; what it downloaded is deleted. */
     fun cancelLinux() = setup.cancel()

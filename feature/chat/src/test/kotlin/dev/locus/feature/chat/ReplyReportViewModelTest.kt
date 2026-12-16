@@ -181,4 +181,11 @@ class ReplyReportViewModelTest {
         assertNull(promptBefore(items, "missing"))
         assertNull(promptBefore(listOf(ChatItem.Assistant("a0", "hi")), "a0"))
     }
+
+    @Test
+    fun `a reply without a saved model is reported as unknown, never as the chat's current model`() {
+        assertEquals("gpt-5.2", reportedModel("gpt-5.2"))
+        assertEquals("unknown", reportedModel(null))
+        assertEquals("unknown", reportedModel("  "))
+    }
 }

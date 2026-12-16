@@ -40,7 +40,7 @@ class PrivacyViewModel @Inject constructor(
     private val reachMe: ReachMeSetup,
     @param:dev.locus.core.data.di.IoDispatcher private val io: CoroutineDispatcher,
     /** Whether this build sends reports, and where. */
-    private val store: dev.locus.core.data.store.StoreBuild = dev.locus.core.data.store.StoreBuild(),
+    private val store: dev.locus.core.data.store.StoreBuild,
 ) : ViewModel() {
 
     private val extras = MutableStateFlow<PrivacyExtras?>(null)

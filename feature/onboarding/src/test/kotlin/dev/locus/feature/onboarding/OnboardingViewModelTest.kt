@@ -452,6 +452,15 @@ class OnboardingViewModelTest {
         val play = vm(g, store = dev.locus.core.data.store.StoreBuild(chatGptPlanOffered = false))
         assertTrue(play.presets.none { it.format == ApiFormat.CHATGPT })
     }
+
+    @Test
+    fun `the Play build never starts a ChatGPT sign-in, even for a ChatGPT draft`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val play = vm(g, store = dev.locus.core.data.store.StoreBuild(chatGptPlanOffered = false))
+        play.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.CHATGPT })
+        play.signInChatGpt()
+        assertEquals(Job(), play.chatGptSignIn)
+    }
 }
 
 private const val TELEGRAM_TOKEN = "123456789:AAHabcdefghijklmnopqrstuvwxyz012345"

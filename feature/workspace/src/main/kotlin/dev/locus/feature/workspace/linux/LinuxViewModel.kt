@@ -64,7 +64,7 @@ class LinuxViewModel(
         this(setup, linux, settings, io, { terminals.closeAll() })
 
     /** The Linux install notice: every download of Linux asks through it first (docs/design/linux-setup.md, "Consent"). */
-    val consent = dev.locus.core.data.linux.LinuxConsentGate(settings, viewModelScope)
+    val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
 
     private val selected = MutableStateFlow(DEFAULT_PACKAGES)
     private val facts = MutableStateFlow(LinuxFacts(version = linux.version))

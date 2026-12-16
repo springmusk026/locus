@@ -1538,6 +1538,7 @@
     <string name="settings_about_privacy_policy_title">Política de privacidade</string>
     <string name="settings_about_privacy_policy_subtitle">O que o Locus faz com seus dados, por completo. Abre no navegador.</string>
     <string name="settings_chatgpt_not_offered_note">Esta versão do Locus, do Google Play, não oferece login com o plano do ChatGPT para novos provedores. Este provedor continua funcionando.</string>
+    <string name="settings_chatgpt_not_offered_signed_out">Esta versão do Locus, do Google Play, não oferece login com o plano do ChatGPT. Para usar a OpenAI aqui, remova este provedor e adicione a OpenAI com uma chave de API.</string>
     <string name="settings_privacy_reports_title">Denúncias que você envia</string>
     <string name="settings_privacy_reports_body">Só quando você toca em Enviar na tela Denunciar de uma resposta: a resposta, o motivo, sua observação, o modelo e a versão do app, e sua mensagem se você ligar. Para %1$s. Cada uma aparece em Atividade.</string>
 </resources>

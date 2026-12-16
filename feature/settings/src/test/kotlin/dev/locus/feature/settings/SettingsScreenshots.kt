@@ -650,6 +650,12 @@ class SettingsScreenshots : ScreenshotTest() {
         OnScreen { ChatGptAccountSection("chatgpt", signedIn = true, email = "maya.okafor@fastmail.com", actions = ChatGptActions({ _, _ -> null }, { _, _ -> }, {}, planOffered = false)) }
     }
 
+    /** Signed out in the Play build (a restored backup, after Sign out): no Continue with ChatGPT, only the pointer to an API key. */
+    @Test
+    fun chatGptNotOfferedSignedOut() = snap("settings-chatgpt-not-offered-signed-out", heightDp = 400) {
+        OnScreen { ChatGptAccountSection("chatgpt", signedIn = false, email = null, actions = ChatGptActions({ _, _ -> null }, { _, _ -> }, {}, planOffered = false)) }
+    }
+
     // ---- Every sheet and state not reached above
 
     /** A date that renders the same on every run (2026-10-20 12:40 UTC). */

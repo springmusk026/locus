@@ -808,6 +808,9 @@
     <string name="designsystem_linux_consent_rights_title">它以 Locus 身份运行</string>
     <string name="designsystem_linux_consent_rights_body">Linux 在 Locus 的应用沙盒内运行，拥有 Locus 自身的权限：网络访问、你的工作区以及 Locus 的文件。请把它当作你自己选择运行的代码，只安装你信任的内容。</string>
     <string name="designsystem_linux_consent_size_title">大小</string>
+    <string name="designsystem_linux_consent_agent_title">安装 %1$s 之前</string>
+    <string name="designsystem_linux_consent_agent_download">%1$s，来自其发布者，以及其安装步骤获取的内容：来自 npm 注册表的 npm 包及其依赖项，以及它需要的 Alpine 软件包。它在 Locus 的 Linux 中运行。</string>
+    <string name="designsystem_linux_consent_agent_size">取决于智能体。安装时会逐步显示每个步骤。</string>
     <string name="designsystem_linux_consent_accept">我已了解，安装</string>
     <string name="designsystem_linux_consent_not_now">暂不</string>
 </resources>

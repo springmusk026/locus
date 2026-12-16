@@ -93,7 +93,7 @@ class LinuxHealthViewModel(
     )
 
     /** Reinstall downloads Linux again, so it asks through the install notice first (docs/design/linux-setup.md, "Consent"). */
-    val consent = dev.locus.core.data.linux.LinuxConsentGate(settings, viewModelScope)
+    val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
 
     private val local = MutableStateFlow(LinuxHealthUiState(linux.status.value))
     private var load: Job? = null

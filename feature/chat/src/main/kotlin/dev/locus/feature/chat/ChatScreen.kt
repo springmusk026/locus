@@ -1556,7 +1556,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatS
             // Not in an imported archive: those replies weren't written through Locus.
             report = if (state.importedFrom != null) null else ReplyRef(
                 replyId = item.key,
-                model = item.replyModel ?: state.controls.model,
+                model = reportedModel(item.replyModel),
                 prompt = { promptBefore(state.items, item.key) },
             ),
         )

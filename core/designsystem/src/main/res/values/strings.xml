@@ -877,6 +877,9 @@
     <string name="designsystem_linux_consent_rights_title">It runs as Locus</string>
     <string name="designsystem_linux_consent_rights_body">Linux runs inside Locus\'s app sandbox with Locus\'s own permissions: its network access, your workspace and Locus\'s files. Treat it as code you chose to run, and install only what you trust.</string>
     <string name="designsystem_linux_consent_size_title">Size</string>
+    <string name="designsystem_linux_consent_agent_title">Before you install %1$s</string>
+    <string name="designsystem_linux_consent_agent_download">%1$s from its publisher, with what its install steps fetch: its npm package and dependencies from the npm registry, and Alpine packages it needs. It runs in Locus\'s Linux.</string>
+    <string name="designsystem_linux_consent_agent_size">Depends on the agent. Its install shows each step as it runs.</string>
     <string name="designsystem_linux_consent_accept">I understand, install</string>
     <string name="designsystem_linux_consent_not_now">Not now</string>
 </resources>

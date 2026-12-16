@@ -12,15 +12,10 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.store.StoreBuild
 import dev.locus.core.data.updates.UpdateBuild
-import io.ktor.client.HttpClient
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.plugins.timeout
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
+import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
-/** [ReplyReporter]'s parts: the app's HTTP client, Android's network state, Activity. */
+/** [ReplyReporter]'s parts: the app's OkHttp client (redirects off), Android's network state, Activity. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object ReportModule {
@@ -31,19 +26,13 @@ internal object ReportModule {
         store: StoreBuild,
         update: UpdateBuild,
         settings: SettingsRepository,
-        http: HttpClient,
+        okHttp: OkHttpClient,
         conversations: ConversationRepository,
     ): ReplyReporter = ReplyReporter(
         build = store,
         appVersion = update.versionName,
         settings = settings,
-        transport = { url, json ->
-            http.post(url) {
-                contentType(ContentType.Application.Json)
-                setBody(json)
-                timeout { requestTimeoutMillis = TIMEOUT_MS }
-            }.status.value
-        },
+        transport = OkHttpReportTransport(okHttp),
         online = { isOnline(context) },
         record = { conversations.record(it) },
     )
@@ -53,6 +42,4 @@ internal object ReportModule {
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         return caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
-
-    private const val TIMEOUT_MS = 20_000L
 }

@@ -59,6 +59,17 @@ internal class ChatGptActions(
 }
 
 /**
+ * In a build without the ChatGPT plan (Google Play): signed in, a note that it keeps working; signed out
+ * (a restored backup, after Sign out), no way to sign in again here, only a pointer to an API key.
+ * Sign out and Remove stay.
+ */
+@Composable
+private fun PlanNotOfferedNote(planOffered: Boolean, signedIn: Boolean) {
+    if (planOffered) return
+    Banner(stringResource(if (signedIn) R.string.settings_chatgpt_not_offered_note else R.string.settings_chatgpt_not_offered_signed_out), Tone.Info)
+}
+
+/**
  * The ChatGPT part of the provider editor, in place of the API key: "Continue with ChatGPT" when
  * signed out, then the account with Manage usage and Sign out. After a first sign-in it confirms
  * once that requests now use the user's plan, as OpenAI's UI guidelines ask.
@@ -78,7 +89,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
     val resources = LocalResources.current
     val signOutUnconfirmed = stringResource(R.string.settings_chatgpt_signout_unconfirmed)
 
-    if (!actions.planOffered) Banner(stringResource(R.string.settings_chatgpt_not_offered_note), Tone.Info)
+    PlanNotOfferedNote(actions.planOffered, signedIn)
     if (signedIn) {
         // The account and what can be done with it, in one card.
         CardGroup {
@@ -110,7 +121,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
                 leading = { IconTile(LocusIcons.Close) },
             )
         }
-    } else {
+    } else if (actions.planOffered) {
         SupportingText(
             stringResource(R.string.settings_chatgpt_intro),
         )

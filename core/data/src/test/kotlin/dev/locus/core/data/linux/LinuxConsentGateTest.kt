@@ -16,7 +16,7 @@ class LinuxConsentGateTest {
     @Test
     fun `the first install asks, and only I understand runs it and is remembered`() = runTest {
         val g = TestGraph(backgroundScope)
-        val gate = LinuxConsentGate(g.settingsRepository, this)
+        val gate = LinuxConsentGate<InstallEstimate>(g.settingsRepository, this)
         var installs = 0
 
         gate.run(estimate) { installs++ }
@@ -40,7 +40,7 @@ class LinuxConsentGateTest {
     @Test
     fun `not now downloads nothing and asks again next time`() = runTest {
         val g = TestGraph(backgroundScope)
-        val gate = LinuxConsentGate(g.settingsRepository, this)
+        val gate = LinuxConsentGate<InstallEstimate>(g.settingsRepository, this)
         var installs = 0
         gate.run(estimate) { installs++ }
         runCurrent()
@@ -59,7 +59,7 @@ class LinuxConsentGateTest {
     fun `an older accepted notice asks again`() = runTest {
         val g = TestGraph(backgroundScope)
         g.settingsRepository.acceptLinuxConsent(LinuxConsent.VERSION - 1)
-        val gate = LinuxConsentGate(g.settingsRepository, this)
+        val gate = LinuxConsentGate<InstallEstimate>(g.settingsRepository, this)
         var installs = 0
         gate.run(estimate) { installs++ }
         runCurrent()

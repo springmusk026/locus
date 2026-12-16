@@ -13,24 +13,27 @@ import kotlinx.coroutines.launch
  * The Linux install notice (docs/design/linux-setup.md, "Consent"), Play's prominent-disclosure pattern:
  * before anything is downloaded, the user reads what comes from where, that nobody reviewed it, and that it
  * runs with Locus's permissions, and taps "I understand, install". Accepted once per notice version
- * ([LinuxConsent.VERSION]); a changed notice asks again. Every install entry point goes through [run].
+ * ([LinuxConsent.VERSION]); a changed notice asks again. Every install entry point goes through [run]: Linux's own, and coding agents' (which download npm packages).
  */
-class LinuxConsentGate(private val settings: SettingsRepository, private val scope: CoroutineScope) {
-    private val _asking = MutableStateFlow<InstallEstimate?>(null)
+class LinuxConsentGate<T : Any>(private val settings: SettingsRepository, private val scope: CoroutineScope) {
+    private val _asking = MutableStateFlow<T?>(null)
 
-    /** The notice to show, with what this install downloads; null when none is open. */
-    val asking: StateFlow<InstallEstimate?> = _asking.asStateFlow()
+    /**
+     * The notice to show, with what this install is ([InstallEstimate] for Linux itself, the agent's id
+     * for a coding agent's install); null when none is open.
+     */
+    val asking: StateFlow<T?> = _asking.asStateFlow()
 
     private var pending: (() -> Unit)? = null
 
     /** Runs [install] now when the notice was accepted, or shows the notice and runs it on accept. */
-    fun run(estimate: InstallEstimate, install: () -> Unit) {
+    fun run(ask: T, install: () -> Unit) {
         scope.launch {
             if (LinuxConsent.accepted(settings.settings.first())) {
                 install()
             } else {
                 pending = install
-                _asking.value = estimate
+                _asking.value = ask
             }
         }
     }

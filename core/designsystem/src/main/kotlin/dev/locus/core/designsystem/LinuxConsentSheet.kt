@@ -10,9 +10,16 @@ import androidx.compose.ui.res.stringResource
  * downloaded until "I understand, install".
  */
 @Composable
-fun LinuxConsentSheet(estimate: String, onAccept: () -> Unit, onDismiss: () -> Unit) {
+fun LinuxConsentSheet(
+    estimate: String,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+    /** What's downloaded; Linux's own list by default, a coding agent's install says its own. */
+    download: String = stringResource(R.string.designsystem_linux_consent_download_body),
+    title: String = stringResource(R.string.designsystem_linux_consent_title),
+) {
     ConfirmSheet(
-        title = stringResource(R.string.designsystem_linux_consent_title),
+        title = title,
         message = stringResource(R.string.designsystem_linux_consent_message),
         confirmLabel = stringResource(R.string.designsystem_linux_consent_accept),
         dismissLabel = stringResource(R.string.designsystem_linux_consent_not_now),
@@ -20,7 +27,7 @@ fun LinuxConsentSheet(estimate: String, onAccept: () -> Unit, onDismiss: () -> U
         onDismiss = onDismiss,
     ) {
         CardGroup {
-            ConsentRow(LocusIcons.Import, R.string.designsystem_linux_consent_download_title, stringResource(R.string.designsystem_linux_consent_download_body))
+            ConsentRow(LocusIcons.Import, R.string.designsystem_linux_consent_download_title, download)
             GroupDivider()
             ConsentRow(LocusIcons.Alert, R.string.designsystem_linux_consent_review_title, stringResource(R.string.designsystem_linux_consent_review_body))
             GroupDivider()
@@ -39,5 +46,17 @@ private fun ConsentRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
         titleMaxLines = 3,
         subtitleMaxLines = Int.MAX_VALUE,
         leading = { IconTile(icon) },
+    )
+}
+
+/** The same notice before a coding agent's install in Locus's Linux, which downloads its npm package and what it needs. */
+@Composable
+fun AgentInstallConsentSheet(agentName: String, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    LinuxConsentSheet(
+        estimate = stringResource(R.string.designsystem_linux_consent_agent_size),
+        onAccept = onAccept,
+        onDismiss = onDismiss,
+        download = stringResource(R.string.designsystem_linux_consent_agent_download, agentName),
+        title = stringResource(R.string.designsystem_linux_consent_agent_title, agentName),
     )
 }

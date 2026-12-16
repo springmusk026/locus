@@ -844,6 +844,9 @@
     <string name="designsystem_linux_consent_rights_title">Roda como o Locus</string>
     <string name="designsystem_linux_consent_rights_body">O Linux roda dentro da sandbox do Locus com as permissões do próprio Locus: o acesso à rede, seu espaço de trabalho e os arquivos do Locus. Trate-o como código que você escolheu executar e instale só o que confia.</string>
     <string name="designsystem_linux_consent_size_title">Tamanho</string>
+    <string name="designsystem_linux_consent_agent_title">Antes de instalar %1$s</string>
+    <string name="designsystem_linux_consent_agent_download">%1$s do seu editor, com o que as etapas de instalação baixam: o pacote npm e as dependências do registro npm, e os pacotes do Alpine de que precisar. Ele é executado no Linux do Locus.</string>
+    <string name="designsystem_linux_consent_agent_size">Depende do agente. A instalação mostra cada etapa enquanto é executada.</string>
     <string name="designsystem_linux_consent_accept">Entendi, instalar</string>
     <string name="designsystem_linux_consent_not_now">Agora não</string>
 </resources>
