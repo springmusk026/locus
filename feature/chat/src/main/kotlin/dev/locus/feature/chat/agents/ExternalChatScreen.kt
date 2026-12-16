@@ -77,7 +77,6 @@ fun ExternalChatRoute(
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
     /** Report and hide for the agent's replies (docs/design/report-reply.md). */
-    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
 ) {
     // Apart from the live reply and the terminals' output, which only the parts that show them read.
     val state by viewModel.screen.collectAsStateWithLifecycle()
@@ -110,11 +109,7 @@ fun ExternalChatRoute(
         onSaveExport = viewModel::saveExport,
         focusMessageId = focusMessageId,
     )
-    // Report and hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat.
-    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
-    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
-    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
-    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions) {
+    AgentReplyReports(chatId) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
         ExternalChatScreen(
             header = header,
@@ -142,6 +137,19 @@ fun ExternalChatRoute(
         )
     }
     }
+}
+
+/** Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat. */
+@Composable
+private fun AgentReplyReports(
+    chatId: String,
+    reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
+    content: @Composable () -> Unit,
+) {
+    val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
+    val reportSheet by reports.sheet.collectAsStateWithLifecycle()
+    val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
+    dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions, content)
 }
 
 /** What the chat's controls do, wired to [viewModel] and the app's navigation. */

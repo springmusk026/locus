@@ -78,6 +78,10 @@ object ComposerSizes {
 }
 
 /** The composer's shadow: soft black in both themes (the one colour literal the design system allows a screen). */
+/** The shadow's blur and how far it falls, as shares of [ComposerSizes.elevation]. */
+private const val SHADOW_BLUR = 2
+private const val SHADOW_DROP = 0.25f
+
 private val ComposerShadow = Color.Black.copy(alpha = 0.12f) // design-exception: a shadow is black in both themes
 
 /**
@@ -89,7 +93,7 @@ private val ComposerShadow = Color.Black.copy(alpha = 0.12f) // design-exception
  */
 fun Modifier.floatingSurface(shape: Shape? = null): Modifier = composed {
     val s = shape ?: MaterialTheme.shapes.extraLarge
-    dropShadow(s, Shadow(radius = ComposerSizes.elevation * 2, color = ComposerShadow, offset = DpOffset(0.dp, ComposerSizes.elevation / 4)))
+    dropShadow(s, Shadow(radius = ComposerSizes.elevation * SHADOW_BLUR, color = ComposerShadow, offset = DpOffset(0.dp, ComposerSizes.elevation * SHADOW_DROP)))
         .background(Locus.colors.card, s)
         .border(Stroke.hairline, Locus.colors.hairline, s)
 }
