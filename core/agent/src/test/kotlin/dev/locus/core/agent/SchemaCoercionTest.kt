@@ -175,4 +175,23 @@ class SchemaCoercionTest {
         val free = json("""{"type":"object","properties":{"meta":{"type":"object"}}}""")
         assertEquals(el("""{"meta":{"n":"5","b":"true"}}"""), JsonSchemas.coerce(free, el("""{"meta":{"n":"5","b":"true"}}""")).value)
     }
+
+    @Test
+    fun `bounds a strict schema carries only in words are still checked against the original schema`() {
+        val s = json(
+            """{"type":"object","properties":{"max_length":{"type":"integer","minimum":1,"maximum":999999},"q":{"type":"string","maxLength":5},""" +
+                """"tags":{"type":"array","items":{"type":"string"},"minItems":2},"depth":{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},"step":{"type":"number","multipleOf":0.5}}}""",
+        )
+        assertEquals(listOf("arguments.max_length: must be at least 1, got 0"), JsonSchemas.problems(s, el("""{"max_length":0}""")))
+        assertEquals(listOf("arguments.max_length: must be at most 999999, got 1000000"), JsonSchemas.problems(s, el("""{"max_length":1000000}""")))
+        assertEquals(listOf("arguments.q: must be at most 5 characters long, got 6 characters"), JsonSchemas.problems(s, el("""{"q":"abcdef"}""")))
+        assertEquals(listOf("arguments.tags: must have at least 2 items, got 1 item"), JsonSchemas.problems(s, el("""{"tags":["a"]}""")))
+        assertEquals(listOf("arguments.depth: must be greater than 0, got 0"), JsonSchemas.problems(s, el("""{"depth":0}""")))
+        assertEquals(listOf("arguments.step: must be a multiple of 0.5, got 0.7"), JsonSchemas.problems(s, el("""{"step":0.7}""")))
+        assertEquals(emptyList(), JsonSchemas.problems(s, el("""{"max_length":5000,"q":"abc","tags":["a","b"],"depth":3,"step":1.5}""")))
+        // A quoted number is converted first, then held to the bound.
+        val c = JsonSchemas.coerce(s, el("""{"max_length":"0"}"""))
+        assertEquals(el("""{"max_length":0}"""), c.value)
+        assertEquals(listOf("arguments.max_length: must be at least 1, got 0"), JsonSchemas.problems(s, c.value))
+    }
 }

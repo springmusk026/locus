@@ -51,8 +51,15 @@ internal object SchemaCheck {
 
     /** `enum`, `const`, `anyOf` and `oneOf`; false when one failed (its problem is added) and the value isn't looked into further. */
     private fun choices(s: JsonObject, value: JsonElement, path: String, root: JsonObject, out: MutableList<String>, depth: Int): Boolean =
-        enumOk(s, value, path, root, out) && constOk(s, value, path, out) &&
+        enumOk(s, value, path, root, out) && constOk(s, value, path, out) && boundsOk(s, value, path, out) &&
             listOf("anyOf", "oneOf").all { key -> branchesOk(s, s[key], value, path, root, out, depth) }
+
+    /** Numeric, length and item-count bounds ([dev.locus.core.llm.SchemaBounds]), also those a strict schema carried only in words. */
+    private fun boundsOk(s: JsonObject, value: JsonElement, path: String, out: MutableList<String>): Boolean {
+        val broken = dev.locus.core.llm.SchemaBounds.broken(s, value)
+        if (broken != null) out += "$path: $broken"
+        return broken == null
+    }
 
     private fun enumOk(s: JsonObject, value: JsonElement, path: String, root: JsonObject, out: MutableList<String>): Boolean {
         val allowed = (s["enum"] as? JsonArray)?.takeIf { it.isNotEmpty() }

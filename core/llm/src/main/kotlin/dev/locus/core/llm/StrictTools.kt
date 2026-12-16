@@ -94,7 +94,7 @@ internal object StrictSchema {
     private val OPENAI_KEYS = setOf(
         "type", "description", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf",
         "\$ref", "\$defs", "definitions", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-        "multipleOf", "minItems", "maxItems",
+        "multipleOf", "minItems", "maxItems", "minLength", "maxLength",
     )
     private val OPENAI_FORMATS = setOf("date-time", "time", "date", "duration", "email", "hostname", "ipv4", "ipv6", "uuid")
 
@@ -112,7 +112,7 @@ internal object StrictSchema {
     /** Values that are data, not schemas: never looked into. */
     private val DATA = setOf("enum", "const", "default", "required", "examples")
 
-    fun anthropic(schema: JsonObject): JsonObject? = convert(schema, ANTHROPIC)
+    fun anthropic(schema: JsonObject): JsonObject? = convert(StrictBounds.relax(schema) as JsonObject, ANTHROPIC)
 
     fun openAi(schema: JsonObject): JsonObject? = convert(schema, OPENAI)
 

@@ -41,10 +41,8 @@ class StrictToolsTest {
         )
         assertEquals(json(typed), StrictSchema.anthropic(json(typed)))
         val refused = listOf(
-            """{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}""",
             """{"type":"object","properties":{"n":{"oneOf":[{"type":"integer"},{"type":"string"}]}}}""",
             """{"type":"object","properties":{"meta":{"type":"object"}}}""",
-            """{"type":"object","properties":{"s":{"type":"string","maxLength":5}}}""",
             """{"type":"object","properties":{"s":{"type":"string","pattern":"^(?!a)"}}}""",
             """{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":true}""",
             """{"type":"object","properties":{"n":{"${'$'}ref":"#/${'$'}defs/N"}},"${'$'}defs":{"N":{"type":"object","properties":{"next":{"${'$'}ref":"#/${'$'}defs/N"}}}}}""",
@@ -131,8 +129,8 @@ class StrictToolsTest {
         val accepted = """{"type":"object","properties":{"at":{"type":"string","format":"date-time"},"n":{"type":"integer","default":5},""" +
             """"code":{"type":"string","pattern":"^[A-Z]{3}${d}"},"limit":{"anyOf":[{"type":"integer"},{"type":"null"}]}},"required":["at"]}"""
         assertEquals(json(accepted.dropLast(1) + ""","additionalProperties":false}"""), StrictSchema.anthropic(json(accepted)))
-        // 400 "not supported": minimum on an integer.
-        assertNull(StrictSchema.anthropic(json("""{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}""")))
+        // 400 "not supported": minimum on an integer. It's never sent: it moves into the description (next test).
+        assertFalse("minimum" in StrictSchema.anthropic(json("""{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}"""))!!.toString())
         // A pattern with lookaround or a backreference isn't in the supported regex subset.
         assertNull(StrictSchema.anthropic(json("""{"type":"object","properties":{"s":{"type":"string","pattern":"(a)\\1"}}}""")))
     }
@@ -186,5 +184,51 @@ class StrictToolsTest {
         assertFalse("\"strict\":true" in ft.buildBody(request(listOf(spec("both", all)))).toString())
         val responses = OpenAiResponsesModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "ft:gpt-4.1-mini:acme::abc"), "k")
         assertFalse("\"strict\":true" in responses.buildBody(request(listOf(spec("both", all)))).toString())
+    }
+
+    @Test
+    fun `Anthropic - bounds it doesn't take move into the description in words, zod's sentinels without a word`() {
+        // pydantic (fetch): ge/le, a URL's length.
+        val fetch = json(
+            """{"type":"object","properties":{"url":{"type":"string","format":"uri","minLength":1,"maxLength":2083,"description":"URL to fetch"},""" +
+                """"max_length":{"type":"integer","default":5000,"minimum":1,"maximum":999999,"description":"Maximum number of characters to return"}},"required":["url"]}""",
+        )
+        assertEquals(
+            json(
+                """{"type":"object","properties":{"url":{"type":"string","format":"uri","description":"URL to fetch. Must be at least 1 and at most 2083 characters long."},""" +
+                    """"max_length":{"type":"integer","default":5000,"description":"Maximum number of characters to return. Must be at least 1 and at most 999999."}},"required":["url"],"additionalProperties":false}""",
+            ),
+            StrictSchema.anthropic(fetch),
+        )
+        // zod 4 (.int().min(0), .int().positive()): the ±(2^53 − 1) half says nothing.
+        val zod = json(
+            """{"type":"object","properties":{"head":{"type":"integer","minimum":0,"maximum":9007199254740991},"depth":{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991,"description":"How many levels"},""" +
+                """"n":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991}}}""",
+        )
+        val props = StrictSchema.anthropic(zod)!!.getValue("properties").jsonObject
+        assertEquals(json("""{"type":"integer","description":"Must be at least 0."}"""), props["head"])
+        assertEquals(json("""{"type":"integer","description":"How many levels. Must be greater than 0."}"""), props["depth"])
+        assertEquals(json("""{"type":"integer"}"""), props["n"])
+        // Item counts: minItems 0 or 1 stays (supported); more, and maxItems, move. multipleOf moves.
+        val arrays = json(
+            """{"type":"object","properties":{"one":{"type":"array","items":{"type":"string"},"minItems":1},"two":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":5},""" +
+                """"step":{"type":"number","multipleOf":0.5}},"required":["one"]}""",
+        )
+        val a = StrictSchema.anthropic(arrays)!!.getValue("properties").jsonObject
+        assertEquals(json("""{"type":"array","items":{"type":"string"},"minItems":1}"""), a["one"])
+        assertEquals(json("""{"type":"array","items":{"type":"string"},"description":"Must have at least 2 and at most 5 items."}"""), a["two"])
+        assertEquals(json("""{"type":"number","description":"Must be a multiple of 0.5."}"""), a["step"])
+        // A description that already says it isn't told twice (mcp-server-git's context_lines).
+        val said = json("""{"type":"object","properties":{"context_lines":{"type":"integer","minimum":0,"description":"Number of context lines. Must be at least 0. Defaults to 3."}}}""")
+        assertEquals(
+            json("""{"type":"integer","description":"Number of context lines. Must be at least 0. Defaults to 3."}"""),
+            StrictSchema.anthropic(said)!!.getValue("properties").jsonObject["context_lines"],
+        )
+        // A property or definition named like a keyword is a name, not a bound.
+        val named = json("""{"type":"object","properties":{"minimum":{"type":"integer","maximum":3}},"required":["minimum"]}""")
+        assertEquals(json("""{"type":"object","properties":{"minimum":{"type":"integer","description":"Must be at most 3."}},"required":["minimum"],"additionalProperties":false}"""), StrictSchema.anthropic(named))
+        // OpenAI takes these bounds as they are (structured-outputs, "Supported properties").
+        val openAi = json("""{"type":"object","properties":{"q":{"type":"string","minLength":1,"maxLength":5},"n":{"type":"integer","minimum":1}},"required":["q","n"]}""")
+        assertEquals(json(openAi.toString().dropLast(1) + ""","additionalProperties":false}"""), StrictSchema.openAi(openAi))
     }
 }
