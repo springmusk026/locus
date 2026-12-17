@@ -29,8 +29,11 @@ sealed interface Attention {
     /** What the banner and the chat lists say it waits for. */
     val kind: WaitingKind
 
-    /** Locus's approval request (its own agent's or a helper's). */
-    data class Approval(val request: ApprovalRequest) : Attention {
+    /**
+     * Locus's approval request (its own agent's or a helper's). [parked]: its run stopped waiting for it
+     * (docs/design/approvals-waiting.md, "Parked approvals"); it alerted when it was first asked, so never again.
+     */
+    data class Approval(val request: ApprovalRequest, val parked: Boolean = false) : Attention {
         override val chatId: String get() = request.conversationId
         override val id: String get() = "approval:${request.callId}"
         override val kind: WaitingKind get() = WaitingKind.APPROVAL
@@ -81,6 +84,9 @@ sealed interface Attention {
 
     /** A coding agent's ask, not Locus's own. */
     val fromAgent: Boolean get() = this is AgentPermission || this is AgentQuestion || this is AgentSignIn
+
+    /** Its notification never sounds: a parked approval, posted again quietly after a restart. */
+    val quiet: Boolean get() = this is Approval && parked
 }
 
 /** What one agent chat asks of the user now, from its session's state ([dev.locus.core.data.acp.ExternalAgents.asks]). */
@@ -107,7 +113,7 @@ data class AttentionItem(val attention: Attention, val since: Long) {
 fun attentionOf(states: Map<String, RunState>, agents: Map<String, AgentAsks>): List<Attention> = buildList {
     for ((chatId, s) in states) {
         if (s.scheduled) continue
-        s.approvals.forEach { add(Attention.Approval(it)) }
+        s.approvals.forEach { add(Attention.Approval(it, parked = it.callId == s.parked?.callId)) }
         s.questions.forEach { add(Attention.Question(it)) }
         s.budgetPause?.let { add(Attention.Budget(chatId, it)) }
     }

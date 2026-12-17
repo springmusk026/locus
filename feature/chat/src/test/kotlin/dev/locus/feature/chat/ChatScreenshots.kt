@@ -216,6 +216,20 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 7, approvals = listOf(request)), todos = Fx.runningTodos))
     }
 
+    /** Its run parked (docs/design/approvals-waiting.md, "Parked approvals"): nothing runs, the card says until when it waits. */
+    @Test
+    fun approvalParked() = snap("chat-approval-parked") {
+        val parked = dev.locus.core.data.agent.ParkedApproval(emailRequest, since = 0L, expiresAt = 1_798_200_000_000L)
+        Chat(Fx.state(waitingItems, run = RunState(running = false, approvals = listOf(emailRequest), parked = parked)))
+    }
+
+    /** Nobody answered within 7 days: the card stays, unanswerable, until dismissed. */
+    @Test
+    fun approvalParkedExpired() = snap("chat-approval-parked-expired") {
+        val parked = dev.locus.core.data.agent.ParkedApproval(emailRequest, since = 0L, expiresAt = 1_798_200_000_000L, expired = true)
+        Chat(Fx.state(waitingItems, run = RunState(running = false, parked = parked)))
+    }
+
     private val emailRequest = ApprovalRequest(
         conversationId = "c",
         callId = "t6",

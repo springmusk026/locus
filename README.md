@@ -128,19 +128,19 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/chat-code.png" alt="A reply with highlighted code, its output and the file the agent created" width="200"></td>
-    <td><img src="docs/screenshots/subagents.png" alt="Two researcher helpers working in parallel" width="200"></td>
-    <td><img src="docs/screenshots/terminal.png" alt="The live terminal panel" width="200"></td>
+    <td><img src="docs/screenshots/chat-code.png" alt="A reply with highlighted code and the files the agent sent, in a compact list" width="200"></td>
+    <td><img src="docs/screenshots/coding-agent.png" alt="Claude as a coding agent: its plan, its steps and a permission card showing the diff" width="200"></td>
+    <td><img src="docs/screenshots/needs-you.png" alt="Home: Needs you with an approval, a question, a scheduled task's proposal and its result" width="200"></td>
+    <td><img src="docs/screenshots/terminal.png" alt="The Linux terminal with tabs and extra keys" width="200"></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/browser-panel.png" alt="The agent's browser above the chat" width="200"></td>
+    <td><img src="docs/screenshots/workspace.png" alt="The workspace with Linux, connected folders and files" width="200"></td>
+    <td><img src="docs/screenshots/model-picker.png" alt="Choosing a model across providers, coding agents and an on-device model" width="200"></td>
+    <td><img src="docs/screenshots/connectors.png" alt="Library: remote MCP servers as connectors" width="200"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/model-picker.png" alt="Choosing a model across providers, including a ChatGPT plan and on-device Gemma" width="200"></td>
-    <td><img src="docs/screenshots/integrations.png" alt="Integrations and their connection state" width="200"></td>
-    <td><img src="docs/screenshots/activity.png" alt="Activity grouping actions into runs" width="200"></td>
-    <td><img src="docs/screenshots/insights.png" alt="Insights: tokens, speed and usage by model" width="200"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/workspace.png" alt="The workspace's folders and files with file-type icons" width="200"></td>
+    <td><img src="docs/screenshots/insights.png" alt="Insights: tokens, speed and use by model" width="200"></td>
   </tr>
 </table>
 

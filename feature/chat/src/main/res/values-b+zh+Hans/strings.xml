@@ -110,6 +110,11 @@
     <string name="chat_receipt_outcome_refused">模型拒绝</string>
     <string name="chat_receipt_outcome_step_limit">已达步数上限</string>
     <string name="chat_receipt_outcome_interrupted">已中断</string>
+    <string name="chat_parked_title">已暂存 — 等待你的批准</string>
+    <string name="chat_parked_byline">任务停在这里，你回答后继续。等待至 %1$s。</string>
+    <string name="chat_parked_expired_title">批准已过期</string>
+    <string name="chat_parked_expired_byline">7 天内无人回答，所以没有执行。</string>
+    <string name="chat_receipt_outcome_parked">等待你的批准</string>
     <string name="chat_receipt_cost_unknown_short">费用未知</string>
     <string name="chat_receipt_tests_failed">测试失败</string>
     <string name="chat_receipt_tests_timed_out">测试超时</string>

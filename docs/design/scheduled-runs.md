@@ -175,6 +175,8 @@ model again with nothing new.
 
 A scheduled or triggered run is still read-only, but a call to `email_send`, `calendar_create` or a workspace `write_file` that would be refused is recorded as a proposal instead, for the user to approve or decline in Needs you on home; the run is told it was proposed and says so in its answer. Approving runs exactly that call once, later, through the normal checks. Everything else is refused as before. See [needs you](needs-you.md).
 
+**Parked approvals.** A scheduled or triggered run never asks, so it never [parks](approvals-waiting.md#parked-approvals). After the user takes a run's chat over, a card there can park like any chat's; the next occurrence runs in a new chat anyway, so it isn't skipped or held up (decided: run anyway). That chat's receipt says "Waiting for your approval".
+
 ## Taking over a run
 
 A scheduled or triggered run happens in a chat of its own, which the user can open while it works (from Needs you, the task's row or the chat list). Before, a message sent there waited in the queue until the run ended, and Stop did nothing (the worker owns the run's end). Now the user can take over:

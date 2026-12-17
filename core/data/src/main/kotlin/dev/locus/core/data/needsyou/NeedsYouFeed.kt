@@ -42,7 +42,14 @@ sealed interface Waiting {
     /** Its key in a list. */
     val key: String
 
-    data class Approval(val request: ApprovalRequest, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
+    /** [parked]: its run stopped waiting and goes on when it's answered (docs/design/approvals-waiting.md, "Parked approvals"). */
+    data class Approval(
+        val request: ApprovalRequest,
+        override val chatTitle: String,
+        override val redacted: Boolean,
+        override val since: Long,
+        val parked: Boolean = false,
+    ) : Waiting {
         override val chatId: String get() = request.conversationId
         override val key: String get() = "approval:${request.callId}"
     }
@@ -129,7 +136,7 @@ fun needsYouFeed(
             val redact = lock.redactInApp(chatId)
             state.approvals.forEach { r ->
                 val key = "approval:${r.callId}"
-                add(Waiting.Approval(r, title(chatId), redact, firstSeen(key)))
+                add(Waiting.Approval(r, title(chatId), redact, firstSeen(key), parked = r.callId == state.parked?.callId))
             }
             state.questions.forEach { q ->
                 add(Waiting.Question(q, title(q.chatId), lock.redactInApp(q.chatId), firstSeen("question:${q.callId}")))

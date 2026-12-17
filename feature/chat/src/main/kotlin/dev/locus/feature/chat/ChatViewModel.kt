@@ -1413,6 +1413,9 @@ class ChatViewModel @AssistedInject constructor(
     /** Deny, with the user's reason for the agent (the card's "Deny with a reason"). */
     fun denyWithReason(callId: String, reason: String) = runner.denyWithReason(callId, reason)
 
+    /** Dismisses this chat's parked approval without answering it (docs/design/approvals-waiting.md, "Parked approvals"). */
+    fun dismissParked() = runner.dismissParked(conversationId)
+
     fun answerQuestion(callId: String, answer: dev.locus.core.agent.tools.QuestionAnswer) {
         runner.answerQuestion(callId, answer)
     }
