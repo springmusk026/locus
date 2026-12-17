@@ -58,6 +58,17 @@ internal class ExternalChatActions(
     val unsent: UnsentActions = UnsentActions(),
     /** Closes the dock's note about files that couldn't go. */
     val onDismissAttachNotice: () -> Unit = {},
+    /** The messages queued while the agent works ([dev.locus.core.data.acp.ExternalChatState.queue]). */
+    val queue: ExternalQueueActions = ExternalQueueActions(),
+)
+
+/** A queued message's Edit (with its new text), Remove and Send now; the not-sent banner's Send and Discard. */
+internal class ExternalQueueActions(
+    val edit: (id: String, text: String) -> Unit = { _, _ -> },
+    val remove: (id: String) -> Unit = {},
+    val sendNow: (id: String) -> Unit = {},
+    val send: () -> Unit = {},
+    val discard: () -> Unit = {},
 )
 
 /** Send again, or Discard (which gives the text back, for the box), for a message that didn't reach the agent. */
@@ -159,4 +170,6 @@ internal class TranscriptParts(
     /** The model a reply is reported as ([externalModel]); the rows, for the message a reply answered. */
     val reportModel: String = agentName,
     val rows: List<ExternalRow> = emptyList(),
+    /** The queued bubbles' buttons. */
+    val queue: QueueRowActions = QueueRowActions(),
 )

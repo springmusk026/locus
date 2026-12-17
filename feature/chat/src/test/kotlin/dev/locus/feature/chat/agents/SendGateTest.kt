@@ -7,30 +7,35 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Sends go one at a time: a second Send while the first is still uploading its files is refused, not reordered or lost. */
+/** Sends go in order: a second Send while the first is still uploading its files waits for it, never overtakes or vanishes. */
 class SendGateTest {
     @Test
-    fun `a second send while the first uploads is refused at once, and taken after`() = runTest {
+    fun `a second send while the first uploads is taken and goes after it`() = runTest {
         val gate = SendGate(backgroundScope)
         val upload = CompletableDeferred<Unit>()
         val sent = mutableListOf<String>()
-        assertTrue(gate.offer { upload.await(); sent += "first" })
+        gate.offer { upload.await(); sent += "first" }
         // Busy from the moment it's taken, before any upload has finished.
         assertTrue(gate.busy)
-        assertFalse(gate.offer { sent += "second" }, "refused, so its text goes back in the box")
+        gate.offer { sent += "second" }
+        testScheduler.runCurrent()
+        assertEquals(emptyList(), sent, "the second waits for the first's files")
         upload.complete(Unit)
         testScheduler.runCurrent()
         assertFalse(gate.busy)
-        assertTrue(gate.offer { sent += "third" })
+        gate.offer { sent += "third" }
         testScheduler.runCurrent()
-        assertEquals(listOf("first", "third"), sent)
+        assertEquals(listOf("first", "second", "third"), sent)
     }
 
     @Test
-    fun `a send that fails frees the gate`() = runTest {
+    fun `a send that fails doesn't hold the next`() = runTest {
         val gate = SendGate(backgroundScope)
-        assertTrue(gate.offer { error("upload refused") })
+        val sent = mutableListOf<String>()
+        gate.offer { error("upload refused") }
+        gate.offer { sent += "next" }
         testScheduler.runCurrent()
         assertFalse(gate.busy)
+        assertEquals(listOf("next"), sent)
     }
 }

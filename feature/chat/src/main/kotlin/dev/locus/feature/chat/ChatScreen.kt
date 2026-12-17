@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,7 +51,6 @@ import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.Sizes
-import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.codeSpans
@@ -2125,7 +2123,7 @@ internal fun UserBubble(
 
 /**
  * A message the user sent while the agent worked, waiting to join the chat: dimmed, with when it goes,
- * and Edit and Cancel until then.
+ * and Edit and Cancel until then ([dev.locus.feature.chat.QueuedBubble], shared with coding-agent chats).
  */
 @Composable
 private fun QueuedBubble(
@@ -2135,34 +2133,14 @@ private fun QueuedBubble(
     onEdit: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+    QueuedBubble(
+        text = queued.text,
+        label = stringResource(if (running) R.string.chat_screen_queued_running else R.string.chat_screen_queued_idle),
+        editing = editing,
+        actions = listOf(QueuedAction(stringResource(R.string.chat_screen_edit), onEdit), QueuedAction(stringResource(R.string.chat_screen_cancel), onCancel)),
+    ) {
         SentAttachments(queued.attachments)
         queued.result?.let(dev.locus.core.browser.PickedElement::shownIn)?.let { PickedElementChip(it) }
-        if (queued.text.isNotBlank()) {
-            Surface(
-                // Not in the chat yet: dimmer than a sent message.
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = Emphasis.disabled),
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shape = UserBubbleShape,
-                border = androidx.compose.foundation.BorderStroke(
-                    Stroke.regular,
-                    MaterialTheme.colorScheme.primary.copy(alpha = if (editing) 0.8f else 0.25f),
-                ),
-                modifier = Modifier.widthIn(max = Sizes.readable),
-            ) {
-                Text(queued.text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.rowTitle)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The label wraps; the buttons keep their natural width.
-            SupportingText(
-                stringResource(if (running) R.string.chat_screen_queued_running else R.string.chat_screen_queued_idle),
-                Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelSmall,
-            )
-            TextButton(onClick = onEdit) { Text(stringResource(R.string.chat_screen_edit)) }
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.chat_screen_cancel)) }
-        }
     }
 }
 
