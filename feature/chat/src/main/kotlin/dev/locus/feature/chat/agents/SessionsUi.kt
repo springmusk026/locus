@@ -2,14 +2,28 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AcpSessionPage
+import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
@@ -29,7 +43,21 @@ internal sealed interface SessionsUi {
         val refreshing: Boolean = false,
         /** Asking again failed: the list is the last one Locus got. */
         val refreshFailed: Boolean = false,
-    ) : SessionsUi
+        /** A session being deleted (session/delete), or the one that couldn't be. */
+        val deletion: Deletion? = null,
+        /** Sessions deleted while the sheet is open: kept out of a list the agent made before it deleted them. */
+        val gone: Set<String> = emptySet(),
+    ) : SessionsUi {
+        /** [sessionId]'s delete went through ([error] null: it leaves the list) or failed with [error]. */
+        fun deleted(sessionId: String, error: Throwable?): Loaded = if (error == null) {
+            copy(sessions = sessions.filter { it.sessionId != sessionId }, deletion = null, gone = gone + sessionId)
+        } else {
+            copy(deletion = Deletion(sessionId, busy = false, error = error.message ?: error.javaClass.simpleName))
+        }
+    }
+
+    /** Deleting [sessionId]: [busy] while the agent is asked, then [error] when it refused. */
+    data class Deletion(val sessionId: String, val busy: Boolean, val error: String? = null)
 
     data class Failed(val message: String) : SessionsUi
 
@@ -46,8 +74,14 @@ internal sealed interface SessionsUi {
             if (now == null) return null
             val shown = now as? Loaded
             val before = shown?.sessions.takeIf { cursor != null }.orEmpty()
+            // A delete running or refused, and the sessions deleted, outlast a new answer.
+            val deletion = shown?.deletion
+            val gone = shown?.gone.orEmpty()
             return result.fold(
-                onSuccess = { page -> Loaded((before + page.sessions).filter { it.sessionId != own }.distinctBy { it.sessionId }, page.next) },
+                onSuccess = { page ->
+                    val sessions = (before + page.sessions).filter { it.sessionId != own && it.sessionId !in gone }.distinctBy { it.sessionId }
+                    Loaded(sessions, page.next, deletion = deletion, gone = gone)
+                },
                 onFailure = { e ->
                     when {
                         shown != null && cursor == null -> shown.copy(refreshing = false, refreshFailed = true)
@@ -69,5 +103,58 @@ internal fun RefreshLine(state: SessionsUi.Loaded, onRetry: () -> Unit) {
             StatusLine(stringResource(R.string.external_sessions_refresh_failed), Tone.Caution, Modifier.weight(1f))
             TextButton(onClick = onRetry) { Text(stringResource(R.string.external_retry)) }
         }
+    }
+}
+
+/**
+ * The sessions, each opening as its own chat. With [onDelete], each row has Delete, asked first in a sheet that shows the
+ * agent working and its refusal; a session it deleted leaves the list and the sheet closes.
+ */
+@Composable
+internal fun SessionRows(
+    agentName: String,
+    state: SessionsUi.Loaded,
+    onOpen: (AcpSessionInfo) -> Unit,
+    onDelete: ((AcpSessionInfo) -> Unit)?,
+    /** The session whose Delete is asked about as the list first shows (previews). */
+    initiallyAsking: String? = null,
+) {
+    var asking by rememberSaveable { mutableStateOf(initiallyAsking) }
+    // The delete state as the sheet was opened: an error from an earlier ask isn't this ask's.
+    var before by remember { mutableStateOf<SessionsUi.Deletion?>(null) }
+    CardGroup {
+        state.sessions.forEachIndexed { i, s ->
+            if (i > 0) GroupDivider()
+            val title = s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled)
+            ListRow(
+                title = title,
+                subtitle = listOfNotNull(s.updatedAt?.let(::sessionTime), s.cwd).joinToString(" · "),
+                onClick = { onOpen(s) },
+                trailing = {
+                    if (onDelete != null) {
+                        IconButton(onClick = { before = state.deletion; asking = s.sessionId }) {
+                            Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.external_sessions_delete_named, title))
+                        }
+                    }
+                    RowChevron()
+                },
+            )
+        }
+    }
+    val target = state.sessions.firstOrNull { it.sessionId == asking }
+    // Deleted (gone from the list) or the list changed under it: nothing left to ask about.
+    LaunchedEffect(target, asking) { if (asking != null && target == null) asking = null }
+    if (target != null && onDelete != null) {
+        val deletion = state.deletion?.takeIf { it.sessionId == target.sessionId && it !== before }
+        ConfirmSheet(
+            title = stringResource(R.string.external_sessions_delete_title),
+            message = stringResource(R.string.external_sessions_delete_body, agentName),
+            confirmLabel = stringResource(R.string.external_sessions_delete),
+            onConfirm = { onDelete(target) },
+            onDismiss = { asking = null },
+            tone = Tone.Critical,
+            busy = deletion?.busy == true,
+            error = deletion?.error,
+        )
     }
 }

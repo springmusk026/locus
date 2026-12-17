@@ -158,7 +158,11 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
     }
     if (sessions != null) {
-        SessionsSheet(header.spec.name, sessions, onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide)
+        SessionsSheet(
+            header.spec.name, sessions,
+            onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
+            onDelete = actions.sessions.onDelete.takeIf { state.agent?.deleteSession == true },
+        )
     }
 }
 

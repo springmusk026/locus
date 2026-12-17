@@ -759,6 +759,12 @@ class ExternalAgents @Inject constructor(
             .also { if (cursor == null) sessionLists[listKey(session)] = it }
             .also { titlesFrom(session.spec.id, (session.where as? ExternalWhere.Ssh)?.hostId, it) }
 
+    /** Deletes [session]'s agent's earlier session [sessionId] ([ExternalAgentSession.deleteSession]); the kept list forgets it. */
+    suspend fun deleteSessionOf(session: ExternalAgentSession, sessionId: String) {
+        AcpTimings.time(session.chatId, "session/delete") { session.deleteSession(sessionId) }
+        sessionLists.computeIfPresent(listKey(session)) { _, page -> page.copy(sessions = page.sessions.filter { it.sessionId != sessionId }) }
+    }
+
     /**
      * The titles the agent lists its sessions with name the chats that go on with them (docs/design/external-agents.md,
      * "Titles"), as its live title would: an open chat through its session, another from its stored transcript.
