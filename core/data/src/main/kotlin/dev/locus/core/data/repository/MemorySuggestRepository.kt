@@ -99,7 +99,7 @@ class MemorySuggestRepository @Inject constructor(
             onRequest(i + 1)
             val answer = helper.complete(
                 s.provider(s.defaultProviderId), MemorySuggest.prompt(batch, existing, now),
-                maxOutputTokens = MemorySuggest.OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS, source = UsageSource.MEMORY_SUGGEST,
+                maxOutputTokens = MemorySuggest.OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS, source = UsageSource.MEMORY_SUGGEST, forChat = false,
             )
             when (val parsed = answer?.let { MemorySuggest.parse(it, batch, taken, firstId = proposals.size + 1) }) {
                 null -> noAnswer++
