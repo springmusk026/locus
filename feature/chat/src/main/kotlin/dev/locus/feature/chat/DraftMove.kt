@@ -1,6 +1,9 @@
 package dev.locus.feature.chat
 
 import dev.locus.core.data.repository.ChatDrafts
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.ImportedChats
@@ -48,6 +51,10 @@ internal object DraftMoves {
         existing?.takeIf { it.isNotBlank() }?.let { "${it.trimEnd()}\n\n$moved" } ?: moved
 }
 
+/** "Move draft to…" (docs/design/move-draft.md): the chats it can go to (null while they load), and moving it to one (null: a new chat). */
+@androidx.compose.runtime.Stable
+internal class DraftMoveActions(val targets: Flow<List<DraftTarget>?>, val move: (to: String?) -> Unit)
+
 /** What a chat's composer has to do after a draft moved (docs/design/move-draft.md). */
 internal sealed interface DraftEvent {
     /** This chat's draft, [text], is now chat [to]'s: empty the box if it still holds it, and open that chat. */
@@ -82,19 +89,18 @@ internal class DraftMover(
         } else {
             chats(to)?.takeIf { !it.external && !it.temporary && !ImportedChats.isImported(it.id) } ?: throw DraftTargetGone()
         }
-        val files = try {
-            attachments.map { place(it, target) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (to == null) delete(target.id)
-            throw e
+        var files: List<Part.Attachment>? = null
+        try {
+            files = attachments.map { place(it, target) }
+        } finally {
+            // A file that couldn't be placed: the chat made for it goes again, even when the move was cancelled.
+            if (files == null && to == null) withContext(NonCancellable) { delete(target.id) }
         }
         // The target's draft is written (memory now, disk queued) before the caller clears the source's, on
         // the same writer, so a process killed in between leaves the draft in both chats, never in neither.
         if (text.isNotBlank()) drafts.set(target.id, DraftMoves.merged(drafts.get(target.id), text))
         // A composer already open on the target adds it to what it shows; one opened later reads the draft.
-        drafts.hand(target.id, text, files)
+        drafts.hand(target.id, text, files.orEmpty())
         return target.id
     }
 }

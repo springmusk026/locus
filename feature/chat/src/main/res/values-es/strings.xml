@@ -719,7 +719,7 @@
     <string name="chat_draft_move_recent">Chats recientes</string>
     <string name="chat_draft_move_locked_note">Un chat bloqueado pide el bloqueo del teléfono al abrirse.</string>
     <string name="chat_draft_move_untitled">Chat sin título</string>
-    <string name="chat_draft_move_has_draft">Tiene un borrador; este va después</string>
+    <string name="chat_draft_move_has_draft">Tiene un borrador: este va después</string>
     <string name="chat_draft_move_failed">No se pudo mover el borrador. Sigue aquí, con sus archivos.</string>
     <string name="chat_draft_move_gone">Ese chat se eliminó, así que el borrador sigue aquí.</string>
     <string name="chat_composer_plan_hint">Primero mira y propone un plan; nada cambia hasta que lo apruebes.</string>

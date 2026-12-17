@@ -694,7 +694,7 @@
     <string name="chat_draft_move_recent">Recent chats</string>
     <string name="chat_draft_move_locked_note">A locked chat asks for your phone\'s lock when it opens.</string>
     <string name="chat_draft_move_untitled">Untitled chat</string>
-    <string name="chat_draft_move_has_draft">Has a draft; this one goes after it</string>
+    <string name="chat_draft_move_has_draft">Has a draft: this goes after it</string>
     <string name="chat_draft_move_failed">Couldn\'t move the draft. It\'s still here, with its files.</string>
     <string name="chat_draft_move_gone">That chat was deleted, so the draft is still here.</string>
     <string name="chat_composer_plan_hint">Look first and propose a plan; nothing changes until you approve.</string>

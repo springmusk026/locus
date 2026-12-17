@@ -205,11 +205,7 @@ object SkillImport {
         // SKILL.md is what the model follows: hidden characters (Unicode tags, bidi controls, zero-width
         // text) come out before anything reads it, so the review shows exactly what the model will get.
         val cleaned = dev.locus.core.model.HiddenText.clean(md.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
-        // A name in another script is valid Agent Skills (its reference validator takes Unicode letters), but
-        // Locus's folders and tool arguments use latin ids: the skill gets one made from its name.
-        val declared = SkillFrontmatter.parse(cleaned.text)?.first?.get("name")?.trim()
-            ?.takeIf { it.isNotEmpty() && !AgentHome.SKILL_NAME.matches(it) }
-        val text = declared?.let { SkillFrontmatter.rename(cleaned.text, TitleIds.from(it, "skill")) } ?: cleaned.text
+        val (text, declared) = withLatinName(cleaned.text)
         val front = SkillFrontmatter.validate(text)
         val manifest = SkillManifest.parse(text)
         manifest.hash?.let { declared ->
@@ -221,6 +217,18 @@ object SkillImport {
         val pinned = source.copy(version = manifest.version, contentHash = SkillManifest.contentHash(text, others))
         val hiddenInFiles = others.mapNotNull { (path, bytes) -> hiddenIn(bytes)?.let { path to it } }.toMap()
         return SkillBundle(front.getValue("name").trim(), front.getValue("description").trim(), text, others, pinned, manifest, cleaned.removed, hiddenInFiles, declared)
+    }
+
+    /**
+     * SKILL.md [text] named with a Locus id, and the name it declared when that wasn't one. A name in another script
+     * is valid Agent Skills (its reference validator takes Unicode letters), but Locus's folders and tool arguments
+     * use latin ids: the skill gets one made from its name.
+     */
+    private fun withLatinName(text: String): Pair<String, String?> {
+        val declared = SkillFrontmatter.parse(text)?.first?.get("name")?.trim()
+            ?.takeIf { it.isNotEmpty() && !AgentHome.SKILL_NAME.matches(it) }
+            ?: return text to null
+        return SkillFrontmatter.rename(text, TitleIds.from(declared, "skill")) to declared
     }
 
     /** How many hidden characters a text file holds; null for none, or for a file that isn't UTF-8 text. */

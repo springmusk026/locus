@@ -16,8 +16,8 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
   home (its draft already becomes a new chat), not on an imported archive (it takes no messages), and not while a
   sent message is being edited (the box then holds the edit).
 - **The sheet** ("Move draft to…"): **New chat** first ("Starts with this draft, in this chat's project if it has
-  one"), then **Recent chats**: up to 30 other chats, newest first, with their project and "Has a draft; this one
-  goes after it" when they have one. Loading says "Loading chats…"; with no other chats, "No other chats yet. Start a
+  one"), then **Recent chats**: up to 30 other chats, newest first, with their project and "Has a draft: this goes
+  after it" when they have one (rows wrap to two lines). Loading says "Loading chats…"; with no other chats, "No other chats yet. Start a
   new one with this draft."
 - **Picking a chat** closes the sheet, moves the text and attached files, empties this composer and opens the chat
   it went to, with the draft in its box and the files above it. Back returns to the chat it came from. When that

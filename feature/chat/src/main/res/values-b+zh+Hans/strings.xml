@@ -645,7 +645,7 @@
     <string name="chat_draft_move_recent">最近的对话</string>
     <string name="chat_draft_move_locked_note">已锁定的对话打开时会要求解锁手机。</string>
     <string name="chat_draft_move_untitled">未命名对话</string>
-    <string name="chat_draft_move_has_draft">已有草稿；此草稿会接在后面</string>
+    <string name="chat_draft_move_has_draft">已有草稿：此草稿接在后面</string>
     <string name="chat_draft_move_failed">无法移动草稿。草稿和文件仍在这里。</string>
     <string name="chat_draft_move_gone">那个对话已被删除，草稿仍在这里。</string>
     <string name="chat_composer_plan_hint">先查看并提出计划；在你批准之前不会有任何更改。</string>

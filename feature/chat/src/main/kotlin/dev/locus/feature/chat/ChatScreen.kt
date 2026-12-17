@@ -379,12 +379,10 @@ fun ChatRoute(
         inProject = mentions.inProject,
         agents = agentPicker,
         agentActions = agentActions,
+        // Not on an imported archive: it takes no messages.
         moveDraft = moveDraft.takeIf { state.importedFrom == null },
         draftEvent = draftEvent,
-        onDraftEvent = { event ->
-            viewModel.draftEventDone(event)
-            if (event is DraftEvent.MovedAway) onOpenMovedDraft(event.to)
-        },
+        onDraftEvent = rememberDraftEvents(viewModel, onOpenMovedDraft),
     )
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
@@ -718,7 +716,8 @@ internal fun ChatScreen(
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
-    LaunchedEffect(draftEvent) { draftEvent?.let { ui.apply(it); onDraftEvent(it) } }
+    val draftEventDone by androidx.compose.runtime.rememberUpdatedState(onDraftEvent)
+    LaunchedEffect(draftEvent) { draftEvent?.let { ui.apply(it); draftEventDone(it) } }
     // Back leaves an edit (restoring the draft) or the Aside switch before it leaves the chat (#319).
     androidx.activity.compose.BackHandler(enabled = ui.editingAny || ui.asideOn) {
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false

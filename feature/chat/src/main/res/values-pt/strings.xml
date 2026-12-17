@@ -719,7 +719,7 @@
     <string name="chat_draft_move_recent">Conversas recentes</string>
     <string name="chat_draft_move_locked_note">Uma conversa bloqueada pede o bloqueio do telefone ao abrir.</string>
     <string name="chat_draft_move_untitled">Conversa sem título</string>
-    <string name="chat_draft_move_has_draft">Tem um rascunho; este vai depois dele</string>
+    <string name="chat_draft_move_has_draft">Tem um rascunho: este vai depois</string>
     <string name="chat_draft_move_failed">Não foi possível mover o rascunho. Ele continua aqui, com os arquivos.</string>
     <string name="chat_draft_move_gone">Esse chat foi excluído, então o rascunho continua aqui.</string>
     <string name="chat_composer_plan_hint">Primeiro olha e propõe um plano; nada muda até você aprovar.</string>

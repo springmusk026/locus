@@ -885,14 +885,16 @@ class ChatViewModel @AssistedInject constructor(
         )
         viewModelScope.launch {
             try {
-                val moved = mover.move(conversationId, text, files, to)
-                draft.replace("")
-                pending.update { it - files.toSet() }
-                _draftEvent.value = DraftEvent.MovedAway(moved, text)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _notice.value = UiText.Res(if (e is DraftTargetGone) R.string.chat_draft_move_gone else R.string.chat_draft_move_failed)
+                runCatching { mover.move(conversationId, text, files, to) }
+                    .onSuccess { moved ->
+                        draft.replace("")
+                        pending.update { it - files.toSet() }
+                        _draftEvent.value = DraftEvent.MovedAway(moved, text)
+                    }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        _notice.value = UiText.Res(if (e is DraftTargetGone) R.string.chat_draft_move_gone else R.string.chat_draft_move_failed)
+                    }
             } finally {
                 movingDraft = false
             }

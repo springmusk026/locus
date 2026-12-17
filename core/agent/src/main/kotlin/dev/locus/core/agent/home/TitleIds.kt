@@ -27,10 +27,12 @@ object TitleIds {
         val latin = NOT_ID.replace(folded, "-").trim('-')
         // Letters or digits the id couldn't keep: anything of another script left after folding.
         val dropped = WORD.containsMatchIn(NOT_ID_KEEP.replace(folded, ""))
-        if (!dropped && latin.isNotEmpty()) return latin.take(maxLength).trim('-')
-        val tag = tag(trimmed)
-        val head = latin.ifEmpty { fallback }.take(maxLength - TAG_HEX - 1).trim('-').ifEmpty { fallback.take(maxLength - TAG_HEX - 1) }
-        return "$head-$tag"
+        val room = maxLength - TAG_HEX - 1
+        return if (!dropped && latin.isNotEmpty()) {
+            latin.take(maxLength).trim('-')
+        } else {
+            "${latin.ifEmpty { fallback }.take(room).trim('-').ifEmpty { fallback.take(room) }}-${tag(trimmed)}"
+        }
     }
 
     /** Latin letters that don't fold to a-z by dropping a mark: written out as they usually are in ASCII. */

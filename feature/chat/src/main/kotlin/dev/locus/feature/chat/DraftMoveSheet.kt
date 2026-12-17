@@ -1,8 +1,8 @@
 package dev.locus.feature.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.CardGroup
@@ -14,11 +14,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import kotlinx.coroutines.flow.Flow
-
-/** "Move draft to…" (docs/design/move-draft.md): the chats it can go to, and moving it to one (null: a new chat). */
-@Stable
-internal class DraftMoveActions(val targets: Flow<List<DraftTarget>?>, val move: (to: String?) -> Unit)
 
 /** The sheet behind the + sheet's "Move draft to…": a new chat first, then recent chats. */
 @Composable
@@ -39,6 +34,7 @@ internal fun MoveDraftSheetContent(targets: List<DraftTarget>?, onPick: (String?
             ListRow(
                 title = stringResource(R.string.chat_draft_move_new),
                 subtitle = stringResource(R.string.chat_draft_move_new_hint),
+                subtitleMaxLines = 2,
                 onClick = { onPick(null) },
                 leading = { IconTile(LocusIcons.Add) },
             )
@@ -75,7 +71,21 @@ private fun DraftTargetRow(target: DraftTarget, onClick: () -> Unit) {
     ListRow(
         title = title,
         subtitle = subtitle,
+        subtitleMaxLines = 2,
+        titleMaxLines = 2,
         onClick = onClick,
         leading = { IconTile(if (target.redacted) LocusIcons.Lock else LocusIcons.Chats) },
     )
+}
+
+/** What the chat does once its composer handled a draft event: a draft moved away opens the chat it went to. */
+@Composable
+internal fun rememberDraftEvents(viewModel: ChatViewModel, open: (String) -> Unit): (DraftEvent) -> Unit {
+    val opener by androidx.compose.runtime.rememberUpdatedState(open)
+    return remember(viewModel) {
+        { event ->
+            viewModel.draftEventDone(event)
+            if (event is DraftEvent.MovedAway) opener(event.to)
+        }
+    }
 }
