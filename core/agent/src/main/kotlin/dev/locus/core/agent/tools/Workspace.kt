@@ -200,11 +200,20 @@ class Workspace(
      */
     fun <T> read(file: File, block: (java.io.InputStream) -> T): T = read(file, "read", block)
 
-    private fun <T> read(file: File, verb: String, block: (java.io.InputStream) -> T): T {
+    private fun <T> read(file: File, verb: String, block: (java.io.InputStream) -> T): T =
+        checkedRead(file, verb) { real -> NoFollowFiles.readStream(canonicalBase, real, block = block) }
+
+    /**
+     * [file] opened as [read] opens it, for a caller that hands the stream on (an `sftp_upload` source);
+     * closing it closes the file.
+     */
+    fun open(file: File): java.io.InputStream = checkedRead(file, "read") { real -> NoFollowFiles.openRead(canonicalBase, real) }
+
+    private fun <T> checkedRead(file: File, verb: String, open: (File) -> T): T {
         val real = file.canonicalFile.takeIf { it.path.startsWith(canonicalBase.path + File.separator) }
             ?: throw ToolException("'${file.name}' leads outside the workspace; Locus won't $verb it.")
         return try {
-            NoFollowFiles.readStream(canonicalBase, real, block = block)
+            open(real)
         } catch (e: NoFollowFiles.LinkException) {
             throw ToolException("${e.message} A program in Linux may have put it there.")
         }
@@ -214,7 +223,7 @@ class Workspace(
     fun readBytes(file: File, max: Int = Int.MAX_VALUE): ByteArray = read(file) { input -> if (max == Int.MAX_VALUE) input.readBytes() else with(CodeFiles) { input.readHead(max) } }
 
     /** [file]'s text (UTF-8), read as [read] does. */
-    fun readText(file: File): String = readBytes(file).decodeToString()
+    fun readText(file: File): String = read(file) { it.reader().readText() }
 
     /** [file]'s lines, read as [read] does. */
     fun readLines(file: File): List<String> = read(file) { it.bufferedReader().readLines() }

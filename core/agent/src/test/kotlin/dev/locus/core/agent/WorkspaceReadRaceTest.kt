@@ -20,6 +20,7 @@ import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -115,6 +116,15 @@ class WorkspaceReadRaceTest {
         assertEquals("fun main() = Unit\n", ws.readText(File(src, "main.kt")))
         assertEquals(listOf("fun main() = Unit"), ws.readLines(File(src, "main.kt")))
         assertEquals("fun", ws.readBytes(File(src, "main.kt"), max = 3).decodeToString())
+    }
+
+    @Test
+    fun `a stream handed on (an sftp_upload source) gets the same checks`() {
+        assertEquals("fun main() = Unit\n", ws.open(File(src, "main.kt")).use { it.readBytes().decodeToString() })
+        race(src)
+        val error = assertFailsWith<ToolException> { ws.open(File(src, "main.kt")).use { it.readBytes() } }
+        assertTrue(raced)
+        assertTrue("link" in error.message.orEmpty(), error.message)
     }
 
     @Test

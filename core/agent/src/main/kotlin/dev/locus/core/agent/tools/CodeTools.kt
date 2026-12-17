@@ -175,7 +175,9 @@ private class ProjectReport(val ws: Workspace, val dir: File, val cd: String) {
     fun has(name: String) = File(dir, name).exists()
 
     /** The text of the file [name] in the project, read without following a link out of the workspace (#592); null when it isn't a readable file. */
-    fun text(name: String): String? = File(dir, name).takeIf { it.isFile }?.let { runCatching { ws.readText(it) }.getOrNull() }
+    fun text(name: String): String? = File(dir, name).takeIf { it.isFile }
+        // Through resolve, so a link to another project's file (outside a project chat's folder) isn't followed either.
+        ?.let { runCatching { ws.readText(ws.resolve(ws.relative(it))) }.getOrNull() }
 
     fun hasAny(vararg names: String) = names.any(::has)
 
