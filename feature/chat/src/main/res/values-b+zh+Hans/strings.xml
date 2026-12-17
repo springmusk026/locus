@@ -1918,6 +1918,8 @@
     <string name="external_tool_terminal">它在自己的终端中运行了这个命令；输出不在这里显示。</string>
     <string name="external_notice_stopped">已停止</string>
     <string name="external_notice_refused">智能体拒绝继续</string>
+    <string name="external_receipt_refused">智能体已拒绝</string>
+    <string name="external_receipt_turn">本轮：%1$s</string>
     <string name="external_notice_limit">智能体已达到本轮的上限</string>
     <string name="external_notice_resumed">已重新连接到同一会话</string>
     <string name="external_notice_new_session">已在新会话中重新连接：智能体不记得上面的消息</string>

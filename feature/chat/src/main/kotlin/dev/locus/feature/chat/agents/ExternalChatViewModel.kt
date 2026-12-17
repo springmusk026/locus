@@ -126,6 +126,11 @@ class ExternalChatViewModel @AssistedInject constructor(
     val changed: StateFlow<Map<String, List<TrackedChange>>> = changes.observe(chatId).map { list -> list.groupBy { it.turnId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /** Each finished turn's receipt (docs/design/external-agents.md, "After a turn"), by the user's message it answered: the latest run of it. */
+    val receipts: StateFlow<Map<String, dev.locus.core.data.acp.AgentTurnRecord>> = external.turnLog.observe(chatId)
+        .map { list -> list.filter { it.turnKey != null }.associateBy { it.turnKey!! } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     val install: StateFlow<AgentInstall?> = external.install
 
     /** The sign-in running in Locus's Linux, when it's this chat's agent's. */
@@ -209,7 +214,6 @@ class ExternalChatViewModel @AssistedInject constructor(
         if (s == null || now == null || sends.busy) return false
         val files = _attachments.value
         val agent = now.agent
-        val first = now.transcript.items.none { it is ExternalItem.User }
         return sends.offer {
             val where = s.where
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
@@ -219,7 +223,6 @@ class ExternalChatViewModel @AssistedInject constructor(
             noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
             val sent = mentioned + attached
             if (text.isBlank() && sent.isEmpty()) return@offer
-            if (first) nameAfter(text)
             s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
         }.also { taken ->
             if (taken) {
@@ -227,12 +230,6 @@ class ExternalChatViewModel @AssistedInject constructor(
                 _attachments.value = emptyList()
             }
         }
-    }
-
-    /** The chat is named after its first message, as a Locus chat is. */
-    private fun nameAfter(text: String) {
-        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: return
-        viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
     }
 
     /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
@@ -470,10 +467,6 @@ class ExternalChatViewModel @AssistedInject constructor(
     @AssistedFactory
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
-    }
-
-    private companion object {
-        const val TITLE_CHARS = 60
     }
 }
 

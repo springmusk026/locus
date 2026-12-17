@@ -42,6 +42,11 @@ data class AnalyticsUiState(
      * was kept, most compared first. From Settings, on the phone only; not limited to [period].
      */
     val picks: List<dev.locus.core.model.ModelPickTally> = emptyList(),
+    /**
+     * What coding agents said their turns cost in [period], on their own plans (docs/design/external-agents.md, "After
+     * a turn"): shown on a line of its own, never in Locus's spend.
+     */
+    val agents: List<AgentSpendLine> = emptyList(),
 )
 
 /** The spend card's "Turn on prices" action. */
@@ -65,6 +70,8 @@ class AnalyticsViewModel @Inject constructor(
     appLock: dev.locus.core.data.lock.AppLock? = null,
     /** Your picks from Compare models; null in tests that don't need them. */
     settings: dev.locus.core.data.repository.SettingsRepository? = null,
+    /** Coding agents' reported cost; null in tests that don't need it. */
+    agentTurns: dev.locus.core.data.acp.AgentTurns? = null,
 ) : ViewModel() {
 
     init {
@@ -83,6 +90,14 @@ class AnalyticsViewModel @Inject constructor(
     private val picks = (settings?.settings ?: kotlinx.coroutines.flow.flowOf(null)).map { s -> dev.locus.core.model.ModelCompare.table(s?.modelPicks.orEmpty()) }
         .distinctUntilChanged()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val agents = if (agentTurns == null) {
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    } else {
+        period.flatMapLatest { agentTurns.spend(periodStart(it)) }
+            .combine(settings?.settings ?: kotlinx.coroutines.flow.flowOf(null)) { spend, s -> agentSpendLines(spend, s?.customAgents.orEmpty()) }
+    }
+
     /** The selection moves at once; the previous report stays on screen until the new one is ready. */
     private val hidden = (appLock?.status ?: kotlinx.coroutines.flow.flowOf(null)).map { status ->
         status?.let { s -> s.settings.lockedChats.filter(s::redactInApp).toSet() }.orEmpty()
@@ -91,6 +106,7 @@ class AnalyticsViewModel @Inject constructor(
     val uiState: StateFlow<AnalyticsUiState> = combine(period, reports, models.catalog, models.lists, prices) { p, r, c, l, pr -> AnalyticsUiState(p, r, c, l, pr) }
         .combine(hidden) { state, h -> state.copy(hiddenChats = h) }
         .combine(picks) { state, p -> state.copy(picks = p) }
+        .combine(agents) { state, a -> state.copy(agents = a) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnalyticsUiState())
 
     fun setPeriod(period: AnalyticsPeriod) {

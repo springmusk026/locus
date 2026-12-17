@@ -147,6 +147,12 @@
     </plurals>
     <string name="analytics_cost_note_priced">From models.dev list prices; your provider\'s bill may differ.</string>
     <string name="analytics_locked_chat">Locked chat</string>
+    <string name="analytics_section_agents">Coding agents</string>
+    <string name="analytics_agents_note">What coding agents said their turns cost, on their own plans. Not counted in Locus\'s spend.</string>
+    <plurals name="analytics_agents_turns">
+        <item quantity="one">%1$d turn</item>
+        <item quantity="other">%1$d turns</item>
+    </plurals>
     <string name="analytics_section_picks">Your picks</string>
     <string name="analytics_picks_note">From Compare models in chats: how often you kept each model\'s answer. Kept on this phone only, never sent anywhere.</string>
     <string name="analytics_picks_row_description">%1$s kept %2$d, %3$s kept %4$d</string>

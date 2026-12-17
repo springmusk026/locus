@@ -99,6 +99,8 @@ data class ExternalTranscript(
      * the end of the one before it.
      */
     val ended: Boolean = false,
+    /** How the chat's title came about, for naming it without overriding the user ([ExternalTitles]). */
+    val titles: ExternalTitles = ExternalTitles(),
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 
@@ -192,6 +194,20 @@ data class ExternalTranscript(
     }
 }
 
+/**
+ * How an agent chat's title came about (docs/design/external-agents.md, "Titles"). A title other than [auto] (and
+ * the names Locus starts a chat with) is the user's own, and nothing replaces it.
+ */
+@Serializable
+data class ExternalTitles(
+    /** The title Locus last gave the chat by itself: the agent's, or one from the user's words. */
+    val auto: String? = null,
+    /** [auto] is the agent's own title: naming from the user's words no longer replaces it. */
+    val fromAgent: Boolean = false,
+    /** The user's title as the agent last stored it (session/set_title), so it's sent once. */
+    val sent: String? = null,
+)
+
 /** A full tool_call as a patch, so a repeated tool_call for a known id updates it. */
 internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }, kind, status, content, locations, input)
 
@@ -205,9 +221,9 @@ fun ExternalTranscript.markNotSent(keys: Collection<String>, notSent: Boolean): 
  * keep theirs (a queued message is known by its key).
  */
 internal fun ExternalTranscript.thenWaiting(waiting: ExternalTranscript): ExternalTranscript {
-    if (waiting.items.isEmpty()) return this
+    if (waiting.items.isEmpty()) return copy(titles = waiting.titles)
     val by = waiting.next
-    return copy(items = items.map { it.renumbered(by) } + waiting.items, next = next + by, ended = false, usage = usage ?: waiting.usage)
+    return copy(items = items.map { it.renumbered(by) } + waiting.items, next = next + by, ended = false, usage = usage ?: waiting.usage, titles = waiting.titles)
 }
 
 /** This item with its key's number moved up by [by] ("a3" to "a5"); a key that isn't Locus's own form stays. */

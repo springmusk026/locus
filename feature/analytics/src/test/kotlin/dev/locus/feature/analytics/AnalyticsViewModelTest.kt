@@ -46,6 +46,31 @@ class AnalyticsViewModelTest {
         return vm
     }
 
+    @Test
+    fun `coding agents' reported cost shows by agent for the period, apart from Locus's spend`() = runTest {
+        val custom = dev.locus.core.model.CustomAgent("fake-agent", "Fake", "fake-acp")
+        val g = TestGraph(backgroundScope, AppSettings(customAgents = listOf(custom)), dispatcher = StandardTestDispatcher(testScheduler))
+        val repository = AnalyticsRepository(
+            g.database.messageDao, g.database.auditDao, g.database.conversationDao, g.settingsRepository, g.tasks, g.database.usageEventDao, g.directory,
+        )
+        val id = g.externalAgents.create(custom.id, projectId = null, hostId = null)
+        val now = System.currentTimeMillis()
+        g.agentTurns.clock = { now }
+        val run = assertNotNull(g.agentTurns.begin(id, "u0"))
+        g.agentTurns.finish(run, dev.locus.core.model.TaskOutcome.DONE, null, 0.25 to "USD")
+        // A turn long before the week counts only in All.
+        g.agentTurns.clock = { now - 60L * 24 * 3_600_000 }
+        g.agentTurns.finish(assertNotNull(g.agentTurns.begin(id, "u2")), dev.locus.core.model.TaskOutcome.DONE, null, 1.0 to "USD")
+
+        val vm = host.add(AnalyticsViewModel(repository, SavedStateHandle(), g.directory, settings = g.settingsRepository, agentTurns = g.agentTurns))
+        backgroundScope.launch { vm.uiState.collect {} }
+        assertEquals(listOf(AgentSpendLine(custom.id, "Fake", 0.25, "USD", 1)), vm.uiState.first { it.agents.isNotEmpty() }.agents)
+        vm.setPeriod(AnalyticsPeriod.All)
+        assertEquals(listOf(AgentSpendLine(custom.id, "Fake", 1.25, "USD", 2)), vm.uiState.first { it.agents.firstOrNull()?.turns == 2 }.agents)
+        // Never part of Locus's own spend.
+        assertEquals(0.0, vm.uiState.first { it.report?.period == AnalyticsPeriod.All }.report!!.cost.period.usd)
+    }
+
     /** Runs "Turn on prices" to the end and returns the state the card then shows. */
     private suspend fun AnalyticsViewModel.turnOnAndWait(expected: PricesSetup): AnalyticsUiState {
         assertNotNull(turnOnPrices(), "a tap while idle starts it").join()

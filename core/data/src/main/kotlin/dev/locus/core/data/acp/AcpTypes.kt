@@ -33,6 +33,8 @@ data class AcpAgentInfo(
     val listSessions: Boolean = false,
     /** sessionCapabilities.resume: `session/resume` picks a session up again without replaying it. */
     val resumeSession: Boolean = false,
+    /** sessionCapabilities.title: `session/set_title` renames a session (protocol/v1/session-titles). */
+    val setTitle: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -57,6 +59,7 @@ data class AcpAgentInfo(
                 // A capability is an object when supported, null or missing when not (SessionCapabilities).
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,
+                setTitle = sessions?.get("title") is JsonObject,
             )
         }
     }

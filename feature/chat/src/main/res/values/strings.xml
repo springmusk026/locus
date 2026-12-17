@@ -2075,6 +2075,8 @@
     <string name="external_tool_terminal">It ran this in a terminal of its own; the output isn\'t shown here.</string>
     <string name="external_notice_stopped">Stopped</string>
     <string name="external_notice_refused">The agent refused to go on</string>
+    <string name="external_receipt_refused">Agent declined</string>
+    <string name="external_receipt_turn">Turn: %1$s</string>
     <string name="external_notice_limit">The agent reached its limit for this turn</string>
     <string name="external_notice_resumed">Reconnected to the same session</string>
     <string name="external_notice_new_session">Reconnected in a new session: the agent doesn\'t remember the messages above</string>

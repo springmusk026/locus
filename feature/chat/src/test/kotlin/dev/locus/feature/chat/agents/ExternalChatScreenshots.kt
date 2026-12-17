@@ -124,6 +124,31 @@ class ExternalChatScreenshots : ScreenshotTest() {
         ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = done, modes = modes), mapOf("u0" to listOf(change)), null, ExternalChatActions())
     }
 
+    /** Each turn's receipt line (docs/design/external-agents.md, "After a turn"): a stopped turn, then a finished one with its files and cost. */
+    @Test
+    fun receipts() = snap("external-receipts", heightDp = 1500, variants = two + Variant.Font200) {
+        val turns = ExternalTranscript(
+            items = listOf(
+                ExternalItem.User("u0", "Port every route to Hono", 0),
+                ExternalItem.Tool("c1", read),
+                ExternalItem.Notice("n2", ExternalItem.Notice.Kind.STOPPED),
+                ExternalItem.User("u3", "Just /health for now, keep the tests green", 0),
+                ExternalItem.Tool("c4", edit),
+                ExternalItem.Agent("a5", "Done: /health runs on Hono and `npm test` passes."),
+            ),
+            next = 6,
+        )
+        val change = TrackedChange(1, "u3", "projects/garden-app/src/api/app.ts", TrackedChange.Kind.MODIFIED, 3, 3, "", binary = false, isDirectory = false, undone = false, canUndo = true)
+        val receipts = mapOf(
+            "u0" to dev.locus.core.data.acp.AgentTurnRecord("r0", "u0", 0, 12_000, dev.locus.core.model.TaskOutcome.STOPPED, null, null, null),
+            "u3" to dev.locus.core.data.acp.AgentTurnRecord("r1", "u3", 0, 252_000, dev.locus.core.model.TaskOutcome.DONE, null, 0.04, "USD"),
+        )
+        ExternalChatScreen(
+            phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = turns, modes = modes), mapOf("u3" to listOf(change)), null, ExternalChatActions(),
+            receipts = receipts,
+        )
+    }
+
     @Test
     fun connecting() = snap("external-connecting", variants = two) {
         ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING), queued = "Why is the build slow?"), emptyMap(), null, ExternalChatActions())

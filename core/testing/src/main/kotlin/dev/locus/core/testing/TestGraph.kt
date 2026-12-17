@@ -235,12 +235,16 @@ class TestGraph(
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
     }
 
+    /** Coding agents' turns and their reported cost (docs/design/external-agents.md, "After a turn"). */
+    val agentTurns = dev.locus.core.data.acp.AgentTurns(database.taskRunDao)
+
     /** External coding agents (docs/design/external-agents.md); nothing runs until a chat opens. */
     val externalAgents: dev.locus.core.data.acp.ExternalAgents by lazy {
         val runs = dev.locus.core.data.agent.ExternalRuns(context)
         dev.locus.core.data.acp.ExternalAgents(
             linux, ssh, settingsRepository, projects, database.conversationDao, database.externalAgentChatDao, workspace, changes, runs,
             dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), dev.locus.core.data.acp.AgentQuotas(linux, context, scope), scope, conversations,
+            dev.locus.core.data.acp.AgentChatTitles(database.conversationDao, settingsRepository, helper), agentTurns,
         )
     }
 
