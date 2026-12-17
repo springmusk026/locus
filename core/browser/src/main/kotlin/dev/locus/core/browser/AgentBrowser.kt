@@ -346,6 +346,9 @@ class AgentBrowser @Inject constructor(
         var downloadsInFlight = 0
         var downloadsStarted = 0
 
+        /** What its pages may still download ([DownloadBudget]); a page can start downloads on its own. */
+        val downloadBudget = DownloadBudget()
+
         /**
          * Origins this chat opened with browser_open before its run read anything from outside, or that
          * the user named: a saved login may be filled there ([LoginRules.reachRefusal]). Any thread.
@@ -1111,19 +1114,23 @@ class AgentBrowser @Inject constructor(
         val s = tab.session
         // Counted even when refused: the navigation that led here stops waiting for a page either way.
         s.downloadsStarted++
-        if (!sessionsBook.downloadsAllowed(s.key)) {
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: this chat's run is read-only.")
+        val refusal = when {
+            !sessionsBook.downloadsAllowed(s.key) -> "this chat's run is read-only"
+            length > Transfers.MAX_DOWNLOAD_BYTES -> "it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit"
+            else -> s.downloadBudget.refusal(length)
+        }
+        if (refusal != null) {
+            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: $refusal.")
             return
         }
-        if (length > Transfers.MAX_DOWNLOAD_BYTES) {
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit.")
-            return
-        }
+        s.downloadBudget.start()
         var name = Transfers.sanitize(android.webkit.URLUtil.guessFileName(url, disposition, mime))
         if ('.' !in name) name += Transfers.extensionFor(mime.orEmpty())
         val referer = tab.view.url
         val cookieManager = cookies()
         s.downloadsInFlight++
+        // Given back however the job ends, even cancelled before it ran, so the budget can't leak a slot.
+        var written = 0L
         io.launch {
             val result = runCatching {
                 // The folder is made, and the file opened, without following a link (Workspace.write).
@@ -1144,13 +1151,14 @@ class AgentBrowser @Inject constructor(
                 }
                 file
             }
+            written = result.getOrNull()?.length() ?: 0L
             withContext(Dispatchers.Main) {
                 s.downloadsInFlight--
                 result
                     .onSuccess { s.event("Downloaded ${workspace.relative(it)} (${readableSize(it.length())}) into the workspace. send_file gives it to the user.") }
                     .onFailure { s.event("The download of $name failed: ${it.message}") }
             }
-        }
+        }.invokeOnCompletion { s.downloadBudget.finish(written) }
     }
 
     /** Each redirect hop gets its own cookies ([cookiesFor]) and only the page's origin as Referer (Transfers.openDownload). */

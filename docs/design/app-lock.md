@@ -61,6 +61,14 @@ Locked chats are gated at the chat route (`ChatLockGate`), so a chat opened from
 
 The lock protects what Locus shows on the phone, not background work the user configured: runs keep going (AgentService is unaffected), scheduled tasks and triggers run, Telegram remote keeps answering in the bot chat the user set up, and automation that runs without a screen keeps running.
 
+## The workspace in other apps
+
+The workspace's documents provider (`WorkspaceDocumentsProvider`) shows it in the system Files app and in every app's file picker. It used to ignore the lock, so with Locus locked the Files app still listed, opened, edited and deleted attachments (a locked chat's too), helper reports, downloads and exports (#541). Now, whenever Locus would ask for the unlock if it came to the screen (`AppLockStatus.lockedAt`), the system's document UI gets no "Locus workspace" root, and listing, opening, creating, renaming and deleting fail with "Locus is locked. Open Locus and unlock it to see the workspace."
+
+- **"Would ask" includes time away.** The session itself only locks when Locus comes back to the screen, so the provider asks the same rule with the current time: Locus in the background longer than **Lock after** counts as locked, as does a new process before the first unlock. With **Now**, the workspace is closed in the Files app as soon as Locus leaves the screen; a longer Lock after leaves it open for that long. A trip Locus expects back from (its own Save as and file pickers) keeps its grace, so those still show the workspace.
+- **Only a grant on that very file gets through.** Every call is refused while locked except from Locus itself and from an app holding a grant on the document's own URI: Locus's own **Open with** and **Share** (the viewer reads after Locus has left the screen, so refusing it would break them with "Now"), and one file the user picked into another app while Locus was unlocked. The system's document UI (`MANAGE_DOCUMENTS`, the provider's own permission) is refused whatever it holds, and an app that was given the whole workspace as a folder ("use this folder", a tree grant) has no grant on each document's own URI, so it gets nothing either. `getType`, which needs no permission at all, says nothing while locked.
+- When the lock or Locus's place on screen changes, the provider notifies its roots and the workspace's top folder (`followLock`, started in `LocusApplication`), so a Files window left open on the workspace reloads and loses it.
+
 ## Recents and screenshots
 
 While the lock screen shows, the window is secure (`SecretContent()`, the [secrets on screen](design-system.md#secrets-on-screen) mechanism): no screenshots, nothing in Recents.
@@ -100,13 +108,17 @@ A locked chat this session hasn't unlocked:
 - Telegram remote messages, set up by the user to go to their own bot chat.
 - Scheduled tasks' own titles and their latest result on Locus's home and in Tasks belong to the task, not to a chat (the home-screen widget hides both while the lock is on); a task's run chat can be locked, and then its result notification is hidden.
 - The shade on an unlocked phone (see Notifications), and Telegram approvals.
+- Files already handed to another app one by one (Open with, Share, a file picked into it earlier): that app keeps its grant for those files and can still open them while Locus is locked ([the workspace in other apps](#the-workspace-in-other-apps)).
+- A Files window that already listed the workspace keeps showing those names until it reloads when "Lock after" runs out in the background (nothing tells it then); opening one is refused. When Locus leaves or comes back, or the lock changes, it is told to reload.
+- Locked chats without Lock Locus: the workspace isn't gated per chat, and a locked chat's attachments are workspace files like any other.
 
 ## Tests
 
 - `AppLockTest` (core/model): Lock after timing (now, 1, 5, 15 min, a clock going backwards, an expected trip), what's locked and redacted, settings round trip, the authenticator path per API level.
+- `WorkspaceLockGateTest` (core/data) and `AppLockTest` (core/model, `lockedAt`): the workspace in the Files app closing once Locus would ask, while it's away past Lock after, in a new process, and staying open to an app holding a grant.
 - `AppLockTest` (core/data): saving through the settings store, a new process starting locked, background past the limit locking, an expected trip, no screen lock suspending and setting one re-enabling; notification action rules, the status notification's locked-chat redaction, shortcuts, the widget.
 - `DeviceAuthTest` (core/ui): the authenticators constant and the error mapping. `LockScreenScreenshots`: app, prompting, lockout, permanent lockout, failure, cancelled, locked chat.
 - `LockedChatsListTest` (feature/chat): redaction in the list, search leaving locked chats out, no screen lock, delete. `HomeScreenshots`: locked rows on home and in All chats (a row's menu is a popup the screenshot steps can't settle, so the Lock and Unlock items aren't drawn).
 - `LockedActivityTest` (feature/activity), `AppLockSettingsTest` (feature/settings: the switch disabled without a screen lock) and `SettingsScreenshots` (the Lock section off, on, without a screen lock, suspended, locked out).
 
-On the phone, still to check: the prompt on Android 10, 11+ and 8–9; Recents on 13+ and below; notification actions on a locked phone; a share and a notification tap while locked; the photo picker with "Now".
+On the phone, still to check: the Files app losing "Locus workspace" when Locus locks (and Open with still working with "Now"); the prompt on Android 10, 11+ and 8–9; Recents on 13+ and below; notification actions on a locked phone; a share and a notification tap while locked; the photo picker with "Now".

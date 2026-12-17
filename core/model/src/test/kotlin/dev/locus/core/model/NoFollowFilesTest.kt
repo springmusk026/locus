@@ -51,6 +51,70 @@ class NoFollowFilesTest {
         }
 
         override fun kernelPath(dir: Path): String = dir.toRealPath().toString()
+
+        override fun openRead(path: Path): NoFollowOpener.Reading {
+            beforeOpen()
+            val inner = JvmNoFollowOpener.read(path)
+            val real = path.toRealPath().toString()
+            afterOpen()
+            return object : NoFollowOpener.Reading by inner {
+                override val realPath: String = real
+            }
+        }
+    }
+
+    private fun read(file: File, opener: NoFollowOpener = RacingOpener()): String =
+        NoFollowFiles.readStream(workspace, file, opener) { it.readBytes().decodeToString() }
+
+    // ---- Reads (#542) ----------------------------------------------------------------------------
+
+    @Test
+    fun `a checked read returns the file`() {
+        File(workspace, "src").mkdirs()
+        File(workspace, "src/a.kt").writeText("fun main() {}")
+        assertEquals("fun main() {}", read(File(workspace, "src/a.kt")))
+        assertEquals("fun main() {}", NoFollowFiles.readStream(workspace, File(workspace, "src/a.kt")) { it.readBytes().decodeToString() })
+    }
+
+    @Test
+    fun `a read never goes through a link at the name or on the way`() {
+        link(File(workspace, "db"), File(private, "locus.db"))
+        assertFailsWith<NoFollowFiles.LinkException> { read(File(workspace, "db")) }
+        link(File(workspace, "app"), private)
+        assertFailsWith<NoFollowFiles.LinkException> { read(File(workspace, "app/locus.db")) }
+    }
+
+    @Test
+    fun `a folder swapped for a link between the check and the open returns nothing of Locus's`() {
+        val dir = File(workspace, "src").apply { mkdirs() }
+        File(dir, "locus.db").writeText("the agent's own file")
+        // Swapped for the open and straight back, as a racing agent would.
+        val opener = RacingOpener(
+            beforeOpen = { Files.move(dir.toPath(), File(workspace, "src.real").toPath()); link(dir, private) },
+            afterOpen = { Files.delete(dir.toPath()); Files.move(File(workspace, "src.real").toPath(), dir.toPath()) },
+        )
+        val error = assertFailsWith<NoFollowFiles.LinkException> { read(File(dir, "locus.db"), opener) }
+        assertTrue("nothing was read" in error.message.orEmpty())
+    }
+
+    @Test
+    fun `without the descriptor's path a swap that stays is caught before reading`() {
+        val dir = File(workspace, "src").apply { mkdirs() }
+        File(dir, "locus.db").writeText("mine")
+        val opener = object : NoFollowOpener by JvmNoFollowOpener {
+            override fun openRead(path: Path): NoFollowOpener.Reading {
+                FileTrees.delete(dir)
+                link(dir, private)
+                return JvmNoFollowOpener.read(path)
+            }
+        }
+        assertFailsWith<NoFollowFiles.LinkException> { read(File(dir, "locus.db"), opener) }
+    }
+
+    @Test
+    fun `a bounded read stops at the cap`() {
+        assertEquals("abc", BoundedRead.atMost("abc".byteInputStream(), 3)?.decodeToString())
+        assertEquals(null, BoundedRead.atMost("abcd".byteInputStream(), 3))
     }
 
     @Test

@@ -3,8 +3,10 @@ package dev.locus.core.model
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -29,6 +31,18 @@ interface NoFollowOpener {
 
     /** The path the kernel reports for the folder [dir] (opened without following a link), or null when it can't tell. */
     fun kernelPath(dir: Path): String?
+
+    /**
+     * Opens an existing [path] for reading with `O_NOFOLLOW`. Throws [IOException] when [path] is a link
+     * (`ELOOP`) or can't be opened. The default is `java.nio`'s, which can't tell where the descriptor is.
+     */
+    fun openRead(path: Path): Reading = JvmNoFollowOpener.read(path)
+
+    /** A file opened for reading: where it really is (null when the platform can't tell) and its content. */
+    interface Reading : AutoCloseable {
+        val realPath: String?
+        val input: InputStream
+    }
 
     interface Opened : AutoCloseable {
         /** Where the opened file really is, as the kernel reports it; null when the platform can't tell. */
@@ -80,6 +94,17 @@ object JvmNoFollowOpener : NoFollowOpener {
     }
 
     override fun kernelPath(dir: Path): String? = null
+
+    /** [NoFollowOpener.openRead] with `java.nio`'s `NOFOLLOW_LINKS`. */
+    fun read(path: Path): NoFollowOpener.Reading {
+        val channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
+        return object : NoFollowOpener.Reading {
+            override val realPath: String? = null
+            override val input: InputStream = Channels.newInputStream(channel)
+
+            override fun close() = channel.close()
+        }
+    }
 }
 
 /**
@@ -152,6 +177,38 @@ object NoFollowFiles {
     }
 
     /**
+     * Reads [file] below [root] with [block], never through a link Linux planted at its name or on the
+     * way, even one swapped in between Locus's check and its open (#542; docs/design/linux-isolation.md,
+     * "Closing the read race"): the folders are checked with `lstat`, the file is opened with
+     * `O_NOFOLLOW`, and the opened descriptor's real path must be the intended file before a byte is
+     * read, as for [write]. [file] is the path a resolver already settled (links inside the tree that
+     * stay inside are resolved first, so only a swap fails here). Throws [LinkException] otherwise.
+     */
+    inline fun <T> readStream(root: File, file: File, opener: NoFollowOpener = this.opener, block: (InputStream) -> T): T =
+        openReadChecked(root, file, opener).use { block(it.input) }
+
+    /** Opens [file] below [root] for [readStream], checked as it describes. */
+    @PublishedApi
+    internal fun openReadChecked(root: File, file: File, opener: NoFollowOpener): NoFollowOpener.Reading {
+        val base = root.absoluteFile.toPath().normalize()
+        val target = file.absoluteFile.toPath().normalize()
+        val link = { LinkException("${base.relativize(target)} is a link; Locus won't read through it.") }
+        val refusal = when {
+            target == base || !target.startsWith(base) -> IOException("$file isn't inside $root")
+            else -> folders(base, target.parent, create = false).let { if (Files.isSymbolicLink(target)) link() else null }
+        }
+        if (refusal != null) throw refusal
+        val opened = runCatching { opener.openRead(target) }
+            .getOrElse { e -> throw if (e is IOException && Files.isSymbolicLink(target)) link() else e }
+        runCatching {
+            checkReal(base, target, opened.realPath, opener) {
+                LinkException("A folder on the way to ${base.relativize(target)} was replaced with a link while Locus read it; nothing was read.")
+            }
+        }.onFailure { opened.close() }.getOrThrow()
+        return opened
+    }
+
+    /**
      * Opens a new file at [target] below [root] with `O_CREAT|O_EXCL|O_NOFOLLOW`, checks where it really
      * is as [write] does, and writes [bytes]. For a temporary name that is then renamed over the real
      * one ([FileTrees.replaceFile]). Throws [FileAlreadyExistsException] when the name is taken.
@@ -172,15 +229,25 @@ object NoFollowFiles {
      * so a folder reached under another name (`/data/data` and `/data/user/0`) still compares equal.
      */
     private fun verify(base: Path, target: Path, opened: NoFollowOpener.Opened, created: Boolean, opener: NoFollowOpener) {
-        val real = opened.realPath
+        checkReal(base, target, opened.realPath, opener) {
+            if (created) opened.realPath?.let { real -> runCatching { Files.deleteIfExists(Paths.get(real)) } }
+            LinkException("A folder on the way to ${base.relativize(target)} was replaced with a link while Locus wrote it; nothing was written.")
+        }
+    }
+
+    /**
+     * [real] (the opened descriptor's path) must be the anchor's kernel path plus [target]'s components
+     * below it, as [verify] describes; [refused] makes the exception otherwise. Without [real], the
+     * folders are checked again instead.
+     */
+    private fun checkReal(base: Path, target: Path, real: String?, opener: NoFollowOpener, refused: () -> Exception) {
         val anchor = base.parent
         val anchorPath = anchor?.let(opener::kernelPath)
         if (real != null) {
             if (anchorPath != null && real == anchorPath.trimEnd('/') + "/" + anchor.relativize(target).joinToString("/")) return
             // The platform can tell where the file is, so an anchor it can't open (itself a link, or gone)
             // is refused too, rather than falling back to the weaker check below.
-            if (created) runCatching { Files.deleteIfExists(Paths.get(real)) }
-            throw LinkException("A folder on the way to ${base.relativize(target)} was replaced with a link while Locus wrote it; nothing was written.")
+            throw refused()
         }
         // Without the descriptor's path, check the folders again: narrows the window, doesn't close it.
         folders(base, target.parent, create = false)

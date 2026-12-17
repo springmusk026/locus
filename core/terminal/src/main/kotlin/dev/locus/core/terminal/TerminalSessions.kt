@@ -154,7 +154,17 @@ class TerminalSessions @Inject constructor(
 
         override fun onPasteTextFromClipboard(session: TerminalSession?) {
             val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip ?: return
-            val text = (0 until clip.itemCount).joinToString("") { clip.getItemAt(it).coerceToText(context) }
+            // An item's own text, or what another app's content:// item holds; never a file:// or Locus's own
+            // provider, which coerceToText would read with Locus's permissions and type into the shell.
+            val text = (0 until clip.itemCount).joinToString("") { i ->
+                val item = clip.getItemAt(i)
+                val uri = item.uri
+                when {
+                    item.text != null || uri == null -> item.coerceToText(context)
+                    dev.locus.core.model.ForeignContent.refusal(uri.scheme, uri.authority, context.packageName) != null -> ""
+                    else -> item.coerceToText(context)
+                }
+            }
             if (text.isNotEmpty()) session?.emulator?.paste(text)
         }
 

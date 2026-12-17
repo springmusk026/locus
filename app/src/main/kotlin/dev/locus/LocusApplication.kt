@@ -67,6 +67,8 @@ class LocusApplication : Application(), Configuration.Provider {
         // Lock Locus follows the app in and out of the foreground (docs/design/app-lock.md). First, so the
         // first screen already knows whether it's locked.
         appLock.start()
+        // The workspace in the Files app and other apps' pickers follows the lock too.
+        dev.locus.core.data.provider.WorkspaceDocumentsProvider.followLock(this, appLock, scope)
         // Pinned and recent chats as launcher and Direct Share shortcuts (docs/design/android-bridge.md).
         shortcuts.get().start()
         // One notification per approval, question, budget pause and coding agent's ask, whatever runs (docs/design/needs-you.md).

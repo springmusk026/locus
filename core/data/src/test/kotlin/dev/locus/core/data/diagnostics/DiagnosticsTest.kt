@@ -118,6 +118,19 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun `logcat gets an uncaught error's type, not its message (#543)`() = runTest {
+        val logcat = mutableListOf<String>()
+        val recorded = mutableListOf<Throwable>()
+        val handler = dev.locus.core.data.di.appScopeErrors(logcat = { logcat += it }) { recorded += it }
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler) + handler)
+        scope.launch { throw IllegalStateException("gateway said: x-gateway-token gw_live_q8Zr4M2kLs9pXv") }
+        advanceUntilIdle()
+        assertFalse("gw_live_q8Zr4M2kLs9pXv" in logcat.single(), logcat.single())
+        assertTrue("IllegalStateException" in logcat.single())
+        assertEquals(1, recorded.size, "Diagnostics still gets the whole error")
+    }
+
+    @Test
     fun `the log keeps the newest entries and its notices until dismissed`() {
         var now = 0L
         val log = DiagnosticsLog(File(tmp.root, "d2")) { ++now }

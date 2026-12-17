@@ -297,6 +297,12 @@ Three limits on what an HTTP connector's service can do to a call (issues #358, 
 
 Prompt caches are untouched: no tool description, list or history changes. No database change.
 
+## Redirects on remote MCP connections (2026-12)
+
+The MCP transport is a separate Ktor client from `connector_call`'s, and it was built on the app's OkHttp with redirects on, so a remote MCP server (or an open redirect on its path) answering with a 30x to another host got the connector's custom key header (`x-api-key`, `X-Goog-Api-Key`, …); OkHttp drops only `Authorization` (#539). Now `mcpHttpClient` (`mcp/SameOriginRedirects.kt`) turns redirects off in both layers and adds `SameOriginRedirects`, an OkHttp interceptor that follows a redirect itself only within the request's origin (scheme, host and port, the one the key is tied to: [keys belong to an address](#keys-belong-to-an-address)), at most 5 hops, plus one move from http to https on the same host. `/mcp` → `/mcp/` keeps working; 307 and 308 keep the method and body; a 301, 302 or 303 on a POST is refused rather than turned into a GET without its JSON-RPC body. Any other hop to another origin, https → http included, ends the connection with an error that names where it was sent; nothing goes there. `McpRedirectsTest` runs against two local servers.
+
+A server's errors (a JSON-RPC error message, a local server's stderr) reach the model marked like its results (`UntrustedContent`, with hidden characters removed) and scrubbed of a local server's secrets (`McpErrors.forModel`, #543).
+
 ## When a user has both
 
 ### How the tool list is built today
