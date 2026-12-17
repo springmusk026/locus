@@ -305,6 +305,19 @@ object QuotaParsers {
         return values.takeIf { it.isNotEmpty() }?.sum()?.takeIf { it >= 0 }
     }
 
+    /**
+     * The credits a Kiro turn used, from a session_info_update's `_meta` when its `kiro.kind` is `turn_completion`: the sum
+     * of `promptTurnSummaries[].usage` whose unit is a credit. Kiro CLI 3.x's V3 engine sends this in place of V2's
+     * `_kiro.dev/metadata` (kiro.dev/docs/cli/v3/acp-migration; the shape as kiro-cli 3.11 sends it). Null otherwise.
+     */
+    fun kiroTurnCredits(meta: JsonObject?): Double? {
+        val kiro = meta?.get("kiro").obj()?.takeIf { it["kind"].str() == "turn_completion" } ?: return null
+        val values = kiro["promptTurnSummaries"].arr().mapNotNull { e ->
+            e.obj()?.takeIf { o -> o["unit"].str()?.contains("credit", ignoreCase = true) != false }?.get("usage").num()
+        }
+        return values.takeIf { it.isNotEmpty() }?.sum()?.takeIf { it >= 0 }
+    }
+
     /** Each line of [output] that is a JSON object. */
     internal fun jsonLines(output: String): List<JsonObject> = output.lineSequence().mapNotNull { parseObject(it.trim()) }.toList()
 

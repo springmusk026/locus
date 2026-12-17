@@ -186,6 +186,7 @@
     <string name="settings_privacy_models_none_body">Nothing is sent until you add one.</string>
     <string name="settings_privacy_models_on_phone">Runs on this phone</string>
     <string name="settings_privacy_models_proxy">through %1$s</string>
+    <string name="settings_privacy_models_balance">Its balance is read on Usage &amp; limits, with its key</string>
     <string name="settings_privacy_chip_stays">Nothing leaves</string>
     <string name="settings_privacy_chip_default">Default</string>
     <string name="settings_privacy_chip_helper">Helper</string>
@@ -1554,4 +1555,30 @@
     <string name="settings_updates_store_resume">Resume update</string>
     <string name="settings_updates_store_immediate_note">Google Play installs this update full screen, then restarts Locus.</string>
     <string name="settings_updates_store_immediate_busy">Google Play installs this update full screen and restarts Locus, so it waits until your agent task finishes.</string>
+
+    <!-- Battery optimisation row, and the on-device crash guard (docs/design/stay-awake.md, ondevice-crash-guard.md) -->
+    <string name="settings_battery_background_section">In the background</string>
+    <string name="settings_battery_optimisation_title">Battery optimisation</string>
+    <string name="settings_battery_optimisation_optimised">Optimised</string>
+    <string name="settings_battery_optimisation_unrestricted">Unrestricted</string>
+    <string name="settings_battery_optimisation_optimised_subtitle">Android may pause a long run while the screen is off. To let runs finish, set Locus to Unrestricted (or Not optimised).</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">Long runs keep going with the screen off.</string>
+    <string name="settings_battery_optimisation_unknown_subtitle">Opens Android\'s battery optimisation settings for Locus.</string>
+    <string name="settings_battery_optimisation_note">While a run works, Locus keeps the processor awake and shows its notification. It lets go when the run ends or waits for you. Android\'s battery optimisation can still pause it when the phone sleeps deeply. Locus never changes this setting for you.</string>
+    <string name="settings_engine_stop_title">Locus closed unexpectedly</string>
+    <string name="settings_engine_stop_phase_load">while loading %1$s on the %2$s</string>
+    <string name="settings_engine_stop_phase_generate">while %1$s was replying on the %2$s</string>
+    <string name="settings_engine_stop_phase_close">while closing %1$s on the %2$s</string>
+    <string name="settings_engine_stop_crash">Locus closed %1$s: the on-device engine crashed.</string>
+    <string name="settings_engine_stop_unknown">Locus closed %1$s, and Android didn\'t record why.</string>
+    <string name="settings_engine_stop_memory">Android closed Locus %1$s to free memory. Close other apps, or use a smaller model.</string>
+    <string name="settings_engine_stop_gpu_off">So it doesn\'t happen again, %1$s now runs on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models → On-device models.</string>
+    <string name="settings_engine_stop_again">If it happens again, restart the phone or try a smaller model.</string>
+    <string name="settings_ondevice_gpu_off_title">GPU is off for this model</string>
+    <string name="settings_ondevice_gpu_off_load">Locus closed while loading this model on the GPU (%1$s). It runs on the CPU now: slower, but steadier.</string>
+    <string name="settings_ondevice_gpu_off_generate">Locus closed while this model was replying on the GPU (%1$s). It runs on the CPU now: slower, but steadier.</string>
+    <string name="settings_ondevice_gpu_off_close">Locus closed while unloading this model from the GPU (%1$s). It runs on the CPU now: slower, but steadier.</string>
+    <string name="settings_ondevice_gpu_retry">Try GPU again</string>
+    <string name="settings_ondevice_notice_gpu_retry">Locus will try the GPU the next time it loads this model.</string>
+    <string name="settings_ondevice_engine_running_gpu_off">Running on %1$s (GPU off after it closed Locus)</string>
 </resources>

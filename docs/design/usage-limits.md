@@ -1,0 +1,73 @@
+# Usage & limits
+
+Status: built 2026-12-17. Not yet tried on the phone. Code: `core/llm/.../RateLimits.kt` (header parsing, `ResponseObserver`), `core/data/.../usage/` (`Balances.kt` sources and parsers, `ProviderLimits.kt` the store, `LimitWatchingChatModel.kt`, `UsageLimits.kt` the report and the headline, `UsageLimitsRepository.kt`), `feature/analytics/.../limits/` (the page and its words), and the usage widget in `app/.../widget/`.
+
+The most repeated request in the December research (openai/codex#58530, Happy #2035, OpenMinis, Operit, ACP #3012 and #3027; [market research](../ROADMAP.md#december-2026-opportunities) item 3): see plan usage, balances and limits in one place on the phone. **Usage & limits** is one page, opened from the top of Insights and from the usage widget. It puts together what Locus already knew in three places (Insights' spend, the coding agents' plans, the ChatGPT plan's limit errors) and adds two things it didn't read before: rate-limit headers and, for three providers, the provider's own balance.
+
+## What it shows
+
+**On top**, the limit closest to stopping work (`limitHeadline`): a limit a provider refused requests for and that hasn't reset (a hit with no reset time counts for a day), then a balance the provider says is used up, then the highest share used of an agent's plan window or a key's spending cap; a plain balance only when nothing else is known. The usage widget shows the same line.
+
+**Providers**, each one that needs a key or a sign-in, and a server on the user's network once it answered in the last 30 days (a model on the phone isn't listed: nothing to limit). Most spent first. For each:
+
+- **Spend in Locus**: Insights' 30-day estimate from models.dev prices, with tokens and requests; "Cost unknown" without prices.
+- **Balance**, for providers that document a balance endpoint an ordinary key may call (below). Otherwise "has no balance API for a regular key". A server on the user's network says nothing.
+- **Rate limits** the provider's last response stated, with their time ("Rate limits · As of 9:38").
+- **Limit reached**: the last time the provider refused a request for a usage or spending limit (`LlmFailure.QUOTA`), with the reset it gave. The next successful answer clears it.
+- **The ChatGPT plan** says that OpenAI doesn't share plan usage with other apps, and links to ChatGPT → Settings → Usage, as OpenAI's [errors and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) page recommends for `subscription_sharing_usage_limit_exceeded`. Its `resets_at`, when a limit error carries one, is shown as "Reached at 9:10 · resets 14:00".
+
+**Coding agents** with a plan reading or a reported cost: the plan's windows with meters and resets, as [external agents](external-agents.md#plan-quota) reads them (nothing new is asked here), the reading's time, why a check failed, and what the agent said its turns cost in the last 30 days (#508). Antigravity says its plan is in its terminal; OpenCode that it uses its provider's.
+
+States: loading, empty ("Add a provider or set up a coding agent…"), checking (a spinner per balance and per plan, and in the top bar instead of Refresh), offline and other failures (the last reading stays, with its time and why), not checked yet, unsupported. "Open Insights" at the end goes back to Insights, or opens it from the widget.
+
+## Balances
+
+Only the documented endpoint on the provider's own host, with the key the user already saved for that provider, through that provider's own HTTP client (its proxy, extra headers and CAs). Matched by the exact host of an `https` base URL (`BalanceSource.of`); a look-alike host, plain `http` or another format is never asked.
+
+| Provider | Endpoint | What's read | Docs |
+|---|---|---|---|
+| OpenRouter | `GET https://openrouter.ai/api/v1/key` | `effective_budget` (`limit_usd`, `remaining_usd`, `reset_interval`, `resets_at`), else `limit`, `limit_remaining`, `limit_reset`; `usage_monthly`; `free_model_daily_requests` (only when `is_free_tier`: it's reported for every account). A budget whose `scope` isn't `key_limit` (a guardrail, member or workspace budget) is labelled "Spending limit", not the key's | [limits](https://openrouter.ai/docs/api/reference/limits) (any key may call it; the account's total credits need a management key, so they're not read) |
+| DeepSeek | `GET https://api.deepseek.com/user/balance` | `is_available`, `balance_infos[].currency` and `total_balance` | [get user balance](https://api-docs.deepseek.com/api/get-user-balance) |
+| Moonshot (Kimi) | `GET https://api.moonshot.ai/v1/users/me/balance` | `code` 0, `data.available_balance` (USD) | [balance](https://platform.kimi.ai/docs/api/balance) |
+| OpenAI | not read | the [usage and costs APIs](https://developers.openai.com/api/reference/resources/admin) need an admin key | |
+| Anthropic | not read | the [usage and cost API](https://platform.claude.com/docs/en/manage-claude/usage-cost-api) needs an Admin API key | |
+| ChatGPT plan | not read | no documented usage endpoint or headers for Sign in with ChatGPT | |
+
+Locus never asks for a bigger key than the one it has. An answer in another shape is "unreadable", never a guess. A 401 or 403 drops the old reading (it may have been another key's); offline and other failures keep it with its time. With backup keys, only the provider's own key is asked.
+
+**When.** When Usage & limits opens, for balances whose last good reading is older than 15 minutes (a failed read is tried again on the next open), and on its Refresh (all of them). Reads wait for the saved file to load, so a cold start from the widget never replaces a saved reading with an empty one. A key replaced within 15 minutes of a read shows the old key's balance until Refresh or 15 minutes pass (*accepted*: no fingerprint of a key is stored to tell them apart). Never in the background: closing the page stops nothing because nothing runs. One provider at a time, 20 seconds each at most.
+
+## Rate limits
+
+Read from the headers of responses Locus already gets (`ResponseObserver`, called in each model's `execute` before the body), so nothing is sent for them:
+
+- OpenAI and Groq (and hosts that copy them): `x-ratelimit-{limit,remaining,reset}-{requests,tokens}`, the reset a duration ("1s", "6m0s", "2m59.56s"). [OpenAI](https://developers.openai.com/api/docs/guides/rate-limits), [Groq](https://console.groq.com/docs/rate-limits) (whose request headers are per day and token headers per minute).
+- OpenRouter sends `X-RateLimit-*` only with a 429, so its rows show no rate limits; a bare-number reset that would be an epoch timestamp, an infinity, or more than 31 days is dropped, never shown as a wait.
+- Anthropic: `anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-{limit,remaining,reset}`, the reset in RFC 3339. [Anthropic](https://platform.claude.com/docs/en/api/rate-limits#response-headers).
+
+OpenRouter sends `X-RateLimit-*` only on a 429 ([limits](https://openrouter.ai/docs/api/reference/limits)), and the ChatGPT plan documents none, so those usually show no rate limits. Only counts and times are kept; no workspace or request id.
+
+## Limits reached
+
+A `LlmFailure.QUOTA` refusal (`LimitWatchingChatModel`) notes the provider and its reset: the ChatGPT plan's `resets_at`, OpenRouter's budget `resets_at` (its 403 with `error.metadata.limit_source` `openrouter_*` is now a spending limit, not a key problem; [errors](https://openrouter.ai/docs/api/reference/errors-and-debugging)), else now plus a `retry-after`. With no reset it counts for 24 hours. The widget's line and the page work it out again at the next reset or staleness (`nextLimitChange`; the page also once a minute while open), so "Limit reached" never outlives the limit. The next successful answer from that provider clears it.
+
+## What's kept
+
+`usage-limits.json` in no-backup storage: the last rate limits and limit hit per provider id, and the last good balance reading. No key, no key label, no account id. Written at most every 2 seconds. Agents' plans stay in `agent-quota.json` as before.
+
+## The usage widget
+
+`UsageWidgetModel.limit` is the headline above. It shows under the tokens when the widget is tall enough (`WidgetLayout.usage`, `hasLimit`), in the error colour at a limit. A tap opens Usage & limits (`LaunchActions.USAGE_LIMITS`) instead of Insights. Names on it are a provider's or an agent's, never a chat's, so Lock Locus doesn't hide it ([android bridge](android-bridge.md#the-usage-widget)).
+
+## Privacy
+
+Redirects: the balance GET uses the provider's shared client, whose Ktor `HttpRedirect` drops `Authorization` on a change of host and won't follow https to http; the three endpoints don't redirect.
+
+
+A provider whose balance Locus reads says so on the [privacy map](privacy-map.md) ("Its balance is read on Usage & limits, with its key"). The request goes to the same host the provider's chats go to, with the same key. Nothing else leaves the phone for this page.
+
+## Tests
+
+`RateLimitHeadersTest` (OpenAI's, Groq's and Anthropic's documented samples, durations, junk, and that each model tells the observer), `BalanceParsersTest` (each provider's documented sample, capless and spent OpenRouter keys, other shapes, host matching), `ProviderLimitsTest` (headers, a success clearing a hit, each failure state, the 15-minute rule, an unconfirmed address, the file across a restart, the quota watch), `UsageLimitsTest` (rows, sorting, agents, the headline's order), `WidgetLayoutTest` (where the limit line fits), `PrivacyMapTest`. Screenshots: `usage-limits`, `usage-limits-plan`, `usage-limits-empty`, `usage-limits-loading`, in light, dark and 200% font.
+
+Not verified on the phone: a real OpenRouter, DeepSeek or Moonshot answer (the parsers follow the docs' samples), and which OpenAI-compatible hosts beyond OpenAI and Groq send the headers.

@@ -31,7 +31,10 @@ import java.util.Locale
  *   whose `quotaId` names a day) won't lift by retrying, a per-minute one will, after the
  *   `RetryInfo.retryDelay` it gives (https://ai.google.dev/gemini-api/docs/troubleshooting). The
  *   OpenAI-compatible endpoint may wrap the same body in a one-element array.
- * - OpenRouter, DeepSeek: 402 means the account is out of credit.
+ * - OpenRouter, DeepSeek: 402 means the account is out of credit. OpenRouter refuses a request over a key limit,
+ *   guardrail or workspace budget with a 403 whose `error.metadata.limit_source` starts `openrouter_`, with the
+ *   window's `resets_at` (https://openrouter.ai/docs/api/reference/errors-and-debugging): a spending limit, not a key
+ *   problem.
  *
  * The message is [ProviderErrorText.message]: the provider's own words, or the status in plain words
  * when the body is a gateway's HTML page, a long dump or empty. The body itself is kept as
@@ -51,7 +54,9 @@ internal fun httpError(provider: String, status: Int, body: String, retryAfterMs
     val wait = retryAfterMs ?: retryDelayMs(error)
     // Anthropic answers a spend limit the user set with a 400 whose message names it (platform.claude.com/docs/en/api/errors).
     val usageLimit = status == 400 && error?.string("message")?.startsWith("You have reached your specified API usage limits") == true
-    if (status == 429 && codes.any { it in BILLING_LIMIT_CODES } || status == 402 || "billing_error" in codes || usageLimit) {
+    val budget = (error?.get("metadata") as? JsonObject)?.takeIf { status == 403 && it.string("limit_source")?.startsWith("openrouter_") == true }
+    val billing = status == 429 && codes.any { it in BILLING_LIMIT_CODES } || status == 402 || "billing_error" in codes
+    if (billing || usageLimit || budget != null) {
         val detail = error?.string("message")?.takeIf { it.isNotBlank() } ?: codes.firstOrNull()
         val text = if (detail != null) LlmErrorText(LlmErrorText.Kind.BILLING, listOf(provider, detail)) else LlmErrorText(LlmErrorText.Kind.BILLING_NO_DETAIL, listOf(provider))
         return LlmException(
@@ -59,7 +64,7 @@ internal fun httpError(provider: String, status: Int, body: String, retryAfterMs
             status,
             retryable = false,
             kind = LlmFailure.QUOTA,
-            text = text,
+            text = text.copy(resetsAt = budget?.string("resets_at")?.let(RateLimitHeaders::instant)?.let { it / MS_PER_SECOND }),
         )
     }
     if (status == 429 && dailyQuota(error)) {
@@ -191,3 +196,5 @@ private val BILLING_LIMIT_CODES = setOf(
     // Anthropic
     "enforced_spend_limit_reached",
 )
+
+private const val MS_PER_SECOND = 1_000L

@@ -1,9 +1,12 @@
 package dev.locus.feature.chat.agents
 
 import dev.locus.core.data.acp.AcpToolKind
+import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.LocalFileRefs
 import dev.locus.core.data.repository.TrackedChange
 
@@ -59,6 +62,14 @@ internal sealed interface ExternalRow {
         override val key: String get() = "$turn:changes"
     }
 
+    /**
+     * How the turn went, once it ended (docs/design/external-agents.md, "After a turn"): its [record] (outcome, time,
+     * the cost the agent reported) and the [files] it changed that weren't undone.
+     */
+    data class Receipt(val turn: String, val record: AgentTurnRecord, val files: Int) : ExternalRow {
+        override val key: String get() = "$turn:receipt"
+    }
+
     /** The turn runs but nothing in it moves: no reply being written, no tool running. */
     data object Working : ExternalRow {
         override val key: String get() = "working"
@@ -68,6 +79,38 @@ internal sealed interface ExternalRow {
     data class Live(val title: String) : ExternalRow {
         override val key: String get() = "live"
     }
+
+    /**
+     * A message waiting to go ([ExternalChatState.queue]), [position] of [total]: when it goes ([wait]), and what its
+     * Send now does ([sendNow], null where there's none: no turn running, or the agent has it already).
+     */
+    data class Queued(val item: ExternalQueued, val position: Int, val total: Int, val wait: QueuedWait, val sendNow: QueuedSendNow?) : ExternalRow {
+        override val key: String get() = "queued:" + item.id
+    }
+}
+
+/** When a queued message goes, as its label says. */
+internal enum class QueuedWait {
+    /** When the agent's turn ends. */
+    TURN,
+
+    /** When the agent is ready (it's starting, or the message before waits for it). */
+    START,
+
+    /** The agent has it and reads it after its current step (steered). */
+    STEERED,
+
+    /** Not sent: held back until the user sends it. */
+    HELD,
+}
+
+/** What a queued message's Send now does. */
+internal enum class QueuedSendNow {
+    /** Joins the running turn (steering). */
+    STEER,
+
+    /** Stops the turn, then sends the queue. */
+    STOP_AND_SEND,
 }
 
 /** Whether this row shows the transcript item [key] (a search result, say). */
@@ -83,13 +126,37 @@ internal fun ExternalRow.shows(key: String): Boolean = when (this) {
  * reply that carries files, stays a reply wherever it is, so it's read in full and its cards show. The turn's
  * changes close it once the next turn starts or it ends.
  */
-internal fun externalRows(state: ExternalChatState, changed: Map<String, List<TrackedChange>>): List<ExternalRow> {
+internal fun externalRows(
+    state: ExternalChatState,
+    changed: Map<String, List<TrackedChange>>,
+    receipts: Map<String, AgentTurnRecord> = emptyMap(),
+): List<ExternalRow> {
     val items = state.transcript.items
     val lastTool = lastToolIndex(items)
-    val rows = RowBuilder(changed, state.working, state.unsent?.keys.orEmpty())
+    val rows = RowBuilder(changed, receipts, state.working, state.unsent?.keys.orEmpty())
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
-    return rows.rows + listOfNotNull(liveRow(state))
+    return rows.rows + listOfNotNull(liveRow(state)) + queuedRows(state)
+}
+
+/** The queue's messages after everything else, in order, as pending bubbles. */
+private fun queuedRows(state: ExternalChatState): List<ExternalRow> {
+    val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
+    return state.queue.mapIndexed { i, q ->
+        val local = q.steer == ExternalQueued.Steer.LOCAL
+        val wait = when {
+            !local -> QueuedWait.STEERED
+            state.queueHeld -> QueuedWait.HELD
+            state.working -> QueuedWait.TURN
+            else -> QueuedWait.START
+        }
+        val now = when {
+            !state.working || !local || stopping -> null
+            state.steers(q) -> QueuedSendNow.STEER
+            else -> QueuedSendNow.STOP_AND_SEND
+        }
+        ExternalRow.Queued(q, i + 1, state.queue.size, wait, now)
+    }
 }
 
 /**
@@ -135,7 +202,12 @@ private fun liveRow(state: ExternalChatState): ExternalRow? {
 }
 
 /** Gathers the rows: a run of work goes into one steps card, a turn ends with its changes. */
-private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, private val working: Boolean, private val unsent: List<String>) {
+private class RowBuilder(
+    private val changed: Map<String, List<TrackedChange>>,
+    private val receipts: Map<String, AgentTurnRecord>,
+    private val working: Boolean,
+    private val unsent: List<String>,
+) {
     val rows = ArrayList<ExternalRow>()
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
@@ -190,7 +262,11 @@ private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, 
 
     fun closeTurn() {
         flush()
-        turn?.let { t -> changed[t]?.takeIf { it.isNotEmpty() }?.let { rows += ExternalRow.Changes(t, it) } }
+        val t = turn ?: return
+        val files = changed[t].orEmpty()
+        if (files.isNotEmpty()) rows += ExternalRow.Changes(t, files)
+        // A turn's receipt once it ended; a turn still running (or sent again, running anew) has none yet.
+        receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { rows += ExternalRow.Receipt(t, it, files.count { f -> !f.undone }) }
     }
 }
 

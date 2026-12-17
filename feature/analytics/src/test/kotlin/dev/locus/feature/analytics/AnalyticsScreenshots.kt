@@ -155,5 +155,23 @@ class AnalyticsScreenshots : ScreenshotTest() {
 
     @Test fun empty() = snap("analytics-empty", content = screen(AnalyticsUiState(report = empty)))
 
+    /** Coding agents' reported cost, on a line of its own after Locus's figures (docs/design/external-agents.md, "After a turn"). */
+    @Test
+    fun agents() = snap(
+        "analytics-agents",
+        heightDp = 3000,
+        variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Dark360, dev.locus.core.screenshot.Variant.Font200),
+        content = screen(AnalyticsUiState(report = report, agents = agentLines)),
+    )
+
+    /** Only coding agents were used: Locus's empty state, then what the agents reported. */
+    @Test
+    fun agentsOnly() = snap("analytics-agents-only", heightDp = 1200, content = screen(AnalyticsUiState(report = empty, agents = agentLines)))
+
+    private val agentLines = listOf(
+        AgentSpendLine("claude-acp", "Claude Code", 3.42, "USD", 18),
+        AgentSpendLine("gemini", "Gemini CLI", 0.27, "USD", 4),
+    )
+
     @Test fun loading() = snap("analytics-loading", content = screen(AnalyticsUiState()))
 }

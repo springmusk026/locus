@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * The ACP v1 messages Locus reads, parsed leniently from JSON (field names from schema/v1/schema.json,
- * release schema-v1.36.1, 2026-12-07). An unknown or malformed part is skipped, never fatal: the schema
+ * release schema-v1.36.1, 2026-12-07; rechecked against schema-v1.39.0, 2026-12-16). An unknown or malformed part is skipped, never fatal: the schema
  * marks most fields "x-deserialize-default-on-error", and agents add fields between releases.
  */
 
@@ -33,6 +33,19 @@ data class AcpAgentInfo(
     val listSessions: Boolean = false,
     /** sessionCapabilities.resume: `session/resume` picks a session up again without replaying it. */
     val resumeSession: Boolean = false,
+    /**
+     * `_meta.steering.supported`: the agent takes `_session/steering`, a message joining the running turn (codex-acp and
+     * claude-agent-acp, a pre-standard extension; codex-acp docs/steering.md).
+     */
+    val steering: Boolean = false,
+    /** sessionCapabilities.title: `session/set_title` renames a session (protocol/v1/session-titles). */
+    val setTitle: Boolean = false,
+    /** sessionCapabilities.close: `session/close` ends a session's work and frees it (protocol/v1/session-setup, "Closing"). */
+    val closeSession: Boolean = false,
+    /** sessionCapabilities.delete: `session/delete` takes a session out of its list (protocol/v1/session-delete). */
+    val deleteSession: Boolean = false,
+    /** agentCapabilities.auth.status: `auth/status` says whether a sign-in is needed (protocol/v1/authentication). */
+    val authStatus: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -44,6 +57,7 @@ data class AcpAgentInfo(
             val info = o["agentInfo"].obj()
             val prompt = caps?.get("promptCapabilities").obj()
             val sessions = caps?.get("sessionCapabilities").obj()
+            val auth = caps?.get("auth").obj()
             return AcpAgentInfo(
                 protocolVersion = o["protocolVersion"].long()?.toInt() ?: -1,
                 name = info?.get("name").str(),
@@ -57,6 +71,11 @@ data class AcpAgentInfo(
                 // A capability is an object when supported, null or missing when not (SessionCapabilities).
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,
+                steering = o["_meta"].obj()?.get("steering").obj()?.get("supported").bool() == true,
+                setTitle = sessions?.get("title") is JsonObject,
+                closeSession = sessions?.get("close") is JsonObject,
+                deleteSession = sessions?.get("delete") is JsonObject,
+                authStatus = auth?.get("status") is JsonObject,
             )
         }
     }
@@ -311,6 +330,12 @@ sealed interface AcpUpdate {
     data class Commands(val commands: List<AcpCommand>) : AcpUpdate
     data class Title(val title: String) : AcpUpdate
 
+    /**
+     * Credits a turn used, as Kiro's V3 engine reports them at the turn's end: a session_info_update whose
+     * `_meta.kiro.kind` is `turn_completion` ([QuotaParsers.kiroTurnCredits]).
+     */
+    data class Metering(val credits: Double) : AcpUpdate
+
     /** config_option_update: the whole set of the session's options, as they stand now. */
     data class ConfigOptions(val options: List<AcpConfigOption>) : AcpUpdate
 
@@ -322,6 +347,13 @@ sealed interface AcpUpdate {
 
     /** A usage_update Locus can't read as context use that still carries a plan window ([Usage.planLimit]). */
     data class PlanLimit(val window: QuotaWindow) : AcpUpdate
+
+    /**
+     * Kiro's word on a message steered into the running turn (`_session/steer`), in a session_info_update's
+     * `_meta.kiro`: [injected] is the message id it read ("steering_injected"); [cleared] the ids the turn ended
+     * without reading ("steering_cleared"), which go as the next prompt instead.
+     */
+    data class Steering(val injected: String? = null, val cleared: List<String> = emptyList()) : AcpUpdate
     data class Other(val kind: String?) : AcpUpdate
 
     companion object {
@@ -342,13 +374,25 @@ sealed interface AcpUpdate {
         /** The updates about the session itself: its mode, title, options and usage. */
         private fun session(kind: String?, update: JsonObject): AcpUpdate? = when (kind) {
             "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
-            "session_info_update" -> update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
+            "session_info_update" -> QuotaParsers.kiroTurnCredits(update["_meta"].obj())?.let { Metering(it) }
+                ?: kiroSteering(update)
+                ?: update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
             "config_option_update" -> ConfigOptions(AcpConfigOption.parseAll(update["configOptions"]))
             "usage_update" -> {
                 val limit = QuotaParsers.claudeRateLimit(update["_meta"].obj())
                 AcpUsage.parse(update)?.let { Usage(it, limit) } ?: limit?.let { PlanLimit(it) }
             }
             else -> null
+        }
+
+        /** Kiro's steering_injected or steering_cleared (kiro-cli 3.11), else null. */
+        private fun kiroSteering(update: JsonObject): AcpUpdate? {
+            val kiro = update["_meta"].obj()?.get("kiro").obj() ?: return null
+            return when (kiro["kind"].str()) {
+                "steering_injected" -> kiro["messageId"].str()?.let { Steering(injected = it) }
+                "steering_cleared" -> Steering(cleared = kiro["messageIds"].arr().mapNotNull { it.str() })
+                else -> null
+            }
         }
 
         private fun chunk(kind: String, update: JsonObject): AcpUpdate? {

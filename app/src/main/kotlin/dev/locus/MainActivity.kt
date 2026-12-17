@@ -278,6 +278,8 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     RestoreNotice()
     IntegrityNotice()
     StorageNotice()
+    // The on-device engine took Locus down last time: said once, with what Locus did (GPU off for that model).
+    dev.locus.feature.settings.ondevice.EngineStopNotice()
     SavedKeysReset()
     ShareFailures(share)
     // Never Play's own update prompt during setup.
@@ -318,7 +320,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
 /** Whether the app-wide waiting banner shows over [route]: the lists and settings, not home, a chat or a screen with its own bottom controls. */
 internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
     is SettingsRoute, OnDeviceModelsRoute, is OnDeviceSearchRoute, is OnDeviceModelRoute, is WorkspaceRoute, is AgentsRoute,
-    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, ProjectsRoute, is ProjectRoute,
+    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, UsageLimitsRoute, ProjectsRoute, is ProjectRoute,
     -> true
     else -> false
 }

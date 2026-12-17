@@ -10,7 +10,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -37,11 +36,9 @@ class ChangeLabelsTest {
     }
 
     @Test
-    fun `phrases wrap only between parts`() {
+    fun `a phrase wraps as one unit`() {
         val nbsp = ' '
         assertEquals("1${nbsp}new${nbsp}file", unbreakable("1 new file"))
-        // Breaks only before a " ·", never inside "121 lines" or "Edited 2 times".
-        assertEquals("New ·${nbsp}121${nbsp}lines ·${nbsp}Edited${nbsp}2${nbsp}times", keepPhrases("New · 121 lines · Edited 2 times"))
     }
     private fun change(
         kind: TrackedChange.Kind,
@@ -62,7 +59,6 @@ class ChangeLabelsTest {
         assertEquals("New · 121 lines", changeSummary(testResources, created))
         assertEquals("New · 1 line", changeSummary(testResources, change(TrackedChange.Kind.CREATED, 1, 0)))
         assertEquals("New · empty", changeSummary(testResources, change(TrackedChange.Kind.CREATED, 0, 0)))
-        assertFalse(summaryIsCounts(created))
     }
 
     @Test
@@ -77,8 +73,6 @@ class ChangeLabelsTest {
         assertEquals("+12", changeSummary(testResources, change(TrackedChange.Kind.MODIFIED, 12, 0)))
         assertEquals("−3", changeSummary(testResources, change(TrackedChange.Kind.MODIFIED, 0, 3)))
         assertEquals("No line changes", changeSummary(testResources, change(TrackedChange.Kind.MODIFIED, 0, 0)))
-        assertTrue(summaryIsCounts(change(TrackedChange.Kind.MODIFIED, 12, 3)))
-        assertFalse(summaryIsCounts(change(TrackedChange.Kind.MODIFIED, 0, 0)))
     }
 
     @Test
@@ -87,7 +81,6 @@ class ChangeLabelsTest {
         assertEquals("Binary file changed", changeSummary(testResources, change(TrackedChange.Kind.MODIFIED, 0, 0, binary = true)))
         assertEquals("Binary file deleted", changeSummary(testResources, change(TrackedChange.Kind.DELETED, 0, 0, binary = true)))
         assertEquals("New folder", changeSummary(testResources, change(TrackedChange.Kind.CREATED, 0, 0, dir = true)))
-        assertFalse(summaryIsCounts(change(TrackedChange.Kind.MODIFIED, 3, 1, binary = true)))
     }
 
     @Test

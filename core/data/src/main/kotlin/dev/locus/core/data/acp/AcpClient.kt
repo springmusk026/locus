@@ -114,6 +114,7 @@ class AcpClient(
                         }
                         // Boolean options (fast mode…) are shown as switches (ClientSessionCapabilities.configOptions).
                         put("session", buildJsonObject { put("configOptions", buildJsonObject { put("boolean", JsonObject(emptyMap())) }) })
+                        put("_meta", COPILOT_META)
                     },
                 )
                 put(
@@ -279,6 +280,19 @@ class AcpClient(
     companion object {
         /** The ACP major version Locus speaks: v1, "a single integer" (protocol/v1/initialization). */
         const val PROTOCOL_VERSION = 1
+
+        /**
+         * GitHub Copilot's own client capability, in its `_meta` namespace (other agents ignore it, protocol/v1/extensibility).
+         * Since Copilot CLI 1.0.127, "in manual permission mode, ACP sessions ask before running read-only shell commands
+         * … unless … the client opts in with `approveReadOnlyShellCommands: true`" (github.com/github/copilot-cli releases,
+         * v1.0.127). Opting in keeps `ls` and `git status` running without a card each, as they did with 1.0.122; writes,
+         * other commands and paths outside the project still ask. The release note doesn't say where the flag goes:
+         * `clientCapabilities._meta["github.com/copilot"]` is where other ACP clients send it. If that's wrong, Copilot
+         * only asks more often.
+         */
+        internal val COPILOT_META: JsonObject = buildJsonObject {
+            put("github.com/copilot", buildJsonObject { put("approveReadOnlyShellCommands", true) })
+        }
     }
 }
 

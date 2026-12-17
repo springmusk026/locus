@@ -152,9 +152,10 @@ data class ExternalAgentSpec(
 /**
  * The agents Locus offers by name (docs/design/external-agents.md, "Agents"). Commands were checked on
  * 2026-12-07 against each vendor's own documentation and the official ACP registry
- * (github.com/agentclientprotocol/registry, commit 1383681, its `agent.json` per agent). Download
- * archives are pinned with the registry's SHA-256; npm packages are pinned to one version and its tarball's
- * SHA-512 ([NpmPackage]).
+ * (github.com/agentclientprotocol/registry, commit 1383681, its `agent.json` per agent). Versions were moved on
+ * 2026-12-17 (registry commit 8ce2464, each vendor's own release page or manifest, and the changelogs in between;
+ * docs/design/external-agents.md, "Versions"). Download archives are pinned with the published SHA-256 (SHA-512 where
+ * the vendor publishes that); npm packages are pinned to one version and its tarball's SHA-512 ([NpmPackage]).
  */
 object AgentCatalog {
     /** Node and npm for the npm-installed agents, and curl for [npmInstall]'s download. */
@@ -183,25 +184,27 @@ object AgentCatalog {
         val desktopInstall: String get() = "npm install -g $spec"
     }
 
-    // registry.npmjs.org/@agentclientprotocol/codex-acp/latest, 2026-12-08.
+    // registry.npmjs.org/@agentclientprotocol/codex-acp/latest, 2026-12-17. Not 2.14.x: it didn't start on a Node
+    // without zstd (fixed in 2.15.0, codex-acp#884). It bundles Codex 0.178 (`@openai/codex` ^0.178.0).
     internal val CODEX_ACP = NpmPackage(
         "@agentclientprotocol/codex-acp",
-        "2.13.0",
-        "sha512-qOQd2/H2o7vILcjkSome6njdXgBym5wg8csZCucDuPzgyuy4zkLpuGjrgM+XvpkLEt7zEizXg8bMKOhXhsV4ZQ==",
+        "2.16.1",
+        "sha512-N37j29uZeTTd56RZEIkAAMUy8ptRGstpopBOQAg6dVdlJcdp2DLsNSfa+SUw4EFcalQhJg75ZOOxd8xjvpn7uw==",
     )
 
-    // registry.npmjs.org/@github/copilot/latest, 2026-12-08; the version checked under proot (docs/design/external-agents.md).
+    // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package
+    // keeps the same layout (npm-loader.js, the linuxmusl builds), which [COPILOT_ON_NODE] relies on.
     internal val COPILOT = NpmPackage(
         "@github/copilot",
-        "1.0.122",
-        "sha512-FhKXU2IhRNpEm9HWzW8FmD2aosOV0zVRK3Dt03nN0j6Kqod9Weh6Kz73HPf6jOhU+ND0lH4DHHusseSFIupnqg==",
+        "1.0.128",
+        "sha512-C7adydGy0vHs8Pf2B3h87cZVWGVoya8+Lgo9Ui3OisQ48nxSw9EbDsW8VkW+c28K69sy4CB3JiH7BHzJbhMoQw==",
     )
 
-    // registry.npmjs.org/@google/gemini-cli/latest, 2026-12-08.
+    // registry.npmjs.org/@google/gemini-cli/latest, 2026-12-17.
     internal val GEMINI_CLI = NpmPackage(
         "@google/gemini-cli",
-        "0.72.1",
-        "sha512-lQMqHXP65wH3XMt1A0DuujKRnEDJ/0QS8kasZZfrr4emwhW68Qglcp8NxFZmUEnLnxzOoYVa9ac7EkNkxb2sGA==",
+        "0.74.0",
+        "sha512-n/7qpoqgjdYHF3sgkldiYnkUy0Q6HbhcUJXQdxJ55X/luV8OsrIr+aEXP12+bp45tAw6iGprIU9WToTVE+LVaA==",
     )
 
     /**
@@ -209,7 +212,7 @@ object AgentCatalog {
      * against the pinned SHA-512 (a mismatch stops the install), then `npm install -g` that file. The package's
      * own dependencies come from the registry at the versions its package.json allows, each checked by npm
      * against the registry's integrity. `--ignore-scripts`: no install script runs, the package's or a
-     * dependency's. None of the three pinned packages has one (their `scripts` on the registry, 2026-12-08), nor
+     * dependency's. None of the three pinned packages has one (their `scripts` on the registry, 2026-12-17), nor
      * do Codex's and Copilot's platform builds; Gemini CLI's optional `node-pty` isn't built, which it runs without.
      */
     internal fun npmInstall(pkg: NpmPackage): String {
@@ -295,10 +298,10 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "claude-acp",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-arm64-musl.tar.gz" to
-                            "31d28fd9803e76c930b81cd6ee5d952e16041489d45a2c1c583b9deab6a00784",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-x64-musl.tar.gz" to
-                            "92405cef603e45cf97f204a1db98c7aa31cf0c536fa15d142621fac26a819266",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-arm64-musl.tar.gz" to
+                            "61078c8cdcb82e9ace63b7ab7ba6910e2b5d526069ca95c0ab8615f3d93d771b",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-x64-musl.tar.gz" to
+                            "a8da9bcf2ef1d717641e1f81a1a5b68747affe0fa0c4271a2a14eed629fd833c",
                         "claude-agent-acp",
                         "claude-agent-acp",
                     ),
@@ -358,10 +361,10 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "opencode",
-                        "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64-musl.tar.gz" to
-                            "77e69cecf73860933f9b6ef2f5950fb93c54a81ab8fa85908ca01f5167db9af5",
-                        "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64-musl.tar.gz" to
-                            "1e6462599dc1ba45bd94a5c8a30b7a58939a1296ef801512f962cdd1758ed546",
+                        "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64-musl.tar.gz" to
+                            "befa94dd732dbb13cfc10c01bb5c84cba25885ee82b4fa8edf656d6958ff96d7",
+                        "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-musl.tar.gz" to
+                            "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2",
                         "opencode",
                         "opencode",
                     ),
@@ -392,10 +395,11 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "kiro",
-                        "https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-aarch64-linux-musl.zip" to
-                            "29649dc29eaed38248d974d180682a1b41b96b64fc2b09ba365bdd23a9cdaa67",
-                        "https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-x86_64-linux-musl.zip" to
-                            "dcb4204a50cb0b643b3587667401fd00cc1e65b4940da750c1078a216a11f90a",
+                        // Kiro's own manifest (prod.download.cli.kiro.dev/stable/latest/manifest.json, 3.11.1) and each zip's .sha256.
+                        "https://prod.download.cli.kiro.dev/stable/3.11.1/kirocli-aarch64-linux-musl.zip" to
+                            "b19d27e7dea45ee219a45482c7a9bd05f34bc3565f0d4270581db9ba768b5f70",
+                        "https://prod.download.cli.kiro.dev/stable/3.11.1/kirocli-x86_64-linux-musl.zip" to
+                            "4781b579158acaaeaf7b102cadbfc19260237bedfe5524262fec092e9362cf19",
                         "kirocli/bin/kiro-cli",
                         "kiro-cli",
                     ),
@@ -456,15 +460,15 @@ object AgentCatalog {
                 InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl tar"),
                 // Google's own musl builds, as its installer picks them on Alpine (antigravity.google/cli/install.sh:
                 // "linux_${'$'}{arch}_musl" when /lib/libc.musl-*.so.1 is there): manifests/linux_arm64_musl.json and
-                // linux_amd64_musl.json, 1.5.26, checked 2026-12-08. A static binary; it updates itself afterwards.
+                // linux_amd64_musl.json, 1.5.32, checked 2026-12-17. A static binary; it updates itself afterwards.
                 InstallStep(
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "agy",
-                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-arm-musl/cli_linux_arm64_musl.tar.gz" to
-                            "8e4fed4ceacc980cdaeafbaa94783073e5a6ce6e7e82dde276c03b35f5c7c7b853b19b88d9ec733c216c0f55968377fbb5becbb10a8f6bbad1d5c48e77e373a1",
-                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-x64-musl/cli_linux_x64_musl.tar.gz" to
-                            "5a4431a730ec72f8bd6e049bc921ca34d310eb6c785f0796c64c08e210cd529c9c6fedee9386653e2dc1820e819341988473114ccc4b597f2159907d00435cb6",
+                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-arm-musl/cli_linux_arm64_musl.tar.gz" to
+                            "78a311f74f2f0ed0f5e296329c885979d8ed9e2026cb95212b641c5d900d661cbcf29ef850c376da48d0dc611d282227fdd707119674a024ac240aad8d5f75c7",
+                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-x64-musl/cli_linux_x64_musl.tar.gz" to
+                            "91832081c5e07aaa699df01884afef7e86802e302499d9418197fb1c3efcdcc2b6eb6398d97cfef624701236bf3c92433b2934c7645dbfcb1e77cb7bbe29556f",
                         "antigravity",
                         "agy",
                         sum = "sha512sum",

@@ -225,8 +225,6 @@
         <item quantity="other">%1$d bloqueadas</item>
     </plurals>
 
-    <string name="chat_changes_hide_files">Ocultar arquivos</string>
-    <string name="chat_changes_show_files">Mostrar arquivos</string>
     <string name="chat_changes_expanded">Expandido</string>
     <string name="chat_changes_collapsed">Recolhido</string>
     <plurals name="chat_changes_lines_added">
@@ -240,8 +238,16 @@
     <string name="chat_changes_blocked_files">O diff ainda mostra todas as linhas que mudaram. Abra-o para restaurar os arquivos manualmente, ou peça ao Locus neste chat que os reverta.</string>
     <string name="chat_changes_show_diff">Mostrar diff e histórico</string>
     <string name="chat_changes_last_changed">última alteração: %1$s</string>
-    <string name="chat_changes_undone_description">desfeito</string>
     <string name="chat_changes_undone">Desfeito</string>
+    <string name="chat_changes_tag_new">Novo</string>
+    <string name="chat_changes_tag_modified">Modificado</string>
+    <string name="chat_changes_tag_deleted">Excluído</string>
+    <string name="chat_changes_tag_moved">Movido para cá</string>
+    <string name="chat_changes_tag_moved_away">Movido para outro lugar</string>
+    <string name="chat_changes_tag_copied">Copiado para cá</string>
+    <string name="chat_changes_tag_binary">Binário</string>
+    <string name="chat_changes_tag_folder">Pasta</string>
+    <string name="chat_changes_open_file">Abrir arquivo</string>
     <string name="chat_changes_undo">Desfazer</string>
     <string name="chat_changes_you_undid">Você desfez esta alteração.</string>
     <string name="chat_changes_cannot_undo">A versão anterior não está mais na lixeira do espaço de trabalho, então não dá para desfazer.</string>
@@ -2146,6 +2152,8 @@
     <string name="external_tool_terminal">Ele rodou isso num terminal próprio; a saída não aparece aqui.</string>
     <string name="external_notice_stopped">Parado</string>
     <string name="external_notice_refused">O agente se recusou a continuar</string>
+    <string name="external_receipt_refused">O agente recusou</string>
+    <string name="external_receipt_turn">Turno: %1$s</string>
     <string name="external_notice_limit">O agente chegou ao limite nesta vez</string>
     <string name="external_notice_resumed">Reconectado à mesma sessão</string>
     <string name="external_notice_new_session">Reconectado numa sessão nova: o agente não lembra das mensagens acima</string>
@@ -2159,8 +2167,17 @@
     <string name="external_permission_allow">Permitir</string>
     <string name="external_permission_deny">Negar</string>
     <string name="external_composer_placeholder">Mensagem para %1$s</string>
-    <string name="external_composer_busy">%1$s está trabalhando. Sua próxima mensagem poderá ser enviada quando terminar.</string>
+    <string name="external_composer_busy">%1$s está trabalhando. As mensagens que você enviar agora vão quando terminar.</string>
     <string name="external_not_sent">Não enviada</string>
+    <string name="external_queued_turn">Vai quando %1$s terminar</string>
+    <string name="external_queued_start">Vai quando %1$s estiver pronto</string>
+    <string name="external_queued_steered">%1$s lê isto depois do passo atual</string>
+    <string name="external_queued_remove">Remover</string>
+    <string name="external_queued_send_now">Enviar agora</string>
+    <string name="external_queued_stop_send">Parar e enviar</string>
+    <string name="external_queued_description">Na fila %1$d de %2$d: %3$s. %4$s</string>
+    <string name="external_queued_announce">Na fila para %1$s</string>
+    <string name="external_sent_announce">Enviado para %1$s</string>
     <string name="external_unsent">Sua mensagem não chegou a %1$s.</string>
     <string name="external_link_remote">%1$s está em %2$s, então não dá para abrir neste celular.</string>
     <string name="external_link_unreachable">O Locus não consegue abrir %1$s: aqui só abrem arquivos do espaço de trabalho.</string>
@@ -2288,6 +2305,10 @@
     <string name="external_sessions_refreshing">Procurando sessões mais recentes…</string>
     <string name="external_sessions_refresh_failed">Não foi possível procurar sessões mais recentes</string>
     <string name="external_sessions_note">Uma sessão abre como um chat próprio e continua de onde parou.</string>
+    <string name="external_sessions_delete">Excluir</string>
+    <string name="external_sessions_delete_named">Excluir %1$s</string>
+    <string name="external_sessions_delete_title">Excluir esta sessão?</string>
+    <string name="external_sessions_delete_body">Ela sai da lista de sessões de %1$s. Um chat do Locus que continua com ela mantém as mensagens.</string>
     <string name="external_usage_cost">Custo desta sessão</string>
     <string name="external_usage_note">Conforme %1$s informou por último.</string>
     <string name="quota_title">Plano</string>

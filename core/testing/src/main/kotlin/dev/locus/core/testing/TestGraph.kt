@@ -131,7 +131,9 @@ class TestGraph(
     val networkSwitches = dev.locus.core.llm.NetworkSwitches()
     /** Where failed responses' bodies go (Settings → About & privacy → Diagnostics). */
     val diagnosticsLog = dev.locus.core.datastore.DiagnosticsLog(File(context.filesDir, "diagnostics"))
-    val access = ProviderAccess(secrets, chatGpt, providerClients, networkSwitches, dev.locus.core.data.diagnostics.ProviderErrorLog(diagnosticsLog))
+    /** Rate limits, limit hits and balances for Usage & limits. */
+    val providerLimits = dev.locus.core.data.usage.ProviderLimits(context, scope, providerClients, secrets)
+    val access = ProviderAccess(secrets, chatGpt, providerClients, networkSwitches, dev.locus.core.data.diagnostics.ProviderErrorLog(diagnosticsLog), providerLimits)
     val settingsRepository = SettingsRepository(settingsStore, secrets, access, chatGpt)
     val mcpSignIn = McpSignIn(context, secrets, httpClient)
     val linux = LinuxEnvironment(context)
@@ -177,7 +179,9 @@ class TestGraph(
     /** The phone's heat, battery and network; set it to drive Battery & heat decisions. */
     val conditions = dev.locus.core.llm.FixedDeviceConditions()
     val ggufModels = dev.locus.core.ondevice.gguf.GgufModels(context, onDeviceModels)
-    val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels)
+    /** The on-device crash guard: a fake exit history that never names a cause; tests set its files directly. */
+    val crashGuard = dev.locus.core.ondevice.NativeCrashGuard(java.io.File(context.filesDir, "ondevice-guard"), { _, _ -> dev.locus.core.ondevice.ExitCause.UNKNOWN }, { 1 })
+    val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels, crashGuard)
     val usage = UsageLog(database.usageEventDao)
     val helper = HelperModel(access, settingsRepository, usage, database.conversationDao, database.projectDao)
     val reviewer = ReviewerModel(access, helper, usage)
@@ -235,12 +239,17 @@ class TestGraph(
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
     }
 
+    /** Coding agents' turns and their reported cost (docs/design/external-agents.md, "After a turn"). */
+    val agentTurns = dev.locus.core.data.acp.AgentTurns(database.taskRunDao)
+
     /** External coding agents (docs/design/external-agents.md); nothing runs until a chat opens. */
     val externalAgents: dev.locus.core.data.acp.ExternalAgents by lazy {
         val runs = dev.locus.core.data.agent.ExternalRuns(context)
         dev.locus.core.data.acp.ExternalAgents(
             linux, ssh, settingsRepository, projects, database.conversationDao, database.externalAgentChatDao, workspace, changes, runs,
             dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), dev.locus.core.data.acp.AgentQuotas(linux, context, scope), scope, conversations,
+            dev.locus.core.data.acp.ExternalQueueStore(File(root, "external-queue"), io),
+            dev.locus.core.data.acp.AgentChatTitles(database.conversationDao, settingsRepository, helper), agentTurns,
         )
     }
 

@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.key
 import dev.locus.core.designsystem.DiffLineKind
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.diffLineKinds
@@ -25,7 +27,6 @@ import dev.locus.core.designsystem.rememberDiffCode
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
-import dev.locus.core.designsystem.relativeTime
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +52,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +62,6 @@ import dev.locus.core.data.repository.UndoCheck
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.DiffLine
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
@@ -137,10 +136,6 @@ internal fun changeSummary(resources: Resources, change: TrackedChange): String 
     else -> lineCounts(change.added, change.removed) ?: resources.getString(R.string.chat_changes_summary_none)
 }
 
-/** Whether [changeSummary] is line counts (drawn in the diff colours) rather than words (drawn as a label). */
-internal fun summaryIsCounts(change: TrackedChange): Boolean =
-    !change.isDirectory && !change.binary && change.kind == TrackedChange.Kind.MODIFIED && lineCounts(change.added, change.removed) != null
-
 /**
  * The summary's phrases after the line counts: how many files are new or deleted (["1 new file",
  * "1 deleted"]), counting what still stands; empty when none are. Each is drawn as one unbreakable unit.
@@ -177,11 +172,6 @@ internal fun editLines(resources: Resources, change: TrackedChange): List<String
     }
 }
 
-/** A card with a few files opens expanded; with more it starts as its summary row. */
-internal fun changesExpandedByDefault(fileCount: Int): Boolean = fileCount <= CHANGES_OPEN_MAX
-
-private const val CHANGES_OPEN_MAX = 3
-
 /** The lines still-standing changes add and remove, for the summary row: (added, removed). */
 internal fun changesTotals(files: List<TrackedChange>): Pair<Int, Int> =
     files.filter { !it.undone }.let { standing -> standing.sumOf { it.added } to standing.sumOf { it.removed } }
@@ -216,77 +206,45 @@ internal fun shellNoteLines(context: android.content.Context, notes: List<ShellN
 }
 
 /**
- * The files a turn changed, under the turn: a summary row ("Changed 11 files · +865 −282", Undo all)
- * that folds the list away, each file with its +/− line counts, how often and when it last changed,
- * and a tap for its diff and edit history, with Undo there. Every undo asks first, and says when the
- * file changed since the agent left it.
+ * The files a turn changed, under the turn, as a compact list in the design of a reply's files
+ * (docs/design/unified-agent-chats.md, "Files in a reply"): a header ("Changed 11 files", Undo all, and
+ * "+865 −282 · 1 new file" under it), then a row per file ([ChangeFileRow]: type icon, name, "Modified ·
+ * +12 −3 · …/src/checkout"). More than four files show the first three and "Show all"; whether it's open
+ * survives scrolling away and rotation. A row's tap opens its diff and edit history, with Undo there; its
+ * ⋮ (or a long press) holds Open file, Undo and Copy path. Every undo asks first, and says when the file
+ * changed since the agent left it.
  */
 @Composable
 internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifier: Modifier = Modifier) {
     if (item.files.isEmpty()) return UntrackedCard(item.notes, modifier)
     var open by rememberSaveable(item.key) { mutableStateOf<Long?>(null) }
-    // Remembered per card for the session, scrolled away and back included.
-    var expanded by rememberSaveable(item.key + ":open") { mutableStateOf(changesExpandedByDefault(item.files.size)) }
+    // Remembered per card, scrolled away and back and rotated included.
+    var all by rememberSaveable(item.key + ":all") { mutableStateOf(false) }
     var confirm by remember(item.key) { mutableStateOf<Confirm?>(null) }
     val scope = rememberCoroutineScope()
     val standing = item.files.filter { !it.undone && it.canUndo }
-    val (added, removed) = changesTotals(item.files)
-    val resources = LocalResources.current
-    val title = changesTitle(resources, item.files)
-    val totalsParts = changesTotalsParts(resources, item.files)
-    val hideShowFiles = stringResource(if (expanded) R.string.chat_changes_hide_files else R.string.chat_changes_show_files)
-    val expandedDescription = stringResource(if (expanded) R.string.chat_changes_expanded else R.string.chat_changes_collapsed)
-    val addedDescription = pluralStringResource(R.plurals.chat_changes_lines_added, added, formatCount(added))
-    val removedDescription = stringResource(R.string.chat_changes_lines_removed, formatCount(removed))
+    val openFile = LocalOpenWorkspaceFile.current
+    val copyPath = rememberCopyPath()
+    val askUndo = { change: TrackedChange -> scope.launch { confirm = Confirm(change.id, change.path, actions.check(change.id)) }; Unit }
 
     // A still render (preview, screenshot) shows the settled card, not the first frame of its growth.
     val still = androidx.compose.ui.platform.LocalInspectionMode.current
     LocusCard(modifier.fillMaxWidth().then(if (still) Modifier else Modifier.animateContentSize()), contentPadding = PaddingValues(0.dp)) {
-        val hasTotals = added > 0 || removed > 0 || totalsParts.isNotEmpty()
-        // The header: the title row (title, chevron, Undo all), then the totals on a line of their own, the
-        // card's full width, so neither squeezes the other at a large font. The whole header folds the list.
-        Column(
-            Modifier.fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = hideShowFiles) { expanded = !expanded }
-                .semantics(mergeDescendants = true) {
-                    contentDescription = (
-                        listOfNotNull(title, addedDescription.takeIf { added > 0 }, removedDescription.takeIf { removed > 0 }) +
-                            totalsParts
-                        ).joinToString(", ")
-                    stateDescription = expandedDescription
-                }
-                .padding(bottom = if (hasTotals) Spacing.sm else 0.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).padding(start = Spacing.md, end = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(title, Modifier.weight(1f).padding(vertical = Spacing.sm), style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Icon(
-                    LocusIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(horizontal = Spacing.sm).size(IconSize.small).rotate(if (expanded) 270f else 90f),
-                )
-                if (standing.size > 1) {
-                    TextButton(onClick = {
-                        scope.launch { confirm = Confirm(null, "", actions.checkTurn(item.turnId), count = standing.size) }
-                    }) { Text(stringResource(R.string.chat_changes_undo_all)) }
-                }
-            }
-            // Only the counts that aren't zero (a new file adds lines and removes none), then how many files
-            // are new or deleted. Each part keeps together; a line breaks only between parts.
-            if (hasTotals) {
-                Text(countsText(added, removed, totalsParts), Modifier.fillMaxWidth().padding(horizontal = Spacing.md), style = LocusType.mono)
+        ChangesHeader(item.files, undoAll = standing.size > 1) {
+            scope.launch { confirm = Confirm(null, "", actions.checkTurn(item.turnId), count = standing.size) }
+        }
+        shownFiles(item.files, all).forEachIndexed { i, change ->
+            // Keyed by the change: a row's menu stays with it when rows above it come or go.
+            key(change.id) {
+                if (i > 0) GroupDivider(inset = Spacing.md + IconSize.tile + Spacing.md)
+                ChangeFileRow(change, changeMenu(change, openFile, onUndo = { askUndo(change) }, copyPath), onClick = { open = change.id })
             }
         }
-        if (expanded) {
-            item.files.forEach { change ->
-                GroupDivider(inset = Spacing.md)
-                ChangeRow(change, onClick = { open = change.id })
-            }
+        if (collapsible(item.files.size)) {
+            GroupDivider(inset = 0.dp)
+            ShowAllRow(all, item.files.size, onToggle = { all = !all })
         }
-        // Commands of this turn whose changes weren't tracked: shown folded or not, so the card never reads as complete when it isn't.
+        // Commands of this turn whose changes weren't tracked: so the card never reads as complete when it isn't.
         if (item.notes.isNotEmpty()) {
             GroupDivider(inset = Spacing.md)
             ShellNoteLines(item.notes, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm))
@@ -299,9 +257,7 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
             shown,
             actions = actions,
             onDismiss = { open = null },
-            onUndo = {
-                scope.launch { confirm = Confirm(shown.id, shown.path, actions.check(shown.id)) }
-            },
+            onUndo = { askUndo(shown) },
         )
     }
     confirm?.let { c ->
@@ -354,51 +310,48 @@ internal fun undoBlockedNextStep(single: Boolean): UiText =
 /** An undo waiting for the user: one change ([id]) or the whole turn (null), with what [check] found. */
 private class Confirm(val id: Long?, val what: String, val check: UndoCheck, val count: Int = 0)
 
+/**
+ * The card's header: "Changed 11 files" (a heading, for TalkBack's heading navigation) with Undo all
+ * when more than one change can still be undone, then the totals on a line of their own, the card's
+ * full width, so neither squeezes the other at a large font: only the counts that aren't zero, then how
+ * many files are new or deleted, each part kept together.
+ */
 @Composable
-private fun ChangeRow(change: TrackedChange, onClick: () -> Unit) {
+private fun ChangesHeader(files: List<TrackedChange>, undoAll: Boolean, onUndoAll: () -> Unit) {
     val resources = LocalResources.current
-    val edited = listOfNotNull(editCountLabel(resources, change), byCommandLabel(resources, change)).joinToString(" · ").ifEmpty { null }
-    val time = change.updatedAt.takeIf { it > 0 }?.let { relativeTime(it) }
-    val summary = changeSummary(resources, change)
-    val lastChanged = time?.let { stringResource(R.string.chat_changes_last_changed, it) }
-    val undoneDescription = stringResource(R.string.chat_changes_undone_description)
-    // Each edit when there was more than one, so repeated edits show without opening the file.
-    val edits = if (change.edits.size > 1 && !change.undone) editLines(resources, change) else emptyList()
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.chat_changes_show_diff), onClick = onClick).padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            .semantics {
-                contentDescription = (listOfNotNull(change.path, summary, edited, lastChanged, undoneDescription.takeIf { change.undone }) + edits)
-                    .joinToString(", ")
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FileTypeIcon(change.path.substringAfterLast('/'), change.isDirectory, size = IconSize.large)
-        Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
+    val title = changesTitle(resources, files)
+    val (added, removed) = changesTotals(files)
+    val totalsParts = changesTotalsParts(resources, files)
+    val hasTotals = added > 0 || removed > 0 || totalsParts.isNotEmpty()
+    val addedDescription = pluralStringResource(R.plurals.chat_changes_lines_added, added, formatCount(added))
+    val removedDescription = stringResource(R.string.chat_changes_lines_removed, formatCount(removed))
+    Column(Modifier.fillMaxWidth().padding(bottom = if (hasTotals) Spacing.sm else Spacing.xxs)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).padding(start = Spacing.md, end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                change.path.substringAfterLast('/'),
-                // Undone reads from the strike-through and the "Undone" label, not from faint text.
-                style = if (change.undone) LocusType.rowSupporting.copy(textDecoration = TextDecoration.LineThrough) else LocusType.rowSupporting,
-                color = if (change.undone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                title,
+                Modifier.weight(1f).padding(vertical = Spacing.sm).semantics {
+                    heading()
+                    contentDescription = (
+                        listOfNotNull(title, addedDescription.takeIf { added > 0 }, removedDescription.takeIf { removed > 0 }) + totalsParts
+                        ).joinToString(", ")
+                },
+                style = LocusType.cardTitle,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            // What changed sits under the name, not beside it, so a large font never squeezes the name or
-            // breaks a count: "+12 −3 · Edited 2 times", "New · 121 lines".
-            if (!change.undone) {
-                if (summaryIsCounts(change)) {
-                    Text(countsText(change.added, change.removed, listOfNotNull(editCountLabel(resources, change), byCommandLabel(resources, change))), style = LocusType.mono)
-                } else {
-                    SupportingText(keepPhrases(listOfNotNull(summary, edited).joinToString(" · ")), style = LocusType.chip)
-                }
-            }
-            val folder = change.path.substringBeforeLast('/', "")
-            val under = listOfNotNull(folder.ifEmpty { null }, time).joinToString(" · ")
-            if (under.isNotEmpty()) {
-                SupportingText(under, style = LocusType.mono, maxLines = 2)
-            }
-            edits.forEach { line -> SupportingText(keepPhrases(line), style = LocusType.mono) }
+            if (undoAll) TextButton(onClick = onUndoAll) { Text(stringResource(R.string.chat_changes_undo_all)) }
         }
-        if (change.undone) SupportingText(stringResource(R.string.chat_changes_undone), Modifier.padding(start = Spacing.sm), style = LocusType.chip)
+        if (hasTotals) {
+            // Read with the title: one stop for TalkBack.
+            Text(
+                countsText(added, removed, totalsParts),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.md).clearAndSetSemantics {},
+                style = LocusType.mono,
+            )
+        }
     }
 }
 
@@ -426,8 +379,6 @@ private fun countsText(added: Int, removed: Int, notes: List<String>): Annotated
 /** [text] with its spaces made no-break, so it wraps as one unit. */
 internal fun unbreakable(text: String): String = text.replace(' ', ' ')
 
-/** "New · 121 lines · Edited 2 times" that wraps only at its " · " separators, each phrase kept whole. */
-internal fun keepPhrases(text: String): String = text.split(" · ").joinToString(" · ") { unbreakable(it) }
 
 /**
  * A diff's lines without the `---`/`+++` file header (the sheet's title already names the file), each with its
@@ -490,7 +441,12 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
     val resources = LocalResources.current
     LocusSheet(
         title = change.path.substringAfterLast('/'),
-        subtitle = listOfNotNull(change.path.substringBeforeLast('/', "").ifEmpty { null }, changeSummary(resources, change), editCountLabel(resources, change)).joinToString(" · "),
+        subtitle = listOfNotNull(
+            change.path.substringBeforeLast('/', "").ifEmpty { null },
+            changeSummary(resources, change),
+            editCountLabel(resources, change),
+            byCommandLabel(resources, change),
+        ).joinToString(" · "),
         action = if (!change.undone && change.canUndo) stringResource(R.string.chat_changes_undo) else null,
         onAction = onUndo,
         onDismiss = onDismiss,

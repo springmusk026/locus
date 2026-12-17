@@ -51,7 +51,8 @@ private fun signInWhy(header: ExternalChatHeader, phase: ExternalPhase.SignIn): 
     val ssh = header.where as? ExternalWhere.Ssh
     return when {
         ssh != null -> stringResource(R.string.external_sign_in_machine, name, ssh.hostLabel)
-        phase.why == ExternalPhase.SignIn.Why.NO_CREDENTIAL -> stringResource(R.string.external_sign_in_missing, name)
+        // Locus found no sign-in, or the agent itself said so (auth/status).
+        phase.why == ExternalPhase.SignIn.Why.NO_CREDENTIAL || phase.why == ExternalPhase.SignIn.Why.AGENT_SAID -> stringResource(R.string.external_sign_in_missing, name)
         phase.why == ExternalPhase.SignIn.Why.TIMED_OUT -> stringResource(R.string.external_sign_in_timed_out, name)
         header.spec.login != null || phase.terminal == null -> stringResource(R.string.external_sign_in_methods, name)
         else -> stringResource(R.string.external_sign_in_terminal_body, name)

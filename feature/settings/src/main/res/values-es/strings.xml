@@ -195,6 +195,7 @@
     <string name="settings_privacy_models_none_body">No se envía nada hasta que añadas uno.</string>
     <string name="settings_privacy_models_on_phone">Se ejecuta en este teléfono</string>
     <string name="settings_privacy_models_proxy">a través de %1$s</string>
+    <string name="settings_privacy_models_balance">Su saldo se lee en Uso y límites, con su clave</string>
     <string name="settings_privacy_chip_stays">No sale nada</string>
     <string name="settings_privacy_chip_default">Predeterminado</string>
     <string name="settings_privacy_chip_helper">Ayudante</string>
@@ -1588,4 +1589,30 @@
     <string name="settings_updates_store_resume">Reanudar la actualización</string>
     <string name="settings_updates_store_immediate_note">Google Play instala esta actualización a pantalla completa y luego reinicia Locus.</string>
     <string name="settings_updates_store_immediate_busy">Google Play instala esta actualización a pantalla completa y reinicia Locus, así que espera a que termine tu tarea del agente.</string>
+
+    <!-- Battery optimisation row, and the on-device crash guard (docs/design/stay-awake.md, ondevice-crash-guard.md) -->
+    <string name="settings_battery_background_section">En segundo plano</string>
+    <string name="settings_battery_optimisation_title">Optimización de batería</string>
+    <string name="settings_battery_optimisation_optimised">Optimizada</string>
+    <string name="settings_battery_optimisation_unrestricted">Sin restricciones</string>
+    <string name="settings_battery_optimisation_optimised_subtitle">Android puede pausar una tarea larga con la pantalla apagada. Para que terminen, pon Locus en Sin restricciones (o No optimizar).</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">Las tareas largas siguen con la pantalla apagada.</string>
+    <string name="settings_battery_optimisation_unknown_subtitle">Abre los ajustes de optimización de batería de Android para Locus.</string>
+    <string name="settings_battery_optimisation_note">Mientras una tarea trabaja, Locus mantiene el procesador despierto y muestra su notificación. Lo suelta cuando la tarea termina o te espera. La optimización de batería de Android aún puede pausarla cuando el teléfono duerme profundamente. Locus nunca cambia este ajuste por ti.</string>
+    <string name="settings_engine_stop_title">Locus se cerró de forma inesperada</string>
+    <string name="settings_engine_stop_phase_load">mientras cargaba %1$s en la %2$s</string>
+    <string name="settings_engine_stop_phase_generate">mientras %1$s respondía en la %2$s</string>
+    <string name="settings_engine_stop_phase_close">mientras cerraba %1$s en la %2$s</string>
+    <string name="settings_engine_stop_crash">Locus se cerró %1$s: el motor en el dispositivo falló.</string>
+    <string name="settings_engine_stop_unknown">Locus se cerró %1$s, y Android no registró por qué.</string>
+    <string name="settings_engine_stop_memory">Android cerró Locus %1$s para liberar memoria. Cierra otras apps o usa un modelo más pequeño.</string>
+    <string name="settings_engine_stop_gpu_off">Para que no vuelva a pasar, %1$s ahora funciona en la CPU de este teléfono: más lento, pero más estable. Puedes volver a probar la GPU en Ajustes → Modelos → Modelos en el dispositivo.</string>
+    <string name="settings_engine_stop_again">Si vuelve a pasar, reinicia el teléfono o prueba un modelo más pequeño.</string>
+    <string name="settings_ondevice_gpu_off_title">La GPU está desactivada para este modelo</string>
+    <string name="settings_ondevice_gpu_off_load">Locus se cerró mientras cargaba este modelo en la GPU (%1$s). Ahora funciona en la CPU: más lento, pero más estable.</string>
+    <string name="settings_ondevice_gpu_off_generate">Locus se cerró mientras este modelo respondía en la GPU (%1$s). Ahora funciona en la CPU: más lento, pero más estable.</string>
+    <string name="settings_ondevice_gpu_off_close">Locus se cerró mientras descargaba este modelo de la GPU (%1$s). Ahora funciona en la CPU: más lento, pero más estable.</string>
+    <string name="settings_ondevice_gpu_retry">Probar la GPU de nuevo</string>
+    <string name="settings_ondevice_notice_gpu_retry">Locus probará la GPU la próxima vez que cargue este modelo.</string>
+    <string name="settings_ondevice_engine_running_gpu_off">Funcionando en %1$s (GPU desactivada porque cerró Locus)</string>
 </resources>

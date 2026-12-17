@@ -126,6 +126,11 @@ class ExternalChatViewModel @AssistedInject constructor(
     val changed: StateFlow<Map<String, List<TrackedChange>>> = changes.observe(chatId).map { list -> list.groupBy { it.turnId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /** Each finished turn's receipt (docs/design/external-agents.md, "After a turn"), by the user's message it answered: the latest run of it. */
+    val receipts: StateFlow<Map<String, dev.locus.core.data.acp.AgentTurnRecord>> = external.turnLog.observe(chatId)
+        .map { list -> list.filter { it.turnKey != null }.associateBy { it.turnKey!! } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     val install: StateFlow<AgentInstall?> = external.install
 
     /** The sign-in running in Locus's Linux, when it's this chat's agent's. */
@@ -195,23 +200,21 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
     suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
 
-    /** One send at a time: the files go before the prompt, and a second Send mustn't overtake or vanish. */
+    /** Sends in order: each one's files go before its prompt, and a second Send never overtakes or vanishes. */
     private val sends = SendGate(viewModelScope)
 
     /**
-     * Sends [text] and the files waiting, unless a send is still going out or the agent is busy: then false, and the
-     * text stays in the box (an agent takes one message at a time).
+     * Sends [text] and the files waiting; while the agent works it waits in the queue for the turn to end. The files
+     * are copied or uploaded now, in order with the sends before. False only when the chat has no session yet (the
+     * text stays in the box).
      */
     fun send(text: String): Boolean {
-        val s = session.value
-        // The agent takes one message at a time, and a send still uploading its files comes first.
-        val now = s?.state?.value?.takeIf { !it.working && it.queued == null }
-        if (s == null || now == null || sends.busy) return false
+        val s = session.value ?: return false
         val files = _attachments.value
-        val agent = now.agent
-        val first = now.transcript.items.none { it is ExternalItem.User }
-        return sends.offer {
+        sends.offer {
             val where = s.where
+            // The agent's capabilities as they are when this send's turn comes (it may have started meanwhile).
+            val agent = s.state.value.agent
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
             val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
@@ -219,21 +222,28 @@ class ExternalChatViewModel @AssistedInject constructor(
             noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
             val sent = mentioned + attached
             if (text.isBlank() && sent.isEmpty()) return@offer
-            if (first) nameAfter(text)
             s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
-        }.also { taken ->
-            if (taken) {
-                draft.replace("")
-                _attachments.value = emptyList()
-            }
         }
+        draft.replace("")
+        _attachments.value = emptyList()
+        return true
     }
 
-    /** The chat is named after its first message, as a Locus chat is. */
-    private fun nameAfter(text: String) {
-        val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: return
-        viewModelScope.launch { external.rename(chatId, title.take(TITLE_CHARS)) }
+    /** Changes queued message [id] to [text]; one that went meanwhile goes as a new message, after the sends before. */
+    fun editQueued(id: String, text: String) {
+        val s = session.value ?: return
+        draft.replace("")
+        sends.offer { s.editQueued(id, text) }
     }
+
+    /** Takes queued message [id] back. */
+    fun removeQueued(id: String) = session.value?.removeQueued(id)
+
+    /** Queued message [id] now: steered into the turn where the agent takes that, else Stop & send. */
+    fun sendNow(id: String) = session.value?.sendNow(id)
+
+    /** Drops the queued messages that weren't sent (the banner's Discard). */
+    fun discardQueue() = session.value?.discardQueue()
 
     /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
     private fun takePreface(): String? {
@@ -339,6 +349,22 @@ class ExternalChatViewModel @AssistedInject constructor(
             asked.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             // The chat's own session is open already: it isn't listed.
             _sessions.update { now -> SessionsUi.answered(now, cursor, asked, own = s.sessionIdNow) }
+        }
+    }
+
+    /**
+     * Deletes earlier session [info] from the agent's list (session/delete), once the user confirmed. The sheet shows it
+     * working, then drops the row, or keeps it with the agent's refusal.
+     */
+    fun deleteSession(info: AcpSessionInfo) {
+        val s = session.value
+        val loaded = (_sessions.value as? SessionsUi.Loaded)?.takeIf { it.deletion?.busy != true }
+        if (s == null || loaded == null) return
+        _sessions.value = loaded.copy(deletion = SessionsUi.Deletion(info.sessionId, busy = true))
+        viewModelScope.launch {
+            val done = runCatching { external.deleteSessionOf(s, info.sessionId) }
+            done.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            _sessions.update { now -> (now as? SessionsUi.Loaded)?.deleted(info.sessionId, done.exceptionOrNull()) ?: now }
         }
     }
 
@@ -470,10 +496,6 @@ class ExternalChatViewModel @AssistedInject constructor(
     @AssistedFactory
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
-    }
-
-    private companion object {
-        const val TITLE_CHARS = 60
     }
 }
 

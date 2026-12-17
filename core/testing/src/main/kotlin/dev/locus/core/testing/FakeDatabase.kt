@@ -555,6 +555,15 @@ class FakeDatabase {
         override fun observe(conversationId: String) = select { t -> t.taskRuns.filter { it.conversationId == conversationId }.sortedBy { it.startedAt } }
         override suspend fun all(conversationId: String) = tables.value.taskRuns.filter { it.conversationId == conversationId }.sortedBy { it.startedAt }
         override suspend fun open() = tables.value.taskRuns.filter { it.endedAt == null }
+        override suspend fun finishTurn(id: String, endedAt: Long, outcome: String, detail: String?, cost: Double?, currency: String?) = write { t ->
+            t.copy(taskRuns = t.taskRuns.map { if (it.id == id) it.copy(endedAt = endedAt, outcome = outcome, detail = detail, cost = cost, currency = currency) else it })
+        }
+        override fun observeAgentSpend(from: Long) = select { t ->
+            t.taskRuns.filter { it.cost != null && it.startedAt >= from && it.conversationId in t.externalChats }
+                .groupBy { t.externalChats.getValue(it.conversationId).agentId to it.currency }
+                .map { (k, runs) -> dev.locus.core.database.AgentSpendRow(k.first, k.second, runs.sumOf { it.cost ?: 0.0 }, runs.size) }
+                .sortedByDescending { it.cost }
+        }
     }
 
     val receiptDao: ReceiptDao = object : ReceiptDao {

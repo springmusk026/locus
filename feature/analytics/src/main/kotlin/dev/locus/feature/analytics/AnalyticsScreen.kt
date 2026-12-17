@@ -57,6 +57,7 @@ import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
@@ -108,6 +109,8 @@ fun AnalyticsRoute(
     onOpenConversation: (String) -> Unit,
     viewModel: AnalyticsViewModel = hiltViewModel(),
     providerName: (Resources, String) -> String = { _, name -> name },
+    /** Usage & limits (docs/design/usage-limits.md); null hides its row. */
+    onOpenLimits: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -118,6 +121,7 @@ fun AnalyticsRoute(
         onOpenConversation = onOpenConversation,
         onTurnOnPrices = viewModel::turnOnPrices,
         providerName = { providerName(resources, it) },
+        onOpenLimits = onOpenLimits,
     )
 }
 
@@ -129,6 +133,7 @@ internal fun AnalyticsScreen(
     onOpenConversation: (String) -> Unit,
     onTurnOnPrices: () -> Unit = {},
     providerName: (String) -> String = { it },
+    onOpenLimits: (() -> Unit)? = null,
 ) {
     val report = state.report
     Scaffold(
@@ -145,6 +150,7 @@ internal fun AnalyticsScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding() + Spacing.sm, bottom = padding.calculateBottomPadding() + Spacing.xxl),
         ) {
+            limitsLink(onOpenLimits)
             item(key = "period") {
                 Segmented(
                     options = listOf(stringResource(R.string.analytics_period_week), stringResource(R.string.analytics_period_month), stringResource(R.string.analytics_period_all)),
@@ -224,6 +230,7 @@ internal fun AnalyticsScreen(
                     }
                 }
             }
+            agentSpendSection(state)
             // Your picks from Compare models: every comparison so far, whatever the period (docs/design/compare-models.md).
             if (state.picks.isNotEmpty()) {
                 item(key = "picks-label") { SectionLabel(stringResource(R.string.analytics_section_picks)) }
@@ -784,3 +791,21 @@ private fun PicksCard(picks: List<dev.locus.core.model.ModelPickTally>, modifier
     }
 }
 
+/** The way to Usage & limits: balances, rate limits and agents' plans, next to Locus's own figures. */
+/** The way to Usage & limits, first on the page, when there's somewhere to go. */
+private fun androidx.compose.foundation.lazy.LazyListScope.limitsLink(onOpen: (() -> Unit)?) {
+    if (onOpen != null) item(key = "limits") { LimitsLink(onOpen) }
+}
+
+@Composable
+private fun LimitsLink(onOpen: () -> Unit) {
+    CardGroup(Modifier.padding(bottom = Spacing.md)) {
+        ListRow(
+            title = stringResource(R.string.limits_open_row),
+            subtitle = stringResource(R.string.limits_open_row_hint),
+            subtitleMaxLines = 2,
+            onClick = onOpen,
+            trailing = { RowChevron() },
+        )
+    }
+}
