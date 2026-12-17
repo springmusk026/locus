@@ -18,6 +18,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.locus.MainActivity
 import dev.locus.core.agent.ProposalDraft
@@ -42,7 +44,6 @@ import dev.locus.core.model.Role
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolPolicy
-import dev.locus.core.terminal.TerminalSessions
 import dev.locus.testing.FakeModel
 import dev.locus.testing.FakeRequest
 import dev.locus.testing.Gate
@@ -100,7 +101,6 @@ class StoreScreenshotsTest : LocusTest() {
     @Inject lateinit var proposals: ProposalRepository
     @Inject lateinit var externalAgents: ExternalAgents
     @Inject lateinit var linux: LinuxEnvironment
-    @Inject lateinit var terminals: TerminalSessions
     @Inject lateinit var agentHome: AgentHome
     @Inject lateinit var library: LibraryRepository
     @Inject lateinit var auditDao: AuditDao
@@ -217,6 +217,9 @@ class StoreScreenshotsTest : LocusTest() {
         waitUntil("the agent's session", 60_000) { externalAgents.open(chat) != null }
         runBlocking { externalAgents.open(chat)!!.send("LoginViewModelTest fails about one run in five. Find out why and fix it.") }
         compose.awaitText("Allow", 60_000)
+        // A message sent while Claude works waits in the queue above the box.
+        runBlocking { externalAgents.open(chat)!!.send("Then run the whole unit test suite") }
+        compose.awaitText("whole unit test suite")
         hideKeyboard()
         shot("coding-agent")
     }
@@ -232,7 +235,7 @@ class StoreScreenshotsTest : LocusTest() {
         runBlocking {
             tasks.recordRun(taskId, briefing, "3 meetings today, the first at 9:30. Rain after 4 pm; take an umbrella.", TaskRunOutcome.DONE)
             proposals.record(
-                ProposalOrigin(taskId, "schedule"),
+                ProposalOrigin(taskId, "Morning briefing"),
                 ProposalDraft(
                     conversationId = briefing,
                     callId = "p1",
@@ -258,12 +261,11 @@ class StoreScreenshotsTest : LocusTest() {
         launch(chatIntent(cleanup))
         compose.send("Sort my Downloads folder into subfolders by file type")
         compose.awaitText("Allow this?")
-        scenarios.removeAt(scenarios.lastIndex).close()
         launch(chatIntent(trip))
         compose.send("Plan a weekend in Lisbon for two: food, views and one day trip")
         compose.awaitText("Which weekend")
-        scenarios.removeAt(scenarios.lastIndex).close()
-        launch(mainIntent())
+        hideKeyboard()
+        backToHome()
         compose.awaitText("Needs you")
         shot("needs-you")
     }
@@ -298,9 +300,10 @@ class StoreScreenshotsTest : LocusTest() {
         compose.send("Use two researcher helpers in parallel: one compares battery life, the other the cameras of the phones in phones/specs.md. Then recommend one for travel.")
         hideKeyboard()
         answer.awaitReached(90_000)
-        // Show the turn's steps (the helpers and the wait) rather than their one-line summary.
-        val steps = hasText(" steps", substring = true) and hasClickAction()
-        if (compose.onAllNodes(steps).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()) compose.onAllNodes(steps).onFirst().performClick()
+        // Opened again from its link, so the screen shows the stored turn as it stands.
+        launch(chatIntent(chat))
+        compose.awaitText("Use two researcher helpers")
+        Thread.sleep(2_000)
         shot("subagents")
         answer.open()
     }
@@ -311,13 +314,16 @@ class StoreScreenshotsTest : LocusTest() {
         ensureLinux()
         workspace.writeText(workspace.resolve("expenses/summarize.py"), SUMMARIZE_PY)
         workspace.writeText(workspace.resolve("expenses/sample.csv"), SAMPLE_CSV)
-        runBlocking {
-            terminals.open("top -b -n 1 | head -n 12")
-            terminals.open("clear; cat /etc/os-release | head -n 2; uname -m; cd /workspace/expenses && ls -l && head -n 4 sample.csv")
-        }
         launch(Intent(context, MainActivity::class.java).setAction(ACTION_WORKSPACE))
-        compose.tap("Open terminal")
-        Thread.sleep(4_000)
+        compose.awaitText("Open terminal")
+        // Real touches and key presses, as a person would use the terminal.
+        device.wait(Until.findObject(By.text("Open terminal")), 20_000).click()
+        compose.awaitText("Shell 1")
+        type("top -b -n 1 | head -n 14")
+        device.wait(Until.findObject(By.desc("New terminal")), 20_000).click()
+        compose.awaitText("Shell 2")
+        type("cd /workspace/expenses && cat /etc/alpine-release && ls -l && head -n 4 sample.csv")
+        Thread.sleep(3_000)
         shot("terminal")
     }
 
@@ -337,7 +343,8 @@ class StoreScreenshotsTest : LocusTest() {
             "hello.py" to "print(\"Hello from Locus\")\n",
         ).forEach { (path, text) -> workspace.writeText(workspace.resolve(path), text) }
         launch(Intent(context, MainActivity::class.java).setAction(ACTION_WORKSPACE))
-        compose.awaitText("report.md")
+        compose.awaitText("Open terminal")
+        Thread.sleep(2_000)
         shot("workspace")
     }
 
@@ -413,16 +420,12 @@ class StoreScreenshotsTest : LocusTest() {
         compose.awaitText("Counted on this phone")
         Thread.sleep(1_500)
         shot("insights")
-        scenarios.removeAt(scenarios.lastIndex).close()
-
-        launch(mainIntent())
+        backToHome()
         compose.tap("Activity")
         compose.awaitText("actions")
         Thread.sleep(1_500)
         shot("activity")
-        scenarios.removeAt(scenarios.lastIndex).close()
-
-        launch(mainIntent())
+        backToHome()
         compose.tap("Tasks")
         compose.awaitText("Weekly expenses")
         Thread.sleep(1_500)
@@ -592,6 +595,33 @@ class StoreScreenshotsTest : LocusTest() {
         val matcher = hasContentDescription(description, substring = true) and hasClickAction()
         compose.waitUntil(20_000) { compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
         compose.onAllNodes(matcher).onFirst().performClick()
+    }
+
+    /** Types [line] into the terminal on screen and presses Enter (key events, as a keyboard sends). */
+    private fun type(line: String) {
+        Thread.sleep(2_000) // The shell's prompt.
+        device.executeShellCommand("input text " + line.replace(" ", "%s"))
+        device.pressEnter()
+    }
+
+    /** A touch on home's title, which does nothing but leave touch mode on. */
+    private fun clickHomeTitle() {
+        device.findObject(By.text("Locus"))?.let { title ->
+            title.click()
+            Thread.sleep(300)
+        }
+    }
+
+    /** Back until home's doors show (a chat link or a launch action opens on top of home). */
+    private fun backToHome() {
+        repeat(5) {
+            if (compose.shows("Library") && compose.shows("Insights")) return
+            device.pressBack()
+            Thread.sleep(800)
+            // A key press turns on focus highlights; a touch turns them off again.
+            if (compose.shows("Library")) clickHomeTitle()
+        }
+        compose.awaitText("Library")
     }
 
     private fun hideKeyboard() = runOnMain {
