@@ -25,6 +25,8 @@ Each section that can be empty has an empty row that says what that means ("Noth
 
 A connector's host is the only place its key goes. Both `connector_call` and remote MCP connections refuse a redirect to another origin rather than follow it with the key ([redirects](mcp-connectors.md#redirects-on-remote-mcp-connections-2026-12)), so the host the map shows is the whole story. The same goes for what stays on the phone: the workspace the Files app shows follows Lock Locus ([the workspace in other apps](app-lock.md#the-workspace-in-other-apps)), and logcat gets a provider error's status, never its body.
 
+**Fix with a coding agent** ([fix with agent](fix-with-agent.md), 2026-12-17) adds no row: it sends nothing by itself. It puts a draft in a new chat's box: what failed, the command, its exit code, the last 60 lines (at most 4,000 characters) of the output the failing screen showed or a crashed service's log, Alpine's version, the CPU, Android's and Locus's versions, and for an agent's install its package versions. Every part is cleaned of escapes, then scrubbed of the vault's values, running local MCP servers' environment values, known credential shapes and credential-named flag values, before it is cut; with the vault unreadable, a service's log and a server's stderr are left out. No file contents, environment values or chat history go in. Only when the user sends it does it go where that chat's messages go (its model's provider, or the coding agent under its own sign-in), as listed above.
+
 "What was sent" exists per reply (a reply's ⋯ menu, kept in memory for recent requests only), so the map can't link to one request; the models section says where to find it. Activity, the log of every action, is linked at the bottom.
 
 ## Navigation

@@ -57,6 +57,7 @@ import com.termux.view.TerminalView
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.rememberFixWithAgent
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.LocusFeedbackHost
@@ -135,6 +136,12 @@ fun TerminalRoute(
     }
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTab = tabs.firstOrNull { it.id == selected }
+    // "Fix with …" on the selected output (docs/design/fix-with-agent.md): a new chat with a scrubbed draft, never sent.
+    val fix = rememberFixWithAgent(dev.locus.core.model.FixRequest.Kind.TERMINAL)
+    val fixWhat = stringResource(R.string.workspace_terminal_fix_what)
+    val fixSelection: (String?) -> Unit = { text ->
+        if (fix != null && !text.isNullOrBlank()) fix.run(TerminalDraft.fixRequest(fixWhat, text, selectedTab?.takeIf { !it.running }?.exitStatus))
+    }
 
     ProvideLocusFeedback(feedback) {
     Scaffold(
@@ -165,6 +172,14 @@ fun TerminalRoute(
                                 enabled = client.selecting,
                                 onClick = { menuOpen = false; ask(client.view?.selectedText); client.view?.stopTextSelectionMode() },
                             )
+                            if (fix != null) {
+                                DropdownMenuItem(
+                                    text = { Text(fix.label) },
+                                    leadingIcon = { Icon(LocusIcons.Tool, contentDescription = null) },
+                                    enabled = client.selecting,
+                                    onClick = { menuOpen = false; fixSelection(client.view?.selectedText); client.view?.stopTextSelectionMode() },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.workspace_terminal_paste)) },
                                 enabled = selectedTab?.running == true,
@@ -263,9 +278,20 @@ private fun TerminalPane(
     onAsk: (String?) -> Unit,
     modifier: Modifier,
 ) {
+    // "Fix with …" in the selection's menu too (docs/design/fix-with-agent.md), with the tab's exit status once its shell ended.
+    val fix = rememberFixWithAgent(dev.locus.core.model.FixRequest.Kind.TERMINAL)
+    val fixWhat = stringResource(R.string.workspace_terminal_fix_what)
+    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val exitStatus = tabs.firstOrNull { it.id == sessionId }?.takeIf { !it.running }?.exitStatus
+    val fixLabel = fix?.label
+    val onFix: (String?) -> Unit = { text ->
+        if (fix != null && !text.isNullOrBlank()) fix.run(TerminalDraft.fixRequest(fixWhat, text, exitStatus))
+    }
     val density = LocalDensity.current
     val textPx = with(density) { fontSp.sp.toPx() }.toInt().coerceAtLeast(1)
     val onAskNow by rememberUpdatedState(onAsk)
+    val onFixNow by rememberUpdatedState(onFix)
+    val fixLabelNow by rememberUpdatedState(fixLabel)
     val askAboutThis = stringResource(R.string.workspace_terminal_ask_this)
     Box(modifier.background(TerminalColors.backgroundDark)) {
         AndroidView(
@@ -282,6 +308,7 @@ private fun TerminalPane(
                         val text = storedSelectedText
                         unsetStoredSelectedText()
                         menu.add(askAboutThis).setOnMenuItemClickListener { onAskNow(text); true }
+                        fixLabelNow?.let { label -> menu.add(label).setOnMenuItemClickListener { onFixNow(text); true } }
                     }
                     client.view = this
                 }

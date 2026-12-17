@@ -108,6 +108,8 @@ data class AgentInstall(
     val result: Result? = null,
     /** Once done: whether the agent is signed in already (its check), null when it can't tell or has no check. */
     val signedIn: Boolean? = null,
+    /** The install script's exit code once it ended; null while it runs, and when it never started. */
+    val exitCode: Int? = null,
 ) {
     enum class Result { DONE, FAILED, CANCELLED, LINUX_MISSING }
 
@@ -509,6 +511,7 @@ class ExternalAgents @Inject constructor(
                 _install.update { it?.copy(log = log.text()) }
             }
             val code = withContext(Dispatchers.IO) { process.waitFor() }
+            _install.update { it?.copy(exitCode = code) }
             return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
         } finally {
             linux.stopPiped(process)

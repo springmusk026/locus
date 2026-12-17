@@ -849,4 +849,6 @@
     <string name="designsystem_linux_consent_agent_size">Depende del agente. Su instalación muestra cada paso mientras se ejecuta.</string>
     <string name="designsystem_linux_consent_accept">Entendido, instalar</string>
     <string name="designsystem_linux_consent_not_now">Ahora no</string>
+    <string name="designsystem_fix_with_agent">Arreglar con %1$s</string>
+    <string name="designsystem_fix_with_locus">Pedir a Locus que lo arregle</string>
 </resources>
