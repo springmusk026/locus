@@ -40,8 +40,17 @@ class TriggerEngine(
      * messages starts one run with all three. [pushed] events (another app, a test) that don't match are
      * recorded one by one with the reason; a polled source's non-matches as one line, so a busy topic or
      * inbox doesn't fill the history. [test] runs a match even when paused, rate-limited or in quiet hours.
+     * A polled check's [leftOut] (matches over its cap) and [unchecked] (new items it couldn't look at)
+     * are named in the history and told to the run.
      */
-    suspend fun deliver(taskId: String, incoming: List<IncomingEvent>, pushed: Boolean = false, test: Boolean = false): Outcome = lock.withLock {
+    suspend fun deliver(
+        taskId: String,
+        incoming: List<IncomingEvent>,
+        pushed: Boolean = false,
+        test: Boolean = false,
+        leftOut: Int = 0,
+        unchecked: Int = 0,
+    ): Outcome = lock.withLock {
         val task = tasks.get(taskId) ?: return Outcome(null, null, emptyList())
         val trigger = TaskTrigger.fromJson(task.triggerJson) ?: return Outcome(null, null, emptyList())
         if (incoming.isEmpty()) return Outcome(null, null, emptyList())
@@ -56,6 +65,7 @@ class TriggerEngine(
         }
 
         val (matched, unmatched) = allowed.partition { TriggerRules.mismatch(trigger, it) == null }
+        val overflow = TriggerRules.overflow(trigger, leftOut, unchecked)
         if (unmatched.isNotEmpty()) {
             if (pushed || test) {
                 unmatched.forEach { e ->
@@ -69,7 +79,8 @@ class TriggerEngine(
                 val n = unmatched.size
                 record(
                     taskId, unmatched.first(), now, TriggerDecision.NO_MATCH,
-                    why.replaceFirstChar { it.uppercase() } + ".", payload = "",
+                    // With no match to carry it, the non-match line says what the check couldn't look at.
+                    listOfNotNull(why.replaceFirstChar { it.uppercase() } + ".", overflow.takeIf { matched.isEmpty() }).joinToString(" "), payload = "",
                     title = if (n == 1) TriggerRules.title(unmatched) else "$n ${trigger.source.noun}s",
                 )
             }
@@ -87,9 +98,9 @@ class TriggerEngine(
                     taskId = taskId,
                     source = trigger.source.name,
                     receivedAt = now,
-                    title = TriggerRules.title(matched),
+                    title = TriggerRules.title(matched) + TriggerRules.overflowTitle(leftOut, unchecked),
                     // Only a run needs the text; a skipped event keeps just its title.
-                    payload = if (decision.ran) TriggerRules.combine(matched) else "",
+                    payload = if (decision.ran) listOfNotNull(TriggerRules.combine(matched), overflow).joinToString("\n\n") else "",
                     decision = decision.name,
                     detail = TriggerRules.detail(trigger, decision, now, lastFired),
                 ),

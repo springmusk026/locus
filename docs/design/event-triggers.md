@@ -80,7 +80,7 @@ ntfy is self-hostable, free software and on F-Droid, with no Google push. Anythi
 - **Polling.** `GET <topic>/json?poll=1&since=<id>`: "The connection will end after all available messages have been read". `since` takes "a Unix timestamp … a message ID … or all". For repeated polling the docs advise passing "since=<last message ID> rather than re-fetching everything" ([subscribe API](https://docs.ntfy.sh/subscribe/api/)).
   - The first check asks for messages since the trigger was saved (a timestamp), so older messages never start runs.
   - Only `event: "message"` lines count. Message ids that aren't short alphanumerics are ignored rather than used as a cursor.
-  - At most 20 messages are handled per check.
+  - The trigger's filter runs on every new message first; then at most the newest 20 matches are handled per check. The cursor moves past all of them. Older matches over the cap are counted in the history line ("· 5 more left out") and in the run's event text, not run.
 - **Auth.** Optional access token as `Authorization: Bearer tk_…` ([publish docs](https://docs.ntfy.sh/publish/)). It is kept in the vault under `trigger-token:<task>`, outside `connector:`, so no connector or model can name it, and sent only to the topic's server.
 - **Limits.**
   - ntfy.sh allows 60 requests then one per 5 s, and 250 messages and 200 MB a day per visitor ([publish limits](https://docs.ntfy.sh/publish/)). One poll per task per 15 minutes is far inside that.
@@ -93,7 +93,7 @@ Locus already has an IMAP integration: the agent's own mailbox in Settings → I
 
 - **IDLE** keeps a connection open; RFC 2177 tells clients to "re-issue it at least every 29 minutes" ([RFC 2177](https://www.rfc-editor.org/rfc/rfc2177)). Angus Mail's `IMAPFolder.idle()` blocks a thread for that time ([IMAPFolder](https://eclipse-ee4j.github.io/angus-mail/docs/api/org.eclipse.angus.mail/org/eclipse/angus/mail/imap/IMAPFolder.html)). That needs the same foreground service rejected above.
 - **Polling.** Each check opens one short session and reads the INBOX's UIDVALIDITY and UIDNEXT. "The next unique identifier value MUST change whenever new messages are added", and a UIDVALIDITY change means UIDs were renumbered ([RFC 9051 §2.3.1.1](https://www.rfc-editor.org/rfc/rfc9051)).
-  - Only headers (from, subject, date) of mail above the last UID are fetched, at most 20.
+  - Only UIDs are fetched for all mail above the last UID; headers (from, subject, date) only for the newest 200 of them. The filter runs on those, then at most the newest 20 matches are handled, as for ntfy. Older new mail past the 200 isn't checked against the filter; the cursor still moves past it and the history says how many ("· 40 not checked"), so a few days offline can't make one check download thousands of envelopes.
   - The first check, or one after UIDVALIDITY changed, only records where the inbox stands.
 - The run gets the mail's id and can open it with `email_read`. Everything it reads stays untrusted.
 
@@ -151,7 +151,7 @@ Events found in one check count as one. A check that finds three messages starts
 
 Every event is recorded in `trigger_events`: its title, the decision and the reason, the run's chat and how it ended. A task keeps its latest 50 events, and they are deleted with it.
 - Skipped events keep only their title, never their text.
-- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history.
+- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history. When nothing matched, that line also says how many new mails weren't checked.
 
 ## Runs reuse the scheduled-run machinery
 

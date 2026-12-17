@@ -65,6 +65,35 @@ class EventSourcesTest {
         assertEquals(3, poll.events.last().priority)
     }
 
+    private fun messages(texts: List<String>) = texts.withIndex().joinToString("\n") { (i, t) ->
+        """{"id":"m$i","time":${1762300000 + i},"event":"message","topic":"backups_4f9a","message":"$t"}"""
+    }
+
+    @Test
+    fun `ntfy - the filter runs before the cap, so a match among many new messages is kept`() = runTest {
+        // 30 new messages; the one that matters is the 5th, far outside the newest 20.
+        val texts = List(30) { i -> if (i == 4) "backup failed on homelab" else "deploy $i done" }
+        val source = ntfy { respond(messages(texts), HttpStatusCode.OK) }
+        val poll = assertIs<Poll.Events>(source.poll("t", topic.copy(contains = "backup failed"), TriggerState(cursor = "1"), now = 0))
+        assertTrue(poll.events.any { it.key == "m4" }, poll.events.map { it.key }.toString())
+        // Every non-match is still handed over, so the history's one line counts them all.
+        assertEquals(30, poll.events.size)
+        assertEquals("m29", poll.state.cursor)
+        assertEquals(0, poll.leftOut)
+    }
+
+    @Test
+    fun `ntfy - more matches than the cap keeps the newest and counts the rest`() = runTest {
+        val texts = List(25) { i -> "backup failed $i" } + List(3) { i -> "deploy $i" }
+        val source = ntfy { respond(messages(texts), HttpStatusCode.OK) }
+        val poll = assertIs<Poll.Events>(source.poll("t", topic.copy(contains = "backup failed"), TriggerState(cursor = "1"), now = 0))
+        val matched = poll.events.filter { TriggerRules.mismatch(topic.copy(contains = "backup failed"), it) == null }
+        assertEquals(NtfyEvents.MAX_PER_CHECK, matched.size)
+        assertEquals((5 until 25).map { "m$it" }, matched.map { it.key })
+        assertEquals(5, poll.leftOut)
+        assertEquals("m27", poll.state.cursor)
+    }
+
     @Test
     fun `ntfy - nothing new keeps the cursor, and a first check starts from now`() = runTest {
         val source = ntfy { respond("", HttpStatusCode.OK) }

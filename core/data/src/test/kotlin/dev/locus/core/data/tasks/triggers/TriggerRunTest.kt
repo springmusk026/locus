@@ -165,6 +165,24 @@ class TriggerRunTest {
     }
 
     @Test
+    fun `matches left out of a check are counted in the history and told to the run`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
+        val outcome = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"), ntfy("b", "backup failed again")), leftOut = 5)
+        assertEquals(TriggerDecision.FIRED, outcome.decision)
+        val row = g.database.triggerEventRows.single()
+        assertTrue("5 more left out" in row.title, row.title)
+        assertTrue("5 more matching ntfy messages" in row.payload, row.payload)
+
+        // Mail the check couldn't look at, with nothing matching: the non-match line says so.
+        f.now += 3 * 3_600_000
+        g.tasks.triggers.deliver(id, listOf(ntfy("c", "deploy done")), unchecked = 40)
+        val miss = g.database.triggerEventRows.first { it.decision == TriggerDecision.NO_MATCH.name }
+        assertTrue("40" in miss.detail.orEmpty(), miss.detail)
+    }
+
+    @Test
     fun `non-matches, quiet hours and paused tasks start nothing`() = runTest {
         val f = fixture()
         val g = f.graph
