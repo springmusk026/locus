@@ -188,6 +188,14 @@ class Workspace(
             val real = file.canonicalFile.takeIf { it.path.startsWith(canonicalBase.path + File.separator) }
                 ?: throw ToolException("'${file.name}' leads outside the workspace; Locus won't copy it.")
             NoFollowFiles.readStream(canonicalBase, real) { input -> payload.outputStream().use { input.copyTo(it) } }
+            // Keep the mode, as FileTrees.copy did before: Undo and Restore put a script back with its executable bit.
+            // A failure only loses the mode.
+            runCatching {
+                java.nio.file.Files.setPosixFilePermissions(
+                    payload.toPath(),
+                    java.nio.file.Files.getPosixFilePermissions(real.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                )
+            }
         } else {
             FileTrees.copy(file, payload, overwrite = true)
         }

@@ -939,7 +939,7 @@ class AgentLoop(
     /** A reply without calls: the before-finishing rules or the completion check may send the agent back (null), else the run ends. */
     private suspend fun FlowCollector<AgentEvent>.answered(s: StepRun, turn: AssistantTurn, replied: Boolean): Outcome? = with(s) {
         // Not finished ([OutputLimit]): a paused turn goes back as it is; a cut-off answer is asked to go on.
-        if (turn.stopReason == StopReason.PAUSE_TURN || turn.stopReason == StopReason.MAX_TOKENS) return unfinished(s, turn)
+        if (OutputLimit.unfinished(turn)) return unfinished(s, turn)
         // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
         if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
             if (runBeforeFinish(conversation.id, transcript, taint)) return null

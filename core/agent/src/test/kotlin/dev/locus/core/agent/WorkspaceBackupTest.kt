@@ -35,6 +35,18 @@ class WorkspaceBackupTest {
     }
 
     @Test
+    fun `restoring an overwritten script keeps its executable bit`() {
+        // The copy used to keep the file's mode (FileTrees.copy); Undo of an overwrite put a script back without +x.
+        val script = File(ws.base, "scripts/build.sh").apply { parentFile.mkdirs(); writeText("#!/bin/sh\necho hi\n") }
+        Files.setPosixFilePermissions(script.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+        val entry = ws.backup(script, TrashEntry.Reason.OVERWRITTEN)
+        script.writeText("overwritten")
+        ws.restore(entry.id)
+        assertEquals("#!/bin/sh\necho hi\n", script.readText())
+        assertEquals("rwxr-xr-x", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(script.toPath())))
+    }
+
+    @Test
     fun `a file reached through a linked folder is never copied`() {
         Files.createSymbolicLink(File(ws.base, "app").toPath(), private.toPath())
         assertFailsWith<Exception> { ws.backup(File(ws.base, "app/locus.db"), TrashEntry.Reason.OVERWRITTEN) }

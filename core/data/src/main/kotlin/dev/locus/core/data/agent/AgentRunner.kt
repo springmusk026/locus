@@ -1085,7 +1085,9 @@ class AgentRunner @Inject constructor(
     /** "Finished" for a run the user started ([task]: not a summary they asked for, nor a scheduled task's). */
     private suspend fun notifyRunEnded(conversationId: String, end: TaskEnd, task: Boolean, scheduled: Boolean) {
         // Parked: its approval's own notification says it waits; a second "finished" would say the wrong thing.
-        if (!task || scheduled || end.outcome in SILENT_ENDS) return
+        // A reply still cut off at the output limit (#524) ends STOPPED, but nobody stopped it: it's announced like a failure.
+        val silent = end.outcome in SILENT_ENDS && end.detail !in CUT_OFF_DETAILS
+        if (!task || scheduled || silent) return
         val history = conversations.history(conversationId)
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val done = end.outcome == dev.locus.core.model.TaskOutcome.DONE
@@ -2318,7 +2320,8 @@ class AgentRunner @Inject constructor(
                 ?.let { r -> state.withNotice(RunNote.BudgetStopped(r)) }
                 ?: state.copy(notice = "${outcome.message} Send a message to go on.")
             is Outcome.ToolLoopStopped -> state.copy(notice = outcome.loop.message)
-            is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused))
+            // Its reply stays in the chat: the title and the other after-turn jobs run for it, as for a finished one.
+            is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused)).also { completed = true }
             Outcome.Interrupted -> state.withProgress(null).withNotice(RunNote.TookOver(message = queue.has(conversationId)))
             is Outcome.Parked -> state.withProgress(null)
         }
@@ -2351,6 +2354,9 @@ class AgentRunner @Inject constructor(
 
         /** Ends that post no "finished" notification: Stop (the user is there), and a park (its card's notification says it waits). */
         private val SILENT_ENDS = setOf(dev.locus.core.model.TaskOutcome.STOPPED, dev.locus.core.model.TaskOutcome.PARKED)
+
+        /** The [TaskEnd.detail]s of a run whose reply stayed cut off ([Outcome.CutOff]). */
+        private val CUT_OFF_DETAILS = setOf(RunNote.CutOff(paused = false).detail, RunNote.CutOff(paused = true).detail)
 
         /** A parked call whose run was stopped or whose chat went before it was answered. */
         const val STOPPED_WHILE_PARKED = "Not run: the task stopped before this approval was answered."

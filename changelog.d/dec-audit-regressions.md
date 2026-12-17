@@ -1,0 +1,6 @@
+### Fixed
+- **On-device replies stopped for heat aren't restarted.** A reply the on-device model stopped because the phone got too hot, or at Light mode's length cap, was being continued automatically, starting the model again on a hot phone. It now ends as it did, with the note to wait for the phone to cool.
+- **A reply that stays cut off still gets its title and notification.** When a reply still stopped at the model's output limit after Locus asked it to go on, the chat got no title and a task started from another screen posted no notification.
+- **Undo of an overwritten script keeps it executable.** The copy kept before an overwrite lost the file's permissions, so Undo or Restore put a script back without its executable bit.
+- **Changing a permission while Android's Keystore is busy no longer crashes Locus.** The change is saved with permissions restricted and you're told, as before. A sealing key that never answers again is replaced after a minute instead of leaving permissions restricted and connectors, skills and helpers unused for good.
+- **Parked approvals in older chats survive the update.** In chats saved before call ids were unique, an earlier step's record could make a waiting approval disappear after a restart and tell the model the call had run.

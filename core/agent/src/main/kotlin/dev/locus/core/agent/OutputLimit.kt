@@ -15,6 +15,16 @@ package dev.locus.core.agent
  * marked partial. A reply cut off in the middle of a tool call is [ToolLoopGuard]'s ([ToolLoopGuard.OUTPUT_LIMIT_STEPS]).
  */
 object OutputLimit {
+    /**
+     * Whether [turn], a reply without calls, is unfinished in a way this handles: a paused turn, or an answer cut off
+     * by a provider's output limit. An on-device engine's cut-off isn't: it stops decoding for critical heat (its note
+     * says to wait for the phone to cool) and at Light mode's length cap, and going on would undo both. Those replies
+     * end as they are.
+     */
+    fun unfinished(turn: dev.locus.core.llm.AssistantTurn): Boolean =
+        turn.stopReason == dev.locus.core.llm.StopReason.PAUSE_TURN ||
+            (turn.stopReason == dev.locus.core.llm.StopReason.MAX_TOKENS && turn.format != dev.locus.core.model.ApiFormat.ON_DEVICE)
+
     /** Automatic "go on" requests after an answer cut off by the output limit, in a row. */
     const val CONTINUES = 2
 
