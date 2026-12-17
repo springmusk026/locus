@@ -246,15 +246,14 @@ private class McpListTools(private val clients: McpClients) : Tool {
 
     override fun describe(args: JsonObject) = args.str("tool")?.let { "Look at ${args.str("connector")} → $it" } ?: "List ${args.str("connector")} tools"
 
+    /** The server's tools; a failure the server caused is marked as its words ([McpErrors]). */
+    private suspend fun listed(id: String): List<McpTool> = runCatching { clients.tools(id, refresh = true) }.getOrElse { e ->
+        throw if (e is kotlinx.coroutines.CancellationException || e !is Exception) e else McpErrors.forModel(e, id, clients.local::scrub)
+    }
+
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("connector").orEmpty()
-        val tools = try {
-            clients.tools(id, refresh = true)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw McpErrors.forModel(e, id, clients.local::scrub)
-        }
+        val tools = listed(id)
         // Only names and a count: what a held-back tool says is exactly what isn't trusted yet.
         val held = clients.heldBack(id, tools).takeIf { it > 0 }?.let {
             "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back: new or changed since the user approved this server. " +
