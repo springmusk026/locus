@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -81,7 +80,9 @@ class LinuxViewModel(
 
     private val selected = MutableStateFlow(DEFAULT_PACKAGES)
     private val facts = MutableStateFlow(versionFacts(LinuxFacts()))
-    private val sheet = MutableStateFlow<UpdateSheet?>(null)
+
+    /** The update and reinstall sheet and the report's actions. */
+    val updates = LinuxUpdateControl(setup, consent, viewModelScope, io)
 
     /** The installed release, and the newer one this build brings, if any. */
     private fun versionFacts(f: LinuxFacts) = f.copy(version = linux.installedVersion ?: linux.version, updateTo = linux.version.takeIf { linux.updateAvailable })
@@ -97,7 +98,7 @@ class LinuxViewModel(
     val uiState: StateFlow<LinuxUiState> = combine(
         combine(linux.status, setup.state, selected, ::Triple),
         combine(facts, services, linux.androidKill, ::Triple),
-        sheet,
+        updates.sheet,
     ) { (status, run, picked), (known, running, killed), open ->
         val installed = run.installedPackages
         LinuxUiState(
@@ -151,41 +152,17 @@ class LinuxViewModel(
     fun repair() = setup.repair()
 
     /**
-     * Opens the sheet that says what an update ([update]) or reinstall keeps, puts back and backs up,
-     * reading it from Linux meanwhile.
-     */
-    fun askUpdate(update: Boolean) {
-        if (setup.state.value.running) return
-        sheet.value = UpdateSheet(update)
-        viewModelScope.launch {
-            val preview = withContext(io) { runCatching { setup.previewUpdate() }.getOrNull() }
-            sheet.update { open -> open?.copy(preview = preview, failed = preview == null) }
-        }
-    }
-
-    fun dismissUpdateSheet() {
-        sheet.value = null
-    }
-
-    /**
      * A new system with the home folder kept and the user's packages put back (an update when this
      * build brings a newer release). It downloads, so it asks through the install notice first.
      */
     fun reinstall() {
-        sheet.value = null
+        updates.close()
         val packages = setup.state.value.installedPackages
         consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
             closeTerminals()
             setup.install(packages, reinstall = true)
         }
     }
-
-    /** Puts back what the last update couldn't (offline, stopped); it downloads, so it asks first too. */
-    fun finishUpdate() {
-        consent.run(dev.locus.core.data.linux.InstallEstimate.of(emptyList(), linuxInstalled = true)) { setup.finishUpdate() }
-    }
-
-    fun dismissUpdate() = setup.dismissUpdate()
 
     fun remove() {
         closeTerminals()

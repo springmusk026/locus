@@ -16,7 +16,7 @@
     <string name="data_linux_update_unfinished">O novo sistema Linux já está instalado e sua pasta pessoal foi mantida, mas seus pacotes ainda não foram reinstalados. %1$s</string>
     <string name="data_linux_update_paused">Interrompido. O novo sistema Linux já está instalado e sua pasta pessoal foi mantida. Toque em Concluir para reinstalar o restante dos seus pacotes.</string>
     <plurals name="data_linux_phase_reinstalling_packages">
-        <item quantity="one">Reinstalando seu pacote…</item>
+        <item quantity="one">Reinstalando seu %1$d pacote…</item>
         <item quantity="many">Reinstalando seus %1$d pacotes…</item>
         <item quantity="other">Reinstalando seus %1$d pacotes…</item>
     </plurals>

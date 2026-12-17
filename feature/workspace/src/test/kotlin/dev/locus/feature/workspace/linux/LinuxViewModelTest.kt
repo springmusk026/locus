@@ -50,12 +50,12 @@ class LinuxViewModelTest {
             val vm = host.add(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository) {})
             backgroundScope.launch { vm.uiState.collect {} }
 
-            vm.askUpdate(update = false)
+            vm.updates.ask(update = false)
             // Nothing installed here, so nothing to put back; the sheet still says what's kept.
             val open = vm.uiState.first { it.updateSheet?.preview != null }.updateSheet!!
             assertEquals(false, open.update)
             assertEquals(emptyList(), open.preview!!.packages)
-            vm.dismissUpdateSheet()
+            vm.updates.close()
             assertNull(vm.uiState.first { it.updateSheet == null }.updateSheet)
             assertNull(g.linuxSetup.state.value.operation)
         } finally {

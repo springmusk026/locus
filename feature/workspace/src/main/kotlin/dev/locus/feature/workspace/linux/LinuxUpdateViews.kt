@@ -5,6 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.LinuxUpdatePreview
 import dev.locus.core.data.linux.LinuxUpdateReport
 import dev.locus.core.data.linux.ReinstallFailure
@@ -81,7 +82,7 @@ private fun PreviewRows(preview: LinuxUpdatePreview) {
         ListRow(
             title = stringResource(R.string.workspace_linux_update_kept_title),
             subtitle = stringResource(R.string.workspace_linux_update_kept),
-            subtitleMaxLines = 3,
+            subtitleMaxLines = MAX_LINES,
             leading = { IconTile(LocusIcons.Folder) },
         )
         GroupDivider(inset = Insets.iconRow)
@@ -148,4 +149,13 @@ private fun paths(folders: List<String>) = folders.joinToString(LIST_SEPARATOR) 
 
 /** Between names of packages, agents and folders: code names, so not translated. */
 private const val LIST_SEPARATOR = ", "
-private const val MAX_LINES = 6
+// Room for the text at the largest font size; a long package list still ends in an ellipsis.
+private const val MAX_LINES = 12
+
+/** Above the card's facts: the last update's report, and the newer release this build brings once that's done. */
+@Composable
+internal fun UpdateNotices(panel: LinuxPanel.Installed, report: LinuxUpdateReport?, control: LinuxUpdateControl) {
+    report?.let { UpdateReportBanner(it, busy = false, onFinish = control::finish, onDismiss = control::dismiss) }
+    val to = panel.updateTo
+    if (to != null && report?.finished != false) UpdateAvailableBanner(panel.version, to, onUpdate = { control.ask(update = true) })
+}

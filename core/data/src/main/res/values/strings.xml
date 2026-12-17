@@ -19,7 +19,7 @@
     <string name="data_linux_update_unfinished">The new Linux system is in place and your home folder is kept, but your packages aren\'t back yet. %1$s</string>
     <string name="data_linux_update_paused">Stopped. The new Linux system is in place and your home folder is kept. Tap Finish to put back the rest of your packages.</string>
     <plurals name="data_linux_phase_reinstalling_packages">
-        <item quantity="one">Putting back your package…</item>
+        <item quantity="one">Putting back your %1$d package…</item>
         <item quantity="other">Putting back your %1$d packages…</item>
     </plurals>
     <string name="data_linux_phase_installing_package">Installing %1$s (%2$d of %3$d)…</string>

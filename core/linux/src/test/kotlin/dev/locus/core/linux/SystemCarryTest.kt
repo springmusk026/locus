@@ -69,24 +69,24 @@ class SystemCarryTest {
     @Test
     fun `the world diff is what the user added, without pins, tags, conflicts or virtual packages`() {
         val world = File(oldSystem(), "etc/apk/world").readText()
-        assertEquals(listOf("git", "python3", "htop"), SystemCarry.addedPackages(world, LinuxInventory.BASE_SYSTEM))
+        assertEquals(listOf("git", "python3", "htop"), ApkWorld.added(world, LinuxInventory.BASE_SYSTEM))
         assertEquals(
             listOf("cmd:rg", "so:libz.so.1", "nodejs", "R-dev"),
-            SystemCarry.addedPackages("cmd:rg so:libz.so.1 nodejs=22.1-r0 nodejs\nbad;name \$(x) -rf R-dev", emptySet()),
+            ApkWorld.added("cmd:rg so:libz.so.1 nodejs=22.1-r0 nodejs\nbad;name \$(x) -rf R-dev", emptySet()),
         )
-        assertTrue(SystemCarry.addedPackages("", LinuxInventory.BASE_SYSTEM).isEmpty())
+        assertTrue(ApkWorld.added("", LinuxInventory.BASE_SYSTEM).isEmpty())
     }
 
     @Test
     fun `world is read only as a plain file in plain folders`() {
         val root = oldSystem()
-        assertNotNull(SystemCarry.readWorld(root))
+        assertNotNull(CarryFiles.readWorld(root))
         File(root, "etc/apk/world").delete()
         link(File(root, "etc/apk/world"), File(appData, "locus.db").path)
-        assertNull(SystemCarry.readWorld(root))
+        assertNull(CarryFiles.readWorld(root))
         FileTrees.delete(File(root, "etc"))
         link(File(root, "etc"), appData.path)
-        assertNull(SystemCarry.readWorld(root))
+        assertNull(CarryFiles.readWorld(root))
     }
 
     @Test
@@ -197,13 +197,13 @@ class SystemCarryTest {
             File(current, "root/locus-backup/${journal.stamp}").mkdirs()
             Files.move(File(aside, "etc").toPath(), File(current, "root/locus-backup/${journal.stamp}/etc").toPath())
         }
-        SystemCarry.writeJournal(base, journal)
+        Journal.write(base, journal)
         var finished: Journal? = null
         val recovered = SystemCarry.recover(base) { finished = it }
 
         assertEquals(Step.REINSTALLING, recovered?.step, "after $steps steps")
         assertEquals(recovered, finished)
-        assertEquals(Step.REINSTALLING, SystemCarry.readJournal(base)?.step)
+        assertEquals(Step.REINSTALLING, Journal.read(base)?.step)
         assertEquals("3.25.0\n", File(current, "etc/alpine-release").readText())
         assertEquals("print('hi')\n", File(current, "root/project/main.py").readText())
         assertEquals("notes", File(current, "home/ana/notes.txt").readText())
@@ -227,10 +227,10 @@ class SystemCarryTest {
     fun `an update stopped while downloading leaves the old system as it was`() {
         oldSystem()
         val staged = stagedSystem()
-        SystemCarry.writeJournal(base, journal.copy(step = Step.PLANNED))
+        Journal.write(base, journal.copy(step = Step.PLANNED))
         assertNull(SystemCarry.recover(base))
         assertFalse(staged.exists())
-        assertNull(SystemCarry.readJournal(base))
+        assertNull(Journal.read(base))
         assertEquals("3.24.3\n", File(current, "etc/alpine-release").readText())
         assertEquals("export EDITOR=nano\n", File(current, "etc/profile.d/mine.sh").readText())
     }
@@ -244,23 +244,23 @@ class SystemCarryTest {
         assertTrue(File(current, "root/.bashrc").exists())
 
         Files.move(current.toPath(), File(base, SystemCarry.OLD).toPath())
-        SystemCarry.writeJournal(base, journal)
+        Journal.write(base, journal)
         assertNull(SystemCarry.recover(base))
         assertTrue(File(current, "root/.bashrc").exists())
-        assertNull(SystemCarry.readJournal(base))
+        assertNull(Journal.read(base))
     }
 
     @Test
     fun `a reinstalling journal is kept until the packages are back, and survives a round trip`() {
         val j = journal.copy(step = Step.REINSTALLING, agents = listOf("claude-acp"), done = listOf("git"), failed = mapOf("htop" to "no such package"), backup = "/root/locus-backup/x", backedUp = listOf("etc"))
-        SystemCarry.writeJournal(base, j)
+        Journal.write(base, j)
         assertEquals(j, SystemCarry.recover(base))
         assertEquals(j, Journal.parse(j.toJson()))
         assertEquals(emptyList(), j.pendingPackages)
         assertEquals(listOf("claude-acp"), j.pendingAgents)
         assertNull(Journal.parse("{not json"))
         File(base, SystemCarry.JOURNAL).writeText("{\"stamp\":\"x\"}")
-        assertNull(SystemCarry.readJournal(base))
+        assertNull(Journal.read(base))
     }
 
     @Test
@@ -277,7 +277,7 @@ class SystemCarryTest {
         oldSystem()
         put(File(base, SystemCarry.OLD), "usr/bin/stuck", "x")
         stagedSystem()
-        SystemCarry.writeJournal(base, journal.copy(step = Step.DONE))
+        Journal.write(base, journal.copy(step = Step.DONE))
         // On start (and before an update): the leftover goes to the trash, the staged copy goes, the journal stays.
         assertEquals(Step.DONE, SystemCarry.recover(base)?.step)
         assertFalse(File(base, SystemCarry.OLD).exists())
@@ -300,23 +300,23 @@ class SystemCarryTest {
         assertEquals(listOf("locus.db"), appData.list()!!.toList())
         assertTrue(File(current, "root/project/main.py").exists())
         // A new stamp can't be guessed ahead of time.
-        assertTrue(SystemCarry.newStamp() != SystemCarry.newStamp())
+        assertTrue(Journal.newStamp() != Journal.newStamp())
     }
 
     @Test
     fun `a system with something in its home is never one to unpack over`() {
         val root = File(base, "sys").apply { mkdirs(); File(this, "root").mkdirs(); File(this, "home").mkdirs() }
-        assertFalse(SystemCarry.hasUserData(root))
+        assertFalse(CarryFiles.hasUserData(root))
         put(root, "root/.ash_history", "ls")
-        assertTrue(SystemCarry.hasUserData(root))
+        assertTrue(CarryFiles.hasUserData(root))
         File(root, "root/.ash_history").delete()
         File(root, "home").delete()
         link(File(root, "home"), "/workspace")
-        assertTrue(SystemCarry.hasUserData(root))
+        assertTrue(CarryFiles.hasUserData(root))
     }
 
     @Test
     fun `releases sort by number, not as text`() {
-        assertEquals("3.24.3", listOf("3.9.0", "3.24.3", "3.10.1").maxWithOrNull(SystemCarry.VERSION_ORDER))
+        assertEquals("3.24.3", listOf("3.9.0", "3.24.3", "3.10.1").maxWithOrNull(SystemFiles.VERSION_ORDER))
     }
 }

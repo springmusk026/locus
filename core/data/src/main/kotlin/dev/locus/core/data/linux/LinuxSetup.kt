@@ -398,7 +398,7 @@ class LinuxSetup(
         val journal = if (request.finishUpdate && waiting != null) {
             waiting
         } else {
-            updater.start(updateStamp(), request.packages.flatMap { it.apk } + waiting?.pendingPackages.orEmpty(), waiting?.pendingAgents.orEmpty())
+            updater.start(SystemCarry.Journal.newStamp(), request.packages.flatMap { it.apk } + waiting?.pendingPackages.orEmpty(), waiting?.pendingAgents.orEmpty())
         }
         showUpdate(journal)
         val outcome = try {
@@ -426,9 +426,6 @@ class LinuxSetup(
         val journal = linux.updateJournal()
         _state.update { it.copy(update = journal?.let { j -> LinuxUpdateReport.of(j, agents) }) }
     }
-
-    /** Names the backup folder: when the update started, sortable, safe in a path. */
-    private fun updateStamp(): String = java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())
 
     /** A cancelled update that already put the new system in place keeps it, and says what's left. */
     private fun cancelledMessage(s: LinuxSetupState): EngineText =

@@ -16,7 +16,7 @@
     <string name="data_linux_update_unfinished">El nuevo sistema Linux ya está instalado y tu carpeta personal se conservó, pero tus paquetes aún no se han vuelto a instalar. %1$s</string>
     <string name="data_linux_update_paused">Detenido. El nuevo sistema Linux ya está instalado y tu carpeta personal se conservó. Toca Terminar para volver a instalar el resto de tus paquetes.</string>
     <plurals name="data_linux_phase_reinstalling_packages">
-        <item quantity="one">Volviendo a instalar tu paquete…</item>
+        <item quantity="one">Volviendo a instalar tu %1$d paquete…</item>
         <item quantity="many">Volviendo a instalar tus %1$d paquetes…</item>
         <item quantity="other">Volviendo a instalar tus %1$d paquetes…</item>
     </plurals>

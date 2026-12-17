@@ -18,8 +18,7 @@ class CatalogAgentRecipes @Inject constructor(private val linux: LinuxEnvironmen
     private val installable: List<ExternalAgentSpec> get() = AgentCatalog.builtIn.filter { it.installScript() != null }
 
     override suspend fun installed(): List<String> {
-        if (!linux.isInstalled) return emptyList()
-        val specs = installable.filter { SAFE_NAME.matches(it.binary) && SAFE_NAME.matches(it.id) }
+        val specs = if (linux.isInstalled) installable.filter { SAFE_NAME.matches(it.binary) && SAFE_NAME.matches(it.id) } else emptyList()
         if (specs.isEmpty()) return emptyList()
         val script = specs.joinToString("; ") { "command -v ${LocalLaunch.shellQuote(it.binary)} >/dev/null 2>&1 && echo ${LocalLaunch.shellQuote(MARK + it.id)}" } + "; true"
         val found = linux.run(script, timeoutMs = CHECK_TIMEOUT_MS, maxChars = CHECK_CHARS).output.lines().map { it.trim() }
