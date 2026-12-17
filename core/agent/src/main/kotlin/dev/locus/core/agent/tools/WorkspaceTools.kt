@@ -453,7 +453,7 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
             if (chat != null) reads.record(chat, file)
             return ToolResult("'${ws.relative(file)}' is a binary file (${file.length()} bytes).")
         }
-        return render(ws.relative(file), args, file.bufferedReader()) { if (chat != null) reads.record(chat, file) }
+        return ws.read(file) { input -> render(ws.relative(file), args, input.bufferedReader()) { if (chat != null) reads.record(chat, file) } }
     }
 
     private fun readConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?): ToolResult {
@@ -652,7 +652,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             .filter { f -> query.wants(f.name, f.length()) { (if (start.isFile) f.name else f.relativeTo(start).path).replace(File.separatorChar, '/') } }
             .sortedBy { it.path }
             .filter { CodeFiles.isText(it) }
-            .map { f -> Item(ws.relative(f), f.lastModified()) { runCatching { f.readLines() }.getOrNull() } }
+            .map { f -> Item(ws.relative(f), f.lastModified()) { runCatching { ws.readLines(f) }.getOrNull() } }
 
     // ---- output=content
 
@@ -834,7 +834,7 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             !file.exists() -> EditPreview.of(shown, null, content)
             file.length() > FileDiff.MAX_COMPARE_CHARS -> FileDiff(shown, FileDiff.State.TOO_LARGE)
             !CodeFiles.isText(file) -> FileDiff(shown, FileDiff.State.BINARY)
-            else -> EditPreview.of(shown, file.readText(), content)
+            else -> EditPreview.of(shown, ws.readText(file), content)
         }
     }
 

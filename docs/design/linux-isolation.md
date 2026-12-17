@@ -116,7 +116,7 @@ Every site in the table uses them. The listings don't enter linked folders. If a
 - a write: closed for file contents on Android, see [Closing the write race](#closing-the-write-race). What remains is a folder that `NoFollowFiles` creates through a folder swapped at that instant: it appears, empty, at the link's target;
 - a delete: `FileTrees.delete` lists a folder by path, so a folder swapped for a link between the walk's look at it and its listing has the target's entries deleted. The trash is safe (its trees are renamed out of Linux's reach first, then deleted) and restore runs before Linux starts, but removing or reinstalling Linux while a Linux process survives isn't;
 - a copy: a folder swapped the same way is entered (`copy_path`), so its files are copied into the workspace;
-- a read by Locus's own agent tools (`read_file`, `view_image`, the edit tools' originals and previews, search): they canonicalise and then read by path, so a Linux program that wins the swap gets a private file shown to the model. Reads served to coding agents, and the copy kept before any overwrite, are closed ([Closing the read race](#closing-the-read-race)); moving the rest onto `NoFollowFiles.readStream` is the next step;
+- a read: closed for file contents on Android, see [Closing the read race](#closing-the-read-race): reads served to coding agents, the copy kept before any overwrite, and every read Locus's own file tools show the model (#592). Reads whose content never reaches the model or a host still go by path: the binary sniff (`CodeFiles.isText`), `.gitignore` patterns, the read-before-edit hash (`FileReads`) and a deploy's secret scan;
 - a bind: the folder checked by `BindSources` could be swapped between the check and proot's own `realpath`.
 
 Each needs a program already running in Linux that retries the swap in a loop. The delete, copy and bind cases need a second uid (see the plan below).
@@ -141,7 +141,7 @@ What it doesn't close:
 - **On the JVM** (unit tests, and any platform without `/proc/self/fd`) step 3 checks the folders once more instead, which catches a swap that stays but not one undone in between.
 - **Hard links.** A hard link to a Locus file would be written as that file; Linux can't make one (see below).
 - `SavedOutput.prune` writes `.locus/.gitignore` (fixed content `*`) with `.locus` as the root, so its anchor is `/workspace`, which Linux can replace; the other writes anchor on `files/`.
-- Deletes, copies and binds are unchanged (above). Reads served to coding agents are closed the same way ([Closing the read race](#closing-the-read-race)); Locus's own file tools still read by path after canonicalising.
+- Deletes, copies and binds are unchanged (above). Reads served to coding agents and Locus's own file tools are closed the same way ([Closing the read race](#closing-the-read-race)).
 
 Tests (`NoFollowFilesTest`, real symbolic links): a link at the name, a dangling link, a linked folder, a folder swapped just before the open (a stray file is removed), a swap undone right after the open (an existing file reached through it is neither truncated nor written), the workspace itself swapped, and the JVM fallback.
 
@@ -153,7 +153,9 @@ A coding agent on the phone runs in Linux and asks Locus for files by path (`fs/
 2. Every folder from the tree's root down is checked with `lstat`; the file is opened with `O_RDONLY|O_NOFOLLOW` (`AndroidNoFollowOpener.openRead`).
 3. Before a byte is read, the descriptor's kernel path must be the anchor's (`files/`, or `files/linux/` for the rootfs and `/tmp`) plus exactly the settled path's components. A swap at any moment before the open, undone or not, fails here with "nothing was read". Reads are capped again as they stream (10 MB for `fs/read_text_file`, the media cap for copies), since the file can grow after its size was checked.
 
-On the JVM the folders are checked once more instead, as for writes. `NoFollowFilesTest` covers a link at the name, a linked folder, a swap undone right after the open, and the JVM fallback.
+Locus's own file tools read the same way, through `Workspace.read` (and `readBytes`, `readText`, `readLines` on it), anchored on `files/` like their writes (#592): `read_file`, `view_image`, the originals and approval previews of `edit_file`, `multi_edit` and `write_file`, `search_files`, `code_outline`, `project_info`'s project files, the repository's `AGENTS.md`/`CLAUDE.md` put in the prompt, and the files a deploy uploads and hashes. Links that stay inside the workspace are resolved first and still work; one leading out, or a folder swapped for a link at the open, fails the call with "… is a link; Locus won't read through it. A program in Linux may have put it there." (search and outline skip that file). `view_image` checks the type on the first bytes and reads the rest from the same open, so what is sent is the file whose type was checked.
+
+On the JVM the folders are checked once more instead, as for writes. `NoFollowFilesTest` covers a link at the name, a linked folder, a swap undone right after the open, and the JVM fallback; `WorkspaceReadRaceTest` swaps a folder for a link at the open for each file tool above.
 
 ### Variables for programs in Linux
 

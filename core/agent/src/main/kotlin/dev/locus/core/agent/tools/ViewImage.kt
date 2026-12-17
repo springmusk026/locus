@@ -185,19 +185,15 @@ class ViewImage(private val ws: Workspace, private val preparer: ImagePreparer, 
             val shownPath = ws.relative(file)
             if (file.isDirectory) throw ToolException("'$shownPath' is a folder; give an image file.")
             if (file.length() > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, file.length())
-            // The type is checked on the first bytes, before the file is read whole.
-            val head = file.inputStream().use { input ->
-                val buffer = ByteArray(ImageFiles.HEAD_BYTES)
-                var n = 0
-                while (n < buffer.size) {
-                    val read = input.read(buffer, n, buffer.size - n)
-                    if (read < 0) break
-                    n += read
-                }
-                buffer.copyOf(n)
+            // One open, never through a link (#592): the type is checked on the first bytes, before the
+            // rest is read, so what is sent is the file whose type was checked.
+            shownPath to ws.read(file) { input ->
+                val head = with(CodeFiles) { input.readHead(ImageFiles.HEAD_BYTES) }
+                if (ImageFiles.sniff(head) == null) throw notImage(shownPath)
+                val rest = with(CodeFiles) { input.readHead((ImageFiles.MAX_SOURCE_BYTES - head.size + 1).toInt()) }
+                if (head.size + rest.size > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, (head.size + rest.size).toLong())
+                head + rest
             }
-            if (ImageFiles.sniff(head) == null) throw notImage(shownPath)
-            shownPath to file.readBytes()
         }
         val mime = ImageFiles.sniff(bytes.copyOf(minOf(bytes.size, ImageFiles.HEAD_BYTES))) ?: throw notImage(display)
         val prepared = preparer.prepare(bytes, mime)

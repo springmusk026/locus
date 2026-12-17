@@ -184,14 +184,40 @@ class Workspace(
 
     private fun copyForBackup(file: File, payload: File) {
         if (file.isFile && file.absoluteFile.toPath().normalize().startsWith(canonicalBase.toPath())) {
-            // Links that stay inside are resolved first; one leading out, or swapped in after this, is refused.
-            val real = file.canonicalFile.takeIf { it.path.startsWith(canonicalBase.path + File.separator) }
-                ?: throw ToolException("'${file.name}' leads outside the workspace; Locus won't copy it.")
-            NoFollowFiles.readStream(canonicalBase, real) { input -> payload.outputStream().use { input.copyTo(it) } }
+            read(file, "copy") { input -> payload.outputStream().use { input.copyTo(it) } }
         } else {
             FileTrees.copy(file, payload, overwrite = true)
         }
     }
+
+    /**
+     * Reads [file], a file in the workspace (from [resolve], or found below a folder it gave), with
+     * [block], never through a link Linux planted or swapped in on the way (#592; [NoFollowFiles.readStream];
+     * docs/design/linux-isolation.md, "Closing the read race"). Links that stay inside are resolved
+     * first; one leading out, or a folder swapped for a link after this, is refused with a [ToolException].
+     * Every read the file tools show the model goes through here: `read_file`, `view_image`, the edit
+     * tools' originals and previews, search, outline, `project_info` and the repository's instructions.
+     */
+    fun <T> read(file: File, block: (java.io.InputStream) -> T): T = read(file, "read", block)
+
+    private fun <T> read(file: File, verb: String, block: (java.io.InputStream) -> T): T {
+        val real = file.canonicalFile.takeIf { it.path.startsWith(canonicalBase.path + File.separator) }
+            ?: throw ToolException("'${file.name}' leads outside the workspace; Locus won't $verb it.")
+        return try {
+            NoFollowFiles.readStream(canonicalBase, real, block = block)
+        } catch (e: NoFollowFiles.LinkException) {
+            throw ToolException("${e.message} A program in Linux may have put it there.")
+        }
+    }
+
+    /** At most [max] bytes from the start of [file], read as [read] does. */
+    fun readBytes(file: File, max: Int = Int.MAX_VALUE): ByteArray = read(file) { input -> if (max == Int.MAX_VALUE) input.readBytes() else with(CodeFiles) { input.readHead(max) } }
+
+    /** [file]'s text (UTF-8), read as [read] does. */
+    fun readText(file: File): String = readBytes(file).decodeToString()
+
+    /** [file]'s lines, read as [read] does. */
+    fun readLines(file: File): List<String> = read(file) { it.bufferedReader().readLines() }
 
     fun trashEntries(): List<TrashEntry> =
         trashDir.listFiles().orEmpty()
