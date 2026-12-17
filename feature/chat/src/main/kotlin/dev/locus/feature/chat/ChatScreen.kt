@@ -1421,6 +1421,7 @@ private fun Transcript(
             when (row) {
                 is TranscriptRow.Single -> TranscriptItem(row.item, state, ui, content.index, actions, planChangePrefix)
                 is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool)
+                is TranscriptRow.Files -> ChatFilesGroup(remember(row.files) { distinctFiles(row.files.map { it.asChatFile() }) }, row.key)
             }
         }
     }
@@ -1540,13 +1541,12 @@ private fun PlanRow(item: ChatItem.Plan, state: ChatUiState, ui: ChatScreenState
     )
 }
 
-/** The rows that only show what happened: thoughts, steps, sent files, drafts, changes and receipts. */
+/** The rows that only show what happened: thoughts, steps, drafts, changes and receipts (sent files are [TranscriptRow.Files]). */
 @Composable
 private fun TranscriptCard(item: ChatItem, activeTool: String?, actions: TranscriptActions) {
     when (item) {
         is ChatItem.Thought -> if (item.inSteps) StepsGroup(listOf(item), activeTool = activeTool) else ThoughtRow(item)
         is ChatItem.ToolCall, is ChatItem.Note, is ChatItem.Verification -> StepsGroup(listOf(item), activeTool = activeTool)
-        is ChatItem.SentFile -> SentFileCard(item)
         is ChatItem.ProviderDraft -> ProviderDraftCard(item)
         is ChatItem.Noted -> NotedRows(item, actions.noted)
         is ChatItem.Changes -> ChangesCard(item, actions.changes)

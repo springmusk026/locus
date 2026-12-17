@@ -24,10 +24,17 @@ sealed interface TranscriptRow {
         override val contentType: Any get() = Steps::class
     }
 
-    /** Whether this row shows the message with [key] (its own item, or one of its steps). */
+    /** The files a turn sent, as one list ([ChatFilesGroup]); keyed by its first, as [Steps] is. */
+    data class Files(val files: List<ChatItem.SentFile>) : TranscriptRow {
+        override val key get() = "files:" + files.first().key
+        override val contentType: Any get() = Files::class
+    }
+
+    /** Whether this row shows the message with [key] (its own item, one of its steps, or one of its files). */
     fun containsKey(key: String): Boolean = when (this) {
         is Single -> item.key == key
         is Steps -> steps.any { it.key == key }
+        is Files -> files.any { it.key == key }
     }
 }
 
@@ -37,18 +44,29 @@ private fun ChatItem.isStep() =
 
 /**
  * [items] as rows: a turn's consecutive work shares one section (verification runs included, so a
- * build-fix-rerun loop stays one card), and a receipt its reply carries shows no row of its own.
+ * build-fix-rerun loop stays one card), the files it sent one list, and a receipt its reply carries
+ * shows no row of its own.
  */
 internal fun groupSteps(items: List<ChatItem>): List<TranscriptRow> {
     val rows = mutableListOf<TranscriptRow>()
     val run = mutableListOf<ChatItem>()
+    val files = mutableListOf<ChatItem.SentFile>()
     fun flush() {
         if (run.isNotEmpty()) rows += TranscriptRow.Steps(run.toList())
+        if (files.isNotEmpty()) rows += TranscriptRow.Files(files.toList())
         run.clear()
+        files.clear()
     }
     items.forEach {
         when {
-            it.isStep() -> run += it
+            it.isStep() -> {
+                if (files.isNotEmpty()) flush()
+                run += it
+            }
+            it is ChatItem.SentFile -> {
+                if (run.isNotEmpty()) flush()
+                files += it
+            }
             it is ChatItem.Receipt && it.attached -> Unit
             else -> { flush(); rows += TranscriptRow.Single(it) }
         }
@@ -56,6 +74,16 @@ internal fun groupSteps(items: List<ChatItem>): List<TranscriptRow> {
     flush()
     return rows
 }
+
+/** A file Locus's own agent sent (send_file), for the chat's file list. */
+internal fun ChatItem.SentFile.asChatFile(): ChatFile = ChatFile(
+    key = key,
+    name = file?.name ?: path.substringAfterLast('/'),
+    path = file?.relativePath ?: path,
+    status = if (file != null) ChatFile.Status.READY else ChatFile.Status.GONE,
+    info = file,
+    note = note,
+)
 
 /** One build, test or check run in a turn's work: its call, and how it went (null while it runs, or when it never finished). */
 internal data class CheckRun(val call: ChatItem.ToolCall, val outcome: dev.locus.core.model.Verification.Outcome?)

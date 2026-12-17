@@ -101,7 +101,7 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
                 report = ReplyRef(row.key, parts.reportModel, prompt = { externalPromptBefore(parts.rows, row.key) }),
             )
         }
-        ReplyFiles(row.item.files, row.refs, parts.extras.files)
+        ReplyFiles(row, parts.extras.files)
     }
 }
 
