@@ -60,6 +60,8 @@ class ConversationRepository @Inject constructor(
      * [listedEmptyIds], [searchListed]); null in tests without them.
      */
     private val externalChats: dev.locus.core.database.ExternalAgentChatDao? = null,
+    /** The window a new chat's prompt is sized for, from the model it starts on (see [ChatWindowRule]). */
+    private val windowRule: ChatWindowRule = ChatWindowRule.Saved,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -174,7 +176,25 @@ class ConversationRepository @Inject constructor(
         true
     }
 
-    private suspend fun buildPrompt(providerId: String?, projectId: String?, explicitModel: Boolean, discovery: String?, temporary: Boolean = false): BuiltPrompt {
+    /**
+     * The window [providerId]'s [model] (null: its default) gives a new chat's prompt. An on-device model's own
+     * context ([ChatWindowRule]), not the provider's saved one, which is its default model's (#586).
+     */
+    private suspend fun promptWindow(providerId: String?, model: String?): Int? {
+        val p = settings.current().provider(providerId) ?: return null
+        if (p.format != ApiFormat.ON_DEVICE) return p.contextWindow
+        return windowRule.contextWindow(providerId, model) ?: p.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
+    }
+
+    /** [model]: the model the chat starts on when the caller already knows it (a chat moved or switched before its first message). */
+    private suspend fun buildPrompt(
+        providerId: String?,
+        projectId: String?,
+        explicitModel: Boolean,
+        discovery: String?,
+        temporary: Boolean = false,
+        model: String? = null,
+    ): BuiltPrompt {
         val current = settings.current()
         val custom = current.customInstructions
         val project = projectId?.let { projects?.get(it) }
@@ -194,9 +214,7 @@ class ConversationRepository @Inject constructor(
             "- “${c.title}” (id ${c.id}, last active ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(c.updatedAt))})"
         }
         // The prompt is sized for the chat's model when it starts: small windows (on-device Gemma) get a compact one.
-        val window = current.provider(chosenProvider)?.let { p ->
-            p.contextWindow ?: if (p.format == ApiFormat.ON_DEVICE) dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS else null
-        }
+        val window = promptWindow(chosenProvider, chosenModel ?: model)
         // Decided once, here: the chat's tool list is part of its cached prefix and never changes later.
 
         val chosen = runCatching { mcpFirst.choose() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() }
@@ -355,11 +373,32 @@ class ConversationRepository @Inject constructor(
     /** Switches provider and model together; a null [model] means the provider's own default. */
     suspend fun setModel(id: String, providerId: String, model: String?) = writes.withLock {
         val override = model?.trim()?.takeIf { it.isNotEmpty() }
+        val empty = messages.leaf(id) == null
+        val before = if (empty) conversations.get(id) else null
         conversations.setProvider(id, providerId)
         conversations.setModelOverride(id, override)
         // Nothing has been sent yet, so the tool list can still follow the model the chat will start on.
         // Once the first message is in, it's fixed: changing it would break the cached prefix.
-        if (messages.leaf(id) == null) conversations.setChatOnly(id, chatOnlyRule.startsChatOnly(providerId, override))
+        if (empty) conversations.setChatOnly(id, chatOnlyRule.startsChatOnly(providerId, override))
+        before?.let { resizePrompt(it, providerId, override) }
+    }
+
+    /**
+     * An empty chat switched to or from an on-device model whose window differs gets its prompt built again for
+     * the new window (#586): a prompt sized for a 16K default would fill most of an imported 4K model's context.
+     * Helper chats keep theirs (built by the agent that started them); cloud-only switches keep theirs, as before.
+     */
+    private suspend fun resizePrompt(chat: ConversationEntity, providerId: String, model: String?) {
+        if (chat.parentConversationId != null) return
+        val current = settings.current()
+        val onDevice = listOf(chat.providerId, providerId).any { current.provider(it)?.format == ApiFormat.ON_DEVICE }
+        if (!onDevice) return
+        val was = promptWindow(chat.providerId, chat.modelOverride?.takeIf { it.isNotBlank() })
+        val now = promptWindow(providerId, model)
+        if (was == now) return
+        val temporary = chat.hidden
+        val built = buildPrompt(providerId, chat.projectId, explicitModel = true, discovery = chat.toolDiscovery, temporary = temporary, model = model)
+        conversations.setProject(chat.id, built.project?.id, built.project?.memoryScope?.name, built.system, built.mcpFirst)
     }
 
     /** Sets an empty chat's [Conversation.chatOnly] from the model it's on now ([ChatOnlyRule]). */

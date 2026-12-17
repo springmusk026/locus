@@ -2410,8 +2410,9 @@ internal fun compactionRequest(
 internal fun modelContext(all: List<Message>): List<Message> = dev.locus.core.agent.Compaction.modelContext(all)
 
 /**
- * How [provider]'s runs compact (see docs/design/compaction.md), or null when they don't: on-device
- * models. A window and a ceiling are only given where Locus compacts at a threshold itself: not an
+ * How [provider]'s runs compact (see docs/design/compaction.md). On-device models never compact at a
+ * threshold (a summary on the phone takes minutes), but a request that no longer fits their context is
+ * summarised and sent again like any other (#586). A window and a ceiling are only given where Locus compacts at a threshold itself: not an
  * Anthropic model that compacts on the server (whose request carries the same ceiling as its `trigger`);
  * the rest still recover from an overflow error. The ceiling sits below the model's long-context price
  * step, from the catalogue's [price] when it has one, else the documented table ([dev.locus.core.model.PriceSteps]).
@@ -2420,8 +2421,11 @@ internal fun compactionSetup(
     provider: dev.locus.core.model.ProviderConfig,
     settings: dev.locus.core.model.AppSettings,
     price: dev.locus.core.model.ModelPrice? = null,
-): dev.locus.core.agent.CompactionSetup? {
-    if (provider.format == ApiFormat.ON_DEVICE) return null
+): dev.locus.core.agent.CompactionSetup {
+    if (provider.format == ApiFormat.ON_DEVICE) {
+        // No window and no ceiling: no limit, so only an overflow starts a summary. Not in the background: one engine.
+        return dev.locus.core.agent.CompactionSetup(contextWindow = null, prompt = dev.locus.core.model.HelperPrompts.compaction(settings))
+    }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model)
     return dev.locus.core.agent.CompactionSetup(
         contextWindow = provider.contextWindow.takeUnless { serverCompacts },

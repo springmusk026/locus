@@ -35,3 +35,30 @@ class ModelChatOnlyRule @Inject constructor(
         return directory.capabilities(provider, id).tools == Support.NO
     }
 }
+
+/**
+ * The context window a new chat's prompt is sized for, from the model it starts on (#586): an on-device
+ * provider's saved window is its default model's, and a chat may run another one (an imported 4K GGUF model
+ * beside a 16K default). Null when unknown: the provider's saved window is used.
+ */
+fun interface ChatWindowRule {
+    /** For [model] of [providerId] (null: the provider's default). */
+    suspend fun contextWindow(providerId: String?, model: String?): Int?
+
+    companion object {
+        /** The provider's saved window (tests that don't look at this). */
+        val Saved = ChatWindowRule { _, _ -> null }
+    }
+}
+
+/** [ChatWindowRule] from what [ModelDirectory] knows of an on-device model; null for the rest. */
+class ModelChatWindowRule @Inject constructor(
+    private val settings: SettingsRepository,
+    private val directory: ModelDirectory,
+) : ChatWindowRule {
+    override suspend fun contextWindow(providerId: String?, model: String?): Int? {
+        val provider = settings.current().provider(providerId)?.takeIf { it.format == dev.locus.core.model.ApiFormat.ON_DEVICE } ?: return null
+        val id = provider.effectiveModel(model).ifBlank { return null }
+        return directory.capabilities(provider, id).contextWindow?.takeIf { it > 0 }
+    }
+}

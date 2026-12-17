@@ -16,8 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -96,7 +94,7 @@ class GgufModels @Inject constructor(
     private val onDevice: OnDeviceModels,
 ) {
     private val dir = File(context.filesDir, "gguf").apply { mkdirs() }
-    private val index = File(dir, "models.json")
+    private val index = GgufIndexFile(File(dir, "models.json"))
     private val loadingMarker = File(dir, "loading")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var importJob: Job? = null
@@ -334,16 +332,13 @@ class GgufModels @Inject constructor(
         return "$base-$i"
     }
 
-    private fun readIndex(): List<GgufModel> = runCatching {
-        if (!index.isFile) return@runCatching emptyList()
-        (Json.parseToJsonElement(index.readText()) as JsonArray).mapNotNull { (it as? JsonObject)?.let(GgufIndex::decode)?.let(GgufNames::named) }
-    }.getOrDefault(emptyList())
+    private fun readIndex(): List<GgufModel> = index.read().mapNotNull { e -> runCatching { GgufIndex.decode(e) }.getOrNull()?.let(GgufNames::named) }
 
     @Synchronized
     private fun writeIndex() {
-        val tmp = File(dir, "models.json.tmp")
-        tmp.writeText(JsonArray(_models.value.map(GgufIndex::encode)).toString())
-        tmp.renameTo(index)
+        // A failed write keeps the old index (GgufIndexFile); the list in memory is still right until the next start.
+        runCatching { index.write(_models.value.map(GgufIndex::encode)) }
+            .onFailure { android.util.Log.w("LocusGguf", "couldn't write the model index: ${it.message}") }
     }
 
     private fun gb(bytes: Long) = "%.1f".format(java.util.Locale.ROOT, bytes / 1e9)

@@ -29,12 +29,10 @@ import dev.locus.core.llm.DeviceConditions
 import dev.locus.core.model.PowerPolicy
 import dev.locus.core.model.isGgufModel
 import dev.locus.core.ondevice.gguf.GgufChatModel
-import dev.locus.core.ondevice.gguf.GgufErrors
 import dev.locus.core.ondevice.gguf.GgufModel
 import dev.locus.core.ondevice.gguf.GgufModels
 import dev.locus.core.ondevice.gguf.GgufWire
 import dev.locus.core.ondevice.gguf.LlamaNative
-import dev.locus.core.ondevice.gguf.LlamaNativeException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +92,9 @@ class OnDeviceEngines @Inject constructor(
 ) {
     private val lock = Mutex()
     private var loaded: LoadedEngine? = null
+
+    /** Models being deleted: not loaded again meanwhile (#588). */
+    private val deleting = DeletingModels()
 
     /** [threads] is the CPU thread count asked for (null: LiteRT-LM's default); unused on GPU. */
     private class LoadedEngine(val modelId: String, val engine: Engine, val backend: Accelerator, val threads: Int?)
@@ -199,23 +200,24 @@ class OnDeviceEngines @Inject constructor(
         closeLoaded()
         gguf.ramWarning(model)?.let { android.util.Log.w(TAG, "loading ${model.id}: $it") }
         tracker.loading(model.id)
-        val systemInfo = try {
+        // After loading() is shown, so a delete that read the status before it can't miss this load (#588).
+        deleting.refuseLoad(model.id) { tracker.unloaded() }
+        // Every failure settles the status and comes back as an LlmException (#588): init throws LlamaNativeException too.
+        val systemInfo = LlamaLoad.step(onFailed = { tracker.loadFailed(model.id, it) }, mapError = LlamaLoad::initError) {
             LlamaNative.init(context.applicationInfo.nativeLibraryDir)
-        } catch (e: UnsatisfiedLinkError) {
-            tracker.loadFailed(model.id, "llama.cpp isn't available on this device")
-            throw LlmException("llama.cpp couldn't start on this device (${e.message?.take(120)}).", cause = e)
         }
         val memoryBefore = processMemoryBytes()
         val started = System.nanoTime()
         gguf.loadStarted(model.id)
+        var loadedOk = false
         val handle = try {
-            LlamaNative.nativeLoad(gguf.file(model).path, model.contextTokens, llamaThreads, LLAMA_BATCH)
-        } catch (e: LlamaNativeException) {
-            gguf.loadFinished(model.id, ok = false)
-            tracker.loadFailed(model.id, BackendLoader.reason(e, 200))
-            throw GgufErrors.load(model, e)
+            LlamaLoad.step(onFailed = { tracker.loadFailed(model.id, it) }, mapError = { e -> LlamaLoad.loadError(model, e) }) {
+                LlamaNative.nativeLoad(gguf.file(model).path, model.contextTokens, llamaThreads, LLAMA_BATCH)
+            }.also { loadedOk = true }
+        } finally {
+            // Whatever ended it, the load is over: no marker left to flag a crash at the next start.
+            gguf.loadFinished(model.id, ok = loadedOk)
         }
-        gguf.loadFinished(model.id, ok = true)
         val info = runCatching { GgufWire.info(String(LlamaNative.nativeInfo(handle), Charsets.UTF_8)) }.getOrNull()
         gguf.confirmTools(model.id, info?.supportsToolCalls)
         val millis = (System.nanoTime() - started) / 1_000_000
@@ -246,6 +248,7 @@ class OnDeviceEngines @Inject constructor(
         val ramWarning = models.ramCheck(modelId)?.let { MemoryGate.warning(model.name, it) }
         if (ramWarning != null) android.util.Log.w(TAG, "loading $modelId: $ramWarning")
         tracker.loading(modelId)
+        deleting.refuseLoad(modelId) { tracker.unloaded() }
         val path = models.file(model).path
         val memoryBefore = processMemoryBytes()
         val started = System.nanoTime()
@@ -310,6 +313,14 @@ class OnDeviceEngines @Inject constructor(
         loaded = null
         llama?.let { LlamaNative.nativeFree(it.handle) }
         llama = null
+    }
+
+    /**
+     * Deletes [modelId] with [delete], unloading it first, and no agent step can load it again in between (#588):
+     * a file deleted while mapped keeps its space until the process ends. False while it's replying.
+     */
+    suspend fun deleteModel(modelId: String, delete: () -> Unit): Boolean = deleting.during(modelId) {
+        if (status.value.modelId == modelId && !unload()) false else true.also { delete() }
     }
 
     /**

@@ -46,6 +46,8 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
     fun sendsTools(): Boolean = engines.ggufSendsTools(modelId)
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+        // Already at critical heat: don't load or prefill at all (#585). The stop below only catches heat that rises mid-reply.
+        GgufHeat.refusal(engines.conditions.state.value)?.let { throw it }
         engines.withLlama(modelId) { model, handle ->
             val light = engines.lightMode.value
             val body = GgufWire.request(request, withTools = model.callsTools, parallelCalls = engines.llamaParallelCalls(modelId)).toByteArray(Charsets.UTF_8)
@@ -74,12 +76,16 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                         runCatching {
                             LlamaNative.nativeGenerate(handle, body, maxTokens, threads) { kind, utf8 ->
                                 // nativeGenerate clears the cancel flag as it starts, so a Stop that landed just
-                                // before can be lost; the next token then ends it from here.
+                                // before can be lost; the next token then ends it from here. A heat stop is cancelled
+                                // again instead, so the native loop ends as "cancelled" and keeps what was written (#585).
                                 if (stopRequested.get()) throw StopRequested()
+                                if (stoppedHot.get()) LlamaNative.nativeCancel(handle)
                                 deltas.trySend(kind to String(utf8, Charsets.UTF_8))
                             }
                         }
                     } finally {
+                        // The reply is over: heat from now on doesn't cut it off (#585).
+                        heatWatch.cancel()
                         deltas.close()
                     }
                 }
@@ -108,13 +114,15 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
             if (reply.parseError != null) android.util.Log.w(TAG, "reply of $modelId (${reply.format}) didn't parse: ${reply.parseError.take(300)}")
             var text = reply.content
             var calls = reply.toolCalls.mapIndexed { i, c -> Part.ToolCall(dev.locus.core.llm.CallIds.alnumId(idPrefix, i + 1), c.name, c.arguments) }
-            if (stoppedHot.get()) {
+            // Heat counts only when it's what ended the native loop: a reply that finished first stays finished (#585).
+            val hot = GgufHeat.stoppedHot(stoppedHot.get(), reply.stop)
+            if (hot) {
                 // A cut-off tool call isn't run; the note says why the reply ends here.
                 val note = HeatStop.note(droppedCalls = calls.size)
                 calls = emptyList()
                 text += note
                 emit(ChatEvent.TextDelta(note))
-            } else if (reply.stop == "cancelled") {
+            } else if (reply.stop == GgufHeat.CANCELLED) {
                 return@withLlama
             } else if (reply.stop == "error") {
                 // llama_decode failed mid-reply (locus_llama.cpp): the reply is cut short, not finished.
@@ -151,7 +159,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                         // Stopped for heat is cut off too, like the length and context limits.
                         stopReason = onDeviceStopReason(
                             hasCalls = calls.isNotEmpty(),
-                            cutOff = stoppedHot.get() || reply.stop == "length" || reply.stop == "context",
+                            cutOff = hot || reply.stop == "length" || reply.stop == "context",
                         ),
                         format = ApiFormat.ON_DEVICE,
                         rawPayload = null,
