@@ -29,6 +29,7 @@ import dev.locus.core.agent.home.UndoOutcome
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.home.SkillBundle
+import dev.locus.core.agent.home.TitleIds
 import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillImportException
 import dev.locus.core.agent.home.SkillManifest
@@ -323,7 +324,7 @@ class LibraryRepository @Inject constructor(
      * asks the server whether it needs OAuth and, if so, starts the browser sign-in.
      */
     suspend fun addMcpServer(name: String, url: String, token: String?) {
-        val id = AgentHome.slug(name).take(48)
+        val id = TitleIds.from(name, "server", maxLength = 48)
         val description = REMOTE_DESCRIPTION + url.substringAfter("://").substringBefore('/')
         // A server that can't be reached or misdescribes its sign-in is reported, not saved without auth.
         if (token.isNullOrBlank() && mcpSignIn.requiresSignIn(url.trim())) {
@@ -574,7 +575,7 @@ class LibraryRepository @Inject constructor(
      * keeps only that name. Nothing starts until a chat uses it.
      */
     suspend fun addLocalMcpServer(name: String, command: String, args: List<String>, env: List<Pair<String, String>>) {
-        val id = AgentHome.slug(name).take(48)
+        val id = TitleIds.from(name, "server", maxLength = 48)
         val vars = env.filter { it.first.isNotBlank() }.map { (key, _) -> Connector.EnvVar(key.trim(), "$id-${AgentHome.slug(key).ifBlank { "env" }}") }
         val connector = Connector(
             id = id,

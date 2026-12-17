@@ -1265,6 +1265,7 @@
     <string name="settings_backup_error_unknown">unknown error</string>
     <string name="settings_backup_failed_no_space">Backup failed: the phone ran out of space. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Delete the incomplete file where you saved it.</string>
     <string name="settings_backup_failed_write">Backup failed: Locus couldn\'t write the file. Try again, or save it in another folder. Delete the incomplete file where you saved it.</string>
+    <string name="settings_backup_password_gone">Nothing was backed up: Locus closed while you chose where to save, and it doesn\'t keep the password. Try again, and delete the empty file where you saved it.</string>
     <string name="settings_backup_no_space_text">Not enough free space to restore this backup. It needs about %1$s and %2$s is free: free up at least %3$s, then try again.</string>
     <plurals name="settings_backup_section_entries">
         <item quantity="one">%1$d entry</item>

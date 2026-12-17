@@ -73,7 +73,7 @@ internal fun BackupRoute(
     val pickExport = rememberImportChatsFlow(imports)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { viewModel.backup(it) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.pickedRestoreFile(it) }
-    // Saved, like the sheet's fields: turning the phone mid-way keeps the password sheet open and filled.
+    // Saved: turning the phone mid-way keeps the password sheet open; its fields are kept by the view model.
     var askPassword by rememberSaveable { mutableStateOf(false) }
 
     BackupSettings(
@@ -94,7 +94,8 @@ internal fun BackupRoute(
     if (askPassword) {
         NewPasswordSheet(
             includesVault = state.includeVault,
-            onDismiss = { askPassword = false },
+            fields = viewModel.passwords,
+            onDismiss = { askPassword = false; viewModel.passwords.clear() },
             onDone = { password ->
                 askPassword = false
                 viewModel.setBackupPassword(password)
@@ -105,6 +106,7 @@ internal fun BackupRoute(
     RestoreSheet(
         step = state.restore,
         runActive = state.runActive,
+        fields = viewModel.passwords,
         onUnlock = viewModel::unlock,
         onConfirm = viewModel::confirmRestore,
         onDismiss = viewModel::closeRestore,
@@ -258,14 +260,16 @@ private fun ProgressCard(progress: BackupProgress, onCancel: (() -> Unit)? = nul
 }
 
 /**
- * Choose and confirm the backup password. Both fields survive turning the phone (rememberSaveable,
- * docs/design/design-system.md, "Secrets"); the strength meter and a too-short or too-easy error show
- * under the first field once something is typed in it and the person has moved on.
+ * Choose and confirm the backup password. Both fields live in [fields], which the screen's view model
+ * holds: they survive turning the phone but never go into the saved-state Bundle, and they're emptied
+ * once the password is taken or the sheet is closed (docs/design/backup.md, "The password in memory").
+ * The strength meter and a too-short or too-easy error show under the first field once something is
+ * typed in it and the person has moved on.
  */
 @Composable
-internal fun NewPasswordSheet(includesVault: Boolean, onDismiss: () -> Unit, onDone: (String) -> Unit) {
-    var password by rememberSaveable { mutableStateOf("") }
-    var again by rememberSaveable { mutableStateOf("") }
+internal fun NewPasswordSheet(includesVault: Boolean, fields: BackupPasswordFields, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val password = fields.password
+    val again = fields.again
     // Whether the first field was left with something in it: its error waits until then, not the first key.
     var leftPassword by rememberSaveable { mutableStateOf(false) }
     val problem = backupPasswordProblem(password, again)
@@ -281,8 +285,9 @@ internal fun NewPasswordSheet(includesVault: Boolean, onDismiss: () -> Unit, onD
         onAction = { onDone(password) },
     ) {
         PasswordField(
-            password, { password = it },
+            password, { fields.password = it },
             label = stringResource(R.string.settings_backup_password_label),
+            autofill = false,
             isError = firstFieldError,
             supportingText = when {
                 !firstFieldError -> pluralStringResource(R.plurals.settings_backup_password_hint, MIN_PASSWORD, MIN_PASSWORD)
@@ -293,8 +298,9 @@ internal fun NewPasswordSheet(includesVault: Boolean, onDismiss: () -> Unit, onD
         )
         if (password.isNotEmpty()) PasswordStrengthMeter(strength)
         PasswordField(
-            again, { again = it },
+            again, { fields.again = it },
             label = stringResource(R.string.settings_backup_password_again),
+            autofill = false,
             isError = again.isNotEmpty() && again != password,
             supportingText = if (again.isNotEmpty() && again != password) stringResource(R.string.settings_backup_password_mismatch) else null,
             imeAction = ImeAction.Done,
@@ -368,6 +374,8 @@ private val COMMON_PASSWORDS = setOf(
 private fun RestoreSheet(
     step: RestoreStep,
     runActive: Boolean,
+    /** The password field's text, held by the view model rather than saved state (see [NewPasswordSheet]). */
+    fields: BackupPasswordFields,
     onUnlock: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -377,7 +385,7 @@ private fun RestoreSheet(
     when (step) {
         RestoreStep.Idle -> Unit
         is RestoreStep.Password -> {
-            var password by rememberSaveable(step.uri) { mutableStateOf("") }
+            val password = fields.restore
             val notABackup = step.unreadable
             // A file that isn't a backup has no password to ask for: say so, and offer another file.
             LocusSheet(
@@ -392,8 +400,9 @@ private fun RestoreSheet(
                 else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
                 if (!notABackup) {
                     PasswordField(
-                        password, { password = it },
+                        password, { fields.restore = it },
                         label = stringResource(R.string.settings_backup_open_password),
+                        autofill = false,
                         imeAction = ImeAction.Done,
                     )
                     SupportingText(

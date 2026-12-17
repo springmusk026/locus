@@ -412,10 +412,6 @@ class ConversationsViewModel @Inject constructor(
      */
     fun setModel(providerId: String, model: String?) {
         draft.value = draft.value.copy(providerId = providerId, model = model?.trim()?.takeIf { it.isNotEmpty() }, agentId = null)
-        viewModelScope.launch {
-            val provider = settings.current().providers.firstOrNull { it.id == providerId } ?: return@launch
-            settings.recordRecentModel(ModelRef(providerId, model?.trim()?.takeIf { it.isNotEmpty() } ?: provider.model))
-        }
     }
 
     /** The next message starts a chat with coding agent [agentId] (picked in the model sheet or with its `/` word). */
@@ -536,7 +532,8 @@ class ConversationsViewModel @Inject constructor(
         ),
     ) { (everything, empty, ids, q), (states, unsent, agents), s, (counts, setup, lockStatus) ->
         val lock = lockStatus ?: dev.locus.core.model.AppLockStatus()
-        val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true }
+        // An empty chat holding a draft (one moved to a new chat, docs/design/move-draft.md) is listed with it.
+        val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true || it.id in unsent }
         val default = s.provider(s.defaultProviderId) ?: s.providers.firstOrNull()
         // Until the matches for the current query arrive, show none rather than every chat.
         val pending = !q.isNullOrBlank() && (ids == null || ids.first != q)
@@ -613,6 +610,8 @@ class ConversationsViewModel @Inject constructor(
             if (d.disabledTools.isNotEmpty()) conversations.setDisabledTools(id, d.disabledTools)
             runner.send(id, text.trim(), d.attachments)
             onCreated(id)
+            // Recent in the model sheet (docs/design/model-picker.md); never in the way of opening the chat.
+            runCatching { settings.recordSentModel(conversations.get(id)) }
         }
     }
 

@@ -81,7 +81,7 @@ import kotlinx.coroutines.delay
 
 /** Which composer sheet is open. */
 /** [Agents]: the model sheet with its Coding agents card first (`/acp`). */
-internal enum class ControlSheet { Model, Effort, Mode, Tools, More, Budget, Temporary, Compare, PlanRun, Agents }
+internal enum class ControlSheet { Model, Effort, Mode, Tools, More, Budget, Temporary, Compare, PlanRun, Agents, MoveDraft }
 
 /** "Off", "200k tokens · 30 min for this chat", "Default: 200k tokens". The limits' words come from core/designsystem. */
 internal fun budgetSubtitle(resources: Resources, controls: ChatControls): String {

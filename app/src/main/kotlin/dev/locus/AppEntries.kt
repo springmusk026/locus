@@ -242,6 +242,7 @@ private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = Ch
     // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
     onOpenLinux = { backStack.add(WorkspaceRoute()) },
     onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
+    onOpenMovedDraft = { AppNavigation.returnToChat(backStack, it) },
     onOpenProject = { backStack.add(ProjectRoute(it)) },
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.

@@ -163,6 +163,8 @@ fun ChatRoute(
     draft: String? = null,
     /** Opens another chat (a fork of this one), optionally with a draft in its composer. */
     onOpenChat: (id: String, draft: String?) -> Unit = { _, _ -> },
+    /** Opens the chat this one's draft was moved to: back to it when it's open further down (docs/design/move-draft.md). */
+    onOpenMovedDraft: (String) -> Unit = { onOpenChat(it, null) },
     /** Open at this message (a search result), switching to its branch when it isn't shown. */
     focusMessageId: String? = null,
     /** Opens Activity narrowed to one task's entries (from a task receipt). */
@@ -272,6 +274,9 @@ fun ChatRoute(
     val agentActions = remember(viewModel, agentLinks) {
         { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
     }
+    // "Move draft to…" in the + sheet (docs/design/move-draft.md): the chat it went to opens, with the draft in its box.
+    val moveDraft = remember(viewModel) { { draft: () -> String -> viewModel.draftMoveActions(draft) } }
+    val draftEvent by viewModel.draftEvent.collectAsStateWithLifecycle()
     val rewindPreview by viewModel.rewindPreview.collectAsStateWithLifecycle()
     val hiddenReplies by replyReports.hidden.collectAsStateWithLifecycle()
     val reportSheet by replyReports.sheet.collectAsStateWithLifecycle()
@@ -373,6 +378,10 @@ fun ChatRoute(
         inProject = mentions.inProject,
         agents = agentPicker,
         agentActions = agentActions,
+        // Not on an imported archive: it takes no messages.
+        moveDraft = moveDraft.takeIf { state.importedFrom == null },
+        draftEvent = draftEvent,
+        onDraftEvent = rememberDraftEvents(viewModel, onOpenMovedDraft),
     )
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
@@ -665,6 +674,11 @@ internal fun ChatScreen(
     agents: AgentPickerData? = null,
     /** What picking one does, given the box's text (kept as the draft) and a way to empty the box. */
     agentActions: ((draft: () -> String, clear: () -> Unit) -> AgentPickActions)? = null,
+    /** "Move draft to…", given the box's text; null where it isn't offered. */
+    moveDraft: ((draft: () -> String) -> DraftMoveActions)? = null,
+    /** What the box has to do after a draft moved away or arrived; [onDraftEvent] once it's done. */
+    draftEvent: DraftEvent? = null,
+    onDraftEvent: (DraftEvent) -> Unit = {},
 ) {
     val ui = ChatScreenState(
         // Opening at a search result: until it's been shown, keep the list where we put it.
@@ -702,6 +716,8 @@ internal fun ChatScreen(
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
+    val draftEventDone by androidx.compose.runtime.rememberUpdatedState(onDraftEvent)
+    LaunchedEffect(draftEvent) { draftEvent?.let { ui.apply(it); draftEventDone(it) } }
     // Back leaves an edit (restoring the draft) or the Aside switch before it leaves the chat (#319).
     androidx.activity.compose.BackHandler(enabled = ui.editingAny || ui.asideOn) {
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
@@ -727,7 +743,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions,
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -789,6 +805,14 @@ private data class ChatScreenState(
 
     /** The draft is what the user typed for a new message; while an edit is open, it's the text set aside. */
     val composerDraft: String get() = if (editingAny) stashed.orEmpty() else text
+
+    /** A moved draft: what moved away leaves the box (unless it was typed over meanwhile), what arrived goes after it. */
+    fun apply(event: DraftEvent) {
+        when (event) {
+            is DraftEvent.MovedAway -> if (text == event.text) text = ""
+            is DraftEvent.Arrived -> if (editingAny) stashed = DraftMoves.merged(stashed, event.text) else text = DraftMoves.merged(text, event.text)
+        }
+    }
 
     fun beginEdit(edited: String) {
         if (editing == null && editingQueued == null) stashed = text
@@ -924,6 +948,7 @@ private data class DockActions(
     val composerTools: ChatComposerTools = ChatComposerTools(),
     val agents: AgentPickerData? = null,
     val agentActions: ((draft: () -> String, clear: () -> Unit) -> AgentPickActions)? = null,
+    val moveDraft: ((draft: () -> String) -> DraftMoveActions)? = null,
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1739,7 +1764,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
             taskMeter = state.run.budget?.takeIf { state.run.running },
             agents = dock.agents,
         ),
-        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions) {
+        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions, dock.moveDraft, ui.editingAny) {
             ComposerActions(
                 setModel = controls.setModel,
                 prepareModels = controls.prepareModels,
@@ -1761,6 +1786,8 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
                 setCompare = controls.setCompare,
                 setPlanRun = controls.setPlanRun,
                 agents = dock.agentActions?.invoke({ ui.text }, { ui.text = "" }),
+                // Not while a sent message is being edited: the box then holds the edit, not the draft.
+                moveDraft = dock.moveDraft?.takeIf { !ui.editingAny }?.invoke { ui.text },
             )
         },
         sheet = ui.sheet,

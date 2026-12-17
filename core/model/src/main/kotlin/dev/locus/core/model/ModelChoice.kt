@@ -20,7 +20,7 @@ fun ProviderConfig.overrideFor(picked: String?): String? = picked?.trim()?.takeI
 
 /** Favourite and recent model lists. */
 object ModelRefs {
-    const val MAX_RECENT = 6
+    const val MAX_RECENT = 10
 
     /** Stars [ref], or unstars it if it was starred. New favourites go to the end. */
     fun toggle(list: List<ModelRef>, ref: ModelRef): List<ModelRef> = if (ref in list) list - ref else list + ref

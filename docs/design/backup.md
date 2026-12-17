@@ -27,6 +27,32 @@ The password is all that protects the file wherever it's saved (and, with the ke
 - A meter in the strength's tone (critical, caution, live) and a line ("Strength: fair. A longer password is stronger.") sit under the first field. It isn't a guess count: it turns away the obvious and nudges towards length, which PBKDF2's 600,000 iterations then multiply.
 - Both fields have show/hide (`PasswordField`), and they, the sheet and the restore password survive a rotation.
 
+## The password in memory
+
+The backup password opens everything in the file, the keys too when they're included, so it's handled more tightly
+than other secrets in forms (an idea from a fork's "keep backup passphrase transient" change; checked 2026-12-17):
+
+- **Not in saved state.** Other secret fields are kept in `rememberSaveable` ([design system](design-system.md),
+  "Secrets in a form"). The backup and restore fields aren't: their text lives in `BackupPasswordFields`, which
+  `BackupViewModel` holds. Turning the phone keeps it (the view model outlives the activity); the saved-state
+  Bundle, which Android keeps for the task after the process is gone, never sees it. If Locus is killed while a
+  password sheet is open, the sheet comes back empty. `BackupPasswordRotationTest` types into both sheets, recreates the
+  activity from its saved state with a new holder (process death) and checks the fields come back empty, and that
+  with the same holder (a rotation) they come back filled.
+- **Emptied after use.** Continue on the new-password sheet hands the password to the view model as a `CharArray`
+  and empties both fields; closing the sheet empties them too. Check on the restore sheet does the same, so a wrong
+  password is typed again, as on a sign-in screen. Closing the restore sheet and the view model's end empty them.
+- **Wiped after use.** The `CharArray` is zeroed once the backup is written or the check ends, whatever the outcome
+  (as before), and when the save dialog is cancelled. PBKDF2's `PBEKeySpec.clearPassword()` and the UTF-8 copy are
+  wiped in `BackupCrypto`. If Locus was closed while the save dialog was open, the password is gone with it: the
+  screen says nothing was backed up and to try again (and to delete the empty file the dialog made).
+- **A limit:** a Compose text field holds a `String`, which can't be zeroed. Locus drops every reference to it as
+  soon as it's used, so the garbage collector can reclaim it; it can't do more without a text field of its own.
+- **Never logged, never autofilled.** No backup code logs, and errors never carry the password. Both fields use
+  `PasswordField(autofill = false)`: a password keyboard that doesn't learn or suggest, no password hint, and
+  `ContentDataType.None`, so password managers neither offer to fill them nor to save what's typed. The backup
+  password is meant to be written down or kept by the person, not by another app on the same phone as the backup.
+
 ## File format (version 1)
 
 ```

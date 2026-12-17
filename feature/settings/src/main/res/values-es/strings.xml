@@ -1280,6 +1280,7 @@
     <string name="settings_backup_error_unknown">error desconocido</string>
     <string name="settings_backup_failed_no_space">La copia de seguridad falló: el teléfono se quedó sin espacio. Libera espacio y vuelve a hacer la copia; Ajustes → Acerca de y privacidad → Diagnóstico → Almacenamiento muestra lo que usa Locus. Elimina el archivo incompleto donde lo guardaste.</string>
     <string name="settings_backup_failed_write">La copia de seguridad falló: Locus no pudo escribir el archivo. Vuelve a intentarlo o guárdalo en otra carpeta. Elimina el archivo incompleto donde lo guardaste.</string>
+    <string name="settings_backup_password_gone">No se hizo la copia: Locus se cerró mientras elegías dónde guardarla, y no guarda la contraseña. Vuelve a intentarlo y elimina el archivo vacío donde lo guardaste.</string>
     <string name="settings_backup_no_space_text">No hay suficiente espacio libre para restaurar esta copia de seguridad. Necesita unos %1$s y hay %2$s libres: libera al menos %3$s y vuelve a intentarlo.</string>
     <plurals name="settings_backup_section_entries">
         <item quantity="one">%1$d entrada</item>

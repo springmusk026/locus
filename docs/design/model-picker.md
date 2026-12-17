@@ -15,14 +15,14 @@ models a person actually uses were somewhere in it.
 
 ## What the sheet lists now
 
-Each provider has **your models**: the models its group lists. The sheet shows favourites, recent picks, then per
+Each provider has **your models**: the models its group lists. The sheet shows favourites, recently used models, then per
 provider its default, the chat's own model (marked In use, even when it isn't one of your models) and your models,
 in the provider's list order. Nothing else is listed until searched.
 
 - **Search still finds every model of every provider.** Matches among the listed models stay under their provider;
   matches from outside your models come after, all providers together, under **Other models** ("Not in your
   models. Pick one for this chat, or add it so it's always listed."). A row there can be picked for this chat
-  directly (it becomes a recent pick, as any pick), and its trailing **+** adds it to your models (TalkBack: "Add
+  directly (once a message is sent with it, it's under Recent), and its trailing **+** adds it to your models (TalkBack: "Add
   GPT-5 to your models"). At most 40 show, with "N more; search to narrow."
 - **The provider header** shows how many models it lists ("12", read as "12 of 534 models" while choosing, "534
   models" while listing all), once the list has loaded. It no longer names the default's id; the default's row says
@@ -61,7 +61,8 @@ the foot. The sheet now reads top to bottom:
    (`agentsTabShown`). It opens on Coding agents for `/acp` and when home has an agent picked (`initialPickerTab`).
    While searching each tab says how many matched ("Models · 0", "Coding agents · 1").
 5. **Models tab**: the chat-only note when it applies; "Long-press a model to add it to favourites." while there are
-   none; **Favourites**; **Recent** (at most `MAX_RECENT` = 3, never a favourite or the pinned model); then **By
+   none; **Favourites**; **Recent** (at most `MAX_RECENT` = 5, never a favourite or the pinned model; see
+   [Recent](#recent-2026-12-17)); then **By
    provider**, each provider a card whose header is its badge, its name, the count and a chevron. The chat's
    provider starts open (in Compare and Run with, the picked model's provider too).
 6. **Manage models** (one row), then the cache note (not on home: a new chat has no cache).
@@ -160,15 +161,44 @@ Screenshot cases (rendered locally, never committed): `ModelPickerScreenshots` (
 `model-browser`, `model-browser-filtered`, `model-browser-loading`, `model-browser-failed`) and
 `settings-models-provider-picker-row` (feature/settings), with an aggregator listing 300 models.
 
+## Recent (2026-12-17)
+
+**Recent** lists the models messages were actually sent with, newest first, across every provider, on-device models
+included. Before, it was the models picked in the sheet, so a pick tried and abandoned counted and the default a
+chat was sent on all along never did. The idea comes from OpenMinis 1.16's recent models; the design is Locus's own.
+
+- **Recorded on send** (`SettingsRepository.recordSentModel`): a chat's send, Send anyway and the heat hold's
+  sends (all through `ChatViewModel.sendNow`), an edited message sent as a new branch, a Compare send (both
+  models, the chat's own newest), and home's first message (`ConversationsViewModel.start`, after the chat opens).
+  Picking a model no longer records anything, and recording never holds up or fails a send. The provider is the one
+  the runner sends with: the chat's, else the default when the chat's was removed. The model is the chat's effective
+  one (`effectiveModel`: its override, else the provider's default). A temporary chat records nothing, and an
+  agent chat has no Locus model.
+- **Stored locally** in the settings DataStore (`AppSettings.recentModels`), deduped (`ModelRefs.pushRecent`),
+  at most `ModelRefs.MAX_RECENT` = 10, more than the sheet's 5, so favourites and the chat's own model (both left
+  out of Recent) don't leave it short.
+- **Hidden when empty**, and rows whose provider is gone are skipped (`refRow`).
+- **Removed with what it points at:** deleting a provider drops its recent and favourite models (its id never
+  comes back); deleting an on-device model's file drops it from Recent (`forgetOnDeviceModel`, from Settings → Models
+  and the on-device model page). A favourite of that file stays, to come back with a new download.
+- **Shown in both places, not moved.** A model under Recent is still listed under its provider: moving it would
+  make it vanish from the provider's card for someone browsing by provider, and the card's order would shift with
+  every send. Recent never repeats a favourite or the pinned model (the chat's own, shown on top already), which
+  were the repeats that read as noise in the 2026-12-08 audit.
+- **Coding agents aren't in Recent.** They have their own tab, which lists every installed agent (a handful); a
+  Recent group there would repeat the whole list.
+
 ## Tests
 
 `PickerModelsTest` (core/model: threshold, seed sources and order, never replacing a choice, add/remove/show all,
 the count, JSON compatibility), `PickerModelsStoreTest` (core/datastore: an old settings file reads and isn't
 rewritten until a change), `PickerSeedTest` (core/data: a long list seeds with chats' and projects' models, a short
-one stores nothing, removing a provider forgets its choice), `ModelBrowserTest` (core/ui: rows, search, filters,
+one stores nothing, removing a provider forgets its choice), `RecentModelsTest` (core/data: recorded on send across
+providers, not for temporary chats, the stored cap, dropped with a provider or a deleted file), `ChatViewModelTest`
+(a pick alone isn't recent, a send is), `ModelBrowserTest` (core/ui: rows, search, filters,
 free), `YourModelsPickerTest` (feature/chat: grouping, onlyDefault, the chat's model kept, offline listing, Other
 models, its cap, Compare and Run with rules, the provider header's count), `ModelPickerTest` (Recent's dedupe and
-cap, the pinned row, ambiguous names, the long-press actions), `AgentPickerTest` (the tab: shown, which opens,
+cap, providers that are gone, hidden when empty, the pinned row, ambiguous names, the long-press actions), `AgentPickerTest` (the tab: shown, which opens,
 grouping and order, search).
 
 ## Not done

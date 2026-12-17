@@ -210,6 +210,7 @@
     <string name="library_skills_import_link_hint">Uma pasta de habilidade (…/tree/main/skills/nome) ou um repositório com SKILL.md na raiz. Usa seu token do GitHub de Integrações, se você adicionou um.</string>
     <string name="library_skills_import_zip">Escolher um arquivo zip</string>
     <string name="library_skills_review_title">Importar “%1$s”?</string>
+    <string name="library_skills_review_saved_as">Salva como “%1$s”: no Locus, nomes de habilidades usam letras latinas, números e hifens.</string>
     <string name="library_skills_review_exists_title">“%1$s” já existe</string>
     <string name="library_skills_review_subtitle_none">Leia o que ela precisa. Ela é salva como rascunho; nada nela é usado até você aprovar.</string>
     <string name="library_skills_review_subtitle_active">Salve com um novo nome ou substitua a sua. Substituir a torna uma nova versão quando você aprovar; a atual fica no histórico.</string>

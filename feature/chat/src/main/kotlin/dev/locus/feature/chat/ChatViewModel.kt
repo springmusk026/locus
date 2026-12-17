@@ -19,6 +19,7 @@ import dev.locus.core.data.repository.ModelDirectory
 import dev.locus.core.data.repository.ModelList
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.model.ModelRef
+import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.PlanRun
 import dev.locus.core.data.repository.WorkspaceRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.filterNotNull
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
@@ -444,6 +446,8 @@ class ChatViewModel @AssistedInject constructor(
     private val drafts: dev.locus.core.data.repository.ChatDrafts? = null,
     /** Coding agents for the model sheet and `/` words (docs/design/unified-agent-chats.md); null in tests that don't need them. */
     private val external: dev.locus.core.data.acp.ExternalAgents? = null,
+    /** Locked chats, named or not in "Move draft to…" (docs/design/app-lock.md); null in tests that don't need it. */
+    private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
@@ -569,7 +573,7 @@ class ChatViewModel @AssistedInject constructor(
 
     private val _notice = MutableStateFlow<UiText?>(null)
 
-    /** A one-off note about a project change that couldn't be made. */
+    /** A one-off note about a change that couldn't be made: a project move, or moving the draft (docs/design/move-draft.md). */
     val projectNotice: StateFlow<UiText?> = _notice
 
     fun dismissProjectNotice() { _notice.value = null }
@@ -678,6 +682,8 @@ class ChatViewModel @AssistedInject constructor(
             runner.send(conversationId, c.text, c.attachments, picked)
             pending.value = emptyList()
         }
+        // The second model answered it too (when the comparison started): recent as well, then the chat's own on top.
+        recordSentModel(c.other.ref.takeIf { started })
     }
 
     /**
@@ -817,6 +823,87 @@ class ChatViewModel @AssistedInject constructor(
      */
     fun setDraft(text: String) {
         draft.set(text)
+    }
+
+    // ---- Move draft to… (docs/design/move-draft.md) ----------------------------------------------------
+
+    private val _draftEvent = MutableStateFlow<DraftEvent?>(null)
+
+    /** What the composer has to do after a move, until [draftEventDone]. */
+    internal val draftEvent: StateFlow<DraftEvent?> = _draftEvent
+
+    private var movingDraft = false
+
+    init {
+        drafts?.let { store ->
+            // Moved here before this screen opened: the text is in the saved draft already, the files join the composer.
+            store.take(conversationId)?.let { moved -> pending.update { it + moved.attachments } }
+            // Moved here while this chat is open further back: the composer adds the text when it shows.
+            viewModelScope.launch {
+                store.arrivals(conversationId).filterNotNull().collect {
+                    val moved = store.take(conversationId) ?: return@collect
+                    pending.update { it + moved.attachments }
+                    // What this screen's keeper had is older than the draft now saved; the composer writes the new one.
+                    draft.forget()
+                    if (moved.text.isNotBlank()) {
+                        _draftEvent.update { old -> DraftEvent.Arrived(((old as? DraftEvent.Arrived)?.text?.let { "$it\n\n" }.orEmpty()) + moved.text) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The chats this draft can move to, for the sheet while it's open; none (loading) until the lock is known. */
+    private fun draftTargets(): Flow<List<DraftTarget>?> = combine(
+        conversations.listed,
+        appLock?.status ?: flowOf(AppLockStatus()),
+        projectRepository?.all ?: flowOf(emptyList()),
+        drafts?.drafts ?: flowOf(emptyMap()),
+    ) { chats, lock, projects, texts ->
+        lock?.let { DraftMoves.targets(chats, conversationId, it, projects.associate { p -> p.id to p.name }, texts) }
+    }
+
+    /** "Move draft to…" for the composer: [text] reads the box. */
+    internal fun draftMoveActions(text: () -> String) = DraftMoveActions(draftTargets()) { to -> moveDraft(text(), to) }
+
+    /**
+     * Moves the composer's [text] and attachments to chat [to] (null: a new chat in this one's project). This chat's
+     * draft is cleared only once the target holds it ([DraftEvent.MovedAway] then empties the box and opens the
+     * target); if anything fails, both stay as they were and the chat says so.
+     */
+    fun moveDraft(text: String, to: String?) {
+        val store = drafts ?: return
+        val files = pending.value
+        if (movingDraft || (text.isBlank() && files.isEmpty())) return
+        movingDraft = true
+        val mover = DraftMover(
+            store,
+            chats = { id -> conversations.get(id) },
+            create = { projectId -> conversations.create(null, projectId) },
+            delete = { id -> conversations.delete(id) },
+            place = { a, target -> workspace.attachmentFor(a, projectRepository?.scopeOf(target)) },
+        )
+        viewModelScope.launch {
+            try {
+                runCatching { mover.move(conversationId, text, files, to) }
+                    .onSuccess { moved ->
+                        draft.replace("")
+                        pending.update { it - files.toSet() }
+                        _draftEvent.value = DraftEvent.MovedAway(moved, text)
+                    }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        _notice.value = UiText.Res(if (e is DraftTargetGone) R.string.chat_draft_move_gone else R.string.chat_draft_move_failed)
+                    }
+            } finally {
+                movingDraft = false
+            }
+        }
+    }
+
+    /** The composer did what [event] asked. */
+    internal fun draftEventDone(event: DraftEvent) {
+        _draftEvent.compareAndSet(event, null)
     }
 
     private val runState = runner.states.map { it[conversationId] ?: RunState() }
@@ -1057,6 +1144,18 @@ class ChatViewModel @AssistedInject constructor(
         // While the agent works, this queues for its next step boundary (steer and queue); see AgentRunner.send.
         runner.send(conversationId, text, pending.value, takePick())
         pending.value = emptyList()
+        recordSentModel()
+    }
+
+    /** The chat's model goes to the top of the model sheet's Recent: it was used to send (docs/design/model-picker.md). */
+    private fun recordSentModel(also: ModelRef? = null) {
+        // A shortcut list: failing to update it never gets in the way of the send.
+        viewModelScope.launch {
+            runCatching {
+                also?.let { settings.recordRecentModel(it) }
+                settings.recordSentModel(conversations.get(conversationId))
+            }
+        }
     }
 
     /** The note for the element attached to this message, taken off the composer (it goes with this send only). */
@@ -1192,7 +1291,6 @@ class ChatViewModel @AssistedInject constructor(
     fun setModel(providerId: String, model: String?) = viewModelScope.launch {
         val provider = settings.current().providers.firstOrNull { it.id == providerId } ?: return@launch
         conversations.setModel(conversationId, providerId, provider.overrideFor(model))
-        settings.recordRecentModel(ModelRef(providerId, model ?: provider.model))
     }
 
     /** The model sheet opened: list every provider's models (shared, cached) and the catalogue if on. */
@@ -1338,7 +1436,10 @@ class ChatViewModel @AssistedInject constructor(
      */
     fun edit(messageId: String, text: String): Boolean {
         val started = runner.edit(conversationId, messageId, text, pending.value)
-        if (started) pending.value = emptyList()
+        if (started) {
+            pending.value = emptyList()
+            recordSentModel()
+        }
         return started
     }
 

@@ -726,6 +726,19 @@ class LibraryScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun importReviewNamedInAnotherScript() {
+        val g = TestGraph(scope)
+        val vm = LibraryViewModel(g.library)
+        // A skill named "发票提取": it's kept as a latin id made from that name, and the sheet says so.
+        val b = dev.locus.core.agent.home.SkillImport.bundle(
+            mapOf("SKILL.md" to invoiceMd("1.4.0", "api.frankfurter.app").replace("name: invoice-extract", "name: 发票提取").toByteArray()),
+            SkillSource(kind = "zip", url = "invoice.zip"),
+        )
+        val review = SkillImportStatus.Review(b, SkillReview.of(b), SkillClash.None)
+        snap("library-sheet-import-review-other-script", heightDp = 1200) { CallPrivate(SKILLS, "ImportReviewSheet", review, vm) }
+    }
+
+    @Test
     fun importReviewReplacing() {
         val g = TestGraph(scope)
         val old = bundle(invoiceMd("1.4.0", "api.frankfurter.app"), "1.4.0")

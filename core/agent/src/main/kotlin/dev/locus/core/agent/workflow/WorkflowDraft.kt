@@ -1,6 +1,6 @@
 package dev.locus.core.agent.workflow
 
-import dev.locus.core.agent.home.AgentHome
+import dev.locus.core.agent.home.TitleIds
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
@@ -219,8 +219,8 @@ object WorkflowDraft {
         )
     }
 
-    /** A file-safe id for [name]. */
-    fun idFor(name: String): String = AgentHome.slug(name).take(64).trim('-').ifEmpty { "workflow" }
+    /** A file-safe id for [name], in any script ([dev.locus.core.agent.home.TitleIds]). */
+    fun idFor(name: String): String = TitleIds.from(name, "workflow")
 
     /** The first {...} object in a reply that may wrap it in prose or a code fence. */
     private fun jsonObject(raw: String): String? {

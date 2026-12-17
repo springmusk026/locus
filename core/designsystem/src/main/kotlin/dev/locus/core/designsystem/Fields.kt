@@ -6,8 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -258,6 +260,10 @@ fun TextArea(
  * [placeholder] shows muted while it's empty ("Leave blank to keep the saved token"). [compact] is for
  * a field that shares a row with others (an environment variable's name and value): it doesn't fill
  * the width (the caller's modifier sizes it) and its show/hide button is the small one.
+ *
+ * [autofill] false keeps password managers away: no password hint, and the field tells the autofill
+ * framework it takes nothing (`ContentDataType.None`), so nothing is offered for it or saved from it. For
+ * a secret that is Locus's own and shouldn't be stored or suggested elsewhere: the backup password.
  */
 @Composable
 fun PasswordField(
@@ -272,6 +278,7 @@ fun PasswordField(
     compact: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    autofill: Boolean = true,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
     SecretContent()
@@ -298,7 +305,9 @@ fun PasswordField(
                 }
             }
         },
-        modifier = (if (compact) modifier else modifier.fillMaxWidth()).semantics { contentType = ContentType.Password },
+        modifier = (if (compact) modifier else modifier.fillMaxWidth()).semantics {
+            if (autofill) contentType = ContentType.Password else contentDataType = ContentDataType.None
+        },
     )
 }
 

@@ -257,6 +257,7 @@ class SettingsViewModel @Inject constructor(
         // A model that is loaded must be freed before its file goes; not while it is replying.
         if (engines.status.value.modelId == id && !engines.unload()) return@launch
         models.delete(id)
+        settings.forgetOnDeviceModel(id)
     }
 
     /** Frees the on-device engine. Refused (no-op) while a reply is being generated. */

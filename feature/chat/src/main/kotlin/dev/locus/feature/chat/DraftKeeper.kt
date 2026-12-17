@@ -45,6 +45,12 @@ internal class DraftKeeper(
         drafts?.set(chatId, text)
     }
 
+    /** Stops writing what this keeper had: the saved draft changed under it (a draft moved here). */
+    fun forget() {
+        write?.cancel()
+        last = null
+    }
+
     /** Writes the last keystrokes now, whatever the pause was waiting for. */
     fun flush() {
         write?.cancel()

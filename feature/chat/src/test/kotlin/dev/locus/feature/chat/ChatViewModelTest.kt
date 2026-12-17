@@ -82,12 +82,57 @@ class ChatViewModelTest {
         assertEquals("bigger-model", s.controls.model)
         assertEquals("bigger-model", s.provider?.model)
         assertNull(s.tokens.window)
-        assertEquals(ModelRef(ScriptedProvider.config.id, "bigger-model"), f.graph.settingsRepository.current().recentModels.first())
+        // A pick alone isn't "recent": only a message sent with the model is (see the test below).
+        assertTrue(f.graph.settingsRepository.current().recentModels.isEmpty())
 
         // Picking the provider's own model goes back to following the provider.
         f.vm.setModel(ScriptedProvider.config.id, "test-model")
         assertFalse(f.vm.state { !it.controls.modelOverridden }.controls.modelOverridden)
         assertNull(f.graph.conversations.get(f.chat)?.modelOverride)
+    }
+
+    @Test
+    fun `a model a message was sent with goes first in Recent`() = runTest {
+        val f = fixture()
+        f.vm.setModel(ScriptedProvider.config.id, "bigger-model")
+        f.vm.state { it.controls.modelOverridden }
+        f.vm.send("hello")
+        val recent = f.graph.settingsRepository.settings.first { it.recentModels.isNotEmpty() }.recentModels
+        assertEquals(ModelRef(ScriptedProvider.config.id, "bigger-model"), recent.first())
+    }
+
+    @Test
+    fun `moving a draft puts it in the other chat, then clears this one`() = runTest {
+        val g = TestGraph(backgroundScope, quiet, dispatcher = StandardTestDispatcher(testScheduler))
+        val drafts = dev.locus.core.data.repository.ChatDrafts(null)
+        val here = g.conversations.create(quiet.defaultProviderId).id
+        val there = g.conversations.create(quiet.defaultProviderId).id
+        fun vm(id: String) = host.add(
+            ChatViewModel(
+                id, g.conversations, g.settingsRepository, g.directory, g.runner, g.browser, g.workspaceRepository, g.library, g.workspace,
+                g.onDevice, g.sentRequests, g.sideQuestions, g.changes, g.compute, g.receipts, drafts = drafts,
+            ),
+        )
+        drafts.set(here, "typed in the wrong chat")
+        drafts.set(there, "already there")
+        val source = vm(here)
+        // The other chat is open further back: its composer adds what arrives.
+        val target = vm(there)
+        source.moveDraft("typed in the wrong chat", there)
+        assertEquals(DraftEvent.MovedAway(there, "typed in the wrong chat"), source.draftEvent.first { it != null })
+        assertEquals("already there\n\ntyped in the wrong chat", drafts.get(there))
+        assertNull(drafts.get(here))
+        assertEquals(DraftEvent.Arrived("typed in the wrong chat"), target.draftEvent.first { it != null })
+        target.draftEventDone(DraftEvent.Arrived("typed in the wrong chat"))
+        assertNull(target.draftEvent.value)
+
+        // A chat that's gone: nothing moves, the draft stays, and the chat says why.
+        drafts.set(here, "still here")
+        source.draftEventDone(source.draftEvent.value!!)
+        source.moveDraft("still here", "no-such-chat")
+        assertEquals(dev.locus.core.designsystem.UiText.Res(R.string.chat_draft_move_gone), source.projectNotice.first { it != null })
+        assertEquals("still here", drafts.get(here))
+        assertNull(source.draftEvent.value)
     }
 
     @Test

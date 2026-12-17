@@ -29,6 +29,19 @@ internal object AppNavigation {
     }
 
     /**
+     * The chat a draft was moved to (docs/design/move-draft.md): back to it when it's already open further down,
+     * so one screen of it shows the moved draft (two would share one view model and composer draft), else on top.
+     */
+    fun returnToChat(backStack: MutableList<NavKey>, conversationId: String) {
+        val open = backStack.indexOfLast { it is ChatRoute && it.conversationId == conversationId }
+        if (open < 0) {
+            backStack.add(ChatRoute(conversationId))
+            return
+        }
+        while (backStack.size > open + 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    /**
      * What a [LaunchActions] action opens. [newChat] creates a chat and calls back with its id (it
      * needs the data layer); [focusAsk] asks home's ask bar to take focus. They only open screens.
      */

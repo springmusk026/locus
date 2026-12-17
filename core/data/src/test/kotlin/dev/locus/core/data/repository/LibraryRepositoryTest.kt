@@ -37,6 +37,23 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `MCP servers named in other scripts get their own ids and tokens`() = runTest {
+        val g = TestGraph(backgroundScope)
+        // Both used to become "note": the second replaced the first, and its token overwrote the first's.
+        g.library.addMcpServer("我的服务器", "https://one.example.com/mcp", "tok-one")
+        g.library.addMcpServer("خادمي", "https://two.example.com/mcp", "tok-two")
+
+        val connectors = g.library.library.first { it.connectors.size == 2 }.connectors.map { it.connector }
+        val ids = connectors.map { it.id }
+        assertEquals(2, ids.toSet().size, ids.toString())
+        ids.forEach { assertTrue(dev.locus.core.agent.home.AgentHome.SKILL_NAME.matches(it), it) }
+        assertEquals(setOf("我的服务器", "خادمي"), connectors.map { it.name }.toSet())
+        val resolver = DataModule.secretResolver(g.secrets)
+        assertEquals("tok-one", resolver.resolve(connectors.first { it.name == "我的服务器" }.auth.secret))
+        assertEquals("tok-two", resolver.resolve(connectors.first { it.name == "خادمي" }.auth.secret))
+    }
+
+    @Test
     fun `a drafted connector waits for review and its secret`() = runTest {
         val g = TestGraph(backgroundScope)
         g.home.draftConnector(draft("todo", Connector.Auth("bearer", secret = "todo-token")))

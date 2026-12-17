@@ -100,6 +100,8 @@ class OnDeviceActions @Inject constructor(
     suspend fun delete(modelId: String): Boolean {
         if (engines.status.value.modelId == modelId && !engines.unload()) return false
         if (isGgufModel(modelId)) gguf.delete(modelId) else liteRt.delete(modelId)
+        // Not offered under Recent in the model sheet any more (docs/design/model-picker.md).
+        settings.forgetOnDeviceModel(modelId)
         return true
     }
 }
