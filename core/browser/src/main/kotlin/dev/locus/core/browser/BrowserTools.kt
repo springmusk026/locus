@@ -24,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import dev.locus.core.model.ToolReach
 
 /**
  * Tools that drive the agent's in-app browser. Page content is wrapped as untrusted: text on a web
@@ -413,6 +414,9 @@ private class Scroll(browser: AgentBrowser) : BrowserTool(browser) {
 
 private class Back(browser: AgentBrowser) : BrowserTool(browser) {
     override val risk = ToolRisk.READ
+
+    // Loads the previous page again.
+    override val reach = ToolReach.INTERNET
     override val spec = ToolSpec("browser_back", "Go back to the previous page.", ObjectSchema().build())
 
     override fun describe(args: JsonObject) = "Go back"

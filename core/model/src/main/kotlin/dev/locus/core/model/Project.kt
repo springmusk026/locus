@@ -143,3 +143,22 @@ data class ProjectRemote(
             home.trimEnd('/') + "/locus/" + projectFolder.trimEnd('/').substringAfterLast('/').ifEmpty { "project" }
     }
 }
+
+/**
+ * The tools whose calls run on the SSH machine of a project linked to one ([ProjectRemote],
+ * docs/design/remote-execution.md), and the SSH tool each counts as for approvals there (#574). A command a
+ * project runs on a machine is a command on that machine: it asks as `ssh_exec` does unless the user changed
+ * that, whatever run_command is set to (a permission profile, or the user, may have allowed it for the phone).
+ */
+object RemoteRouting {
+    val COUNTERPARTS: Map<String, String> = mapOf(
+        "run_command" to "ssh_exec",
+        "linux_service_start" to "ssh_job_start",
+        "linux_service_stop" to "ssh_job_stop",
+        "linux_service_list" to "ssh_job_status",
+        "linux_service_log" to "ssh_job_status",
+    )
+
+    /** The stricter of two policies: Deny over Ask over Allow. */
+    fun stricter(a: ToolPolicy, b: ToolPolicy): ToolPolicy = if (a.ordinal >= b.ordinal) a else b
+}

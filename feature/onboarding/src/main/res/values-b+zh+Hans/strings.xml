@@ -40,7 +40,7 @@
     <string name="onboarding_privacy_keys_title">密钥始终加密</string>
     <string name="onboarding_privacy_keys_body">API 密钥和密码保存在这部手机的加密保险库中，绝不会展示给模型。</string>
     <string name="onboarding_privacy_network_title">仅访问你指定的地方</string>
-    <string name="onboarding_privacy_network_body">只有当你，或经你批准的智能体使用时，才会联系网站、服务和主机。</string>
+    <string name="onboarding_privacy_network_body">只有在你使用，或智能体在你设定的审批规则内使用时，才会联系网站、服务和主机。天气（Open-Meteo）和维基百科无需设置，智能体一开始就能查询。</string>
     <string name="onboarding_privacy_updates_title">检查 GitHub 上的新版本？</string>
     <string name="onboarding_privacy_updates_body">连接 Wi-Fi 时大约每天向 GitHub 发送一次请求，不包含任何关于你的信息。是否安装由你决定；这会绕过应用商店的检查。可在“设置 → 关于与隐私”中更改。</string>
     <string name="onboarding_privacy_approvals_label">批准规则</string>
@@ -54,11 +54,11 @@
     <string name="onboarding_privacy_profile_note">之后可在“设置 → 权限”中单独更改任何工具。</string>
     <string name="onboarding_privacy_consent">我了解：我让 Locus 处理的内容会发送给我选择的 AI 提供商，且智能体会在上述批准规则范围内行动。</string>
     <string name="onboarding_profile_careful_title">谨慎</string>
-    <string name="onboarding_profile_careful_summary">在写入、运行命令或联网之前都会询问。只有读取工作区和记忆会自动进行。</string>
+    <string name="onboarding_profile_careful_summary">在写入、运行命令或连接网站、服务或其他主机之前都会询问，读取邮件也不例外。只有读取这部手机上的内容（如工作区、记忆和聊天）会自动进行。</string>
     <string name="onboarding_profile_balanced_title">均衡</string>
     <string name="onboarding_profile_balanced_summary">默认设置。查找信息和阅读网页会自动进行；写入文件、运行命令和发送内容会先询问。</string>
     <string name="onboarding_profile_autonomous_title">自主</string>
-    <string name="onboarding_profile_autonomous_summary">几乎所有操作都直接运行。付款、登录、敏感点击和远程主机（SSH）仍会询问，删除的文件会进入回收站。</string>
+    <string name="onboarding_profile_autonomous_summary">几乎所有操作都直接运行。付款、登录、敏感点击以及在你的 SSH 主机上运行的命令（包括项目在那里运行的命令）仍会询问，删除的文件会进入回收站。</string>
     <string name="onboarding_provider_title">选择模型</string>
     <string name="onboarding_provider_body">Locus 使用你自己的密钥与你选择的 AI 模型对话。也可以在这部手机上离线运行 Gemma。</string>
     <string name="onboarding_provider_your_models">你的模型</string>

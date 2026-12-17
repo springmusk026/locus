@@ -9,7 +9,8 @@ Code:
 - `core/data/.../agent/AgentRunner.kt`: `sendRemote`, and the Telegram chat's read-only rules in `run`. `MessageQueue`: a queued message keeps its note.
 - `core/model`: `TelegramRemoteSettings` (sealed with the permissions in `PolicySeal`), `ModeNote.telegram()`.
 - `core/ui/.../TelegramSheet.kt`: the Remote section.
-- Tests: `TelegramRemoteTest` (core/agent), `TelegramRemoteSealTest` (core/model), `MessageQueueTest` (core/data).
+- `core/agent/.../integrations/TelegramPolling.kt`: the poll loop the hub runs.
+- Tests: `TelegramRemoteTest` and `TelegramPollingTest` (core/agent), `TelegramRemoteSealTest` (core/model), `MessageQueueTest` (core/data).
 
 ## Research (read 2026-11-02)
 
@@ -47,6 +48,8 @@ Locus polls in exactly two situations, and in both a foreground service is alrea
 2. **Remote mode is on.** The user turns it on for a set time (30 min to 8 h). `TelegramRemoteService` (`specialUse`) shows a persistent notification ("Telegram remote mode is on · Until 14:30") with Turn off. The sheet says it keeps a connection open and uses some battery.
 
 Errors back off from 2 s to 2 min; a refused token (401/404) stops polling. A 409 (a webhook, or another getUpdates on the same bot) backs off too.
+
+**A change never cancels a poll in progress** (#563, 2026-12-17). The loop (`TelegramPolling.run`, core/agent) looks again whenever the remote settings or the offered approvals change, but only once the poll in hand has returned. Handling a message changes exactly those things: the first remote message makes the Telegram chat and saves its id, `/off` switches remote mode off, a press answers an approval and so changes what is offered. The loop used to be a `collectLatest` over them, so handling the first message cancelled itself: the task might never start, or start without "Working on it" ever being sent, and the entry stayed `RUNNING` until the next restart. Now the changes are conflated and read after each poll. A change still ends the wait after an error at once (an approval offered during a back-off gets its buttons read without waiting up to 2 min). The cost: switching remote mode off in Locus can leave one long poll (at most 25 s) running; a message it brings back gets the remote-off reply.
 
 ## Approvals by button
 
@@ -94,7 +97,7 @@ Before, `poll()` moved the offset past every update and then handled them, swall
 - **Acted on from the inbox.** An entry is marked `RUNNING` (saved), then handled: start or steer the task, `/off`, or one of the remote-off and rate-limit replies.
 - **Done before the reply.** Once `Host.task` returns, the entry is `DONE` and saved before the reply is sent, so a failed reply never runs the task again.
 - **Failures are retried safely.** If handling throws, nothing was handed over, so the entry goes to `FAILED` and is tried again on the next poll, up to 3 times (`MAX_INBOX_ATTEMPTS`). The user gets a plain message: "couldn't act on … just now, it will try again", then "gave up … send it again". The exception's text is never sent.
-- **Interrupted.** An entry still `RUNNING` when a new process loads the inbox may have started a task, so it is not retried. The user is told it may not have run and to send it again if nothing happened.
+- **Interrupted.** An entry still `RUNNING` at the start of a poll may have started a task, so it is not retried. The user is told it may not have run and to send it again if nothing happened. That covers a new process loading the inbox and, since #563, handling stopped inside the running process (only one poll handles messages at a time, so a `RUNNING` entry at the start of the next one was cut off).
 - **On disk.** `TelegramInboxFile` (core/data) is one JSON file in `noBackupFilesDir/telegram/`, written atomically (temp file, fsync, rename). The newest 200 finished entries are kept so re-deliveries are recognised. It is sealed with the Keystore HMAC key used for the permissions, because a program in Locus's Linux runs as the same user. A forged "accepted" entry would otherwise run as the owner's message, so a file whose seal fails is treated as empty. There is no Room schema change.
 
 ### What a Telegram message may do

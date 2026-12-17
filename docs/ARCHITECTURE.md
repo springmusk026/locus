@@ -2,7 +2,7 @@
 
 ## Principles
 
-1. **Local first.** The agent loop, tools, storage and secrets all live on the phone. The only network traffic is to endpoints the user configured or switched on (such as the optional models.dev catalogue, see "Choosing a model").
+1. **Local first.** The agent loop, tools, storage and secrets all live on the phone. Network traffic goes to endpoints the user configured or switched on (such as the optional models.dev catalogue, see "Choosing a model"), and to the few key-free services the agent may use without setup: Open-Meteo (weather and its geocoding) and Wikipedia. A chat on the on-device model gets no helper, reviewer or backup model, so none of those sees it.
 2. **The user decides.** Every tool call passes an approval gate (Allow / Ask / Deny per tool), and every call is written to an audit log. What limits a run beyond that (read-only, the chat's and project's limits, a workflow's scope, taint, loaded skills) is one `RunScope` that helpers inherit, and unattended runs are read-only.
 3. **Reversible by default.** The agent's destructive file operations go through a trash. Nothing it deletes or overwrites is lost.
 4. **Append-only history.** Conversation history is never edited. Providers such as Anthropic bind reasoning blocks to the exact earlier transcript, and stable prefixes also keep prompt caches warm.
@@ -98,7 +98,7 @@ Claude Code's `/btw` is a side question, not a note to the task: it is answered 
 
 - **Read-only copy.** `sideQuestionRequest` sends the chat's frozen system prompt, its tool list and its history exactly as a step sends them, then one user message marked as a side question (with the last few earlier side questions replayed inside it). The prefix is the task's own, so the request reads the chat's prompt cache (`SideQuestionTest` compares it with the held step on the wire). Calls still running get a placeholder result in the copy only; a copy ending on the user's message gets the question in that message.
 - **Apart from the task.** Nothing is stored in the chat or queued, the run is never stopped, and the agent never sees the question. Tool calls the model writes anyway are not run; the card says so. Exchanges live in memory, 20 per chat, and Clear forgets them.
-- **On-device chats** ask the helper model with a text excerpt instead, since the phone's model is busy with the task.
+- **On-device chats** have none: the phone's model is busy with the task, and asking a model elsewhere would take part of the chat off the phone, which on-device chats promise never happens (#573). The card says so (`SideExchange.onDevice`) and nothing is sent.
 - Tokens are recorded under "Side questions" in Insights.
 
 ### Per-chat limits (`ChatPolicy`)

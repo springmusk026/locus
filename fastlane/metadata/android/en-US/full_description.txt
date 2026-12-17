@@ -35,7 +35,7 @@ It plans when you ask, keeps a live checklist, hands side jobs to helpers that r
 Every tool is set to Allow, Ask or Deny. Approvals come to the chat or to a notification, and an optional reviewer checks actions against what you asked for. After the agent reads outside content, sending anything or opening sites you didn't name asks first. Skills declare what they need. Activity shows every action the agent took. No analytics, telemetry or crash reporting; a diagnostics log stays on the phone.
 
 <b>About the Linux shell</b>
-Linux is off until you install it in setup (Settings → About &amp; privacy → Run setup again). Installing downloads Alpine Linux and any packages you pick from alpinelinux.org. These are third-party programs that F-Droid has not checked. Locus never installs it on its own, and works without it.
+Linux is off until you install it in setup (Settings → About &amp; privacy → Run setup again). Installing downloads Alpine Linux and any packages you pick from alpinelinux.org. These are third-party programs that F-Droid has not checked. Locus never installs it on its own, and works without it. Coding agents (Claude Code, Codex, Gemini CLI, Kiro and others) are installed into Linux only when you choose one, from npm, GitHub or their makers' own download servers; several of them are proprietary programs.
 
 <b>Anti-features</b>
 Non-Free Network Services: Locus can connect to, and its setup suggests, proprietary services such as OpenAI, Anthropic, ChatGPT and other hosted model providers and integrations. You can use it with free software only: a self-hosted OpenAI-compatible server or the on-device model.

@@ -4,6 +4,7 @@ import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.defaultPolicy
 import dev.locus.core.model.ToolSpec
@@ -167,6 +168,13 @@ interface Tool {
 
     /** Policy when the user hasn't chosen one. Usually follows [risk]. */
     val defaultPolicy: ToolPolicy get() = risk.defaultPolicy()
+
+    /**
+     * Where this tool's work goes ([ToolReach]); the permission profiles go by it. Follows [risk] unless the tool
+     * says otherwise: a read that contacts a server or a machine must say so.
+     */
+    val reach: ToolReach
+        get() = if (risk == ToolRisk.NETWORK) ToolReach.INTERNET else ToolReach.PHONE
 
     /** One line shown to the user when asking for approval and in the activity log. */
     fun describe(args: JsonObject): String

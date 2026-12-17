@@ -6,6 +6,22 @@ import kotlinx.serialization.json.JsonObject
 /** What a tool can do, which decides its default approval policy. */
 enum class ToolRisk { READ, WRITE, NETWORK, EXECUTE }
 
+/**
+ * Where a tool's work goes when it runs, besides the chat's own model: what the permission profiles
+ * (Careful, Autonomous) go by, together with [ToolRisk]. A tool that only reads can still reach out (reading
+ * mail over IMAP), so the risk alone doesn't say.
+ */
+enum class ToolReach {
+    /** Stays on this phone: the workspace, memory, chats, Linux on the phone, other apps it hands things to. */
+    PHONE,
+
+    /** Contacts a website or an online service (mail, an MCP server, an API). */
+    INTERNET,
+
+    /** Connects to one of the user's own machines over SSH. */
+    MACHINE,
+}
+
 @Serializable
 enum class ToolPolicy { ALLOW, ASK, DENY }
 

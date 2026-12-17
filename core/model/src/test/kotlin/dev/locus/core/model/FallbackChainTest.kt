@@ -47,6 +47,12 @@ class FallbackChainTest {
     }
 
     @Test
+    fun `a chat on the on-device model gets no backups, so nothing of it leaves the phone`() {
+        val settings = AppSettings(providers = listOf(anthropic, openAi, phone), fallbackModels = listOf(ModelRef("o", "gpt-x"), ModelRef("a", "claude-y")))
+        assertEquals(emptyList(), FallbackChain.resolve(settings, phone, "gemma"))
+    }
+
+    @Test
     fun `add, move up and the cap`() {
         val a = ModelRef("a", "1")
         val b = ModelRef("b", "2")
