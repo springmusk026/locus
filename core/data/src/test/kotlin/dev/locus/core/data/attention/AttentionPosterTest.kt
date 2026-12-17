@@ -69,6 +69,28 @@ class AttentionPosterTest {
     }
 
     @Test
+    fun `a parked approval keeps its one notification and never alerts again, not even after a restart`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a), appVisible = false)
+        // Its run parked (docs/design/approvals-waiting.md, "Parked approvals"): the same card, updated quietly.
+        val parked = Attention.Approval(a.request, parked = true)
+        poster.update(see(parked), appVisible = false)
+        assertEquals(listOf("show ${a.key} alert", "show ${a.key} quiet"), sink.log)
+        // The Live Update went with the service, so nothing covers it: still one notification, still quiet.
+        poster.update(see(parked), appVisible = false, covered = null)
+        assertEquals(2, sink.log.size)
+        // A new process posts what still waits: a parked card comes back without sounding.
+        val restarted = FakeSink()
+        AttentionPoster(restarted).update(see(parked), appVisible = false)
+        assertEquals(listOf("show ${a.key} quiet"), restarted.log)
+        // Covered by a Live Update, it doesn't get the brief alert either.
+        val covered = FakeSink()
+        AttentionPoster(covered).update(see(parked), appVisible = false, covered = parked.key)
+        assertTrue(covered.log.isEmpty())
+    }
+
+    @Test
     fun `with Locus on screen nothing is posted, and back in the background they return without alerting again`() {
         val sink = FakeSink()
         val poster = AttentionPoster(sink)

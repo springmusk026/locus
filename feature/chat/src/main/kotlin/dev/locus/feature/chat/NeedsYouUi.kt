@@ -126,6 +126,8 @@ private fun LiveApprovalCard(w: Waiting.Approval, actions: NeedsYouActions, modi
         onAnswer = { id, allowed -> actions.onAnswer(id, if (allowed) ApprovalAnswer.ALLOW else ApprovalAnswer.DENY) },
         onRemember = actions.onAnswer,
         modifier = modifier,
+        // A parked one says its task stopped for it (docs/design/approvals-waiting.md, "Parked approvals").
+        title = if (w.parked) stringResource(R.string.chat_parked_title) else null,
         byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, it) },
         bringIntoView = false,
         diffHighlighter = ChatDiffHighlighter,

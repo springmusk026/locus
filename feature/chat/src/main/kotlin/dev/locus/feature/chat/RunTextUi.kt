@@ -328,6 +328,7 @@ internal fun receiptOutcomeLabel(resources: Resources, r: TaskReceipt): String =
         TaskOutcome.STEP_LIMIT -> R.string.chat_receipt_outcome_step_limit
         TaskOutcome.INTERRUPTED -> R.string.chat_receipt_outcome_interrupted
         TaskOutcome.TOOL_LOOP -> R.string.chat_receipt_outcome_stopped
+        TaskOutcome.PARKED -> R.string.chat_receipt_outcome_parked
     },
 )
 

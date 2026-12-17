@@ -302,6 +302,7 @@ object TaskReceipts {
         TaskOutcome.STEP_LIMIT -> "Step limit reached"
         TaskOutcome.INTERRUPTED -> "Interrupted"
         TaskOutcome.TOOL_LOOP -> "Stopped"
+        TaskOutcome.PARKED -> "Waiting for your approval"
     }
 
     /** The outcome with its reason: "Failed: the provider refused the key". */

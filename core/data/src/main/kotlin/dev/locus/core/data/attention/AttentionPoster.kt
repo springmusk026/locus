@@ -57,7 +57,7 @@ class AttentionPoster(private val sink: AttentionSink) {
         alertCovered(posting.firstOrNull { it.key == covered }, keys)
         for (item in wanted) {
             if (!force && shown[item.key] == item.attention) continue
-            sink.show(item, alert = item.key !in alerted)
+            sink.show(item, alert = item.key !in alerted && !item.attention.quiet)
             alerted += item.key
             shown[item.key] = item.attention
         }
@@ -78,7 +78,7 @@ class AttentionPoster(private val sink: AttentionSink) {
             if (key !in keys) sink.cancel(key)
             brief.remove(key)
         }
-        if (item == null || item.key in alerted) return
+        if (item == null || item.key in alerted || item.attention.quiet) return
         sink.show(item, alert = true, brief = true)
         alerted += item.key
         brief += item.key

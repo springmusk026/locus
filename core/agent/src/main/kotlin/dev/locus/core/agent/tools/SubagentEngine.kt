@@ -822,6 +822,8 @@ class SubagentEngine(
         is Outcome.Refused -> Triple(SubagentStatus.FAILED, "the model declined${outcome.detail?.let { " ($it)" }.orEmpty()}", null)
         is Outcome.ToolLoopStopped -> Triple(SubagentStatus.PARTIAL, "it kept calling tools it couldn't use (${outcome.loop.count} times in a row)", null)
         Outcome.Interrupted -> Triple(SubagentStatus.CANCELLED, "it was stopped", HelperStop.CANCELLED)
+        // A helper's approvals never park (only the chat's own agent's do); a gate that parked one anyway ends it unanswered.
+        is Outcome.Parked -> Triple(SubagentStatus.PARTIAL, "it stopped waiting for an approval nobody answered", null)
         null -> Triple(SubagentStatus.CANCELLED, run.stopReason ?: "it was stopped", HelperStop.CANCELLED)
     }
 
