@@ -85,7 +85,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissions</string>
     <string name="settings_permissions_reviewer_section">Safety reviewer</string>
-    <string name="settings_permissions_reviewer_note">A second AI model checks actions against what you asked before they run. It sees your recent messages and the action, never web pages, emails or files the agent read. Anything it isn\'t sure about comes to you, and Deny below always wins.</string>
+    <string name="settings_permissions_reviewer_note">A second AI model checks actions against what you asked before they run. It sees your recent messages and the action, never web pages, emails or files the agent read. Anything it isn\'t sure about comes to you, and Deny below always wins. Chats on the on-device model aren\'t reviewed, so nothing of them leaves the phone.</string>
     <string name="settings_permissions_tools_section">Tools</string>
     <string name="settings_permissions_tools_note">Allow runs without asking. Ask shows you each action first. Deny blocks the tool.</string>
     <string name="settings_permissions_always_ask_note">Some actions, like sensitive clicks in the browser, always ask regardless of these settings.</string>
@@ -162,7 +162,7 @@
     <string name="settings_agent_helper_reports_title">Continue when a helper reports back</string>
     <string name="settings_agent_helper_reports_subtitle">When a background helper finishes after the reply, Locus picks the chat up again with its report</string>
     <string name="settings_agent_time_limit_section">Helper time limit</string>
-    <string name="settings_agent_time_limit_note">How long one helper may work, including time waiting for your approval. When it runs out, or you stop a helper, it hands back what it had: its last reply, its tool results and the files it changed, marked as a partial result. The agent can continue it from there. Applies to helpers started from now on.</string>
+    <string name="settings_agent_time_limit_note">How long one helper may work. Time waiting for your approval doesn\'t count, so a helper that waits on you runs longer by the clock. When it runs out, or you stop a helper, it hands back what it had: its last reply, its tool results and the files it changed, marked as a partial result. The agent can continue it from there. Applies to helpers started from now on.</string>
     <string name="settings_agent_instructions_placeholder">e.g. Reply briefly. Keep notes in notes/. I work in UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Save</string>
 
@@ -192,12 +192,12 @@
     <string name="settings_privacy_chip_helper">Helper</string>
     <string name="settings_privacy_chip_backup">Backup model</string>
     <string name="settings_privacy_helper_title">Helper model</string>
-    <string name="settings_privacy_helper_provider">Titles, follow-up ideas, summaries and helpers go to %1$s (%2$s).</string>
+    <string name="settings_privacy_helper_provider">Titles, follow-up ideas, summaries and helpers go to %1$s (%2$s). Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_helper_phone">Titles, follow-up ideas, summaries and helpers run on %1$s, on this phone.</string>
-    <string name="settings_privacy_helper_automatic">Titles, follow-up ideas, summaries and helpers go to a cheaper model at each chat\'s own provider.</string>
-    <string name="settings_privacy_helper_chat">Titles, follow-up ideas, summaries and helpers go to each chat\'s own model.</string>
+    <string name="settings_privacy_helper_automatic">Titles, follow-up ideas, summaries and helpers go to a cheaper model at each chat\'s own provider. Chats on the on-device model use no helper.</string>
+    <string name="settings_privacy_helper_chat">Titles, follow-up ideas, summaries and helpers go to each chat\'s own model. Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_reviewer_title">AI safety reviewer</string>
-    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model.</string>
+    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model. Chats on the on-device model aren\'t reviewed: their actions would leave the phone.</string>
     <string name="settings_privacy_catalog_title">Model details</string>
     <string name="settings_privacy_catalog_body">Locus downloads the public list from models.dev. Nothing about you is sent.</string>
     <string name="settings_privacy_models_sent">To see exactly what a reply sent, open its ⋯ menu → What was sent.</string>
@@ -234,7 +234,7 @@
     <string name="settings_privacy_agents_body">Claude, Codex, Kiro and the others run in Linux on this phone or on your machine over SSH. Only when you start one, it sends your prompts and the files it reads to its own vendor, under its own sign-in. Locus gives them none of your keys.</string>
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
-    <string name="settings_privacy_voice_body">Uses the phone\'s on-device recognizer when it has one; otherwise the phone\'s speech service, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
+    <string name="settings_privacy_voice_body">Voice mode uses the phone\'s on-device recognizer when it has one; otherwise it asks the phone\'s speech service to work offline, and that service may still send the audio to its provider. Dictation in the message box opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
     <string name="settings_privacy_locus_section">Locus itself</string>
     <string name="settings_privacy_updates_daily">On: about once a day, one request to %1$s for the latest release, with nothing about you.</string>
     <string name="settings_privacy_updates_manual">Only when you tap Check now: one request to %1$s.</string>
@@ -242,9 +242,9 @@
     <string name="settings_privacy_updates_not_in_build">Not in this build: your app store updates Locus.</string>
     <string name="settings_privacy_updates_store">Your app store updates Locus; Locus doesn\'t check.</string>
     <string name="settings_privacy_telemetry_title">Analytics and crash reports</string>
-    <string name="settings_privacy_telemetry_body">None: Locus has no analytics, crash reporting or account. Crash details stay in Diagnostics on this phone, and leave only if you share them.</string>
+    <string name="settings_privacy_telemetry_body">None: Locus has no analytics, crash reporting or account, and Android WebView\'s own usage and crash metrics are switched off for Locus. Crash details stay in Diagnostics on this phone, and leave only if you share them.</string>
     <string name="settings_privacy_downloads_title">Downloads you start</string>
-    <string name="settings_privacy_downloads_body">On-device models from Hugging Face, Linux and its packages from Alpine\'s mirrors, and skills you add from GitHub. Only the request leaves.</string>
+    <string name="settings_privacy_downloads_body">On-device models from Hugging Face or a link you paste, Linux and its packages from Alpine\'s mirrors, coding agents from npm, GitHub or their makers\' own download servers, and skills you add from GitHub. Only the request leaves.</string>
     <string name="settings_privacy_stays_section">Stays on this phone</string>
     <string name="settings_privacy_backup_title">Backups</string>
     <string name="settings_privacy_backup_body">Android\'s cloud backup is off for Locus. A backup goes only to the file you pick.</string>
@@ -276,7 +276,7 @@
     <string name="settings_extras_helper_title">Helper model</string>
     <string name="settings_extras_helper_automatic_row">Automatic · a cheaper model from each chat\'s provider</string>
     <string name="settings_extras_helper_same">Same as each chat</string>
-    <string name="settings_extras_helper_note">Titles, suggestions and the researcher and explorer helpers run on the helper model; a cheaper one saves cost. The safety reviewer uses it only when you choose one here.</string>
+    <string name="settings_extras_helper_note">Titles, suggestions and the researcher and explorer helpers run on the helper model; a cheaper one saves cost. The safety reviewer uses it only when you choose one here. Chats on the on-device model never use it.</string>
     <string name="settings_extras_chat_section">Chat extras</string>
     <string name="settings_extras_auto_title_title">Name chats automatically</string>
     <string name="settings_extras_auto_title_subtitle">Gives each chat a short title after the first reply</string>
@@ -430,7 +430,7 @@
     <string name="settings_ssh_title">SSH machines</string>
     <string name="settings_ssh_section">Machines</string>
     <string name="settings_ssh_add">Add a machine</string>
-    <string name="settings_ssh_note">Each command Locus runs on a machine asks you first. Running commands on machines can be changed in Permissions.</string>
+    <string name="settings_ssh_note">Each command Locus runs on a machine asks you first, including a project\'s commands that run there. Running commands on machines can be changed in Permissions.</string>
     <string name="settings_ssh_editor_title">Add SSH machine</string>
     <string name="settings_ssh_editor_subtitle">Locus checks the machine\'s host key once and refuses any other key afterwards.</string>
     <string name="settings_ssh_trust_and_save">Trust and save</string>
@@ -884,7 +884,7 @@
     <string name="settings_models_providers_note">Requests go straight from this phone to the provider. Keys and sign-ins are encrypted with a key held in Android\'s secure hardware. Open a provider to make it the default.</string>
     <string name="settings_models_providers_note_drafts">Requests go straight from this phone to the provider. Keys and sign-ins are encrypted with a key held in Android\'s secure hardware. Open a provider to make it the default. Providers the agent drafted are never used until you review and approve them.</string>
     <string name="settings_models_backup_section">Backup models</string>
-    <string name="settings_models_backup_note">When a chat\'s model is out of quota, its key is refused, or it stays busy after a few retries, Locus asks the next model here instead, for the rest of that turn. A reply never mixes two models, and the reply notes which one answered. Switching to another provider starts its prompt cache from zero, so that first reply costs more.</string>
+    <string name="settings_models_backup_note">When a chat\'s model is out of quota, its key is refused, or it stays busy after a few retries, Locus asks the next model here instead, for the rest of that turn. A reply never mixes two models, and the reply notes which one answered. Switching to another provider starts its prompt cache from zero, so that first reply costs more. Chats on the on-device model have no backups, so they never leave the phone.</string>
     <string name="settings_models_details_section">Model details</string>
     <string name="settings_models_catalog_title">Context sizes and abilities</string>
     <string name="settings_models_catalog_subtitle">From the public models.dev catalogue, shown in the model picker.</string>

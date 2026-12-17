@@ -143,6 +143,25 @@ class ProjectsViewModelTest {
     }
 
     @Test
+    fun `in a project on an SSH machine, routed tools show what really applies there and why`() = runTest {
+        val g = graph()
+        val project = assertNotNull(g.projects.create("Garden"))
+        // Autonomous allows run_command for the phone; on the project's machine it asks as ssh_exec does (#574).
+        g.settingsRepository.setToolPolicy("run_command", ToolPolicy.ALLOW)
+        g.settingsRepository.setProjectRemote(project.id, dev.locus.core.model.ProjectRemote("h1", "/home/me/locus/garden"))
+        val vm = editor(g, project.id).loaded()
+        val run = vm.state.first { s -> s.tools.any { it.machineTool != null } }.tools.single { it.name == "run_command" }
+        assertEquals(ToolPolicy.ALLOW, run.global)
+        assertEquals(ToolPolicy.ASK, run.effective)
+        assertEquals("ssh_exec", run.machineTool)
+        assertNull(vm.state.value.tools.single { it.name == "read_file" }.machineTool)
+        // Unlinked: back to the phone's own setting.
+        g.settingsRepository.setProjectRemote(project.id, null)
+        val unlinked = vm.state.first { s -> s.tools.none { it.machineTool != null } }.tools.single { it.name == "run_command" }
+        assertEquals(ToolPolicy.ALLOW, unlinked.effective)
+    }
+
+    @Test
     fun `choosing where a new project runs saves it first, then opens the choice`() = runTest {
         val g = graph()
         g.settingsRepository.saveSshHost(SshHost("h1", "build", "10.0.0.5", user = "me", fingerprint = "SHA256:abc"), null, null, null)

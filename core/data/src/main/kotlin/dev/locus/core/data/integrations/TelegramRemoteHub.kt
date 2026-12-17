@@ -6,6 +6,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.Telegram
+import dev.locus.core.agent.integrations.TelegramPolling
 import dev.locus.core.agent.integrations.TelegramRemote
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.di.ApplicationScope
@@ -166,30 +167,19 @@ class TelegramRemoteHub @Inject constructor(
         }
     }
 
-    /** getUpdates in a loop, only while buttons wait for a press or remote mode is on; backs off on errors. */
+    /**
+     * getUpdates in a loop, only while buttons wait for a press or remote mode is on; backs off on errors. Handling
+     * a message changes what this watches (the first one makes the Telegram chat, "/off" switches remote mode off,
+     * a press answers an approval), so a change only makes it look again once the poll in hand is done: it never
+     * cancels that poll's handling (#563).
+     */
     private suspend fun pollWhileNeeded() {
-        combine(settings.settings.map { it.telegramRemote }.distinctUntilChanged(), offeredTick) { remote, _ -> remote }
-            .collectLatest { remote ->
-                var backoff = MIN_BACKOFF_MS
-                while (remote.inboundOn(System.currentTimeMillis()) || channel.needsPolling()) {
-                    val target = target() ?: return@collectLatest
-                    try {
-                        channel.poll(target)
-                        backoff = MIN_BACKOFF_MS
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Telegram.Failure) {
-                        // A refused token won't get better by asking again.
-                        if (e.status == 401 || e.status == 404) return@collectLatest
-                        delay(backoff)
-                        backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
-                    } catch (_: Exception) {
-                        delay(backoff)
-                        backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
-                    }
-                    if (!settings.current().telegramRemote.inboundOn(System.currentTimeMillis()) && !channel.needsPolling()) return@collectLatest
-                }
-            }
+        TelegramPolling.run(
+            changes = combine(settings.settings.map { it.telegramRemote }.distinctUntilChanged(), offeredTick) { remote, tick -> remote to tick },
+            needed = { settings.current().telegramRemote.inboundOn(System.currentTimeMillis()) || channel.needsPolling() },
+            target = ::target,
+            poll = { channel.poll(it) },
+        )
     }
 
     /** While remote mode is on: its foreground service runs, and at its time limit it switches off. */
@@ -248,9 +238,6 @@ class TelegramRemoteHub @Inject constructor(
     }
 
     companion object {
-        private const val MIN_BACKOFF_MS = 2_000L
-        private const val MAX_BACKOFF_MS = 120_000L
-
         /** What the bot sends when a remote task ends: its answer, or how it ended without one. */
         internal fun remoteReply(run: dev.locus.core.data.agent.BackgroundRun): String =
             run.endLine?.let { "The task stopped. $it" } ?: run.answer ?: "Done, with nothing to report."

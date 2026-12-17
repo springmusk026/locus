@@ -327,6 +327,8 @@ private fun ToolPolicyRow(row: ProjectToolRow, onSet: (ToolPolicy?) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(row.name, style = LocusType.rowSupporting)
         SupportingText(stringResource(R.string.chat_projecteditor_policy, row.global.name.lowercase(), row.effective.name.lowercase()))
+        // On the project's SSH machine this tool's calls are commands there, so that tool's approval applies too.
+        row.machineTool?.let { SupportingText(stringResource(R.string.chat_projecteditor_policy_machine, it)) }
         val selected = when (row.own) {
             null -> 0
             ToolPolicy.ASK -> 1

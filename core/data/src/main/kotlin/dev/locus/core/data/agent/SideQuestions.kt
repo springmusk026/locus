@@ -41,6 +41,8 @@ data class SideExchange(
     val error: String? = null,
     /** The model wrote tool calls anyway; none of them ran. */
     val triedTools: Boolean = false,
+    /** Not asked: the chat runs on the on-device model, and nothing of an on-device chat leaves the phone. */
+    val onDevice: Boolean = false,
 )
 
 /** A chat's side questions, newest last, and whether the card is showing. Kept in memory only. */
@@ -57,7 +59,8 @@ data class SideThread(val exchanges: List<SideExchange> = emptyList(), val open:
  * The request reuses the chat's prompt cache: the chat's frozen system prompt, its fixed tool list and
  * its history exactly as a normal step sends them, then one user message with the question (see
  * [sideQuestionRequest]). Nothing is stored in the chat, so its history stays append-only and unchanged.
- * On-device chats ask the helper model instead (the phone's model is busy with the task).
+ * On-device chats have none ([SideExchange.onDevice]): the phone's model is busy with the task, and a model
+ * elsewhere would take part of the chat off the phone.
  */
 @Singleton
 class SideQuestions @Inject constructor(
@@ -66,7 +69,6 @@ class SideQuestions @Inject constructor(
     private val conversations: ConversationRepository,
     private val settings: SettingsRepository,
     private val tools: ToolCatalog,
-    private val helper: HelperModel,
     private val usage: UsageLog,
     private val runner: AgentRunner,
 ) {
@@ -81,7 +83,7 @@ class SideQuestions @Inject constructor(
     fun ask(conversationId: String, question: String) {
         val q = question.trim()
         if (q.isEmpty()) return
-        val earlier = _threads.value[conversationId]?.exchanges.orEmpty().filter { it.done && it.error == null }
+        val earlier = _threads.value[conversationId]?.exchanges.orEmpty().filter { it.done && it.error == null && !it.onDevice }
         val exchange = SideExchange(UUID.randomUUID().toString(), q)
         update(conversationId) { t -> SideThread((t.exchanges + exchange).takeLast(KEPT), open = true) }
         jobs[exchange.id] = scope.launch {
@@ -116,13 +118,9 @@ class SideQuestions @Inject constructor(
         val conversation = conversations.get(conversationId) ?: error("This chat is gone.")
         val base = settings.current().provider(conversation.providerId) ?: error("Add a model provider in Settings → Models first.")
         val provider = chatProvider(base, conversation)
+        // An on-device chat keeps everything on the phone (#573), and the phone's model is busy with the task.
         if (provider.format == ApiFormat.ON_DEVICE) {
-            val history = modelContext(conversations.history(conversationId))
-            val text = helper.complete(
-                provider, sideQuestionPrompt(history, question, earlier), maxOutputTokens = 1_000, timeoutMs = timeoutMs ?: Long.MAX_VALUE,
-                source = UsageSource.SIDE_QUESTION, conversationId = conversationId,
-            ) ?: error("Side questions in an on-device chat need a helper model: choose one in Settings → Helper model & extras.")
-            finish(conversationId, id) { it.copy(answer = text, done = true) }
+            finish(conversationId, id) { it.copy(done = true, onDevice = true) }
             return
         }
         access.missing(provider)?.let { error(it) }
@@ -239,12 +237,6 @@ internal fun sideQuestionText(question: String, earlier: List<SideExchange> = em
     }
     append("\n\n").append(question.trim())
 }
-
-/** The same for a helper model with no access to the chat itself (on-device chats): an excerpt instead. */
-internal fun sideQuestionPrompt(history: List<Message>, question: String, earlier: List<SideExchange>): String =
-    "Here is the end of a conversation between a user and an AI agent that is still working on a task:\n\n" +
-        HelperModel.excerpt(history, turns = 12, perMessage = 1_500) +
-        "\n\n" + sideQuestionText(question, earlier).replace(" above ", " in that conversation ")
 
 internal const val SIDE_QUESTION_MARK = "[Side question from the user, answered separately."
 private const val ANSWER_REPLAY_MAX = 1_500

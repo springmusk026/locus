@@ -880,6 +880,7 @@
         <item quantity="other">%1$d allowed</item>
     </plurals>
     <string name="chat_projecteditor_policy">Everywhere: %1$s · here: %2$s</string>
+    <string name="chat_projecteditor_policy_machine">On the project\'s SSH machine its calls also follow %1$s, and the stricter of the two applies.</string>
     <string name="chat_projecteditor_policy_same">Same</string>
     <string name="chat_projecteditor_policy_ask">Ask</string>
     <string name="chat_projecteditor_policy_deny">Deny</string>
@@ -970,7 +971,7 @@
     <string name="chat_remote_sheet_title">Commands run on %1$s</string>
     <string name="chat_remote_project_settings">Project settings</string>
     <string name="chat_remote_sheet_body">This project\'s commands, services and test runs go to %1$s. Before each one, files you or the agent changed here are copied there; afterwards, what the command changed comes back and shows on the turn\'s changes card.</string>
-    <string name="chat_remote_sheet_note">Approvals stay on this phone. Long builds keep running on %1$s while the phone sleeps. Secrets (.env files, keys, files holding your saved API keys) are never copied.</string>
+    <string name="chat_remote_sheet_note">Approvals stay on this phone, and the project\'s commands follow your approval for commands on SSH machines, which asks first unless you changed it. Long builds keep running on %1$s while the phone sleeps. Secrets (.env files, keys, files holding your saved API keys) are never copied.</string>
     <string name="chat_remote_this_phone">This phone (Linux)</string>
     <string name="chat_remote_on_alias">On %1$s</string>
     <string name="chat_remote_row_default">Commands, services and tests run in Linux on the phone</string>
@@ -1120,6 +1121,7 @@
     </plurals>
     <string name="chat_side_answering">Answering…</string>
     <string name="chat_side_tried_tools">It tried to use a tool; side questions can\'t run tools, so nothing ran.</string>
+    <string name="chat_side_on_device">Not asked: a side question would go to a model in the cloud, and a chat on the on-device model keeps everything on this phone. Switch the chat to a cloud model to ask one.</string>
     <!-- SubagentRow -->
     <string name="chat_helper_steer">Steer</string>
     <string name="chat_helper_stop">Stop</string>

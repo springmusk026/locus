@@ -50,8 +50,25 @@ class HelperModel @Inject constructor(
      *
      * [automatic] false skips that pick: the safety reviewer passes it, so a cheaper model never decides
      * which actions run without asking unless the user chose one.
+     *
+     * A chat on the on-device model gets none (#573): its promise is that nothing of it leaves the phone,
+     * and every helper job sends part of the chat, while on-device helpers are too slow. Its title stays the
+     * first line, it gets no suggestions, side questions or reviewer, and helpers fall back to its own model,
+     * which refuses them (SubagentRunner).
+     * [forChat] false is for work that isn't about one chat (Tidy up over memory notes, on the user's tap).
      */
-    suspend fun providerFor(chatProvider: ProviderConfig?, conversationId: String? = null, automatic: Boolean = true): ProviderConfig? {
+    suspend fun providerFor(
+        chatProvider: ProviderConfig?,
+        conversationId: String? = null,
+        automatic: Boolean = true,
+        forChat: Boolean = true,
+    ): ProviderConfig? {
+        if (forChat && staysOnPhone(chatProvider)) return null
+        return pick(chatProvider, conversationId, automatic)
+    }
+
+    /** [providerFor]'s choice: the project's or the user's helper, else [chatProvider]'s own or its cheaper model. */
+    private suspend fun pick(chatProvider: ProviderConfig?, conversationId: String?, automatic: Boolean): ProviderConfig? {
         val s = settings.current()
         val project = conversationId?.let { id -> chats?.get(id)?.projectId }?.let { projects?.get(it) }
         val helperId = project?.helperProviderId ?: s.helperProviderId
@@ -66,6 +83,9 @@ class HelperModel @Inject constructor(
         // On-device models are too slow to spend on side jobs while the user waits.
         return base.copy(model = model, maxOutputTokens = 2_000).takeIf { it.format != ApiFormat.ON_DEVICE }
     }
+
+    /** A chat on [chatProvider] keeps all of itself on the phone: it runs on the on-device model. */
+    private fun staysOnPhone(chatProvider: ProviderConfig?) = chatProvider?.format == ApiFormat.ON_DEVICE
 
     /**
      * The automatic helper model for a chat on [chat]: [HelperModelChoice]'s pick, when the provider's own
@@ -94,8 +114,9 @@ class HelperModel @Inject constructor(
         source: UsageSource = UsageSource.OTHER,
         conversationId: String? = null,
         quick: Boolean = false,
+        forChat: Boolean = true,
     ): String? {
-        val provider = providerFor(chatProvider, conversationId)
+        val provider = providerFor(chatProvider, conversationId, forChat = forChat)
             ?.let { if (quick) quick(it) else it }
             ?.copy(maxOutputTokens = maxOutputTokens) ?: return null
         if (access.missing(provider) != null) return null

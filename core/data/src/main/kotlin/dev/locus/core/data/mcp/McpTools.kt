@@ -38,6 +38,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import javax.inject.Inject
 import javax.inject.Singleton
+import dev.locus.core.model.ToolReach
 
 /** One MCP client per connector, connected on first use and reused. */
 @Singleton
@@ -234,6 +235,9 @@ fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), Mc
 
 private class McpListTools(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.READ
+
+    // Asks the servers for their tools.
+    override val reach = ToolReach.INTERNET
     override val spec = ToolSpec(
         "mcp_list_tools",
         "List the tools an MCP connector offers, each with a compact JSON Schema of its arguments. Call before mcp_call. " +

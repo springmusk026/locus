@@ -40,7 +40,7 @@
     <string name="onboarding_privacy_keys_title">Las claves siguen cifradas</string>
     <string name="onboarding_privacy_keys_body">Las claves de API y las contraseñas se guardan en una bóveda cifrada en este teléfono y nunca se muestran al modelo.</string>
     <string name="onboarding_privacy_network_title">Solo adonde tú lo indiques</string>
-    <string name="onboarding_privacy_network_body">Los sitios web, servicios y equipos solo se contactan cuando tú, o el agente con tu aprobación, los usan.</string>
+    <string name="onboarding_privacy_network_body">Los sitios web, servicios y equipos se contactan cuando tú los usas, o cuando el agente lo hace dentro de las aprobaciones que fijaste. El tiempo (Open-Meteo) y Wikipedia no necesitan configuración, así que el agente puede consultarlos desde el principio.</string>
     <string name="onboarding_privacy_updates_title">¿Buscar versiones nuevas en GitHub?</string>
     <string name="onboarding_privacy_updates_body">Una vez al día aproximadamente, con Wi-Fi, una solicitud a GitHub sin nada sobre ti. Tú decides si instalar; esto omite las comprobaciones de las tiendas de apps. Cámbialo en Ajustes → Acerca de y privacidad.</string>
     <string name="onboarding_privacy_approvals_label">Aprobaciones</string>
@@ -57,11 +57,11 @@
     <string name="onboarding_privacy_profile_note">Puedes cambiar cualquier herramienta después en Ajustes → Permisos.</string>
     <string name="onboarding_privacy_consent">Entiendo que lo que le pido a Locus se envía al proveedor de IA que elijo, y que el agente actúa dentro de las aprobaciones indicadas arriba.</string>
     <string name="onboarding_profile_careful_title">Cauteloso</string>
-    <string name="onboarding_profile_careful_summary">Pregunta antes de escribir, ejecutar un comando o conectarse a internet. Solo leer tu espacio de trabajo y la memoria ocurre sin preguntar.</string>
+    <string name="onboarding_profile_careful_summary">Pregunta antes de escribir, ejecutar un comando o conectar con un sitio web, un servicio u otro equipo, incluido leer el correo. Solo leer lo que está en este teléfono, como tu espacio de trabajo, la memoria y los chats, ocurre sin preguntar.</string>
     <string name="onboarding_profile_balanced_title">Equilibrado</string>
     <string name="onboarding_profile_balanced_summary">Los valores predeterminados. Buscar información y leer páginas ocurre solo; escribir archivos, ejecutar comandos y enviar algo preguntan antes.</string>
     <string name="onboarding_profile_autonomous_title">Autónomo</string>
-    <string name="onboarding_profile_autonomous_summary">Ejecuta casi todo sin preguntar. Los pagos, inicios de sesión, clics sensibles y equipos remotos (SSH) siguen preguntando, y los archivos eliminados van a la papelera.</string>
+    <string name="onboarding_profile_autonomous_summary">Ejecuta casi todo sin preguntar. Los pagos, inicios de sesión, clics sensibles y comandos en tus equipos SSH siguen preguntando, también los comandos de un proyecto que se ejecutan allí, y los archivos eliminados van a la papelera.</string>
     <string name="onboarding_provider_title">Elige un modelo</string>
     <string name="onboarding_provider_body">Locus habla con el modelo de IA que elijas, con tu propia clave. O ejecuta Gemma en este teléfono, sin conexión.</string>
     <string name="onboarding_provider_your_models">Tus modelos</string>

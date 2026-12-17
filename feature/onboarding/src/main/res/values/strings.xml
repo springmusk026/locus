@@ -55,7 +55,7 @@
     <string name="onboarding_privacy_keys_title">Keys stay encrypted</string>
     <string name="onboarding_privacy_keys_body">API keys and passwords are kept in an encrypted vault on this phone, never shown to the model.</string>
     <string name="onboarding_privacy_network_title">Only where you point it</string>
-    <string name="onboarding_privacy_network_body">Websites, services and machines are contacted only when you, or the agent with your approval, use them.</string>
+    <string name="onboarding_privacy_network_body">Websites, services and machines are contacted when you use them, or when the agent does within the approvals you set. Weather (Open-Meteo) and Wikipedia need no setup, so the agent can look things up there from the start.</string>
     <string name="onboarding_privacy_updates_title">Check GitHub for new versions?</string>
     <string name="onboarding_privacy_updates_body">About once a day on Wi-Fi, one request to GitHub with nothing about you. You decide whether to install; this bypasses app-store checks. Change it in Settings → About &amp; privacy.</string>
     <string name="onboarding_privacy_approvals_label">Approvals</string>
@@ -74,11 +74,11 @@
 
     <!-- Permission profiles -->
     <string name="onboarding_profile_careful_title">Careful</string>
-    <string name="onboarding_profile_careful_summary">Asks before anything that writes, runs a command or goes online. Only reading your workspace and memory happens on its own.</string>
+    <string name="onboarding_profile_careful_summary">Asks before anything that writes, runs a command or reaches a website, a service or another machine, reading mail included. Only reading what\'s on this phone, like your workspace, memory and chats, happens on its own.</string>
     <string name="onboarding_profile_balanced_title">Balanced</string>
     <string name="onboarding_profile_balanced_summary">The defaults. Looking things up and reading pages run on their own; writing files, running commands and sending anything ask first.</string>
     <string name="onboarding_profile_autonomous_title">Autonomous</string>
-    <string name="onboarding_profile_autonomous_summary">Runs almost everything without asking. Payments, logins, sensitive clicks and remote machines (SSH) still ask, and deleted files go to the trash.</string>
+    <string name="onboarding_profile_autonomous_summary">Runs almost everything without asking. Payments, logins, sensitive clicks and commands on your SSH machines still ask, including a project\'s commands that run there, and deleted files go to the trash.</string>
 
     <!-- Model -->
     <string name="onboarding_provider_title">Choose a model</string>

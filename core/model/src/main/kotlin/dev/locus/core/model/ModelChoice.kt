@@ -36,10 +36,11 @@ object FallbackChain {
 
     /**
      * The backups for a chat answered by [primary] on [primaryModel]: the configured list in order,
-     * without the chat's own model, providers that are gone or run on the phone, or repeats.
+     * without the chat's own model, providers that are gone or run on the phone, or repeats. A chat on the
+     * phone's own model has none: nothing of an on-device chat leaves the phone (#573).
      */
     fun resolve(settings: AppSettings, primary: ProviderConfig, primaryModel: String): List<Pair<ProviderConfig, String>> =
-        settings.fallbackModels.mapNotNull { ref ->
+        if (primary.format == ApiFormat.ON_DEVICE) emptyList() else settings.fallbackModels.mapNotNull { ref ->
             val provider = settings.providers.firstOrNull { it.id == ref.providerId } ?: return@mapNotNull null
             if (provider.format == ApiFormat.ON_DEVICE) return@mapNotNull null
             val model = provider.effectiveModel(ref.model)

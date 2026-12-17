@@ -261,7 +261,7 @@ class TestGraph(
     }
 
     /** Without its time limit: on virtual time a request in flight would hit it at once. */
-    val sideQuestions: SideQuestions by lazy { SideQuestions(scope, access, conversations, settingsRepository, tools, helper, usage, runner).also { it.timeoutMs = null } }
+    val sideQuestions: SideQuestions by lazy { SideQuestions(scope, access, conversations, settingsRepository, tools, usage, runner).also { it.timeoutMs = null } }
 
     /** The update check's Android side, WorkManager and cache, in memory (docs/design/updates.md). */
     val updatePlatform = FakeUpdatePlatform(File(root, "updates"))

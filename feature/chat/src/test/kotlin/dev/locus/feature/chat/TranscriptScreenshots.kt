@@ -402,7 +402,7 @@ class TranscriptScreenshots : ScreenshotTest() {
     // ---- Above the composer: questions, reviewer blocks, side questions
 
     @Test
-    fun aboveComposer() = snap("chat-above-composer", heightDp = 1300) {
+    fun aboveComposer() = snap("chat-above-composer", heightDp = 1500) {
         OnScreen {
             QuestionCard(
                 UserQuestion("c", "q3", "Which Stripe account should the test keys come from?", options = emptyList(), origin = ApprovalOrigin("h2", "Researcher #2")),
@@ -435,6 +435,11 @@ class TranscriptScreenshots : ScreenshotTest() {
             )
             SideQuestionCard(
                 SideThread(listOf(SideExchange("s4", "How big is the dist folder now?", "About **2.3 MB**, judging by the last build's log.", done = true, triedTools = true)), open = true),
+                running = true, onDismiss = {}, onClear = {},
+            )
+            // An on-device chat: the question wasn't sent anywhere (#573).
+            SideQuestionCard(
+                SideThread(listOf(SideExchange("s5", "Which file are you on?", done = true, onDevice = true)), open = true),
                 running = true, onDismiss = {}, onClear = {},
             )
         }
