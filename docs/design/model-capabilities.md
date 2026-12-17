@@ -230,6 +230,16 @@ with `Outcome.ToolLoopStopped`:
   appears in: five identical calls side by side in one step are one attempt, so a model that reads the
   five errors and then answers isn't stopped; a status call that succeeds beside the failing one doesn't
   hide it; a step without it ends its streak.
+  "The same error" reads past what changes on every run of the same failure (#523): the time on
+  run_command's status line ("Exit code 1 (12.3 s).") and the file a long result was saved to
+  (`.locus/out/<time>-<random>-<tool>.log`, and the cut count in its note). Before, a failing build's result
+  differed every time in both, so a small model rerunning it was never stopped.
+- **Output-limit steps (#523):** 3 steps in a row whose reply hit the output limit in the middle of a tool
+  call. Such a call never runs (its input is cut off) and is answered "Not run: your output hit the token
+  limit mid-call…"; a model that tries the same too-large call again bills the whole output limit each
+  time. A step that gets through ends the streak. These steps count toward nothing else. The chat says the
+  reply hit the output limit mid-call 3 times in a row and suggests asking for the work in smaller parts or a
+  model with a larger output limit (a task's run: editing the task).
 - **What doesn't count:** calls the user declined or the reviewer blocked (the reviewer has its own
   breaker).
 

@@ -335,6 +335,8 @@ class AgentRunner @Inject constructor(
         is Outcome.StepLimitReached -> TaskEnd(dev.locus.core.model.TaskOutcome.STEP_LIMIT, "after ${outcome.steps} steps")
         is Outcome.BudgetStopped -> TaskEnd(dev.locus.core.model.TaskOutcome.BUDGET, outcome.message)
         is Outcome.ToolLoopStopped -> TaskEnd(dev.locus.core.model.TaskOutcome.TOOL_LOOP, outcome.loop.message)
+        // Not done: the receipt and the notification say it stopped, and why (#524).
+        is Outcome.CutOff -> TaskEnd(dev.locus.core.model.TaskOutcome.STOPPED, RunNote.CutOff(outcome.paused).detail)
         Outcome.Interrupted -> TaskEnd(dev.locus.core.model.TaskOutcome.STOPPED, BackgroundRun.TAKEN_OVER)
         is Outcome.Parked -> TaskEnd(dev.locus.core.model.TaskOutcome.PARKED, outcome.step.request.summary.lineSequence().first())
     }
@@ -357,6 +359,7 @@ class AgentRunner @Inject constructor(
     /** Held while a run takes a chat's slot and shows itself running, and by [updateIfIdle]. */
     private val slotLock = Any()
 
+    /** Each waiting approval card's answer, by its key ([ApprovalRequest.key]: chat and call, #521). */
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
 
     /** Parked approvals, saved per chat (docs/design/approvals-waiting.md, "Parked approvals"). */
@@ -389,7 +392,7 @@ class AgentRunner @Inject constructor(
     private fun expiredLast(step: dev.locus.core.agent.ParkedStep, history: List<Message>): Boolean =
         history.lastOrNull()?.toolResults?.any { it.callId == step.callId && it.content == dev.locus.core.agent.ParkedApprovals.EXPIRED } == true
 
-    /** The answer each parked card still waits on, by call id, from the live wait to its [ParkHold]. */
+    /** The answer each parked card still waits on, by its key ([ApprovalRequest.key]), from the live wait to its [ParkHold]. */
     private val parkedAnswers = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
 
     /** Each parked chat's hold: it keeps the chat's slot, without the service, until the answer, a dismissal or the expiry. */
@@ -567,7 +570,7 @@ class AgentRunner @Inject constructor(
      */
     private suspend fun awaitReply(conversationId: String, request: ApprovalRequest, park: Boolean = false): dev.locus.core.agent.ApprovalReply {
         val answer = CompletableDeferred<dev.locus.core.agent.ApprovalReply>()
-        approvals[request.callId] = answer
+        approvals[request.key] = answer
         update(conversationId) { it.copy(approvals = it.approvals + request) }
         var parking = false
         return try {
@@ -577,7 +580,7 @@ class AgentRunner @Inject constructor(
                     // The chat's own agent: after a short live wait the run parks instead of holding the phone awake.
                     withTimeoutOrNull(parkAfter) { answer.await() } ?: run {
                         parking = true
-                        parkedAnswers[request.callId] = answer
+                        parkedAnswers[request.key] = answer
                         throw dev.locus.core.agent.ApprovalParked(request)
                     }
                 } else {
@@ -589,8 +592,9 @@ class AgentRunner @Inject constructor(
         } finally {
             // Parking, the card stays and its answer still arrives through [answer]: the run's end hands both to a ParkHold.
             if (!parking) {
-                approvals.remove(request.callId)
-                update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.callId == request.callId }) }
+                // Only this wait's own entry: another card can't be removed by it (#521).
+                approvals.remove(request.key, answer)
+                update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.key == request.key }) }
             }
         }
     }
@@ -1260,7 +1264,7 @@ class AgentRunner @Inject constructor(
         updateIfIdle(conversationId) { st ->
             st.copy(
                 running = false, streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null,
-                approvals = st.approvals.filter { it.origin != null || it.callId == st.parked?.callId }, budgetPause = null, planRun = null,
+                approvals = st.approvals.filter { it.origin != null || it.key == st.parked?.request?.key }, budgetPause = null, planRun = null,
             )
                 // Said where the user looks next, unless the run ended with a notice of its own.
                 .let { s -> if (ranPlan != null && s.notice == null) s.withNotice(RunNote.PlanRunDone(ranPlan.label, ranPlan.chatLabel)) else s }
@@ -1291,7 +1295,7 @@ class AgentRunner @Inject constructor(
                     // The chat moves on past an expired card: its record goes too.
                     if (replacing == null && _states.value[conversationId]?.parked != null) parkedRuns.remove(conversationId)
                     update(conversationId) {
-                        val approvals = it.approvals.filterNot { a -> a.callId == it.parked?.callId }
+                        val approvals = it.approvals.filterNot { a -> a.key == it.parked?.request?.key }
                         RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused)
                     }
                 }
@@ -1401,7 +1405,7 @@ class AgentRunner @Inject constructor(
         subagents.engine.cancelChildren(conversationId)
         // A parked approval goes with its chat: never answerable again.
         holds.remove(conversationId)?.let { hold ->
-            approvals.remove(hold.step.callId)
+            approvals.remove(hold.step.request.key)
             hold.job.cancelAndJoin()
         }
         parkedRuns.remove(conversationId)
@@ -1444,14 +1448,15 @@ class AgentRunner @Inject constructor(
         if (started != null) update(conversationId) { it.withNotice(RunNote.TookOver(message = true)) }
     }
 
-    fun answer(callId: String, approved: Boolean) = answer(callId, if (approved) dev.locus.core.agent.ApprovalAnswer.ALLOW else dev.locus.core.agent.ApprovalAnswer.DENY)
+    /** Answers the card [key] ([ApprovalRequest.key]) with Allow or Deny. */
+    fun answer(key: String, approved: Boolean) = answer(key, if (approved) dev.locus.core.agent.ApprovalAnswer.ALLOW else dev.locus.core.agent.ApprovalAnswer.DENY)
 
     /**
      * The user's answer to an approval card, with "Allow for this chat" or "Always allow …" where the
      * card offered it; the agent loop stores that choice (docs/design/remembered-approvals.md).
      */
-    fun answer(callId: String, answer: dev.locus.core.agent.ApprovalAnswer) {
-        deliver(callId, dev.locus.core.agent.ApprovalReply(answer))
+    fun answer(key: String, answer: dev.locus.core.agent.ApprovalAnswer) {
+        deliver(key, dev.locus.core.agent.ApprovalReply(answer))
     }
 
     /**
@@ -1459,26 +1464,35 @@ class AgentRunner @Inject constructor(
      * reads in the call's result, cleaned and capped by [dev.locus.core.agent.DenyReason]. A blank reason is
      * a plain Deny. Only the app's own card calls this: notifications, Telegram and voice answer plain Deny.
      */
-    fun denyWithReason(callId: String, reason: String) {
+    fun denyWithReason(key: String, reason: String) {
         val cleaned = dev.locus.core.agent.DenyReason.clean(reason)
-        deliver(callId, dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY, cleaned))
+        deliver(key, dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY, cleaned))
     }
 
     /**
-     * Hands [reply] to the card [callId] waits on: a run's live wait, or a parked run's hold, which resumes it. Of
-     * answers racing (the chat, a notification, Telegram), only the first counts. While Locus is still starting (a
-     * notification's button woke it), a parked card isn't back yet: the answer waits for startup recovery.
+     * Hands [reply] to the card [key] names ([ApprovalRequest.key]): a run's live wait, or a parked run's hold, which
+     * resumes it. Of answers racing (the chat, a notification, Telegram), only the first counts. While Locus is still
+     * starting (a notification's button woke it), a parked card isn't back yet: the answer waits for startup recovery.
      */
-    private fun deliver(callId: String, reply: dev.locus.core.agent.ApprovalReply) {
-        val waiting = approvals.remove(callId)
+    private fun deliver(key: String, reply: dev.locus.core.agent.ApprovalReply) {
+        val waiting = approvals.remove(waitingKey(key))
         if (waiting != null) {
             waiting.complete(reply)
         } else if (!recovered.isCompleted) {
             scope.launch {
                 recovered.await()
-                approvals.remove(callId)?.complete(reply)
+                approvals.remove(waitingKey(key))?.complete(reply)
             }
         }
+    }
+
+    /**
+     * [key] as [approvals] has it. A bare call id (a notification posted by a version before keys, #521) names a card
+     * only while exactly one card waits on that id; with two it could be either, so it answers neither.
+     */
+    private fun waitingKey(key: String): String {
+        if (!dev.locus.core.agent.ApprovalKeys.isBare(key)) return key
+        return approvals.keys.filter { dev.locus.core.agent.ApprovalKeys.callId(it) == key }.singleOrNull() ?: key
     }
 
     /**
@@ -1507,7 +1521,7 @@ class AgentRunner @Inject constructor(
      */
     private fun holdParked(conversationId: String, step: dev.locus.core.agent.ParkedStep, replacing: Job?, shown: ParkedApproval? = null): Boolean {
         val card = shown ?: _states.value[conversationId]?.parked ?: return false
-        val answer = parkedAnswers.remove(step.callId) ?: approvals[step.callId] ?: CompletableDeferred()
+        val answer = parkedAnswers.remove(step.request.key) ?: approvals[step.request.key] ?: CompletableDeferred()
         val hold = ParkHold(conversationId, step, card.expiresAt, answer)
         quietJobs += hold.job
         val won = synchronized(slotLock) {
@@ -1516,9 +1530,9 @@ class AgentRunner @Inject constructor(
         if (won) {
             holds[conversationId] = hold
             // A notification's button may have answered already (the deferred is completed): the hold sees it at once.
-            if (!answer.isCompleted) approvals[step.callId] = answer
+            if (!answer.isCompleted) approvals[step.request.key] = answer
             update(conversationId) { st ->
-                val listed = st.approvals.any { it.callId == step.callId }
+                val listed = st.approvals.any { it.key == step.request.key }
                 st.copy(approvals = if (listed) st.approvals else st.approvals + card.request, parked = card)
             }
             hold.job.start()
@@ -1545,7 +1559,7 @@ class AgentRunner @Inject constructor(
             // Also when it's cancelled before it started: the slot never stays taken.
             job.invokeOnCompletion {
                 holds.remove(conversationId, this)
-                approvals.remove(step.callId, answer)
+                approvals.remove(step.request.key, answer)
                 quietJobs -= job
                 jobs.remove(conversationId, job)
             }
@@ -1605,23 +1619,23 @@ class AgentRunner @Inject constructor(
      */
     private suspend fun closeParked(conversationId: String, step: dev.locus.core.agent.ParkedStep, reason: String) {
         parkedRuns.remove(conversationId)
-        approvals.remove(step.callId)
-        parkedAnswers.remove(step.callId)
+        approvals.remove(step.request.key)
+        parkedAnswers.remove(step.request.key)
         val history = conversations.history(conversationId)
         dev.locus.core.agent.ParkedApprovals.closing(step, history, reason, UUID.randomUUID().toString(), System.currentTimeMillis())
             ?.let { conversations.append(it) }
-        update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.callId == step.callId }, parked = null) }
+        update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.key == step.request.key }, parked = null) }
     }
 
     /** Nobody answered within [ParkedRuns.EXPIRY]: the call didn't run, the agent reads that, and the chat shows it expired. */
     private suspend fun expireParked(conversationId: String, step: dev.locus.core.agent.ParkedStep) {
-        approvals.remove(step.callId)
+        approvals.remove(step.request.key)
         val history = conversations.history(conversationId)
         dev.locus.core.agent.ParkedApprovals.closing(step, history, dev.locus.core.agent.ParkedApprovals.EXPIRED, UUID.randomUUID().toString(), System.currentTimeMillis())
             ?.let { conversations.append(it) }
         val record = parkedRuns.expire(conversationId)
         update(conversationId) { st ->
-            st.copy(approvals = st.approvals.filterNot { it.callId == step.callId }, parked = (st.parked ?: record?.shown())?.copy(expired = true))
+            st.copy(approvals = st.approvals.filterNot { it.key == step.request.key }, parked = (st.parked ?: record?.shown())?.copy(expired = true))
         }
     }
 
@@ -1653,11 +1667,11 @@ class AgentRunner @Inject constructor(
     /** The user's answer to a budget pause: Continue (one more increment) or Stop. */
     fun answerBudget(conversationId: String, continueTask: Boolean) = budgets.answer(conversationId, continueTask)
 
-    /** Answers the open `ask_user` question [callId]; false when it isn't open any more or the answer was empty. */
-    fun answerQuestion(callId: String, answer: QuestionAnswer): Boolean = questions.desk.answer(callId, answer)
+    /** Answers the open `ask_user` question [key] ([UserQuestion.key]); false when it isn't open any more or the answer was empty. */
+    fun answerQuestion(key: String, answer: QuestionAnswer): Boolean = questions.desk.answer(key, answer)
 
-    /** A notification button: the option at [index] of the open question [callId]. */
-    fun answerQuestionOption(callId: String, index: Int): Boolean = questions.desk.answerOption(callId, index)
+    /** A notification button: the option at [index] of the open question [key]. */
+    fun answerQuestionOption(key: String, index: Int): Boolean = questions.desk.answerOption(key, index)
 
     /**
      * The user overrides the safety reviewer for a blocked call: it runs with exactly the arguments
@@ -2304,6 +2318,7 @@ class AgentRunner @Inject constructor(
                 ?.let { r -> state.withNotice(RunNote.BudgetStopped(r)) }
                 ?: state.copy(notice = "${outcome.message} Send a message to go on.")
             is Outcome.ToolLoopStopped -> state.copy(notice = outcome.loop.message)
+            is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused))
             Outcome.Interrupted -> state.withProgress(null).withNotice(RunNote.TookOver(message = queue.has(conversationId)))
             is Outcome.Parked -> state.withProgress(null)
         }

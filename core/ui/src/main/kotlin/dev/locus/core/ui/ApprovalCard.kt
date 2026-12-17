@@ -115,13 +115,13 @@ fun ApprovalCard(
     if (reasonSheet && onDenyWithReason != null) {
         DenyReasonSheet(
             request,
-            onDeny = { reason -> reasonSheet = false; haptics.reject(); onDenyWithReason(request.callId, reason) },
+            onDeny = { reason -> reasonSheet = false; haptics.reject(); onDenyWithReason(request.key, reason) },
             onDismiss = { reasonSheet = false },
         )
     }
     val openReason: (() -> Unit)? = onDenyWithReason?.let { { reasonSheet = true } }
-    val answer: (Boolean) -> Unit = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.callId, allowed) }
-    val rememberAnswer: (ApprovalAnswer) -> Unit = { a -> haptics.confirm(); onRemember(request.callId, a) }
+    val answer: (Boolean) -> Unit = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) }
+    val rememberAnswer: (ApprovalAnswer) -> Unit = { a -> haptics.confirm(); onRemember(request.key, a) }
     val caution = Locus.colors.caution
     val large = largeFont()
     // The caution outline marks it; no glow, which would be decoration on top.

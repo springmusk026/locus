@@ -51,12 +51,12 @@ sealed interface Waiting {
         val parked: Boolean = false,
     ) : Waiting {
         override val chatId: String get() = request.conversationId
-        override val key: String get() = "approval:${request.callId}"
+        override val key: String get() = "approval:${request.key}"
     }
 
     data class Question(val question: UserQuestion, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
         override val chatId: String get() = question.chatId
-        override val key: String get() = "question:${question.callId}"
+        override val key: String get() = "question:${question.key}"
     }
 
     data class Budget(override val chatId: String, val pause: BudgetPause, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
@@ -135,11 +135,11 @@ fun needsYouFeed(
         states.forEach { (chatId, state) ->
             val redact = lock.redactInApp(chatId)
             state.approvals.forEach { r ->
-                val key = "approval:${r.callId}"
-                add(Waiting.Approval(r, title(chatId), redact, firstSeen(key), parked = r.callId == state.parked?.callId))
+                val key = "approval:${r.key}"
+                add(Waiting.Approval(r, title(chatId), redact, firstSeen(key), parked = r.key == state.parked?.request?.key))
             }
             state.questions.forEach { q ->
-                add(Waiting.Question(q, title(q.chatId), lock.redactInApp(q.chatId), firstSeen("question:${q.callId}")))
+                add(Waiting.Question(q, title(q.chatId), lock.redactInApp(q.chatId), firstSeen("question:${q.key}")))
             }
             state.budgetPause?.let { pause -> add(Waiting.Budget(chatId, pause, title(chatId), redact, firstSeen("budget:$chatId"))) }
         }

@@ -113,7 +113,7 @@ internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): Vo
             }
             said
         },
-        questionId = question?.callId,
+        questionId = question?.key,
         replyKey = reply?.key,
         replyText = reply?.text,
         activeTool = state.run.activeTool,
@@ -423,8 +423,8 @@ private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAns
             modifier = Modifier.padding(top = Spacing.xs),
         )
         Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.End) {
-            OutlinedButton(onClick = { onAnswer(request.callId, false) }) { Text(stringResource(R.string.chat_voice_deny)) }
-            Button(onClick = { onAnswer(request.callId, true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(stringResource(R.string.chat_voice_allow)) }
+            OutlinedButton(onClick = { onAnswer(request.key, false) }) { Text(stringResource(R.string.chat_voice_deny)) }
+            Button(onClick = { onAnswer(request.key, true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(stringResource(R.string.chat_voice_allow)) }
         }
     }
 }

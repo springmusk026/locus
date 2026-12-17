@@ -153,6 +153,41 @@ What Locus does now, all while it builds the request, so chats saved by earlier 
   turn. Right after the completion check's note it means the model has nothing to add: the task is done
   with the answer before the note, and the thought is kept after it.
 
+## Unfinished replies: the output limit and paused turns (#524, checked 2026-12-17)
+
+A reply without calls used to end the task as done whatever its stop reason (only a refusal was told apart), so an
+answer cut off mid-sentence, or a helper's half report, was saved and reported as finished.
+
+What the providers say:
+
+| Provider | Signal | What it means, what to do | Source |
+|---|---|---|---|
+| Anthropic | `stop_reason: "max_tokens"` | "The response reached your `max_tokens` limit": raise it or continue the response | [Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), `max_tokens` |
+| Anthropic | `stop_reason: "pause_turn"` | The server-side tool loop reached its iteration limit (10 by default). To continue: add the response's `content` unchanged as an `assistant` message, "including any `server_tool_use` block that has no result block", and send it again "with the same `tools` as before and no user message after the `assistant` message". Never returned for a tool Locus runs (that is `tool_use`) | same page, `pause_turn` |
+| Chat Completions | `finish_reason: "length"` | "the maximum number of tokens specified in the request was reached" | [Chat Completions reference](https://developers.openai.com/api/reference/resources/chat), `choices[].finish_reason` |
+| Responses | `status: "incomplete"`, `incomplete_details.reason: "max_output_tokens"` | the response stopped at the output limit | [Responses reference](https://developers.openai.com/api/reference/resources/responses), `incomplete_details.reason` |
+
+The adapters map these to `StopReason.MAX_TOKENS` and `StopReason.PAUSE_TURN` (core/llm). What the loop does
+(core/agent `OutputLimit`, `AgentLoop.answered`):
+
+- **Cut off by the output limit, no calls.** The reply is kept, and Locus's note asks the model to continue exactly
+  where it stopped, without repeating or apologising, in smaller pieces if a lot is left; it is sent with the
+  next request like any Locus note. Up to 2 times in a row (`OutputLimit.CONTINUES`). Still cut off after that,
+  the run ends as `Outcome.CutOff`: the chat says "This reply stopped at the model's output limit before it was
+  finished. Send “continue” for the rest.", the receipt says "Stopped: the reply reached the model's output limit",
+  and a helper's report is `PARTIAL` ("its report was cut off at the model's output limit"), never `COMPLETED`.
+  The before-finishing rules and the completion check don't run on a cut-off reply.
+- **Paused (Anthropic).** The paused reply is stored as it came (its raw blocks, `server_tool_use` included, are
+  what the adapter sends back) and the next request goes with nothing after it, as the docs say. Anthropic
+  combines the two assistant turns. Up to 3 rounds in a row (`OutputLimit.PAUSE_ROUNDS`), then `Outcome.CutOff`
+  with "The provider kept pausing this reply, so it may be incomplete." Locus uses no code-execution container,
+  so there is no container id to send back.
+- **Cut off in the middle of a call:** the call isn't run (as before), and the loop breaker stops after 3 such
+  steps in a row (docs/design/model-capabilities.md, "The loop breaker").
+- **Cut off with nothing to show:** unchanged, it fails at once (above).
+
+Tests: `OutputLimitLoopTest` (core/agent).
+
 ## The run in question: what code and docs say, and what's still unknown
 
 Possible causes, checked against the code and docs:

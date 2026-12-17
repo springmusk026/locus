@@ -67,7 +67,7 @@ internal fun HandBackSheet(note: String, onNoteChange: (String) -> Unit, onConfi
 @Composable
 internal fun ApprovalDetails(ui: BrowserUi, sheets: BrowserSheetState) {
     val callId = sheets.detailsFor ?: return
-    val request = ui.approvals.firstOrNull { it.callId == callId }
+    val request = ui.approvals.firstOrNull { it.key == callId }
     if (request == null) {
         LaunchedEffect(callId) { sheets.detailsFor = null }
     } else {

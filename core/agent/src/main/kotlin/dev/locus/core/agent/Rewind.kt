@@ -124,7 +124,7 @@ object Rewind {
      * it doesn't know (counted as another change).
      */
     fun effects(later: List<Message>, riskOf: (String) -> ToolRisk?): List<Effect> {
-        val results = later.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+        val results = dev.locus.core.model.ToolPairs.results(later)
         return later.flatMap { m ->
             when (m.role) {
                 // A call the safety reviewer blocked and the user ran anyway: its result rides in a note.
@@ -132,7 +132,7 @@ object Rewind {
                     // A project rule's command ran in Linux (docs/design/rules.md): its changes aren't tracked either.
                     dev.locus.core.model.RuleNote.runs(m).map { (info, _) -> Effect(EffectKind.COMMAND, dev.locus.core.model.ProjectRules.ENTRY, info.name.take(MAX_LABEL)) }
                 Role.ASSISTANT -> m.toolCalls.mapNotNull { call ->
-                    val decision = results[call.id]?.decision ?: return@mapNotNull null
+                    val decision = results[dev.locus.core.model.ToolPairs.key(m.id, call.id)]?.decision ?: return@mapNotNull null
                     if (decision in NOT_RUN) return@mapNotNull null
                     // A call_tool runs the tool it names (docs/design/tool-discovery.md): classify and label that one.
                     val (name, arguments) = DiscoveryTools.unwrap(call.name, call.argumentsJson)

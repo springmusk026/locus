@@ -28,7 +28,7 @@ internal fun DockApprovalCard(
 ) {
     val dismiss = @Composable { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_needs_you_dismiss)) } }
     when {
-        pending != null && parked != null && !parked.expired && pending.callId == parked.callId -> ApprovalCard(
+        pending != null && parked != null && !parked.expired && pending.key == parked.request.key -> ApprovalCard(
             pending, onAnswer, onRemember, modifier,
             title = stringResource(R.string.chat_parked_title),
             byline = stringResource(R.string.chat_parked_byline, expiryDate(parked.expiresAt)),

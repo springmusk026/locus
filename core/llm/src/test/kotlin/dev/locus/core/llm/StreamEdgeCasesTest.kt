@@ -103,7 +103,11 @@ class StreamEdgeCasesTest {
             null to """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""",
         )
         val calls = completed(chat(body)).toolCalls
-        assertEquals(listOf("call_0", "call_1"), calls.map { it.id })
+        // Made-up ids carry a random part per reply, so the next reply's calls get others (#521).
+        assertTrue(calls.all { it.id.matches(Regex("call_[0-9a-f]{12}_\\d+")) }, calls.toString())
+        assertEquals(2, calls.map { it.id }.toSet().size)
+        val next = completed(chat(body)).toolCalls
+        assertTrue(next.none { it.id in calls.map { c -> c.id } }, next.toString())
         assertEquals(listOf("{}", "{}"), calls.map { it.argumentsJson })
     }
 

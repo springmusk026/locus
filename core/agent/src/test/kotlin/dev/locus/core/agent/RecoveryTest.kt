@@ -85,4 +85,18 @@ class RecoveryTest {
         // Without the audit log (a branch switch, a fork) every call reads as before.
         assertTrue(recoverTranscript(history).missingResults.all { it.content == "Not run: Locus was closed before this ran." })
     }
+
+    @Test
+    fun `a call id answered in an earlier step doesn't answer a later call with the same id`() {
+        // Chats saved before call ids were unique: every step's first call was call_1 (#521).
+        val r = recoverTranscript(
+            listOf(
+                Message("a1", "c", Role.ASSISTANT, listOf(Part.ToolCall("call_1", "read_file", "{}")), 0),
+                Message("t1", "c", Role.TOOL, listOf(Part.ToolResult("call_1", "read_file", "ok")), 1),
+                Message("a2", "c", Role.ASSISTANT, listOf(Part.ToolCall("call_1", "write_file", "{}")), 2),
+            ),
+        )
+        assertEquals(listOf("call_1" to "write_file"), r.missingResults.map { it.callId to it.toolName })
+        assertTrue(r.unfinished)
+    }
 }
