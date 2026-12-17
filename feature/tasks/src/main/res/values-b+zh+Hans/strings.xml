@@ -278,4 +278,5 @@
     <string name="tasks_test_matched">测试已匹配：“%1$s”正在开始。</string>
     <string name="tasks_test_matched_failed">测试已匹配，但 Locus 无法启动运行。</string>
     <string name="tasks_test_recorded">测试已记录：%1$s。</string>
+    <string name="tasks_reminder_number_field">%1$s…%2$s</string>
 </resources>

@@ -665,17 +665,24 @@ private const val StateHeight = 0.6f
 @Composable
 private fun ChartCaption(report: AnalyticsReport, selected: Int?, describe: @Composable (UsageBucket) -> String) {
     val buckets = report.buckets
-    Row(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
-        val bucket = selected?.let { buckets.getOrNull(it) }
-        if (bucket != null) {
-            Text(if (report.bucketDays == 7) stringResource(R.string.analytics_chart_week_of, date(bucket.start)) else date(bucket.start), style = LocusType.mono)
-            Spacer(Modifier.weight(1f))
-            Text(describe(bucket), style = LocusType.mono)
-        } else {
-            SupportingText(date(buckets.first().start), style = LocusType.mono)
-            Spacer(Modifier.weight(1f))
-            SupportingText(stringResource(R.string.analytics_chart_today), style = LocusType.mono)
+    val bucket = selected?.let { buckets.getOrNull(it) }
+    if (bucket != null) {
+        // Read out when a bar is picked (TalkBack steps through bars with the chart's actions). The phrase
+        // wraps under the date at a large font instead of squeezing beside it.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(top = Spacing.sm).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.End),
+        ) {
+            Text(if (report.bucketDays == 7) stringResource(R.string.analytics_chart_week_of, date(bucket.start)) else date(bucket.start), Modifier.weight(1f), style = LocusType.mono)
+            Text(describe(bucket), style = LocusType.supporting)
         }
+        return
+    }
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
+        SupportingText(date(buckets.first().start), style = LocusType.mono)
+        Spacer(Modifier.weight(1f))
+        SupportingText(stringResource(R.string.analytics_chart_today), style = LocusType.mono)
     }
 }
 

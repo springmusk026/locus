@@ -189,6 +189,23 @@ class ComponentScreenshots : ScreenshotTest() {
         }
     }
 
+    /** Choice rows: the row is the control; the radio button or checkbox in it only shows the state. */
+    @Test
+    fun choiceRows() = snap("choice-rows", heightDp = 420) {
+        Page {
+            CardGroup {
+                RadioRow("Balanced", selected = true, onSelect = {}, subtitle = "Asks before anything risky")
+                GroupDivider()
+                RadioRow("OpenAI-compatible (Chat Completions)", selected = false, onSelect = {}, controlAtStart = true, titleMaxLines = Int.MAX_VALUE)
+                GroupDivider()
+                CheckRow("Use the saved key", checked = true, onCheckedChange = {}, subtitle = "From Settings → Integrations")
+                GroupDivider()
+                CheckRow("Trusted by every provider", checked = true, onCheckedChange = {}, enabled = false)
+            }
+            androidx.compose.foundation.layout.Row(Modifier.checkChoice(false) {}) { RowCheckbox(false); RowRadio(true) }
+        }
+    }
+
     /** "Fix with …" beside a failure's Try again, with an agent ready, and for Linux itself, which goes to Locus (docs/design/fix-with-agent.md). */
     @Test
     fun fixWithAgent() = snap("fix-with-agent", heightDp = 360) {

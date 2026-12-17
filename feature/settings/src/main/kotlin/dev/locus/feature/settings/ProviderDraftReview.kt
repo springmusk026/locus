@@ -17,7 +17,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +69,7 @@ import dev.locus.core.model.ProviderDraftApi
 import dev.locus.core.model.ProviderDrafts
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.ui.asString
+import dev.locus.core.designsystem.RadioRow
 
 /** A provider the agent drafted, as Settings → Models lists it (docs/design/provider-drafts.md). */
 data class ProviderDraftRow(
@@ -198,12 +198,13 @@ internal fun ProviderDraftSheet(
             ProviderDraftApi.entries.forEachIndexed { i, a ->
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
                 val select = { if (api != a) { api = a; check = null } }
-                ListRow(
+                RadioRow(
                     title = a.label,
+                    selected = api == a,
+                    onSelect = select,
                     // Never cut: at a large font "OpenAI-compatible (Chat Completions)" needs every line it takes.
                     titleMaxLines = Int.MAX_VALUE,
-                    onClick = select,
-                    leading = { RadioButton(selected = api == a, onClick = select) },
+                    controlAtStart = true,
                 )
             }
         }

@@ -14,7 +14,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.rememberTransition
 import dev.locus.core.designsystem.PageMotion
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +30,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +59,14 @@ import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.entrance
+import dev.locus.core.designsystem.radioChoice
+import dev.locus.core.designsystem.RowRadio
+import dev.locus.core.designsystem.RowCheckbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 /**
  * First-run setup, also re-runnable from Settings. [onFinish] gets the id of a first chat when one
@@ -227,11 +232,12 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         PermissionProfile.entries.forEachIndexed { i, p ->
             // The text starts after the radio button's touch target.
             if (i > 0) GroupDivider(Spacing.sm + Sizes.touchTarget + Spacing.xs)
+            val picked = (viewModel.profile ?: PermissionProfile.Balanced) == p
             Row(
-                Modifier.fillMaxWidth().clickable { viewModel.pickProfile(p) }.padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+                Modifier.fillMaxWidth().radioChoice(picked) { viewModel.pickProfile(p) }.padding(horizontal = Spacing.sm, vertical = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = (viewModel.profile ?: PermissionProfile.Balanced) == p, onClick = { viewModel.pickProfile(p) })
+                RowRadio(picked)
                 Column(Modifier.weight(1f).padding(start = Spacing.xs, end = Spacing.sm)) {
                     Text(stringResource(p.titleRes), style = LocusType.rowTitle)
                     SupportingText(stringResource(p.summaryRes), style = LocusType.rowSupporting)
@@ -240,9 +246,17 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         }
     }
     SupportingText(stringResource(R.string.onboarding_privacy_profile_note))
-    LocusCard(outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null, onClick = { viewModel.agree(!viewModel.consent) }) {
+    LocusCard(
+        // The card is the checkbox: TalkBack reads the consent text with its checked state, once.
+        Modifier.semantics {
+            role = Role.Checkbox
+            toggleableState = ToggleableState(viewModel.consent)
+        },
+        outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null,
+        onClick = { viewModel.agree(!viewModel.consent) },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = viewModel.consent, onCheckedChange = viewModel::agree)
+            RowCheckbox(viewModel.consent)
             Text(
                 stringResource(R.string.onboarding_privacy_consent),
                 Modifier.padding(start = Spacing.xs),
