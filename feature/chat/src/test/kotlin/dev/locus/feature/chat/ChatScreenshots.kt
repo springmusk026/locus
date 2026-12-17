@@ -570,6 +570,38 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(errorState())
     }
 
+    /** A Qwen-style model answering twice with only its reasoning (#494): both thoughts, the failure, Try again. */
+    @Test
+    fun errorReasoningOnly() = snap("chat-error-reasoning-only") {
+        Chat(reasoningOnlyState(dismissed = false))
+    }
+
+    /** The same chat with the error dismissed: the turn has no reply, so it ends on Regenerate. */
+    @Test
+    fun reasoningOnlyDismissed() = snap("chat-reasoning-only-dismissed") {
+        Chat(reasoningOnlyState(dismissed = true))
+    }
+
+    private fun reasoningOnlyState(dismissed: Boolean): ChatUiState {
+        val thought = "The user wants the CSV parser explained. I should look at how it handles quoted fields and the header row, " +
+            "then say what happens with a trailing comma…"
+        val messages = listOf(
+            msg("u1", Role.USER, Part.Text("What does parse.py do with quoted fields?")),
+            msg("a1", Role.ASSISTANT, Part.Reasoning(thought, 8_400), usage = TokenUsage(3_100, 640)),
+            msg("a2", Role.ASSISTANT, Part.Reasoning(thought, 7_900), usage = TokenUsage(3_100, 610)),
+        )
+        val text = dev.locus.core.llm.LlmErrorText(dev.locus.core.llm.LlmErrorText.Kind.REASONING_ONLY, listOf("qwen4-35b (UncensoredLabs)"))
+        val failure = RunFailure(
+            provider = "UncensoredLabs", model = "qwen4-35b", httpStatus = null, errorCode = null, requestId = null, responseId = null,
+            at = Fx.T0, rawBody = null, kind = LlmFailure.OTHER, text = text,
+        )
+        return Fx.state(
+            transcriptItems(messages),
+            title = "CSV parser",
+            run = if (dismissed) RunState() else RunState(error = text.english, failure = failure),
+        )
+    }
+
     @Test
     fun errorPlain() = snap("chat-error-no-key") {
         Chat(

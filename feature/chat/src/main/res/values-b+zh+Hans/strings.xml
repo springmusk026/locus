@@ -49,6 +49,10 @@
     <string name="chat_error_chatgpt_plan_unavailable">ChatGPT 套餐暂时无法使用（HTTP 503）。请稍后重试。</string>
     <string name="chat_error_unexplained">%1$s 以错误结束了响应，且未说明原因。</string>
     <string name="chat_error_unexplained_with_id">%1$s 以错误结束了响应，且未说明原因（请求 ID %2$s）。</string>
+    <string name="chat_error_empty_content_refused">%1$s 拒绝了此对话，因为其中有一条消息没有文字（HTTP %2$s）。Locus 已去掉空消息并以最严格的格式重新发送，仍被拒绝。可以换一个模型继续此对话，或开始新对话。</string>
+    <string name="chat_error_reasoning_only">%1$s 只返回了推理过程，没有回答。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
+    <string name="chat_error_empty_reply">%1$s 返回了空回复。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
+    <string name="chat_error_output_limit_no_answer">%1$s 在给出回答之前就达到了输出上限，很可能是在推理时用完的。请降低推理强度，或选择其他模型。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>

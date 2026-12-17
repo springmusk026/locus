@@ -355,7 +355,8 @@ class OpenAiResponsesModel(
         for ((index, message) in messages.withIndex()) {
             updates[index]?.let(::update)
             when (message.role) {
-                Role.USER -> add(buildJsonObject {
+                // Nothing typed and nothing attached: no message, rather than an empty `input_text` (#494).
+                Role.USER -> if (!EmptyContent.isEmptyUser(message)) add(buildJsonObject {
                     put("type", "message")
                     put("role", "user")
                     putJsonArray("content") {
