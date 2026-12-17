@@ -115,7 +115,8 @@ Rotation is the one OpenRouter BYOK and LiteLLM's cooldowns use, not RikkaHub's 
 - `AppSettings.fallbackModels` holds up to 4 `ModelRef`s, in order. It is one default list for all
   chats, set in Settings → Models → Backup models.
 - `FallbackChain.resolve` leaves out the chat's own model, providers that were removed, on-device
-  models and repeats.
+  models and repeats. A chat on the on-device model gets no backups at all: nothing of it leaves the
+  phone (#573, docs/design/privacy-map.md).
 - `AgentRunner` gives the loop the chain as `FallbackModel`s. Each opens on demand, with the chat's
   effort mapped to that provider. A backup that can't open (for example, no key) is skipped.
 - A backup known not to serve the request (no tool calling, no vision with images in the chat, a

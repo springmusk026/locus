@@ -828,6 +828,7 @@
         <item quantity="other">%1$d 个已允许</item>
     </plurals>
     <string name="chat_projecteditor_policy">全局：%1$s · 此处：%2$s</string>
+    <string name="chat_projecteditor_policy_machine">在项目的 SSH 主机上，它的调用还遵循 %1$s，两者中更严格的一项生效。</string>
     <string name="chat_projecteditor_policy_same">相同</string>
     <string name="chat_projecteditor_policy_ask">询问</string>
     <string name="chat_projecteditor_policy_deny">拒绝</string>
@@ -910,7 +911,7 @@
     <string name="chat_remote_sheet_title">命令在 %1$s 上运行</string>
     <string name="chat_remote_project_settings">项目设置</string>
     <string name="chat_remote_sheet_body">此项目的命令、服务和测试都会发送到 %1$s。每次运行前，你或智能体在这里更改过的文件会先复制过去；运行后，命令所做的更改会回传，并显示在该轮的更改卡片上。</string>
-    <string name="chat_remote_sheet_note">批准仍在这部手机上进行。手机休眠时，耗时较长的构建会继续在 %1$s 上运行。机密信息（.env 文件、密钥、保存了你的 API 密钥的文件）绝不会被复制。</string>
+    <string name="chat_remote_sheet_note">批准仍在这部手机上进行，项目的命令遵循你对 SSH 主机命令的审批设置，除非你更改过，否则会先询问。手机休眠时，耗时较长的构建会继续在 %1$s 上运行。机密信息（.env 文件、密钥、保存了你的 API 密钥的文件）绝不会被复制。</string>
     <string name="chat_remote_this_phone">这部手机（Linux）</string>
     <string name="chat_remote_on_alias">在 %1$s 上</string>
     <string name="chat_remote_row_default">命令、服务和测试在手机上的 Linux 中运行</string>
@@ -1045,6 +1046,7 @@
     </plurals>
     <string name="chat_side_answering">正在回答…</string>
     <string name="chat_side_tried_tools">它尝试使用工具；插问无法运行工具，所以没有运行任何内容。</string>
+    <string name="chat_side_on_device">未提问：插问会发送到云端模型，而使用设备端模型的对话会把一切都留在这部手机上。将对话切换为云端模型后即可插问。</string>
     <string name="chat_helper_steer">引导</string>
     <string name="chat_helper_stop">停止</string>
     <string name="chat_helper_continued_task">已继续：%1$s</string>

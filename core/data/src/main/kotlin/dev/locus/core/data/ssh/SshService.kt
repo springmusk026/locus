@@ -36,6 +36,7 @@ import org.connectbot.sshlib.SftpResult
 import org.connectbot.sshlib.SshClient
 import javax.inject.Inject
 import javax.inject.Singleton
+import dev.locus.core.model.ToolReach
 
 /**
  * SSH to machines the user added in Settings. Host keys are pinned: the user confirms the
@@ -163,6 +164,7 @@ fun sshTools(ssh: SshService, settings: SettingsRepository, workspace: Workspace
 /** Long jobs that outlive the SSH session and Locus itself (see [RemoteJobs]). */
 private class SshJobStart(private val ssh: SshService) : Tool {
     override val risk = ToolRisk.EXECUTE
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "ssh_job_start",
         "Start a long-running command on one of the user's machines, detached, so it keeps running if the phone sleeps or Locus " +
@@ -188,6 +190,7 @@ private class SshJobStart(private val ssh: SshService) : Tool {
 
 private class SshJobStatus(private val ssh: SshService) : Tool {
     override val risk = ToolRisk.READ
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "ssh_job_status",
         "Check a background job started with ssh_job_start: running, finished with its exit code, or stopped, plus the end of its output. " +
@@ -212,6 +215,7 @@ private class SshJobStatus(private val ssh: SshService) : Tool {
 
 private class SshJobStop(private val ssh: SshService) : Tool {
     override val risk = ToolRisk.EXECUTE
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "ssh_job_stop",
         "Stop a running background job started with ssh_job_start.",
@@ -248,6 +252,7 @@ private class SshHosts(private val settings: SettingsRepository) : Tool {
 
 private class SshExec(private val ssh: SshService) : Tool {
     override val risk = ToolRisk.EXECUTE
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "ssh_exec",
         "Run a shell command on one of the user's machines over SSH (see ssh_hosts). Non-interactive; returns exit code and output. " +
@@ -300,6 +305,7 @@ internal object SftpLimits {
 
 private class SftpDownload(private val ssh: SshService, private val workspace: Workspace) : Tool {
     override val risk = ToolRisk.WRITE
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "sftp_download",
         "Copy a file, or a folder with everything in it, from an SSH machine into the workspace, in one call. " +
@@ -410,6 +416,7 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
 
 private class SftpUpload(private val ssh: SshService, private val workspace: Workspace) : Tool {
     override val risk = ToolRisk.EXECUTE
+    override val reach = ToolReach.MACHINE
     override val spec = ToolSpec(
         "sftp_upload",
         "Copy a workspace file, or a folder with everything in it, to an SSH machine in one call, replacing files " +

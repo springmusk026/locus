@@ -89,7 +89,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissões</string>
     <string name="settings_permissions_reviewer_section">Revisor de segurança</string>
-    <string name="settings_permissions_reviewer_note">Um segundo modelo de IA confere as ações com o que você pediu antes de executá-las. Ele vê suas mensagens recentes e a ação, nunca páginas da web, e-mails ou arquivos que o agente leu. O que ele não tiver certeza vem para você, e Negar sempre prevalece.</string>
+    <string name="settings_permissions_reviewer_note">Um segundo modelo de IA confere as ações com o que você pediu antes de executá-las. Ele vê suas mensagens recentes e a ação, nunca páginas da web, e-mails ou arquivos que o agente leu. O que ele não tiver certeza vem para você, e Negar sempre prevalece. Chats com o modelo no dispositivo não são verificados, então nada deles sai do telefone.</string>
     <string name="settings_permissions_tools_section">Ferramentas</string>
     <string name="settings_permissions_tools_note">Permitir executa sem perguntar. Perguntar mostra cada ação antes. Negar bloqueia a ferramenta.</string>
     <string name="settings_permissions_always_ask_note">Algumas ações, como cliques sensíveis no navegador, sempre perguntam, independentemente destas configurações.</string>
@@ -171,7 +171,7 @@
     <string name="settings_agent_helper_reports_title">Continuar quando um ajudante reportar</string>
     <string name="settings_agent_helper_reports_subtitle">Quando um ajudante em segundo plano termina depois da resposta, o Locus retoma o chat com o relatório dele</string>
     <string name="settings_agent_time_limit_section">Limite de tempo do ajudante</string>
-    <string name="settings_agent_time_limit_note">Quanto tempo um ajudante pode trabalhar, incluindo a espera pela sua aprovação. Quando o tempo acaba, ou você o interrompe, ele devolve o que tinha: a última resposta, os resultados das ferramentas e os arquivos que alterou, marcado como resultado parcial. O agente pode continuar a partir daí. Vale para ajudantes iniciados a partir de agora.</string>
+    <string name="settings_agent_time_limit_note">Quanto tempo um ajudante pode trabalhar. A espera pela sua aprovação não conta, então um ajudante que espera por você dura mais no relógio. Quando o tempo acaba, ou você o interrompe, ele devolve o que tinha: a última resposta, os resultados das ferramentas e os arquivos que alterou, marcado como resultado parcial. O agente pode continuar a partir daí. Vale para ajudantes iniciados a partir de agora.</string>
     <string name="settings_agent_instructions_placeholder">p. ex. Responda de forma breve. Guarde as notas em notes/. Trabalho em UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Salvar</string>
 
@@ -201,12 +201,12 @@
     <string name="settings_privacy_chip_helper">Auxiliar</string>
     <string name="settings_privacy_chip_backup">Modelo reserva</string>
     <string name="settings_privacy_helper_title">Modelo auxiliar</string>
-    <string name="settings_privacy_helper_provider">Títulos, ideias de continuação, resumos e auxiliares vão para %1$s (%2$s).</string>
+    <string name="settings_privacy_helper_provider">Títulos, ideias de continuação, resumos e auxiliares vão para %1$s (%2$s). Chats com o modelo no dispositivo não usam auxiliar.</string>
     <string name="settings_privacy_helper_phone">Títulos, ideias de continuação, resumos e auxiliares rodam em %1$s, neste telefone.</string>
-    <string name="settings_privacy_helper_automatic">Títulos, ideias de continuação, resumos e auxiliares vão para um modelo mais barato do provedor de cada chat.</string>
-    <string name="settings_privacy_helper_chat">Títulos, ideias de continuação, resumos e auxiliares vão para o modelo de cada chat.</string>
+    <string name="settings_privacy_helper_automatic">Títulos, ideias de continuação, resumos e auxiliares vão para um modelo mais barato do provedor de cada chat. Chats com o modelo no dispositivo não usam auxiliar.</string>
+    <string name="settings_privacy_helper_chat">Títulos, ideias de continuação, resumos e auxiliares vão para o modelo de cada chat. Chats com o modelo no dispositivo não usam auxiliar.</string>
     <string name="settings_privacy_reviewer_title">Revisor de segurança com IA</string>
-    <string name="settings_privacy_reviewer_body">Ativado: as ações que ele verifica vão para o modelo auxiliar que você escolheu ou para o modelo de cada chat.</string>
+    <string name="settings_privacy_reviewer_body">Ativado: as ações que ele verifica vão para o modelo auxiliar que você escolheu ou para o modelo de cada chat. Chats com o modelo no dispositivo não são verificados: as ações deles sairiam do telefone.</string>
     <string name="settings_privacy_catalog_title">Detalhes dos modelos</string>
     <string name="settings_privacy_catalog_body">O Locus baixa a lista pública do models.dev. Nada sobre você é enviado.</string>
     <string name="settings_privacy_models_sent">Para ver exatamente o que uma resposta enviou, abra o menu ⋯ dela → O que foi enviado.</string>
@@ -243,7 +243,7 @@
     <string name="settings_privacy_agents_body">Claude, Codex, Kiro e os outros rodam no Linux neste telefone ou na sua máquina por SSH. Só quando você inicia um, ele envia seus prompts e os arquivos que lê para o próprio fornecedor, com o próprio login. O Locus não dá a eles nenhuma das suas chaves.</string>
     <string name="settings_privacy_agents_custom">os seus: %1$s</string>
     <string name="settings_privacy_voice_title">Fala para texto</string>
-    <string name="settings_privacy_voice_body">Usa o reconhecedor do telefone no dispositivo quando existe; senão, o serviço de fala do telefone, que pode enviar o áudio ao provedor dele. Ler em voz alta usa a conversão de texto em fala do telefone.</string>
+    <string name="settings_privacy_voice_body">O modo de voz usa o reconhecedor do telefone no dispositivo quando existe; senão, pede ao serviço de fala do telefone que funcione offline, e esse serviço ainda pode enviar o áudio ao provedor dele. Ditar na caixa de mensagem abre o app de fala do próprio telefone, que pode enviar o áudio ao provedor dele. Ler em voz alta usa a conversão de texto em fala do telefone.</string>
     <string name="settings_privacy_locus_section">O próprio Locus</string>
     <string name="settings_privacy_updates_daily">Ativada: cerca de uma vez por dia, uma solicitação a %1$s pela versão mais recente, sem nada sobre você.</string>
     <string name="settings_privacy_updates_manual">Só quando você toca em Verificar agora: uma solicitação a %1$s.</string>
@@ -251,9 +251,9 @@
     <string name="settings_privacy_updates_not_in_build">Não está nesta versão: sua loja de apps atualiza o Locus.</string>
     <string name="settings_privacy_updates_store">Sua loja de apps atualiza o Locus; o Locus não verifica.</string>
     <string name="settings_privacy_telemetry_title">Análises e relatórios de falhas</string>
-    <string name="settings_privacy_telemetry_body">Nenhum: o Locus não tem análises, relatórios de falhas nem conta. Os detalhes das falhas ficam em Diagnóstico neste telefone e só saem se você os compartilhar.</string>
+    <string name="settings_privacy_telemetry_body">Nenhum: o Locus não tem análises, relatórios de falhas nem conta, e as métricas de uso e de falhas do próprio WebView do Android estão desligadas para o Locus. Os detalhes das falhas ficam em Diagnóstico neste telefone e só saem se você os compartilhar.</string>
     <string name="settings_privacy_downloads_title">Downloads que você inicia</string>
-    <string name="settings_privacy_downloads_body">Modelos no dispositivo do Hugging Face, o Linux e seus pacotes dos espelhos do Alpine, e habilidades que você adiciona do GitHub. Só a solicitação sai.</string>
+    <string name="settings_privacy_downloads_body">Modelos no dispositivo do Hugging Face ou de um link que você cola, o Linux e seus pacotes dos espelhos do Alpine, agentes de programação do npm, do GitHub ou dos servidores de download dos próprios criadores, e habilidades que você adiciona do GitHub. Só a solicitação sai.</string>
     <string name="settings_privacy_stays_section">Fica neste telefone</string>
     <string name="settings_privacy_backup_title">Backups</string>
     <string name="settings_privacy_backup_body">O backup na nuvem do Android está desativado para o Locus. Um backup vai só para o arquivo que você escolher.</string>
@@ -284,7 +284,7 @@
     <string name="settings_extras_helper_title">Modelo auxiliar</string>
     <string name="settings_extras_helper_automatic_row">Automático · um modelo mais barato do provedor de cada chat</string>
     <string name="settings_extras_helper_same">Igual a cada chat</string>
-    <string name="settings_extras_helper_note">Títulos, sugestões e os ajudantes pesquisador e explorador usam o modelo auxiliar; um mais barato economiza custo. O revisor de segurança só o usa se você escolher um aqui.</string>
+    <string name="settings_extras_helper_note">Títulos, sugestões e os ajudantes pesquisador e explorador usam o modelo auxiliar; um mais barato economiza custo. O revisor de segurança só o usa se você escolher um aqui. Chats com o modelo no dispositivo nunca o usam.</string>
     <string name="settings_extras_chat_section">Extras do chat</string>
     <string name="settings_extras_auto_title_title">Nomear chats automaticamente</string>
     <string name="settings_extras_auto_title_subtitle">Dá a cada chat um título curto após a primeira resposta</string>
@@ -438,7 +438,7 @@
     <string name="settings_ssh_title">Máquinas SSH</string>
     <string name="settings_ssh_section">Máquinas</string>
     <string name="settings_ssh_add">Adicionar uma máquina</string>
-    <string name="settings_ssh_note">Cada comando que o Locus executa em uma máquina pergunta a você antes. A execução de comandos em máquinas pode ser alterada em Permissões.</string>
+    <string name="settings_ssh_note">Cada comando que o Locus executa em uma máquina pergunta a você antes, inclusive os comandos de um projeto que rodam lá. A execução de comandos em máquinas pode ser alterada em Permissões.</string>
     <string name="settings_ssh_editor_title">Adicionar máquina SSH</string>
     <string name="settings_ssh_editor_subtitle">O Locus verifica uma vez a chave de host da máquina e recusa qualquer outra chave depois.</string>
     <string name="settings_ssh_trust_and_save">Confiar e salvar</string>
@@ -899,7 +899,7 @@
     <string name="settings_models_providers_note">As solicitações vão direto deste telefone ao provedor. Chaves e logins são criptografados com uma chave guardada no hardware seguro do Android. Abra um provedor para torná-lo o padrão.</string>
     <string name="settings_models_providers_note_drafts">As solicitações vão direto deste telefone ao provedor. Chaves e logins são criptografados com uma chave guardada no hardware seguro do Android. Abra um provedor para torná-lo o padrão. Provedores rascunhados pelo agente nunca são usados até você revisar e aprovar.</string>
     <string name="settings_models_backup_section">Modelos de backup</string>
-    <string name="settings_models_backup_note">Quando o modelo de um chat fica sem cota, sua chave é recusada ou ele continua ocupado após algumas tentativas, o Locus consulta o próximo modelo daqui, pelo resto daquele turno. Uma resposta nunca mistura dois modelos, e a resposta indica qual deles respondeu. Trocar para outro provedor começa o cache de prompts dele do zero, então essa primeira resposta custa mais.</string>
+    <string name="settings_models_backup_note">Quando o modelo de um chat fica sem cota, sua chave é recusada ou ele continua ocupado após algumas tentativas, o Locus consulta o próximo modelo daqui, pelo resto daquele turno. Uma resposta nunca mistura dois modelos, e a resposta indica qual deles respondeu. Trocar para outro provedor começa o cache de prompts dele do zero, então essa primeira resposta custa mais. Chats com o modelo no dispositivo não têm modelos de reserva, então nunca saem do telefone.</string>
     <string name="settings_models_details_section">Detalhes do modelo</string>
     <string name="settings_models_catalog_title">Tamanhos de contexto e capacidades</string>
     <string name="settings_models_catalog_subtitle">Do catálogo público do models.dev, exibido no seletor de modelos.</string>

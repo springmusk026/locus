@@ -40,7 +40,7 @@
     <string name="onboarding_privacy_keys_title">As chaves ficam criptografadas</string>
     <string name="onboarding_privacy_keys_body">Chaves de API e senhas ficam em um cofre criptografado neste telefone e nunca são mostradas ao modelo.</string>
     <string name="onboarding_privacy_network_title">Só para onde você indicar</string>
-    <string name="onboarding_privacy_network_body">Sites, serviços e máquinas só são contatados quando você, ou o agente com sua aprovação, os usa.</string>
+    <string name="onboarding_privacy_network_body">Sites, serviços e máquinas são contatados quando você os usa, ou quando o agente os usa dentro das aprovações que você definiu. A previsão do tempo (Open-Meteo) e a Wikipedia não precisam de configuração, então o agente pode consultá-las desde o início.</string>
     <string name="onboarding_privacy_updates_title">Verificar novas versões no GitHub?</string>
     <string name="onboarding_privacy_updates_body">Cerca de uma vez por dia, no Wi-Fi, uma requisição ao GitHub sem nada sobre você. Você decide se quer instalar; isso ignora as verificações das lojas de apps. Altere em Configurações → Sobre e privacidade.</string>
     <string name="onboarding_privacy_approvals_label">Aprovações</string>
@@ -54,11 +54,11 @@
     <string name="onboarding_privacy_profile_note">Você pode alterar qualquer ferramenta depois em Configurações → Permissões.</string>
     <string name="onboarding_privacy_consent">Entendo que o que peço ao Locus é enviado ao provedor de IA que escolho, e que o agente age dentro das aprovações acima.</string>
     <string name="onboarding_profile_careful_title">Cuidadoso</string>
-    <string name="onboarding_profile_careful_summary">Pergunta antes de gravar, executar um comando ou ir para a internet. Só a leitura do espaço de trabalho e da memória acontece sozinha.</string>
+    <string name="onboarding_profile_careful_summary">Pergunta antes de gravar, executar um comando ou acessar um site, um serviço ou outra máquina, inclusive ler e-mails. Só a leitura do que está neste telefone, como o espaço de trabalho, a memória e os chats, acontece sozinha.</string>
     <string name="onboarding_profile_balanced_title">Equilibrado</string>
     <string name="onboarding_profile_balanced_summary">Os padrões. Pesquisar e ler páginas acontece sozinho; gravar arquivos, executar comandos e enviar qualquer coisa perguntam antes.</string>
     <string name="onboarding_profile_autonomous_title">Autônomo</string>
-    <string name="onboarding_profile_autonomous_summary">Executa quase tudo sem perguntar. Pagamentos, logins, cliques sensíveis e máquinas remotas (SSH) continuam perguntando, e arquivos excluídos vão para a lixeira.</string>
+    <string name="onboarding_profile_autonomous_summary">Executa quase tudo sem perguntar. Pagamentos, logins, cliques sensíveis e comandos nas suas máquinas SSH continuam perguntando, inclusive os comandos de um projeto que rodam lá, e arquivos excluídos vão para a lixeira.</string>
     <string name="onboarding_provider_title">Escolha um modelo</string>
     <string name="onboarding_provider_body">O Locus conversa com o modelo de IA que você escolher, com sua própria chave. Ou rode o Gemma neste telefone, offline.</string>
     <string name="onboarding_provider_your_models">Seus modelos</string>

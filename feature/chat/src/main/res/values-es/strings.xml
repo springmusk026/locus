@@ -942,6 +942,7 @@
         <item quantity="other">%1$d permitidas</item>
     </plurals>
     <string name="chat_projecteditor_policy">En todas partes: %1$s · aquí: %2$s</string>
+    <string name="chat_projecteditor_policy_machine">En el equipo SSH del proyecto sus llamadas también siguen %1$s, y se aplica el más estricto de los dos.</string>
     <string name="chat_projecteditor_policy_same">Igual</string>
     <string name="chat_projecteditor_policy_ask">Preguntar</string>
     <string name="chat_projecteditor_policy_deny">Rechazar</string>
@@ -1030,7 +1031,7 @@
     <string name="chat_remote_sheet_title">Los comandos se ejecutan en %1$s</string>
     <string name="chat_remote_project_settings">Ajustes del proyecto</string>
     <string name="chat_remote_sheet_body">Los comandos, servicios y pruebas de este proyecto van a %1$s. Antes de cada uno, los archivos que tú o el agente cambiaron aquí se copian allí; después, lo que cambió el comando vuelve y aparece en la tarjeta de cambios del turno.</string>
-    <string name="chat_remote_sheet_note">Las aprobaciones se quedan en este teléfono. Las compilaciones largas siguen en %1$s mientras el teléfono duerme. Los secretos (archivos .env, claves, archivos con tus claves de API guardadas) nunca se copian.</string>
+    <string name="chat_remote_sheet_note">Las aprobaciones se quedan en este teléfono, y los comandos del proyecto siguen tu aprobación para comandos en equipos SSH, que pregunta antes salvo que la hayas cambiado. Las compilaciones largas siguen en %1$s mientras el teléfono duerme. Los secretos (archivos .env, claves, archivos con tus claves de API guardadas) nunca se copian.</string>
     <string name="chat_remote_this_phone">Este teléfono (Linux)</string>
     <string name="chat_remote_on_alias">En %1$s</string>
     <string name="chat_remote_row_default">Los comandos, servicios y pruebas se ejecutan en Linux en el teléfono</string>
@@ -1181,6 +1182,7 @@
     </plurals>
     <string name="chat_side_answering">Respondiendo…</string>
     <string name="chat_side_tried_tools">Intentó usar una herramienta; las preguntas aparte no pueden ejecutar herramientas, así que no se ejecutó nada.</string>
+    <string name="chat_side_on_device">No se preguntó: una pregunta aparte iría a un modelo en la nube, y un chat con el modelo en el dispositivo lo mantiene todo en este teléfono. Cambia el chat a un modelo en la nube para hacer una.</string>
     <string name="chat_helper_steer">Guiar</string>
     <string name="chat_helper_stop">Detener</string>
     <string name="chat_helper_continued_task">Continuó: %1$s</string>

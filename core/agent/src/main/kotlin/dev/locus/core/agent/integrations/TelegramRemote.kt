@@ -546,11 +546,14 @@ object TelegramRemote {
             stored.filter { it.state == InboxState.ACCEPTED || it.state == InboxState.FAILED }.sortedBy { it.id }.forEach { process(target, it) }
         }
 
+        /**
+         * The inbox, loaded on the first poll, with every entry still [InboxState.RUNNING] reported. Only one poll
+         * acts on entries at a time ([inboxLock]), so one still running when a poll starts was cut off: by a process
+         * that ended, or by its poll being cancelled in this one (#563). The task may have started, so it isn't run
+         * again.
+         */
         private suspend fun loadInbox(target: Target): MutableList<InboxEntry> {
-            entries?.let { return it }
-            val loaded = inbox.load().toMutableList()
-            entries = loaded
-            // Left running by a process that ended: the task may have started, so it isn't run again.
+            val loaded = entries ?: inbox.load().toMutableList().also { entries = it }
             val interrupted = loaded.filter { it.state == InboxState.RUNNING }
             if (interrupted.isNotEmpty()) {
                 interrupted.forEach { set(it.copy(state = InboxState.DONE)) }

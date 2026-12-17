@@ -194,10 +194,11 @@ Gaps:
 - **Explicit opt-in per project**, preview-first, with a caution notice of what leaves the phone. Nothing is linked from a chat or by the agent.
 - **Secrets are never synced** (above), including files that hold a vault value. Command output and logs are scrubbed of vault values before the agent sees them.
 - **Taint.**
-  - A new `Tool.sendsOffPhone(args)` returns the machine's alias when a call would be routed. `Taint.reason` then treats the call as outward. In a run that has read outside content, a remote `run_command` or `linux_service_start` asks first: "This runs on build-server and copies the project's files there first". It's still a local tool, so an untainted run follows the user's normal Allow / Ask.
+  - A new `Tool.sendsOffPhone(args)` returns the machine's alias when a call would be routed. `Taint.reason` then treats the call as outward. In a run that has read outside content, a remote `run_command` or `linux_service_start` asks first: "This runs on build-server and copies the project's files there first". It's still a local tool for taint, so an untainted run goes by the approvals below.
   - **Workspace mode** ("sends nothing") refuses routed calls with a reason.
   - Read-only background runs never route: those tools aren't observations.
-- **Approvals happen on the phone**, before anything is copied or started, by the same policy as always. The project's permission overlay applies.
+- **Approvals happen on the phone**, before anything is copied or started. The project's permission overlay applies.
+- **A routed call is a command on the machine** (#574, 2026-12-17). In a linked project, `ToolCatalog.policy` holds each routed tool to the SSH tool it stands for as well (`RemoteRouting.COUNTERPARTS`: `run_command` → `ssh_exec`, `linux_service_start` → `ssh_job_start`, `linux_service_stop` → `ssh_job_stop`, `linux_service_list` and `linux_service_log` → `ssh_job_status`), and the stricter of the two applies. Settings → SSH machines says "Each command Locus runs on a machine asks you first", and the Autonomous profile, which allows `run_command`, promises that SSH machines still ask; before this a linked project's `run_command` ran there unasked under Autonomous. A user who sets "run commands on machines" (`ssh_exec`) to Allow lets a project's commands run there unasked too; a Deny on either side still wins. Taint, the reviewer and Workspace mode are unchanged. The "Where commands run" sheet says the project's commands ask as SSH commands do. Test: `RemoteCommandPolicyTest`.
 - **Key, password and keyless logins** all work: every connection goes through `SshService.withClient`.
 - **Host keys are verified**: a machine presenting another key is refused with "SECURITY: …", never retried.
 
