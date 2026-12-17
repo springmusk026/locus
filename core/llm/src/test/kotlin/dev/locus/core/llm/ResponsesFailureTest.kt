@@ -29,6 +29,11 @@ import kotlin.test.assertTrue
  * reads for each, and what is kept for the details sheet: never an opaque "the response failed".
  */
 class ResponsesFailureTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val plan = ProviderConfig("p", "ChatGPT", ApiFormat.CHATGPT, "https://chatgpt.com/backend-api/codex", "gpt-6.1-sol", requiresKey = false)
     private val platform = ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-6.1-sol")
     private val request = ChatRequest("You are Locus.", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), emptyList())

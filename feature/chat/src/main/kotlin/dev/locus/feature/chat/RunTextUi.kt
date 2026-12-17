@@ -11,6 +11,7 @@ import dev.locus.core.agent.LikelyCause
 import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.RunFailure
 import dev.locus.core.agent.TaskReceipts
+import dev.locus.core.agent.ToolLoop
 import dev.locus.core.data.agent.RunNote
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.llm.ChatGptErrors
@@ -211,6 +212,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
     }
     is RunNote.Refused -> note.detail?.let { resources.getString(R.string.chat_run_refused_detail, it) } ?: resources.getString(R.string.chat_run_refused)
     is RunNote.StepLimit -> resources.getQuantityString(R.plurals.chat_run_step_limit, note.steps, note.steps)
+    is RunNote.ToolLoopStopped -> toolLoopInWords(resources, note.loop)
     is RunNote.BudgetStopped -> budgetReachedInWords(resources, note.reached) + " " + resources.getString(R.string.chat_run_budget_go_on)
     RunNote.BranchUnfinished -> resources.getString(R.string.chat_run_branch_unfinished)
     RunNote.ClosedMidTask -> resources.getString(R.string.chat_run_closed_mid_task)
@@ -240,6 +242,16 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
         note.restored.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_restored, it, it) },
         note.skipped.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_skipped, it, it) },
     ).joinToString(" ")
+}
+
+/** Why the run stopped a looping model ([ToolLoop.message]) in the user's language. */
+internal fun toolLoopInWords(resources: Resources, loop: ToolLoop): String {
+    val id = when (loop.kind) {
+        ToolLoop.Kind.REFUSED -> if (loop.unattended) R.plurals.chat_run_tool_loop_refused_task else R.plurals.chat_run_tool_loop_refused
+        ToolLoop.Kind.OUTPUT_LIMIT -> if (loop.unattended) R.plurals.chat_run_tool_loop_output_limit_task else R.plurals.chat_run_tool_loop_output_limit
+        ToolLoop.Kind.REPEATED -> if (loop.unattended) R.plurals.chat_run_tool_loop_repeated_task else R.plurals.chat_run_tool_loop_repeated
+    }
+    return resources.getQuantityString(id, loop.count, loop.count, loop.tool)
 }
 
 /** [text] in the user's language when [note] is its data, else as it came. */

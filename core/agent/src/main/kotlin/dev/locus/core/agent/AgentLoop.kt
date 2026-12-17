@@ -323,6 +323,13 @@ sealed interface AgentEvent {
         val model: String?,
         val durationMs: Long,
     ) : AgentEvent
+    /**
+     * An attempt at a step failed after the provider started answering it, and was billed though no reply came of it
+     * (#529): the usage the provider reported before it broke, else an estimate of the request and what streamed.
+     * Already counted in the task budget; for usage records (Insights, receipts) and a helper's own limit.
+     */
+    data class AttemptBilled(val usage: dev.locus.core.model.TokenUsage, val providerId: String?, val model: String?) : AgentEvent
+
     data class Finished(val outcome: Outcome) : AgentEvent
 }
 
@@ -852,7 +859,7 @@ class AgentLoop(
      */
     private suspend fun FlowCollector<AgentEvent>.attempt(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? = with(s) {
         try {
-            streamed = streamWithRetry(build(), serving, rebuild = build, conversationId = conversation.id)
+            streamed = streamWithRetry(build(), serving, rebuild = build, conversationId = conversation.id, budget = budget)
             sent = last()
             null
         } catch (e: CancellationException) {
@@ -1075,20 +1082,29 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
         // This step's results, and what came after them: the after-edit rules' output, images.
         val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
-        val context = (turn.usage?.context ?: 0) + pending
+        // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
+        // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
+        val used = turn.usage ?: UsageEstimate.of(
+            ChatRequest(conversation.systemPrompt, transcript.take(tailFrom).map { it.forModel() }, specsFor(conversation.id)),
+            outputChars = 0,
+        )
+        val context = used.context + pending
         // Not again right after one: if the summary alone is that big, another won't help.
-        if (step > compactedAtStep + 1 && Compaction.due(turn.usage, setup, pending)) {
+        if (step > compactedAtStep + 1 && Compaction.due(used, setup, pending)) {
             // The summary started in the background when there is one (waiting for it if it's still out),
             // else the ordinary one.
             val compacted = useEarly(conversation, transcript, serving, budget, setup, taint.sources, context, early) ||
                 compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = false)
             if (compacted) compactedAtStep = step
             early.tried = false
-        } else if (setup.background && !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES &&
-            Compaction.keepsTurnsAfterSummary(serving.model.format) && Compaction.due(turn.usage, setup, pending, early = true)
-        ) {
+        } else if (setup.background && startsEarly(s) && Compaction.due(used, setup, pending, early = true)) {
             startEarly(s, turn, setup, context)
         }
+    }
+
+    /** Whether a summary may start in the background now: not right after one, with enough to summarise, on a model that keeps turns. */
+    private fun startsEarly(s: StepRun): Boolean = with(s) {
+        !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES && Compaction.keepsTurnsAfterSummary(serving.model.format)
     }
 
     /**
@@ -1258,6 +1274,9 @@ class AgentLoop(
 
         /** A summary request that overflows itself is sent again with less of the transcript, this many tries in all. */
         private const val MAX_COMPACTION_TRIES = 4
+
+        /** A tool's failure that came with no message: what the model reads instead of an empty error. */
+        internal const val TOOL_FAILED_SILENTLY = "The tool failed without saying why."
 
         /** How a [AgentEvent.Retrying] reason starts when the stream broke rather than the provider refused. */
         const val CONNECTION_DROPPED = "The connection dropped"
@@ -1515,7 +1534,7 @@ class AgentLoop(
             // The turns kept after it must not depend on the exact transcript before them (preserved thinking,
             // encrypted reasoning): neither the model serving now nor any kept reply.
             Compaction.keepsTurnsAfterSummary(serving.model.format) &&
-            kept.all { it.role != Role.ASSISTANT || it.format == null || Compaction.keepsTurnsAfterSummary(it.format) } &&
+            kept.all(Compaction::keptAfterSummary) &&
             // What came after it, plus its view, leaves a context well under the threshold.
             context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow))) <=
             limit * Compaction.KEPT_AFTER_SHARE
@@ -1605,10 +1624,12 @@ class AgentLoop(
         serving: Serving,
         rebuild: () -> ChatRequest = { first },
         conversationId: String? = null,
+        budget: RunBudget? = null,
     ): Streamed {
         var request = first
         var attempt = 0
         while (true) {
+            val spend = AttemptSpend()
             try {
                 val sentAt = clock()
                 var firstAt: Long? = null
@@ -1620,12 +1641,14 @@ class AgentLoop(
                     if (thinkingFrom != null && thinkingUntil == null) thinkingUntil = clock()
                 }
                 serving.model.stream(request).collect { event ->
-                    if (firstAt == null && event !is ChatEvent.Completed) firstAt = clock()
+                    if (firstAt == null && event !is ChatEvent.Completed && event !is ChatEvent.UsageSoFar) firstAt = clock()
+                    spend.seen(event)
                     when (event) {
                         is ChatEvent.TextDelta -> {
                             stopThinking()
                             emit(AgentEvent.TextDelta(event.text))
                         }
+                        is ChatEvent.UsageSoFar -> Unit
                         is ChatEvent.ReasoningDelta -> {
                             if (thinkingFrom == null) thinkingFrom = clock()
                             // Thinking can resume after a pause (interleaved); time it to the last delta then.
@@ -1643,6 +1666,8 @@ class AgentLoop(
                 }
                 stopThinking()
                 val turn = completed ?: throw LlmException("The stream ended without a response.", retryable = true)
+                // Requests that failed on one key before another answered (KeyPool) were billed too.
+                spend.abandoned().forEach { bill(it, serving, budget) }
                 val doneAt = clock()
                 val kept = reasoning.toString().trim().takeIf { it.isNotEmpty() }
                     ?.let { Part.Reasoning(it, (thinkingUntil ?: clock()) - (thinkingFrom ?: clock())) }
@@ -1650,6 +1675,7 @@ class AgentLoop(
                 val timing = Timing((firstAt ?: doneAt) - sentAt, doneAt - sentAt)
                 return Streamed(turn, kept, timing)
             } catch (e: LlmException) {
+                billFailed(spend, request, serving, budget)
                 val spent = !e.retryable || attempt >= config.maxRetries
                 if (serving.canSwitch && (Failover.switchesNow(e) || (spent && Failover.switchesAfterRetries(e)))) {
                     if (with(serving) { switch(e, request) }) {
@@ -1669,6 +1695,7 @@ class AgentLoop(
                 emit(AgentEvent.Retrying(attempt, e.message.orEmpty(), wait))
                 delay(wait)
             } catch (e: IOException) {
+                billFailed(spend, request, serving, budget)
                 val reason = "$CONNECTION_DROPPED: ${e.message ?: e::class.simpleName}"
                 if (attempt >= config.maxRetries) throw LlmException(reason, cause = e)
                 attempt++
@@ -1677,6 +1704,20 @@ class AgentLoop(
                 delay(wait)
             }
         }
+    }
+
+    /**
+     * Counts a failed attempt the provider billed (#529): one it had started answering ([AttemptSpend.billed]). In the
+     * task budget, priced as the model it went to, and as an [AgentEvent.AttemptBilled] for the usage records.
+     */
+    private suspend fun FlowCollector<AgentEvent>.billFailed(spend: AttemptSpend, request: ChatRequest, serving: Serving, budget: RunBudget?) {
+        spend.billed(request).forEach { bill(it, serving, budget) }
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.bill(usage: TokenUsage, serving: Serving, budget: RunBudget?) {
+        val (providerId, model) = serving.servedBy
+        budget?.record(usage, providerId, model)
+        emit(AgentEvent.AttemptBilled(usage, providerId, model))
     }
 
     /**
@@ -2498,7 +2539,8 @@ class AgentLoop(
         } catch (e: CancellationException) {
             throw e
         } catch (e: ToolException) {
-            ToolResult.error(e.message.orEmpty())
+            // A ToolException without words still says it failed: an empty error result is refused by Anthropic (#526).
+            ToolResult.error(e.message?.takeIf { it.isNotBlank() } ?: TOOL_FAILED_SILENTLY)
         } catch (e: Exception) {
             ToolResult.error("${e::class.simpleName}: ${e.message}")
         }

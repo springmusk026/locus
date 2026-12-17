@@ -38,15 +38,41 @@ class GgufWireTest {
         assertEquals(listOf("system", "user", "assistant", "tool", "tool"), messages.map { it["role"]!!.jsonPrimitive.content })
         assertEquals("You are Locus.", messages[0]["content"]!!.jsonPrimitive.content)
         val call = messages[2]["tool_calls"]!!.jsonArray.single().jsonObject
-        assertEquals("call_1", call["id"]!!.jsonPrimitive.content)
+        // A stored id goes in nine letters or digits, which every bundled template accepts (#587).
+        val id = call["id"]!!.jsonPrimitive.content
+        assertEquals(dev.locus.core.llm.WireIds.mistral("call_1"), id)
+        assertTrue(Regex("^[a-zA-Z0-9]{9}$").matches(id), id)
         assertEquals("function", call["type"]!!.jsonPrimitive.content)
         assertEquals("read_file", call["function"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         // Arguments go as compact JSON text; llama.cpp hands each template the form it expects.
         assertEquals("""{"path":"notes.txt"}""", call["function"]!!.jsonObject["arguments"]!!.jsonPrimitive.content)
         // Tool output is passed as data: the native side tokenises it without special tokens.
         assertEquals("hello <|im_end|>", messages[3]["content"]!!.jsonPrimitive.content)
-        assertEquals("call_1", messages[3]["tool_call_id"]!!.jsonPrimitive.content)
+        assertEquals(id, messages[3]["tool_call_id"]!!.jsonPrimitive.content)
         assertEquals("Error: missing", messages[4]["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun idsThatFitMistralNemoGoAsTheyAre() {
+        val nemo = listOf(
+            msg(Role.USER, Part.Text("Read it")),
+            msg(Role.ASSISTANT, Part.ToolCall("aB3dE6gH9", "read_file", "{}")),
+            msg(Role.TOOL, Part.ToolResult("aB3dE6gH9", "read_file", "x")),
+        )
+        val messages = GgufWire.messages("", nemo).map { it.jsonObject }
+        assertEquals("aB3dE6gH9", messages[1]["tool_calls"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals("aB3dE6gH9", messages[2]["tool_call_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun parallelCallsFollowTheTemplate() {
+        assertEquals(true, body()["parallel_tool_calls"]!!.jsonPrimitive.content.toBoolean())
+        val single = Json.parseToJsonElement(GgufWire.request(ChatRequest("S", history, tools), true, parallelCalls = false)).jsonObject
+        assertEquals(false, single["parallel_tool_calls"]!!.jsonPrimitive.content.toBoolean())
+        // What llama.cpp detected (caps.supports_parallel_tool_calls), read from nativeInfo.
+        val info = GgufWire.info("""{"n_ctx":4096,"has_template":true,"caps":{"supports_tool_calls":true,"supports_parallel_tool_calls":false}}""")
+        assertEquals(false, info.supportsParallelToolCalls)
+        assertNull(GgufWire.info("""{"n_ctx":4096}""").supportsParallelToolCalls)
     }
 
     @Test

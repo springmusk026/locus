@@ -2291,6 +2291,8 @@ class AgentRunner @Inject constructor(
                 is AgentEvent.CompactionFailed -> update(conversationId) { it.withProgress(null).withNotice(RunNote.CompactionFailed(event.reason)) }
                 // A summary started in the background that wasn't used was billed: it counts like any other.
                 is AgentEvent.SummaryUnused -> usage.record(dev.locus.core.model.UsageSource.COMPACTION, conversationId, event.providerId, event.model, event.usage, event.durationMs)
+                // A failed attempt the provider billed (#529): recorded as the chat's, with no reply to show it.
+                is AgentEvent.AttemptBilled -> usage.record(dev.locus.core.model.UsageSource.CHAT, conversationId, event.providerId, event.model, event.usage, null)
                 is AgentEvent.Finished -> finished(event.outcome)
                 else -> Unit
             }
@@ -2322,7 +2324,7 @@ class AgentRunner @Inject constructor(
             is Outcome.BudgetStopped -> outcome.reached?.takeIf { r -> r.english == outcome.message }
                 ?.let { r -> state.withNotice(RunNote.BudgetStopped(r)) }
                 ?: state.copy(notice = "${outcome.message} Send a message to go on.")
-            is Outcome.ToolLoopStopped -> state.copy(notice = outcome.loop.message)
+            is Outcome.ToolLoopStopped -> state.withNotice(RunNote.ToolLoopStopped(outcome.loop))
             // Its reply stays in the chat: the title and the other after-turn jobs run for it, as for a finished one.
             is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused)).also { completed = true }
             Outcome.Interrupted -> state.withProgress(null).withNotice(RunNote.TookOver(message = queue.has(conversationId)))

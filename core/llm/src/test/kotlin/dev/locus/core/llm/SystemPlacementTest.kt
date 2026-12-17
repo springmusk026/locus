@@ -36,6 +36,11 @@ import kotlin.test.assertTrue
  * message instead (docs/design/cost.md, "System prompt placement on GPT-6.2 and later").
  */
 class SystemPlacementTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     @BeforeTest
     @AfterTest
     fun reset() {

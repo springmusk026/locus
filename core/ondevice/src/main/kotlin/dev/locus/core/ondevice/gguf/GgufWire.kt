@@ -37,13 +37,15 @@ object GgufWire {
      * The request JSON. [withTools] is false for a chat-only model: its template can't show tools, so
      * none are sent and it answers in plain text. Tools are the same focused list as LiteRT-LM's.
      */
-    fun request(request: ChatRequest, withTools: Boolean, temperature: Double = DEFAULT_TEMPERATURE): String {
+    fun request(request: ChatRequest, withTools: Boolean, temperature: Double = DEFAULT_TEMPERATURE, parallelCalls: Boolean = true): String {
         val tools = if (withTools) OnDeviceText.tools(request) else emptyList()
         val body = buildJsonObject {
             put("messages", messages(request.system, request.messages))
             if (tools.isNotEmpty()) {
                 put("tools", JsonArray(tools.map(::tool)))
-                put("parallel_tool_calls", true)
+                // Several calls in one reply only when the template can show them again: Llama 3.2's raises ("only
+                // supports single tool-calls at once") on a history with two, which would fail every later request (#587).
+                put("parallel_tool_calls", parallelCalls)
             }
             // Thinking costs many tokens at phone speeds; models that always think still stream it as reasoning.
             put("enable_thinking", false)
@@ -92,7 +94,7 @@ object GgufWire {
                     add(
                         buildJsonObject {
                             put("role", "tool")
-                            put("tool_call_id", r.callId)
+                            put("tool_call_id", dev.locus.core.llm.WireIds.mistral(r.callId))
                             put("name", r.toolName)
                             put("content", dev.locus.core.ondevice.OnDeviceText.toolText(r))
                         },
@@ -102,8 +104,13 @@ object GgufWire {
         }
     }
 
+    /**
+     * One call as the template sees it. Its id in nine letters or digits ([dev.locus.core.llm.WireIds.mistral]): new ids
+     * are made that way, and older ones (`call_1`, a cloud model's `toolu_…` after a switch) are mapped, the same way
+     * for the call and its result, since Mistral Nemo's template refuses any other form (#587) and the others take any.
+     */
     private fun toolCall(call: Part.ToolCall): JsonObject = buildJsonObject {
-        put("id", call.id)
+        put("id", dev.locus.core.llm.WireIds.mistral(call.id))
         put("type", "function")
         put(
             "function",
@@ -175,7 +182,15 @@ object GgufWire {
     }
 
     /** What the loaded model's template can do, as llama.cpp detected it ([LlamaNative.nativeInfo]). */
-    data class Info(val contextTokens: Int, val trainedContext: Int, val hasTemplate: Boolean, val supportsToolCalls: Boolean?, val description: String)
+    data class Info(
+        val contextTokens: Int,
+        val trainedContext: Int,
+        val hasTemplate: Boolean,
+        val supportsToolCalls: Boolean?,
+        val description: String,
+        /** `caps.supports_parallel_tool_calls`: whether the template renders a reply with several calls; null when not said. */
+        val supportsParallelToolCalls: Boolean? = null,
+    )
 
     fun info(text: String): Info {
         val o = json.parseToJsonElement(text).jsonObject
@@ -185,6 +200,7 @@ object GgufWire {
             trainedContext = o["n_ctx_train"]?.jsonPrimitive?.intOrNull ?: 0,
             hasTemplate = o["has_template"]?.jsonPrimitive?.booleanOrNull ?: false,
             supportsToolCalls = caps?.get("supports_tool_calls")?.jsonPrimitive?.booleanOrNull,
+            supportsParallelToolCalls = caps?.get("supports_parallel_tool_calls")?.jsonPrimitive?.booleanOrNull,
             description = o["desc"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
     }
