@@ -116,4 +116,30 @@ class BackendLoaderTest {
         assertEquals(speed, recent["final answer"])
         assertNull(recent["reply 0"])
     }
+
+    @Test
+    fun gpuOffAfterACrash_goesStraightToCpuAndSaysWhy() {
+        val attempts = mutableListOf<Accelerator>()
+        val result = BackendLoader.load(skipGpu = true) { attempts += it; FakeEngine(it) }
+        assertEquals(listOf(Accelerator.CPU), attempts, "GPU is never touched once it took Locus down")
+        assertEquals(Accelerator.CPU, result.backend)
+        assertTrue(result.gpuSkipped)
+        assertNull(result.gpuFailure)
+    }
+
+    @Test
+    fun gpuOffAndCpuFails_namesBoth() {
+        val e = assertFailsWith<BackendLoadException> { BackendLoader.load(skipGpu = true) { error("no memory for CPU") } }
+        assertEquals(BackendLoader.GPU_SKIPPED, e.gpuReason)
+        assertEquals("no memory for CPU", e.cpuReason)
+    }
+
+    @Test
+    fun theStatusSaysGpuWasSkipped_untilTheNextLoad() {
+        val tracker = EngineStatusTracker()
+        tracker.loaded("m", LoadedBackend(Unit, Accelerator.CPU, gpuFailure = null, gpuSkipped = true), 10, null)
+        assertTrue(tracker.status.value.gpuSkipped)
+        tracker.loading("m")
+        assertEquals(false, tracker.status.value.gpuSkipped)
+    }
 }

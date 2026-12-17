@@ -27,6 +27,12 @@ internal class ExternalOutbox(
     @Volatile var sendAfterStop = false
     private val saves = Mutex()
 
+    /** Stop & send: [stop] the turn; once the agent ends it as cancelled, the queue goes. */
+    fun stopAndSend(stop: () -> Unit) {
+        sendAfterStop = true
+        stop()
+    }
+
     /**
      * Saves the queue as it stands now; saves go one at a time, each the latest. [transcript]: messages left the queue
      * for the transcript (sent, steered), which is saved first, so a kill between the two never loses them.

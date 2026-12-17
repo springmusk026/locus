@@ -72,7 +72,8 @@ object GgufWire {
      */
     fun messages(system: String, messages: List<Message>): JsonArray = buildJsonArray {
         if (system.isNotBlank()) add(buildJsonObject { put("role", "system"); put("content", system) })
-        messages.forEach { m ->
+        // Turns with nothing in them (a reply that was only reasoning, #494) are left out, as every adapter does.
+        dev.locus.core.llm.EmptyContent.sendable(messages).forEach { m ->
             when (m.role) {
                 Role.USER -> add(
                     buildJsonObject {

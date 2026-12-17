@@ -133,8 +133,10 @@ class AgentChatsListedTest {
         // The transcript's JSON keys aren't text.
         assertTrue(g.conversations.searchListed("type").isEmpty())
         assertTrue(g.conversations.searchListed("key").isEmpty())
-        // Hits from transcripts carry no snippet; Locus's own chats still do.
-        assertNull(g.conversations.searchListed("daemon").single().message)
+        // Hits from transcripts carry a snippet of the matching message, as Locus's own chats do.
+        val hit = assertNotNull(g.conversations.searchListed("daemon").single().message)
+        assertEquals("the gradle daemon died", hit.snippet.text)
+        assertEquals("u0", hit.id)
         assertNotNull(g.conversations.searchListed("lisbon").single { it.conversation.id == own }.message)
         // Titles of agent chats match on single letters as titles do.
         assertTrue(g.conversations.searchListed("u").any { it.conversation.title == "Untouched agent chat" })
@@ -145,6 +147,7 @@ class AgentChatsListedTest {
         val g = graph()
         g.script(ScriptedProvider.text("This must not be asked for."))
         val agent = g.agentChat("Fix the build")
+        val created = g.database.externalAgentChatDao.get(agent)!!.transcript
 
         g.runner.send(agent, "hello")
         // A send to it starts nothing that lasts; wait until no run holds a slot.
@@ -157,7 +160,7 @@ class AgentChatsListedTest {
         assertTrue(g.requests.none { it.url.host == "llm.test" })
         // Still an agent chat with its own transcript, untouched.
         assertTrue(g.conversations.get(agent)!!.external)
-        assertEquals("{}", g.database.externalAgentChatDao.get(agent)!!.transcript)
+        assertEquals(created, g.database.externalAgentChatDao.get(agent)!!.transcript)
     }
 
     @Test

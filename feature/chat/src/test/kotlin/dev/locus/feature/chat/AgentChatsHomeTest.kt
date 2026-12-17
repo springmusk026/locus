@@ -93,7 +93,9 @@ class AgentChatsHomeTest {
         f.vm.search("daemon")
         val found = f.vm.ready { it.query == "daemon" && !it.searchPending }
         assertEquals(listOf(agent), found.rows.map { it.conversation.id })
-        assertNull(found.hits.getValue(agent).message)
+        // With the matching words, which open the chat at that message.
+        assertEquals("u0", found.hits.getValue(agent).message?.id)
+        assertEquals("the gradle daemon died", found.hits.getValue(agent).message?.snippet?.text)
         f.vm.search(null)
 
         f.vm.setPinned(agent, true)

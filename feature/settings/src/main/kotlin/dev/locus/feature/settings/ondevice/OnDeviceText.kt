@@ -49,8 +49,11 @@ internal fun backendText(resources: Resources, status: EngineStatus, modelId: St
         ?: return status.lastError?.let { resources.getString(R.string.settings_ondevice_engine_load_failed, it.take(80)) }
             ?: resources.getString(R.string.settings_ondevice_engine_not_loaded)
     val gpuFailure = status.gpuFailure.takeIf { backend == Accelerator.CPU }
-    val running = if (gpuFailure != null) resources.getString(R.string.settings_ondevice_engine_running_gpu_failed, backend.name, gpuFailure)
-    else resources.getString(R.string.settings_ondevice_engine_running, backend.name)
+    val running = when {
+        status.gpuSkipped && backend == Accelerator.CPU -> resources.getString(R.string.settings_ondevice_engine_running_gpu_off, backend.name)
+        gpuFailure != null -> resources.getString(R.string.settings_ondevice_engine_running_gpu_failed, backend.name, gpuFailure)
+        else -> resources.getString(R.string.settings_ondevice_engine_running, backend.name)
+    }
     val rate = status.lastTurn?.let { turn -> turn.decodePerSecond?.let { rateText(resources, it, estimate = !turn.measured) } }
     return listOfNotNull(running, rate).joinToString(" · ")
 }

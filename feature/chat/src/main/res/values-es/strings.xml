@@ -49,6 +49,10 @@
     <string name="chat_error_chatgpt_plan_unavailable">El uso del plan de ChatGPT no está disponible ahora mismo (HTTP 503). Inténtalo de nuevo en un momento.</string>
     <string name="chat_error_unexplained">%1$s terminó la respuesta con un error y no dio ningún motivo.</string>
     <string name="chat_error_unexplained_with_id">%1$s terminó la respuesta con un error y no dio ningún motivo (id de solicitud %2$s).</string>
+    <string name="chat_error_empty_content_refused">%1$s rechazó este chat porque uno de sus mensajes no tiene texto (HTTP %2$s). Locus quitó los mensajes vacíos y lo volvió a enviar en la forma más estricta, y aun así lo rechazó. Otro modelo puede seguir con este chat, o empieza uno nuevo.</string>
+    <string name="chat_error_reasoning_only">%1$s solo devolvió su razonamiento, sin respuesta. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
+    <string name="chat_error_empty_reply">%1$s devolvió una respuesta vacía. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
+    <string name="chat_error_output_limit_no_answer">%1$s llegó a su límite de salida antes de dar una respuesta, probablemente mientras razonaba. Baja el esfuerzo de razonamiento o elige otro modelo.</string>
     <string name="chat_error_overflow">Esta tarea ya no cabe en la ventana de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarea ya no cabe en la ventana de contexto de %1$s, ni siquiera tras resumir los mensajes anteriores.</string>
     <string name="chat_error_overflow_next">Empieza un chat nuevo para el resto (el agente de allí puede leer este con chat_history_read) o cambia a un modelo con una ventana mayor.</string>
@@ -2142,6 +2146,8 @@
     <string name="external_tool_terminal">Lo ejecutó en un terminal propio; la salida no se muestra aquí.</string>
     <string name="external_notice_stopped">Detenido</string>
     <string name="external_notice_refused">El agente se negó a continuar</string>
+    <string name="external_receipt_refused">El agente se negó</string>
+    <string name="external_receipt_turn">Turno: %1$s</string>
     <string name="external_notice_limit">El agente llegó a su límite en este turno</string>
     <string name="external_notice_resumed">Reconectado a la misma sesión</string>
     <string name="external_notice_new_session">Reconectado en una sesión nueva: el agente no recuerda los mensajes de arriba</string>

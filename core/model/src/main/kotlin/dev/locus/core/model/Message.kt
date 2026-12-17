@@ -126,6 +126,16 @@ sealed interface Part {
     @Serializable
     @SerialName("system_in_input")
     data object SystemInInput : Part
+
+    /**
+     * On a Chat Completions assistant turn whose request used the strict content shape: the provider had refused
+     * an empty message in this chat (`content_required`, #494), so tool-call-only turns carry `""` rather than
+     * null and consecutive user messages are merged. A chat keeps that shape while any turn of it in the
+     * request has this record (core/llm `EmptyContent.strict`). Never shown and never sent as content.
+     */
+    @Serializable
+    @SerialName("strict_content")
+    data object StrictContent : Part
 }
 
 /**

@@ -695,7 +695,25 @@ interface TaskRunDao {
     /** Tasks never finished: running now, or cut off when the app was killed. */
     @Query("SELECT * FROM task_runs WHERE endedAt IS NULL")
     suspend fun open(): List<TaskRunEntity>
+
+    /** Closes a coding agent's turn [id] with how it ended and the cost the agent reported for it. */
+    @Query("UPDATE task_runs SET endedAt = :endedAt, outcome = :outcome, detail = :detail, cost = :cost, currency = :currency WHERE id = :id")
+    suspend fun finishTurn(id: String, endedAt: Long, outcome: String, detail: String?, cost: Double?, currency: String?)
+
+    /**
+     * What coding agents reported their turns cost since [from], by agent and currency: their own bill, kept apart
+     * from Locus's provider spend (docs/design/external-agents.md, "After a turn").
+     */
+    @Query(
+        "SELECT e.agentId AS agentId, r.currency AS currency, SUM(r.cost) AS cost, COUNT(*) AS turns FROM task_runs r " +
+            "JOIN external_agent_chats e ON e.conversationId = r.conversationId " +
+            "WHERE r.cost IS NOT NULL AND r.startedAt >= :from GROUP BY e.agentId, r.currency ORDER BY cost DESC",
+    )
+    fun observeAgentSpend(from: Long): Flow<List<AgentSpendRow>>
 }
+
+/** A coding agent's reported cost over a period, in one currency ([TaskRunDao.observeAgentSpend]). */
+data class AgentSpendRow(val agentId: String, val currency: String?, val cost: Double, val turns: Int)
 
 /** A helper chat's model request, without content, for its parent's task receipts. Read-only projection. */
 data class HelperUsageRow(

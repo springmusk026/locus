@@ -46,6 +46,42 @@ class AnalyticsViewModelTest {
         return vm
     }
 
+    @Test
+    fun `coding agents' reported cost shows by agent for the period, apart from Locus's spend`() = runTest {
+        val custom = dev.locus.core.model.CustomAgent("fake-agent", "Fake", "fake-acp")
+        val provider = dev.locus.core.model.ProviderConfig("a", "Anthropic", dev.locus.core.model.ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-test")
+        val g = TestGraph(
+            backgroundScope, AppSettings(customAgents = listOf(custom), providers = listOf(provider), defaultProviderId = "a", modelCatalog = true),
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        g.http = { respond(CATALOG, HttpStatusCode.OK) }
+        // Locus's own spend: $3 of input on its provider.
+        val usage = kotlinx.serialization.json.Json.encodeToString(dev.locus.core.model.TokenUsage.serializer(), dev.locus.core.model.TokenUsage(input = 1_000_000, output = 0))
+        g.database.usageEventDao.insert(dev.locus.core.database.UsageEventEntity(0, null, "title", System.currentTimeMillis(), "a", "claude-test", usage, null))
+        val repository = AnalyticsRepository(
+            g.database.messageDao, g.database.auditDao, g.database.conversationDao, g.settingsRepository, g.tasks, g.database.usageEventDao, g.directory,
+        )
+        val id = g.externalAgents.create(custom.id, projectId = null, hostId = null)
+        val now = System.currentTimeMillis()
+        g.agentTurns.clock = { now }
+        val run = assertNotNull(g.agentTurns.begin(id, "u0"))
+        g.agentTurns.finish(run, dev.locus.core.model.TaskOutcome.DONE, null, 0.25 to "USD")
+        // A turn long before the week counts only in All.
+        g.agentTurns.clock = { now - 60L * 24 * 3_600_000 }
+        g.agentTurns.finish(assertNotNull(g.agentTurns.begin(id, "u2")), dev.locus.core.model.TaskOutcome.DONE, null, 1.0 to "USD")
+
+        val vm = host.add(AnalyticsViewModel(repository, SavedStateHandle(), g.directory, settings = g.settingsRepository, agentTurns = g.agentTurns))
+        backgroundScope.launch { vm.uiState.collect {} }
+        assertEquals(listOf(AgentSpendLine(custom.id, "Fake", 0.25, "USD", 1)), vm.uiState.first { it.agents.isNotEmpty() }.agents)
+        vm.setPeriod(AnalyticsPeriod.All)
+        assertEquals(listOf(AgentSpendLine(custom.id, "Fake", 1.25, "USD", 2)), vm.uiState.first { it.agents.firstOrNull()?.turns == 2 }.agents)
+        // Never part of Locus's own spend: that stays the $3 its provider cost.
+        val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(20_000) { vm.uiState.first { it.report?.period == AnalyticsPeriod.All && it.report!!.cost.period.usd > 0 }.report!! }
+        }
+        assertEquals(3.0, report.cost.period.usd, 1e-9)
+    }
+
     /** Runs "Turn on prices" to the end and returns the state the card then shows. */
     private suspend fun AnalyticsViewModel.turnOnAndWait(expected: PricesSetup): AnalyticsUiState {
         assertNotNull(turnOnPrices(), "a tap while idle starts it").join()

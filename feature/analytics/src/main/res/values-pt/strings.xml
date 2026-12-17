@@ -138,6 +138,13 @@
     </plurals>
     <string name="analytics_cost_note_priced">Pelos preços de tabela do models.dev; a cobrança do seu provedor pode ser diferente.</string>
     <string name="analytics_locked_chat">Chat bloqueado</string>
+    <string name="analytics_section_agents">Agentes de código</string>
+    <string name="analytics_agents_note">O que os agentes de código disseram que seus turnos custaram, nos planos deles. Não entra no gasto do Locus.</string>
+    <plurals name="analytics_agents_turns">
+        <item quantity="one">%1$d turno</item>
+        <item quantity="many">%1$d turnos</item>
+        <item quantity="other">%1$d turnos</item>
+    </plurals>
     <string name="analytics_section_picks">Suas escolhas</string>
     <string name="analytics_picks_note">De Comparar modelos nos chats: quantas vezes você ficou com a resposta de cada modelo. Fica só neste telefone e nunca é enviado.</string>
     <string name="analytics_picks_row_description">%1$s escolhida %2$d, %3$s escolhida %4$d</string>

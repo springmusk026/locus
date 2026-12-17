@@ -98,8 +98,7 @@ fun ExternalChatRoute(
     val attachNotice by viewModel.attachNotice.collectAsStateWithLifecycle()
     // The `@` list: the session folder's files, for an agent on the phone.
     val where = header?.where
-    val projectId = header?.projectId
-    val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
+    val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
     val chrome = ExternalChrome(
         title = title,
@@ -117,6 +116,7 @@ fun ExternalChatRoute(
             found = found,
             state = state,
             changed = changed,
+            receipts = viewModel.receipts.collectAsStateWithLifecycle().value,
             install = install?.takeIf { it.agentId == header?.spec?.id },
             signIn = signIn,
             // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
@@ -262,6 +262,8 @@ internal fun ExternalChatScreen(
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
     /** Told each time a row, or the live text in one, is drawn (tests count redraws with it); null in the app. */
     rowProbe: ((String) -> Unit)? = null,
+    /** Each finished turn's receipt, by the user's message it answered. */
+    receipts: Map<String, dev.locus.core.data.acp.AgentTurnRecord> = emptyMap(),
 ) {
     // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
     val shown = remember(state) { state.forScreen() }
@@ -270,7 +272,9 @@ internal fun ExternalChatScreen(
     val ui = rememberExternalUi(shown, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
     val edit = rememberQueueEdit()
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
-    val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed) { externalRows(shown, changed) }
+    val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
+        externalRows(shown, changed, receipts)
+    }
     val list = rememberLazyListState()
     val follower = rememberTranscriptFollower(
         list = list,

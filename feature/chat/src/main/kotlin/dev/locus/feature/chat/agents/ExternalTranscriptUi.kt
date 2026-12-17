@@ -75,6 +75,7 @@ internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
         }
         is ExternalRow.Notice -> NoticeLine(row.item)
         is ExternalRow.Queued -> QueuedLine(row, parts.agentName, parts.queue)
+        is ExternalRow.Receipt -> TurnReceiptLine(row)
     }
 }
 

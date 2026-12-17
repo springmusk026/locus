@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.ondevice.DeviceMemory
 import dev.locus.core.ondevice.EngineStatus
+import dev.locus.core.ondevice.GpuOff
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceCatalog
@@ -97,6 +98,8 @@ data class DetailUiState(
     val installed: InstalledInfo? = null,
     val engine: EngineStatus = EngineStatus(),
     val isDefault: Boolean = false,
+    /** GPU is off for this model after it took Locus down there; "Try GPU again" clears it. LiteRT-LM models only. */
+    val gpuOff: GpuOff? = null,
     val check: OfferCheck = OfferCheck.Idle,
     val memory: DeviceMemory = DeviceMemory(0, null, 0, false),
     /** A message after an action ("Deleted", "Couldn't unload while replying"). */
@@ -132,15 +135,24 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
 
     private data class Extra(val defaultModel: String? = null, val notice: UiText? = null, val gone: Boolean = false)
 
-    private val local = combine(actions.liteRt.states, actions.engines.status, actions.gguf.models, actions.downloads.downloads) { s, e, g, d -> Local(s, e, g, d) }
+    private val local = combine(actions.liteRt.states, actions.engines.status, actions.gguf.models, actions.downloads.downloads, actions.engines.crashGuard.gpuOff) { s, e, g, d, off -> Local(s, e, g, d, off) }
 
-    private data class Local(val states: Map<String, ModelState>, val engine: EngineStatus, val gguf: List<GgufModel>, val downloads: List<GgufDownload>)
+    private data class Local(
+        val states: Map<String, ModelState>,
+        val engine: EngineStatus,
+        val gguf: List<GgufModel>,
+        val downloads: List<GgufDownload>,
+        val gpuOff: Map<String, GpuOff>,
+    )
 
     val uiState: StateFlow<DetailUiState> = combine(key, remote, local, combine(selected, check, extra, ::Triple)) { k, r, l, (sel, c, x) ->
         if (k == null) return@combine DetailUiState()
         val memory = actions.liteRt.deviceMemory()
         val d = detail(k, r, l, sel, memory)
-        d.copy(check = c, isDefault = d.installed != null && d.installed.modelId == x.defaultModel, notice = x.notice, gone = d.gone || x.gone, engine = l.engine, memory = memory)
+        d.copy(
+            check = c, isDefault = d.installed != null && d.installed.modelId == x.defaultModel, notice = x.notice, gone = d.gone || x.gone,
+            engine = l.engine, memory = memory, gpuOff = d.installed?.let { l.gpuOff[it.modelId] }.takeIf { k is ModelKey.LiteRt },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
     /** Shows [value]; called once per screen with its route's key. */
@@ -262,6 +274,13 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     fun unload() = viewModelScope.launch {
         val ok = actions.unload()
         extra.update { it.copy(notice = UiText.Res(if (ok) R.string.settings_ondevice_notice_unloaded else R.string.settings_ondevice_notice_unload_busy)) }
+    }
+
+    /** "Try GPU again": GPU is first at the model's next load; a copy running on CPU now is unloaded for it. */
+    fun retryGpu() = viewModelScope.launch {
+        val id = installedId() ?: return@launch
+        actions.engines.retryGpu(id)
+        extra.update { it.copy(notice = UiText.Res(R.string.settings_ondevice_notice_gpu_retry)) }
     }
 
     fun benchmark() = viewModelScope.launch {

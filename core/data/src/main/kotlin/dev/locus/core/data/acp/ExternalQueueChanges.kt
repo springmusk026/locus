@@ -49,9 +49,12 @@ internal fun ExternalChatState.sendable(id: String): ExternalQueued? = queue.fir
  * bubbles marked not sent, and it waits with any message before it that didn't go either.
  */
 internal fun ExternalChatState.unanswered(message: ExternalUnsent): ExternalChatState {
-    val last = message.keys.lastOrNull() ?: return this
-    val at = transcript.items.indexOfFirst { it.key == last }
+    val at = message.keys.lastOrNull()?.let { last -> transcript.items.indexOfFirst { it.key == last } } ?: -1
     // Only Locus's notes after it (the agent ended), nothing from the agent.
-    if (at < 0 || transcript.items.drop(at + 1).any { it !is ExternalItem.Notice }) return this
-    return copy(transcript = transcript.markNotSent(message.keys, notSent = true), unsent = unsent?.then(message) ?: message)
+    val answered = at < 0 || transcript.items.drop(at + 1).any { it !is ExternalItem.Notice }
+    return if (answered) this else copy(transcript = transcript.markNotSent(message.keys, notSent = true), unsent = unsent?.then(message) ?: message)
 }
+
+/** The agent answered the prompt with [failure]: its words in the transcript and Retry; the queue waits for the user. */
+internal fun ExternalChatState.failedWith(failure: ExternalFailure): ExternalChatState =
+    copy(transcript = transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, failure.message.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure).holdQueue()

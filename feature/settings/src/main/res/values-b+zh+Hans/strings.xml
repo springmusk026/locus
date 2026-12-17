@@ -1482,4 +1482,30 @@
     <string name="settings_updates_store_resume">继续更新</string>
     <string name="settings_updates_store_immediate_note">Google Play 会以全屏方式安装此更新，然后重启 Locus。</string>
     <string name="settings_updates_store_immediate_busy">Google Play 会以全屏方式安装此更新并重启 Locus，因此会等你的智能体任务完成后再进行。</string>
+
+    <!-- Battery optimisation row, and the on-device crash guard (docs/design/stay-awake.md, ondevice-crash-guard.md) -->
+    <string name="settings_battery_background_section">后台</string>
+    <string name="settings_battery_optimisation_title">电池优化</string>
+    <string name="settings_battery_optimisation_optimised">已优化</string>
+    <string name="settings_battery_optimisation_unrestricted">无限制</string>
+    <string name="settings_battery_optimisation_optimised_subtitle">屏幕关闭时，Android 可能会暂停较长的任务。若要让任务跑完，请把 Locus 设为“无限制”（或“不优化”）。</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">屏幕关闭后，较长的任务也会继续运行。</string>
+    <string name="settings_battery_optimisation_unknown_subtitle">打开 Android 中 Locus 的电池优化设置。</string>
+    <string name="settings_battery_optimisation_note">任务运行期间，Locus 会让处理器保持唤醒并显示通知；任务结束或等待你操作时就会释放。手机进入深度休眠时，Android 的电池优化仍可能暂停任务。Locus 从不替你更改这项设置。</string>
+    <string name="settings_engine_stop_title">Locus 意外关闭</string>
+    <string name="settings_engine_stop_phase_load">在 %2$s 上加载 %1$s 时</string>
+    <string name="settings_engine_stop_phase_generate">在 %1$s 于 %2$s 上回复时</string>
+    <string name="settings_engine_stop_phase_close">在 %2$s 上关闭 %1$s 时</string>
+    <string name="settings_engine_stop_crash">Locus %1$s关闭：设备端引擎崩溃了。</string>
+    <string name="settings_engine_stop_unknown">Locus %1$s关闭，Android 没有记录原因。</string>
+    <string name="settings_engine_stop_memory">Android %1$s关闭了 Locus 以释放内存。请关闭其他应用，或使用更小的模型。</string>
+    <string name="settings_engine_stop_gpu_off">为避免再次发生，%1$s 现在在这台手机的 CPU 上运行：更慢，但更稳定。你可以在 设置 → 模型 → 设备端模型 中再次尝试 GPU。</string>
+    <string name="settings_engine_stop_again">如果再次发生，请重启手机或尝试更小的模型。</string>
+    <string name="settings_ondevice_gpu_off_title">此模型已关闭 GPU</string>
+    <string name="settings_ondevice_gpu_off_load">在 GPU 上加载此模型时 Locus 关闭了（%1$s）。它现在在 CPU 上运行：更慢，但更稳定。</string>
+    <string name="settings_ondevice_gpu_off_generate">此模型在 GPU 上回复时 Locus 关闭了（%1$s）。它现在在 CPU 上运行：更慢，但更稳定。</string>
+    <string name="settings_ondevice_gpu_off_close">从 GPU 卸载此模型时 Locus 关闭了（%1$s）。它现在在 CPU 上运行：更慢，但更稳定。</string>
+    <string name="settings_ondevice_gpu_retry">再次尝试 GPU</string>
+    <string name="settings_ondevice_notice_gpu_retry">Locus 下次加载此模型时会尝试 GPU。</string>
+    <string name="settings_ondevice_engine_running_gpu_off">正在 %1$s 上运行（GPU 曾导致 Locus 关闭，已关闭）</string>
 </resources>

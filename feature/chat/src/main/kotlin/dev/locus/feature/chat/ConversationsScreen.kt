@@ -797,7 +797,7 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
             meta = {
                 val match = hit?.message
                 when {
-                    match != null -> SearchMatch(match)
+                    match != null -> SearchMatch(match, row.agent?.name)
                     row.needsApproval -> StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution)
                     row.running -> WorkingStatusLine(stringResource(R.string.chat_home_working_status))
                     row.interrupted -> StatusLine(stringResource(R.string.chat_home_stopped_early), Tone.Caution)
@@ -856,13 +856,16 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
     }
 }
 
-/** Under a search result's title: the matching words of its newest matching message, then whose and when. */
+/**
+ * Under a search result's title: the matching words of its newest matching message, then whose and when. [agentName]:
+ * an agent chat's agent, who wrote its replies.
+ */
 @Composable
-private fun SearchMatch(match: MessageMatch) {
+private fun SearchMatch(match: MessageMatch, agentName: String? = null) {
     SupportingText(match.snippet.annotated(), style = LocusType.rowSupporting, maxLines = 3)
     SupportingText(
         listOfNotNull(
-            stringResource(if (match.role == Role.USER) R.string.chat_home_you else R.string.chat_brand),
+            if (match.role == Role.USER) stringResource(R.string.chat_home_you) else agentName ?: stringResource(R.string.chat_brand),
             relativeTime(match.createdAt),
             stringResource(R.string.chat_home_other_branch).takeUnless { match.onShownBranch },
         ).joinToString(" · "),

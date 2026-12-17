@@ -38,6 +38,8 @@ data class AcpAgentInfo(
      * claude-agent-acp, a pre-standard extension; codex-acp docs/steering.md).
      */
     val steering: Boolean = false,
+    /** sessionCapabilities.title: `session/set_title` renames a session (protocol/v1/session-titles). */
+    val setTitle: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -63,6 +65,7 @@ data class AcpAgentInfo(
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,
                 steering = o["_meta"].obj()?.get("steering").obj()?.get("supported").bool() == true,
+                setTitle = sessions?.get("title") is JsonObject,
             )
         }
     }
