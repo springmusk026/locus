@@ -236,8 +236,12 @@ so nobody waits; Locus does the same.
   as it was.
 - **Overflow.** A context-overflow error drops it (counted if it came back) and summarises everything:
   keeping the turns after it is what didn't fit.
-- **Where not.** Only on Chat Completions (`Compaction.keepsTurnsAfterSummary`), where Locus replays no
-  reasoning. Keeping turns after a summary is the "keep the tail, rewrite what's before it" shape that
+- **Where not.** Only on Chat Completions (`Compaction.keepsTurnsAfterSummary`), and only when no kept
+  reply carries reasoning bound to what came before it (`Compaction.keptAfterSummary`). Since #527 Locus
+  sends reasoning back on some Chat Completions hosts: DeepSeek's and Kimi's `reasoning_content` is plain
+  text, but OpenRouter's `reasoning_details` carry a `signature` (Claude) or encrypted data
+  (`reasoning.encrypted`, OpenAI and Gemini models) that only holds for the exact history it was written
+  after (core/llm `bindsToPrefix`); a kept reply with either keeps the blocking summary instead. Keeping turns after a summary is the "keep the tail, rewrite what's before it" shape that
   [rewind](rewind.md#prefix-byte-identity-per-provider) avoids: on Anthropic, preserved thinking is
   checked against everything before a thinking block, so rewriting the turns before a kept one would
   invalidate it; the Responses API and the ChatGPT plan replay encrypted reasoning items, which Locus

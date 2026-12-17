@@ -81,13 +81,22 @@ object Compaction {
 
     /**
      * Whether a summary may keep the turns written after the point it covers, word for word after it, on a
-     * model of [format]. Only Chat Completions: the reasoning it sends back on some hosts (core/llm `ChatReasoning`)
-     * is plain text that isn't signed, so a kept turn doesn't depend on the exact transcript before it. Anthropic's preserved thinking is checked against everything before the
+     * model of [format]. Only Chat Completions: a kept turn doesn't depend on the exact transcript before it, except
+     * one whose reasoning sent back is signed or encrypted ([keptAfterSummary] checks each kept reply for that). Anthropic's preserved thinking is checked against everything before the
      * thinking block, and Responses (and the ChatGPT plan) replay encrypted reasoning items, which Locus never sends
      * after a changed prefix (docs/design/rewind.md, "Prefix byte-identity per provider"). On-device models don't
      * compact at a threshold.
      */
     fun keepsTurnsAfterSummary(format: dev.locus.core.model.ApiFormat?): Boolean = format == dev.locus.core.model.ApiFormat.OPENAI_CHAT
+
+    /**
+     * Whether [message] can follow a summary word for word: anything but a model's reply, a reply of a format that
+     * allows it ([keepsTurnsAfterSummary]), and not one whose reasoning sent back is signed or encrypted against the
+     * transcript before it (OpenRouter's `reasoning_details` for Claude, Gemini, OpenAI models; core/llm `bindsToPrefix`).
+     */
+    fun keptAfterSummary(message: Message): Boolean =
+        message.role != Role.ASSISTANT || message.format == null ||
+            (keepsTurnsAfterSummary(message.format) && !dev.locus.core.llm.bindsToPrefix(message.rawPayload))
 
     /** A reply shorter than this isn't a summary. */
     const val MIN_SUMMARY_CHARS = 40

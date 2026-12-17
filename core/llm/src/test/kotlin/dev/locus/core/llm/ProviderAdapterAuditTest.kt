@@ -258,4 +258,22 @@ class ProviderAdapterAuditTest {
         model("high").stream(request).toList()
         assertTrue("\"high\"" in bodies.last())
     }
+
+    @Test
+    fun `an error about reasoning sent back doesn't cost the effort setting`() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            if (bodies.size == 1) {
+                respond(ByteReadChannel("""{"error":{"message":"reasoning_content is required","param":"reasoning_content"}}"""), HttpStatusCode.BadRequest, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond(ByteReadChannel(sse(null to """{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""", null to "[DONE]")), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        })
+        val model = OpenAiChatModel(client, ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "gpt-6", effort = "high"), "k")
+        val request = ChatRequest("s", kimiHistory.take(1), emptyList())
+        runCatching { model.stream(request).toList() }
+        model.stream(request).toList()
+        assertTrue(bodies.all { "\"high\"" in it }, "effort is neither dropped nor remembered as refused")
+    }
 }

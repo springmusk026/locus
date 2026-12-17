@@ -19,21 +19,19 @@ import kotlinx.serialization.json.JsonObject
 internal fun streamError(provider: String, error: JsonObject): LlmException {
     val body = LlmJson.encodeToString(JsonObject.serializer(), JsonObject(mapOf("error" to error)))
     val code = error.string("code")?.trim()?.takeIf { it.isNotEmpty() }
-    code?.toIntOrNull()?.let { return httpError(provider, it, body) }
     val type = error.string("type")?.trim()?.takeIf { it.isNotEmpty() }
     val message = error.string("message")?.trim()?.takeIf { it.isNotEmpty() }
-    if (code == null && type == null && message == null) {
-        return LlmException("$provider stream error with no details.", retryable = true, kind = LlmFailure.TRANSIENT, rawBody = body)
+    val status = code?.toIntOrNull()
+    return when {
+        status != null -> httpError(provider, status, body)
+        code == null && type == null && message == null ->
+            LlmException("$provider stream error with no details.", retryable = true, kind = LlmFailure.TRANSIENT, rawBody = body)
+        else -> {
+            // The code is the more specific of the two; a code the table doesn't know may still have a type it does.
+            val kind = responsesFailure(code, message).takeUnless { it == LlmFailure.OTHER } ?: responsesFailure(type, message)
+            LlmException("$provider stream error: ${message ?: code ?: type}", retryable = kind in RETRYABLE, kind = kind, rawBody = body, errorCode = code ?: type)
+        }
     }
-    // The code is the more specific of the two; a code the table doesn't know may still have a type it does.
-    val kind = responsesFailure(code, message).takeUnless { it == LlmFailure.OTHER } ?: responsesFailure(type, message)
-    return LlmException(
-        "$provider stream error: ${message ?: code ?: type}",
-        retryable = kind in RETRYABLE,
-        kind = kind,
-        rawBody = body,
-        errorCode = code ?: type,
-    )
 }
 
 private val RETRYABLE = setOf(LlmFailure.TRANSIENT, LlmFailure.RATE_LIMIT, LlmFailure.OVERLOADED)

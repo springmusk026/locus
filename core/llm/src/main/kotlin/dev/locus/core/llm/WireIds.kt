@@ -78,7 +78,7 @@ object WireIds {
         val out = StringBuilder(length)
         var i = 0
         while (out.length < length) {
-            out.append(ALPHABET[(bytes[i % bytes.size].toInt() and 0xff) % ALPHABET.length])
+            out.append(ALPHABET[(bytes[i % bytes.size].toInt() and BYTE_MASK) % ALPHABET.length])
             i++
         }
         return out.toString()
@@ -87,6 +87,7 @@ object WireIds {
     private val ANTHROPIC_ID = Regex("^[a-zA-Z0-9_-]+$")
     private val MISTRAL_ID = Regex("^[a-zA-Z0-9]{9}$")
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private const val BYTE_MASK = 0xff
     private const val MISTRAL_LENGTH = 9
     private const val OPENAI_MAX = 40
     private const val ANTHROPIC_MAX = 64

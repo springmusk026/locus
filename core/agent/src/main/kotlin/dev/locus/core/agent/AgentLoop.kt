@@ -1082,8 +1082,12 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
         // This step's results, and what came after them: the after-edit rules' output, images.
         val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
-        // A server that reports no usage (#528): estimated from the request and the reply, or the threshold never comes.
-        val used = turn.usage ?: UsageEstimate.of(sent, turn.text.length + turn.toolCalls.sumOf { it.argumentsJson.length })
+        // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
+        // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
+        val used = turn.usage ?: UsageEstimate.of(
+            ChatRequest(conversation.systemPrompt, transcript.take(tailFrom).map { it.forModel() }, specsFor(conversation.id)),
+            outputChars = 0,
+        )
         val context = used.context + pending
         // Not again right after one: if the summary alone is that big, another won't help.
         if (step > compactedAtStep + 1 && Compaction.due(used, setup, pending)) {
@@ -1093,11 +1097,14 @@ class AgentLoop(
                 compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = false)
             if (compacted) compactedAtStep = step
             early.tried = false
-        } else if (setup.background && !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES &&
-            Compaction.keepsTurnsAfterSummary(serving.model.format) && Compaction.due(used, setup, pending, early = true)
-        ) {
+        } else if (setup.background && startsEarly(s) && Compaction.due(used, setup, pending, early = true)) {
             startEarly(s, turn, setup, context)
         }
+    }
+
+    /** Whether a summary may start in the background now: not right after one, with enough to summarise, on a model that keeps turns. */
+    private fun startsEarly(s: StepRun): Boolean = with(s) {
+        !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES && Compaction.keepsTurnsAfterSummary(serving.model.format)
     }
 
     /**
@@ -1527,7 +1534,7 @@ class AgentLoop(
             // The turns kept after it must not depend on the exact transcript before them (preserved thinking,
             // encrypted reasoning): neither the model serving now nor any kept reply.
             Compaction.keepsTurnsAfterSummary(serving.model.format) &&
-            kept.all { it.role != Role.ASSISTANT || it.format == null || Compaction.keepsTurnsAfterSummary(it.format) } &&
+            kept.all(Compaction::keptAfterSummary) &&
             // What came after it, plus its view, leaves a context well under the threshold.
             context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow))) <=
             limit * Compaction.KEPT_AFTER_SHARE
@@ -1659,6 +1666,8 @@ class AgentLoop(
                 }
                 stopThinking()
                 val turn = completed ?: throw LlmException("The stream ended without a response.", retryable = true)
+                // Requests that failed on one key before another answered (KeyPool) were billed too.
+                spend.abandoned().forEach { bill(it, serving, budget) }
                 val doneAt = clock()
                 val kept = reasoning.toString().trim().takeIf { it.isNotEmpty() }
                     ?.let { Part.Reasoning(it, (thinkingUntil ?: clock()) - (thinkingFrom ?: clock())) }
@@ -1702,7 +1711,10 @@ class AgentLoop(
      * task budget, priced as the model it went to, and as an [AgentEvent.AttemptBilled] for the usage records.
      */
     private suspend fun FlowCollector<AgentEvent>.billFailed(spend: AttemptSpend, request: ChatRequest, serving: Serving, budget: RunBudget?) {
-        val usage = spend.billed(request) ?: return
+        spend.billed(request).forEach { bill(it, serving, budget) }
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.bill(usage: TokenUsage, serving: Serving, budget: RunBudget?) {
         val (providerId, model) = serving.servedBy
         budget?.record(usage, providerId, model)
         emit(AgentEvent.AttemptBilled(usage, providerId, model))

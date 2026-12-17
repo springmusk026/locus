@@ -97,6 +97,36 @@ class BilledAttemptsTest {
         assertTrue(estimated.input > 0, "the request it sent is estimated")
     }
 
+    @Test
+    fun `a key that failed after reporting its input is counted when the next key answers`() = runTest {
+        // A key pool moves to its next key when the first fails before anything streamed: one attempt, two requests.
+        val first = TokenUsage(input = 80_000, output = 0)
+        val model = Model(
+            listOf {
+                emit(ChatEvent.UsageSoFar(first))
+                emit(ChatEvent.UsageSoFar(TokenUsage(input = 80_000, output = 0)))
+                emit(done())
+            },
+        )
+        val budget = RunBudget(TaskBudget(tokens = 10_000_000))
+        val events = loop(model, budget).run(conversation, listOf(user)).toList()
+        assertEquals(first, events.filterIsInstance<AgentEvent.AttemptBilled>().single().usage)
+        assertEquals(TaskBudget.budgetTokens(first) + TaskBudget.budgetTokens(TokenUsage(1_000, 100)), budget.meter().tokens)
+    }
+
+    @Test
+    fun `signed or encrypted reasoning isn't kept word for word after a summary`() {
+        fun reply(raw: String?) = Message("a", "c", Role.ASSISTANT, listOf(Part.Text("ok")), 0, format = ApiFormat.OPENAI_CHAT, rawPayload = raw)
+        val signed = """{"reasoning_replay":{"source":"openrouter.ai|anthropic/claude","details":[{"type":"reasoning.text","text":"t","signature":"sig"}]}}"""
+        val encrypted = """{"reasoning_replay":{"source":"openrouter.ai|openai/gpt","details":[{"type":"reasoning.encrypted","data":"x"}]}}"""
+        val plain = """{"reasoning_replay":{"source":"api.deepseek.com|deepseek-v4","field":"reasoning_content","text":"t"}}"""
+        assertTrue(Compaction.keptAfterSummary(reply(null)))
+        assertTrue(Compaction.keptAfterSummary(reply(plain)))
+        assertTrue(!Compaction.keptAfterSummary(reply(signed)))
+        assertTrue(!Compaction.keptAfterSummary(reply(encrypted)))
+        assertTrue(Compaction.keptAfterSummary(user))
+    }
+
     private class Big : Tool {
         override val risk = ToolRisk.READ
         override val spec = ToolSpec("big", "test", ObjectSchema().build())

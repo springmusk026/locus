@@ -66,17 +66,20 @@ internal object ChatReasoning {
         /** A detail chunk joins the one before it when it continues the same block (same `index` and `type`). */
         private fun addDetail(item: JsonObject) {
             val last = details.lastOrNull()
-            val index = item["index"]
-            if (last == null || index == null || last["index"] != index || last.string("type") != item.string("type")) {
+            if (last == null || !continues(last, item)) {
                 details += item
                 return
             }
-            details[details.lastIndex] = JsonObject(
-                last + item.mapValues { (k, v) ->
-                    val before = last.string(k)
-                    if (k in JOINED && before != null && v is JsonPrimitive && v.isString) JsonPrimitive(before + v.content) else v
-                },
-            )
+            details[details.lastIndex] = JsonObject(last + item.mapValues { (k, v) -> joined(k, last.string(k), v) })
+        }
+
+        private fun continues(last: JsonObject, item: JsonObject): Boolean =
+            item["index"] != null && last["index"] == item["index"] && last.string("type") == item.string("type")
+
+        /** A text field's chunk after the text before it; any other field as the later chunk has it. */
+        private fun joined(key: String, before: String?, value: JsonElement): JsonElement {
+            val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            return if (key in JOINED && before != null && text != null) JsonPrimitive(before + text) else value
         }
 
         /** What the turn keeps, or null when there is nothing to send back. */
@@ -99,13 +102,17 @@ internal object ChatReasoning {
 
     /** The field and value to put on the assistant message rebuilt from [raw], when [source] wrote it. */
     fun replay(raw: String?, source: String): Pair<String, JsonElement>? {
-        val obj = raw?.let { runCatching { LlmJson.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return null
-        val kept = obj[KEY] as? JsonObject ?: return null
-        if (kept.string("source") != source) return null
-        (kept["details"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { return "reasoning_details" to it }
-        val text = (kept["text"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() } ?: return null
+        val kept = raw?.let { runCatching { LlmJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+            ?.get(KEY) as? JsonObject
+        if (kept == null || kept.string("source") != source) return null
+        val details = (kept["details"] as? JsonArray)?.takeIf { it.isNotEmpty() }
+        val text = (kept["text"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
         val field = kept.string("field")?.takeIf { it in TEXT_FIELDS } ?: TEXT_FIELDS.first()
-        return field to JsonPrimitive(text)
+        return when {
+            details != null -> "reasoning_details" to details
+            text != null -> field to JsonPrimitive(text)
+            else -> null
+        }
     }
 
     /**
@@ -113,14 +120,28 @@ internal object ChatReasoning {
      * ask for more of it (DeepSeek's "reasoning_content … must be passed back" wants it on a turn that has none, which
      * sending less can't fix).
      */
-    fun refuses(errorText: String): Boolean {
-        val text = errorText.lowercase()
-        return REPLAY_FIELDS.any { it in text } && WANTS_MORE.none { it in text }
-    }
+    fun refuses(errorText: String): Boolean = named(errorText) && WANTS_MORE.none { it in errorText.lowercase() }
+
+    /** Whether error words name a field reasoning is sent back in. */
+    fun named(errorText: String): Boolean = errorText.lowercase().let { text -> REPLAY_FIELDS.any { it in text } }
 
     /** Where servers put reasoning text in a delta, in the order they're read. */
     private val TEXT_FIELDS = listOf("reasoning_content", "reasoning")
     private val REPLAY_FIELDS = listOf("reasoning_content", "reasoning_details")
     private val JOINED = setOf("text", "summary", "data")
     private val WANTS_MORE = listOf("missing", "must be passed", "required")
+}
+
+/**
+ * Whether a Chat Completions turn's stored payload ([dev.locus.core.model.Message.rawPayload]) carries reasoning that
+ * is checked against what came before it: OpenRouter's `reasoning_details` with a `signature` (Claude) or encrypted
+ * data (`reasoning.encrypted`). Such a turn can't be kept word for word after a summary that changes the transcript
+ * before it (core/agent `Compaction.keepsTurnsAfterSummary`).
+ */
+fun bindsToPrefix(raw: String?): Boolean {
+    val kept = raw?.takeIf { ChatReasoning.KEY in it }
+        ?.let { runCatching { LlmJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+        ?.get(ChatReasoning.KEY) as? JsonObject
+    val details = kept?.get("details") as? JsonArray ?: return false
+    return details.any { d -> (d as? JsonObject)?.let { !it.string("signature").isNullOrEmpty() || it.string("type") == "reasoning.encrypted" } == true }
 }

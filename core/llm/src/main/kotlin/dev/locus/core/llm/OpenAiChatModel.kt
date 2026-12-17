@@ -113,13 +113,11 @@ class OpenAiChatModel(
         var strictContent = EmptyContent.strict(request.messages)
 
         /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
-        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean {
-            val lower = body.lowercase()
+        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || reshape(body, strictSent)
+
+        /** The strict content shape, or the request without strict schemas; false when [body] blames neither. */
+        private fun reshape(body: String, strictSent: Boolean): Boolean {
             when {
-                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false.also { reject(RejectedFields.Field.USAGE) }
-                reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
-                withEffort && refusesReasoningField(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
-                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
                 !strictContent && EmptyContent.refuses(body) -> strictContent = true
                 strictSent && StrictFallback.refuses(body) -> {
                     sending = StrictFallback.loose(request)
@@ -129,6 +127,22 @@ class OpenAiChatModel(
             }
             return true
         }
+
+        /** Leaves out the optional field [body] refuses, remembered ([RejectedFields]); false when it names none. */
+        private fun dropOptional(body: String, reasoningSent: Boolean): Boolean {
+            val lower = body.lowercase()
+            when {
+                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false.also { reject(RejectedFields.Field.USAGE) }
+                reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
+                // Not an error about reasoning sent back, whose field names start the same way.
+                withEffort && refusesEffort(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
+                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
+                else -> return false
+            }
+            return true
+        }
+
+        private fun refusesEffort(body: String) = refusesReasoningField(body) && !ChatReasoning.named(body)
 
         private fun reject(field: RejectedFields.Field, detail: String = "") = RejectedFields.reject(config, field, detail)
 
