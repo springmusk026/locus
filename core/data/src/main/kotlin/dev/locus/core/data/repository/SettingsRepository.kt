@@ -242,6 +242,13 @@ class SettingsRepository @Inject constructor(
         )
     }
 
+    /** Forgets the "Allow for this chat" approvals of every chat in [conversationIds] (a chat deleted with its helpers), in one write. */
+    suspend fun forgetChatApprovals(conversationIds: Collection<String>) {
+        val ids = conversationIds.toSet()
+        if (ids.isEmpty()) return
+        store.updateData { s -> s.copy(rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids }) }
+    }
+
     /** Settings → Phone: the calendar Locus may change (docs/design/phone-integrations.md). */
     suspend fun setPhone(transform: (dev.locus.core.model.PhoneSettings) -> dev.locus.core.model.PhoneSettings) =
         store.updateData { it.copy(phone = transform(it.phone)) }

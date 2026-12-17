@@ -656,10 +656,15 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * the usual environment inside Linux (it can't replace what proot needs, and never reaches proot
      * or Android's loader: [GuestLaunch.piped]); values aren't logged anywhere.
      * The process sees the distro plus /workspace, like every other command, and ends with Locus.
+     * A caller cancelled while it starts never gets it, so it's stopped here rather than left running ([PipedLife.startOwned], #533).
      */
     suspend fun startPiped(command: String, extraEnv: Map<String, String>, cwd: String = "/workspace"): java.lang.Process {
         if (!isInstalled) throw LinuxNotInstalledException((_status.value as? LinuxStatus.Unavailable)?.reason)
-        return withContext(Dispatchers.IO) {
+        return PipedLife.startOwned(start = { spawnPiped(command, extraEnv, cwd) }, stop = { stopPiped(it) })
+    }
+
+    private suspend fun spawnPiped(command: String, extraEnv: Map<String, String>, cwd: String): java.lang.Process =
+        withContext(Dispatchers.IO) {
             linkSharedLibraries()
             tmp.mkdirs()
             workspace.mkdirs()
@@ -675,7 +680,6 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                     if (extraEnv.isNotEmpty()) secretHolders += it
                 }
         }
-    }
 
     /**
      * Stops a [startPiped] process the way the MCP stdio spec asks: close its input, wait for it to
