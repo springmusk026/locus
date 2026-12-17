@@ -86,12 +86,12 @@ object CompletionCheck {
         val task = task(transcript)
         val todos = Todos.latest(task).orEmpty().filter { it.status == TodoStatus.PENDING || it.status == TodoStatus.IN_PROGRESS }
 
-        val results = transcript.asSequence().filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+        val results = dev.locus.core.model.ToolPairs.results(transcript)
         // Every call that has a result, in order, with the index of the message it's in.
         val taskFrom = transcript.size - task.size
         val calls = transcript.withIndex().filter { it.value.role == Role.ASSISTANT }.flatMap { (i, m) ->
             m.toolCalls.mapNotNull { c ->
-                val r = results[c.id] ?: return@mapNotNull null
+                val r = results[dev.locus.core.model.ToolPairs.key(m.id, c.id)] ?: return@mapNotNull null
                 val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
                 Call(i, name, args, r)
             }

@@ -319,7 +319,7 @@ class TelegramRemoteTest {
         val answers = mutableListOf<Pair<String, Boolean>>()
         val tasks = mutableListOf<String>()
         var off = false
-        var pending = mutableSetOf("call1")
+        var pending = mutableSetOf(ApprovalKeys.of("chat", "call1"))
 
         /** How many task() calls throw (before handing anything over) before they succeed. */
         var failures = 0
@@ -382,7 +382,8 @@ class TelegramRemoteTest {
         assertEquals(listOf("message", "callback_query"), firstPoll["allowed_updates"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(43L, channel.offset)
 
-        assertEquals(listOf("call1" to true), host.answers)
+        // The press names the card by its key: chat and call (#521).
+        assertEquals(listOf(ApprovalKeys.of("chat", "call1") to true), host.answers)
         val toasts = seen.filter { it.method() == "answerCallbackQuery" }.map { it.json() }
         assertEquals(listOf("evil", "q1", "q2"), toasts.map { it["callback_query_id"]!!.jsonPrimitive.content })
         assertEquals("Allowed from Telegram.", toasts[1]["text"]!!.jsonPrimitive.content)
@@ -417,11 +418,11 @@ class TelegramRemoteTest {
         val http = HttpClient(MockEngine { req -> seen += req; respond("""{"ok":true,"result":{"message_id":9}}""") })
         val channel = TelegramRemote.Channel(http, FakeHost(), pause = pause)
         channel.offer(target, request())
-        channel.withdraw(target, "call1", "Answered in Locus.")
+        channel.withdraw(target, request().key, "Answered in Locus.")
         assertEquals("editMessageText", seen.last().method())
         assertTrue(channel.offered().isEmpty())
         // Twice is harmless.
-        channel.withdraw(target, "call1", "Answered in Locus.")
+        channel.withdraw(target, request().key, "Answered in Locus.")
         assertEquals(2, seen.size)
     }
 
@@ -433,7 +434,7 @@ class TelegramRemoteTest {
             MockEngine { req ->
                 seen += req
                 // Answered in Locus while sendMessage is still on its way: no message id to edit yet.
-                if (req.method() == "sendMessage") channel.withdraw(target, "call1", "Answered in Locus.")
+                if (req.method() == "sendMessage") channel.withdraw(target, request().key, "Answered in Locus.")
                 respond("""{"ok":true,"result":{"message_id":31}}""")
             },
         )

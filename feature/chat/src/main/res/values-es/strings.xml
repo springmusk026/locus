@@ -87,6 +87,8 @@
     <string name="chat_run_background_queued">Locus no pudo enviar tu mensaje en cola mientras estaba en segundo plano. ¿Continuar?</string>
     <string name="chat_run_tool_gone">No se pudo ejecutar: esa herramienta ya no está disponible.</string>
     <string name="chat_run_busy_not_started">Locus sigue trabajando en este chat, así que no se envió. Vuelve a intentarlo cuando termine.</string>
+    <string name="chat_run_cut_off">Esta respuesta se detuvo en el límite de salida del modelo antes de terminar. Envía «continúa» para recibir el resto.</string>
+    <string name="chat_run_cut_off_paused">El proveedor pausó esta respuesta varias veces, así que puede estar incompleta. Envía «continúa» para seguir.</string>
     <string name="chat_run_no_provider">Primero añade un proveedor de modelos en Ajustes → Modelos.</string>
     <string name="chat_budget_paused_reached">En pausa: se alcanzó el presupuesto de %1$s de esta tarea.</string>
     <string name="chat_budget_stopped_reached">Detenida: se alcanzó el presupuesto de %1$s de esta tarea.</string>

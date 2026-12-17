@@ -283,7 +283,7 @@ internal class VoiceSession(
         if (phaseNow is VoicePhase.Paused) return
 
         // The approval being handled was answered on screen (or went away): drop its prompt.
-        if (approvalId != null && v.approval?.callId != approvalId) {
+        if (approvalId != null && v.approval?.key != approvalId) {
             approvalId = null
             confirming = false
             if (inApproval()) {
@@ -469,12 +469,12 @@ internal class VoiceSession(
     // ---------------------------------------------------------------- approvals
 
     private fun approvalAnswer(text: String, confirmStep: Boolean) {
-        val request = view.approval?.takeIf { it.callId == approvalId }
+        val request = view.approval?.takeIf { it.key == approvalId }
         // Answered on screen meanwhile, or no longer one voice may answer.
         if (request == null || !VoiceApprovals.voiceAllowed(request, words)) return next()
         when (VoiceApprovals.parse(text, confirmStep, words.answers)) {
             VoiceReply.DENY -> {
-                agent.answer(request.callId, false)
+                agent.answer(request.key, false)
                 approvalId = null
                 confirming = false
                 speak(words.denied, SpeechKind.NOTICE) { next() }
@@ -485,7 +485,7 @@ internal class VoiceSession(
                 speak(words.confirmPrompt, SpeechKind.PROMPT) { listen(ListenFor.CONFIRM) }
             } else unclearAnswer()
             VoiceReply.CONFIRM -> if (confirmStep) {
-                agent.answer(request.callId, true)
+                agent.answer(request.key, true)
                 approvalId = null
                 confirming = false
                 speak(words.allowed, SpeechKind.NOTICE) { next() }
@@ -495,7 +495,7 @@ internal class VoiceSession(
     }
 
     private fun unclearAnswer() {
-        val request = view.approval?.takeIf { it.callId == approvalId } ?: return next()
+        val request = view.approval?.takeIf { it.key == approvalId } ?: return next()
         unclear++
         if (unclear >= MAX_UNCLEAR) {
             confirming = false
@@ -507,7 +507,7 @@ internal class VoiceSession(
     }
 
     private fun startApproval(request: ApprovalRequest) {
-        approvalId = request.callId
+        approvalId = request.key
         confirming = false
         unclear = 0
         val reason = VoiceApprovals.tapReason(request, words)
@@ -526,7 +526,7 @@ internal class VoiceSession(
         val v = view
         val approval = v.approval
         if (approval != null) {
-            if (approvalId != approval.callId) return startApproval(approval)
+            if (approvalId != approval.key) return startApproval(approval)
             // Already handled: a tap-only request waits for the tap.
             VoiceApprovals.tapReason(approval, words)?.let { _phase.value = VoicePhase.TapApproval(approval, it) } ?: run {
                 if (phaseNow !is VoicePhase.TapApproval) listen(if (confirming) ListenFor.CONFIRM else ListenFor.APPROVAL)

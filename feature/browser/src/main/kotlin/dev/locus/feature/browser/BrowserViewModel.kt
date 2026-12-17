@@ -183,15 +183,15 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
      * The approval card's answers, the same calls the chat's card and the notification make
      * ([AgentRunner.answer]): the request leaves the run state, and with it every place that shows it.
      */
-    fun answer(callId: String, approved: Boolean) = runner.answer(callId, approved)
+    fun answer(key: String, approved: Boolean) = runner.answer(key, approved)
 
-    fun answerRemembering(callId: String, answer: ApprovalAnswer) = runner.answer(callId, answer)
+    fun answerRemembering(key: String, answer: ApprovalAnswer) = runner.answer(key, answer)
 
     /** Deny, with the user's reason for the agent (the card's "Deny with a reason"). */
-    fun denyWithReason(callId: String, reason: String) = runner.denyWithReason(callId, reason)
+    fun denyWithReason(key: String, reason: String) = runner.denyWithReason(key, reason)
 
-    fun answerQuestion(callId: String, answer: QuestionAnswer) {
-        runner.answerQuestion(callId, answer)
+    fun answerQuestion(key: String, answer: QuestionAnswer) {
+        runner.answerQuestion(key, answer)
     }
 
     /** Scrolls the page while Locus waits for an answer; taps still need Take over. */

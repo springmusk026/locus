@@ -68,7 +68,7 @@ fun QuestionCard(
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     fun send() {
         haptics.confirm()
-        onAnswer(question.callId, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
+        onAnswer(question.key, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
     }
 
     val large = largeFont()
@@ -96,7 +96,7 @@ fun QuestionCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 question.options.forEach { option ->
-                    LocusChip(option, tone = Tone.Brand, onClick = { haptics.confirm(); onAnswer(question.callId, QuestionAnswer(chosen = listOf(option))) })
+                    LocusChip(option, tone = Tone.Brand, onClick = { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(option))) })
                 }
                 if (question.allowOther) LocusChip(stringResource(R.string.ui_question_other), variant = ChipVariant.Filter, selected = other, onClick = { other = !other })
             }

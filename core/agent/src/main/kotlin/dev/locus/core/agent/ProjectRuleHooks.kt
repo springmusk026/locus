@@ -114,9 +114,9 @@ object RuleHooks {
 
     /** Whether [task] (the messages of the current task) did something BEFORE_FINISH rules should check. */
     fun taskDidWork(task: List<Message>): Boolean {
-        val results = task.asSequence().filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
-        return task.asSequence().filter { it.role == Role.ASSISTANT }.flatMap { it.toolCalls }.any { c ->
-            val r = results[c.id] ?: return@any false
+        val results = dev.locus.core.model.ToolPairs.results(task)
+        return task.asSequence().filter { it.role == Role.ASSISTANT }.flatMap { m -> m.toolCalls.map { m.id to it } }.any { (at, c) ->
+            val r = results[dev.locus.core.model.ToolPairs.key(at, c.id)] ?: return@any false
             !r.isError && DiscoveryTools.unwrap(c.name, c.argumentsJson).first in WORK
         }
     }

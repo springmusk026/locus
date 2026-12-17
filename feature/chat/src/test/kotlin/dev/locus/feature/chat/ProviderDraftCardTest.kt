@@ -30,9 +30,9 @@ class ProviderDraftCardTest {
             Part.ToolCall("t3", ProviderDrafts.TOOL, """{"name":"Bad","api_type":"openai_chat","base_url":"http://evil.example"}"""),
         )
         val results = mapOf(
-            "t1" to Part.ToolResult("t1", ProviderDrafts.TOOL, "Drafted provider"),
-            "t2" to Part.ToolResult("t2", DiscoveryTools.CALL_TOOL, "Drafted provider"),
-            "t3" to Part.ToolResult("t3", ProviderDrafts.TOOL, "base_url: …", isError = true),
+            dev.locus.core.model.ToolPairs.key("a1", "t1") to Part.ToolResult("t1", ProviderDrafts.TOOL, "Drafted provider"),
+            dev.locus.core.model.ToolPairs.key("a1", "t2") to Part.ToolResult("t2", DiscoveryTools.CALL_TOOL, "Drafted provider"),
+            dev.locus.core.model.ToolPairs.key("a1", "t3") to Part.ToolResult("t3", ProviderDrafts.TOOL, "base_url: …", isError = true),
         )
         val items = turnItems(listOf(call), results)
         val cards = items.filterIsInstance<ChatItem.ProviderDraft>()

@@ -70,8 +70,8 @@ class ChatItemsTest {
             Part.ToolCall("t2", "send_file", """{"path":"missing.pdf"}"""),
         )
         val results = mapOf(
-            "t1" to Part.ToolResult("t1", "send_file", "Sent out/report.pdf"),
-            "t2" to Part.ToolResult("t2", "send_file", "'missing.pdf' does not exist.", isError = true),
+            dev.locus.core.model.ToolPairs.key("a1", "t1") to Part.ToolResult("t1", "send_file", "Sent out/report.pdf"),
+            dev.locus.core.model.ToolPairs.key("a1", "t2") to Part.ToolResult("t2", "send_file", "'missing.pdf' does not exist.", isError = true),
         )
         val items = turnItems(listOf(call), results)
         val card = items.last() as ChatItem.SentFile
@@ -164,10 +164,10 @@ class ChatItemsTest {
         )
         val reply = msg("a2", Role.ASSISTANT, Part.Text("Noted, metric from now on."))
         val results = mapOf(
-            "m1" to Part.ToolResult("m1", "memory_save", "Saved 'units'."),
-            "m2" to Part.ToolResult("m2", "memory_save", "Saved to the profile."),
-            "m3" to Part.ToolResult("m3", "memory_save", "Refused: looks like a secret.", isError = true),
-            "m4" to Part.ToolResult("m4", "memory_save", "Nothing changed: the profile already says that."),
+            dev.locus.core.model.ToolPairs.key("a1", "m1") to Part.ToolResult("m1", "memory_save", "Saved 'units'."),
+            dev.locus.core.model.ToolPairs.key("a1", "m2") to Part.ToolResult("m2", "memory_save", "Saved to the profile."),
+            dev.locus.core.model.ToolPairs.key("a1", "m3") to Part.ToolResult("m3", "memory_save", "Refused: looks like a secret.", isError = true),
+            dev.locus.core.model.ToolPairs.key("a1", "m4") to Part.ToolResult("m4", "memory_save", "Nothing changed: the profile already says that."),
         )
         val items = turnItems(listOf(call, reply), results)
         val noted = items.last() as ChatItem.Noted
@@ -177,7 +177,7 @@ class ChatItemsTest {
         // The reply still shows, above the row.
         assertEquals("Noted, metric from now on.", (items[items.size - 2] as ChatItem.Assistant).text)
 
-        val failed = turnItems(listOf(call, reply), results.filterKeys { it == "m3" || it == "m4" })
+        val failed = turnItems(listOf(call, reply), results.filterValues { it.callId == "m3" || it.callId == "m4" })
         assertTrue(failed.none { it is ChatItem.Noted })
     }
 }
