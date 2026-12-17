@@ -4,6 +4,8 @@ import dev.locus.core.data.R
 import dev.locus.core.linux.CommandResult
 import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.LinuxStatus
+import dev.locus.core.linux.SystemCarry
+import dev.locus.core.linux.UpdatePlan
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,17 @@ class LinuxSetupTest {
         var failingApk: String? = null
         var repairError: Exception? = null
 
+        /** What the user added with apk (the world diff), and what the new release no longer has. */
+        var world = listOf<String>()
+        val missing = mutableSetOf<String>()
+        var journal: SystemCarry.Journal? = null
+        var replaceError: Exception? = null
+        var replaced = 0
+        override var updateAvailable = false
+
+        /** When set, apk add waits here (a long reinstall), so a test can cancel it. */
+        var apkGate: CompletableDeferred<Unit>? = null
+
         /** When set, ensureInstalled waits here, so a test can look at (or cancel) a run in progress. */
         var gate: CompletableDeferred<Unit>? = null
 
@@ -46,10 +59,15 @@ class LinuxSetupTest {
                 command.startsWith("apk info") -> CommandResult(0, installed.joinToString("\n") { "ok:$it" }, timedOut = false, truncated = false)
                 command == "apk update" -> CommandResult(if (updateFails) 1 else 0, "fetch failed", timedOut = false, truncated = false)
                 command.startsWith("apk add") -> {
-                    val names = command.removePrefix("apk add --no-progress ").split(" ")
-                    if (failingApk in names) CommandResult(1, "ERROR: unable to select packages", timedOut = false, truncated = false)
-                    else CommandResult(0, "OK", timedOut = false, truncated = false).also { installed += names }
+                    apkGate?.await()
+                    val names = command.removePrefix("apk add --no-progress ").split(" ").map { it.removeSurrounding("'") }
+                    when {
+                        failingApk in names -> CommandResult(1, "ERROR: unable to select packages", timedOut = false, truncated = false)
+                        names.any { it in missing } -> CommandResult(1, "ERROR: unable to select packages:\n  ${names.first { it in missing }} (no such package):\n    required by: world", timedOut = false, truncated = false)
+                        else -> CommandResult(0, "OK", timedOut = false, truncated = false).also { installed += names }
+                    }
                 }
+                command.startsWith("install-agent ") -> CommandResult(if ("broken" in command) 1 else 0, "done", timedOut = false, truncated = false)
                 else -> error("unexpected command $command")
             }
         }
@@ -63,6 +81,34 @@ class LinuxSetupTest {
             repairError?.let { throw it }
             return "3.24.3"
         }
+
+        override suspend fun planUpdate() = UpdatePlan("3.24.3", if (updateAvailable) "3.25.0" else "3.24.3", world, listOf("etc", "usr/local"))
+
+        override suspend fun replaceSystem(plan: SystemCarry.Journal): SystemCarry.Journal {
+            status.value = LinuxStatus.Installing("Downloading Alpine Linux 3.25.0", 0.5f)
+            gate?.await()
+            replaceError?.let { status.value = LinuxStatus.Ready; throw it }
+            replaced++
+            // A new system: packages are gone until they're installed again; the home folder isn't the fake's business.
+            installed.clear()
+            updateAvailable = false
+            status.value = LinuxStatus.Ready
+            return plan.copy(step = SystemCarry.Step.REINSTALLING, backup = "/root/locus-backup/${plan.stamp}", backedUp = listOf("etc", "usr/local")).also { journal = it }
+        }
+
+        override fun updateJournal() = journal
+
+        override fun saveUpdateJournal(journal: SystemCarry.Journal?) {
+            this.journal = journal
+        }
+    }
+
+    /** Two coding agents, one of which Locus can't install any more. */
+    private object Agents : LinuxAgentRecipes {
+        var present = listOf("claude-acp")
+        override suspend fun installed() = present
+        override fun name(id: String) = mapOf("claude-acp" to "Claude", "broken" to "Broken").getOrDefault(id, null)
+        override fun script(id: String) = if (id == "gone") null else "install-agent $id"
     }
 
     private fun TestScope.setup(linux: FakeLinux, background: LinuxSetup.Background? = null) =
@@ -199,16 +245,135 @@ class LinuxSetupTest {
         assertTrue(setup.state.value.cancelled)
     }
 
+    // Before, Reinstall removed Linux (the home folder with it) and put back only the offered tools; now it keeps the
+    // home folder and puts back every package the user added (docs/design/linux-setup.md, "Updates keep your home").
     @Test
-    fun `reinstall removes Linux first and installs the packages again`() = runTest {
-        val linux = FakeLinux(LinuxStatus.Ready).apply { installed += listOf("git", "curl") }
+    fun `reinstall keeps the home folder and installs every package the user added again`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { installed += listOf("git", "htop"); world = listOf("htop", "ripgrep") }
         val setup = setup(linux)
         setup.install(listOf(LinuxPackage.Git), reinstall = true)
         assertEquals(LinuxOperation.Reinstall, setup.state.value.operation)
         runCurrent()
         assertEquals(LinuxStatus.Ready, linux.status.value)
+        assertEquals(1, linux.replaced)
+        // The world diff, then the offered tools that were installed (in case world couldn't be read): one apk add.
+        assertEquals(setOf("htop", "ripgrep", "git"), linux.installed)
+        assertTrue("apk add --no-progress 'htop' 'ripgrep' 'git'" in linux.commands)
+        assertEquals(EngineText.Res(R.string.data_linux_reinstalled_kept), setup.state.value.message)
+        val report = assertNotNull(setup.state.value.update)
+        assertTrue(report.finished)
+        assertFalse(report.isUpdate)
+        assertEquals(listOf("htop", "ripgrep", "git"), report.reinstalled)
+        assertEquals("/root/locus-backup/${linux.journal!!.stamp}", report.backup)
+        assertEquals(PackageState.Installed, setup.state.value.packages[LinuxPackage.Git])
+    }
+
+    @Test
+    fun `an update puts back packages and agents, and says which didn't come back and why`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { updateAvailable = true; world = listOf("git", "oldpkg", "htop"); missing += "oldpkg" }
+        Agents.present = listOf("claude-acp", "broken", "gone")
+        val setup = LinuxSetup(linux, backgroundScope as CoroutineScope, null, Agents)
+        val preview = setup.previewUpdate()
+        assertEquals(LinuxUpdatePreview("3.24.3", "3.25.0", listOf("git", "oldpkg", "htop"), listOf("Claude", "Broken", "gone"), listOf("etc", "usr/local")), preview)
+
+        setup.install(emptyList(), reinstall = true)
+        assertEquals(LinuxOperation.Update, setup.state.value.operation)
+        runCurrent()
+        val report = assertNotNull(setup.state.value.update)
+        assertTrue(report.isUpdate)
+        assertTrue(report.finished)
+        // All at once failed, so one by one: only the renamed one is missing.
+        assertEquals(setOf("git", "htop"), linux.installed)
+        assertEquals(listOf("git", "htop", "Claude"), report.reinstalled)
+        assertEquals(
+            listOf(
+                ReinstallFailure("oldpkg", ReinstallProblem.Missing),
+                ReinstallFailure("Broken", ReinstallProblem.Failed, "done"),
+                ReinstallFailure("gone", ReinstallProblem.UnknownAgent),
+            ),
+            report.failed,
+        )
+        assertEquals(EngineText.Res(R.string.data_linux_updated, "3.25.0"), setup.state.value.message)
+
+        // Read once, the summary goes; the journal with it.
+        setup.dismissUpdate()
+        runCurrent()
+        assertNull(setup.state.value.update)
+        assertNull(linux.journal)
+        Agents.present = listOf("claude-acp")
+    }
+
+    @Test
+    fun `offline after the swap keeps what's left for Finish, which puts it back later`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("git"); updateFails = true }
+        val setup = setup(linux)
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        val waiting = assertNotNull(setup.state.value.update)
+        assertFalse(waiting.finished)
+        assertEquals(listOf("git"), waiting.pending)
+        assertEquals(EngineText.Res(R.string.data_linux_update_unfinished, EngineText.Res(R.string.data_linux_update_unreachable)), setup.state.value.error)
+        assertEquals(SystemCarry.Step.REINSTALLING, linux.journal?.step)
+        // Not dismissable while packages wait.
+        setup.dismissUpdate()
+        assertNotNull(setup.state.value.update)
+
+        // A restart shows it again, from the journal.
+        val restarted = setup(linux)
+        runCurrent()
+        assertEquals(listOf("git"), restarted.state.value.update?.pending)
+
+        linux.updateFails = false
+        restarted.finishUpdate()
+        runCurrent()
+        assertEquals(1, linux.replaced, "Finish doesn't download a new system again")
+        assertTrue(restarted.state.value.update!!.finished)
         assertEquals(setOf("git"), linux.installed)
-        assertEquals(EngineText.Res(R.string.data_linux_reinstalled_with, "Git"), setup.state.value.message)
+    }
+
+    @Test
+    fun `a new reinstall while packages still wait carries them over`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("git", "htop"); updateFails = true }
+        val setup = setup(linux)
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertEquals(listOf("git", "htop"), setup.state.value.update?.pending)
+
+        // The new system's world doesn't list them; the waiting journal does.
+        linux.world = emptyList()
+        linux.updateFails = false
+        assertEquals(listOf("git", "htop"), setup.previewUpdate().packages)
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertEquals(2, linux.replaced)
+        assertEquals(setOf("git", "htop"), linux.installed)
+        assertTrue(setup.state.value.update!!.finished)
+    }
+
+    @Test
+    fun `a failed download leaves the old system and no journal`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { installed += "git"; world = listOf("git"); replaceError = java.io.IOException("Unable to resolve host") }
+        val setup = setup(linux)
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertEquals(EngineText.Plain("Unable to resolve host"), setup.state.value.error)
+        assertEquals(setOf("git"), linux.installed)
+        assertNull(setup.state.value.update)
+        assertEquals(LinuxStatus.Ready, linux.status.value)
+    }
+
+    @Test
+    fun `cancelling while packages go back keeps the new system and says Finish will do the rest`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("git", "htop"); apkGate = CompletableDeferred() }
+        val setup = setup(linux)
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertTrue(setup.state.value.running)
+        setup.cancel()
+        runCurrent()
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Res(R.string.data_linux_update_paused), setup.state.value.message)
+        assertEquals(listOf("git", "htop"), setup.state.value.update?.pending)
     }
 
     @Test
