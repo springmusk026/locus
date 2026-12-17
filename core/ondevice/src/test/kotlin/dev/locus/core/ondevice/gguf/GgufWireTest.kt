@@ -116,4 +116,14 @@ class GgufWireTest {
         assertEquals(false, info.supportsToolCalls)
         assertNull(GgufWire.info("""{"n_ctx":1}""").supportsToolCalls)
     }
+
+    @Test
+    fun `a reply that was only reasoning is not sent (#494)`() {
+        val wire = GgufWire.messages(
+            "",
+            listOf(msg(Role.USER, Part.Text("hi")), Message("a", "c", Role.ASSISTANT, listOf(Part.Reasoning("thinking…")), 0).forModel(), msg(Role.USER, Part.Text("hello?"))),
+        )
+        // One user message where the empty turn stood: Gemma's template refuses two user turns in a row.
+        assertEquals(listOf("user"), wire.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+    }
 }

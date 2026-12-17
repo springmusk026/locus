@@ -100,6 +100,18 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
 
         /** Provider, the request id. */
         UNEXPLAINED_WITH_ID,
+
+        /** Provider, status: an empty message refused, also after Locus resent the chat in the strict content shape (#494). */
+        EMPTY_CONTENT_REFUSED,
+
+        /** The model's label: its reply was all reasoning, twice (core/agent, not an HTTP error). */
+        REASONING_ONLY,
+
+        /** The model's label: its reply had nothing in it, twice. */
+        EMPTY_REPLY,
+
+        /** The model's label: its reply reached the output limit before any answer. */
+        OUTPUT_LIMIT_NO_ANSWER,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -155,6 +167,12 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
             Kind.CHATGPT_PLAN_UNAVAILABLE -> "ChatGPT plan use is unavailable right now (HTTP 503). Try again in a moment."
             Kind.UNEXPLAINED -> "${v[0]} ended the response with an error and gave no reason."
             Kind.UNEXPLAINED_WITH_ID -> "${v[0]} ended the response with an error and gave no reason (request id ${v[1]})."
+            Kind.EMPTY_CONTENT_REFUSED ->
+                "${v[0]} refused this chat because a message in it has no text (HTTP ${v[1]}). Locus left empty messages out and sent it " +
+                    "again in the strictest form, and it still refused. Another model can carry on with this chat, or start a new one."
+            Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
+            Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
+            Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
         }
     }
 

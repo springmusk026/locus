@@ -275,7 +275,8 @@ class AnthropicChatModel(
         for ((index, message) in messages.withIndex()) {
             changes[index]?.let(::effortChange)
             when (message.role) {
-                Role.USER -> append("user", message.attachments.map(::attachmentBlock) + message.parts.filterIsInstance<Part.Text>().map { textBlock(it.text) })
+                // A blank text block is refused ("text content blocks must contain non-whitespace text"), so none is sent (#494).
+                Role.USER -> append("user", message.attachments.map(::attachmentBlock) + message.parts.filterIsInstance<Part.Text>().filter { it.text.isNotBlank() }.map { textBlock(it.text) })
                 Role.TOOL -> append("user", message.toolResults.map { result ->
                     buildJsonObject {
                         put("type", "tool_result")
@@ -298,7 +299,7 @@ class AnthropicChatModel(
                         append("assistant", LlmJson.parseToJsonElement(raw).jsonArray)
                     } else {
                         append("assistant", buildList {
-                            if (message.text.isNotEmpty()) add(textBlock(message.text))
+                            if (message.text.isNotBlank()) add(textBlock(message.text))
                             message.toolCalls.forEach { call ->
                                 add(buildJsonObject {
                                     put("type", "tool_use")
