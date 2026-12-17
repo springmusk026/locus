@@ -32,7 +32,6 @@ import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.Insets
-import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -131,9 +130,22 @@ internal fun ExternalModeSheet(modes: AcpModes, onPick: (String) -> Unit, onDism
     }
 }
 
-/** The agent's earlier sessions in this folder (session/list): loading, the list with More, none, or why not. */
+/**
+ * The agent's earlier sessions in this folder (session/list): loading, the list with More, none, or why not. [onDelete]:
+ * each row offers Delete (session/delete, asked first), where the agent can; null where it can't. [deleteAsking]: the
+ * session whose Delete is being asked about as the sheet opens (previews).
+ */
 @Composable
-internal fun SessionsSheet(agentName: String, state: SessionsUi, onOpen: (AcpSessionInfo) -> Unit, onMore: () -> Unit, onRetry: () -> Unit, onDismiss: () -> Unit) {
+internal fun SessionsSheet(
+    agentName: String,
+    state: SessionsUi,
+    onOpen: (AcpSessionInfo) -> Unit,
+    onMore: () -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    onDelete: ((AcpSessionInfo) -> Unit)? = null,
+    deleteAsking: String? = null,
+) {
     LocusSheet(title = stringResource(R.string.external_sessions_title), subtitle = stringResource(R.string.external_sessions_subtitle, agentName), onDismiss = onDismiss) {
         when (state) {
             SessionsUi.Loading -> LoadingState(Modifier.fillMaxWidth().heightIn(min = Sizes.inlineScroll), delayMs = 0)
@@ -142,17 +154,7 @@ internal fun SessionsSheet(agentName: String, state: SessionsUi, onOpen: (AcpSes
                 EmptyState(stringResource(R.string.external_sessions_empty_title), stringResource(R.string.external_sessions_empty_body, agentName), Modifier.heightIn(min = Sizes.inlineScroll), icon = LocusIcons.Chats)
             } else {
                 RefreshLine(state, onRetry)
-                CardGroup {
-                    state.sessions.forEachIndexed { i, s ->
-                        if (i > 0) GroupDivider()
-                        ListRow(
-                            title = s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled),
-                            subtitle = listOfNotNull(s.updatedAt?.let(::sessionTime), s.cwd).joinToString(" · "),
-                            onClick = { onOpen(s) },
-                            trailing = { RowChevron() },
-                        )
-                    }
-                }
+                SessionRows(agentName, state, onOpen, onDelete, deleteAsking)
                 if (state.next != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         if (state.loadingMore) InlineSpinner() else TextButton(onClick = onMore) { Text(stringResource(R.string.external_sessions_more)) }

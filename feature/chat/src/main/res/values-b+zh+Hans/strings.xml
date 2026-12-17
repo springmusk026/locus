@@ -2084,6 +2084,10 @@
     <string name="external_sessions_refreshing">正在查找更新的会话…</string>
     <string name="external_sessions_refresh_failed">无法查找更新的会话</string>
     <string name="external_sessions_note">会话会作为单独的聊天打开，并从上次中断的地方继续。</string>
+    <string name="external_sessions_delete">删除</string>
+    <string name="external_sessions_delete_named">删除%1$s</string>
+    <string name="external_sessions_delete_title">删除此会话？</string>
+    <string name="external_sessions_delete_body">它会从 %1$s 的会话列表中移除。在 Locus 中继续这个会话的聊天会保留其消息。</string>
     <string name="external_usage_cost">本次会话的费用</string>
     <string name="external_usage_note">以 %1$s 最近一次报告的为准。</string>
     <string name="quota_title">套餐</string>

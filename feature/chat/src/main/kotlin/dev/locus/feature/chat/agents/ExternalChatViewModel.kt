@@ -339,6 +339,22 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Deletes earlier session [info] from the agent's list (session/delete), once the user confirmed. The sheet shows it
+     * working, then drops the row, or keeps it with the agent's refusal.
+     */
+    fun deleteSession(info: AcpSessionInfo) {
+        val s = session.value
+        val loaded = (_sessions.value as? SessionsUi.Loaded)?.takeIf { it.deletion?.busy != true }
+        if (s == null || loaded == null) return
+        _sessions.value = loaded.copy(deletion = SessionsUi.Deletion(info.sessionId, busy = true))
+        viewModelScope.launch {
+            val done = runCatching { external.deleteSessionOf(s, info.sessionId) }
+            done.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            _sessions.update { now -> (now as? SessionsUi.Loaded)?.deleted(info.sessionId, done.exceptionOrNull()) ?: now }
+        }
+    }
+
     /** Opens earlier session [info] as its own chat; [onOpen] gets the chat's id. */
     fun openSession(info: AcpSessionInfo, onOpen: (String) -> Unit) {
         viewModelScope.launch {

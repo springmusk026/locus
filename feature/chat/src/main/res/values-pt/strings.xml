@@ -2290,6 +2290,10 @@
     <string name="external_sessions_refreshing">Procurando sessões mais recentes…</string>
     <string name="external_sessions_refresh_failed">Não foi possível procurar sessões mais recentes</string>
     <string name="external_sessions_note">Uma sessão abre como um chat próprio e continua de onde parou.</string>
+    <string name="external_sessions_delete">Excluir</string>
+    <string name="external_sessions_delete_named">Excluir %1$s</string>
+    <string name="external_sessions_delete_title">Excluir esta sessão?</string>
+    <string name="external_sessions_delete_body">Ela sai da lista de sessões de %1$s. Um chat do Locus que continua com ela mantém as mensagens.</string>
     <string name="external_usage_cost">Custo desta sessão</string>
     <string name="external_usage_note">Conforme %1$s informou por último.</string>
     <string name="quota_title">Plano</string>

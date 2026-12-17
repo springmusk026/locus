@@ -397,10 +397,28 @@ class ExternalAgentSession(
         }
     }
 
-    /** Stops the agent's program; the chat stays as it is. */
+    /**
+     * Stops the agent's program; the chat stays as it is. An agent that advertises session/close is told first, so it ends
+     * the session's work and saves it before its program goes.
+     */
     suspend fun close() {
+        // Only when the session is open and idle: during a turn the close would end it as "cancelled", a Stop it wasn't, and
+        // while starting or signing in the id may be one the agent hasn't opened (or is loading) in this run.
+        val c = client?.takeIf { it.connection.isOpen && _state.value.agent?.closeSession == true && _state.value.phase == ExternalPhase.Ready }
+        sessionId?.let { id -> c?.closeQuietly(id, CLOSE_TIMEOUT) }
         shutdown()
         persistNow()
+    }
+
+    /**
+     * Deletes the agent's earlier session [id] (session/delete, where the agent offers it): it leaves the agent's list.
+     * Never this chat's own session. Starts the agent first when it isn't running; throws when it can't delete.
+     */
+    suspend fun deleteSession(id: String) {
+        require(id != sessionId) { "The chat's own session isn't deleted from here." }
+        val c = ready()
+        if (_state.value.agent?.deleteSession != true) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/delete")
+        c.deleteSession(id, sessionTimeout)
     }
 
     /** [close], then ends everything this session runs. */
@@ -462,8 +480,9 @@ class ExternalAgentSession(
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
         val info = _state.value.agent
         val previous = sessionId
-        val start = if (check && where is ExternalWhere.Phone && AcpTimings.time(chatId, "auth-check") { signedIn() } == false) {
-            signIn(info, ExternalPhase.SignIn.Why.NO_CREDENTIAL, stop = true)
+        val why = if (check) signInFirst(where, info, { AcpTimings.time(chatId, "auth-check") { signedIn() } }) { AcpTimings.time(chatId, "auth/status") { c.authStatus(AUTH_STATUS_TIMEOUT) } } else null
+        val start = if (why != null) {
+            signIn(info, why, stop = where is ExternalWhere.Phone)
             null
         } else {
             previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it, announce) } ?: newSession(c, info, previous)
@@ -581,13 +600,7 @@ class ExternalAgentSession(
      */
     private suspend fun signIn(info: AcpAgentInfo?, why: ExternalPhase.SignIn.Why = ExternalPhase.SignIn.Why.AUTH_REQUIRED, stop: Boolean = false, stderr: String = "") {
         if (stop) shutdown()
-        val methods = info?.authMethods.orEmpty()
-        val terminal = if (where is ExternalWhere.Phone) {
-            methods.firstOrNull { it.terminal }?.let { m -> (listOf(spec.command) + m.args.map(::shellWord)).joinToString(" ") } ?: spec.signIn
-        } else {
-            null
-        }
-        _state.update { it.copy(phase = ExternalPhase.SignIn(methods.filter { !it.terminal || where is ExternalWhere.Phone }, terminal, why, stderr)) }
+        _state.update { it.copy(phase = spec.signInPhase(where, info, why, stderr)) }
     }
 
     private fun runPrompt(text: String, blocks: List<AcpPromptBlock> = emptyList()) {
@@ -804,6 +817,7 @@ class ExternalAgentSession(
                 when (update) {
                     is AcpUpdate.Usage -> update.planLimit?.let { onQuota(QuotaSignal.Window(it)) }
                     is AcpUpdate.PlanLimit -> onQuota(QuotaSignal.Window(update.window))
+                    is AcpUpdate.Metering -> onQuota(QuotaSignal.Credits(update.credits))
                     else -> Unit
                 }
             }
@@ -815,6 +829,10 @@ class ExternalAgentSession(
 
         override fun onNotification(method: String, params: kotlinx.serialization.json.JsonObject) {
             if (method == KIRO_METADATA) QuotaParsers.kiroMetering(params)?.let { onQuota(QuotaSignal.Credits(it)) }
+            // A sign-out while the chat is idle shows the sign-in now; in one step, so updates apply in order and a message sent meanwhile isn't covered.
+            if (method == AUTH_STATUS_UPDATE && _state.value.agent?.authStatus == true && AcpAuthStatus.parse(params).state == AcpAuthStatus.State.UNAUTHENTICATED) {
+                _state.update { s -> if (s.phase == ExternalPhase.Ready) s.copy(phase = spec.signInPhase(where, s.agent, ExternalPhase.SignIn.Why.AGENT_SAID)) else s }
+            }
             if (method == ELICITATION_COMPLETE) (params["elicitationId"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(questionDesk::complete)
         }
 
@@ -948,8 +966,6 @@ class ExternalAgentSession(
             e is ToolException -> ExternalProblem.Failed(e.message.orEmpty())
             else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty())
         }
-
-        private fun shellWord(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
         internal fun endDetail(end: AcpEnd?): String? = when (end) {
             is AcpEnd.Exited -> "exit ${end.code}"

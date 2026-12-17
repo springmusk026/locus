@@ -86,6 +86,8 @@ internal class SessionsActions(
     val onRetry: () -> Unit = {},
     val onHide: () -> Unit = {},
     val onOpen: (dev.locus.core.data.acp.AcpSessionInfo) -> Unit = {},
+    /** Deletes one (session/delete) after the user confirmed; offered only where the agent can. */
+    val onDelete: (dev.locus.core.data.acp.AcpSessionInfo) -> Unit = {},
 )
 
 /** The chat's own sheets the dock's banners open: the sign-in sheet again, and the agent's output. */

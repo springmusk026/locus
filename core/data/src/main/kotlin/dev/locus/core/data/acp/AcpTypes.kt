@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * The ACP v1 messages Locus reads, parsed leniently from JSON (field names from schema/v1/schema.json,
- * release schema-v1.36.1, 2026-12-07). An unknown or malformed part is skipped, never fatal: the schema
+ * release schema-v1.36.1, 2026-12-07; rechecked against schema-v1.39.0, 2026-12-16). An unknown or malformed part is skipped, never fatal: the schema
  * marks most fields "x-deserialize-default-on-error", and agents add fields between releases.
  */
 
@@ -35,6 +35,12 @@ data class AcpAgentInfo(
     val resumeSession: Boolean = false,
     /** sessionCapabilities.title: `session/set_title` renames a session (protocol/v1/session-titles). */
     val setTitle: Boolean = false,
+    /** sessionCapabilities.close: `session/close` ends a session's work and frees it (protocol/v1/session-setup, "Closing"). */
+    val closeSession: Boolean = false,
+    /** sessionCapabilities.delete: `session/delete` takes a session out of its list (protocol/v1/session-delete). */
+    val deleteSession: Boolean = false,
+    /** agentCapabilities.auth.status: `auth/status` says whether a sign-in is needed (protocol/v1/authentication). */
+    val authStatus: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -46,6 +52,7 @@ data class AcpAgentInfo(
             val info = o["agentInfo"].obj()
             val prompt = caps?.get("promptCapabilities").obj()
             val sessions = caps?.get("sessionCapabilities").obj()
+            val auth = caps?.get("auth").obj()
             return AcpAgentInfo(
                 protocolVersion = o["protocolVersion"].long()?.toInt() ?: -1,
                 name = info?.get("name").str(),
@@ -60,6 +67,9 @@ data class AcpAgentInfo(
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,
                 setTitle = sessions?.get("title") is JsonObject,
+                closeSession = sessions?.get("close") is JsonObject,
+                deleteSession = sessions?.get("delete") is JsonObject,
+                authStatus = auth?.get("status") is JsonObject,
             )
         }
     }
@@ -314,6 +324,12 @@ sealed interface AcpUpdate {
     data class Commands(val commands: List<AcpCommand>) : AcpUpdate
     data class Title(val title: String) : AcpUpdate
 
+    /**
+     * Credits a turn used, as Kiro's V3 engine reports them at the turn's end: a session_info_update whose
+     * `_meta.kiro.kind` is `turn_completion` ([QuotaParsers.kiroTurnCredits]).
+     */
+    data class Metering(val credits: Double) : AcpUpdate
+
     /** config_option_update: the whole set of the session's options, as they stand now. */
     data class ConfigOptions(val options: List<AcpConfigOption>) : AcpUpdate
 
@@ -345,7 +361,8 @@ sealed interface AcpUpdate {
         /** The updates about the session itself: its mode, title, options and usage. */
         private fun session(kind: String?, update: JsonObject): AcpUpdate? = when (kind) {
             "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
-            "session_info_update" -> update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
+            "session_info_update" -> QuotaParsers.kiroTurnCredits(update["_meta"].obj())?.let { Metering(it) }
+                ?: update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
             "config_option_update" -> ConfigOptions(AcpConfigOption.parseAll(update["configOptions"]))
             "usage_update" -> {
                 val limit = QuotaParsers.claudeRateLimit(update["_meta"].obj())

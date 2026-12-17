@@ -49,4 +49,24 @@ class AgentReopenUiTest {
         val more = SessionsUi.answered(shown, "p2", Result.success(AcpSessionPage(listOf(info("b")), null)))
         assertEquals(SessionsUi.Loaded(listOf(info("a"), info("b")), null), more)
     }
+
+    @Test
+    fun `a deleted session leaves the list, while a refused delete keeps it with the agent's words`() {
+        val shown = SessionsUi.Loaded(listOf(info("a"), info("b")), null, deletion = SessionsUi.Deletion("b", busy = true))
+        assertEquals(SessionsUi.Loaded(listOf(info("a")), null, gone = setOf("b")), shown.deleted("b", null))
+        val refused = shown.deleted("b", IllegalStateException("Session is in use"))
+        assertEquals(listOf(info("a"), info("b")), refused.sessions)
+        assertEquals(SessionsUi.Deletion("b", busy = false, error = "Session is in use"), refused.deletion)
+    }
+
+    @Test
+    fun `a list that comes back while a delete runs keeps the delete, and a deleted session stays out of it`() {
+        val busy = SessionsUi.Loaded(listOf(info("a"), info("b")), null, refreshing = true, deletion = SessionsUi.Deletion("b", busy = true))
+        val answered = SessionsUi.answered(busy, null, Result.success(AcpSessionPage(listOf(info("a"), info("b")), null))) as SessionsUi.Loaded
+        assertEquals(SessionsUi.Deletion("b", busy = true), answered.deletion)
+        // The agent listed before it deleted "b": the sheet still leaves it out.
+        val afterDelete = answered.deleted("b", null)
+        val stale = SessionsUi.answered(afterDelete, null, Result.success(AcpSessionPage(listOf(info("a"), info("b")), null))) as SessionsUi.Loaded
+        assertEquals(listOf(info("a")), stale.sessions)
+    }
 }
