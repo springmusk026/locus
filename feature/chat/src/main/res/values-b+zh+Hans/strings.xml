@@ -87,6 +87,8 @@
     <string name="chat_run_background_queued">Locus 在后台时无法发送你排队的消息。要继续吗？</string>
     <string name="chat_run_tool_gone">无法运行：该工具已不可用。</string>
     <string name="chat_run_busy_not_started">Locus 仍在处理此对话，因此未发送。请在完成后重试。</string>
+    <string name="chat_run_cut_off">此回复在完成前达到了模型的输出上限。发送“继续”获取其余内容。</string>
+    <string name="chat_run_cut_off_paused">服务商多次暂停了此回复，因此它可能不完整。发送“继续”以接着进行。</string>
     <string name="chat_run_no_provider">请先在“设置 → 模型”中添加模型提供商。</string>
     <string name="chat_budget_paused_reached">已暂停：已达到此任务 %1$s 的预算。</string>
     <string name="chat_budget_stopped_reached">已停止：已达到此任务 %1$s 的预算。</string>

@@ -16,9 +16,6 @@ import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.modelcontextprotocol.kotlin.sdk.client.Client
@@ -39,7 +36,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import dev.locus.core.model.ToolReach
@@ -59,13 +55,8 @@ class McpClients @Inject constructor(
     /** The tool definitions the user approved; a changed or new tool waits for approval (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pins: McpToolPinStore,
 ) {
-    // A Ktor client of its own (the MCP transport needs Ktor's SSE plugin), over the app's OkHttpClient:
-    // newBuilder() shares its connection pool and dispatcher. A server's event stream may stay quiet for
-    // minutes between notifications, hence the read timeout.
-    private val http = HttpClient(OkHttp) {
-        install(SSE)
-        engine { preconfigured = okHttp.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
-    }
+    // A Ktor client of its own over the app's OkHttpClient, following redirects only within the server's origin.
+    private val http = mcpHttpClient(okHttp)
     private val clients = mutableMapOf<String, Client>()
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
     private val toolLists = ConcurrentHashMap<String, List<McpTool>>()
@@ -130,8 +121,8 @@ class McpClients @Inject constructor(
         } catch (e: Exception) {
             // An OAuth token the server no longer accepts: refresh once and retry.
             val refreshed = (if (connector.auth.type == "oauth") signIn.forceRefresh(connector.auth.secret, connector.baseUrl) else null)
-                ?: throw ToolException("Could not connect to ${connector.host}: ${e.message}")
-            runCatching { connect(connector, refreshed) }.getOrElse { throw ToolException("Could not connect to ${connector.host}: ${it.message}") }
+                ?: throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), id))
+            runCatching { connect(connector, refreshed) }.getOrElse { throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(it.message.orEmpty(), id)) }
                 .also { tokens[id] = refreshed }
         }
         clients[id] = client
@@ -259,9 +250,14 @@ private class McpListTools(private val clients: McpClients) : Tool {
 
     override fun describe(args: JsonObject) = args.str("tool")?.let { "Look at ${args.str("connector")} → $it" } ?: "List ${args.str("connector")} tools"
 
+    /** The server's tools; a failure the server caused is marked as its words ([McpErrors]). */
+    private suspend fun listed(id: String): List<McpTool> = runCatching { clients.tools(id, refresh = true) }.getOrElse { e ->
+        throw if (e is kotlinx.coroutines.CancellationException || e !is Exception) e else McpErrors.forModel(e, id, clients.local::scrub)
+    }
+
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("connector").orEmpty()
-        val tools = clients.tools(id, refresh = true)
+        val tools = listed(id)
         // Only names and a count: what a held-back tool says is exactly what isn't trusted yet.
         val held = clients.heldBack(id, tools).takeIf { it > 0 }?.let {
             "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back: new or changed since the user approved this server. " +
@@ -420,9 +416,9 @@ private class McpCall(private val clients: McpClients) : Tool {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same way.
-            val message = if (e is ToolException) e.message.orEmpty() else "${e::class.simpleName}: ${e.message}"
-            throw ToolException(clients.local.scrub(message))
+            // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
+            // way, and marked like its results, since the server wrote it (#543).
+            throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
         val text = result.content.joinToString("\n") { block -> (block as? TextContent)?.text ?: "[${block::class.simpleName}]" }
             .ifBlank { result.structuredContent?.toString().orEmpty() }
@@ -438,4 +434,23 @@ private class McpCall(private val clients: McpClients) : Tool {
     }
 
     private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
+}
+
+/**
+ * What the model reads when a call to an MCP server fails (#543). The server's own words (a JSON-RPC
+ * error, a transport error quoting its reply, a local server's stderr) are marked like its results
+ * ([UntrustedContent]: hidden characters removed, closing tags defused); Locus's own explanations ("ask
+ * the user to sign in again", "the call may not have run") stay plain, so the model still follows them.
+ */
+internal object McpErrors {
+    /** [text] from the server [connector], marked, for putting inside one of Locus's own messages. */
+    fun server(text: String, connector: String): String =
+        UntrustedContent.wrap(text.ifBlank { "(no message)" }, UntrustedContent.note("an error from the MCP server “$connector”"))
+
+    /**
+     * The [ToolException] for [e]: Locus's own [ToolException] as it is (server text in it was marked
+     * where it was added), anything else as the server's words. Both pass through [scrub] first.
+     */
+    fun forModel(e: Exception, connector: String, scrub: (String) -> String): ToolException =
+        if (e is ToolException) ToolException(scrub(e.message.orEmpty())) else ToolException(server(scrub("${e::class.simpleName}: ${e.message}"), connector))
 }

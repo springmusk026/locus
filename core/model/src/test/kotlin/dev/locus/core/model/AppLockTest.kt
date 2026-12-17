@@ -93,6 +93,26 @@ class AppLockTest {
     }
 
     @Test
+    fun `while Locus is away, what it reaches outside its screen locks when Locus would (#541)`() {
+        val on = AppLockSettings(enabled = true, lockAfterMinutes = 5)
+        val awayAt1000 = LockSessions.background(unlocked, 1_000)
+        val status = AppLockStatus(on, available = true, session = awayAt1000)
+        // The session itself only locks when Locus comes back; the workspace in the Files app can't wait for that.
+        assertFalse(status.appLocked)
+        assertFalse(status.lockedAt(1_000 + 299_999))
+        assertTrue(status.lockedAt(1_000 + 300_000))
+        assertTrue(AppLockStatus(on.copy(lockAfterMinutes = 0), available = true, session = awayAt1000).lockedAt(1_001), "immediately")
+        // A trip Locus expects back from (its own file picker) keeps the grace.
+        val picking = AppLockStatus(on.copy(lockAfterMinutes = 0), available = true, session = LockSessions.expectReturn(awayAt1000))
+        assertFalse(picking.lockedAt(1_000 + 60_000))
+        // On screen and unlocked, off, or no screen lock: open.
+        assertFalse(AppLockStatus(on, available = true, session = unlocked).lockedAt(10_000_000))
+        assertFalse(AppLockStatus(AppLockSettings(), available = true, session = LockSessions.background(LockSession(), 0)).lockedAt(10_000_000))
+        assertFalse(AppLockStatus(on, available = false, session = awayAt1000).lockedAt(10_000_000))
+        assertTrue(AppLockStatus(on, available = true).lockedAt(0), "a new process")
+    }
+
+    @Test
     fun `a locked chat is hidden in the app until the session is unlocked, and always outside it`() {
         val settings = AppLockSettings(lockedChats = setOf("secret"))
         val locked = AppLockStatus(settings, available = true)

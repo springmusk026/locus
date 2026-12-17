@@ -496,6 +496,8 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                     var pieces = 0
                     val text = StringBuilder()
                     val calls = mutableListOf<Part.ToolCall>()
+                    // Ids made up for this reply: `call_<random>_<n>`, never the same in two replies or two chats (#521).
+                    val idPrefix = dev.locus.core.llm.CallIds.replyPrefix()
                     val channels = linkedMapOf<String, StringBuilder>()
                     // Calls recovered from a LiteRT parse error (see GemmaCallRepair); the turn then ends there.
                     var repaired: List<GemmaCallRepair.Call> = emptyList()
@@ -552,14 +554,14 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                         }
                         message.channels.forEach { (name, value) -> channels.getOrPut(name) { StringBuilder() }.append(value) }
                         message.toolCalls.forEach { call ->
-                            val id = "call_${calls.size + 1}"
+                            val id = "$idPrefix${calls.size + 1}"
                             calls += Part.ToolCall(id, call.name, toJson(call.arguments).toString())
                             emit(ChatEvent.ToolCallStarted(id, call.name))
                         }
                     }
                     val repairedIds = mutableSetOf<String>()
                     repaired.forEach { call ->
-                        val id = "call_${calls.size + 1}"
+                        val id = "$idPrefix${calls.size + 1}"
                         repairedIds += id
                         calls += Part.ToolCall(id, call.name, call.arguments.toString())
                         emit(ChatEvent.ToolCallStarted(id, call.name))

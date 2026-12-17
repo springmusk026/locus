@@ -569,8 +569,8 @@ class ConversationRepository @Inject constructor(
      * that finished ([dev.locus.core.agent.recoverTranscript] after a restart).
      */
     suspend fun auditedDangling(conversationId: String, history: List<Message>): Map<String, ApprovalDecision> {
-        val answered = history.flatMapTo(HashSet()) { m -> m.toolResults.map { it.callId } }
-        val dangling = history.flatMap { m -> m.toolCalls.map { it.id } }.filter { it !in answered }
+        // Paired by message: a call id an earlier step used and answered doesn't answer a later call with it (#521).
+        val dangling = dev.locus.core.model.ToolPairs.unanswered(history).map { it.second.id }.distinct()
         if (dangling.isEmpty()) return emptyMap()
         return dangling.chunked(500).flatMap { ids -> audit.forCalls(conversationId, ids) }
             .mapNotNull { e -> ApprovalDecision.entries.firstOrNull { it.name == e.decision }?.let { e.callId to it } }

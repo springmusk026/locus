@@ -335,7 +335,7 @@ private fun WaitingDock(ui: BrowserUi, actions: BrowserActions, onDetails: (Stri
         if (approval != null) {
             ApprovalCard(
                 approval, actions.answerApproval, actions.rememberApproval, cardModifier,
-                onDetails = { onDetails(approval.callId) },
+                onDetails = { onDetails(approval.key) },
                 onDenyWithReason = actions.denyWithReason,
             )
         } else if (question != null) {

@@ -653,7 +653,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * Starts [command] with `/bin/sh -c` in [cwd] with its standard streams piped to Locus, for a
      * program that talks over them (a local MCP server). Unlike [run] this never installs Linux: it
      * throws [LinuxNotInstalledException] instead, so the caller can say so. [extraEnv] is added to
-     * the usual environment (it can't replace what proot needs); values aren't logged anywhere.
+     * the usual environment inside Linux (it can't replace what proot needs, and never reaches proot
+     * or Android's loader: [GuestLaunch.piped]); values aren't logged anywhere.
      * The process sees the distro plus /workspace, like every other command, and ends with Locus.
      */
     suspend fun startPiped(command: String, extraEnv: Map<String, String>, cwd: String = "/workspace"): java.lang.Process {
@@ -662,11 +663,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
             linkSharedLibraries()
             tmp.mkdirs()
             workspace.mkdirs()
-            val base = prootEnvironment()
             // Local MCP servers are shared by every chat, so they always get the whole workspace; a
-            // project's connector allow-list decides whether its chats may use them.
-            ProcessBuilder(guest(workspace).command(command, cwd))
-                .apply { environment().apply { clear(); putAll(extraEnv.filterKeys { it !in base }); putAll(base) } }
+            // project's connector allow-list decides whether its chats may use them. [extraEnv] is set
+            // inside Linux, never on proot itself (GuestLaunch.piped).
+            val launch = guest(workspace).piped(command, cwd, extraEnv, prootEnvironment())
+            ProcessBuilder(launch.argv)
+                .apply { environment().apply { clear(); putAll(launch.environment) } }
                 .start()
                 .also {
                     piped += it

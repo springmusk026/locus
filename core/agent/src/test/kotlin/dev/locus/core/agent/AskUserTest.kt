@@ -203,4 +203,41 @@ class AskUserTest {
         assertIs<AgentEvent.Finished>(all.last())
         assertEquals("Kept.", messages.last().text)
     }
+
+    @Test
+    fun `two chats asking under the same call id each get their own answer`() = runTest {
+        // A server that numbers its calls gives both chats a q1 (#521).
+        val desk = QuestionDesk()
+        val first = async { desk.ask(UserQuestion("chat-a", "q1", "Which branch?")) }
+        val second = async { desk.ask(UserQuestion("chat-b", "q1", "Which file?")) }
+        runCurrent()
+        assertEquals(2, desk.pending.value.size)
+        // A bare id names neither: it could be either question.
+        assertFalse(desk.answer("q1", QuestionAnswer(text = "main")))
+
+        assertTrue(desk.answer(ApprovalKeys.of("chat-b", "q1"), QuestionAnswer(text = "notes.md")))
+        assertEquals("notes.md", second.await()?.text)
+        assertFalse(first.isCompleted)
+        assertEquals(listOf("chat-a"), desk.pending.value.map { it.chatId })
+        // With one left, an older notification's bare id still answers it.
+        assertTrue(desk.answer("q1", QuestionAnswer(text = "main")))
+        assertEquals("main", first.await()?.text)
+    }
+
+    @Test
+    fun `the tool asks under its own chat's key, so two chats' calls with one id stay apart`() = runTest {
+        val desk = QuestionDesk()
+        val tool = AskUser(desk)
+        val ask = args("""{"question":"Go on?"}""")
+        val a = async { withContext(context(conversationId = "chat-a", callId = "call_0")) { tool.execute(ask) } }
+        val b = async { withContext(context(conversationId = "chat-b", callId = "call_0")) { tool.execute(ask) } }
+        runCurrent()
+        assertEquals(setOf("chat-a/call_0", "chat-b/call_0"), desk.pending.value.map { it.key }.toSet())
+
+        assertTrue(desk.answer("chat-a/call_0", QuestionAnswer(text = "yes")))
+        assertFalse(a.await().isError)
+        assertFalse(b.isCompleted)
+        assertTrue(desk.answer("chat-b/call_0", QuestionAnswer(text = "no")))
+        assertFalse(b.await().isError)
+    }
 }

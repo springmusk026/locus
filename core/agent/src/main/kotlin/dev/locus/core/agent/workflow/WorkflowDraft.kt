@@ -47,13 +47,13 @@ object WorkflowDraft {
         companion object {
             /** The trace of the task whose messages are [messages] (the task's span on the shown branch). */
             fun of(messages: List<Message>, checks: List<ReceiptCheck>, changed: List<String>, conversationId: String?, taskId: String?): Trace {
-                val results = messages.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+                val results = dev.locus.core.model.ToolPairs.results(messages)
                 val request = messages.filter { it.role == Role.USER && !ModeNote.isAgentNote(it) }
                     .map { m -> WorkflowRender.planIn(m)?.goal ?: m.userText }
                     .filter { it.isNotBlank() }
                     .joinToString("\n\n")
-                val calls = messages.filter { it.role == Role.ASSISTANT }.flatMap { it.toolCalls }.map { c ->
-                    val r = results[c.id]
+                val calls = messages.filter { it.role == Role.ASSISTANT }.flatMap { m -> m.toolCalls.map { m.id to it } }.map { (at, c) ->
+                    val r = results[dev.locus.core.model.ToolPairs.key(at, c.id)]
                     // A tool run through call_tool counts as itself (docs/design/tool-discovery.md).
                     val (name, args) = dev.locus.core.model.DiscoveryTools.ranAs(c.name, c.argumentsJson)
                     Call(name, args, r?.decision, r?.isError ?: false)

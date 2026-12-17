@@ -67,7 +67,7 @@ class TelegramRemoteHub @Inject constructor(
         override suspend fun remote(): Pair<Boolean, Long> = settings.current().telegramRemote.let { it.inboundOn(now()) to it.since }
 
         override fun answer(callId: String, approve: Boolean): Boolean {
-            val agentCall = dev.locus.core.data.attention.AgentTelegram.agentCall(callId)
+            val agentCall = dev.locus.core.data.attention.AgentTelegram.agentCall(dev.locus.core.agent.ApprovalKeys.callId(callId))
             return if (agentCall != null) answerAgent(agentCall.first, agentCall.second, approve) else answerOwn(callId, approve)
         }
 
@@ -80,10 +80,10 @@ class TelegramRemoteHub @Inject constructor(
         override fun now(): Long = System.currentTimeMillis()
     }
 
-    /** Locus's own approval [callId], answered by Telegram's button; false when it no longer waits. */
+    /** Locus's own approval [callId] (its key, [dev.locus.core.agent.ApprovalRequest.key]), answered by Telegram's button; false when it no longer waits. */
     private fun answerOwn(callId: String, approve: Boolean): Boolean {
         val agents = runner.get()
-        val waiting = agents.pendingApprovals.any { it.callId == callId }
+        val waiting = agents.pendingApprovals.any { it.key == callId }
         if (waiting) agents.answer(callId, approve)
         return waiting
     }
@@ -140,18 +140,18 @@ class TelegramRemoteHub @Inject constructor(
                 return@collectLatest
             }
             combine(
-                attention.get().items.map(::pendingApprovals).distinctUntilChanged { a, b -> a.map { it.callId } == b.map { it.callId } },
+                attention.get().items.map(::pendingApprovals).distinctUntilChanged { a, b -> a.map { it.key } == b.map { it.key } },
                 ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
             ) { pending, visible -> pending to visible }
                 .collect { (pending, visible) ->
                     val target = target()
                     if (target != null) {
-                        val waiting = pending.map { it.callId }.toSet()
+                        val waiting = pending.map { it.key }.toSet()
                         channel.offered().filter { it !in waiting }.forEach { callId ->
                             runCatchingCancellable { channel.withdraw(target, callId, "No longer waiting: answered in Locus, timed out, or the task ended.") }
                         }
                         if (!visible) {
-                            pending.filter { it.callId !in channel.offered() }.forEach { request ->
+                            pending.filter { it.key !in channel.offered() }.forEach { request ->
                                 try {
                                     channel.offer(target, request)
                                 } catch (e: CancellationException) {

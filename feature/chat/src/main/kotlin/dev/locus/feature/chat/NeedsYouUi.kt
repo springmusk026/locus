@@ -239,9 +239,10 @@ private fun ProposalEntry(item: ProposalItem, actions: NeedsYouActions, now: Lon
     when (item.state) {
         ProposalState.WAITING -> ApprovalCard(
             p.request(),
-            onAnswer = { id, allowed -> if (allowed) actions.onApprove(id) else actions.onDecline(id) },
+            // The card names it by its key; the proposal is answered by its own id.
+            onAnswer = { _, allowed -> if (allowed) actions.onApprove(p.id) else actions.onDecline(p.id) },
             // A proposal is approved once: its card offers nothing to remember.
-            onRemember = { id, _ -> actions.onApprove(id) },
+            onRemember = { _, _ -> actions.onApprove(p.id) },
             modifier = modifier,
             title = stringResource(R.string.chat_needs_you_proposes, p.source),
             byline = proposedLine(p.createdAt, p.expiresAt, now),

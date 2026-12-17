@@ -194,7 +194,7 @@ class AttentionNotifier @Inject constructor(
                 .setCategory(if (a.kind == dev.locus.core.data.agent.WaitingKind.QUESTION) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_REMINDER)
             if (!LockedNotifications.actionsAllowed(lock, android.os.Build.VERSION.SDK_INT)) return builder
             val buttons = when (a) {
-                is Attention.Approval -> actions.approval(a.request.callId, lock)
+                is Attention.Approval -> actions.approval(a.request.key, lock)
                 is Attention.Question -> actions.question(a.question, lock)
                 is Attention.Budget -> actions.budget(a.chatId, lock)
                 is Attention.AgentPermission -> actions.agentPermission(a, lock)

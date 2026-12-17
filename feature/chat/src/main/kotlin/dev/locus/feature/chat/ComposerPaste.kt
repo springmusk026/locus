@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.model.ForeignContent
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 
@@ -88,9 +89,15 @@ internal enum class PasteItem {
  * How an item with [uri] and [text] is handled, its type being [mime] (the content provider's answer, else
  * the clip's). Pictures are attached; text stays text; any other file is refused, since the box would
  * otherwise show its address. A GIF counts as a picture: it is attached as the file it is.
+ *
+ * Locus reads what it attaches with its own permissions, so the same rule as Share applies ([ForeignContent]):
+ * only `content://` from another app's provider. A `file://` address or one on Locus's own provider
+ * ([ownPackage]) would copy Locus's private files into the workspace (#540); it is refused, and its text is
+ * pasted only when the item carries text of its own (the box would otherwise read the address's content).
  */
-internal fun pasteItemKind(uri: Uri?, text: CharSequence?, mime: String?): PasteItem = when {
+internal fun pasteItemKind(uri: Uri?, text: CharSequence?, mime: String?, ownPackage: String): PasteItem = when {
     uri == null -> PasteItem.Text
+    ForeignContent.refusal(uri.scheme, uri.authority, ownPackage) != null -> if (text.isNullOrEmpty()) PasteItem.Refuse else PasteItem.Text
     mime != null && ClipDescription.compareMimeTypes(mime, "image/*") -> PasteItem.Attach
     !text.isNullOrEmpty() -> PasteItem.Text
     mime != null && ClipDescription.compareMimeTypes(mime, "text/*") -> PasteItem.Text
@@ -120,17 +127,18 @@ internal fun pastedMime(item: ClipData.Item, description: ClipDescription?, prov
 @Composable
 internal fun rememberComposerPaste(onAttach: (List<Uri>) -> Unit, canAttach: Boolean): ReceiveContentListener {
     val resolver = LocalContext.current.contentResolver
+    val ownPackage = LocalContext.current.packageName
     val resources = LocalResources.current
     val feedback = Locus.feedback
     val attach by rememberUpdatedState(onAttach)
     val allowed by rememberUpdatedState(canAttach)
-    return remember(resolver, resources, feedback) {
+    return remember(resolver, resources, feedback, ownPackage) {
         ReceiveContentListener { content ->
             val description = content.clipMetadata.clipDescription
             val pictures = ArrayList<Uri>()
             var refused = 0
             val rest = content.consume { item ->
-                val kind = pasteItemKind(item.uri, item.text, pastedMime(item, description, resolver::getType))
+                val kind = pasteItemKind(item.uri, item.text, pastedMime(item, description, resolver::getType), ownPackage)
                 if (kind == PasteItem.Attach) pictures += item.uri
                 if (kind == PasteItem.Refuse) refused++
                 kind != PasteItem.Text

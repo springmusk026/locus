@@ -87,6 +87,8 @@
     <string name="chat_run_background_queued">O Locus não conseguiu enviar sua mensagem na fila enquanto estava em segundo plano. Continuar?</string>
     <string name="chat_run_tool_gone">Não foi possível executar: essa ferramenta não está mais disponível.</string>
     <string name="chat_run_busy_not_started">O Locus ainda está trabalhando neste chat, então isso não foi enviado. Tente de novo quando terminar.</string>
+    <string name="chat_run_cut_off">Esta resposta parou no limite de saída do modelo antes de terminar. Envie “continue” para receber o resto.</string>
+    <string name="chat_run_cut_off_paused">O provedor pausou esta resposta várias vezes, então ela pode estar incompleta. Envie “continue” para seguir.</string>
     <string name="chat_run_no_provider">Primeiro adicione um provedor de modelos em Configurações → Modelos.</string>
     <string name="chat_budget_paused_reached">Pausada: o orçamento de %1$s desta tarefa foi atingido.</string>
     <string name="chat_budget_stopped_reached">Parada: o orçamento de %1$s desta tarefa foi atingido.</string>

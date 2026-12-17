@@ -30,12 +30,13 @@ fun recoverTranscript(
 ): Recovery {
     // A compaction checkpoint is bookkeeping, not a request waiting for an answer.
     val last = history.lastOrNull { m -> m.parts.none { it is Part.Checkpoint } } ?: return Recovery(emptyList(), unfinished = false)
-    val answered = history.flatMap { it.toolResults }.map { it.callId }.toSet()
+    // Which call each result answers: an id answered in an earlier step doesn't answer a later call with it (#521).
+    val dangling = dev.locus.core.model.ToolPairs.unanswered(history).groupBy({ it.first.id }, { it.second })
     val missing = history.flatMap { m ->
-        val calls = m.toolCalls
+        val calls = dangling[m.id].orEmpty()
         // The turn's first call without an audit entry: the one running when Locus was closed.
-        val running = audited?.let { a -> calls.firstOrNull { it.id !in answered && it.id !in a }?.id }
-        calls.filter { it.id !in answered }.map { call ->
+        val running = audited?.let { a -> calls.firstOrNull { it.id !in a }?.id }
+        calls.map { call ->
             val text = resultFor(call) ?: when {
                 call.name == dev.locus.core.model.AgentControlTools.ASK_USER || audited == null -> interruptedResult(call)
                 call.id in audited -> if (audited.getValue(call.id) in AgentLoop.RAN) RAN_BEFORE_CLOSE else interruptedResult(call)

@@ -7,6 +7,7 @@ import android.system.OsConstants
 import dev.locus.core.model.NoFollowOpener
 import java.io.FileDescriptor
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Path
@@ -20,6 +21,7 @@ import java.nio.file.Path
 object AndroidNoFollowOpener : NoFollowOpener {
     /** rw-rw-rw- before the umask, as `File.writeText` creates files. */
     private const val MODE = 438
+    private const val BYTE_MASK = 0xFF
 
     override fun open(path: Path, create: Boolean): NoFollowOpener.Opened {
         val flags = OsConstants.O_WRONLY or OsConstants.O_NOFOLLOW or (if (create) OsConstants.O_CREAT or OsConstants.O_EXCL else 0)
@@ -33,6 +35,45 @@ object AndroidNoFollowOpener : NoFollowOpener {
             }
         }
         return Opened(fd)
+    }
+
+    override fun openRead(path: Path): NoFollowOpener.Reading {
+        // O_NONBLOCK so a FIFO swapped in for the file can't hold the open forever; it's refused below.
+        val fd = try {
+            Os.open(path.toString(), OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or OsConstants.O_NONBLOCK, 0)
+        } catch (e: ErrnoException) {
+            throw if (e.errno == OsConstants.ELOOP) IOException("$path is a link", e) else IOException("Couldn't open $path: ${e.message}", e)
+        }
+        val regular = runCatching { OsConstants.S_ISREG(Os.fstat(fd).st_mode) }.getOrDefault(false)
+        if (!regular) {
+            runCatching { Os.close(fd) }
+            throw IOException("$path isn't a regular file")
+        }
+        return object : NoFollowOpener.Reading {
+            override val realPath: String? = realPath(fd)
+
+            // Reads through the descriptor; closing the stream leaves it to [close].
+            override val input: InputStream = object : InputStream() {
+                override fun read(): Int {
+                    val one = ByteArray(1)
+                    return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and BYTE_MASK
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (len == 0) return 0
+                    val n = try {
+                        Os.read(fd, b, off, len)
+                    } catch (e: ErrnoException) {
+                        throw IOException("Couldn't read: ${e.message}", e)
+                    }
+                    return if (n == 0) -1 else n
+                }
+            }
+
+            override fun close() {
+                runCatching { Os.close(fd) }
+            }
+        }
     }
 
     override fun kernelPath(dir: Path): String? = runCatching {

@@ -59,6 +59,21 @@ sealed interface RunNote {
         override val english get() = "The model declined this request${detail?.let { " ($it)" }.orEmpty()}."
     }
 
+    /**
+     * The reply isn't complete (#524): cut off by the model's output limit after Locus asked it to go on, or [paused] by
+     * the provider more often than Locus sends a paused turn back ([dev.locus.core.agent.OutputLimit]).
+     */
+    data class CutOff(val paused: Boolean) : RunNote {
+        override val english get() = if (paused) {
+            "The provider kept pausing this reply, so it may be incomplete. Send “continue” to go on."
+        } else {
+            "This reply stopped at the model's output limit before it was finished. Send “continue” for the rest."
+        }
+
+        /** What the task's receipt says after "Stopped: ". */
+        val detail: String get() = if (paused) "the provider kept pausing the reply" else "the reply reached the model's output limit"
+    }
+
     /** "Stopped after 40 steps. Send a message to continue." */
     data class StepLimit(val steps: Int) : RunNote {
         override val english get() = "Stopped after $steps steps. Send a message to continue."

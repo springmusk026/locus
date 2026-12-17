@@ -150,7 +150,10 @@ object TelegramRemote {
      * which its buttons do nothing.
      */
     class ApprovalDesk {
-        /** One approval in the chat: its message, and whether it has buttons (false: "open Locus"). */
+        /**
+         * One approval in the chat: its message, and whether it has buttons (false: "open Locus"). [callId] is the
+         * approval's key ([dev.locus.core.agent.ApprovalRequest.key]): chat and call, so two chats' calls never mix (#521).
+         */
         data class Sent(val nonce: String, val callId: String, val messageId: Long?, val buttons: Boolean)
 
         sealed interface Outcome {
@@ -466,27 +469,27 @@ object TelegramRemote {
 
         /** Sends [request] to the chat (with buttons unless it's in-app only). False when it was already there. */
         suspend fun offer(target: Target, request: ApprovalRequest): Boolean {
-            if (desk.has(request.callId)) return false
+            if (desk.has(request.key)) return false
             val nonce = newNonce(random)
             // Registered before sending, so a press that comes back fast finds it; the message id follows.
             val buttons = request.inAppOnly == null
-            desk.add(ApprovalDesk.Sent(nonce, request.callId, null, buttons))
-            requests[request.callId] = request
+            desk.add(ApprovalDesk.Sent(nonce, request.key, null, buttons))
+            requests[request.key] = request
             val messageId = try {
                 sendApproval(http, target.target, request, nonce, pause)
             } catch (e: Exception) {
-                desk.expire(request.callId)
-                requests.remove(request.callId)
-                endedWhileSending.remove(request.callId)
+                desk.expire(request.key)
+                requests.remove(request.key)
+                endedWhileSending.remove(request.key)
                 throw e
             }
             // Still offered (not answered meanwhile): keep the message id with it.
-            if (desk.expire(request.callId) != null) {
-                desk.add(ApprovalDesk.Sent(nonce, request.callId, messageId, buttons))
+            if (desk.expire(request.key) != null) {
+                desk.add(ApprovalDesk.Sent(nonce, request.key, messageId, buttons))
             } else {
                 // It ended while the message was on its way, so nothing could edit it then: close it now,
                 // or the chat keeps buttons that only answer "This request has ended."
-                val outcome = endedWhileSending.remove(request.callId) ?: "This request has ended."
+                val outcome = endedWhileSending.remove(request.key) ?: "This request has ended."
                 if (messageId != null) closeApproval(http, target.target, messageId, request, outcome, pause)
             }
             return true

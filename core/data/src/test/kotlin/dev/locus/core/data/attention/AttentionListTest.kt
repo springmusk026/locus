@@ -32,7 +32,7 @@ class AttentionListTest {
             ),
         )
         assertEquals(
-            listOf("a:approval:call-a", "a:question:q-a", "a:budget", "x:permission:1", "x:permission:2", "x:elicitation:1", "y:sign-in"),
+            listOf("a:approval:a/call-a", "a:question:a/q-a", "a:budget", "x:permission:1", "x:permission:2", "x:elicitation:1", "y:sign-in"),
             items.map { it.key },
         )
         val plan = items.filterIsInstance<Attention.AgentPermission>().single { it.permission.id == 2L }

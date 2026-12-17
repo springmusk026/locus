@@ -66,7 +66,7 @@ class OpenAiChatModel(
                 }
                 response.throwIfFailed(config.name)
                 if (retries.loose) emit(ChatEvent.StrictOff)
-                val acc = StreamAccumulator()
+                val acc = StreamAccumulator(CallIds.used(request.messages))
                 var done = false
                 response.forEachSseEvent { sse ->
                     val data = sse.data.trim()
@@ -378,7 +378,12 @@ class OpenAiChatModel(
         }
     }
 
-    private inner class StreamAccumulator {
+    private inner class StreamAccumulator(
+        /** The ids the chat's earlier calls have: a server that repeats one (or sends none) gets a fresh one ([CallIds]). */
+        private val usedIds: Set<String> = emptySet(),
+    ) {
+        /** Made-up ids of this reply: `call_<random>_<n>`, never the same in two replies (#521). */
+        private val idPrefix = CallIds.replyPrefix()
         private val text = StringBuilder()
         private val calls = sortedMapOf<Int, CallBuilder>()
         /** The builder the last index-less call delta went to, which the next one may continue. */
@@ -422,7 +427,7 @@ class OpenAiChatModel(
                 val id = call.string("id")?.takeIf { it.isNotEmpty() }
                 val name = function?.string("name")?.takeIf { it.isNotEmpty() }
                 val index = call.int("index") ?: unindexedSlot(position, deltas.size, id, name)
-                val builder = calls.getOrPut(index) { CallBuilder("call_${calls.size}") }
+                val builder = calls.getOrPut(index) { CallBuilder("$idPrefix${calls.size}") }
                 // The first id wins; one arriving after the call started under its fallback id is too late to use.
                 if (id != null && !builder.idFromServer && builder.id.isEmpty()) {
                     builder.id = id
@@ -462,7 +467,7 @@ class OpenAiChatModel(
         }
 
         fun finish(): AssistantTurn {
-            val toolCalls = calls.values.map { call ->
+            val toolCalls = CallIds.unique(calls.values.map { call ->
                 val args = call.arguments.toString().ifBlank { "{}" }
                 val valid = runCatching { LlmJson.parseToJsonElement(args) is JsonObject }.getOrDefault(false)
                 Part.ToolCall(
@@ -470,7 +475,7 @@ class OpenAiChatModel(
                     name = call.name,
                     argumentsJson = if (valid) args else buildJsonObject { put(INVALID_INPUT_KEY, args) }.toString(),
                 )
-            }
+            }, usedIds)
             return AssistantTurn(
                 text = text.toString(),
                 toolCalls = toolCalls,
@@ -491,7 +496,7 @@ class OpenAiChatModel(
         }
     }
 
-    /** [fallbackId]: the id the call gets when the server sends none, `call_<n>` in arrival order. */
+    /** [fallbackId]: the id the call gets when the server sends none, `call_<random>_<n>` in arrival order. */
     private class CallBuilder(val fallbackId: String) {
         var id = ""
         /** Whether [id] came from the server rather than [fallbackId]; only then can a different one mean a new call. */

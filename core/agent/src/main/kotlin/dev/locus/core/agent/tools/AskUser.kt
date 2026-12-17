@@ -44,7 +44,15 @@ data class UserQuestion(
     val allowOther: Boolean = true,
     /** Set when a helper asks: the card says "Researcher #2 asks". */
     val origin: ApprovalOrigin? = null,
-)
+    /** The chat whose agent asked, when it isn't [chatId]: a helper's own chat when its question shows in the parent's. */
+    val askingChatId: String? = null,
+) {
+    /**
+     * What an answer names this question by: the asking chat and its call ([dev.locus.core.agent.ApprovalKeys]). Two
+     * chats, or two helpers of one chat, can ask with the same call id (#521).
+     */
+    val key: String get() = dev.locus.core.agent.ApprovalKeys.of(askingChatId ?: chatId, callId)
+}
 
 /** What the user answered: options they picked and/or their own words. */
 data class QuestionAnswer(val chosen: List<String> = emptyList(), val text: String? = null) {
@@ -57,7 +65,7 @@ fun interface UserAsker {
 }
 
 /**
- * The open questions of the whole app. [ask] suspends until [answer] is called for that call id, the
+ * The open questions of the whole app. [ask] suspends until [answer] is called for its key ([UserQuestion.key]), the
  * waiting run is cancelled, or [timeoutMs] passes (then the answer is null: no answer, never a guess).
  * [route] sends a helper's question to its parent chat, labelled with the helper's name; it returns
  * the chat to show it in and the origin, or null to keep the asking chat.
@@ -73,40 +81,49 @@ class QuestionDesk(
     val pending: StateFlow<List<UserQuestion>> = _pending.asStateFlow()
 
     override suspend fun ask(question: UserQuestion): QuestionAnswer? {
-        val routed = route(question.chatId)?.let { (chat, origin) -> question.copy(chatId = chat, origin = origin) } ?: question
+        val routed = route(question.chatId)?.let { (chat, origin) -> question.copy(chatId = chat, origin = origin, askingChatId = question.askingChatId ?: question.chatId) } ?: question
         val answer = CompletableDeferred<QuestionAnswer>()
-        waiting[routed.callId] = routed to answer
-        _pending.update { list -> list.filterNot { it.callId == routed.callId } + routed }
+        val entry = routed to answer
+        waiting[routed.key] = entry
+        _pending.update { list -> list.filterNot { it.key == routed.key } + routed }
         return try {
             withTimeoutOrNull(timeoutMs) { answer.await() }
         } finally {
-            waiting.remove(routed.callId)
-            _pending.update { list -> list.filterNot { it.callId == routed.callId } }
+            // Only this question's own entry, never another's under the same key.
+            waiting.remove(routed.key, entry)
+            _pending.update { list -> list.filterNot { it === routed } }
         }
     }
 
     /**
-     * Answers the open question [callId]. Picks that aren't among its options are dropped and the text
-     * is trimmed and capped; an empty answer is ignored. False when nothing was waiting or it was empty.
+     * Answers the open question [key] ([UserQuestion.key]). Picks that aren't among its options are dropped and the
+     * text is trimmed and capped; an empty answer is ignored. False when nothing was waiting or it was empty. A bare
+     * call id (a notification from before keys) answers only a question that is the one open under that id.
      */
-    fun answer(callId: String, answer: QuestionAnswer): Boolean {
-        val (question, deferred) = waiting[callId] ?: return false
+    fun answer(key: String, answer: QuestionAnswer): Boolean {
+        val found = waitingKey(key)
+        val (question, deferred) = waiting[found] ?: return false
         val chosen = answer.chosen.filter { it in question.options }.distinct()
             .let { if (question.multi) question.options.filter { o -> o in it } else it.take(1) }
         val text = answer.text?.trim()?.take(AskUser.MAX_ANSWER_CHARS)?.takeIf { it.isNotEmpty() }
         val clean = QuestionAnswer(chosen, text)
         if (clean.isEmpty) return false
-        waiting.remove(callId)
+        waiting.remove(found)
         return deferred.complete(clean)
     }
 
-    /** The option at [index] of the open question [callId] (a notification button), as an answer. */
-    fun answerOption(callId: String, index: Int): Boolean {
-        val option = waiting[callId]?.first?.options?.getOrNull(index) ?: return false
-        return answer(callId, QuestionAnswer(chosen = listOf(option)))
+    /** The option at [index] of the open question [key] (a notification button), as an answer. */
+    fun answerOption(key: String, index: Int): Boolean {
+        val option = waiting[waitingKey(key)]?.first?.options?.getOrNull(index) ?: return false
+        return answer(key, QuestionAnswer(chosen = listOf(option)))
     }
 
-    fun question(callId: String): UserQuestion? = waiting[callId]?.first
+    fun question(key: String): UserQuestion? = waiting[waitingKey(key)]?.first
+
+    private fun waitingKey(key: String): String {
+        if (!dev.locus.core.agent.ApprovalKeys.isBare(key)) return key
+        return waiting.keys.filter { dev.locus.core.agent.ApprovalKeys.callId(it) == key }.singleOrNull() ?: key
+    }
 }
 
 /**

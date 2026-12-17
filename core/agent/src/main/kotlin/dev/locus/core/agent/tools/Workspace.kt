@@ -166,14 +166,31 @@ class Workspace(
         return entry
     }
 
-    /** Keeps a copy of [file]'s current contents before it is overwritten. */
+    /**
+     * Keeps a copy of [file]'s current contents before it is overwritten. A single file in the workspace
+     * is read without following a link swapped in on the way (#542; [dev.locus.core.model.NoFollowFiles]):
+     * a coding agent overwriting `src/x` while it swaps `src` for a link to Locus's data would otherwise
+     * get that private file copied into the trash, where Restore puts it back in the workspace.
+     */
     fun backup(file: File, reason: TrashEntry.Reason): TrashEntry {
         val id = "${clock()}-${(0..0xffff).random().toString(16)}"
         val entryDir = File(trashDir, id).apply { mkdirs() }
         val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
-        FileTrees.copy(file, File(entryDir, PAYLOAD), overwrite = true)
+        val payload = File(entryDir, PAYLOAD)
+        runCatching { copyForBackup(file, payload) }.onFailure { FileTrees.delete(entryDir) }.getOrThrow()
         File(entryDir, META).writeText(json.encodeToString(TrashEntry.serializer(), entry))
         return entry
+    }
+
+    private fun copyForBackup(file: File, payload: File) {
+        if (file.isFile && file.absoluteFile.toPath().normalize().startsWith(canonicalBase.toPath())) {
+            // Links that stay inside are resolved first; one leading out, or swapped in after this, is refused.
+            val real = file.canonicalFile.takeIf { it.path.startsWith(canonicalBase.path + File.separator) }
+                ?: throw ToolException("'${file.name}' leads outside the workspace; Locus won't copy it.")
+            NoFollowFiles.readStream(canonicalBase, real) { input -> payload.outputStream().use { input.copyTo(it) } }
+        } else {
+            FileTrees.copy(file, payload, overwrite = true)
+        }
     }
 
     fun trashEntries(): List<TrashEntry> =

@@ -41,6 +41,19 @@ class ProviderErrorLogTest {
     }
 
     @Test
+    fun `logcat gets the status and ids, never the body (#543)`() {
+        val log = DiagnosticsLog(File(tmp.root, "d"))
+        val body = "{\"error\":\"bad key\",\"echo\":{\"x-gateway-token\":\"gw_live_q8Zr4M2kLs9pXv\"}}"
+        val e = LlmException("The gateway refused the request (HTTP 401).", 401, rawBody = body, requestId = "req_123")
+        errors(log).record("Gateway", "m", e)
+        val line = logcat.single()
+        assertFalse("gw_live_q8Zr4M2kLs9pXv" in line, line)
+        assertFalse("bad key" in line, line)
+        assertTrue(line.startsWith("Gateway HTTP 401"), line)
+        assertTrue("Request id: req_123" in line, line)
+    }
+
+    @Test
     fun `nothing is recorded when the chat already shows the whole body, or there is none`() {
         val log = DiagnosticsLog(File(tmp.root, "d"))
         val recorder = errors(log)

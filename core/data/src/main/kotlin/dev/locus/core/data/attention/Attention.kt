@@ -35,14 +35,14 @@ sealed interface Attention {
      */
     data class Approval(val request: ApprovalRequest, val parked: Boolean = false) : Attention {
         override val chatId: String get() = request.conversationId
-        override val id: String get() = "approval:${request.callId}"
+        override val id: String get() = "approval:${request.key}"
         override val kind: WaitingKind get() = WaitingKind.APPROVAL
     }
 
     /** Locus's `ask_user` question. */
     data class Question(val question: UserQuestion) : Attention {
         override val chatId: String get() = question.chatId
-        override val id: String get() = "question:${question.callId}"
+        override val id: String get() = "question:${question.key}"
         override val kind: WaitingKind get() = WaitingKind.QUESTION
     }
 
@@ -113,7 +113,7 @@ data class AttentionItem(val attention: Attention, val since: Long) {
 fun attentionOf(states: Map<String, RunState>, agents: Map<String, AgentAsks>): List<Attention> = buildList {
     for ((chatId, s) in states) {
         if (s.scheduled) continue
-        s.approvals.forEach { add(Attention.Approval(it, parked = it.callId == s.parked?.callId)) }
+        s.approvals.forEach { add(Attention.Approval(it, parked = it.key == s.parked?.request?.key)) }
         s.questions.forEach { add(Attention.Question(it)) }
         s.budgetPause?.let { add(Attention.Budget(chatId, it)) }
     }
