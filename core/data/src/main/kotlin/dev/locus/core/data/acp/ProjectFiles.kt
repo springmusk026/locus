@@ -6,6 +6,8 @@ import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.model.BoundedRead
+import dev.locus.core.model.NoFollowFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,8 +28,16 @@ class ProjectFiles(
     override suspend fun read(chatId: String, cwd: String, path: String, line: Int?, limit: Int?): String = withContext(Dispatchers.IO) {
         val file = resolve(cwd, path, write = false)
         if (!file.isFile) throw AcpException(AcpException.RESOURCE_NOT_FOUND, "No such file: $path")
-        if (file.length() > MAX_READ) throw AcpException(AcpException.INVALID_PARAMS, "$path is larger than ${MAX_READ / BYTES_PER_MB} MB.")
-        val text = file.readText()
+        val tooLarge = { AcpException(AcpException.INVALID_PARAMS, "$path is larger than ${MAX_READ / BYTES_PER_MB} MB.") }
+        if (file.length() > MAX_READ) throw tooLarge()
+        // Opened without following a link swapped in since the path was checked (#542), and capped again
+        // as it's read, since the file can grow in between.
+        val bytes = try {
+            NoFollowFiles.readStream(workspace.base, file) { BoundedRead.atMost(it, MAX_READ) }
+        } catch (e: java.io.IOException) {
+            throw AcpException(AcpException.INTERNAL_ERROR, e.message ?: "Couldn't read $path.").apply { initCause(e) }
+        } ?: throw tooLarge()
+        val text = bytes.decodeToString()
         if (line == null && limit == null) return@withContext text
         val lines = text.split('\n')
         val from = ((line ?: 1) - 1).coerceIn(0, lines.size)

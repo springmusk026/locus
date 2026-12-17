@@ -45,7 +45,7 @@ class ComposerPasteTest {
 
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val picture = Uri.parse("content://dev.locus.test.keyboard/sticker/42")
+    private val picture = Uri.parse("content://com.example.keyboard/sticker/42")
 
     @Before
     fun registerHost() {
@@ -126,13 +126,38 @@ class ComposerPasteTest {
 
     @Test
     fun `what each item of a paste becomes`() {
-        assertEquals(PasteItem.Attach, pasteItemKind(picture, null, "image/gif"))
-        assertEquals(PasteItem.Attach, pasteItemKind(picture, "label", "image/jpeg"))
-        assertEquals(PasteItem.Text, pasteItemKind(null, "hello", null))
-        assertEquals(PasteItem.Text, pasteItemKind(picture, "https://example.com/a", "application/octet-stream"))
-        assertEquals(PasteItem.Text, pasteItemKind(picture, null, "text/plain"))
-        assertEquals(PasteItem.Refuse, pasteItemKind(picture, null, "video/mp4"))
-        assertEquals(PasteItem.Refuse, pasteItemKind(picture, null, null))
+        assertEquals(PasteItem.Attach, pasteItemKind(picture, null, "image/gif", OWN))
+        assertEquals(PasteItem.Attach, pasteItemKind(picture, "label", "image/jpeg", OWN))
+        assertEquals(PasteItem.Text, pasteItemKind(null, "hello", null, OWN))
+        assertEquals(PasteItem.Text, pasteItemKind(picture, "https://example.com/a", "application/octet-stream", OWN))
+        assertEquals(PasteItem.Text, pasteItemKind(picture, null, "text/plain", OWN))
+        assertEquals(PasteItem.Refuse, pasteItemKind(picture, null, "video/mp4", OWN))
+        assertEquals(PasteItem.Refuse, pasteItemKind(picture, null, null, OWN))
+    }
+
+    @Test
+    fun `a file address or one of Locus's own is never attached, whatever type it claims`() {
+        val box = show()
+        val database = Uri.parse("file:///data/data/${context.packageName}/databases/locus.db")
+        val own = Uri.parse("content://${context.packageName}.fileprovider/files/databases/locus.db")
+        clip("image/png", item = ClipData.Item(database))
+        paste()
+        clip("image/png", item = ClipData.Item(own))
+        paste()
+        assertTrue(box.attached.isEmpty())
+        assertEquals("", box.text)
+    }
+
+    @Test
+    fun `only another app's content address may be attached or read as text`() {
+        val file = Uri.parse("file:///data/data/dev.locus/databases/locus.db")
+        assertEquals(PasteItem.Refuse, pasteItemKind(file, null, "image/png", OWN))
+        assertEquals(PasteItem.Refuse, pasteItemKind(file, null, "text/plain", OWN))
+        assertEquals(PasteItem.Refuse, pasteItemKind(Uri.parse("content://dev.locus.fileprovider/x.png"), null, "image/png", OWN))
+        assertEquals(PasteItem.Refuse, pasteItemKind(Uri.parse("content://dev.locus.workspace/document/a.png"), null, "image/png", OWN))
+        // The item's own text is pasted; its address is never read.
+        assertEquals(PasteItem.Text, pasteItemKind(file, "a note", "image/png", OWN))
+        assertEquals(PasteItem.Attach, pasteItemKind(picture, null, "image/png", OWN))
     }
 
     @Test
@@ -171,5 +196,9 @@ class ComposerPasteTest {
         assertFailsWith<kotlinx.coroutines.CancellationException> {
             importEach(uris) { throw kotlinx.coroutines.CancellationException("left") }
         }
+    }
+
+    private companion object {
+        const val OWN = "dev.locus"
     }
 }

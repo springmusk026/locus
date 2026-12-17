@@ -1,5 +1,7 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.model.ForeignContent
+
 /**
  * What another app may hand Locus through "Share". Shared files are copied with Locus's own
  * permissions, so a `file://` URI would let any app make Locus copy its private files (the database,
@@ -10,23 +12,12 @@ object SharedImport {
     /** The largest file a share may copy into the workspace. */
     const val MAX_BYTES: Long = 200L * 1024 * 1024
 
-    /** Why [scheme]/[authority] can't be imported, or null when it can. [ownPackage] is Locus's application id. */
-    fun refusal(scheme: String?, authority: String?, ownPackage: String): String? = when {
-        !scheme.equals("content", ignoreCase = true) -> "only files shared from another app can be imported"
-        authority.isNullOrBlank() -> "the link has no source app"
-        authority.split(';').any { isOwn(it.trim(), ownPackage) } -> "it points into Locus itself"
-        else -> null
-    }
+    /** Why [scheme]/[authority] can't be imported, or null when it can ([ForeignContent]). [ownPackage] is Locus's application id. */
+    fun refusal(scheme: String?, authority: String?, ownPackage: String): String? = ForeignContent.refusal(scheme, authority, ownPackage)
 
     /** Fails once more than [MAX_BYTES] have been copied. */
     fun checkSize(copied: Long, max: Long = MAX_BYTES) {
         if (copied > max) throw SharedImportException("it's larger than ${max / (1024 * 1024)} MB")
-    }
-
-    private fun isOwn(authority: String, ownPackage: String): Boolean {
-        val a = authority.substringAfterLast('@').lowercase() // content://user@authority
-        val own = ownPackage.lowercase()
-        return a == own || a.startsWith("$own.")
     }
 }
 

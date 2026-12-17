@@ -15,8 +15,9 @@ import javax.inject.Singleton
 /**
  * Keeps the body of a failed model response that the chat doesn't show ([LlmException.rawBody]): a
  * gateway's HTML page, a long dump, a JSON error the message only quotes. The chat gets plain words
- * ([dev.locus.core.llm.ProviderErrorText]); the body goes to Settings → About & privacy → Diagnostics and to
- * logcat, scrubbed of credential patterns here and of the vault's values again when Diagnostics shows it.
+ * ([dev.locus.core.llm.ProviderErrorText]); the body goes to Settings → About & privacy → Diagnostics,
+ * scrubbed of credential patterns here and of the vault's values again when Diagnostics shows it. Logcat
+ * gets only the provider, status and ids.
  *
  * The same body from the same provider is kept once per [quietMs], so a request retried four times
  * against a gateway that keeps timing out leaves one entry, not four of the log's 30.
@@ -52,7 +53,9 @@ class ProviderErrorLog internal constructor(
             "Provider: $provider\nModel: $model\nStatus: $status\n${ids}Shown in the chat: $message\n\nResponse body as received:\n$body",
         )
         log.record(DiagnosticsLog.Kind.ERROR, "Model provider error: $provider $status", text)
-        logcat("$provider $status: " + CrashRecorder.scrub(body).take(LOGCAT_CHARS))
+        // Logcat (readable over adb and in bug reports) gets only the status and ids: a body can echo a key
+        // of no known shape, which only Diagnostics' copy, scrubbed of the vault's values, removes (#543).
+        logcat(CrashRecorder.scrub("$provider $status" + ids.lines().filter { it.isNotBlank() }.joinToString("") { "; $it" } + " (body under Settings → Diagnostics)"))
     }
 
     /** [model] with every failure that carries a body recorded on its way out. */
@@ -67,6 +70,5 @@ class ProviderErrorLog internal constructor(
     internal companion object {
         const val QUIET_MS = 10 * 60_000L
         const val MAX_KEYS = 64
-        const val LOGCAT_CHARS = 2_000
     }
 }

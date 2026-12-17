@@ -222,11 +222,16 @@ object NetworkModule {
 
 /**
  * The app scope's last resort: an exception no coroutine caught (in recovery, a helper's report, a
- * resume) is logged and recorded under Diagnostics instead of ending the process. The work that threw
- * is over either way; everything else keeps running (the scope has a SupervisorJob).
+ * resume) is recorded under Diagnostics instead of ending the process. The work that threw is over
+ * either way; everything else keeps running (the scope has a SupervisorJob). Logcat, which adb and bug
+ * reports can read, gets only the error's type: its message can quote a key or a server's reply, and
+ * only Diagnostics' copy is scrubbed of the vault's values (#543).
  */
-internal fun appScopeErrors(record: (Throwable) -> Unit) = kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
-    runCatching { android.util.Log.e("Locus", "Uncaught error in the app scope", error) }
+internal fun appScopeErrors(
+    logcat: (String) -> Unit = { runCatching { android.util.Log.e("Locus", it) } },
+    record: (Throwable) -> Unit,
+) = kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+    runCatching { logcat("Uncaught error in the app scope: ${error::class.java.name} (details under Settings → Diagnostics)") }
     runCatching { record(error) }
 }
 
