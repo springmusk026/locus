@@ -131,7 +131,9 @@ class TestGraph(
     val networkSwitches = dev.locus.core.llm.NetworkSwitches()
     /** Where failed responses' bodies go (Settings → About & privacy → Diagnostics). */
     val diagnosticsLog = dev.locus.core.datastore.DiagnosticsLog(File(context.filesDir, "diagnostics"))
-    val access = ProviderAccess(secrets, chatGpt, providerClients, networkSwitches, dev.locus.core.data.diagnostics.ProviderErrorLog(diagnosticsLog))
+    /** Rate limits, limit hits and balances for Usage & limits. */
+    val providerLimits = dev.locus.core.data.usage.ProviderLimits(context, scope, providerClients, secrets)
+    val access = ProviderAccess(secrets, chatGpt, providerClients, networkSwitches, dev.locus.core.data.diagnostics.ProviderErrorLog(diagnosticsLog), providerLimits)
     val settingsRepository = SettingsRepository(settingsStore, secrets, access, chatGpt)
     val mcpSignIn = McpSignIn(context, secrets, httpClient)
     val linux = LinuxEnvironment(context)
