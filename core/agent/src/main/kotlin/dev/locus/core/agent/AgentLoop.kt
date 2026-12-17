@@ -2737,8 +2737,11 @@ class AgentLoop(
 
         suspend fun covers(policy: ToolPolicy, tool: Tool, args: JsonObject): Boolean = when (setup.mode) {
             ReviewerMode.OFF -> false
-            ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK
-            ReviewerMode.REVIEW_ALL_BUT_READS -> policy == ToolPolicy.ASK || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
+            // No reviewer to ask: an Ask call asks as with review off; only what review would have let run unasked
+            // comes to the user ([NoReviewer]).
+            ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer
+            ReviewerMode.REVIEW_ALL_BUT_READS ->
+                (policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer) || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
         }
 
         suspend fun check(

@@ -2004,12 +2004,15 @@ class AgentRunner @Inject constructor(
         )
     }
 
-    /** The safety reviewer: never for read-only background runs, and only with a usable model. */
+    /**
+     * The safety reviewer: never for read-only background runs. Without a model it may use (an on-device chat, or none
+     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     */
     private suspend fun turnReviewer(conversationId: String, turn: Turn): dev.locus.core.agent.ReviewerSetup? =
         if (turn.readOnly || turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
             null
         } else {
-            reviewerModel.reviewerFor(turn.provider, conversationId)?.let {
+            reviewerModel.reviewerOrAsk(turn.provider, conversationId).let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
                     mode = turn.current.reviewerMode,

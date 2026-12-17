@@ -85,7 +85,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissions</string>
     <string name="settings_permissions_reviewer_section">Safety reviewer</string>
-    <string name="settings_permissions_reviewer_note">A second AI model checks actions against what you asked before they run. It sees your recent messages and the action, never web pages, emails or files the agent read. Anything it isn\'t sure about comes to you, and Deny below always wins. Chats on the on-device model aren\'t reviewed, so nothing of them leaves the phone.</string>
+    <string name="settings_permissions_reviewer_note">A second AI model checks actions against what you asked before they run. It sees your recent messages and the action, never web pages, emails or files the agent read. Anything it isn\'t sure about comes to you, and Deny below always wins. Chats on the on-device model aren\'t sent for review, so nothing of them leaves the phone: what the reviewer would check there asks you instead.</string>
     <string name="settings_permissions_tools_section">Tools</string>
     <string name="settings_permissions_tools_note">Allow runs without asking. Ask shows you each action first. Deny blocks the tool.</string>
     <string name="settings_permissions_always_ask_note">Some actions, like sensitive clicks in the browser, always ask regardless of these settings.</string>
@@ -197,7 +197,7 @@
     <string name="settings_privacy_helper_automatic">Titles, follow-up ideas, summaries and helpers go to a cheaper model at each chat\'s own provider. Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_helper_chat">Titles, follow-up ideas, summaries and helpers go to each chat\'s own model. Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_reviewer_title">AI safety reviewer</string>
-    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model. Chats on the on-device model aren\'t reviewed: their actions would leave the phone.</string>
+    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model. Chats on the on-device model aren\'t sent for review, since their actions would leave the phone: what it would check asks you instead.</string>
     <string name="settings_privacy_catalog_title">Model details</string>
     <string name="settings_privacy_catalog_body">Locus downloads the public list from models.dev. Nothing about you is sent.</string>
     <string name="settings_privacy_models_sent">To see exactly what a reply sent, open its ⋯ menu → What was sent.</string>

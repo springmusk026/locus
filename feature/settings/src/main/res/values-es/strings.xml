@@ -89,7 +89,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permisos</string>
     <string name="settings_permissions_reviewer_section">Revisor de seguridad</string>
-    <string name="settings_permissions_reviewer_note">Un segundo modelo de IA comprueba las acciones con lo que pediste antes de ejecutarlas. Ve tus mensajes recientes y la acción, nunca las páginas web, correos o archivos que leyó el agente. Lo que no tenga claro te lo consulta a ti, y Rechazar siempre prevalece. Los chats con el modelo en el dispositivo no se revisan, así que nada de ellos sale del teléfono.</string>
+    <string name="settings_permissions_reviewer_note">Un segundo modelo de IA comprueba las acciones con lo que pediste antes de ejecutarlas. Ve tus mensajes recientes y la acción, nunca las páginas web, correos o archivos que leyó el agente. Lo que no tenga claro te lo consulta a ti, y Rechazar siempre prevalece. Los chats con el modelo en el dispositivo no se envían a revisar, así que nada de ellos sale del teléfono: lo que el revisor comprobaría ahí te lo consulta a ti.</string>
     <string name="settings_permissions_tools_section">Herramientas</string>
     <string name="settings_permissions_tools_note">Permitir se ejecuta sin preguntar. Preguntar te muestra cada acción antes. Rechazar bloquea la herramienta.</string>
     <string name="settings_permissions_always_ask_note">Algunas acciones, como los clics sensibles en el navegador, siempre preguntan sin importar estos ajustes.</string>
@@ -206,7 +206,7 @@
     <string name="settings_privacy_helper_automatic">Los títulos, las ideas de seguimiento, los resúmenes y los ayudantes van a un modelo más barato del proveedor de cada chat. Los chats con el modelo en el dispositivo no usan ayudante.</string>
     <string name="settings_privacy_helper_chat">Los títulos, las ideas de seguimiento, los resúmenes y los ayudantes van al modelo de cada chat. Los chats con el modelo en el dispositivo no usan ayudante.</string>
     <string name="settings_privacy_reviewer_title">Revisor de seguridad con IA</string>
-    <string name="settings_privacy_reviewer_body">Activado: las acciones que revisa van al modelo ayudante que elegiste o al modelo de cada chat. Los chats con el modelo en el dispositivo no se revisan: sus acciones saldrían del teléfono.</string>
+    <string name="settings_privacy_reviewer_body">Activado: las acciones que revisa van al modelo ayudante que elegiste o al modelo de cada chat. Los chats con el modelo en el dispositivo no se envían a revisar, porque sus acciones saldrían del teléfono: lo que revisaría te lo consulta a ti.</string>
     <string name="settings_privacy_catalog_title">Detalles de los modelos</string>
     <string name="settings_privacy_catalog_body">Locus descarga la lista pública de models.dev. No se envía nada sobre ti.</string>
     <string name="settings_privacy_models_sent">Para ver exactamente qué envió una respuesta, abre su menú ⋯ → Lo que se envió.</string>
