@@ -76,6 +76,15 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     var proxyUser by mutableStateOf("")
     var proxyPassword by mutableStateOf("")
     val certificateIds = mutableStateListOf<String>().apply { addAll(initial.certificateIds) }
+    private val start = initial
+
+    /** Anything changed from what the provider has saved, for the editor's "Discard your changes?" (#554). */
+    val dirty: Boolean
+        get() = headers.map { it.name } != start.headerNames || headers.any { it.newValue != null } ||
+            allowAuthOverride != start.allowAuthOverride || proxyMode != start.proxyMode ||
+            proxyType != (start.proxy?.type ?: ProxyType.HTTP) || proxyHost != start.proxy?.host.orEmpty() ||
+            proxyPort != start.proxy?.port?.toString().orEmpty() || proxyAuth != (start.proxy?.hasCredentials == true) ||
+            proxyUser.isNotBlank() || proxyPassword.isNotBlank() || certificateIds.toList() != start.certificateIds
 
     val customProxy: ProxyConfig?
         get() = ProxyConfig(proxyType, proxyHost.trim(), proxyPort.toIntOrNull() ?: 0, hasCredentials = proxyAuth).takeIf { it.isValid }
@@ -281,7 +290,8 @@ internal fun ProviderNetworkSheet(
 @Composable
 private fun AddHeaderSheet(existing: Set<String>, onAdd: (String, String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    var value by rememberSaveable { mutableStateOf("") }
+    // A header value is often a credential: in memory only, never in saved state (#554).
+    var value by dev.locus.core.designsystem.rememberTypedSecret("provider-header-value")
     val verdict = HeaderRules.check(name)
     val nameError = when {
         name.isBlank() -> null

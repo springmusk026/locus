@@ -294,6 +294,9 @@
     <string name="workspace_terminal_smaller_text">缩小文字</string>
     <string name="workspace_terminal_close">关闭此终端</string>
     <string name="workspace_terminal_close_tab">关闭标签页</string>
+    <string name="workspace_terminal_close_ask_title">关闭 %1$s？</string>
+    <string name="workspace_terminal_close_ask_body">它的 shell 会停止，其中仍在运行的内容也会停止，例如构建、服务器或登录。</string>
+    <string name="workspace_terminal_close_ask_confirm">关闭终端</string>
     <string name="workspace_terminal_installing_title">正在安装 Linux</string>
     <string name="workspace_terminal_not_installed_title">未安装 Linux</string>
     <string name="workspace_terminal_installing_body">安装完成后会打开终端：%1$s</string>
