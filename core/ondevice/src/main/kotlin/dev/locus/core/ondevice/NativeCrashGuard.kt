@@ -55,9 +55,10 @@ fun interface ExitLookup {
  * marker found at the next start means the process died inside native code. [ExitLookup] then asks
  * Android why (ApplicationExitInfo, by the marker's process id):
  *
- * - a native crash, or no record at all, on the GPU turns GPU off for that model: the next load goes
- *   straight to CPU, and the model's page says why and offers "Try GPU again";
- * - a native crash on the CPU, or a kill for memory, is only said once;
+ * - a native crash on the GPU turns GPU off for that model: the next load goes straight to CPU, and the
+ *   model's page says why and offers "Try GPU again". So does no record at all for a load or close; a
+ *   reply with no record, or a kill for memory, turns it off the second time in a row ([settle]);
+ * - a native crash on the CPU, or a kill for memory, is said once;
  * - anything else (the user swiped Locus away, an update, a Java crash) is dropped silently.
  *
  * Plain files, written synchronously, so the marker is on disk before the native call can crash. Pure
@@ -78,6 +79,10 @@ class NativeCrashGuard(
     private val lock = Any()
     private var recovered = false
 
+    /** Models with an unexplained stop on the GPU counted ([GpuOffKeys.strikes]); a step that finishes clears it. */
+    private var struck: Set<String> = emptySet()
+    private var stepModel: String? = null
+
     private val _gpuOff = MutableStateFlow<Map<String, GpuOff>>(emptyMap())
 
     /** Models GPU is off for, by id. Filled by [recover]. */
@@ -97,9 +102,10 @@ class NativeCrashGuard(
         if (recovered) return@synchronized
         recovered = true
         val state = files.readState()
-        val left = files.readMarker()
+        // What the stop meant is saved before the marker goes, so a death in between only reads it again.
+        files.readMarker()?.let { settle(state, it) }
         files.deleteMarker()
-        if (left != null) settle(state, left)
+        struck = GpuOffKeys.struck(state)
         _gpuOff.value = GpuOffKeys.all(state)
         _notice.value = NoticeKeys.read(state)
     }
@@ -119,13 +125,25 @@ class NativeCrashGuard(
         recover()
         val token = clock()
         files.writeMarker(StepMarker(modelId, backend, phase, token, pid()))
+        stepModel = modelId
         token
     }
 
-    /** Removes the marker [begin] wrote, unless a later step has written its own since. */
+    /**
+     * Removes the marker [begin] wrote, unless a later step has written its own since. The step finished
+     * (returned or threw) without taking the process down, so an earlier unexplained stop of its model
+     * stops counting towards turning GPU off.
+     */
     fun end(token: Long) = synchronized(lock) {
         val current = files.readMarker()
         if (current == null || current.at == token) files.deleteMarker()
+        val model = stepModel ?: return@synchronized
+        if (model in struck) {
+            val state = files.readState()
+            GpuOffKeys.clearStrikes(state, model)
+            files.saveState(state)
+            struck = struck - model
+        }
     }
 
     fun isGpuOff(modelId: String): Boolean = _gpuOff.value.containsKey(modelId)
@@ -134,6 +152,8 @@ class NativeCrashGuard(
     fun retryGpu(modelId: String) = synchronized(lock) {
         val state = files.readState()
         GpuOffKeys.remove(state, modelId)
+        GpuOffKeys.clearStrikes(state, modelId)
+        struck = struck - modelId
         if (_notice.value?.modelId == modelId) NoticeKeys.remove(state)
         files.saveState(state)
         _gpuOff.value = GpuOffKeys.all(state)
@@ -147,12 +167,34 @@ class NativeCrashGuard(
         _notice.value = null
     }
 
+    /**
+     * What a stop inside native code means. On the GPU, a native crash turns GPU off at once, and so does a
+     * stop Android kept no record of in a short step (load, close). A stop with no record in the middle of a
+     * reply (which lasts minutes: Android 8-10 records nothing, so a swipe-away or a low-memory kill looks
+     * the same) or a kill for memory counts once; a second in a row turns GPU off. Native crashes and memory
+     * kills are told; a first unexplained stop isn't.
+     */
     private fun settle(state: java.util.Properties, left: StepMarker) {
         val cause = runCatching { exits.cause(left.pid, left.at) }.getOrDefault(ExitCause.UNKNOWN)
         if (cause == ExitCause.NOT_THE_ENGINE) return
-        val offGpu = left.backend == Accelerator.GPU && (cause == ExitCause.NATIVE_CRASH || cause == ExitCause.UNKNOWN)
-        if (offGpu) GpuOffKeys.put(state, left.model, GpuOff(left.phase, cause, left.at))
-        NoticeKeys.put(state, EngineStop(left.model, left.backend, left.phase, cause, left.at, offGpu))
+        val onGpu = left.backend == Accelerator.GPU
+        val atOnce = onGpu && (cause == ExitCause.NATIVE_CRASH || (cause == ExitCause.UNKNOWN && left.phase != NativePhase.GENERATE))
+        val strikes = if (onGpu && !atOnce) GpuOffKeys.strikes(state, left.model) + 1 else 0
+        val offGpu = atOnce || strikes >= STRIKES_TO_TURN_OFF
+        GpuOffKeys.clearStrikes(state, left.model)
+        if (offGpu) {
+            GpuOffKeys.put(state, left.model, GpuOff(left.phase, cause, left.at))
+        } else if (strikes > 0) {
+            GpuOffKeys.setStrikes(state, left.model, strikes)
+        }
+        if (offGpu || cause == ExitCause.NATIVE_CRASH || cause == ExitCause.MEMORY) {
+            NoticeKeys.put(state, EngineStop(left.model, left.backend, left.phase, cause, left.at, offGpu))
+        }
         files.saveState(state)
+    }
+
+    private companion object {
+        /** Unexplained stops or memory kills on the GPU in a row that turn GPU off. */
+        const val STRIKES_TO_TURN_OFF = 2
     }
 }

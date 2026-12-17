@@ -90,6 +90,22 @@ internal object GpuOffKeys {
         listOf(PHASE, CAUSE, AT).forEach { state.remove(it + model) }
     }
 
+    private const val STRIKES = "gpu-strikes."
+
+    fun strikes(state: Properties, model: String): Int = state.getProperty(STRIKES + model)?.toIntOrNull() ?: 0
+
+    fun setStrikes(state: Properties, model: String, n: Int) {
+        state.setProperty(STRIKES + model, n.toString())
+    }
+
+    fun clearStrikes(state: Properties, model: String) {
+        state.remove(STRIKES + model)
+    }
+
+    /** Models with a stop counted. */
+    fun struck(state: Properties): Set<String> =
+        state.stringPropertyNames().filter { it.startsWith(STRIKES) }.map { it.removePrefix(STRIKES) }.toSet()
+
     fun all(state: Properties): Map<String, GpuOff> =
         state.stringPropertyNames().filter { it.startsWith(PHASE) }.mapNotNull { key ->
             val model = key.removePrefix(PHASE)

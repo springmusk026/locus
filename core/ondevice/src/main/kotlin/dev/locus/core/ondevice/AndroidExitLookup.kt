@@ -25,14 +25,16 @@ class AndroidExitLookup(private val context: Context) : ExitLookup {
 
 /**
  * What an exit record says about the engine. A native crash is the engine's (the step in the marker was
- * running native code); SIGKILL from the kernel is the out-of-memory killer; the user, an update, a Java
+ * running native code); a bare SIGKILL could be the kernel's out-of-memory killer or a vendor's task
+ * killer, so it is unknown; the user, an update, a Java
  * crash, an ANR (the engine runs off the main thread) or a plain SIGTERM aren't the engine.
  */
 internal fun exitCause(reason: Int, status: Int): ExitCause = when (reason) {
     ApplicationExitInfo.REASON_CRASH_NATIVE -> ExitCause.NATIVE_CRASH
     ApplicationExitInfo.REASON_LOW_MEMORY, ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> ExitCause.MEMORY
     ApplicationExitInfo.REASON_SIGNALED -> when (status) {
-        SIGKILL -> ExitCause.MEMORY
+        // The kernel's out-of-memory killer, or an OEM task killer: Android can't tell them apart.
+        SIGKILL -> ExitCause.UNKNOWN
         in CRASH_SIGNALS -> ExitCause.NATIVE_CRASH
         else -> ExitCause.NOT_THE_ENGINE
     }

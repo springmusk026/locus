@@ -138,7 +138,7 @@ class OnDeviceEngines @Inject constructor(
      * unloaded so that load comes on the next use, unless it is replying (then it stays until idle).
      */
     suspend fun retryGpu(modelId: String) {
-        crashGuard.retryGpu(modelId)
+        withContext(Dispatchers.IO) { crashGuard.retryGpu(modelId) }
         val s = status.value
         if (s.modelId == modelId && s.backend == Accelerator.CPU) unload()
     }

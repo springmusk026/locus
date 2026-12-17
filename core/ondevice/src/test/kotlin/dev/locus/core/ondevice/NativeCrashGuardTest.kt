@@ -103,6 +103,39 @@ class NativeCrashGuardTest {
     }
 
     @Test
+    fun `a reply with no record (a swipe-away on Android 8-10 looks the same) counts once, silently, and turns GPU off the second time`() {
+        guard(pid = 80).step("gemma-4-e2b", Accelerator.GPU, NativePhase.GENERATE, crash = true)
+        val second = guard(pid = 81, cause = ExitCause.UNKNOWN).apply { recover() }
+        assertFalse(second.isGpuOff("gemma-4-e2b"))
+        assertNull(second.notice.value)
+
+        second.step("gemma-4-e2b", Accelerator.GPU, NativePhase.GENERATE, crash = true)
+        val third = guard(pid = 82, cause = ExitCause.UNKNOWN).apply { recover() }
+        assertTrue(third.isGpuOff("gemma-4-e2b"))
+        assertEquals(true, third.notice.value?.gpuTurnedOff)
+    }
+
+    @Test
+    fun `a step that finishes clears the count, so two stops far apart don't add up`() {
+        guard(pid = 83).step("gemma-4-e2b", Accelerator.GPU, NativePhase.GENERATE, crash = true)
+        val second = guard(pid = 84, cause = ExitCause.UNKNOWN).apply { recover() }
+        second.step("gemma-4-e2b", Accelerator.GPU, NativePhase.GENERATE) // a reply that finished
+        second.step("gemma-4-e2b", Accelerator.GPU, NativePhase.GENERATE, crash = true)
+        assertFalse(guard(pid = 85, cause = ExitCause.UNKNOWN).apply { recover() }.isGpuOff("gemma-4-e2b"))
+    }
+
+    @Test
+    fun `a GPU load killed for memory twice in a row stops trying the GPU, so it doesn't die on every use`() {
+        guard(pid = 86).step("gemma-4-e4b", Accelerator.GPU, NativePhase.LOAD, crash = true)
+        val second = guard(pid = 87, cause = ExitCause.MEMORY).apply { recover() }
+        assertFalse(second.isGpuOff("gemma-4-e4b"))
+        second.step("gemma-4-e4b", Accelerator.GPU, NativePhase.LOAD, crash = true)
+        val third = guard(pid = 88, cause = ExitCause.MEMORY).apply { recover() }
+        assertTrue(third.isGpuOff("gemma-4-e4b"))
+        assertEquals(ExitCause.MEMORY, third.gpuOff.value["gemma-4-e4b"]?.cause)
+    }
+
+    @Test
     fun `never a crash loop - the marker is consumed at start, so a clean run after it reports nothing`() {
         guard(pid = 30).step("gemma-4-e2b", Accelerator.GPU, NativePhase.LOAD, crash = true)
         val second = guard(pid = 31).apply { recover() }
@@ -160,7 +193,7 @@ class NativeCrashGuardTest {
     fun `exit reasons map to causes`() {
         assertEquals(ExitCause.NATIVE_CRASH, exitCause(android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 0))
         assertEquals(ExitCause.MEMORY, exitCause(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, 0))
-        assertEquals(ExitCause.MEMORY, exitCause(android.app.ApplicationExitInfo.REASON_SIGNALED, 9))
+        assertEquals(ExitCause.UNKNOWN, exitCause(android.app.ApplicationExitInfo.REASON_SIGNALED, 9), "the OOM killer or a vendor's task killer")
         assertEquals(ExitCause.NATIVE_CRASH, exitCause(android.app.ApplicationExitInfo.REASON_SIGNALED, 11))
         assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(android.app.ApplicationExitInfo.REASON_SIGNALED, 15))
         assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, 0))

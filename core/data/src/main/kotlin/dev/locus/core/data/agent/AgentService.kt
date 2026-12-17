@@ -90,6 +90,8 @@ class AgentService : LifecycleService() {
         lifecycleScope.launch {
             RunWakeLock(AndroidWakeLock(this@AgentService)).holdWhile(
                 combine(runner.states, external.active) { states, active -> runNeedsCpu(runner.activeCount, active.size, states.values) },
+                // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
+                stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values) },
             )
         }
     }

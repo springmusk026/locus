@@ -23,22 +23,30 @@ wiring in `OnDeviceEngines` (`OnDeviceChatModel.kt`); the notice and the model p
    the target and renamed), so the marker is on disk before the native call that could crash.
 2. **At the next start.** The first time the guard is used in a process (the app-wide notice host reads it
    at launch, and the first engine step does too, before writing its own marker) it reads any marker left
-   behind and deletes it. One left behind means the process ended inside native code.
+   behind, saves what it meant, and only then deletes it (a death in between reads it again). One left behind means the process ended inside native code.
 3. **Asking Android why.** `ActivityManager.getHistoricalProcessExitReasons(package, pid, 1)` (API 30+)
    gives the exit record of exactly that process. A record older than the marker is a different process
    that had the same id, and doesn't count.
 
    | Exit record | Read as | On the GPU | On the CPU |
    |---|---|---|---|
-   | `REASON_CRASH_NATIVE`; `REASON_SIGNALED` with SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP | native crash | GPU off for that model, notice | notice |
-   | `REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE`, `REASON_SIGNALED` with SIGKILL | memory | notice, GPU stays on | notice |
-   | no record (Android 8–10, or none kept) | unknown | GPU off, notice | notice |
+   | `REASON_CRASH_NATIVE`; `REASON_SIGNALED` with SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP | native crash | GPU off for that model at once, notice | notice |
+   | `REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE` | memory | notice; GPU off the second time in a row | notice |
+   | no record (Android 8–10, none kept, a flat battery), or a bare SIGKILL (the kernel's OOM killer or a vendor's task killer) | unknown | load or close: GPU off at once, notice. Reply: counted silently, GPU off and notice the second time in a row | nothing |
    | anything else: the user swiped Locus away or force-stopped it, an update, a Java crash (CrashRecorder has it), an ANR (the engine runs off the main thread), SIGTERM | not the engine | nothing | nothing |
 
-   GPU stays on after a memory kill because the GPU uses less of the phone's memory than CPU (the Gemma
-   model cards: about 0.7 GB of CPU memory on GPU against 1.7–3.3 GB on CPU), so switching would make it
-   worse. Unknown on the GPU errs towards CPU, which is slower but can't make things worse, and is one tap
-   to undo.
+   "In a row" means no step of that model finished in between: any load, reply or close of the model that
+   returns (or throws) clears the count (`gpu-strikes.<model>` in the state file). The reasons:
+   - a reply lasts minutes, and below Android 11 every death looks the same, so one unexplained death in a
+     reply (most likely a swipe-away or a low-memory kill in the background) must not cost the GPU; two in
+     a row without a finished step in between is a pattern;
+   - a load or close takes seconds, so an unexplained death right there is most likely the engine;
+   - after a memory kill GPU stays on the first time because the GPU uses less of the phone's memory than
+     CPU (the Gemma model cards: about 0.7 GB of CPU memory on GPU against 1.7–3.3 GB on CPU). If the GPU
+     load is killed again, trying it on every use would kill Locus on every use, so the second time it
+     goes to CPU, which is at least a different path; the notice suggests a smaller model.
+
+   GPU off is one tap to undo.
 4. **What the user sees.**
    - Once, at the next launch, over any screen: "Locus closed unexpectedly", what it was doing ("while
      loading Gemma 4 E2B on the GPU"), why if Android said, and what Locus did. With GPU turned off, a link
@@ -64,8 +72,9 @@ Android's own record of the exit also goes to Settings → About & privacy → D
   Nothing else in Locus's process runs heavy native code at the same time (the WebView renderer and the
   Linux workspace are separate processes, and only one on-device engine is loaded at a time); the result is
   CPU for that model, one tap to undo.
-- After a cancelled reply LiteRT-LM may still be decoding when the marker goes (the cancel is asynchronous);
-  a crash in that window isn't caught.
+- After a cancelled reply (the user's Stop, or the stop at critical heat, which ends the stream without
+  waiting for LiteRT's callback) LiteRT-LM may still be decoding on its own thread when the marker goes
+  (`cancelProcess` is asynchronous). A crash in that window isn't caught, or is blamed on the next step.
 - No device test yet forces a real GPU native crash. The JVM tests drive the guard with a fake engine that
   "crashes" by entering a step and never leaving it, and a fake exit history.
 

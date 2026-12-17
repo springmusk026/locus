@@ -1,5 +1,6 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.ApprovalOrigin
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetLimit
 import dev.locus.core.agent.tools.UserQuestion
@@ -99,6 +100,33 @@ class RunWakeLockTest {
     }
 
     @Test
+    fun `the need is checked afresh before each re-arm, and the lock comes back with it`() = runTest {
+        val lock = FakeLock()
+        var needed = true
+        val job = launch { RunWakeLock(lock, timeoutMs = 600, refreshMs = 240).holdWhile(MutableStateFlow(true), stillNeeded = { needed }) }
+        runCurrent()
+        assertTrue(lock.held)
+        needed = false // the flow went quiet on "true", but nothing needs the CPU any more
+        advanceTimeBy(241)
+        assertFalse(lock.held, "let go at the next check, not kept alive by the last emission")
+        needed = true
+        advanceTimeBy(240)
+        assertTrue(lock.held, "taken again when work resumes")
+        job.cancel()
+    }
+
+    @Test
+    fun `one stretch is capped, however long the flow says yes`() = runTest {
+        val lock = FakeLock()
+        val job = launch { RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHoldMs = 1_200).holdWhile(MutableStateFlow(true)) }
+        advanceTimeBy(10_000)
+        // Arms at 0, 240 and 480 (the last runs out by 1 080, inside the cap), then it is let go and not taken again.
+        assertEquals(3, lock.events.count { it.startsWith("acquire") })
+        assertFalse(lock.held)
+        job.cancel()
+    }
+
+    @Test
     fun `the timeout is short and the refresh comes well before it`() {
         assertTrue(RunWakeLock.TIMEOUT_MS <= 15 * 60 * 1000L)
         assertTrue(RunWakeLock.REFRESH_MS * 2 <= RunWakeLock.TIMEOUT_MS)
@@ -119,7 +147,15 @@ class RunWakeLockTest {
         assertFalse(runNeedsCpu(2, 0, listOf(question, paused)))
         assertTrue(runNeedsCpu(2, 0, listOf(asking, working)), "one chat working is enough")
         assertTrue(runNeedsCpu(1, 0, listOf(asking.copy(helpers = 1))), "a helper still works for the waiting chat")
-        assertTrue(runNeedsCpu(1, 0, listOf(RunState(running = false))), "work with no running chat (a scheduled run starting) counts")
+        assertTrue(runNeedsCpu(1, 0, listOf(RunState(running = false))), "work with no running chat (a summary starting) counts")
+
+        // A helper waiting on its own approval isn't working: the chat waits overnight with the phone asleep.
+        val helperAsks = approval.copy(callId = "call-2", origin = ApprovalOrigin("h1", "Researcher"))
+        assertFalse(runNeedsCpu(1, 0, listOf(asking.copy(helpers = 1, approvals = listOf(approval, helperAsks)))))
+        assertTrue(runNeedsCpu(1, 0, listOf(asking.copy(helpers = 2, approvals = listOf(approval, helperAsks)))), "the other helper works")
+        // A background helper of a chat whose own turn ended counts, even while another chat waits.
+        assertTrue(runNeedsCpu(2, 0, listOf(asking, RunState(running = false, helpers = 1))))
+        assertFalse(runNeedsCpu(1, 0, listOf(RunState(running = false, helpers = 1, approvals = listOf(helperAsks)))))
         assertTrue(runNeedsCpu(0, 1, emptyList()), "a coding agent's turn always does")
     }
 }
