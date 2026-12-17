@@ -543,7 +543,7 @@ class ExternalAgents @Inject constructor(
             ),
         )
         // A title given here (the agent's session list, the home composer's first line) is Locus's: a better one may replace it.
-        val transcript = ExternalTranscript(titles = ExternalTitles(auto = title?.let(AgentTitles::clean)))
+        val transcript = ExternalTranscript(titles = ExternalTitles(auto = title?.let(AgentTitles::clean) ?: spec.name))
         dao.upsert(ExternalAgentChatEntity(id, agentId, hostId, cwd, sessionId, transcript.encode(), now, now))
         // The project sorts as recent, as it does when a Locus chat starts in it.
         project?.let { projects.touch(it.id) }

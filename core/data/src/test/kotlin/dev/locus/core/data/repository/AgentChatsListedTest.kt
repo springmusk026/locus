@@ -147,6 +147,7 @@ class AgentChatsListedTest {
         val g = graph()
         g.script(ScriptedProvider.text("This must not be asked for."))
         val agent = g.agentChat("Fix the build")
+        val created = g.database.externalAgentChatDao.get(agent)!!.transcript
 
         g.runner.send(agent, "hello")
         // A send to it starts nothing that lasts; wait until no run holds a slot.
@@ -159,7 +160,7 @@ class AgentChatsListedTest {
         assertTrue(g.requests.none { it.url.host == "llm.test" })
         // Still an agent chat with its own transcript, untouched.
         assertTrue(g.conversations.get(agent)!!.external)
-        assertEquals("{}", g.database.externalAgentChatDao.get(agent)!!.transcript)
+        assertEquals(created, g.database.externalAgentChatDao.get(agent)!!.transcript)
     }
 
     @Test

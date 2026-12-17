@@ -4,6 +4,8 @@ import dev.locus.core.data.agent.HelperModel
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.model.UsageSource
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,12 +25,13 @@ object AgentTitles {
 
     /**
      * Whether [current] is a title Locus gave the chat by itself, so a better one may replace it: the agent's name a
-     * new chat starts with, [NEW_CHAT], the title last noted ([ExternalTitles.auto]), or the first line of one of the
-     * user's messages (the name a first message gives). Anything else is the user's rename.
+     * new chat starts with, [NEW_CHAT], the title last noted ([ExternalTitles.auto]), or, in a chat saved before
+     * titles were noted, the first line of one of the user's messages (the name a first message gave). Anything else
+     * is the user's rename, even when it repeats one of their messages.
      */
     fun automatic(current: String?, agentName: String, transcript: ExternalTranscript): Boolean {
         if (current.isNullOrBlank() || current in setOf(agentName, NEW_CHAT, transcript.titles.auto)) return true
-        return transcript.items.any { it is ExternalItem.User && (firstLine(it.text) == current || it.attachments.firstOrNull()?.name == current) }
+        return transcript.titles.auto == null && transcript.items.any { it is ExternalItem.User && (firstLine(it.text) == current || it.attachments.firstOrNull()?.name == current) }
     }
 
     /**
@@ -55,6 +58,13 @@ object AgentTitles {
     /** The user's messages in [transcript], oldest first. */
     fun userTexts(transcript: ExternalTranscript): List<String> = transcript.items.filterIsInstance<ExternalItem.User>().map { it.text }
 
+    /**
+     * The messages the user typed in Locus (they have a time), oldest first: not those an agent replayed from an
+     * earlier session, which the agent wrote down and may have added to.
+     */
+    fun typedTexts(transcript: ExternalTranscript): List<String> =
+        transcript.items.filterIsInstance<ExternalItem.User>().filter { it.at > 0 }.map { it.text }
+
     /** The user's own words for a helper-model title: never the agent's replies, which may hold code or secrets. */
     fun userExcerpt(userTexts: List<String>): String =
         userTexts.filter { it.isNotBlank() }.takeLast(MESSAGES).joinToString("\n\n") { "User: " + it.trim().take(PER_MESSAGE) }
@@ -72,6 +82,20 @@ class AgentChatTitles @Inject constructor(
     private val settings: SettingsRepository,
     private val helper: HelperModel,
 ) {
+    /** One naming at a time per chat: the read of the title, the note and the rename go together. */
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun <T> locked(chatId: String, block: suspend () -> T): T = locks.getOrPut(chatId) { Mutex() }.withLock { block() }
+
+    /**
+     * A chat saved before titles were noted ([ExternalTitles] all unset) opens: its title then is taken as Locus's, so
+     * it isn't sent to the agent as the user's rename (it may be cut short) and the agent's title can replace it.
+     */
+    suspend fun adoptStored(session: ExternalAgentSession) = locked(session.chatId) {
+        val current = conversations.get(session.chatId)?.title
+        if (session.state.value.transcript.titles == ExternalTitles() && !current.isNullOrBlank()) session.noteTitle(current, fromAgent = false)
+    }
+
     /** The agent named [session]'s session [title]: the chat takes it, unless the user named the chat. */
     suspend fun agentGave(session: ExternalAgentSession, title: String) {
         val name = AgentTitles.clean(title) ?: return
@@ -94,7 +118,7 @@ class AgentChatTitles @Inject constructor(
     suspend fun afterTurn(session: ExternalAgentSession) {
         val s = settings.current()
         val transcript = session.state.value.transcript
-        val texts = AgentTitles.userTexts(transcript)
+        val texts = AgentTitles.typedTexts(transcript)
         val wanted = s.autoTitle && !transcript.titles.fromAgent && HelperModel.shouldTitle(texts, null) &&
             AgentTitles.automatic(conversations.get(session.chatId)?.title, session.spec.name, transcript)
         if (!wanted) return
@@ -110,12 +134,14 @@ class AgentChatTitles @Inject constructor(
      * stored it yet, it's sent to the agent (session/set_title, when the agent takes it). The title the agent stored,
      * if it normalised it, becomes the chat's, unless the user renamed the chat again meanwhile.
      */
-    suspend fun syncToAgent(session: ExternalAgentSession, title: String?) {
+    suspend fun syncToAgent(session: ExternalAgentSession, title: String?) = locked(session.chatId) {
         val transcript = session.state.value.transcript
-        if (title.isNullOrBlank() || title == transcript.titles.sent || AgentTitles.automatic(title, session.spec.name, transcript)) return
-        val stored = session.pushTitle(title) ?: return
+        // The chat's title now, not an older one the watcher saw: Locus may have renamed it twice meanwhile.
+        val users = !title.isNullOrBlank() && title == conversations.get(session.chatId)?.title && title != transcript.titles.sent &&
+            !AgentTitles.automatic(title, session.spec.name, transcript)
+        val stored = if (users) session.pushTitle(title.orEmpty()) else null
         // Still the user's title, as the agent spelled it.
-        if (stored != title && stored.isNotBlank()) conversations.renameIf(session.chatId, title, stored)
+        if (stored != null && stored != title && stored.isNotBlank()) conversations.renameIf(session.chatId, title.orEmpty(), stored)
     }
 
     /**
@@ -132,11 +158,15 @@ class AgentChatTitles @Inject constructor(
     }
 
     /** [name] replaces the chat's title while that's one Locus gave by itself; noted as Locus's either way. */
-    private suspend fun rename(session: ExternalAgentSession, name: String, fromAgent: Boolean) {
-        val current = conversations.get(session.chatId)?.title ?: return
-        if (!AgentTitles.automatic(current, session.spec.name, session.state.value.transcript)) return
-        // Noted first: the rename's echo must never read as the user's own title (it would be sent to the agent).
-        val before = session.noteTitle(name, fromAgent)
-        if (current != name && conversations.renameIf(session.chatId, current, name) == 0) session.restoreTitles(before)
+    private suspend fun rename(session: ExternalAgentSession, name: String, fromAgent: Boolean) = locked(session.chatId) {
+        val transcript = session.state.value.transcript
+        val current = conversations.get(session.chatId)?.title
+        // Read again here: the agent may have named the session while a helper title was on its way.
+        val allowed = current != null && (fromAgent || !transcript.titles.fromAgent) && AgentTitles.automatic(current, session.spec.name, transcript)
+        if (allowed) {
+            // Noted first: the rename's echo must never read as the user's own title (it would be sent to the agent).
+            val before = session.noteTitle(name, fromAgent)
+            if (current != name && conversations.renameIf(session.chatId, current.orEmpty(), name) == 0) session.restoreTitles(name, before)
+        }
     }
 }

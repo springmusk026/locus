@@ -25,8 +25,8 @@ internal class AgentChatExtras(
     private val conversations: ConversationDao,
     private val scope: CoroutineScope,
 ) : ExternalSessionEvents {
-    /** Each chat's running turn: its record being written, and the session's usage when it started. */
-    private val running = ConcurrentHashMap<String, Pair<Deferred<String?>, ExternalUsage?>>()
+    /** Each running turn, by its number: its record being written, and the session's usage when it started. */
+    private val running = ConcurrentHashMap<Long, Pair<Deferred<String?>, ExternalUsage?>>()
 
     override fun sent(session: ExternalAgentSession) {
         scope.launch {
@@ -39,12 +39,12 @@ internal class AgentChatExtras(
         scope.launch { titles.agentGave(session, title) }
     }
 
-    override fun turnStarted(session: ExternalAgentSession, turnKey: String?, usage: ExternalUsage?) {
-        running[session.chatId] = scope.async { turns.begin(session.chatId, turnKey) } to usage
+    override fun turnStarted(session: ExternalAgentSession, turn: Long, turnKey: String?, usage: ExternalUsage?) {
+        running[turn] = scope.async { turns.begin(session.chatId, turnKey) } to usage
     }
 
-    override fun turnEnded(session: ExternalAgentSession, outcome: TaskOutcome, detail: String?, usage: ExternalUsage?) {
-        val (record, before) = running.remove(session.chatId) ?: return
+    override fun turnEnded(session: ExternalAgentSession, turn: Long, outcome: TaskOutcome, detail: String?, usage: ExternalUsage?) {
+        val (record, before) = running.remove(turn) ?: return
         scope.launch {
             record.await()?.let { turns.finish(it, outcome, detail, AgentTurns.costOf(before, usage)) }
             if (outcome == TaskOutcome.DONE) titles.afterTurn(session)
@@ -57,6 +57,7 @@ internal class AgentChatExtras(
      */
     fun watch(session: ExternalAgentSession) {
         session.launchWhileOpen {
+            titles.adoptStored(session)
             val live = session.state.map { s -> s.agent?.setTitle == true && (s.phase is ExternalPhase.Ready || s.phase is ExternalPhase.Working) }
             combine(conversations.observe(session.chatId).map { it?.title }, live) { title, open -> title to open }
                 .distinctUntilChanged()

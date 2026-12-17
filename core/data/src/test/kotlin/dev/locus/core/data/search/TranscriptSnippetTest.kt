@@ -29,6 +29,12 @@ class TranscriptSnippetTest {
     }
 
     @Test
+    fun `an older message with more of the terms wins over a newer one with fewer`() {
+        val m = TranscriptSnippet.find(items, SearchQuery.parse("daemon died"), updatedAt = 999)!!
+        assertEquals("u0", m.id)
+    }
+
+    @Test
     fun `a term only the user wrote finds the user's message, with its time`() {
         val m = TranscriptSnippet.find(items, SearchQuery.parse("died"), updatedAt = 999)!!
         assertEquals("u0", m.id)
@@ -39,6 +45,7 @@ class TranscriptSnippetTest {
     @Test
     fun `prefixes match, tool calls don't, and nothing matching gives no snippet`() {
         assertEquals("a2", TranscriptSnippet.find(items, SearchQuery.parse("resta"), 0)!!.id)
+        assertNull(TranscriptSnippet.find(listOf(items[1]), SearchQuery.parse("gradle"), 0))
         assertNull(TranscriptSnippet.find(items, SearchQuery.parse("lisbon"), 0))
         assertNull(TranscriptSnippet.find(items, SearchQuery.parse("x"), 0))
     }

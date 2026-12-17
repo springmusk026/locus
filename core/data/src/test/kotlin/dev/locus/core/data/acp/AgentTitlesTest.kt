@@ -22,6 +22,20 @@ class AgentTitlesTest {
     }
 
     @Test
+    fun `once titles are noted, a rename that repeats one of the user's messages is the user's`() {
+        val noted = said.copy(titles = ExternalTitles(auto = "hi"))
+        assertTrue(AgentTitles.automatic("hi", "Claude Code", noted))
+        assertFalse(AgentTitles.automatic("Fix the build", "Claude Code", noted))
+    }
+
+    @Test
+    fun `messages an agent replayed aren't the user's typed words`() {
+        val replayed = ExternalTranscript().user("replayed with the agent's notes", 0).user("Typed here", 5)
+        assertEquals(listOf("Typed here"), AgentTitles.typedTexts(replayed))
+        assertEquals(2, AgentTitles.userTexts(replayed).size)
+    }
+
+    @Test
     fun `the user's words name the chat after the first real request`() {
         assertEquals("hi", AgentTitles.fromUserWords(listOf("hi")))
         assertNull(AgentTitles.fromUserWords(listOf("hi", "thanks")))

@@ -7,6 +7,7 @@ import dev.locus.core.model.TaskOutcome
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import io.ktor.client.engine.mock.respond
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -157,6 +158,85 @@ class AgentChatExtrasTest {
         delay(200)
         // Sent once: the stored title isn't sent back.
         assertEquals(1, agents.single().sent("session/set_title").size)
+    }
+
+    private val titleCapable: (FakeAcpAgent) -> Unit = { a ->
+        a.on["initialize"] = {
+            buildJsonObject {
+                put("protocolVersion", 1)
+                put("agentCapabilities", buildJsonObject { put("sessionCapabilities", buildJsonObject { put("title", buildJsonObject { }) }) })
+            }
+        }
+        a.on["session/set_title"] = { p -> buildJsonObject { put("title", (p["title"] as kotlinx.serialization.json.JsonPrimitive).content) } }
+    }
+
+    @Test
+    fun `the agent's own title is never sent back to it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val g = graph(agents) { a ->
+            titleCapable(a)
+            a.on["session/prompt"] = {
+                update(titleUpdate("Investigate OAuth timeout"))
+                buildJsonObject { put("stopReason", "end_turn") }
+            }
+        }
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val s = assertNotNull(g.externalAgents.show(id))
+        s.state.first { it.phase == ExternalPhase.Ready }
+        s.turn("why does login time out")
+        until { g.title(id) == "Investigate OAuth timeout" }
+        delay(300)
+        assertTrue(agents.single().sent("session/set_title").isEmpty())
+    }
+
+    @Test
+    fun `a chat saved before titles were noted doesn't send its old title on open`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val g = graph(agents, configure = titleCapable)
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        // As an older version left it: a listed session's title cut at 60 characters, no title notes.
+        g.conversations.rename(id, "A listed session title cut short by the old ver")
+        g.database.externalAgentChatDao.setTranscript(id, ExternalTranscript().encode(), 1)
+        val s = assertNotNull(g.externalAgents.show(id))
+        s.state.first { it.phase == ExternalPhase.Ready }
+        delay(300)
+        assertTrue(agents.single().sent("session/set_title").isEmpty())
+        // And the agent's title may still replace it.
+        agents.single().update(titleUpdate("Session from the list"))
+        until { g.title(id) == "Session from the list" }
+    }
+
+    @Test
+    fun `a helper title that comes back after the agent named the session doesn't replace it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val helperSettings = settings.copy(
+            autoTitle = true, providers = listOf(ScriptedProvider.config), helperProviderId = ScriptedProvider.config.id, helperModel = "test-model",
+        )
+        val g = graph(agents, helperSettings)
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        g.http = { request ->
+            if (request.url.host == "llm.test") {
+                asked.complete(Unit)
+                answer.await()
+                respond(ScriptedProvider.text("Helper's title"), io.ktor.http.HttpStatusCode.OK, io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "text/event-stream"))
+            } else {
+                respond("", io.ktor.http.HttpStatusCode.NotFound)
+            }
+        }
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val s = assertNotNull(g.externalAgents.show(id))
+        s.state.first { it.phase == ExternalPhase.Ready }
+        s.turn("Fix the failing Gradle build")
+        asked.await()
+        // While the helper is answering, the agent names the session.
+        agents.single().update(titleUpdate("Gradle daemon crash"))
+        until { g.title(id) == "Gradle daemon crash" }
+        answer.complete(Unit)
+        until { g.database.usageEventDao.observeSince(0).first().any { it.conversationId == id } }
+        delay(300)
+        assertEquals("Gradle daemon crash", g.title(id))
+        assertTrue(s.state.value.transcript.titles.fromAgent)
     }
 
     @Test
