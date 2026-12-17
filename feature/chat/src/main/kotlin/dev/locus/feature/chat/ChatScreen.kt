@@ -2,7 +2,6 @@ package dev.locus.feature.chat
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.ui.ApprovalCard
 import dev.locus.core.ui.asString
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.largeFont
@@ -476,6 +475,7 @@ private fun ChatViewModel.controlActions() = ChatControlActions(
     cancelPlan = { cancelPlan() },
     runAnyway = ::runAnyway,
     dismissReviewerBlock = ::dismissReviewerBlock,
+    dismissParked = ::dismissParked,
     setCompare = ::setCompare,
     keepAnswer = ::keepAnswer,
     confirmCompare = ::confirmCompare,
@@ -1597,7 +1597,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, dock.controls.answerBudget, bannerModifier) }
-        state.pendingApproval?.let { ApprovalCard(it, dock.onAnswer, dock.onRemember, bannerModifier, onDenyWithReason = dock.onDenyWithReason, diffHighlighter = ChatDiffHighlighter) }
+        DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, bannerModifier)
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)
@@ -1874,6 +1874,8 @@ internal class ChatControlActions(
     /** Overrides the safety reviewer for a blocked call (by call id). */
     val runAnyway: (String) -> Unit = {},
     val dismissReviewerBlock: (String) -> Unit = {},
+    /** Dismisses the chat's parked approval without answering it, or its card once it expired. */
+    val dismissParked: () -> Unit = {},
     /** Compare models (docs/design/compare-models.md): the second model for the next send, or none. */
     val setCompare: (dev.locus.core.model.ModelRef?) -> Unit = {},
     /** "Keep this one" under an answer of a Compare turn: the message it answered and the model that wrote it. */

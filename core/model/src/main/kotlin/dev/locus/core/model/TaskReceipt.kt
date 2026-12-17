@@ -25,6 +25,12 @@ enum class TaskOutcome(val wire: String) {
 
     /** The model kept calling tools it couldn't use, so Locus stopped the task (ToolLoopGuard). */
     TOOL_LOOP("tool_loop"),
+
+    /**
+     * Nobody answered an approval in time, so the run parked (docs/design/approvals-waiting.md, "Parked approvals"):
+     * it waits for the user's answer, which resumes it as a task of its own.
+     */
+    PARKED("parked"),
     ;
 
     companion object {

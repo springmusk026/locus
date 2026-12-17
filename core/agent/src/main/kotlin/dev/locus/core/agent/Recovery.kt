@@ -47,6 +47,8 @@ fun recoverTranscript(
     }
     // A turn that ended on a proposed plan is finished: it waits for the user, not the model.
     val waitsForUser = last.role == Role.TOOL && last.toolResults.any { it.toolName in TURN_ENDING_TOOLS && !it.isError }
+    // So did one that ended on a parked approval the user dismissed or that expired: nothing is left to continue.
+        || last.role == Role.TOOL && last.toolResults.any { it.content == ParkedApprovals.DISMISSED || it.content == ParkedApprovals.EXPIRED }
     val finished = (last.role == Role.ASSISTANT && last.toolCalls.isEmpty()) || waitsForUser
     return Recovery(missing, unfinished = !finished)
 }

@@ -72,5 +72,6 @@ internal fun turnOutcomeLabel(resources: Resources, outcome: TaskOutcome): Strin
         TaskOutcome.STEP_LIMIT -> R.string.chat_receipt_outcome_step_limit
         TaskOutcome.BUDGET -> R.string.chat_receipt_outcome_budget
         TaskOutcome.INTERRUPTED, TaskOutcome.TOOL_LOOP -> R.string.chat_receipt_outcome_interrupted
+        TaskOutcome.PARKED -> R.string.chat_receipt_outcome_parked
     },
 )

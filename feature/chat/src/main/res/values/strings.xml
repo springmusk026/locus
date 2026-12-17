@@ -110,6 +110,11 @@
     <string name="chat_receipt_outcome_refused">Model declined</string>
     <string name="chat_receipt_outcome_step_limit">Step limit reached</string>
     <string name="chat_receipt_outcome_interrupted">Interrupted</string>
+    <string name="chat_parked_title">Parked — waiting for your approval</string>
+    <string name="chat_parked_byline">The task stopped here and goes on when you answer. It waits until %1$s.</string>
+    <string name="chat_parked_expired_title">Approval expired</string>
+    <string name="chat_parked_expired_byline">Nobody answered within 7 days, so it didn\'t run.</string>
+    <string name="chat_receipt_outcome_parked">Waiting for your approval</string>
     <string name="chat_receipt_cost_unknown_short">cost unknown</string>
     <string name="chat_receipt_tests_failed">tests failed</string>
     <string name="chat_receipt_tests_timed_out">tests timed out</string>

@@ -320,6 +320,12 @@ sealed interface Outcome {
      */
     data object Interrupted : Outcome
 
+    /**
+     * Nobody answered an approval in time ([ApprovalParked]): the run ends waiting for the user, with the call
+     * unanswered and [step] holding what's needed to go on from there ([AgentLoop.run]'s resume). Nothing ran.
+     */
+    data class Parked(val step: ParkedStep) : Outcome
+
     /** The task reached [limit] of its budget and the user (or, for a helper, the rule) said stop. */
     data class BudgetStopped(val limit: BudgetLimit, val message: String, val reached: BudgetReached? = null) : Outcome
     /**
@@ -584,17 +590,28 @@ class AgentLoop(
     /** Proposals this run has recorded ([AgentConfig.proposals]); at most [Proposals.MAX_PER_RUN]. */
     private val proposed = java.util.concurrent.atomic.AtomicInteger()
 
+    /** The answer a resumed call parked on, for its card ([answerParked]); taken by the first card that matches. */
+    private val parkedReply = java.util.concurrent.atomic.AtomicReference<ParkedAnswer?>(null)
+
+    /** A call parked ([ApprovalParked]) inside [executeAll]: the step's results so far, for [Outcome.Parked]. */
+    private class Parking(val done: List<Part.ToolResult>, val request: ApprovalRequest, cause: ApprovalParked) : Exception(cause)
+
     /**
      * Runs the model ↔ tools loop for [conversation] until the model stops calling tools.
      * [history] must already include the user's latest message.
+     *
+     * With [resume], the run goes on from where an earlier one parked ([Outcome.Parked]): [history] still ends on
+     * the parked step's assistant message, the parked call is answered with the user's reply (a denial runs nothing;
+     * an approval runs it once, through today's checks, asking again only if they now ask for more than the card
+     * showed), the calls after it run as they would have, and the step's results are stored together.
      */
-    fun run(conversation: Conversation, history: List<Message>): Flow<AgentEvent> = flow {
+    fun run(conversation: Conversation, history: List<Message>, resume: ParkedAnswer? = null): Flow<AgentEvent> = flow {
         // A summary started in the background runs beside the steps, as a child of this run: it ends with it.
         val context = currentCoroutineContext()
         val scope = CoroutineScope(context + SupervisorJob(context[Job]))
         val early = EarlySummary(scope)
         try {
-            steps(conversation, history, early).collect { event ->
+            steps(conversation, history, early, resume).collect { event ->
                 // One that came back unused was billed: it's counted before the run ends ([AgentEvent.SummaryUnused]).
                 if (event is AgentEvent.Finished) unused(early.leftover())
                 emit(event)
@@ -604,8 +621,15 @@ class AgentLoop(
         }
     }
 
-    private fun steps(conversation: Conversation, history: List<Message>, early: EarlySummary): Flow<AgentEvent> = flow {
-        val s = StepRun(conversation, history, early)
+    private fun steps(conversation: Conversation, history: List<Message>, early: EarlySummary, resume: ParkedAnswer?): Flow<AgentEvent> = flow {
+        val s = StepRun(conversation, history, early, resume?.step)
+        if (resume != null) {
+            s.step++
+            resumed(s, resume)?.let { outcome ->
+                emit(AgentEvent.Finished(outcome))
+                return@flow
+            }
+        }
         while (true) {
             s.step++
             val outcome = stopBeforeStep(s) ?: step(s) ?: continue
@@ -619,7 +643,7 @@ class AgentLoop(
      * number, when it last summarised, whether it sent the completion note, the budget's wrap-up). Its phases
      * read and change it in the order the steps run them.
      */
-    private inner class StepRun(val conversation: Conversation, history: List<Message>, val early: EarlySummary) {
+    private inner class StepRun(val conversation: Conversation, history: List<Message>, val early: EarlySummary, parked: ParkedStep? = null) {
         val transcript = history.toMutableList()
         val serving = Serving(
             model,
@@ -629,7 +653,8 @@ class AgentLoop(
             RunReview(setup, setup.trustedMessages ?: trustedUserMessages(history))
         }
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
-        val taint = newTaint(history) { serving.vision }
+        // A resumed run's step already had results before it parked: they tainted it then, and do again.
+        val taint = newTaint(history + listOfNotNull(parked?.let { Message("parked", conversation.id, Role.TOOL, it.done, 0) })) { serving.vision }
         val budget = config.budget?.takeIf { it.active }
         // The model paces itself against the token budget where the provider supports it. Only the chat's
         // own agent is told: a helper gets a part of the task, not all of it. The value never changes
@@ -867,27 +892,62 @@ class AgentLoop(
         if (turn.stopReason == StopReason.REFUSAL) Outcome.Refused(turn.refusalDetail) else Outcome.Completed
     }
 
-    /** Answers every call of the reply (running them, or not) and stores the results. How the run ends after them, or null. */
-    private suspend fun FlowCollector<AgentEvent>.runCalls(s: StepRun, turn: AssistantTurn): Outcome? = with(s) {
+    /**
+     * Answers every call of the reply (running them, or not) and stores the results. How the run ends after them, or
+     * null. [resume]: the reply is the one an earlier run parked on, answered now. A call nobody answered in time
+     * parks the run ([Outcome.Parked]): nothing of the step is stored, so it can go on from exactly there.
+     */
+    private suspend fun FlowCollector<AgentEvent>.runCalls(s: StepRun, turn: AssistantTurn, resume: ParkedAnswer? = null): Outcome? = with(s) {
         taint.repaired.clear()
         taint.repaired += turn.repairedCallIds
         // Asked to stop while the reply streamed: none of its calls runs, but each is answered.
         val interrupted = config.stopAtBoundary?.invoke() == true
-        val results = when {
-            interrupted -> turn.toolCalls.map { skipped(it, "Not run: the user took over this chat, so the run stopped here.") }
-            else -> when (turn.stopReason) {
-            // A refusal or truncation can cut a tool call off mid-input: never run that turn's tools,
-            // but still answer every call so the transcript stays valid for the next request.
-            StopReason.REFUSAL -> turn.toolCalls.map { skipped(it, "Not run: the response was declined.") }
-            StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
-            else -> executeAll(conversation.id, turn.toolCalls, transcript, review, taint, DiscoveryTools.notes(conversation.toolDiscovery))
-            }
-        }.let { if (interrupted) it else loopGuard.hint(turn.toolCalls, it) }
+        val results = try {
+            when {
+                interrupted -> turn.toolCalls.map { skipped(it, "Not run: the user took over this chat, so the run stopped here.") }
+                else -> when (turn.stopReason) {
+                // A refusal or truncation can cut a tool call off mid-input: never run that turn's tools,
+                // but still answer every call so the transcript stays valid for the next request.
+                StopReason.REFUSAL -> turn.toolCalls.map { skipped(it, "Not run: the response was declined.") }
+                StopReason.MAX_TOKENS -> turn.toolCalls.map { skipped(it, "Not run: your output hit the token limit mid-call. Retry with smaller arguments, e.g. write the file in parts.") }
+                else -> executeStep(s, turn, resume)
+                }
+            }.let { if (interrupted) it else loopGuard.hint(turn.toolCalls, it) }
+        } catch (p: Parking) {
+            val assistant = transcript.last { it.role == Role.ASSISTANT }
+            return Outcome.Parked(ParkedStep(assistant.id, p.request, p.done, turn.repairedCallIds))
+        }
         appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
         if (interrupted) return Outcome.Interrupted
         // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
         if (turn.stopReason != StopReason.REFUSAL) runAfterEdits(conversation.id, turn.toolCalls, results, transcript, taint)
         stopAfterCalls(s, turn, results)
+    }
+
+    /** The step's calls run, or for a [resume], the parked call answered and the ones after it run. */
+    private suspend fun FlowCollector<AgentEvent>.executeStep(s: StepRun, turn: AssistantTurn, resume: ParkedAnswer?): List<Part.ToolResult> = with(s) {
+        val notes = DiscoveryTools.notes(conversation.toolDiscovery)
+        if (resume == null) return executeAll(conversation.id, turn.toolCalls, transcript, review, taint, notes)
+        val at = turn.toolCalls.indexOfFirst { it.id == resume.step.callId }
+        val done = resume.step.done
+        // The results it had are those of the calls before the parked one, in order; anything else can't be trusted.
+        check(at >= 0 && done.map { it.callId } == turn.toolCalls.take(at).map { it.id }) { "The parked step doesn't match its message." }
+        return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume)
+    }
+
+    /**
+     * The step an earlier run parked on, answered now ([run]'s resume): the assistant message is the transcript's
+     * last, its calls are run from the parked one on, and the run goes on from the step boundary as it would have.
+     */
+    private suspend fun FlowCollector<AgentEvent>.resumed(s: StepRun, resume: ParkedAnswer): Outcome? = with(s) {
+        emit(AgentEvent.StepStarted(step))
+        val assistant = transcript.lastOrNull { it.id == resume.step.assistantId }?.takeIf { ParkedApprovals.stillParked(resume.step, transcript) }
+            ?: return Outcome.Failed("The call waiting for your approval is no longer the last thing in this chat, so the task can't go on from it.")
+        val turn = AssistantTurn(assistant.text, assistant.toolCalls, StopReason.TOOL_USE, model.format, null, repairedCallIds = resume.step.repaired)
+        val tailFrom = transcript.size
+        val stop = runCalls(s, turn, resume)
+        if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
+        stop
     }
 
     /** How the run ends once every call of the step has its result, or null: a refusal, a turn-ending tool, a loop, the caller's limit. */
@@ -1562,6 +1622,10 @@ class AgentLoop(
         taint: RunTaint,
         /** Whether the chat's prompt knows Locus's conversion notes ([DiscoveryTools.notes]); without, values are converted silently. */
         notes: Boolean = false,
+        /** Results of the step's calls before [calls] (a resumed step's): stored with these if the run stops or parks. */
+        prior: List<Part.ToolResult> = emptyList(),
+        /** A resumed step: [calls]' first is the parked call, answered with the user's reply ([answerParked]). */
+        parked: ParkedAnswer? = null,
     ): List<Part.ToolResult> {
         val results = mutableListOf<Part.ToolResult>()
         // A call_tool becomes the call of the tool it names before anything else looks at it (see
@@ -1570,22 +1634,27 @@ class AgentLoop(
             .map { if (notes) it else it.copy(note = null) }
         // How many calls were started: the one being handled when something fails may have run.
         var started = 0
+        // A resumed step's parked call runs on its own, never batched.
+        val solo = if (parked != null) 0 else -1
         try {
             var i = 0
             while (i < resolved.size) {
                 // Decided when the run reaches it, after every call before it has finished (and tainted the run, if it did).
                 var end = i
-                while (end < resolved.size && runsTogether(resolved[end], review, taint)) end++
+                while (end < resolved.size && end != solo && runsTogether(resolved[end], review, taint)) end++
                 if (end - i >= 2) {
                     started = end
                     executeTogether(conversationId, resolved.subList(i, end), transcript, review, taint, into = results)
                     i = end
                 } else {
                     started = i + 1
-                    results += execute(conversationId, resolved[i], transcript, review, taint)
+                    results += executeOne(conversationId, resolved[i], transcript, review, taint, parked?.takeIf { i == solo })
                     i++
                 }
             }
+        } catch (e: ApprovalParked) {
+            // Nobody answered in time: nothing of this step is stored, and the run ends waiting for the user.
+            throw Parking(prior + results, e.request, e)
         } catch (e: Throwable) {
             withContext(NonCancellable) {
                 calls.forEachIndexed { index, call ->
@@ -1596,11 +1665,52 @@ class AgentLoop(
                         else -> skipped(call, NOT_RUN_AFTER_ERROR)
                     }
                 }
-                store.append(Message(ids(), conversationId, Role.TOOL, results, clock()))
+                store.append(Message(ids(), conversationId, Role.TOOL, prior + results, clock()))
             }
             throw e
         }
         return results
+    }
+
+    /** One call, run on its own: [parked] when it's a resumed step's parked call ([answerParked]). */
+    private suspend fun FlowCollector<AgentEvent>.executeOne(
+        conversationId: String,
+        resolved: ResolvedCall,
+        transcript: List<Message>,
+        review: RunReview?,
+        taint: RunTaint,
+        parked: ParkedAnswer?,
+    ): Part.ToolResult =
+        if (parked != null) answerParked(conversationId, resolved, transcript, review, taint, parked) else execute(conversationId, resolved, transcript, review, taint)
+
+    /**
+     * The parked call of a resumed step, with the user's reply. A denial runs nothing and checks nothing (a check
+     * that now lets it through must not overrule the user's no). An approval runs it through every check against
+     * today's settings, without the reviewer (the card the user answered already showed its note); where the checks
+     * still ask, the stored answer stands only for a card that asks no more than the one answered
+     * ([ParkedApprovals.replyFor]), else the user is asked again.
+     */
+    private suspend fun FlowCollector<AgentEvent>.answerParked(
+        conversationId: String,
+        resolved: ResolvedCall,
+        transcript: List<Message>,
+        review: RunReview?,
+        taint: RunTaint,
+        parked: ParkedAnswer,
+    ): Part.ToolResult {
+        if (!parked.reply.answer.allowed) {
+            val denied = Ran(
+                resolved.original, resolved.call, tools[resolved.call.name], ApprovalDecision.USER_DENIED,
+                ToolResult.error(DenyReason.result(parked.reply.reason)), review = null, startedAt = clock(),
+            )
+            return finish(conversationId, denied, taint)
+        }
+        parkedReply.set(parked)
+        try {
+            return execute(conversationId, resolved, transcript, review, taint)
+        } finally {
+            parkedReply.set(null)
+        }
     }
 
     /**
@@ -2164,7 +2274,10 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.decide(c: CallCheck): Authorized? = with(c) {
         // Whether the reviewer's "allow" may run an asking call without the user (Tool.reviewerClearance).
         val clearance = if (policy == ToolPolicy.ASK) withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
-        val checked = review?.takeIf { it.covers(policy, tool, args) }?.check(call, tool, args, policy, confirmReason, clearance, transcript)
+        // A resumed parked call isn't reviewed again: the card the user answered showed the reviewer's note. The run's
+        // reviewer still covers everything else, a helper this call starts included.
+        val answered = parkedReply.get()?.takeIf { it.step.callId == call.id }
+        val checked = review?.takeIf { answered == null && it.covers(policy, tool, args) }?.check(call, tool, args, policy, confirmReason, clearance, transcript)
         c.checked = checked
         when {
             checked?.action == ReviewAction.RUN -> {
@@ -2184,7 +2297,13 @@ class AgentLoop(
                 )
             }
             policy == ToolPolicy.ALLOW && checked == null -> {
-                decision = if (remembered != null || siteAllowed) ApprovalDecision.REMEMBERED_ALLOWED else ApprovalDecision.AUTO_ALLOWED
+                decision = when {
+                    remembered != null || siteAllowed -> ApprovalDecision.REMEMBERED_ALLOWED
+                    // Allowed now, but it parked because the reviewer had made it ask: the user's yes is what ran it.
+                    answered != null -> ApprovalDecision.USER_APPROVED
+                    else -> ApprovalDecision.AUTO_ALLOWED
+                }
+                parkedReply.compareAndSet(answered, null)
                 null
             }
             else -> askUser(c, checked)
@@ -2203,8 +2322,16 @@ class AgentLoop(
         val preview = withContext(scope) { tool.preview(args) }
         val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts)
             .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = preview)
-        emit(AgentEvent.AwaitingApproval(request))
-        val reply = gate.reply(request)
+        // A resumed call: the user's answer to the card it parked on, if this card asks no more than that one. One that
+        // now asks for more isn't asked again under the same call id (an old notification or Telegram button would
+        // answer the new card): it doesn't run, and the model calls again for a fresh card if it still needs it.
+        val parked = parkedReply.getAndSet(null)?.takeIf { it.step.callId == call.id }
+        val stored = parked?.let { ParkedApprovals.replyFor(it.step.request, request, it.reply) }
+        if (parked != null && stored == null) {
+            return@with Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(ParkedApprovals.ASKS_MORE), checked?.audit)
+        }
+        if (stored == null) emit(AgentEvent.AwaitingApproval(request))
+        val reply = stored ?: gate.reply(request)
         val answer = reply.answer
         if (!answer.allowed) {
             // Without a reason, the same words as always (the request stays byte-identical); with one, the user's words.
