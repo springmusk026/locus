@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -46,15 +45,11 @@ import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Radius
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/** One thing a file row's menu (and TalkBack's actions for the row) can do. */
-internal class FileMenuItem(val label: String, val run: () -> Unit)
 
 /**
  * One file in a reply's list: its icon (or a picture's thumbnail), its name, and one quiet line with the
@@ -73,6 +68,8 @@ internal fun ChatFileRow(file: ChatFile, items: List<FileMenuItem>, onOpen: () -
     Row(
         modifier.fillMaxWidth().heightIn(min = Sizes.row)
             .combinedClickable(
+                // Nothing to do yet (a saved file still being looked up has no menu): no action to announce.
+                enabled = file.ready || items.isNotEmpty(),
                 onClickLabel = if (file.ready) stringResource(R.string.chat_sentfile_open_named, file.name) else more,
                 onLongClickLabel = more,
                 onLongClick = { menu = true }.takeIf { items.isNotEmpty() },
@@ -136,7 +133,7 @@ internal fun fileMenu(file: ChatFile, actions: FileActions, preview: Boolean?, o
 private fun FileLeading(file: ChatFile, thumbnail: Boolean) {
     val thumb = rememberThumb(file.info?.takeIf { file.image && thumbnail }, THUMB_PX)
     if (thumb != null) {
-        Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(IconSize.tile).clip(RoundedCornerShape(Radius.chip)))
+        Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(IconSize.tile).clip(MaterialTheme.shapes.small))
     } else {
         val faded = file.status != ChatFile.Status.READY && file.status != ChatFile.Status.LOOKING
         FileTypeIcon(file.name, isDirectory = false, modifier = Modifier.alpha(if (faded) Emphasis.disabled else 1f), size = IconSize.tile)
@@ -181,10 +178,14 @@ private fun subtitleParts(file: ChatFile): List<String> {
     }
 }
 
-/** What TalkBack reads for a row: "BackupValidation.kt, 4.6 KB, in …/data/backup, changed". */
+/**
+ * What TalkBack reads for a row: "BackupValidation.kt, 4.6 KB, in …/data/backup, changed". A file that
+ * can't be opened here (not found, on the SSH machine) is read with its whole path, as that's all there is.
+ */
 @Composable
 private fun fileRowLabel(file: ChatFile): String {
-    val folder = shortFolder(file.path)?.let { stringResource(R.string.chat_files_in_folder, it) }
+    val whole = file.status == ChatFile.Status.MISSING || file.status == ChatFile.Status.REMOTE
+    val folder = (if (whole) file.path.ifEmpty { null } else shortFolder(file.path))?.let { stringResource(R.string.chat_files_in_folder, it) }
     val changed = stringResource(R.string.chat_files_changed).takeIf { file.changed }
     val state = when (file.status) {
         ChatFile.Status.READY -> file.info?.let { SendFile.readableSize(it.size) }

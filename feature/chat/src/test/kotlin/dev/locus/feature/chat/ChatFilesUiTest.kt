@@ -120,4 +120,12 @@ class ChatFilesUiTest {
         compose.onAllNodesWithText("Share").assertCountEquals(0)
         assertTrue(opened.isEmpty())
     }
+
+    @Test
+    fun `a file on the SSH machine is read with its whole path, as that's all there is of it`() {
+        show { ChatFilesGroup(listOf(ChatFile("r", "server.log", "/home/me/garden-app/logs/server.log", ChatFile.Status.REMOTE)), "g") }
+        val label = compose.onNode(hasContentDescription("server.log", substring = true) and hasClickAction()).fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription].single()
+        assertEquals("server.log, On the agent's machine, in /home/me/garden-app/logs/server.log", label)
+    }
 }

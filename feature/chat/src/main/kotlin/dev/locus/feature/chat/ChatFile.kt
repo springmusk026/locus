@@ -8,7 +8,7 @@ package dev.locus.feature.chat
 internal data class ChatFile(
     val key: String,
     val name: String,
-    /** The full path as the agent named it: Copy path, and TalkBack's label. Never drawn in the list. */
+    /** The full path as the agent named it: Copy path, and TalkBack's label for a file not on the phone. Never drawn in the list. */
     val path: String,
     val status: Status,
     /** The file on the phone, when [status] is [Status.READY]. */

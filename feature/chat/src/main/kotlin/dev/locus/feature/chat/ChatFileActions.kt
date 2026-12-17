@@ -9,7 +9,11 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -31,7 +35,12 @@ import java.io.File
  * Opens a workspace file (its path relative to the workspace) in Locus's own viewer, the Workspace's;
  * back returns to the chat. Null where there's nowhere to go (previews); Open then uses another app.
  */
+// Moved here with the file actions from SentFileCard.kt, where the baseline allowed it.
+@Suppress("CompositionLocalAllowlist")
 internal val LocalOpenWorkspaceFile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** One thing a file row's menu (and TalkBack's actions for the row) can do. */
+internal class FileMenuItem(val label: String, val run: () -> Unit)
 
 /** What Open on a sent file does. */
 internal sealed interface SentFileOpen {
@@ -73,12 +82,12 @@ internal fun rememberFileActions(): FileActions {
     val feedback = Locus.feedback
     val clipboard = LocalClipboard.current
     val openInApp = LocalOpenWorkspaceFile.current
-    // One picker for the list: the file being saved waits here while the picker is up. Not state: it's only
-    // read when the picker answers, so it needn't recompose anything.
-    val pending = androidx.compose.runtime.remember { arrayOfNulls<SentFileInfo>(1) }
+    // One picker for the list: the file being saved waits here while the picker is up, saved with the
+    // screen, so the answer still finds it after a rotation or the app being killed behind the picker.
+    var pending by rememberSaveable(stateSaver = PendingSaver) { mutableStateOf<SentFileInfo?>(null) }
     val save = rememberLauncherForActivityResult(SaveAs) { target ->
-        val info = pending[0]
-        pending[0] = null
+        val info = pending
+        pending = null
         if (target != null && info != null) scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -92,14 +101,21 @@ internal fun rememberFileActions(): FileActions {
         open = { open(context, it, openInApp, feedback) },
         openWith = { openWith(context, it, feedback) },
         share = { share(context, it, feedback) },
-        save = { info -> pending[0] = info; save.launch(info) },
+        save = { info -> pending = info; save.launch(info) },
         copyPath = { path ->
             scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(resources.getString(R.string.chat_files_path_clip), path))) }
-            feedback.show(resources.getString(R.string.chat_files_path_copied))
+            // Android 13 and later confirm a copy themselves; a second message would say it twice.
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) feedback.show(resources.getString(R.string.chat_files_path_copied))
         },
         opensInApp = { sentFileOpen(it, openInApp != null) is SentFileOpen.InApp },
     )
 }
+
+/** A file waiting for the save picker's answer, as plain values a saved state can hold. */
+private val PendingSaver = androidx.compose.runtime.saveable.Saver<SentFileInfo?, ArrayList<String>>(
+    save = { it?.let { f -> arrayListOf(f.name, f.size.toString(), f.absolutePath, f.mimeType, f.relativePath) } },
+    restore = { v -> SentFileInfo(v[0], v[1].toLong(), v[2], v[3], v[4]) },
+)
 
 /** The system's "save as" picker for a file, with its own type and name (one picker serves every row). */
 private object SaveAs : ActivityResultContract<SentFileInfo, Uri?>() {

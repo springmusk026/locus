@@ -1691,7 +1691,7 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
             i == lastText -> item.copy(usage = usage)
             else -> item
         }
-    } + sent + listOfNotNull(noted.takeIf { it.isNotEmpty() }?.let { ChatItem.Noted("${turn.first().id}:noted", it.toList()) })
+    } + sent.sortedBy { it !is ChatItem.SentFile } + listOfNotNull(noted.takeIf { it.isNotEmpty() }?.let { ChatItem.Noted("${turn.first().id}:noted", it.toList()) })
 }
 
 /**

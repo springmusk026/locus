@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -77,8 +78,11 @@ internal fun ChatFilesGroup(files: List<ChatFile>, groupKey: String, modifier: M
         val large = single != null && single.image
         if (large) single.info?.let { LargePicture(it, onOpen = { actions.open(it) }) }
         shownFiles(files, expanded).forEachIndexed { i, file ->
-            if (i > 0) GroupDivider(inset = Spacing.md + IconSize.tile + Spacing.md)
-            FileWithPreview(file, actions, previewFirst = single != null, thumbnail = !large)
+            // Keyed by the file: a row's menu and preview stay with it when rows above it come or go.
+            key(file.key) {
+                if (i > 0) GroupDivider(inset = Spacing.md + IconSize.tile + Spacing.md)
+                FileWithPreview(file, actions, previewFirst = single != null, thumbnail = !large)
+            }
         }
         if (collapsible(files.size)) {
             GroupDivider(inset = 0.dp)
@@ -119,18 +123,22 @@ private fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
             LocusIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(IconSize.small).rotate(if (expanded) 270f else 90f),
+            modifier = Modifier.size(IconSize.small).rotate(if (expanded) FILES_CHEVRON_UP else FILES_CHEVRON_DOWN),
         )
     }
 }
 
-/** A row, and under it a page's live preview while it's shown ([previewFirst]: shown until hidden). */
+/**
+ * A row, and under it a page's live preview while it's shown: by default while it's the only file
+ * ([previewFirst]), so a list that grows folds it back into the menu; once toggled, as the user left it.
+ */
 @Composable
 private fun FileWithPreview(file: ChatFile, actions: FileActions, previewFirst: Boolean, thumbnail: Boolean) {
     val info = file.info?.takeIf { file.ready }
     val kind = info?.let { artifactKindForFile(it.name) }?.takeIf { withinArtifactCap(info.size) }
-    var preview by rememberSaveable(file.key) { mutableStateOf(previewFirst) }
-    val items = fileMenu(file, actions, preview = preview.takeIf { kind != null }, onPreview = { preview = !preview })
+    var chosen by rememberSaveable(file.key) { mutableStateOf<Boolean?>(null) }
+    val preview = chosen ?: previewFirst
+    val items = fileMenu(file, actions, preview = preview.takeIf { kind != null }, onPreview = { chosen = !preview })
     Column {
         ChatFileRow(file, items, onOpen = { info?.let(actions.open) }, thumbnail = thumbnail)
         if (kind != null && preview) {
@@ -168,6 +176,10 @@ private fun LargePicture(info: SentFileInfo, onOpen: () -> Unit) {
             .pointerInput(info.absolutePath) { detectTapGestures { open() } },
     )
 }
+
+/** The right-pointing chevron turned to point up (open) or down (folded). */
+private const val FILES_CHEVRON_UP = 270f
+private const val FILES_CHEVRON_DOWN = 90f
 
 /** Roughly the card's width at the densest screens. */
 private const val LARGE_PX = 512

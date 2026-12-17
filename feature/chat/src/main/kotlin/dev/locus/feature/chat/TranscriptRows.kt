@@ -59,8 +59,14 @@ internal fun groupSteps(items: List<ChatItem>): List<TranscriptRow> {
     }
     items.forEach {
         when {
-            it.isStep() -> { if (files.isNotEmpty()) flush(); run += it }
-            it is ChatItem.SentFile -> { if (run.isNotEmpty()) flush(); files += it }
+            it.isStep() -> {
+                if (files.isNotEmpty()) flush()
+                run += it
+            }
+            it is ChatItem.SentFile -> {
+                if (run.isNotEmpty()) flush()
+                files += it
+            }
             it is ChatItem.Receipt && it.attached -> Unit
             else -> { flush(); rows += TranscriptRow.Single(it) }
         }
