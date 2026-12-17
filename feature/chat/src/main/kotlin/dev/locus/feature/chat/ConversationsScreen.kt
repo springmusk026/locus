@@ -560,6 +560,7 @@ private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
         // Wraps rather than cutting "needs your approval" at a large font.
         approvals > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_approval, approvals, approvals), Tone.Caution)
         running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), maxLines = 2)
+        !state.hasProvider -> StatusLine(stringResource(R.string.chat_home_no_model), Tone.Neutral)
         else -> {
             val model = state.defaultModel
             StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
@@ -646,7 +647,8 @@ private fun HomeList(
             item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenWorkspace) }
             item(key = "files") { RecentFiles(state, actions.onOpenWorkspaceFile, Modifier.entrance(3)) }
         }
-        if (state.rows.isEmpty()) emptyHomeItems(state.offerImport, actions, onStarters)
+        // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
+        if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
 }
 

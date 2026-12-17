@@ -47,7 +47,7 @@ internal fun AgentSettings(
 ) {
     // Everything else here saves as it changes; the instructions wait for Save, so leaving with them unsaved asks (#554).
     var instructions by rememberSaveable(state.customInstructions) { mutableStateOf(state.customInstructions) }
-    val back = dev.locus.core.designsystem.UnsavedChangesGuard(instructions != state.customInstructions, onBack)
+    val back = dev.locus.core.designsystem.rememberUnsavedChangesGuard(instructions != state.customInstructions, onBack)
     SettingsPageScaffold(stringResource(R.string.settings_agent_title), back) {
         item { SectionLabel(stringResource(R.string.settings_agent_identity_section), SectionPadding) }
         item {

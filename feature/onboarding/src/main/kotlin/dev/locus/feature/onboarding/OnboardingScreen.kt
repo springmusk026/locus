@@ -14,8 +14,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.rememberTransition
 import dev.locus.core.designsystem.PageMotion
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -224,7 +222,8 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         Fact(LocusIcons.Close, stringResource(R.string.onboarding_privacy_deny_title), stringResource(R.string.onboarding_privacy_deny_body))
     }
     SectionLabel(stringResource(R.string.onboarding_privacy_profile_label))
-    CardGroup {
+    // One radio group: TalkBack says "1 of 4".
+    CardGroup(Modifier.selectableGroup()) {
         // Setup run again over permissions tuned by hand: keeping them comes first, and is what's selected (#552).
         if (viewModel.customPermissions) {
             ProfileRow(
@@ -376,22 +375,5 @@ internal fun JobStatus(job: Job, running: String, modifier: Modifier = Modifier)
 internal fun OutputBlock(text: String, modifier: Modifier = Modifier) {
     CodeSurface(modifier.fillMaxWidth()) {
         Text(text, Modifier.padding(Spacing.md), style = LocusType.mono)
-    }
-}
-
-/** One choice on the privacy step: the whole row picks it, and TalkBack reads it as one radio button. */
-@Composable
-private fun ProfileRow(title: String, summary: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect, role = androidx.compose.ui.semantics.Role.RadioButton)
-            .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.weight(1f).padding(start = Spacing.xs, end = Spacing.sm)) {
-            Text(title, style = LocusType.rowTitle)
-            SupportingText(summary, style = LocusType.rowSupporting)
-        }
     }
 }

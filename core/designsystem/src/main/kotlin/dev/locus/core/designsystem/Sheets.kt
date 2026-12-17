@@ -139,7 +139,7 @@ private fun EqualOrStacked(modifier: Modifier, gap: Dp, content: @Composable () 
 
 /**
  * "Discard your changes?" (#554): asked when a form with unsaved text is about to close by Back, a swipe or a tap
- * outside ([LocusSheet]'s `unsavedChanges`), or when a screen with unsaved edits is left ([UnsavedChangesGuard]).
+ * outside ([LocusSheet]'s `unsavedChanges`), or when a screen with unsaved edits is left ([rememberUnsavedChangesGuard]).
  * Discard closes it; Keep editing (and swiping this away) goes back to the form with everything still there.
  */
 @Composable
@@ -160,7 +160,7 @@ fun DiscardChangesSheet(onDiscard: () -> Unit, onKeepEditing: () -> Unit, messag
  * [DiscardChangesSheet] first, and leave through [onBack] only after Discard. Clean, Back leaves at once as before.
  */
 @Composable
-fun UnsavedChangesGuard(dirty: Boolean, onBack: () -> Unit, message: String? = null): () -> Unit {
+fun rememberUnsavedChangesGuard(dirty: Boolean, onBack: () -> Unit, message: String? = null): () -> Unit {
     var asking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = dirty) { asking = true }
     if (asking) DiscardChangesSheet(onDiscard = { asking = false; onBack() }, onKeepEditing = { asking = false }, message = message)

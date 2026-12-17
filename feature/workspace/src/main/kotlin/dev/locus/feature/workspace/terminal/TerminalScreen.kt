@@ -243,9 +243,9 @@ fun TerminalRoute(
     }
     askClose?.let { id ->
         val tab = tabs.firstOrNull { it.id == id }
-        // Gone or ended meanwhile: nothing left to ask about.
+        // Gone or ended meanwhile: nothing left to ask about. An ended tab stays, so its last output can be read.
         if (tab == null || !tab.running) {
-            LaunchedEffect(id) { askClose = null; if (tab != null) viewModel.close(id) }
+            LaunchedEffect(id) { askClose = null }
         } else {
             CloseTerminalSheet(tabLabel(tab), onClose = { askClose = null; viewModel.close(id) }, onDismiss = { askClose = null })
         }

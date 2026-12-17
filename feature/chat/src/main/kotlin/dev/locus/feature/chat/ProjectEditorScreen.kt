@@ -49,7 +49,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.TextAreaSize
-import dev.locus.core.designsystem.UnsavedChangesGuard
+import dev.locus.core.designsystem.rememberUnsavedChangesGuard
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.Spacing
@@ -76,7 +76,7 @@ fun ProjectEditorRoute(
     var confirmWiden by remember { mutableStateOf<ProjectToolRow?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Typed edits wait for Save while permissions save at once, so leaving with edits asks first (#554).
-    val back = UnsavedChangesGuard(state.unsaved, onBack, message = stringResource(R.string.chat_projecteditor_discard_body))
+    val back = rememberUnsavedChangesGuard(state.unsaved, onBack, message = stringResource(R.string.chat_projecteditor_discard_body))
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {

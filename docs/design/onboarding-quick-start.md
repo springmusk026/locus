@@ -42,7 +42,7 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 **Storage.** One `Set<SetupItem>` in the existing settings DataStore; no Room change. It isn't sealed: it grants nothing, and editing it outside Locus only shows or hides a card.
 
 - **The key is checked on save (#553).** Quick start can skip the Test step, so saving the provider on the model step already asks it for its model list, which costs nothing (OpenRouter: its key endpoint), with the same `ProviderAccess.checkKey` as Settings → Models. A key the provider turns down (401 or 403) is an error on the step, with the provider saved, so the user fixes the key and saves again; no connection says the key wasn't checked; any other answer is left to the Test step or the first chat, as before.
-- **Running setup again keeps permissions (#552).** The privacy step shows the profile the current per-tool permissions match (none yet: Balanced). When they match no profile, the user tuned them in Settings: a "Keep my current permissions" row comes first and is selected, and leaving the step writes nothing. Picking a profile over them says it replaces them; picking the profile already in effect writes nothing either.
+- **Running setup again keeps permissions (#552).** The privacy step shows the profile the current per-tool permissions match (none yet: Balanced). When they match no profile (tuned in Settings, or set by an older version whose profiles meant something else), a "Keep my current permissions" row comes first and is selected, and leaving the step writes nothing. Picking a profile over them says it replaces them; picking the profile already in effect writes nothing either.
 
 ## The component
 

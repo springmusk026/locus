@@ -296,7 +296,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
     SectionLabel(stringResource(R.string.onboarding_connectors_mcp_label))
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
-    var token by rememberTypedSecret("custom-mcp-token")
+    var token by rememberTypedSecret("setup-custom-mcp-token")
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())

@@ -283,7 +283,8 @@ private fun IntegrationKeySheet(
 ) {
     val uriHandler = LocalUriHandler.current
     val res = LocalResources.current
-    var value by rememberSaveable { mutableStateOf("") }
+    // A key: kept across a rotation in memory only, never in saved state (#554).
+    var value by dev.locus.core.designsystem.rememberTypedSecret("integration-sheet-key:${integration.id}")
     var confirmRemove by remember { mutableStateOf(false) }
     LocusSheet(
         // No subtitle: the description below starts with the same words.

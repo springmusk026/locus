@@ -509,6 +509,7 @@
     </plurals>
     <string name="chat_home_ready_model">Listo · %1$s</string>
     <string name="chat_home_ready">Listo</string>
+    <string name="chat_home_no_model">Ningún modelo conectado</string>
     <string name="chat_home_pinned">Fijados</string>
     <string name="chat_home_recent">Recientes</string>
     <string name="chat_home_recent_files">Archivos recientes</string>

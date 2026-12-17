@@ -37,7 +37,7 @@ sealed interface ProviderCheck {
         /** [error] from the check, as a [ProviderCheck]. Cancellation isn't a result: it's rethrown. */
         fun of(error: Throwable): ProviderCheck = when {
             error is CancellationException -> throw error
-            error is LlmException && (error.httpStatus == 401 || error.httpStatus == 403) -> KeyRejected
+            error is LlmException && error.httpStatus in REJECTED -> KeyRejected
             error is LlmException && error.httpStatus != null -> Failed(error.httpStatus)
             error.isNetwork() -> Unreachable
             else -> Failed(null)
@@ -47,8 +47,17 @@ sealed interface ProviderCheck {
             generateSequence(this) { it.cause }.take(MAX_CAUSES).any { it is IOException || it is java.nio.channels.UnresolvedAddressException || it.javaClass.name.endsWith("TimeoutException") }
 
         private const val MAX_CAUSES = 8
+
+        /** Unauthorized and Forbidden: the key, or the sign-in, was turned down. */
+        private val REJECTED = setOf(401, 403)
     }
 }
+
+/** A provider saved from Settings → Models, named as saved, and how its check went. */
+data class ProviderSaved(val name: String, val check: ProviderCheck)
+
+/** How long a check may take before the provider counts as unreachable. */
+internal const val PROVIDER_CHECK_TIMEOUT_MS = 15_000L
 
 /** The message after saving [name], in the app's language. */
 internal fun ProviderCheck.message(resources: Resources, name: String): String = when (this) {

@@ -969,7 +969,7 @@
         <item quantity="other">%1$s salvo e verificado: oferece %2$d modelos.</item>
     </plurals>
     <string name="settings_models_saved_rejected">%1$s salvo, mas recusou a chave. Abra-o aqui e confira a chave.</string>
-    <string name="settings_models_saved_unreachable">%1$s salvo, mas o Locus não conseguiu contatá-lo para verificar a chave. Confira sua conexão ou o endereço.</string>
+    <string name="settings_models_saved_unreachable">%1$s salvo, mas o Locus não conseguiu contatá-lo para verificá-lo. Confira sua conexão ou o endereço.</string>
     <string name="settings_models_saved_failed_status">%1$s salvo, mas a verificação falhou (HTTP %2$d). Confira o endereço.</string>
     <string name="settings_models_saved_failed">%1$s salvo, mas a verificação falhou. Um chat dirá o que deu errado.</string>
     <string name="settings_models_remove_confirm">Remover</string>

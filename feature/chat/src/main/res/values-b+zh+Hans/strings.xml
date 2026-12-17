@@ -459,6 +459,7 @@
     </plurals>
     <string name="chat_home_ready_model">就绪 · %1$s</string>
     <string name="chat_home_ready">就绪</string>
+    <string name="chat_home_no_model">未连接模型</string>
     <string name="chat_home_pinned">已置顶</string>
     <string name="chat_home_recent">最近</string>
     <string name="chat_home_recent_files">最近的文件</string>

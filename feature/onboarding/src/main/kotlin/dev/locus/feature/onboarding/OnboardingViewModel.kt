@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
@@ -404,18 +405,24 @@ class OnboardingViewModel @Inject constructor(
      */
     private suspend fun keyCheck(draft: ProviderDraft): UiText {
         val saved = settings.current().providers.firstOrNull { it.id == draft.id }
-        val unreachable = try {
-            if (saved != null) access.checkKey(saved)
-            false
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: dev.locus.core.llm.LlmException) {
-            if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, saved?.name.orEmpty())
-            false
-        } catch (_: java.io.IOException) {
-            true
+        // Null: it couldn't be reached, or didn't answer in time (a host that takes the connection and hangs).
+        val answered = withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) {
+            try {
+                if (saved != null) access.checkKey(saved)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: dev.locus.core.llm.LlmException) {
+                if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, saved?.name.orEmpty())
+                true
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: Exception) {
+                // Any other answer (a captive portal's page instead of a model list): left to the Test step.
+                true
+            }
         }
-        return if (unreachable) UiText.Res(R.string.onboarding_provider_saved_unchecked, saved?.name.orEmpty()) else UiText.Res(R.string.onboarding_provider_saved_default)
+        return if (answered == null) UiText.Res(R.string.onboarding_provider_saved_unchecked, saved?.name.orEmpty()) else UiText.Res(R.string.onboarding_provider_saved_default)
     }
 
     fun useExisting(id: String) = viewModelScope.launch {
@@ -801,6 +808,7 @@ class OnboardingViewModel @Inject constructor(
     private companion object {
         const val HTTP_UNAUTHORIZED = 401
         const val HTTP_FORBIDDEN = 403
+        private const val KEY_CHECK_TIMEOUT_MS = 15_000L
 
         fun fail(id: Int, vararg args: Any): Nothing = throw Failure(UiText.Res(id, *args))
 

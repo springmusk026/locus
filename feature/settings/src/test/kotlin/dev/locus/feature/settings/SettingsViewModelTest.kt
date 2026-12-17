@@ -112,7 +112,8 @@ class SettingsViewModelTest {
         val f = fixture()
         f.graph.http = { respond("""{"data":[{"id":"gpt-x"},{"id":"gpt-y"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
         var check: ProviderCheck? = null
-        f.vm.saveProvider(openAi, "GOOD") { check = it }.join()
+        f.vm.saveProvider(openAi, "GOOD", check = true).join()
+        check = f.vm.providerChecks.first().check
         assertEquals(ProviderCheck.Works(2), check)
         // The free list, with the key just saved; never a generation.
         val sent = f.graph.requests.single()
@@ -120,14 +121,16 @@ class SettingsViewModelTest {
         assertEquals("Bearer GOOD", sent.headers[HttpHeaders.Authorization])
 
         f.graph.http = { respond("""{"error":{"message":"Incorrect API key"}}""", io.ktor.http.HttpStatusCode.Unauthorized) }
-        f.vm.saveProvider(openAi, "TYPO") { check = it }.join()
+        f.vm.saveProvider(openAi, "TYPO", check = true).join()
+        check = f.vm.providerChecks.first().check
         assertEquals(ProviderCheck.KeyRejected, check)
         assertTrue(check!!.problem)
         // Still saved: the user fixes the key from the same row.
         assertEquals("TYPO", f.graph.secrets.get(SecretStore.providerKey("b")))
 
         f.graph.http = { throw java.net.UnknownHostException("api.openai.test") }
-        f.vm.saveProvider(openAi, null) { check = it }.join()
+        f.vm.saveProvider(openAi, null, check = true).join()
+        check = f.vm.providerChecks.first().check
         assertEquals(ProviderCheck.Unreachable, check)
     }
 
@@ -140,7 +143,8 @@ class SettingsViewModelTest {
             else respond("""{"data":[{"id":"openai/gpt-5"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }
         var check: ProviderCheck? = null
-        f.vm.saveProvider(router, "sk-or-wrong") { check = it }.join()
+        f.vm.saveProvider(router, "sk-or-wrong", check = true).join()
+        check = f.vm.providerChecks.first().check
         assertEquals(ProviderCheck.KeyRejected, check)
         assertEquals("/api/v1/key", f.graph.requests.single().url.encodedPath)
         assertEquals("Bearer sk-or-wrong", f.graph.requests.single().headers[HttpHeaders.Authorization])
@@ -151,7 +155,8 @@ class SettingsViewModelTest {
         val f = fixture()
         val phone = ProviderConfig("p", "On this phone", ApiFormat.ON_DEVICE, "", "gemma-4-e2b", requiresKey = false)
         var check: ProviderCheck? = null
-        f.vm.saveProvider(phone, null) { check = it }.join()
+        f.vm.saveProvider(phone, null, check = true).join()
+        check = f.vm.providerChecks.first().check
         assertEquals(ProviderCheck.Saved, check)
         assertTrue(f.graph.requests.isEmpty())
     }

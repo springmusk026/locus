@@ -591,11 +591,11 @@ class ConversationsViewModel @Inject constructor(
      */
     fun start(text: String, onCreated: (String) -> Unit) {
         val d = draft.value
-        if (text.isBlank() && d.attachments.isEmpty()) return
         val ext = external
         val agent = d.agentId
         // No provider and no agent: there's nothing to send it to, so the draft stays (#551).
-        if ((ext == null || agent == null) && (uiState.value as? ConversationsUiState.Ready)?.hasProvider == false) return
+        val nowhere = (ext == null || agent == null) && (uiState.value as? ConversationsUiState.Ready)?.hasProvider == false
+        if ((text.isBlank() && d.attachments.isEmpty()) || nowhere) return
         draft.value = Draft()
         if (ext != null && agent != null) {
             // A coding agent: its own chat, with the message (and what's attached) as its first.

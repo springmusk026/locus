@@ -141,7 +141,8 @@ internal fun NetworkSettings(
     onSetTrustedByAll: (String, Boolean) -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    var editingProxy by remember { mutableStateOf(false) }
+    // Saved, so the sheet and the password typed so far (in memory only) come back after a rotation (#554).
+    var editingProxy by rememberSaveable { mutableStateOf(false) }
     var openCert by remember { mutableStateOf<String?>(null) }
     val proxy = state.defaults.proxy
 

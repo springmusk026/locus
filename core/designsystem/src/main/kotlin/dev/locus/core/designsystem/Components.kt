@@ -691,32 +691,14 @@ fun LocusSheet(
 ) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
     val secrets = androidx.compose.runtime.remember { SecureWindow() }
-    val canDismiss by androidx.compose.runtime.rememberUpdatedState(dismissible)
-    val guarded by androidx.compose.runtime.rememberUpdatedState(unsavedChanges)
-    var askDiscard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    if (askDiscard) {
-        DiscardChangesSheet(onDiscard = { askDiscard = false; onDismiss() }, onKeepEditing = { askDiscard = false })
-    }
+    val closing = SheetClosing(
+        androidx.compose.runtime.rememberUpdatedState(dismissible),
+        androidx.compose.runtime.rememberUpdatedState(unsavedChanges),
+        androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) },
+    )
     androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = {
-            when {
-                !canDismiss -> Unit
-                guarded -> askDiscard = true
-                else -> onDismiss()
-            }
-        },
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            confirmValueChange = { value ->
-                when {
-                    value != androidx.compose.material3.SheetValue.Hidden -> true
-                    !canDismiss -> false
-                    // Stays open; the question decides.
-                    guarded -> { askDiscard = true; false }
-                    else -> true
-                }
-            },
-        ),
+        onDismissRequest = { closing.request(onDismiss) },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = closing::mayChangeTo),
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         modifier = modifier,
@@ -731,19 +713,7 @@ fun LocusSheet(
         Column(Modifier.fillMaxWidth().imePaddingCompat()) {
             // The action sits beside the title while the title keeps most of the width, and under it
             // otherwise (a long label, a large font), so the title is never squeezed to a column.
-            SideOrBelow(
-                Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.lg, bottom = Spacing.sm),
-                gap = Spacing.sm,
-                // A subtitle of more than two short lines keeps the full width: the action goes under it.
-                // So does a large font (from 150%), where a short subtitle beside the action was squeezed to a word a line.
-                mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
-                main = {
-                    Column {
-                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-            ) {
+            SheetHeader(title, subtitle) {
                 if (action != null && onAction != null) {
                     androidx.compose.material3.Button(
                         onClick = onAction,
@@ -767,6 +737,56 @@ fun LocusSheet(
         }
         }
     }
+    // After the form, so its window opens on top, after a rotation too.
+    if (closing.asking.value) {
+        DiscardChangesSheet(onDiscard = { closing.asking.value = false; onDismiss() }, onKeepEditing = { closing.asking.value = false })
+    }
+}
+
+/**
+ * How a [LocusSheet] closes by Back, a swipe or a tap outside: not at all while it isn't [dismissible], after
+ * "Discard your changes?" ([asking]) while it holds [unsaved] text, at once otherwise.
+ */
+private class SheetClosing(
+    private val dismissible: androidx.compose.runtime.State<Boolean>,
+    private val unsaved: androidx.compose.runtime.State<Boolean>,
+    val asking: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    fun request(onDismiss: () -> Unit) {
+        when {
+            !dismissible.value -> Unit
+            unsaved.value -> asking.value = true
+            else -> onDismiss()
+        }
+    }
+
+    /** Material's `confirmValueChange`: hiding is refused while the question decides. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    fun mayChangeTo(value: androidx.compose.material3.SheetValue): Boolean = when {
+        value != androidx.compose.material3.SheetValue.Hidden -> true
+        !dismissible.value -> false
+        unsaved.value -> { asking.value = true; false }
+        else -> true
+    }
+}
+
+/** A sheet's title and subtitle, with its [action] beside them while the title keeps most of the width, under them otherwise. */
+@Composable
+private fun SheetHeader(title: String, subtitle: String?, action: @Composable () -> Unit) {
+    SideOrBelow(
+        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.lg, bottom = Spacing.sm),
+        gap = Spacing.sm,
+        // A subtitle of more than two short lines keeps the full width: the action goes under it.
+        // So does a large font (from 150%), where a short subtitle beside the action was squeezed to a word a line.
+        mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
+        main = {
+            Column {
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        side = action,
+    )
 }
 
 private fun Modifier.imePaddingCompat() = this.then(Modifier.imePadding())

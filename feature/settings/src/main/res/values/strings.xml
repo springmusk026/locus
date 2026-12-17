@@ -951,7 +951,7 @@
         <item quantity="other">%1$s saved and checked: it lists %2$d models.</item>
     </plurals>
     <string name="settings_models_saved_rejected">%1$s saved, but it turned the key down. Open it here and check the key.</string>
-    <string name="settings_models_saved_unreachable">%1$s saved, but Locus couldn\'t reach it to check the key. Check your connection or the address.</string>
+    <string name="settings_models_saved_unreachable">%1$s saved, but Locus couldn\'t reach it to check it. Check your connection or the address.</string>
     <string name="settings_models_saved_failed_status">%1$s saved, but the check failed (HTTP %2$d). Check the address.</string>
     <string name="settings_models_saved_failed">%1$s saved, but the check failed. A chat will say what went wrong.</string>
     <string name="settings_models_remove_confirm">Remove</string>

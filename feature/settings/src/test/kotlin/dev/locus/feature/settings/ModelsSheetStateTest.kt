@@ -33,4 +33,17 @@ class ModelsSheetStateTest {
         assertFalse(saved.toString().contains("sk-"), saved.toString())
         assertEquals("provider", (saved as List<*>).first())
     }
+
+    @Test
+    fun `the network section's edits count as unsaved, and opening it doesn't`() {
+        val saved = dev.locus.core.model.ProviderNetwork(headerNames = listOf("X-Team"), certificateIds = listOf("corp"))
+        val draft = NetworkDraft(saved)
+        assertFalse(draft.dirty)
+        draft.headers.add(HeaderDraft("X-Region", "eu"))
+        kotlin.test.assertTrue(draft.dirty)
+        draft.headers.removeAt(1)
+        assertFalse(draft.dirty)
+        draft.proxyHost = "proxy.test"
+        kotlin.test.assertTrue(draft.dirty)
+    }
 }

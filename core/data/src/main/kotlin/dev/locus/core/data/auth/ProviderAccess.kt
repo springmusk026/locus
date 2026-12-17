@@ -23,6 +23,7 @@ import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -116,8 +117,9 @@ class ProviderAccess @Inject constructor(
      * key's limits and spends nothing. Returns how many models the list has; throws as [listModels] does.
      */
     suspend fun checkKey(config: ProviderConfig): Int {
-        // No key goes to an address the user hasn't confirmed, as for every other request.
-        if (config.addressUnconfirmed) throw LlmException(ProviderProblem.unconfirmed(config).english)
+        // No key goes to an address the user hasn't confirmed, as for every other request; and a provider with no
+        // key (or sign-in) to check isn't asked at all: that's what's wrong, not the key.
+        problem(config)?.let { throw LlmException(it.english) }
         if (isOpenRouter(config.baseUrl) && !config.signsIn) openRouterKey(config)
         return listModels(config, null).size
     }
@@ -125,8 +127,7 @@ class ProviderAccess @Inject constructor(
     private suspend fun openRouterKey(config: ProviderConfig) {
         val key = apiKey(config.id).orEmpty()
         val response = clients.clientFor(config).http.get(config.baseUrl.trimEnd('/') + "/key") { header("Authorization", "Bearer $key") }
-        val status = response.status.value
-        if (status !in 200..299) throw LlmException("${config.name} answered $status to the key check.", httpStatus = status)
+        if (!response.status.isSuccess()) throw LlmException("${config.name} answered ${response.status.value} to the key check.", httpStatus = response.status.value)
     }
 
     private fun isOpenRouter(baseUrl: String) = runCatching { java.net.URI(baseUrl).host.orEmpty() }.getOrDefault("").let { it == "openrouter.ai" || it.endsWith(".openrouter.ai") }

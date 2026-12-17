@@ -969,7 +969,7 @@
         <item quantity="other">%1$s guardado y comprobado: ofrece %2$d modelos.</item>
     </plurals>
     <string name="settings_models_saved_rejected">%1$s guardado, pero rechazó la clave. Ábrelo aquí y revisa la clave.</string>
-    <string name="settings_models_saved_unreachable">%1$s guardado, pero Locus no pudo contactarlo para comprobar la clave. Revisa tu conexión o la dirección.</string>
+    <string name="settings_models_saved_unreachable">%1$s guardado, pero Locus no pudo contactarlo para comprobarlo. Revisa tu conexión o la dirección.</string>
     <string name="settings_models_saved_failed_status">%1$s guardado, pero la comprobación falló (HTTP %2$d). Revisa la dirección.</string>
     <string name="settings_models_saved_failed">%1$s guardado, pero la comprobación falló. Un chat dirá qué salió mal.</string>
     <string name="settings_models_remove_confirm">Quitar</string>

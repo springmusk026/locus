@@ -491,6 +491,7 @@
     </plurals>
     <string name="chat_home_ready_model">Ready · %1$s</string>
     <string name="chat_home_ready">Ready</string>
+    <string name="chat_home_no_model">No model connected</string>
     <string name="chat_home_pinned">Pinned</string>
     <string name="chat_home_recent">Recent</string>
     <string name="chat_home_recent_files">Recent files</string>

@@ -28,12 +28,13 @@ internal class TypedSecrets : ViewModel() {
 @Composable
 fun rememberTypedSecret(key: String, initial: String = ""): MutableState<String> {
     val activity = LocalActivity.current
+    // The activity's store: kept across a configuration change. Previews and renders with no activity, or one not
+    // created yet (no store to ask): an ordinary remembered field.
     val owner = activity as? ViewModelStoreOwner
-    // Previews and tests without an activity: an ordinary remembered field.
-    if (owner == null) return remember(key) { mutableStateOf(initial) }
-    val holder = remember(owner) { ViewModelProvider(owner)[TypedSecrets::class.java] }
+    val holder = remember(owner) { owner?.let { runCatching { ViewModelProvider(it)[TypedSecrets::class.java] }.getOrNull() } }
+        ?: return remember(key) { mutableStateOf(initial) }
     DisposableEffect(holder, key) {
-        if (key !in holder.values) holder.values[key] = initial
+        // Nothing is written until something is typed: [SecretState] reads [initial] until then.
         // Left for good (closed, saved, navigated away) rather than recreated: forget it.
         onDispose { if (activity?.isChangingConfigurations != true) holder.values.remove(key) }
     }

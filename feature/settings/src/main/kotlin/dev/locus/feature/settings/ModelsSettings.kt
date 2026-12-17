@@ -85,42 +85,6 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.SwitchRow
 
-internal sealed interface Editing {
-    data object PickPreset : Editing
-    data object AddFallback : Editing
-    data class Provider(val config: ProviderConfig, val isNew: Boolean, val hasKey: Boolean, val isDefault: Boolean, val hasBackupKeys: Boolean = false) : Editing
-
-    /** A provider the agent drafted, open for review (docs/design/provider-drafts.md). */
-    data class Draft(val id: String) : Editing
-}
-
-/**
- * The open sheet across a rotation, a fold or a theme change (#554). A provider's config holds no secret (its key
- * is in the vault, and a key being typed stays in memory: [rememberTypedSecret]), so it's kept as JSON.
- */
-internal val EditingSaver = androidx.compose.runtime.saveable.listSaver<Editing?, Any>(
-    save = { e ->
-        when (e) {
-            null -> emptyList()
-            Editing.PickPreset -> listOf("preset")
-            Editing.AddFallback -> listOf("fallback")
-            is Editing.Draft -> listOf("draft", e.id)
-            is Editing.Provider -> listOf("provider", kotlinx.serialization.json.Json.encodeToString(ProviderConfig.serializer(), e.config), e.isNew, e.hasKey, e.isDefault, e.hasBackupKeys)
-        }
-    },
-    restore = { v ->
-        when (v.firstOrNull()) {
-            "preset" -> Editing.PickPreset
-            "fallback" -> Editing.AddFallback
-            "draft" -> Editing.Draft(v[1] as String)
-            "provider" -> runCatching {
-                Editing.Provider(kotlinx.serialization.json.Json.decodeFromString(ProviderConfig.serializer(), v[1] as String), v[2] as Boolean, v[3] as Boolean, v[4] as Boolean, v[5] as Boolean)
-            }.getOrNull()
-            else -> null
-        }
-    },
-)
-
 /** Model providers (cloud and on-device), the default, backup models, and on-device model storage. */
 @Composable
 internal fun ModelsSettings(
@@ -545,7 +509,8 @@ private fun ProviderEditor(
 
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
     val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != initial.effort ||
-        key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty()
+        key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
+        network.dirty
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
         onDismiss = onDismiss,
