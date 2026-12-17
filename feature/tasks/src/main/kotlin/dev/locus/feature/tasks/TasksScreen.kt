@@ -183,6 +183,12 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 is TaskEvent.TestSent -> testSentMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
                 is TaskEvent.Failed -> feedback.show(event.message.asString(resources), Tone.Critical)
                 is TaskEvent.ReminderSkipped -> feedback.show(reminderSkippedMessage(resources, event.next, java.time.ZoneId.systemDefault()), Tone.Neutral)
+                is TaskEvent.ReminderCancelled -> feedback.show(
+                    resources.getString(R.string.tasks_reminders_cancelled, event.reminder.text),
+                    Tone.Neutral,
+                    action = resources.getString(dev.locus.core.designsystem.R.string.common_undo),
+                    onAction = { viewModel.restoreReminder(event.reminder) },
+                )
             }
         }
     }
@@ -542,6 +548,8 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
         title = editing?.let { stringResource(R.string.tasks_sheet_title_edit, it) } ?: if (digest) initial.title else stringResource(R.string.tasks_sheet_title_new),
         subtitle = stringResource(R.string.tasks_sheet_subtitle),
         onDismiss = onDismiss,
+        // A changed prompt or schedule isn't lost to a stray tap outside (#554).
+        unsavedChanges = draft != initial,
         action = stringResource(if (editing != null) R.string.tasks_sheet_save else R.string.tasks_sheet_create),
         actionEnabled = draft.valid && (editing == null || draft != initial),
         onAction = { onSave(draft) },

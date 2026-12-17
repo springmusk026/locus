@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.data.connectors.errorText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,7 +131,7 @@ internal fun ProviderDraftSheet(
     var api by rememberSaveable(draft.id) { mutableStateOf(draft.api) }
     var baseUrl by rememberSaveable(draft.id) { mutableStateOf(draft.baseUrl) }
     var model by rememberSaveable(draft.id) { mutableStateOf(draft.models.firstOrNull().orEmpty()) }
-    var key by rememberSaveable(draft.id) { mutableStateOf(initialKey) }
+    var key by rememberTypedSecret("provider-draft-key:${draft.id}", initialKey)
     var noKey by rememberSaveable(draft.id) { mutableStateOf(draft.local) }
     var removedHeaders by rememberSaveable(draft.id) { mutableStateOf(emptyList<String>()) }
     var check by remember(draft.id) { mutableStateOf(initialCheck) }

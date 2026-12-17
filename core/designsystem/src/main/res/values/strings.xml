@@ -596,6 +596,10 @@
 
     <!-- Setup card: the dismiss button's description; %1$s is the card's title. -->
     <string name="designsystem_setup_card_dismiss">Dismiss: %1$s</string>
+    <string name="designsystem_discard_title">Discard your changes?</string>
+    <string name="designsystem_discard_body">What you typed here isn\'t saved yet.</string>
+    <string name="designsystem_discard_confirm">Discard</string>
+    <string name="designsystem_discard_keep">Keep editing</string>
 
     <!-- Local network permission (LocalNetworkGate.kt). -->
     <string name="designsystem_network_gate_title">Allow local network access?</string>

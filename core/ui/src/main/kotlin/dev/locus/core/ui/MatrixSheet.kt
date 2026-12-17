@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -74,7 +75,7 @@ internal fun MatrixSheet(
     val res = LocalResources.current
     val uriHandler = LocalUriHandler.current
     var url by rememberSaveable { mutableStateOf(initial?.url.orEmpty()) }
-    var token by rememberSaveable { mutableStateOf(initial?.secret.orEmpty()) }
+    var token by rememberTypedSecret("matrix-token", initial?.secret.orEmpty())
     var room by rememberSaveable { mutableStateOf(initial?.room.orEmpty()) }
     /** The action running now ("test" or "save"), or null. */
     var running by remember { mutableStateOf(initial?.running) }

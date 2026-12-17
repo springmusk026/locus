@@ -958,6 +958,20 @@
     <string name="settings_models_remove_title">Remover %1$s?</string>
     <string name="settings_models_remove_message_chatgpt">O Locus sai do ChatGPT neste telefone. Os chats que o usavam passam para o seu provedor padrão.</string>
     <string name="settings_models_remove_message_key">A chave de API salva dele é excluída deste telefone. Os chats que o usavam passam para o seu provedor padrão.</string>
+    <string name="settings_models_remove_message_keyless">Os chats que o usavam passam para o seu provedor padrão.</string>
+    <string name="settings_models_remove_message_last">É o seu único provedor. Seus chats ficam, mas o Locus não poderá responder neles até você adicionar outro.</string>
+    <string name="settings_models_remove_message_key_last">A chave de API salva é apagada deste celular. É o seu único provedor: seus chats ficam, mas o Locus não poderá responder neles até você adicionar outro.</string>
+    <string name="settings_models_remove_message_chatgpt_last">O Locus sai da conta do ChatGPT neste celular. É o seu único provedor: seus chats ficam, mas o Locus não poderá responder neles até você adicionar outro.</string>
+    <string name="settings_models_saved">%1$s salvo.</string>
+    <plurals name="settings_models_saved_works">
+        <item quantity="one">%1$s salvo e verificado: oferece %2$d modelo.</item>
+        <item quantity="many">%1$s salvo e verificado: oferece %2$d modelos.</item>
+        <item quantity="other">%1$s salvo e verificado: oferece %2$d modelos.</item>
+    </plurals>
+    <string name="settings_models_saved_rejected">%1$s salvo, mas recusou a chave. Abra-o aqui e confira a chave.</string>
+    <string name="settings_models_saved_unreachable">%1$s salvo, mas o Locus não conseguiu contatá-lo para verificá-lo. Confira sua conexão ou o endereço.</string>
+    <string name="settings_models_saved_failed_status">%1$s salvo, mas a verificação falhou (HTTP %2$d). Confira o endereço.</string>
+    <string name="settings_models_saved_failed">%1$s salvo, mas a verificação falhou. Um chat dirá o que deu errado.</string>
     <string name="settings_models_remove_confirm">Remover</string>
     <string name="settings_models_load_failed">Não foi possível carregar os modelos: %1$s</string>
     <string name="settings_models_model">Modelo</string>

@@ -86,11 +86,17 @@ internal fun SelectedMark() {
  * are stopped first, coding agents' sessions are closed.
  */
 @Composable
-internal fun DeleteChatsSheet(plan: DeletePlan, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun DeleteChatsSheet(
+    plan: DeletePlan,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    /** One chat from its menu: named, as before; the same notes about a running task or an agent (#555). */
+    chatTitle: String? = null,
+) {
     val count = plan.ids.size
     ConfirmSheet(
-        title = pluralStringResource(R.plurals.chat_select_delete_title, count, count),
-        message = stringResource(R.string.chat_select_delete_body),
+        title = if (chatTitle != null) stringResource(R.string.chat_home_delete_title) else pluralStringResource(R.plurals.chat_select_delete_title, count, count),
+        message = if (chatTitle != null) stringResource(R.string.chat_home_delete_body, chatTitle) else stringResource(R.string.chat_select_delete_body),
         confirmLabel = stringResource(R.string.chat_home_delete),
         tone = Tone.Critical,
         onConfirm = onConfirm,
@@ -99,8 +105,10 @@ internal fun DeleteChatsSheet(plan: DeletePlan, onConfirm: () -> Unit, onDismiss
             null
         } else {
             {
-                if (plan.working > 0) WrappingStatusLine(pluralStringResource(R.plurals.chat_select_delete_working, plan.working, plan.working), Tone.Caution, maxLines = 4)
-                if (plan.agents > 0) SupportingText(pluralStringResource(R.plurals.chat_select_delete_agents, plan.agents, plan.agents))
+                val working = if (chatTitle != null) stringResource(R.string.chat_home_delete_working) else pluralStringResource(R.plurals.chat_select_delete_working, plan.working, plan.working)
+                val agents = if (chatTitle != null) stringResource(R.string.chat_home_delete_agent) else pluralStringResource(R.plurals.chat_select_delete_agents, plan.agents, plan.agents)
+                if (plan.working > 0) WrappingStatusLine(working, Tone.Caution, maxLines = 4)
+                if (plan.agents > 0) SupportingText(agents)
             }
         },
     )
