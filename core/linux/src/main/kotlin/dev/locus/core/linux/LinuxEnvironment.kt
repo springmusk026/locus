@@ -12,7 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +21,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.net.URL
-import java.security.MessageDigest
-import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -139,7 +135,10 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     private val libDir = File(base, "lib")
     private val workspace = File(context.filesDir, "workspace")
     private val proot = File(nativeDir, "libproot.so")
-    private val marker = File(base, ".installed-$ALPINE_VERSION")
+    private val marker = File(base, "${SystemFiles.MARKER_PREFIX}$ALPINE_VERSION")
+    private val files = SystemFiles(base)
+    private val image = AlpineFetch(base, ALPINE_VERSION, _status)
+    private val replacer = SystemReplace(base, files, _status, ::stopAll, image::fetch, image::unpack, ::configure, ::initialStatus)
 
     /** The Linux system's own folder (its `/`), for reading a file a program in it names. Read only. */
     val systemRoot: File get() = rootfs
@@ -150,6 +149,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     init {
         // LocusApplication already did this; it's repeated here so no process can start Linux without it.
         ProcIsolation.makeNotDumpable()
+        // An update the app was stopped in finishes first (renames only), so Linux never starts half-swapped.
+        if (base.isDirectory) replacer.onStart().also { _status.value = initialStatus() }
     }
 
     private fun initialStatus(): LinuxStatus = when {
@@ -157,9 +158,19 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
             Build.SUPPORTED_ABIS.firstOrNull().let { abi ->
                 LinuxStatus.Unavailable("This build doesn't include the Linux runtime for $abi.", EngineText.Res(R.string.linux_status_no_runtime, abi.toString()))
             }
-        File(File(context.filesDir, "linux"), ".installed-$ALPINE_VERSION").exists() -> LinuxStatus.Ready
+        // An update that stopped partway, or a marker with no system: Try again (ensureInstalled) finishes or repairs it.
+        SystemFiles(File(context.filesDir, "linux")).stoppedPartway() ->
+            LinuxStatus.Failed("Linux's last update stopped partway. Try again to finish it.", EngineText.Res(R.string.linux_error_update_unfinished))
+        // An older release counts too: it keeps working until the user updates it (installedVersion).
+        SystemFiles(File(context.filesDir, "linux")).markers().isNotEmpty() -> LinuxStatus.Ready
         else -> LinuxStatus.NotInstalled
     }
+
+    /** The release installed now, from its marker: this build's [version], an older one, or null. */
+    val installedVersion: String? get() = files.installedVersion(ALPINE_VERSION)
+
+    /** This build ships a different Alpine release than the one installed: [replaceSystem] updates it. */
+    val updateAvailable: Boolean get() = installedVersion.let { it != null && it != ALPINE_VERSION }
 
     /**
      * Downloads and unpacks the distro (about 4 MB) if needed. Safe to call repeatedly.
@@ -175,24 +186,16 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         if (_status.value == LinuxStatus.Ready) return@withLock
         (_status.value as? LinuxStatus.Unavailable)?.let { throw EngineStateException(it.reasonText, it.reason) }
         withContext(Dispatchers.IO) {
+            // Never unpack over a system that's there: an update left halfway is finished, a home is carried.
+            if (!replacer.needsFreshInstall(ALPINE_VERSION)) return@withContext
             val archive = File(base, "rootfs.tar.gz")
             try {
-                val arch = when (Build.SUPPORTED_ABIS.firstOrNull()) {
-                    "arm64-v8a" -> Arch.AARCH64
-                    "x86_64" -> Arch.X86_64
-                    else -> Build.SUPPORTED_ABIS.joinToString().let { abis ->
-                        throw EngineStateException(EngineText.Res(R.string.linux_error_unsupported_cpu, abis), "Unsupported CPU: $abis")
-                    }
-                }
-                val downloading = "Downloading Alpine Linux $ALPINE_VERSION"
-                val downloadingText = EngineText.Res(R.string.linux_status_downloading, ALPINE_VERSION)
-                _status.value = LinuxStatus.Installing(downloading, 0f, downloadingText)
-                base.mkdirs()
-                download(arch.url, archive, arch.sha256) { fraction -> _status.value = LinuxStatus.Installing(downloading, fraction, downloadingText) }
+                image.fetch(archive)
 
                 currentCoroutineContext().ensureActive()
-                unpack(archive)
+                image.unpack(archive, rootfs)
                 archive.delete()
+                files.recordBaseWorld(rootfs)
 
                 currentCoroutineContext().ensureActive()
                 configure()
@@ -213,35 +216,32 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         }
     }
 
-    /**
-     * Unpacks [archive] into an empty [rootfs], with progress by how much of the archive has been read.
-     * A cancel stops it within one 64 KiB step ([Tar.extract]); the caller deletes what was unpacked.
-     */
-    private suspend fun unpack(archive: File) {
-        val step = "Unpacking"
-        val stepText = EngineText.Res(R.string.linux_status_unpacking)
-        _status.value = LinuxStatus.Installing(step, 0f, stepText)
-        FileTrees.delete(rootfs)
-        rootfs.mkdirs()
-        val job = currentCoroutineContext().job
-        val total = archive.length().coerceAtLeast(1)
-        var lastPercent = 0
-        CountingInputStream(archive.inputStream()).use { counted ->
-            GZIPInputStream(counted.buffered()).use { gz ->
-                Tar.extract(gz, rootfs) {
-                    job.ensureActive()
-                    val percent = (counted.count * PERCENT / total).toInt()
-                    if (percent != lastPercent) {
-                        lastPercent = percent
-                        _status.value = LinuxStatus.Installing(step, (percent / PERCENT.toFloat()).coerceIn(0f, 1f), stepText)
-                    }
-                }
-            }
-        }
-    }
-
+    /** Downloads this build's Alpine image for the phone's CPU to [archive], checked against its pinned checksum. */
     /** The Alpine release this build installs, e.g. "3.24.3". */
     val version: String get() = ALPINE_VERSION
+
+    /**
+     * What [replaceSystem] would carry over now: the packages the user added (the installed system's
+     * `/etc/apk/world` less the image's own) and which of its own folders would go to the backup.
+     */
+    suspend fun planUpdate(): UpdatePlan = withContext(Dispatchers.IO) { files.plan(installedVersion ?: ALPINE_VERSION, ALPINE_VERSION) }
+
+    /**
+     * Puts this build's Alpine release in place of the installed system, keeping the user's home
+     * folders and backing up the old system's settings and programs ([SystemCarry]). Services and
+     * piped programs stop first; terminals are the caller's. The new image is downloaded and unpacked
+     * beside the old system, which is untouched until then: a failure or cancel there deletes the new
+     * one and leaves Linux as it was. Returns [plan]'s journal at [SystemCarry.Step.REINSTALLING],
+     * with where the backup is, for the caller to install the packages again.
+     */
+    suspend fun replaceSystem(plan: SystemCarry.Journal): SystemCarry.Journal =
+        installLock.withLock { withContext(Dispatchers.IO) { replacer.replaceChecked(plan, ALPINE_VERSION) } }
+
+    /** The journal of the last update ([SystemCarry.Journal]), while its packages are being put back or until it's dismissed. */
+    fun updateJournal(): SystemCarry.Journal? = SystemCarry.Journal.read(base)
+
+    /** Records how the update's reinstall went, or forgets the update when [journal] is null. */
+    fun saveUpdateJournal(journal: SystemCarry.Journal?) = if (journal == null) SystemCarry.Journal.delete(base) else SystemCarry.Journal.write(base, journal)
 
     /**
      * Repairs an installed system without touching its packages or the workspace: rewrites the files
@@ -278,21 +278,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * Bytes the Linux system takes on the phone (the distro, its packages, logs and temp files; the
      * workspace isn't counted). Symlinks are counted as links, never followed.
      */
-    suspend fun diskUsage(): Long = withContext(Dispatchers.IO) {
-        val path = base.toPath()
-        if (!java.nio.file.Files.exists(path)) return@withContext 0L
-        var total = 0L
-        java.nio.file.Files.walkFileTree(path, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-            override fun visitFile(file: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
-                if (attrs.isRegularFile) total += attrs.size()
-                return java.nio.file.FileVisitResult.CONTINUE
-            }
-
-            override fun visitFileFailed(file: java.nio.file.Path, exc: java.io.IOException): java.nio.file.FileVisitResult =
-                java.nio.file.FileVisitResult.CONTINUE
-        })
-        total
-    }
+    suspend fun diskUsage(): Long = withContext(Dispatchers.IO) { FileTrees.size(base) }
 
     private val _androidKill = MutableStateFlow<AndroidKillNotice?>(null)
 
@@ -321,9 +307,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     /** Removes the Linux system (packages included). The workspace is not touched. */
     suspend fun uninstall() = installLock.withLock {
         withContext(Dispatchers.IO) {
-            // Services and piped programs (local MCP servers) run from the system being removed.
-            services.keys.toList().forEach { name -> services.remove(name)?.let { stop(it) } }
-            piped.toList().forEach { stopPiped(it) }
+            stopAll()
             records.clear()
             // Linux programs can leave links to any host path in the rootfs (a link to Locus's own
             // data included); FileTrees removes the links instead of what they point at.
@@ -332,6 +316,17 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         _androidKill.value = null
         _status.value = initialStatus()
     }
+
+    /** Services and piped programs (local MCP servers) run from the system, so they stop before it's removed or replaced. */
+    private suspend fun stopAll() {
+        services.keys.toList().forEach { name -> services.remove(name)?.let { stop(it) } }
+        piped.toList().forEach { stopPiped(it) }
+        // Commands from chats and tools: their callers get the stopped command's result.
+        commands.toList().forEach { stop(it) }
+    }
+
+    /** Processes [run] started that may still run, so [stopAll] can stop them before the system is replaced. */
+    private val commands: MutableSet<java.lang.Process> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * Runs [command] with `/bin/sh -c` inside the distro, in [cwd] (default /workspace). Output is
@@ -357,6 +352,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 val process = processFor(command, cwd)
                     .redirectErrorStream(true)
                     .start()
+                commands += process
                 process.outputStream.close()
                 val output = BoundedBuffer(maxChars)
                 coroutineScope {
@@ -386,6 +382,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
                 }
             } finally {
                 spool?.delete()
+                commands.removeIf { !it.isAliveCompat() }
             }
         }
     }
@@ -893,58 +890,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         }
     }
 
-    /**
-     * Downloads [url] to [dest], checking it against [sha256]. [onProgress] gets the fraction done
-     * (when the server sends a length), at most once per percent. Checks for cancellation between chunks.
-     */
-    private suspend fun download(url: String, dest: File, sha256: String, onProgress: (Float) -> Unit) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val connection = URL(url).openConnection().apply {
-            connectTimeout = 30_000
-            readTimeout = 30_000
-        }
-        val total = connection.contentLengthLong
-        connection.getInputStream().use { input ->
-            dest.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                var lastPercent = -1
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    digest.update(buf, 0, n)
-                    out.write(buf, 0, n)
-                    done += n
-                    if (total > 0) {
-                        val percent = (done * 100 / total).toInt()
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            onProgress((done.toFloat() / total).coerceIn(0f, 1f))
-                        }
-                    }
-                }
-            }
-        }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        if (actual != sha256) {
-            dest.delete()
-            throw ChecksumException(actual)
-        }
-    }
-
     private fun pidOf(process: java.lang.Process): Int? = ProcessIds.of(process)
-
-    private enum class Arch(val url: String, val sha256: String) {
-        AARCH64(
-            "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.3-aarch64.tar.gz",
-            "4d3f80afaebd447c5591a63a73bde380a149fe8b2d85488cafabb2ff97551f50",
-        ),
-        X86_64(
-            "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-minirootfs-3.24.3-x86_64.tar.gz",
-            "f8e1cafba9b1b283b5d30d06f9885c8d2bc161ffe9083ade8e2e157813a53407",
-        ),
-    }
 
     // What LinuxProbe (the health screen, docs/design/linux-health.md) reads from the host side.
     internal val appContext: Context get() = context
@@ -955,7 +901,7 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     internal val guestTmpDir: File get() = tmp
     internal val prootBinary: File get() = proot
     internal val prootLoader: File get() = File(nativeDir, "libproot-loader.so")
-    internal val installedMarker: File get() = marker
+    internal val installedMarker: File get() = files.markers().firstOrNull() ?: marker
 
     /** True when commands run on a [CommandHost] (benchmarks), where there is no distro to inspect. */
     internal val runsOnHost: Boolean get() = host != null
@@ -976,7 +922,6 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         /** How long [run] keeps reading output after the command ended or was stopped. */
         const val OUTPUT_GRACE_MS = 2_000L
         private const val ALPINE_VERSION = "3.24.3"
-        private const val PERCENT = 100
         private val FAKE_PROC = listOf("stat", "loadavg", "uptime", "vmstat")
 
     }
