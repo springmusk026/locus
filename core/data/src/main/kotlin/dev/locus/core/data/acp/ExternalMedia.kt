@@ -4,12 +4,15 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.acp.AcpConnection.Companion.long
 import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
+import dev.locus.core.model.BoundedRead
 import dev.locus.core.model.FileTrees
+import dev.locus.core.model.NoFollowFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.io.IOException
 import java.net.URLDecoder
 import java.util.Base64
 
@@ -188,6 +191,10 @@ class LinuxPaths(private val rootfs: File, private val workspace: File, private 
             real.takeIf { it == root || it.path.startsWith(root.path + File.separator) }
         }.getOrNull()
     }
+
+    /** Which of the trees [resolve] serves holds [real] (a path it returned): the root a checked read is anchored at. */
+    fun rootOf(real: File): File? = listOf(workspace, tmp, rootfs).map { runCatching { it.canonicalFile }.getOrNull() }
+        .firstOrNull { it != null && real.path.startsWith(it.path + File.separator) }
 }
 
 /**
@@ -312,7 +319,16 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
             val copy = File(dir, real.name)
             if (!copy.isFile || copy.length() != real.length() || copy.lastModified() < real.lastModified()) {
                 dir.mkdirs()
-                workspace.write(copy) { out -> real.inputStream().use { it.copyTo(out) } }
+                // Read without following a link swapped in since [paths] checked it (#542), and capped as it's read.
+                val root = paths.rootOf(real) ?: throw IOException("$path isn't in Linux")
+                try {
+                    workspace.write(copy) { out ->
+                        NoFollowFiles.readStream(root, real) { input -> if (!BoundedRead.copyAtMost(input, out, maxBytes)) throw IOException("$path grew too large") }
+                    }
+                } catch (e: Exception) {
+                    copy.delete()
+                    throw e
+                }
             }
             copy
         }.getOrNull()

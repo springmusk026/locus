@@ -23,6 +23,8 @@ It adds no data collection: the view model reads settings, the vault's key *name
 
 Each section that can be empty has an empty row that says what that means ("Nothing is sent until you add one", "Notifications stay on this phone") and opens the place to set it up. While the settings load the page shows `LoadingState`.
 
+A connector's host is the only place its key goes. Both `connector_call` and remote MCP connections refuse a redirect to another origin rather than follow it with the key ([redirects](mcp-connectors.md#redirects-on-remote-mcp-connections-2026-12)), so the host the map shows is the whole story. The same goes for what stays on the phone: the workspace the Files app shows follows Lock Locus ([the workspace in other apps](app-lock.md#the-workspace-in-other-apps)), and logcat gets a provider error's status, never its body.
+
 "What was sent" exists per reply (a reply's ⋯ menu, kept in memory for recent requests only), so the map can't link to one request; the models section says where to find it. Activity, the log of every action, is linked at the bottom.
 
 ## Navigation

@@ -100,6 +100,14 @@ data class AppLockStatus(
     /** Locus shows its lock screen instead of its content. */
     val appLocked: Boolean get() = settings.enabled && available && !session.unlocked
 
+    /**
+     * Whether Locus would show its lock screen if it came to the screen at [now] (elapsed realtime): locked
+     * already, or away longer than "Lock after" allows ([LockSessions.foreground]). For what's reachable
+     * while Locus isn't on screen, such as the workspace in the Files app, where the session only locks
+     * the next time Locus comes back.
+     */
+    fun lockedAt(now: Long): Boolean = appLocked || (settings.enabled && available && !LockSessions.foreground(session, now, settings.lockAfterMinutes).unlocked)
+
     /** The lock is on in Settings but the phone has no screen lock, so it can't be enforced. */
     val suspended: Boolean get() = (settings.enabled || settings.lockedChats.isNotEmpty()) && !available
 

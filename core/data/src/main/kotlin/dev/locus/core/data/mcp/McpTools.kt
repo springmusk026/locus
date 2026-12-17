@@ -16,9 +16,6 @@ import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.modelcontextprotocol.kotlin.sdk.client.Client
@@ -39,7 +36,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,13 +54,8 @@ class McpClients @Inject constructor(
     /** The tool definitions the user approved; a changed or new tool waits for approval (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pins: McpToolPinStore,
 ) {
-    // A Ktor client of its own (the MCP transport needs Ktor's SSE plugin), over the app's OkHttpClient:
-    // newBuilder() shares its connection pool and dispatcher. A server's event stream may stay quiet for
-    // minutes between notifications, hence the read timeout.
-    private val http = HttpClient(OkHttp) {
-        install(SSE)
-        engine { preconfigured = okHttp.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
-    }
+    // A Ktor client of its own over the app's OkHttpClient, following redirects only within the server's origin.
+    private val http = mcpHttpClient(okHttp)
     private val clients = mutableMapOf<String, Client>()
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
     private val toolLists = ConcurrentHashMap<String, List<McpTool>>()
@@ -416,9 +407,10 @@ private class McpCall(private val clients: McpClients) : Tool {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same way.
+            // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
+            // way, and marked like its results, since the server wrote it (#543).
             val message = if (e is ToolException) e.message.orEmpty() else "${e::class.simpleName}: ${e.message}"
-            throw ToolException(clients.local.scrub(message))
+            throw ToolException(McpErrors.forModel(clients.local.scrub(message), args.str("connector").orEmpty()))
         }
         val text = result.content.joinToString("\n") { block -> (block as? TextContent)?.text ?: "[${block::class.simpleName}]" }
             .ifBlank { result.structuredContent?.toString().orEmpty() }
@@ -434,4 +426,15 @@ private class McpCall(private val clients: McpClients) : Tool {
     }
 
     private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
+}
+
+/** What the model reads when a call to an MCP server fails. */
+internal object McpErrors {
+    /**
+     * [message] marked as text from the server [connector] ([UntrustedContent]): a JSON-RPC error or a
+     * local server's stderr is the server's own words, as much as a result is, so it gets the same
+     * marking and loses hidden characters.
+     */
+    fun forModel(message: String, connector: String): String =
+        UntrustedContent.wrap(message.ifBlank { "(no message)" }, UntrustedContent.note("an error from the MCP server “$connector”"))
 }

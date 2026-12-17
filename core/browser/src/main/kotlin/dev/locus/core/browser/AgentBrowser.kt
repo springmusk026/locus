@@ -346,6 +346,9 @@ class AgentBrowser @Inject constructor(
         var downloadsInFlight = 0
         var downloadsStarted = 0
 
+        /** What its pages may still download ([DownloadBudget]); a page can start downloads on its own. */
+        val downloadBudget = DownloadBudget()
+
         /**
          * Origins this chat opened with browser_open before its run read anything from outside, or that
          * the user named: a saved login may be filled there ([LoginRules.reachRefusal]). Any thread.
@@ -1119,6 +1122,11 @@ class AgentBrowser @Inject constructor(
             s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit.")
             return
         }
+        s.downloadBudget.refusal(length)?.let { reason ->
+            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: $reason.")
+            return
+        }
+        s.downloadBudget.start()
         var name = Transfers.sanitize(android.webkit.URLUtil.guessFileName(url, disposition, mime))
         if ('.' !in name) name += Transfers.extensionFor(mime.orEmpty())
         val referer = tab.view.url
@@ -1144,6 +1152,7 @@ class AgentBrowser @Inject constructor(
                 }
                 file
             }
+            s.downloadBudget.finish(result.getOrNull()?.length() ?: 0L)
             withContext(Dispatchers.Main) {
                 s.downloadsInFlight--
                 result

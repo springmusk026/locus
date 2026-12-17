@@ -90,7 +90,7 @@ Sources: SDK sources for API 36.1 (`android/webkit/WebView.java`, `WebChromeClie
 | `browser_logs(kind?)` | **new** | Console messages and failed requests since the last navigation, for debugging dev servers. |
 | `browser_ask_user(reason)` | kept | Handoff for logins, CAPTCHAs and payments. Snapshots now flag likely login/CAPTCHA pages. |
 
-**Downloads** need no tool. A download started by a page (link, button, `browser_open` of a file) is saved to `downloads/` in the workspace and reported in that action's result. In read-only runs it is refused, since it writes files.
+**Downloads** need no tool. A download started by a page (link, button, `browser_open` of a file) is saved to `downloads/` in the workspace and reported in that action's result. In read-only runs it is refused, since it writes files. A page can also start downloads on its own (a script on a timer), so each chat's browser has a budget (`DownloadBudget`, #543): at most 3 running at once, 20 started and 1 GB written in any 10 minutes, besides the 200 MB cap per file. A refused download is reported as an event with the reason.
 
 ### Snapshot
 - **Structured in, text out.** The page script returns JSON (header facts and one record per element). `Snapshot.kt` (pure Kotlin, unit-tested) formats it as lines like `[e12] button "Sign in"`, with `*` on elements new since the last snapshot of the same page.
