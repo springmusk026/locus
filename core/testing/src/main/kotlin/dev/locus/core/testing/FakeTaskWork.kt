@@ -55,9 +55,14 @@ class FakeTaskWork : TaskWork {
     /** Every [schedule] call, by task id, in order: one per reschedule. */
     val scheduleCalls = mutableListOf<String>()
 
-    override fun cancel(taskId: String, timeOfDay: Int?) {
+    override fun cancel(taskId: String, timeOfDay: Int?, runs: Boolean) {
         scheduled.remove(taskId)
         timeOfDay?.let { timesOfDay[taskId] = it }
+        if (runs) {
+            stoppedRuns += taskId
+            if (runNow.value[taskId]?.active == true) setRunNow(taskId, RunNowStatus.FAILED)
+            setEventRun(taskId, null)
+        }
     }
 
     override fun cancelAll() {
@@ -113,6 +118,9 @@ class FakeTaskWork : TaskWork {
     }
 
     override fun eventRuns(taskId: String): Flow<RunNowStatus?> = eventRuns.map { it[taskId] }.distinctUntilChanged()
+
+    /** Tasks whose Run now and event runs were cancelled with their schedule, in order. */
+    val stoppedRuns = mutableListOf<String>()
 }
 
 private const val DAY_MINUTES = 1_440L

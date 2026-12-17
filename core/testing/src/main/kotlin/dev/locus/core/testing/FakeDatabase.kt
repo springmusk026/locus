@@ -101,6 +101,14 @@ class FakeDatabase {
         return messages.filter { it.conversationId == id }.map { TreeRow(it, leaf) }
     }
 
+    /** One proposal changed in one locked step, as the DAO's guarded updates do: 1 if [block] changed it, else 0. */
+    private fun changeProposal(id: String, block: (ProposalEntity) -> ProposalEntity?): Int = synchronized(this) {
+        val old = tables.value.proposals[id] ?: return 0
+        val new = block(old) ?: return 0
+        tables.value = tables.value.copy(proposals = tables.value.proposals + (id to new))
+        1
+    }
+
     private fun updateConversation(id: String, change: (ConversationEntity) -> ConversationEntity) = write { t ->
         val c = t.conversations[id] ?: return@write t
         t.copy(conversations = t.conversations + (id to change(c)))
@@ -451,24 +459,25 @@ class FakeDatabase {
         }
         override suspend fun get(id: String) = tables.value.proposals[id]
         override fun observeOpen() = select { t ->
-            t.proposals.values.filter { !it.dismissed }.sortedWith(compareByDescending<ProposalEntity> { it.createdAt }.thenByDescending { it.id })
+            t.proposals.values.filter { !it.dismissed && it.status !in setOf("DONE", "DECLINED") }
+                .sortedWith(compareByDescending<ProposalEntity> { it.createdAt }.thenByDescending { it.id })
         }
-        override suspend fun pendingDuplicate(conversationId: String, toolName: String, argumentsJson: String, now: Long) =
+        override suspend fun pendingDuplicate(conversationId: String, taskId: String?, toolName: String, argumentsJson: String, now: Long) =
             tables.value.proposals.values.firstOrNull {
-                it.conversationId == conversationId && it.toolName == toolName && it.argumentsJson == argumentsJson && it.status == "PENDING" && it.expiresAt > now
+                (it.conversationId == conversationId || (taskId != null && it.taskId == taskId)) &&
+                    it.toolName == toolName && it.argumentsJson == argumentsJson && it.status == "PENDING" && it.expiresAt > now
             }?.id
+        override suspend fun pruneSettled(before: Long): Int = synchronized(this@FakeDatabase) {
+            val gone = tables.value.proposals.values.filter { it.status != "RUNNING" && it.createdAt < before }.map { it.id }.toSet()
+            tables.value = tables.value.copy(proposals = tables.value.proposals - gone)
+            gone.size
+        }
         override suspend fun pendingCount(now: Long) = tables.value.proposals.values.count { it.status == "PENDING" && it.expiresAt > now }
 
-        private fun change(id: String, block: (ProposalEntity) -> ProposalEntity?): Int = synchronized(this@FakeDatabase) {
-            val old = tables.value.proposals[id] ?: return 0
-            val new = block(old) ?: return 0
-            tables.value = tables.value.copy(proposals = tables.value.proposals + (id to new))
-            1
-        }
-        override suspend fun claim(id: String, now: Long) = change(id) { if (it.status == "PENDING" && it.expiresAt > now) it.copy(status = "RUNNING", decidedAt = now) else null }
-        override suspend fun finish(id: String, status: String, outcome: String?) = change(id) { if (it.status == "RUNNING") it.copy(status = status, outcome = outcome) else null }
-        override suspend fun decline(id: String, now: Long) = change(id) { if (it.status == "PENDING") it.copy(status = "DECLINED", decidedAt = now) else null }
-        override suspend fun dismiss(id: String) = change(id) { it.copy(dismissed = true) }
+        override suspend fun claim(id: String, now: Long) = changeProposal(id) { if (it.status == "PENDING" && it.expiresAt > now) it.copy(status = "RUNNING", decidedAt = now) else null }
+        override suspend fun finish(id: String, status: String, outcome: String?) = changeProposal(id) { if (it.status == "RUNNING") it.copy(status = status, outcome = outcome) else null }
+        override suspend fun decline(id: String, now: Long) = changeProposal(id) { if (it.status == "PENDING") it.copy(status = "DECLINED", decidedAt = now) else null }
+        override suspend fun dismiss(id: String) = changeProposal(id) { it.copy(dismissed = true) }
         override suspend fun interruptRunning(outcome: String): Int = synchronized(this@FakeDatabase) {
             val running = tables.value.proposals.values.filter { it.status == "RUNNING" }
             tables.value = tables.value.copy(proposals = tables.value.proposals + running.associate { it.id to it.copy(status = "INTERRUPTED", outcome = outcome) })
@@ -493,6 +502,12 @@ class FakeDatabase {
         override suspend fun setDecision(id: String, decision: String, detail: String?) = change(id) { it.copy(decision = decision, detail = detail) }
         override suspend fun setRun(id: String, conversationId: String?, outcome: String?, detail: String?) =
             change(id) { it.copy(conversationId = conversationId, outcome = outcome, detail = detail) }
+        override suspend fun cancelWaiting(taskId: String, decision: String, detail: String?): Int = synchronized(this@FakeDatabase) {
+            val waiting = { e: TriggerEventEntity -> e.taskId == taskId && e.decision in setOf("FIRED", "TEST") && e.conversationId == null }
+            val count = tables.value.triggerEvents.count(waiting)
+            tables.value = tables.value.copy(triggerEvents = tables.value.triggerEvents.map { if (waiting(it)) it.copy(decision = decision, detail = detail) else it })
+            count
+        }
         override suspend fun prune(taskId: String, keep: Int) = write { t ->
             val kept = newestFirst(t.triggerEvents.filter { it.taskId == taskId }).take(keep).map { it.id }.toSet()
             t.copy(triggerEvents = t.triggerEvents.filter { it.taskId != taskId || it.id in kept })

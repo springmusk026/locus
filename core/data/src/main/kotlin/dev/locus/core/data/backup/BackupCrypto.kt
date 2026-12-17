@@ -202,6 +202,12 @@ enum class BackupError {
 
     /** The phone hasn't room for what the backup unpacks to. */
     NoSpace,
+
+    /**
+     * An earlier restore couldn't put the user's previous files back yet; the next start tries again
+     * ([PendingRestore.swapInProgress]). A new restore waits for that.
+     */
+    RollbackPending,
 }
 
 /**

@@ -49,6 +49,32 @@ class ConnectorSealTest {
         assertTrue(reported.isEmpty())
     }
 
+    /** A Keystore that doesn't answer for now (#535). */
+    private class DownKey : IntegrityKey {
+        override fun mac(data: ByteArray): ByteArray = throw dev.locus.core.model.IntegrityKeyUnavailableException()
+        override fun createdThisRun(): Boolean = throw dev.locus.core.model.IntegrityKeyUnavailableException()
+    }
+
+    @Test
+    fun `a Keystore that doesn't answer moves nothing, and the connectors come back when it does`() {
+        // #535: a transient failure sent every approved connector back to drafts.
+        home().apply {
+            addConnector(def("github"))
+            addConnector(def("todo"))
+        }
+        val down = home(DownKey())
+        // Unknown: not used for now, but not moved or reported, and nothing can change them meanwhile.
+        assertEquals(emptyList(), down.connectors())
+        assertNull(down.connector("github"))
+        assertEquals(emptyList(), down.connectorDrafts())
+        assertTrue(reported.isEmpty())
+        kotlin.test.assertFailsWith<IllegalStateException> { down.addConnector(def("mail")) }
+        kotlin.test.assertFailsWith<IllegalStateException> { down.draftConnector(def("mail")) }
+
+        assertEquals(listOf("github", "todo"), home().connectors().map { it.id })
+        assertTrue(reported.isEmpty())
+    }
+
     @Test
     fun `a connector planted in the active folder goes back to drafts`() {
         home().addConnector(def("github"))

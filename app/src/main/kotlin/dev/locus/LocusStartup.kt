@@ -38,6 +38,8 @@ object LocusStartup {
         scope: CoroutineScope,
     ) {
         if (rescheduleTasks) backup.get().rescheduleTasks()
+        // A backup's plaintext database snapshot and a discarded restore stage that a process death left behind.
+        scope.launch(Dispatchers.IO) { backup.get().cleanUpAfterDeath() }
         // Sealed permissions and connector approvals, checked off the main thread (docs/design/linux-isolation.md).
         integrity.get().checkAtStart()
         // ANRs, native crashes and kills Android recorded since the last start, into Diagnostics.

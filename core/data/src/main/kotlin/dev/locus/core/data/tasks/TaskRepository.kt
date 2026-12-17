@@ -173,15 +173,18 @@ class TaskRepository(
         if (enabled) {
             schedule(task, checkNow = true)
         } else {
-            work.cancel(id)
+            // Off means off: a Run now or an event's run, waiting or going, stops too (docs/design/scheduled-runs.md).
+            work.cancel(id, runs = true)
             work.unwatch(id)
+            eventDao.cancelWaiting(id, TriggerDecision.DISABLED.name, "The task was paused before the run started.")
         }
     }
 
     suspend fun delete(id: String) {
-        work.cancel(id)
-        work.unwatch(id)
+        // The row goes first: a run stopped below sees its task gone (Android below 12 gives no stop reason).
         dao.delete(id)
+        work.cancel(id, runs = true)
+        work.unwatch(id)
         setToken(id, "")
     }
 

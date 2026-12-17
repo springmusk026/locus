@@ -4,6 +4,7 @@ import dev.locus.core.model.ConnectorSealFormat
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.InstructionSealFormat
 import dev.locus.core.model.IntegrityKey
+import dev.locus.core.model.IntegrityKeyUnavailableException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -132,12 +133,13 @@ class InstructionSeal(private val key: IntegrityKey, private val onChanged: (Ins
      * What changed since the user last approved [set]. Without a manifest, the items are trusted once
      * if the key is new (an update from a version without these seals) and sealed; an empty set is
      * sealed too, so an item planted later isn't taken for "first use". Otherwise none is approved.
+     * Throws [IntegrityKeyUnavailableException] when the Keystore can't be used just now; see [checkOrUnknown].
      */
     fun check(set: InstructionSet, home: File): Check {
         val now = current(set, home)
         val text = runCatching { set.manifest(home).readText() }.getOrNull()
         if (text == null) {
-            if (now.isEmpty() || runCatching { key.createdThisRun() }.getOrDefault(false)) {
+            if (now.isEmpty() || firstUse()) {
                 runCatching { write(set, home) }
                 return Check(emptyList(), now)
             }
@@ -149,6 +151,21 @@ class InstructionSeal(private val key: IntegrityKey, private val onChanged: (Ins
         lastValid[set] = text
         val approved = manifest!!.items
         return Check((now.keys + approved.keys).filter { now[it] != approved[it] }.distinct().sorted(), approved)
+    }
+
+    /** [check], or null when the Keystore can't be used just now: nothing is known, so nothing is held and nothing is trusted. */
+    fun checkOrUnknown(set: InstructionSet, home: File): Check? = try {
+        check(set, home)
+    } catch (_: IntegrityKeyUnavailableException) {
+        null
+    }
+
+    private fun firstUse(): Boolean = try {
+        key.createdThisRun()
+    } catch (e: IntegrityKeyUnavailableException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     /**

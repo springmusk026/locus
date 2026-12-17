@@ -28,7 +28,7 @@ Scheduled and triggered runs are read-only: anything that isn't an observation i
 - the user's Deny still refuses ("turned off" is never proposed);
 - taint, private-data disclosure, a loaded skill's manifest and a workflow's escalation no longer refuse: they become the card's reason and flags (`ApprovalFlag`), exactly as they would on a live card, and the taint sources are stored;
 - the tool's own precheck still refuses (a write over a file the run never read);
-- the run may propose at most 5 calls (`Proposals.MAX_PER_RUN`); at most 50 wait at once (`MAX_PENDING`); the same call proposed again while one waits isn't recorded twice.
+- the run may propose at most 5 calls (`Proposals.MAX_PER_RUN`); at most 50 wait at once (`MAX_PENDING`); the same call proposed again while one waits isn't recorded twice: not by the same chat, and not by another run of the same task (each run has a chat of its own, so an hourly task would otherwise add an identical card every hour, each approvable on its own, and fill the cap for every task; #536). The run is told it's already waiting.
 
 The model reads a normal, non-error result: "Not run yet: this is an unattended run, so Locus recorded the call as a proposal for the user (…). Don't call it again. In your final answer, say what you proposed." The audit log records `PROPOSED`, which Activity shows as "Proposed".
 
@@ -66,7 +66,7 @@ Not on it, and why:
 5. **Secrets never reach the model**: the tool resolves them itself, as in a chat, and the result is what the tool returns.
 6. **The agent is told.** The outcome is appended to the run's chat as a Locus note (`ModeNote.proposalApproved` plus a result part): "The user approved your proposed email_send call (call-1) in Needs you, and Locus ran it … Its result: …", or why it didn't run. It doesn't start a turn; the agent reads it the next time the chat continues, and the chat shows "Approved in Needs you: …" as a line of the run's turn. The audit log records the call as the user's approval.
 
-**Decline** marks it declined; it never runs and the chat isn't changed. **Expired** proposals (7 days, `Proposals.EXPIRY_MS`) stay on the list as read-only cards ("Expired 2 days ago · it never ran") with Dismiss; the claim refuses them, so even a tap in flight can't run one. Failed, interrupted and restored ones are rows with Dismiss; tapping opens the chat. Done and declined ones leave the list.
+**Decline** marks it declined; it never runs and the chat isn't changed. **Expired** proposals (7 days, `Proposals.EXPIRY_MS`) stay on the list as read-only cards ("Expired 2 days ago · it never ran") with Dismiss; the claim refuses them, so even a tap in flight can't run one. Failed, interrupted and restored ones are rows with Dismiss; tapping opens the chat. Done and declined ones leave the list: the query leaves them out (`ProposalDao.observeOpen`), and at startup proposals made more than 30 days ago (all expired by then, so none can run) are deleted (`ProposalRepository.KEEP_SETTLED_MS`), so the table doesn't grow with every run.
 
 ### Storage
 
@@ -99,7 +99,7 @@ One notification for all waiting proposals, never one per item (`NeedsYouNotifie
 - **A locked chat's proposal is counted but never described**, lock on or off; if every waiting proposal is from a locked chat, the text is "Open Locus to see what's waiting".
 - With Lock Locus on it is `VISIBILITY_PRIVATE` with the public version "Locus · Unlock your phone to see details" (`LockedNotifications.privateWhenLocked`).
 - It has **no actions**: a tap opens Locus, which shows its own lock first. Approving happens on the card in Locus, never from the shade, Telegram or voice, so there is no action to guard with `setAuthenticationRequired` on Android 12+.
-- Its channel is "Needs you". **A run that proposed something posts only this one**: `TaskWorker` holds the run's own result notification until the run ends and drops it when `ProposalRepository.proposedSince(start)` is true, since the summary announces the run and its result waits in Needs you as an unread result. A run that proposed nothing posts its result notification as before, and a run stopped or failed part-way posts what it held at once.
+- Its channel is "Needs you". **A run that proposed something posts only this one**: `TaskWorker` holds the run's own result notification until the run ends and drops it when `ProposalRepository.proposedIn(chat, start)` is true for the run's own chat (another task proposing at the same time doesn't hide this one's result, #536), since the summary announces the run and its result waits in Needs you as an unread result. A run that proposed nothing posts its result notification as before, and a run stopped or failed part-way posts what it held at once.
 
 Live approvals, questions, budget pauses and coding agents' asks have their own notifications, one each (below).
 
