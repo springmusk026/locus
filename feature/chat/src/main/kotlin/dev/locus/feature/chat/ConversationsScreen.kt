@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,7 +74,6 @@ import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.GroupDivider
@@ -404,7 +402,8 @@ internal fun ConversationsScreen(
     )
     val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
 
-    if (allChats && ready != null && ready.hasProvider) {
+    // Chats, Needs you and coding-agent chats need no model provider, so Home shows them without one (#551).
+    if (allChats && ready != null) {
         BackHandler(onBack = closeAll)
         val feedback = Locus.feedback
         val resources = androidx.compose.ui.platform.LocalResources.current
@@ -427,7 +426,7 @@ internal fun ConversationsScreen(
             topBar = {
                 LocusTopBar(
                     stringResource(R.string.chat_brand),
-                    status = if (ready != null && ready.hasProvider) ({ HomeStatus(ready, needsYou.count) }) else null,
+                    status = if (ready != null) ({ HomeStatus(ready, needsYou.count) }) else null,
                     actions = {
                         if (ready != null && ready.rows.isNotEmpty()) {
                             IconButton(onClick = { allChats = true; focusSearch = true; actions.onSearch("") }) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
@@ -438,21 +437,17 @@ internal fun ConversationsScreen(
                 )
             },
             bottomBar = {
-                if (ready != null && ready.hasProvider) AskBar(composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts, mentions = mentions)
+                // Without a provider the bar can still start a coding agent's chat, where agents are offered.
+                if (ready != null && (ready.hasProvider || composer.settings.agents != null)) {
+                    AskBar(
+                        composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts, mentions = mentions,
+                        agentOnly = !ready.hasProvider,
+                    )
+                }
             },
         ) { padding ->
             when {
                 ready == null -> LoadingState(Modifier.padding(padding))
-                !ready.hasProvider -> EmptyState(
-                    title = stringResource(R.string.chat_home_connect_title),
-                    body = stringResource(R.string.chat_home_connect_body),
-                    icon = LocusIcons.Plug,
-                    modifier = Modifier.padding(padding),
-                ) {
-                    // Straight to Settings → Models, where providers are added; back returns here.
-                    val settings = Locus.settings
-                    Button(onClick = { settings?.open(SettingsDestination.Models) ?: actions.onOpenSettings() }) { Text(stringResource(R.string.chat_home_choose_model)) }
-                }
                 else -> HomeList(
                     ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil,
                     needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool, onStarters = prompts?.openStarters,
@@ -461,35 +456,37 @@ internal fun ConversationsScreen(
         }
     }
 
+    val feedback = Locus.feedback
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    // One chat or a selection: the same delete, and the same message when it's done or failed (#555).
+    val deleteChats: (DeletePlan) -> Unit = { plan ->
+        val done = actions.onDeleteChats(plan.ids)
+        // The delete runs in the view model; the message waits for how it went.
+        scope.launch {
+            val gone = done.await()
+            val failed = plan.ids.size - gone
+            if (failed > 0) {
+                feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, failed, failed), Tone.Critical)
+            } else {
+                feedback.show(resources.getQuantityString(R.plurals.chat_select_deleted, gone, gone))
+            }
+        }
+    }
     pendingDelete?.let { row ->
-        ConfirmSheet(
-            title = stringResource(R.string.chat_home_delete_title),
-            message = stringResource(R.string.chat_home_delete_body, row.shownTitle()),
-            confirmLabel = stringResource(R.string.chat_home_delete),
-            tone = Tone.Critical,
-            onConfirm = { actions.onDelete(row.conversation.id); pendingDelete = null },
+        DeleteChatsSheet(
+            deletePlan(listOf(row)),
+            onConfirm = { pendingDelete = null; deleteChats(deletePlan(listOf(row))) },
             onDismiss = { pendingDelete = null },
+            chatTitle = row.shownTitle(),
         )
     }
     pendingBulkDelete?.let { plan ->
-        val feedback = Locus.feedback
-        val resources = androidx.compose.ui.platform.LocalResources.current
         DeleteChatsSheet(
             plan,
             onConfirm = {
-                val done = actions.onDeleteChats(plan.ids)
                 selected = emptySet()
                 pendingBulkDelete = null
-                // The delete runs in the view model; the message waits for how it went.
-                scope.launch {
-                    val gone = done.await()
-                    val failed = plan.ids.size - gone
-                    if (failed > 0) {
-                        feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, failed, failed), Tone.Critical)
-                    } else {
-                        feedback.show(resources.getQuantityString(R.plurals.chat_select_deleted, gone, gone))
-                    }
-                }
+                deleteChats(plan)
             },
             onDismiss = { pendingBulkDelete = null },
         )
@@ -563,6 +560,7 @@ private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
         // Wraps rather than cutting "needs your approval" at a large font.
         approvals > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_approval, approvals, approvals), Tone.Caution)
         running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), maxLines = 2)
+        !state.hasProvider -> StatusLine(stringResource(R.string.chat_home_no_model), Tone.Neutral)
         else -> {
             val model = state.defaultModel
             StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
@@ -609,6 +607,8 @@ private fun HomeList(
             bottom = padding.calculateBottomPadding() + Spacing.lg,
         ),
     ) {
+        // No model provider: one card says so on top, and everything that needs none stays below it (#551).
+        if (!state.hasProvider) item(key = "connect") { ConnectModelCard(actions, Modifier.padding(bottom = Spacing.md)) }
         // Remote mode keeps a connection to Telegram open (battery), so home says so while it's on.
         remoteModeUntil?.let { until -> item(key = "remote-mode") { RemoteModeStatus(until, Modifier.padding(bottom = Spacing.md)) } }
         featured?.let { row ->
@@ -647,8 +647,24 @@ private fun HomeList(
             item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenWorkspace) }
             item(key = "files") { RecentFiles(state, actions.onOpenWorkspaceFile, Modifier.entrance(3)) }
         }
-        if (state.rows.isEmpty()) emptyHomeItems(state.offerImport, actions, onStarters)
+        // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
+        if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
+}
+
+/** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */
+@Composable
+private fun ConnectModelCard(actions: HomeActions, modifier: Modifier = Modifier) {
+    val settings = Locus.settings
+    SetupCard(
+        title = stringResource(R.string.chat_home_connect_title),
+        body = stringResource(R.string.chat_home_connect_body),
+        icon = LocusIcons.Plug,
+        action = stringResource(R.string.chat_home_choose_model),
+        onAction = { settings?.open(SettingsDestination.Models) ?: actions.onOpenSettings() },
+        onDismiss = null,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -1189,9 +1205,20 @@ internal fun chatSections(
  * and plan mode can be chosen before the chat exists; they apply to the chat the message starts.
  */
 @Composable
-private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (String) -> Unit, focusKey: Int = 0, listenKey: Int = 0, prompts: ComposerPrompts? = null, mentions: ComposerMentions? = null) {
+private fun AskBar(
+    composer: HomeComposer,
+    actions: ComposerActions,
+    onStart: (String) -> Unit,
+    focusKey: Int = 0,
+    listenKey: Int = 0,
+    prompts: ComposerPrompts? = null,
+    mentions: ComposerMentions? = null,
+    /** No model provider: a message can only start a coding agent's chat, so Send without one picked opens the agents. */
+    agentOnly: Boolean = false,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     var sheet by rememberSaveable { mutableStateOf<ControlSheet?>(null) }
+    val needsPick = agentOnly && composer.settings.agents?.chosen == null
     // In a dock, as in a chat: the list scrolls under a solid band that fades out above the composer,
     // so a row never shows half-hidden around it.
     FloatingLayer { BottomDock { LocusComposer(
@@ -1201,9 +1228,16 @@ private fun AskBar(composer: HomeComposer, actions: ComposerActions, onStart: (S
         actions = actions,
         sheet = sheet,
         onSheet = { sheet = it },
-        onSend = { onStart(text); text = "" },
+        // The text stays while the user picks; the pick doesn't send it.
+        onSend = { if (needsPick) sheet = ControlSheet.Agents else { onStart(text); text = "" } },
         attachments = composer.attachments,
-        placeholder = stringResource(if (composer.settings.controls.temporary) R.string.chat_home_ask_temporary else R.string.chat_home_ask),
+        placeholder = stringResource(
+            when {
+                needsPick -> R.string.chat_home_ask_agent
+                composer.settings.controls.temporary -> R.string.chat_home_ask_temporary
+                else -> R.string.chat_home_ask
+            },
+        ),
         imeSend = true,
         focusKey = focusKey,
         listenKey = listenKey,

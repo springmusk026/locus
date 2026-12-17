@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -133,4 +135,36 @@ private fun EqualOrStacked(modifier: Modifier, gap: Dp, content: @Composable () 
             }
         }
     }
+}
+
+/**
+ * "Discard your changes?" (#554): asked when a form with unsaved text is about to close by Back, a swipe or a tap
+ * outside ([LocusSheet]'s `unsavedChanges`), or when a screen with unsaved edits is left ([rememberUnsavedChangesGuard]).
+ * Discard closes it; Keep editing (and swiping this away) goes back to the form with everything still there.
+ */
+@Composable
+fun DiscardChangesSheet(onDiscard: () -> Unit, onKeepEditing: () -> Unit, message: String? = null) {
+    ConfirmSheet(
+        title = stringResource(R.string.designsystem_discard_title),
+        message = message ?: stringResource(R.string.designsystem_discard_body),
+        confirmLabel = stringResource(R.string.designsystem_discard_confirm),
+        dismissLabel = stringResource(R.string.designsystem_discard_keep),
+        tone = Tone.Critical,
+        onConfirm = onDiscard,
+        onDismiss = onKeepEditing,
+    )
+}
+
+/**
+ * A screen's Back while it holds unsaved edits ([dirty]): system Back and the returned top-bar action ask with
+ * [DiscardChangesSheet] first, and leave through [onBack] only after Discard. Clean, Back leaves at once as before.
+ */
+@Composable
+fun rememberUnsavedChangesGuard(dirty: Boolean, onBack: () -> Unit, message: String? = null): () -> Unit {
+    var asking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = dirty) { asking = true }
+    if (asking) DiscardChangesSheet(onDiscard = { asking = false; onBack() }, onKeepEditing = { asking = false }, message = message)
+    val currentDirty by androidx.compose.runtime.rememberUpdatedState(dirty)
+    val currentBack by androidx.compose.runtime.rememberUpdatedState(onBack)
+    return androidx.compose.runtime.remember { { if (currentDirty) asking = true else currentBack() } }
 }

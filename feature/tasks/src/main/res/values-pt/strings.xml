@@ -156,6 +156,7 @@
     <string name="tasks_history_mark_failed">Com falha</string>
     <string name="tasks_reminders_title">Lembretes</string>
     <string name="tasks_reminders_cancel">Cancelar lembrete: %1$s</string>
+    <string name="tasks_reminders_cancelled">Lembrete cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Limpar lembrete: %1$s</string>
     <string name="tasks_reminders_note">Um lembrete é uma notificação do Locus; nada roda quando ele aparece.</string>
     <string name="tasks_reminders_note_inexact">Um lembrete é uma notificação do Locus; nada roda quando ele aparece. Sem horário exato (Configurações → Telefone), ele pode aparecer até 10 minutos atrasado.</string>
@@ -168,6 +169,7 @@
     <string name="tasks_reminders_snoozed">adiado</string>
     <string name="tasks_failure_list">Não foi possível ler a lista de tarefas.</string>
     <string name="tasks_failure_cancel_reminder">Não foi possível cancelar o lembrete.</string>
+    <string name="tasks_failure_restore_reminder">Não foi possível recuperar o lembrete.</string>
     <string name="tasks_failure_reminder_repeat">Não foi possível alterar o lembrete.</string>
     <string name="tasks_reminder_sheet_next">Próximo: %1$s</string>
     <string name="tasks_reminder_sheet_save">Salvar</string>

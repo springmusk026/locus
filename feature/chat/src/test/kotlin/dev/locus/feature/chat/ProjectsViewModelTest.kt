@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -62,6 +63,30 @@ class ProjectsViewModelTest {
         assertEquals(MemoryScope.PROJECT_ONLY, project.memoryScope)
         assertEquals("Use metric units.", g.projects.instructions(project.id))
         assertTrue(File(g.workspace.base, "projects/garden").isDirectory)
+    }
+
+    @Test
+    fun `typed edits count as unsaved until Save, while permissions save on their own (#554)`() = runTest {
+        val g = graph()
+        val vm = editor(g, null).loaded()
+        assertFalse(vm.state.value.unsaved)
+        vm.setName("Garden")
+        vm.setInstructions("Use metric units.")
+        assertTrue(vm.state.value.unsaved)
+        var saved: String? = null
+        vm.save { saved = it }.join()
+        assertNotNull(saved)
+        assertFalse(vm.state.value.unsaved)
+
+        // Reopened: what was saved is the starting point; a permission change isn't a typed edit.
+        val again = editor(g, saved).loaded()
+        assertFalse(again.state.value.unsaved)
+        again.setToolPolicy("run_command", dev.locus.core.model.ToolPolicy.DENY).join()
+        assertFalse(again.state.value.unsaved)
+        again.setInstructions("Use metric units. Water on Sundays.")
+        assertTrue(again.state.value.unsaved)
+        again.setInstructions("Use metric units.")
+        assertFalse(again.state.value.unsaved)
     }
 
     @Test

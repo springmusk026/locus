@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -101,7 +102,7 @@ class TelegramActions(
 @Composable
 fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramActions, onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    var token by rememberSaveable { mutableStateOf("") }
+    var token by rememberTypedSecret("telegram-token:${integration.id}")
     var chatText by rememberSaveable { mutableStateOf("") }
     var found by remember { mutableStateOf<Telegram.Discovery?>(null) }
     /** The action running now ("find", "test" or "save"), or null. */

@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -86,15 +87,6 @@ import dev.locus.core.designsystem.radioChoice
 import dev.locus.core.designsystem.RowRadio
 import dev.locus.core.designsystem.RadioRow
 
-private sealed interface Editing {
-    data object PickPreset : Editing
-    data object AddFallback : Editing
-    data class Provider(val config: ProviderConfig, val isNew: Boolean, val hasKey: Boolean, val isDefault: Boolean, val hasBackupKeys: Boolean = false) : Editing
-
-    /** A provider the agent drafted, open for review (docs/design/provider-drafts.md). */
-    data class Draft(val id: String) : Editing
-}
-
 /** Model providers (cloud and on-device), the default, backup models, and on-device model storage. */
 @Composable
 internal fun ModelsSettings(
@@ -123,7 +115,7 @@ internal fun ModelsSettings(
     /** The Agents screen: coding agents are picked per chat, not set here (docs/design/unified-agent-chats.md). */
     onOpenAgents: (() -> Unit)? = null,
 ) {
-    var editing by remember { mutableStateOf<Editing?>(null) }
+    var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<Editing?>(null) }
     LaunchedEffect(openDraft, state.providerDrafts) {
         if (openDraft != null && state.providerDrafts.any { it.draft.id == openDraft }) {
             editing = Editing.Draft(openDraft)
@@ -322,6 +314,7 @@ internal fun ModelsSettings(
                 onSetDefault(e.config.id)
                 editing = null
             },
+            isLast = state.providers.none { it.config.id != e.config.id },
             onDismiss = {
                 // A ChatGPT sign-in for a provider that was never saved would be left behind otherwise.
                 if (e.isNew && e.config.signsIn) chatGpt.discard(e.config.id)
@@ -478,13 +471,15 @@ private fun ProviderEditor(
     onDelete: () -> Unit,
     onMakeDefault: () -> Unit,
     onDismiss: () -> Unit,
+    /** It's the only provider: removing it leaves none for chats to switch to. */
+    isLast: Boolean = false,
 ) {
     val initial = editing.config
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var baseUrl by rememberSaveable { mutableStateOf(initial.baseUrl) }
     var model by rememberSaveable { mutableStateOf(initial.model) }
-    var key by rememberSaveable { mutableStateOf("") }
-    var backupKeys by rememberSaveable { mutableStateOf("") }
+    var key by rememberTypedSecret("provider-key:${initial.id}")
+    var backupKeys by rememberTypedSecret("provider-backup-keys:${initial.id}")
     var clearBackupKeys by rememberSaveable { mutableStateOf(false) }
     var effort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
@@ -514,9 +509,14 @@ private fun ProviderEditor(
         }
     }
 
+    // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
+    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != initial.effort ||
+        key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
+        network.dirty
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
         onDismiss = onDismiss,
+        unsavedChanges = unsaved,
         action = stringResource(R.string.settings_models_save),
         actionEnabled = canSave,
         onAction = {
@@ -671,7 +671,7 @@ private fun ProviderEditor(
     if (confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.settings_models_remove_title, initial.name),
-            message = stringResource(if (signsIn) R.string.settings_models_remove_message_chatgpt else R.string.settings_models_remove_message_key),
+            message = stringResource(removeProviderMessage(signsIn, hasKey = editing.hasKey, last = isLast)),
             confirmLabel = stringResource(R.string.settings_models_remove_confirm),
             tone = Tone.Critical,
             onConfirm = onDelete,

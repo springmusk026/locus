@@ -21,6 +21,9 @@ import dev.locus.core.llm.ModelLister
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -105,6 +108,29 @@ class ProviderAccess @Inject constructor(
             throw LlmException(dev.locus.core.data.network.scrubSecrets(e.message.orEmpty(), client.secretValues), e.httpStatus, e.retryable)
         }
     }
+
+    /**
+     * Checks a saved provider the cheapest way it documents, never with a paid request (#553): its model list
+     * ([listModels]: `GET /models`, Anthropic's `GET /v1/models`, ChatGPT's list), which needs the key at
+     * OpenAI, Anthropic, Gemini, Groq and most others. OpenRouter's list is public, so its key is checked with
+     * `GET /api/v1/key` first (openrouter.ai/docs/api-reference/api-keys/get-current-key), which reports the
+     * key's limits and spends nothing. Returns how many models the list has; throws as [listModels] does.
+     */
+    suspend fun checkKey(config: ProviderConfig): Int {
+        // No key goes to an address the user hasn't confirmed, as for every other request; and a provider with no
+        // key (or sign-in) to check isn't asked at all: that's what's wrong, not the key.
+        problem(config)?.let { throw LlmException(it.english) }
+        if (isOpenRouter(config.baseUrl) && !config.signsIn) openRouterKey(config)
+        return listModels(config, null).size
+    }
+
+    private suspend fun openRouterKey(config: ProviderConfig) {
+        val key = apiKey(config.id).orEmpty()
+        val response = clients.clientFor(config).http.get(config.baseUrl.trimEnd('/') + "/key") { header("Authorization", "Bearer $key") }
+        if (!response.status.isSuccess()) throw LlmException("${config.name} answered ${response.status.value} to the key check.", httpStatus = response.status.value)
+    }
+
+    private fun isOpenRouter(baseUrl: String) = runCatching { java.net.URI(baseUrl).host.orEmpty() }.getOrDefault("").let { it == "openrouter.ai" || it.endsWith(".openrouter.ai") }
 
     private fun bearer(providerId: String) = BearerSource {
         try {

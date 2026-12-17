@@ -1,5 +1,6 @@
 package dev.locus.feature.tasks
 
+import dev.locus.core.data.device.restore
 import dev.locus.core.data.di.IoDispatcher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -82,6 +83,9 @@ sealed interface TaskEvent {
 
     /** A repeating reminder's next time was skipped: [next] is the time after it, null when the series ended. */
     data class ReminderSkipped(val next: Long?) : TaskEvent
+
+    /** A one-off reminder still to come was cancelled: the message offers Undo, which puts [reminder] back. */
+    data class ReminderCancelled(val reminder: dev.locus.core.model.Reminder) : TaskEvent
 }
 
 /** How a task starts. */
@@ -285,7 +289,14 @@ class TasksViewModel @Inject constructor(
     fun exactReminders(): Boolean = reminderStore.exactTiming()
 
     /** Cancels a reminder still to come, or clears one already shown. */
-    fun cancelReminder(id: String) = mutate(UiText.Res(R.string.tasks_failure_cancel_reminder)) { reminderStore.cancel(id) }
+    fun cancelReminder(id: String) = mutate(UiText.Res(R.string.tasks_failure_cancel_reminder)) {
+        val gone = reminderStore.cancel(id)
+        // A one-off still to come can be put back for a moment (#555); a series asks first instead, and a shown one is only cleared.
+        if (gone != null && gone.upcoming && gone.repeat == null) events.send(TaskEvent.ReminderCancelled(gone))
+    }
+
+    /** The Undo after [cancelReminder]: the same reminder, with its alarm. */
+    fun restoreReminder(reminder: dev.locus.core.model.Reminder) = mutate(UiText.Res(R.string.tasks_failure_restore_reminder)) { reminderStore.restore(reminder) }
 
     /** Skips only the next time of a repeating reminder (docs/design/phone-integrations.md, "Repeating reminders"). */
     fun skipReminder(id: String) = mutate(UiText.Res(R.string.tasks_failure_reminder_repeat), localized = true) {

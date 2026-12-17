@@ -39,6 +39,8 @@ Before this work an agent chat was a hidden `conversations` row (`agentType = "e
 
 Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsListedTest` (listed, empty, search; all/allOnce/search/recent chats/chat_history never see agent chats; the runner refuses one; activity), `AgentChatsHomeTest` (home rows, search, pin and rename, delete through ExternalAgents, project page, the gate's decision), `ChatShortcutPlanTest`, and the `home-agent-chats` and `home-search-agents` screenshots.
 
+**Without a model provider (#551).** Home doesn't need one to list chats, Needs you or agent chats, so it shows them under a "Connect a model" card (no close button; it goes once a provider is saved). Search and All chats work as usual. The ask bar stays where coding agents are offered: its placeholder says "Ask a coding agent", and Send without an agent picked opens the model sheet on the Coding agents tab, keeping the text; `ConversationsViewModel.start` also refuses to start a Locus chat with no provider. `HomeNoProviderUiTest`, `ConversationsViewModelTest`.
+
 ## 4. Phases 2 and 3: picking an agent (built)
 
 ### Picking an agent
