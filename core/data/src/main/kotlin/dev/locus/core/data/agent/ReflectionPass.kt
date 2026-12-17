@@ -132,6 +132,10 @@ internal class ReflectionPass(
         runCatching {
             reflection.run(conversation, modelContext(history) + prompt).collect { event ->
                 if (event is AgentEvent.ToolFinished && event.name == "memory_save" && !event.result.isError) saved++
+                // A failed attempt the provider billed (#529) is the reflection's spend too.
+                if (event is AgentEvent.AttemptBilled) {
+                    usage.record(dev.locus.core.model.UsageSource.REFLECTION, conversation.id, event.providerId, event.model, event.usage, null)
+                }
             }
         }
         return Outcome(saved, queued)

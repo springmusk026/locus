@@ -32,6 +32,22 @@ object CallIds {
         }
     }
 
+    /**
+     * The start of every id made up for one reply in nine letters or digits ([alnumId]): seven random ones. For
+     * on-device chat templates, some of which refuse any other form (Mistral Nemo's raises unless an id is exactly nine
+     * letters or digits, #587); nine letters or digits fit every bundled template.
+     */
+    fun alnumReplyPrefix(): String {
+        val random = java.security.SecureRandom()
+        return String(CharArray(ALNUM_PREFIX) { ALNUM[random.nextInt(ALNUM.length)] })
+    }
+
+    /** The [n]th call's id in a reply whose ids start with [prefix] ([alnumReplyPrefix]): two more letters or digits. */
+    fun alnumId(prefix: String, n: Int): String = prefix + ALNUM[(n / ALNUM.length) % ALNUM.length] + ALNUM[n % ALNUM.length]
+
+    private const val ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private const val ALNUM_PREFIX = 7
+
     private fun randomHex(): String = java.util.UUID.randomUUID().toString().replace("-", "").take(RANDOM_HEX)
 
     /** 48 random bits: unique among a phone's calls in practice; short enough to read in a log. */

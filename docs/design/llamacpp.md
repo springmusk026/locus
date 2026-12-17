@@ -154,6 +154,19 @@ text, never longer than the longest stop string plus a token, is searched, so a 
 however long the reply is (`stop_strings.h`; `core/ondevice/src/test/cpp/stop_strings_test.cpp` runs
 with any C++17 compiler, outside Gradle).
 
+### Call ids and parallel calls (#587)
+
+Some templates check what the history looks like. Mistral Nemo's raises unless every tool-call id is exactly nine
+letters or digits; Llama 3.2's raises on a reply with more than one call ("This model only supports single tool-calls
+at once!"). Either way the first call works and every later request of the chat fails to render.
+
+- Ids: Locus makes up nine-letter ids for on-device calls (`CallIds.alnumReplyPrefix`: seven random, then two for the
+  call's number), and `GgufWire` sends any older id (`call_1`, a cloud model's `toolu_…` after a switch) as a nine-letter
+  stand-in, the same for the call and its result (`WireIds.mistral`). Nine letters or digits fit every bundled template.
+- Parallel calls: llama.cpp detects whether the template renders two calls in one reply
+  (`caps.supports_parallel_tool_calls` in `nativeInfo`, from `common/jinja/caps.cpp` at the pinned tag, which renders a
+  sample with two). `parallel_tool_calls` follows it, so such a model's grammar allows one call per reply.
+
 ### Which models get tools
 
 At import, `GgufTemplate.supportsTools` checks whether the template's Jinja code reads a tools

@@ -36,6 +36,11 @@ import kotlin.test.assertTrue
  * assistant message with `content: null` and no `tool_calls`, which strict providers refuse on every request.
  */
 class EmptyContentTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val config = ProviderConfig("p", "UncensoredLabs", ApiFormat.OPENAI_CHAT, "https://api.example.test/v1", "qwen4-35b", requiresKey = false)
     private val model = OpenAiChatModel(HttpClient(MockEngine { respond("") }), config, null)
 

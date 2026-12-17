@@ -88,7 +88,8 @@ class KeyPoolChatModel(
             var emitted = false
             try {
                 create(keys[index]).stream(request).collect { event ->
-                    emitted = true
+                    // A usage report alone isn't part of the reply: the next key can still take over after it.
+                    if (event !is ChatEvent.UsageSoFar) emitted = true
                     emit(event)
                 }
                 pool.succeeded(providerId, keys, index)

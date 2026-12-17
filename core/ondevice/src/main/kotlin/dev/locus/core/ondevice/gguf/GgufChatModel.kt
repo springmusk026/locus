@@ -48,14 +48,15 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
         engines.withLlama(modelId) { model, handle ->
             val light = engines.lightMode.value
-            val body = GgufWire.request(request, withTools = model.callsTools).toByteArray(Charsets.UTF_8)
+            val body = GgufWire.request(request, withTools = model.callsTools, parallelCalls = engines.llamaParallelCalls(modelId)).toByteArray(Charsets.UTF_8)
             val maxTokens = if (light) LIGHT_MAX_OUTPUT_TOKENS else model.contextTokens
             val threads = if (light) LIGHT_CPU_THREADS else engines.llamaThreads
             val stoppedHot = AtomicBoolean(false)
             val stopRequested = AtomicBoolean(false)
             var announced = 0
-            // Ids made up for this reply: `call_<random>_<n>`, never the same in two replies or two chats (#521).
-            val idPrefix = dev.locus.core.llm.CallIds.replyPrefix()
+            // Ids made up for this reply: nine letters or digits, seven random then the call's number, never the same in
+            // two replies or two chats (#521), and in the form every bundled template accepts (#587).
+            val idPrefix = dev.locus.core.llm.CallIds.alnumReplyPrefix()
 
             val reply = coroutineScope {
                 val deltas = Channel<Pair<Int, String>>(Channel.UNLIMITED)
@@ -87,7 +88,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                         when (kind) {
                             LlamaNative.DELTA_CONTENT -> emit(ChatEvent.TextDelta(text))
                             LlamaNative.DELTA_REASONING -> emit(ChatEvent.ReasoningDelta(text))
-                            LlamaNative.DELTA_TOOL -> emit(ChatEvent.ToolCallStarted("$idPrefix${++announced}", text))
+                            LlamaNative.DELTA_TOOL -> emit(ChatEvent.ToolCallStarted(dev.locus.core.llm.CallIds.alnumId(idPrefix, ++announced), text))
                         }
                     }
                 } finally {
@@ -106,7 +107,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
 
             if (reply.parseError != null) android.util.Log.w(TAG, "reply of $modelId (${reply.format}) didn't parse: ${reply.parseError.take(300)}")
             var text = reply.content
-            var calls = reply.toolCalls.mapIndexed { i, c -> Part.ToolCall("$idPrefix${i + 1}", c.name, c.arguments) }
+            var calls = reply.toolCalls.mapIndexed { i, c -> Part.ToolCall(dev.locus.core.llm.CallIds.alnumId(idPrefix, i + 1), c.name, c.arguments) }
             if (stoppedHot.get()) {
                 // A cut-off tool call isn't run; the note says why the reply ends here.
                 val note = HeatStop.note(droppedCalls = calls.size)

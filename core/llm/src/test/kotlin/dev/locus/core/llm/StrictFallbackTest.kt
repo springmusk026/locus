@@ -32,6 +32,11 @@ import kotlin.test.assertTrue
  * strict off for the rest of the chat. Anything else about the 400 is the user's error as before.
  */
 class StrictFallbackTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     /** 400 with [refusal] to the first request, then [ok]; records each request. */
     private class Server(private val ok: String, private val refusal: String?, private val refuseAll: Boolean = false) {
         val requests = mutableListOf<HttpRequestData>()

@@ -26,6 +26,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAiResponsesModelTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val config = ProviderConfig("p", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-6-astra", effort = "high")
     private val tool = ToolSpec("list_files", "List files", JsonObject(mapOf("type" to kotlinx.serialization.json.JsonPrimitive("object"))))
     private val request = ChatRequest("sys", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), listOf(tool))

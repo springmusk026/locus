@@ -34,6 +34,28 @@ request under **Compaction** in "Where tokens went". Receipts and the bench add 
 The docs show only `type`, `input_tokens` and `output_tokens` on an iteration entry. If one ever carries
 cache counts, `usageOf` reads them too.
 
+### Attempts that fail partway (#529)
+
+Providers bill a request once they start answering it, whether or not the stream finishes. A step retried after a
+dropped connection, a stall or a mid-stream error used to count only the attempt that completed, so on flaky mobile
+data a step with a 150,000-token context could cost four prompts and show one.
+
+An attempt that fails after the provider started answering is now counted (`AttemptSpend`, in `AgentLoop`): the usage
+the provider reported before it broke (Anthropic's `message_start` gives the whole input, sent on as
+`ChatEvent.UsageSoFar`), else an estimate of the request (`UsageEstimate`) and of what streamed (four characters a
+token). It goes into the task budget, priced as the model it went to, and as `AgentEvent.AttemptBilled` into Insights
+(as the chat's, or a helper's) and the task receipt, which therefore counts it as one more request. An attempt refused
+before any answer (a 429, a 5xx before the stream) isn't billed and isn't counted. The summary request's own retries
+and a reply the user stopped aren't counted yet.
+
+### Refused optional fields (#528)
+
+`stream_options`, the effort field, cache hints and reasoning sent back are each dropped after a server refuses them
+(HTTP 400 or 422 naming the field), and the request goes once more. That refusal is now remembered per provider,
+address and model until the app restarts (`RejectedFields`; the effort per level), so a server that never takes
+`stream_options` costs one failed round trip per app run instead of one per request. The Responses adapter's
+`reasoning` and `prompt_cache_key` work the same way.
+
 ### Cache writes on OpenAI
 
 On GPT-5.6 and later, OpenAI bills cache writes. `cached_tokens` "excludes tokens charged as writes",

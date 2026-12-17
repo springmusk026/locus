@@ -154,6 +154,24 @@
     <plurals name="chat_run_compacted">
         <item quantity="other">已总结 %1$d 条之前的消息，以腾出上下文空间。</item>
     </plurals>
+    <plurals name="chat_run_tool_loop_refused">
+        <item quantity="other">已停止：此模型一直调用它在此聊天中无法使用的工具（连续 %1$d 次）。请换用更大的模型，或在工具菜单中开启工具。</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_refused_task">
+        <item quantity="other">已停止：模型一直调用此任务无法使用的工具，已连续被拒绝 %1$d 次。请修改任务以减少所需工具，或为它选择能力更强的模型。</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit">
+        <item quantity="other">已停止：模型的回复连续 %1$d 次在工具调用中途达到输出上限，因此没有执行任何操作。请把工作拆成更小的部分（大文件一次一节），或换用输出上限更大的模型。</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit_task">
+        <item quantity="other">已停止：模型的回复连续 %1$d 次在工具调用中途达到输出上限，因此没有执行任何操作。请修改任务，让它分成更小的部分完成，或选择输出上限更大的模型。</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated">
+        <item quantity="other">已停止：此模型对 %2$s 重复了同一个失败的调用 %1$d 次。请换种说法，或换用更大的模型。</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated_task">
+        <item quantity="other">已停止：模型对 %2$s 的同一个调用一直失败（连续 %1$d 次）。请修改任务，或为它选择能力更强的模型。</item>
+    </plurals>
     <plurals name="chat_run_step_limit">
         <item quantity="other">已在 %1$d 步后停止。发送消息即可继续。</item>
     </plurals>
