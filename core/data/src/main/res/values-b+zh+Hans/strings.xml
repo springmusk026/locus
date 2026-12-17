@@ -328,4 +328,14 @@
     <string name="data_plan_run_provider_gone">它的提供商已不再配置</string>
     <string name="data_plan_run_no_tools">它无法调用工具，而此对话需要用到工具</string>
     <string name="data_plan_run_another_task">此对话中已开始另一个任务</string>
+    <string name="data_fix_intro">我手机上 Locus 的 Linux 出了问题。</string>
+    <string name="data_fix_what">失败的操作</string>
+    <string name="data_fix_command">命令</string>
+    <string name="data_fix_exit_code">退出码</string>
+    <string name="data_fix_output">输出的最后几行</string>
+    <string name="data_fix_no_output">没有任何输出。</string>
+    <string name="data_fix_environment">环境</string>
+    <string name="data_fix_packages">正在安装</string>
+    <string name="data_fix_ask">请找出失败的原因并修复。修改之前先告诉我你要改什么，删除或重装任何东西之前先问我。</string>
+    <string name="data_fix_withheld">输出已省略：无法读取 Locus 保存的密钥，因此无法去除其中的机密信息。</string>
 </resources>

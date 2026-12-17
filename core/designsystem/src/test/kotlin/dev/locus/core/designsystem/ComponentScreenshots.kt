@@ -189,6 +189,22 @@ class ComponentScreenshots : ScreenshotTest() {
         }
     }
 
+    /** "Fix with …" beside a failure's Try again, with an agent ready, and for Linux itself, which goes to Locus (docs/design/fix-with-agent.md). */
+    @Test
+    fun fixWithAgent() = snap("fix-with-agent", heightDp = 360) {
+        val links = FixWithAgentLinks(kotlinx.coroutines.flow.MutableStateFlow("Codex"), locusFor = setOf(dev.locus.core.model.FixRequest.Kind.LINUX_SETUP), fix = {})
+        val request = { dev.locus.core.model.FixRequest(dev.locus.core.model.FixRequest.Kind.SERVICE, "web: Crashed") }
+        ProvideFixWithAgent(links) {
+            Page {
+                Banner("A step failed. The output below says why; check the phone's connection and try again.", Tone.Critical, actionsBelow = true) {
+                    androidx.compose.material3.TextButton(onClick = {}) { Text("Try again") }
+                    FixWithAgentButton(dev.locus.core.model.FixRequest.Kind.AGENT_INSTALL, request)
+                }
+                FixWithAgentButton(dev.locus.core.model.FixRequest.Kind.LINUX_SETUP, request)
+            }
+        }
+    }
+
     @Test
     fun icons() = snap("icons", heightDp = 260) {
         Page {

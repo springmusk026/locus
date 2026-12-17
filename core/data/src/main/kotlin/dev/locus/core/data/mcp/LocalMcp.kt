@@ -399,7 +399,12 @@ internal class StderrTail(stream: InputStream, scope: CoroutineScope, private va
     @Synchronized
     private fun append(s: String) {
         buffer.append(s)
-        if (buffer.length > max) buffer.delete(0, buffer.length - max)
+        if (buffer.length > max) {
+            buffer.delete(0, buffer.length - max)
+            // From the next whole line: a secret cut in half at the front would slip past [scrub] in [text].
+            val newline = buffer.indexOf("\n")
+            if (newline >= 0 && newline < buffer.length - 1) buffer.delete(0, newline + 1)
+        }
     }
 
     @Synchronized

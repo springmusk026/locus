@@ -21,6 +21,8 @@ import com.github.takahirom.roborazzi.uiMode
 import dev.locus.core.designsystem.LocusDarkColors
 import dev.locus.core.designsystem.LocusLightColors
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.FixWithAgentLinks
+import dev.locus.core.designsystem.ProvideFixWithAgent
 import dev.locus.core.designsystem.ProvideSettingsLinks
 import java.io.File
 import org.junit.runner.RunWith
@@ -103,8 +105,9 @@ abstract class ScreenshotTest {
                 file = File(outputDir, "$shot.png"),
                 roborazziComposeOptions = options,
             ) {
-                // Settings links as in the app (tappable, so drawn enabled); a tap goes nowhere.
-                LocusTheme(darkTheme = v.dark) { ProvideSettingsLinks({}) { content() } }
+                // Settings links as in the app (tappable, so drawn enabled); a tap goes nowhere. "Fix with …" on failures
+                // as the app offers it, with a coding agent ready (docs/design/fix-with-agent.md).
+                LocusTheme(darkTheme = v.dark) { ProvideSettingsLinks({}) { ProvideFixWithAgent(SCREENSHOT_FIX_LINKS) { content() } } }
             }
             // Only a drawn image is checked: without record or verify, nothing was rendered.
             // A review render (another folder, another density) only reports: the baseline counts 1x renders.
@@ -162,3 +165,6 @@ abstract class ScreenshotTest {
         val density: String get() = System.getProperty("locus.screenshots.density")?.takeIf { it.isNotBlank() } ?: "mdpi"
     }
 }
+
+/** "Fix with …" in renders: a ready agent's name, and a tap that goes nowhere. */
+private val SCREENSHOT_FIX_LINKS = FixWithAgentLinks(kotlinx.coroutines.flow.MutableStateFlow("Codex"), fix = {})

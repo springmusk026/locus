@@ -813,4 +813,6 @@
     <string name="designsystem_linux_consent_agent_size">取决于智能体。安装时会逐步显示每个步骤。</string>
     <string name="designsystem_linux_consent_accept">我已了解，安装</string>
     <string name="designsystem_linux_consent_not_now">暂不</string>
+    <string name="designsystem_fix_with_agent">用 %1$s 修复</string>
+    <string name="designsystem_fix_with_locus">让 Locus 修复</string>
 </resources>

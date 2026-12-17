@@ -32,12 +32,16 @@ import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ExpandableRow
+import dev.locus.core.designsystem.FixWithAgentButton
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.agent.home.Connector
+import dev.locus.core.data.mcp.LocalLaunch
+import dev.locus.core.model.FixRequest
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 
@@ -206,12 +210,37 @@ internal fun LocalMcpRow(
                 when (health) {
                     // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
                     is LocalMcpHealth.Running, LocalMcpHealth.Starting -> TextButton(onClick = onStop) { Text(stringResource(R.string.library_localmcp_stop)) }
-                    else -> TextButton(onClick = onStart, enabled = entry.hasSecret) { Text(stringResource(if (health is LocalMcpHealth.Failed) R.string.library_action_try_again else R.string.library_localmcp_start)) }
+                    else -> {
+                        if (health is LocalMcpHealth.Failed) McpFixButton(c, local, health)
+                        TextButton(onClick = onStart, enabled = entry.hasSecret) { Text(stringResource(if (health is LocalMcpHealth.Failed) R.string.library_action_try_again else R.string.library_localmcp_start)) }
+                    }
                 }
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
             }
         }
     }
+}
+
+/**
+ * What "Fix with …" says about a local server that didn't start (docs/design/fix-with-agent.md): its command with its
+ * arguments (never its environment's values), the exit code when the reason has one, and the end of its stderr.
+ */
+internal fun mcpFixRequest(name: String, what: String, local: Connector.Local, failed: LocalMcpHealth.Failed) = FixRequest(
+    kind = FixRequest.Kind.MCP_SERVER,
+    what = "$name: $what",
+    command = LocalLaunch.commandLine(local),
+    exitCode = EXIT_CODE.find(failed.reason)?.groupValues?.get(1)?.toIntOrNull(),
+    log = failed.stderrTail,
+)
+
+private val EXIT_CODE = Regex("""code (-?\d+)""")
+
+/** A server that didn't start: "Fix with …" beside Try again (docs/design/fix-with-agent.md). */
+@Composable
+private fun McpFixButton(c: Connector, local: Connector.Local, health: LocalMcpHealth.Failed) {
+    val name = c.displayName(LocalResources.current)
+    val what = stringResource(R.string.library_localmcp_health_failed, health.reason)
+    FixWithAgentButton(FixRequest.Kind.MCP_SERVER, { mcpFixRequest(name, what, local, health) })
 }
 
 @Composable

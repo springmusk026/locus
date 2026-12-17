@@ -16,12 +16,14 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.FixWithAgentButton
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.model.FixRequest
 import dev.locus.feature.chat.R
 import kotlinx.coroutines.launch
 
@@ -112,12 +114,27 @@ private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actio
         AgentInstall.Result.LINUX_MISSING -> Banner(stringResource(R.string.agents_linux_missing_body), Tone.Critical) {
             TextButton(onClick = { actions.onDismissInstall(); actions.onOpenLinux() }) { Text(stringResource(R.string.agents_set_up_linux)) }
         }
-        AgentInstall.Result.FAILED -> Banner(stringResource(R.string.agents_install_failed_body), Tone.Critical) {
-            TextButton(onClick = { actions.onDismissInstall(); actions.onInstall(spec.id) }) { Text(stringResource(R.string.agents_try_again)) }
+        AgentInstall.Result.FAILED -> {
+            val what = stringResource(R.string.agents_install_failed, spec.name)
+            Banner(stringResource(R.string.agents_install_failed_body), Tone.Critical, actionsBelow = true) {
+                TextButton(onClick = { actions.onDismissInstall(); actions.onInstall(spec.id) }) { Text(stringResource(R.string.agents_try_again)) }
+                // A new chat with a draft about it (docs/design/fix-with-agent.md); the sheet closes so the chat is in front.
+                FixWithAgentButton(FixRequest.Kind.AGENT_INSTALL, { actions.onDismissInstall(); installFixRequest(spec, install, what) })
+            }
         }
         AgentInstall.Result.CANCELLED -> SupportingText(stringResource(R.string.agents_install_cancelled_body), style = LocusType.rowSupporting)
     }
 }
+
+/** What "Fix with …" says about a failed install: the step that failed, its exit code and the output so far. */
+internal fun installFixRequest(spec: ExternalAgentSpec, install: AgentInstall, what: String) = FixRequest(
+    kind = FixRequest.Kind.AGENT_INSTALL,
+    what = what,
+    command = spec.phoneInstall?.getOrNull(install.step - 1)?.command,
+    exitCode = install.exitCode,
+    log = install.log,
+    agentId = spec.id,
+)
 
 /** Lines of install output shown: the end, where an error is. */
 private const val LOG_LINES = 12
