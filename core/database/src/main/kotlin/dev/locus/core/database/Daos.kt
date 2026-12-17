@@ -816,6 +816,13 @@ interface TriggerEventDao {
     @Query("UPDATE trigger_events SET conversationId = :conversationId, outcome = :outcome, detail = :detail WHERE id = :id")
     suspend fun setRun(id: String, conversationId: String?, outcome: String?, detail: String?)
 
+    /**
+     * Marks [taskId]'s events whose run was started but hasn't begun (no chat yet) as [decision]: the task was
+     * turned off and their waiting runs cancelled, so they never will. Returns how many.
+     */
+    @Query("UPDATE trigger_events SET decision = :decision, detail = :detail WHERE taskId = :taskId AND decision IN ('FIRED', 'TEST') AND conversationId IS NULL")
+    suspend fun cancelWaiting(taskId: String, decision: String, detail: String?): Int
+
     /** Keeps [taskId]'s newest [keep] events. */
     @Query(
         "DELETE FROM trigger_events WHERE taskId = :taskId AND id NOT IN " +
@@ -833,16 +840,27 @@ interface ProposalDao {
     @Query("SELECT * FROM proposals WHERE id = :id")
     suspend fun get(id: String): ProposalEntity?
 
-    /** What Needs you lists: every proposal not dismissed, newest first (decided ones are filtered by the caller). */
-    @Query("SELECT * FROM proposals WHERE dismissed = 0 ORDER BY createdAt DESC, id DESC")
+    /** What Needs you lists: every proposal not dismissed and not settled (done or declined), newest first. */
+    @Query("SELECT * FROM proposals WHERE dismissed = 0 AND status NOT IN ('DONE', 'DECLINED') ORDER BY createdAt DESC, id DESC")
     fun observeOpen(): Flow<List<ProposalEntity>>
 
-    /** A proposal still waiting with exactly this call, in this chat: the run asked twice. */
+    /**
+     * A proposal still waiting with exactly this call, from this chat or from another run of the same task (each
+     * run of a task has a chat of its own): the run asked twice, or the task asks every run for what still waits.
+     */
     @Query(
-        "SELECT id FROM proposals WHERE conversationId = :conversationId AND toolName = :toolName AND argumentsJson = :argumentsJson " +
-            "AND status = 'PENDING' AND expiresAt > :now LIMIT 1",
+        "SELECT id FROM proposals WHERE (conversationId = :conversationId OR (:taskId IS NOT NULL AND taskId = :taskId)) " +
+            "AND toolName = :toolName AND argumentsJson = :argumentsJson AND status = 'PENDING' AND expiresAt > :now LIMIT 1",
     )
-    suspend fun pendingDuplicate(conversationId: String, toolName: String, argumentsJson: String, now: Long): String?
+    suspend fun pendingDuplicate(conversationId: String, taskId: String?, toolName: String, argumentsJson: String, now: Long): String?
+
+    /**
+     * Deletes proposals made before [before], long past their expiry, except one running now; returns how many. Done
+     * and declined ones are long off the list; failed, interrupted, restored and expired ones would otherwise stay
+     * on it until dismissed.
+     */
+    @Query("DELETE FROM proposals WHERE createdAt < :before AND status != 'RUNNING'")
+    suspend fun pruneSettled(before: Long): Int
 
     /** How many wait now (not expired). */
     @Query("SELECT COUNT(*) FROM proposals WHERE status = 'PENDING' AND expiresAt > :now")

@@ -11,6 +11,7 @@ import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.datastore.DataStoreFiles
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.model.FileTrees
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -64,6 +65,7 @@ class BackupManager @Inject constructor(
     /** Runs on the staged database before a restore is offered (docs/design/backup.md, "Restore"). */
     private val databaseCheck = RestoredDatabaseCheck()
     private val restoredProposals = RestoredProposals()
+    private val restoredTriggers = RestoredTriggers()
 
     /** A verified backup waiting for the user to confirm; the vault stays in memory only. */
     private var verified: ExtractedBackup? = null
@@ -92,7 +94,8 @@ class BackupManager @Inject constructor(
      */
     suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest =
         withContext(Dispatchers.IO) {
-            val scratch = File(context.cacheDir, "backup-${System.nanoTime()}").apply { mkdirs() }
+            sweepScratch()
+            val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}").apply { mkdirs() }
             try {
                 val snapshot = File(scratch, DatabaseBackup.NAME)
                 database.snapshotTo(snapshot)
@@ -148,7 +151,11 @@ class BackupManager @Inject constructor(
      * unpacked so far and the total from the manifest once it is known.
      */
     suspend fun verify(source: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest = withContext(Dispatchers.IO) {
-        discardVerified()
+        // An earlier restore's rollback that couldn't finish keeps its journal in the staging folder; a new stage
+        // there would be thrown away with it, and the user's previous files with it (docs/design/backup.md).
+        if (pending.swapInProgress()) throw BackupException(BackupError.RollbackPending)
+        verified = null
+        pending.discard()
         val maxSchema = database.schemaVersion()
         val context = currentCoroutineContext()
         try {
@@ -168,11 +175,39 @@ class BackupManager @Inject constructor(
         }
     }
 
-    /** Forgets a verified backup the user didn't restore. */
+    /**
+     * Forgets a verified backup the user didn't restore. Called from the main thread (closing the preview,
+     * leaving the screen): the stage, which can hold a whole workspace, is only renamed here and deleted on
+     * IO. An earlier swap's markers are never touched ([PendingRestore.setAside]).
+     */
     fun discardVerified() {
         verified = null
-        pending.discard()
+        val aside = runCatching { pending.setAside() }.getOrNull() ?: return
+        scope.launch(Dispatchers.IO) { FileTrees.delete(aside) }
     }
+
+    /**
+     * At startup, off the main thread: deletes what a process that died left behind, the unencrypted
+     * database snapshot of a backup that never finished included, and stages set aside but not yet deleted.
+     */
+    fun cleanUpAfterDeath() {
+        scope.launch(Dispatchers.IO) {
+            runCatching { sweepScratch() }
+            runCatching { pending.sweepDiscarded() }
+        }
+    }
+
+    /**
+     * Deletes backup scratch folders (each holds a plaintext snapshot of the database) left by an earlier
+     * process. Only ones from before this process started: a backup running now keeps its own.
+     */
+    private fun sweepScratch() {
+        context.cacheDir.listFiles { f -> f.name.startsWith(SCRATCH_PREFIX) && f.lastModified() < processStart }
+            ?.forEach { FileTrees.delete(it) }
+    }
+
+    /** When this process's backup manager was made; scratch folders older than this are from a process that died. */
+    private val processStart = System.currentTimeMillis()
 
     /**
      * Restores the verified backup on the next start, all of it or none of it, then restarts the app.
@@ -199,6 +234,8 @@ class BackupManager @Inject constructor(
                 // A backup is a snapshot: what it holds as waiting in Needs you may have run since. It comes back as
                 // something to read, never to run (docs/design/needs-you.md).
                 restoredProposals.retire(File(pending.staged, BackupArchive.DATABASE_ENTRY))
+                // Likewise its trigger cursors: events handled since the backup was made mustn't start runs again.
+                restoredTriggers.restart(File(pending.staged, BackupArchive.DATABASE_ENTRY), System.currentTimeMillis())
                 // The backup's permissions and connector approvals were sealed with the key of the
                 // phone it came from; seal them with this phone's, or they'd be reset at the next start.
                 integrity.sealRestored(File(pending.staged, BackupArchive.SETTINGS_ENTRY), File(pending.staged, BackupArchive.AGENT_HOME))
@@ -257,6 +294,11 @@ class BackupManager @Inject constructor(
 
     /** The user has seen the notice about a restore that didn't finish. */
     suspend fun dismissRestoreFailure() = withContext(Dispatchers.IO) { pending.clearFailure() }
+
+    private companion object {
+        /** Each backup's scratch folder in the cache: `backup-<n>`. */
+        const val SCRATCH_PREFIX = "backup-"
+    }
 
     private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Can't read the chosen file")
 

@@ -82,10 +82,43 @@ class PendingRestore internal constructor(
         confirmed.writeText(System.currentTimeMillis().toString())
     }
 
-    /** Throws away a stage that wasn't confirmed. */
+    /**
+     * Throws away a stage that wasn't confirmed. A swap's own markers stay: a `JOURNAL` is what lets the
+     * next start put the user's previous files back after a rollback that couldn't finish, and `COMMITTED`
+     * what lets it delete the old copies. Only the start that finishes the swap ([apply]) removes them.
+     */
     fun discard() {
-        FileTrees.delete(root)
+        if (!swapInProgress()) {
+            FileTrees.delete(root)
+            return
+        }
+        root.listFiles()?.filter { it.name != JOURNAL && it.name != COMMITTED }?.forEach { FileTrees.delete(it) }
     }
+
+    /**
+     * Moves an unconfirmed stage out of the way with one rename, so the caller can delete it off the main
+     * thread; it can hold a whole workspace. Returns where it went, or null when there's nothing to move, or
+     * a swap's markers are there (see [discard]: they're never moved). [sweepDiscarded] deletes what a process
+     * that died before deleting it left.
+     */
+    fun setAside(): File? {
+        if (!root.exists() || swapInProgress()) return null
+        val aside = File(root.path + DISCARDED + System.nanoTime())
+        return aside.takeIf { root.renameTo(it) }
+    }
+
+    /** Deletes stages [setAside] moved away whose deletion never finished (the process died first). */
+    fun sweepDiscarded() {
+        val prefix = root.name + DISCARDED
+        root.parentFile?.listFiles { f -> f.name.startsWith(prefix) }?.forEach { FileTrees.delete(it) }
+    }
+
+    /**
+     * True while an earlier swap left work for the next start: a rollback that couldn't finish (the
+     * user's previous files are still aside) or old copies to delete. A new restore waits until then:
+     * staging it would risk the files that rollback needs.
+     */
+    fun swapInProgress(): Boolean = journal.exists() || committed.exists()
 
     /**
      * Applies a confirmed stage, or finishes or rolls back a swap an earlier process left half-done.
@@ -287,6 +320,9 @@ class PendingRestore internal constructor(
         private const val JOURNAL = "JOURNAL"
         private const val COMMITTED = "COMMITTED"
         internal const val OLD_SUFFIX = ".restore-old"
+
+        /** What [setAside] appends to the stage's name, before a unique number. */
+        private const val DISCARDED = "-discarded-"
 
         private const val DB = "database"
         private const val SETTINGS = "settings"

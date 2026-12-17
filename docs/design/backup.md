@@ -106,12 +106,14 @@ Readers accept 10,000 to 10,000,000 iterations, so a crafted header can't stall 
    - The database file's SQLite header must carry the manifest's `user_version`.
    - Last, `PRAGMA quick_check` runs on the staged database (`RestoredDatabaseCheck`), with the same bundled SQLite Room uses. Any problem refuses the backup with its own message: "The database inside this backup … is damaged, so Locus won't restore it. Nothing on this phone has changed. Try an older backup." The encryption proves the file is the one that was written; it can't prove the database was sound when it was written, and a damaged one would otherwise show only after the swap, as missing chats or a crash. See "Checking the database" below.
    - Any failure deletes the stage; nothing current has been touched. The vault, if present, is held in memory only until the user confirms.
+   - Closing the preview or leaving the screen throws the stage away from the main thread, so it's only renamed there (`PendingRestore.setAside`, to `restore-discarded-<n>`) and deleted on IO; one a process death left behind is deleted at the next start (`BackupManager.cleanUpAfterDeath`). An earlier swap's `JOURNAL` or `COMMITTED` is never thrown away with it (#530): see "Applying a restore".
 4. **Versions.**
    - A newer file format, a database newer than the app's (`PRAGMA user_version` of the open database), or newer content (`manifest.contentVersion` above `BackupArchive.CONTENT_VERSION`: the settings or agent-home layout changed while the database didn't) is refused: "update Locus first". Content is refused rather than restored with a warning because this version would drop whatever fields it doesn't know, and the restore replaces the phone's own copy.
    - An older database is restored as-is. Room's migrations (v1 → current; v20 → v21 is a manual one that rebuilds `audit_log` and builds its search index, docs/design/search.md) upgrade it when it next opens, as for any app update. The search indexes' shadow tables are ordinary tables in the snapshot, and their rowids point at INTEGER PRIMARY KEY columns (`messages.seq`, `audit_log.seq`), which `VACUUM INTO` keeps, so a restored index still matches its rows.
 5. **Preview and confirm.** Created date, app version, database version and each part with its size. The text says what is replaced (database, settings, agent-home; the workspace only if included; keys only if included) and what is kept. Confirming is disabled while a chat, helper or scheduled run is active.
 6. **Apply.**
    - The vault (if included) is staged as `staged/vault.enc` by `SecretStore.writeVaultFile`: the vault's own file format (the same Tink keyset and the same associated data, the file name `secrets.enc`), read back once to check. The current vault isn't touched; the staged one is swapped in with everything else. (Until this was fixed the vault was written straight away, before the restart, so a restore that then rolled back had already replaced the keys.)
+   - On the staged database, waiting proposals are retired (docs/design/needs-you.md, "Backups") and each event trigger starts over from now (`RestoredTriggers`, #537): ntfy's cursor becomes the restore's time, the mailbox takes its newest message as the starting point at its next check, and the calendar skips entries due before the restore (`TriggerState.notBefore`). The backup's cursors are where the tasks stood when it was made; kept, the first check would run every message and mail handled since then again. A backup from before triggers has no such columns and is left byte for byte.
    - `noBackupFilesDir/restore-reschedule` is written, scheduled-task work is cancelled, a `CONFIRMED` marker is written, and the app restarts (`Intent.makeRestartActivityTask` and process exit). If anything here fails, the staged vault is deleted and the tasks are scheduled again straight away.
    - On the next start, `LocusApplication.attachBaseContext` calls `PendingRestore.apply()` before any ContentProvider, Room or DataStore opens the files. The swap is all-or-nothing; see "Applying a restore" below.
    - A stage without `CONFIRMED` is a cancelled preview and is deleted (so is a `READY` stage left by 0.1.2–0.1.3, which could never apply it and may be long out of date).
@@ -172,6 +174,7 @@ A crash before `COMMITTED` always rolls back rather than finishing: a part may h
 - The whole staging folder is deleted, `CONFIRMED` with it, so nothing is retried. The stage isn't kept for a retry: the vault and the verified manifest were only in the old process's memory, so trying again means picking the file and entering the password again, which stages it afresh.
 - `noBackupFilesDir/restore-failed` records the time, the reason and whether the rollback completed. It's outside the staging folder, so starting a new restore doesn't erase it.
 - If a target can't be put back, only `JOURNAL` is kept: the next start tries the rollback again (never the restore). If Room created an empty database there in the meantime, the rollback replaces it with the old one.
+- Nothing but the start that finishes it removes that `JOURNAL` (or a `COMMITTED` whose old copies aren't deleted yet). Throwing a stage away (`PendingRestore.discard`, `setAside`) leaves them, and a new restore is refused while they're there (`BackupError.RollbackPending`: "An earlier restore hasn't finished. Restart Locus so it can finish it, then restore."). Old copies a start couldn't delete after `COMMITTED` count too: a stage made meanwhile would be deleted with the folder when that start finishes. Before #530, leaving the Backup screen deleted the whole folder, journal included: the old files stayed aside as `.restore-old` for good, and the next restore deleted them as leftovers.
 
 Errors (as opposed to exceptions) aren't caught by `PendingRestore`: they're treated like the process dying, and the next start recovers from the markers.
 
@@ -187,6 +190,10 @@ Errors (as opposed to exceptions) aren't caught by `PendingRestore`: they're tre
 - a newer schema is refused and an older one accepted; a newer format is refused; a newer content version is refused (`BackupError.NewerContent`) even with a current database; the manifest must match the database;
 - unsafe zip paths, and an unconfirmed stage that is discarded.
 
+`RestoredTriggersTest.kt` restarts ntfy, mail and calendar triggers in a real staged database and leaves one from before triggers byte for byte.
+
+**Scratch.** A backup's `VACUUM INTO` snapshot is plaintext, in `cacheDir/backup-<n>`, deleted when the backup ends. One a process death left behind is deleted at the next start, and before each backup (only folders older than the running process, so a backup in progress keeps its own).
+
 `SnapshotWhileWritingTest.kt` takes a snapshot of a WAL database while its writer holds a write transaction open (and while a 30,000-row copy runs against a writer inserting) and checks that nothing waits or fails and the copy holds the committed rows only. `RestoredDatabaseCheckTest.kt` makes real databases with the bundled SQLite (a table with an index and an external-content FTS5 index, in WAL mode, copied with `VACUUM INTO`) and damages them at test time, so no binary fixtures are stored:
 - a sound database passes and is left byte for byte as it was, with no `-wal` or `-shm` beside it;
 - a page overwritten with junk, a damaged FTS5 index (every b-tree still valid), a file that only has the SQLite magic, and a missing file (not created) all fail;
@@ -198,7 +205,8 @@ The other backup tests use header-only fake databases, so they pass a check that
 - a failure at each step before `COMMITTED` leaves exactly the files from before, deletes the stage and records the failure; one after it still ends restored;
 - a simulated process death at each step recovers at the next start (rolled back before `COMMITTED`, finished after), and the start after that changes nothing;
 - a process death at each step of a rollback is rolled back again;
-- a rollback that can't finish keeps only the journal, and the next start completes it;
+- a rollback that can't finish keeps only the journal, and the next start completes it; leaving the Backup screen meanwhile (`discard`, `setAside`) keeps it too;
+- an unconfirmed stage set aside with one rename, and one left by a process death swept;
 - the vault swapped in on commit, put back (or removed, if the phone had none) on a rollback, and left alone by a backup without it;
 - the reschedule record staying until tasks are scheduled, whether the restore applied or rolled back, and its reason cleared when seen;
 - the copy fallback, and the failure record being set, cleared when seen and cleared by a later successful restore.

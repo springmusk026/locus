@@ -1261,6 +1261,7 @@
     <string name="settings_backup_error_newer_content">This backup\'s settings and files are from a newer version of Locus, which would lose some of them. Update Locus, then try again.</string>
     <string name="settings_backup_error_run_active">A task is running. Stop it first, then restore.</string>
     <string name="settings_backup_error_no_space">There isn\'t enough free space on this phone to restore this backup. Free some space, then try again.</string>
+    <string name="settings_backup_error_rollback_pending">An earlier restore hasn\'t finished. Restart Locus so it can finish it, then restore.</string>
     <string name="settings_backup_error_read">Couldn\'t read the file: %1$s</string>
     <string name="settings_backup_error_unknown">unknown error</string>
     <string name="settings_backup_failed_no_space">Backup failed: the phone ran out of space. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Delete the incomplete file where you saved it.</string>

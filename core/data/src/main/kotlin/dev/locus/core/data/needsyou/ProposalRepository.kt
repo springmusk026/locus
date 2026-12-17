@@ -25,7 +25,7 @@ class ProposalRepository(
 ) {
     @Inject constructor(dao: ProposalDao) : this(dao, System::currentTimeMillis, { UUID.randomUUID().toString() })
 
-    /** Every proposal not dismissed, newest first; decided ones are left to the caller to hide. */
+    /** Every proposal not dismissed and not settled (done or declined), newest first. */
     val open: Flow<List<Proposal>> = dao.observeOpen().map { rows -> rows.map(Proposal::of) }
 
     /** The sink an unattended run of [origin] records into. */
@@ -33,7 +33,9 @@ class ProposalRepository(
 
     suspend fun record(origin: ProposalOrigin, draft: ProposalDraft): ProposalReceipt {
         val now = clock()
-        dao.pendingDuplicate(draft.conversationId, draft.toolName, draft.argumentsJson, now)?.let { return ProposalReceipt.Recorded(it, duplicate = true) }
+        // The same call still waiting, from this run or an earlier run of the same task: one card, so it can't be approved twice.
+        dao.pendingDuplicate(draft.conversationId, origin.taskId, draft.toolName, draft.argumentsJson, now)
+            ?.let { return ProposalReceipt.Recorded(it, duplicate = true) }
         if (dao.pendingCount(now) >= Proposals.MAX_PENDING) {
             return ProposalReceipt.Refused("${Proposals.MAX_PENDING} proposals are already waiting for the user, the most Locus keeps.")
         }
@@ -42,10 +44,13 @@ class ProposalRepository(
         return ProposalReceipt.Recorded(id)
     }
 
-    /** Whether anything still waiting was proposed at or after [since]: a run that just proposed (TaskWorker folds its result notification into Needs you's). */
-    suspend fun proposedSince(since: Long): Boolean {
+    /**
+     * Whether chat [conversationId] proposed anything at or after [since] that still waits: a run that just proposed
+     * (TaskWorker folds that run's result notification into Needs you's). Another run's proposals don't count.
+     */
+    suspend fun proposedIn(conversationId: String, since: Long): Boolean {
         val now = clock()
-        return open.first().any { it.approvable(now) && it.createdAt >= since }
+        return open.first().any { it.conversationId == conversationId && it.approvable(now) && it.createdAt >= since }
     }
 
     /** The time proposals are stamped and expired by. */
@@ -69,8 +74,17 @@ class ProposalRepository(
         dao.dismiss(id)
     }
 
-    /** At startup: a proposal a dead process was running is never run again. */
+    /**
+     * At startup: a proposal a dead process was running is never run again, and ones made more than [KEEP_SETTLED_MS]
+     * ago (all expired by then, so none can run) are deleted, so the table doesn't grow with every run.
+     */
     suspend fun recoverInterrupted() {
         dao.interruptRunning("Locus was closed while it ran, so it may or may not have happened.")
+        dao.pruneSettled(clock() - KEEP_SETTLED_MS)
+    }
+
+    companion object {
+        /** How long a proposal is kept: well past the 7-day expiry, so nothing that could still run goes. */
+        const val KEEP_SETTLED_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

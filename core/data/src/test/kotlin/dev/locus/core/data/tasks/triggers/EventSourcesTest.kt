@@ -137,6 +137,17 @@ class EventSourcesTest {
     }
 
     @Test
+    fun `calendar - after a restore, entries due before it don't run`() = runTest {
+        // #537: the backup's handled list doesn't know what ran after it was made.
+        val cal = FakeCalendar(items = listOf(entry(1, 5), entry(2, 12)))
+        val trigger = TaskTrigger(TriggerSource.CALENDAR, minutesBefore = 10)
+        val restored = TriggerState().restarted(TriggerSource.CALENDAR, now - minute)
+        val poll = assertIs<Poll.Events>(CalendarEvents(cal).poll("t", trigger, restored, now + 2 * minute))
+        // Entry 1 was due 5 minutes before the restore; entry 2 a minute after it.
+        assertEquals(listOf("2:${now + 12 * minute}"), poll.events.map { it.key })
+    }
+
+    @Test
     fun `calendar - old keys are dropped so the state stays small`() = runTest {
         val old = "9:${now - 3 * 24 * 60 * minute}"
         val poll = assertIs<Poll.Events>(CalendarEvents(FakeCalendar()).poll("t", TaskTrigger(TriggerSource.CALENDAR), TriggerState(handled = listOf(old, "8:${now}")), now))

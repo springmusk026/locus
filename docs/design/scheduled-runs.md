@@ -79,6 +79,21 @@ is recorded on the task (`lastOutcome`: done, failed or stopped, plus the summar
 | The user turned the task off or deleted it | Stopped: the task was turned off | No |
 
 A stop is recorded under `NonCancellable` in the cancelled worker, then the cancellation is rethrown.
+
+**Turned off or deleted (#531).** `TaskRepository.setEnabled(false)` and `delete` cancel the schedule, the trigger
+watch and every run outside the schedule (`TaskWork.cancel(id, runs = true)`): the Run now work (`task-<id>-now`) and all work
+tagged `task-events-<id>`, waiting or running. Events whose run was waiting are marked "Task paused"
+(`TriggerEventDao.cancelWaiting`), since a cancelled run never starts to say so itself. Android gives a worker's
+stop reason only from Android 12; before it the reason is always unknown, so `ScheduledRun` also counts a run as
+turned off when its task is gone, or off now but on when the run started. A Run now of a task that was already off
+is then told apart only by Android's reason or the task being gone.
+
+**After the result is recorded.** Once the outcome is written (under `NonCancellable`, with the event's row), a stop
+while the notification or reach-me channels (ntfy, Telegram, …) are going out changes nothing recorded: only the
+claim is released when the task was turned off or deleted. Stopped by Android, the marker stays: WorkManager runs
+the work again, and that retry finds the prompt sent and the run recorded (`closeInterrupted` sees its chat is
+already the task's last run), so it ends without sending anything. Before, ReachMe's `runCatching` swallowed the
+cancellation and the next call landed in the stop handler, which recorded a finished run as "Stopped by Android".
 However it ends, the chat's run state stops saying it's a scheduled run's (`RunState.scheduled`), so the
 widget, waiting chats and the chat itself treat it as the user's chat again (#341).
 Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and over its last result.

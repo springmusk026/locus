@@ -213,7 +213,7 @@ class AgentHome(
     )
 
     fun skills(): List<Skill> {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS)) return emptyList()
         return loadSkills(skillsDir, draft = false)
     }
 
@@ -224,13 +224,13 @@ class AgentHome(
     }
 
     fun skill(name: String): Skill? {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS)) return null
         return namedDir(skillsDir, name)?.let { loadSkill(it, draft = false) }
     }
 
     /** A file bundled with active skill [name] (skill_read_file); null for a bad name or a path outside the skill's folder. */
     fun skillFile(name: String, path: String): String? {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS)) return null
         val root = namedDir(skillsDir, name) ?: return null
         val file = File(root, path).canonicalFile
         if (!file.path.startsWith(root.path + File.separator) || !file.isFile) return null
@@ -238,7 +238,7 @@ class AgentHome(
     }
 
     fun hasSkill(name: String): Boolean {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS)) return false
         return namedDir(skillsDir, name)?.let { File(it, "SKILL.md").isFile } == true
     }
 
@@ -246,7 +246,7 @@ class AgentHome(
 
     /** The bytes of a file in an active skill or a draft, for review; null outside the skill's folder. */
     fun skillFileBytes(name: String, path: String, draft: Boolean): ByteArray? {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS) && !draft) return null
         val root = namedDir(if (draft) skillDraftsDir else skillsDir, name) ?: return null
         val file = File(root, path).canonicalFile
         if (!file.path.startsWith(root.path + File.separator) || !file.isFile) return null
@@ -340,7 +340,7 @@ class AgentHome(
 
     /** [SkillManifest.contentHash] of a skill's files as they are now (read on demand: it reads every file). */
     fun skillContentHash(name: String, draft: Boolean): String? {
-        if (!draft) verify(InstructionSet.SKILLS)
+        if (!draft && !verify(InstructionSet.SKILLS)) return null
         val dir = namedDir(if (draft) skillDraftsDir else skillsDir, name) ?: return null
         val md = File(dir, "SKILL.md").takeIf { it.isFile }?.readText() ?: return null
         val files = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }
@@ -350,7 +350,7 @@ class AgentHome(
 
     /** The manifest of the active skill [name], for [dev.locus.core.agent.SkillScope]; null when there's no such skill. */
     fun skillManifest(name: String): SkillManifest? {
-        verify(InstructionSet.SKILLS)
+        if (!verify(InstructionSet.SKILLS)) return null
         val md = File(namedDir(skillsDir, name) ?: return null, "SKILL.md").takeIf { it.isFile }?.readText() ?: return null
         return SkillManifest.read(md).first
     }
@@ -358,14 +358,14 @@ class AgentHome(
     // ---- Connectors -----------------------------------------------------------------------------
 
     fun connectors(): List<Connector> {
-        checkConnectorSeal()
+        if (!checkConnectorSeal()) return emptyList()
         return loadConnectors(connectorsDir)
     }
 
     fun connectorDrafts(): List<Connector> = loadConnectors(connectorDraftsDir)
 
     fun connector(id: String): Connector? {
-        checkConnectorSeal()
+        if (!checkConnectorSeal()) return null
         return File(connectorsDir, "$id.json").takeIf { it.isFile }?.let(::parseConnector)
     }
 
@@ -373,7 +373,7 @@ class AgentHome(
     @Synchronized
     fun addConnector(connector: Connector) {
         connector.validate()
-        checkConnectorSeal()
+        requireConnectorSeal()
         val target = File(connectorsDir, "${connector.id}.json")
         if (target.exists()) archive(target, "connectors")
         target.writeText(json.encodeToString(Connector.serializer(), connector))
@@ -388,6 +388,8 @@ class AgentHome(
      */
     fun draftConnector(connector: Connector) {
         connector.validate()
+        // The checks below read the active connectors: they must be known, not hidden because the Keystore didn't answer.
+        requireConnectorSeal()
         val others = (connectors() + connectorDrafts()).filter { it.id != connector.id }
         connector.secretNames.forEach { name ->
             others.firstOrNull { name in it.secretNames }?.let {
@@ -405,7 +407,7 @@ class AgentHome(
 
     @Synchronized
     fun approveConnector(id: String) {
-        checkConnectorSeal()
+        requireConnectorSeal()
         val draft = File(connectorDraftsDir, "$id.json")
         val target = File(connectorsDir, "$id.json")
         if (target.exists()) archive(target, "connectors")
@@ -420,18 +422,25 @@ class AgentHome(
      * before every read and write of active connectors, so a write never seals what it didn't check.
      */
     @Synchronized
-    private fun checkConnectorSeal() {
-        val seal = connectorSeal ?: return
-        val unapproved = seal.unapproved(connectorsDir)
-        if (unapproved.isEmpty()) return
-        unapproved.forEach { id ->
-            val file = File(connectorsDir, "$id.json")
-            val draft = File(connectorDraftsDir, "$id.json")
-            archive(file, "connectors")
-            if (draft.exists() || !file.renameTo(draft)) file.delete()
+    private fun checkConnectorSeal(): Boolean {
+        // The Keystore can't be used just now (null): nothing is known. The connectors stay where they are, unused until it can.
+        val unapproved = connectorSeal?.let { it.unapprovedOrUnknown(connectorsDir) ?: return false }
+        if (!unapproved.isNullOrEmpty()) {
+            unapproved.forEach { id ->
+                val file = File(connectorsDir, "$id.json")
+                val draft = File(connectorDraftsDir, "$id.json")
+                archive(file, "connectors")
+                if (draft.exists() || !file.renameTo(draft)) file.delete()
+            }
+            connectorSeal?.write(connectorsDir)
+            connectorSeal?.report(unapproved)
         }
-        seal.write(connectorsDir)
-        seal.report(unapproved)
+        return true
+    }
+
+    /** [checkConnectorSeal] before a change, which is then sealed: refused while the Keystore can't be used. */
+    private fun requireConnectorSeal() {
+        check(checkConnectorSeal()) { KEY_UNAVAILABLE }
     }
 
     fun rejectConnector(id: String) {
@@ -440,7 +449,7 @@ class AgentHome(
 
     @Synchronized
     fun removeConnector(id: String) {
-        checkConnectorSeal()
+        requireConnectorSeal()
         val file = File(connectorsDir, "$id.json")
         if (file.exists()) archive(file, "connectors")
         file.delete()
@@ -478,7 +487,7 @@ class AgentHome(
     )
 
     fun agents(): List<AgentDefinition> {
-        verify(InstructionSet.HELPERS)
+        if (!verify(InstructionSet.HELPERS)) return emptyList()
         return loadAgents(agentsDir, draft = false)
     }
 
@@ -489,7 +498,7 @@ class AgentHome(
     }
 
     fun agent(name: String): AgentDefinition? {
-        verify(InstructionSet.HELPERS)
+        if (!verify(InstructionSet.HELPERS)) return null
         return namedDir(agentsDir, name)?.let { loadAgent(it, draft = false) }
     }
 
@@ -570,7 +579,7 @@ class AgentHome(
 
     /** A persona file as the user last approved it; a version changed outside Locus is never returned ([personaChanges]). */
     fun readPersona(file: PersonaFile): String {
-        verify(InstructionSet.PERSONA)
+        if (!verify(InstructionSet.PERSONA)) return ""
         return File(dir, file.fileName).takeIf { it.isFile && !FileTrees.isLink(it) }?.readText()?.trim().orEmpty()
     }
 
@@ -789,21 +798,27 @@ class AgentHome(
      * the approved copy is put back when one was kept and still matches the seal, and the user is told.
      * Runs before every read and write of the set, so a write never seals what it didn't check.
      */
-    private fun verify(set: InstructionSet) {
-        val seal = instructionSeal ?: return
-        synchronized(instructionLock) {
-            val check = seal.check(set, dir)
-            if (check.changed.isEmpty()) return
-            check.changed.forEach { name ->
-                // Fail closed: if it can't be held for review, it's removed rather than left in use.
-                runCatching { holdChanged(set, name, check.approved[name]) }
-                    .onFailure { FileTrees.delete(File(set.base(dir), name)) }
-            }
-            // If the Keystore can't seal right now, what's left is still safe (nothing changed is in
-            // use); the next check holds anything new again. Reads must not fail because of it.
-            runCatching { seal.write(set, dir) }
-            seal.report(set, check.changed)
+    private fun verify(set: InstructionSet): Boolean {
+        val seal = instructionSeal ?: return true
+        // The Keystore can't be used just now (null): nothing is known, so nothing is held for review and the set
+        // isn't used until it can be checked (the caller reads nothing). The next read checks again.
+        val check = synchronized(instructionLock) {
+            seal.checkOrUnknown(set, dir)?.also { if (it.changed.isNotEmpty()) hold(set, seal, it) }
         }
+        return check != null
+    }
+
+    /** Holds what [check] found changed in [set] for review, puts the approved copies back, reseals and reports it. */
+    private fun hold(set: InstructionSet, seal: InstructionSeal, check: InstructionSeal.Check) {
+        check.changed.forEach { name ->
+            // Fail closed: if it can't be held for review, it's removed rather than left in use.
+            runCatching { holdChanged(set, name, check.approved[name]) }
+                .onFailure { FileTrees.delete(File(set.base(dir), name)) }
+        }
+        // If the Keystore can't seal right now, what's left is still safe (nothing changed is in
+        // use); the next check holds anything new again. Reads must not fail because of it.
+        runCatching { seal.write(set, dir) }
+        seal.report(set, check.changed)
     }
 
     private fun holdChanged(set: InstructionSet, name: String, approvedHash: String?) {
@@ -831,7 +846,7 @@ class AgentHome(
 
     /** Runs [block], which changes [set], after checking the set, and seals the result. */
     private fun <T> changing(set: InstructionSet, block: () -> T): T = synchronized(instructionLock) {
-        verify(set)
+        check(verify(set)) { KEY_UNAVAILABLE }
         val result = block()
         instructionSeal?.write(set, dir)
         result
@@ -842,6 +857,9 @@ class AgentHome(
         val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
         const val DEFAULT_NAME = "Locus"
+
+        /** Why a change to sealed connectors or instructions is refused while the Keystore can't be used. */
+        const val KEY_UNAVAILABLE = "Locus can't check its sealed settings right now (the Android Keystore didn't answer). Try again in a moment."
 
         /** The most of a project's instructions that goes into a prompt, before the budget. */
         const val PROJECT_INSTRUCTIONS_MAX = 16_000

@@ -260,6 +260,45 @@ class RestoreSwapTest {
     }
 
     @Test
+    fun `leaving the restore screen keeps the journal a rollback that couldn't finish still needs`() {
+        // #530: closing Backup (discardVerified) deleted the whole staging folder, journal included, so the
+        // user's previous files stayed aside for good and the next restore deleted them.
+        val (_, commit) = measure(::fullWorld)
+        val w = fullWorld()
+        val before = w.snapshot()
+        w.stageBackup()
+        assertFalse(w.restore(FaultFs(setOf(commit, commit + 1))).apply())
+        assertTrue(w.restore().swapInProgress())
+
+        // The user opens Backup and leaves it: both ways a stage is thrown away leave the journal.
+        assertNull(w.restore().setAside())
+        w.restore().discard()
+        assertEquals(listOf("JOURNAL"), File(w.root, "no_backup/restore").list()?.toList())
+        assertTrue(w.restore().swapInProgress())
+
+        // So the next start still puts everything back.
+        assertFalse(w.restore().apply())
+        assertEquals(before, w.snapshot())
+        assertFalse(w.restore().swapInProgress())
+    }
+
+    @Test
+    fun `an unconfirmed stage is set aside with one rename and swept if its deletion never finished`() {
+        val w = fullWorld()
+        val r = w.restore()
+        File(r.staged, "${BackupArchive.WORKSPACE}/big.bin").write("a workspace")
+        val aside = assertNotNull(r.setAside())
+        assertFalse(File(w.root, "no_backup/restore").exists())
+        assertEquals("a workspace", File(aside, "staged/${BackupArchive.WORKSPACE}/big.bin").readText())
+        // The process died before deleting it: the next start's sweep does, and nothing else in no_backup.
+        r.failureFile.write("kept")
+        r.sweepDiscarded()
+        assertFalse(aside.exists())
+        assertTrue(r.failureFile.exists())
+        assertNull(r.setAside())
+    }
+
+    @Test
     fun `the vault is swapped and rolled back with everything else`() {
         val (_, commit) = measure(::fullWorld)
         // Fails at the commit, when every part (the vault too) has moved in: all of it goes back.

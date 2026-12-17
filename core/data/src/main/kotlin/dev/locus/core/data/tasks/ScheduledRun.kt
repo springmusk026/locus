@@ -186,6 +186,8 @@ class ScheduledRun @Inject constructor(
         // Written before the prompt goes out: from here on, a retry of this work never sends it again.
         // False only if a run took over this claim as stale, which no live worker lets happen; leave it to that run.
         if (!tasks.markSent(taskId, workId, conversation.id)) return Result.SKIPPED
+        // Set once the outcome is recorded: a stop after that (while the result goes out) doesn't record the run again.
+        var recorded = false
         // Everything from here is inside the try: a failure preparing the event (its row, the vault read that scrubs it)
         // fails the run and releases the claim, rather than holding the task until the marker goes stale.
         try {
@@ -209,21 +211,29 @@ class ScheduledRun @Inject constructor(
                 run.outcome != TaskOutcome.DONE -> TaskRunOutcome.STOPPED to run.endLine.orEmpty()
                 else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
             }
-            tasks.recordRun(taskId, conversation.id, summary, outcome)
-            eventId?.let { tasks.recordEventRun(it, conversation.id, outcome, plain(summary)) }
+            withContext(NonCancellable) {
+                tasks.recordRun(taskId, conversation.id, summary, outcome)
+                eventId?.let { tasks.recordEventRun(it, conversation.id, outcome, plain(summary)) }
+            }
+            recorded = true
             // Taken over: the user is in the chat, which says so; a notification only if they've left Locus since.
             val takenOver = run?.takenOver == true
             if (!takenOver || !onScreen()) notify(titleText(task.title, outcome), withReceipt(plain(summary), conversation.id), conversation.id)
             // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
-            // ReachMe catches each channel's failure; this guards the rest. Not for a run the user took over: they were there.
-            if (!takenOver) runCatching { ReachMe.send(http, secrets, title(task.title, outcome), summary) }
+            // ReachMe catches each channel's failure; this guards the rest, but never a stop. Not for a run the user took over: they were there.
+            if (!takenOver) reachMe(title(task.title, outcome), summary)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
-            tasks.clearMarker(taskId, workId)
+            withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
             return if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 val reason = stopReason()
-                if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP) {
+                if (recorded) {
+                    // Stopped while its result went out: the run is done and recorded. Turned off or deleted, nothing
+                    // retries this work, so the claim goes. Stopped by Android, WorkManager runs this work again: the
+                    // marker stays, so that retry finds its run already sent and recorded and ends without sending it again.
+                    if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) tasks.clearMarker(taskId, workId)
+                } else if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) {
                     // Turned off or deleted: nothing will retry this work, so the marker goes too.
                     tasks.recordRun(taskId, conversation.id, "Stopped: the task was turned off.", TaskRunOutcome.STOPPED)
                     eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.STOPPED, "Stopped: the task was turned off.") }
@@ -244,6 +254,27 @@ class ScheduledRun @Inject constructor(
             notify(titleText(task.title, TaskRunOutcome.FAILED), withReceipt(summary, conversation.id), conversation.id)
             tasks.clearMarker(taskId, workId)
             return Result.FAILED
+        }
+    }
+
+    /**
+     * Whether the user turned [taskId] off or deleted it while this run of [before] was going. Android below 12
+     * gives no stop reason, so the task row tells: gone, or off when it was on as the run started. A Run now of a
+     * task that was already off can only tell from Android's reason, or from the task being gone.
+     */
+    private suspend fun turnedOffSince(taskId: String, before: dev.locus.core.database.ScheduledTaskEntity): Boolean {
+        val now = tasks.get(taskId) ?: return true
+        return before.enabled && !now.enabled
+    }
+
+    /** Sends the result to the reach-me channels. A failure is left there (the run is recorded); a stop is not swallowed. */
+    private suspend fun reachMe(title: String, summary: String) {
+        try {
+            ReachMe.send(http, secrets, title, summary)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Nothing more to tell: the run and its notification are recorded.
         }
     }
 
