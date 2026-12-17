@@ -126,16 +126,20 @@ What the servers accept:
 
 What Locus does now, all while it builds the request, so chats saved by earlier versions need no change:
 
-- **Chat Completions** (`EmptyContent`, `OpenAiChatModel.toWireMessages`): an assistant turn with no text
-  (or only whitespace) and no calls is left out; so is a user message with no text and no attachments. An
-  empty tool result says "(no output)", as a project rule's empty output does. A tool-call-only turn keeps
-  `content: null`, the spec's form, so a chat with no empty turns is sent byte for byte as before and its
-  prompt cache still hits.
+- **Chat Completions and on-device** (`EmptyContent.sendable`, `OpenAiChatModel.toWireMessages`, `GgufWire`,
+  `OnDeviceChatModel`): an assistant turn with no text (or only whitespace) and no calls is left out; so is a
+  user message with no text and no attachments. A user message the dropped turn would leave right after
+  another one joins it, with a blank line between, so the roles still alternate where they did (Gemma and
+  Mistral chat templates refuse two user turns in a row). An empty tool result says "(no output)", as a
+  project rule's empty output does. A tool-call-only turn keeps `content: null`, the spec's form, and text
+  before a call goes as stored, whitespace too, so a chat with no empty turns is sent byte for byte as
+  before and its prompt cache still hits.
 - **Anthropic** sends no blank text block (the API refuses them); **Responses** sends no empty
   `input_text` and no blank assistant message.
-- **One retry in the strict shape.** A 400 or 422 whose text says `content_required`, "content is
-  required", "empty content" or "must not be empty" is sent once more with `content: ""` on tool-call-only
-  turns and consecutive user messages merged. It is checked after the usage, effort and cache retries and
+- **One retry in the strict shape.** A 400 or 422 whose text says `content_required` or "content is
+  required", or "empty content" or "must not be empty" about a message (not about the tools or a schema),
+  is sent once more with `content: ""` on tool-call-only turns (whitespace alone counts as none there) and
+  all consecutive user messages merged. It is checked after the usage, effort and cache retries and
   before the strict-schema one, whose words it doesn't share. The reply then carries `Part.StrictContent`,
   and a chat with that record in its request keeps the strict shape (after a summary drops the record from
   the request, one refusal brings it back). Refused again, the banner says the provider refused a message
@@ -144,8 +148,10 @@ What Locus does now, all while it builds the request, so chats saved by earlier 
   refusal or a paused turn: the reply is kept for its reasoning only, with no format or payload so no
   adapter sends it, and the request goes once more. A second one ends the run with "… returned only its
   reasoning, no answer" (or "an empty reply" when it showed none), Try again, and Regenerate on the turn.
-  Right after the completion check's note it means the model has nothing to add: the task is done and the
-  empty reply isn't kept.
+  One cut off by the output limit isn't asked again, since the same request would hit it again: it fails
+  at once with "reached its output limit before it gave an answer". A strict-shape record stays on the kept
+  turn. Right after the completion check's note it means the model has nothing to add: the task is done
+  with the answer before the note, and the thought is kept after it.
 
 ## The run in question: what code and docs say, and what's still unknown
 

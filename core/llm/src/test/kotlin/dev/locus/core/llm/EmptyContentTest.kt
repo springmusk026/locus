@@ -48,21 +48,22 @@ class EmptyContentTest {
     private fun JsonObject.content() = this["content"]
 
     @Test
-    fun `a stored reasoning-only turn is not sent, and the note after it follows the user's message`() {
+    fun `a stored reasoning-only turn is not sent, and the note after it joins the user's message`() {
         // The 0.3.0 shape: the reply's only part is its reasoning, which forModel strips.
         val history = listOf(user("u", "hi"), assistant("a", Part.Reasoning("Let me think about it…", 900)), user("n", note))
         val wire = model.toWireMessages(history.map { it.forModel() })
 
-        assertEquals(listOf("user", "user"), wire.map { it.role() })
-        assertEquals(note, wire[1].content()!!.jsonPrimitive.content)
-        assertTrue(wire.none { it.role() == "assistant" })
+        // One user message, so the roles still alternate where the dropped turn stood (Gemma and Mistral templates insist).
+        assertEquals(listOf("user"), wire.map { it.role() })
+        assertEquals("hi$note", wire.single().content()!!.jsonPrimitive.content, "the note brings its own blank line")
     }
 
     @Test
     fun `assistant turns with blank or whitespace-only text and no calls are dropped`() {
         for (text in listOf("", "\n\n", "  ")) {
             val wire = model.toWireMessages(listOf(user("u", "hi"), assistant("a", Part.Text(text)), user("v", "and?")))
-            assertEquals(listOf("user", "user"), wire.map { it.role() }, "text ${text.length} chars")
+            assertEquals(listOf("user"), wire.map { it.role() }, "text ${text.length} chars")
+            assertEquals("hi\n\nand?", wire.single().content()!!.jsonPrimitive.content)
         }
     }
 
@@ -71,8 +72,11 @@ class EmptyContentTest {
         val call = Part.ToolCall("call_a", "list_files", "{}")
         val history = listOf(user("u", "hi"), assistant("a", Part.Text("\n\n"), call), results("t", Part.ToolResult("call_a", "list_files", "a.txt")))
 
-        assertEquals(JsonNull, model.toWireMessages(history)[1].content(), "whitespace before a call is no text")
-        assertEquals(JsonPrimitive(""), model.toWireMessages(history, strictContent = true)[1].content())
+        assertEquals(JsonPrimitive("\n\n"), model.toWireMessages(history)[1].content(), "sent as stored, so the chat keeps its bytes")
+        assertEquals(JsonPrimitive(""), model.toWireMessages(history, strictContent = true)[1].content(), "whitespace alone is no text in the strict shape")
+        val bare = listOf(user("u", "hi"), assistant("a", call), results("t", Part.ToolResult("call_a", "list_files", "a.txt")))
+        assertEquals(JsonNull, model.toWireMessages(bare)[1].content())
+        assertEquals(JsonPrimitive(""), model.toWireMessages(bare, strictContent = true)[1].content())
         assertEquals("call_a", model.toWireMessages(history, strictContent = true)[1]["tool_calls"]!!.jsonArray[0].jsonObject["id"]!!.jsonPrimitive.content)
     }
 
@@ -103,12 +107,13 @@ class EmptyContentTest {
     }
 
     @Test
-    fun `the strict shape merges consecutive user messages`() {
-        val history = listOf(user("u", "hi"), assistant("a", Part.Reasoning("…")), user("n", note))
-        val wire = model.toWireMessages(history.map { it.forModel() }, strictContent = true)
+    fun `the strict shape merges consecutive user messages, the default keeps them`() {
+        val history = listOf(user("u", "hi"), user("v", "are you there?"))
+        assertEquals(2, model.toWireMessages(history).size, "a chat with no empty turns keeps its messages")
+        val wire = model.toWireMessages(history, strictContent = true)
 
         assertEquals("user", wire.single().role())
-        assertEquals("hi\n\n$note", wire.single().content()!!.jsonPrimitive.content)
+        assertEquals("hi\n\nare you there?", wire.single().content()!!.jsonPrimitive.content)
         // Parts on either side: the text becomes a text part before them.
         val merged = EmptyContent.mergeUsers(
             listOf(
@@ -125,6 +130,9 @@ class EmptyContentTest {
             user("u", "hi"),
             assistant("a", Part.Text("Let me look."), Part.ToolCall("call_a", "list_files", "{}")),
             results("t", Part.ToolResult("call_a", "list_files", "a.txt")),
+            // Qwen's whitespace before a call: sent as stored.
+            assistant("w", Part.Text("\n\n"), Part.ToolCall("call_w", "list_files", "{}")),
+            results("tw", Part.ToolResult("call_w", "list_files", "b.txt")),
             assistant("b", Part.ToolCall("call_b", "read_file", "{}")),
             results("r", Part.ToolResult("call_b", "read_file", "x")),
             assistant("c", Part.Text("Done.")),
@@ -137,6 +145,8 @@ class EmptyContentTest {
             """[{"role":"user","content":"hi"},""" +
                 """{"role":"assistant","content":"Let me look.","tool_calls":[{"id":"call_a","type":"function","function":{"name":"list_files","arguments":"{}"}}]},""" +
                 """{"role":"tool","tool_call_id":"call_a","content":"a.txt"},""" +
+                """{"role":"assistant","content":"\n\n","tool_calls":[{"id":"call_w","type":"function","function":{"name":"list_files","arguments":"{}"}}]},""" +
+                """{"role":"tool","tool_call_id":"call_w","content":"b.txt"},""" +
                 """{"role":"assistant","content":null,"tool_calls":[{"id":"call_b","type":"function","function":{"name":"read_file","arguments":"{}"}}]},""" +
                 """{"role":"tool","tool_call_id":"call_b","content":"x"},""" +
                 """{"role":"assistant","content":"Done."},""" +
@@ -164,6 +174,8 @@ class EmptyContentTest {
         assertTrue(EmptyContent.refuses("empty content in message 4"))
         assertFalse(EmptyContent.refuses("""{"error":{"message":"Invalid schema for function 'x': 'minimum' is not supported"}}"""))
         assertFalse(EmptyContent.refuses("""{"error":{"message":"Unrecognized request argument supplied: stream_options"}}"""))
+        assertFalse(EmptyContent.refuses("tools[3].function.description must not be empty"), "a tool's schema, not a message")
+        assertFalse(EmptyContent.refuses("Invalid schema: 'enum' must not be empty"))
     }
 
     // ---- The one retry in the strict shape ------------------------------------------------------------
@@ -307,12 +319,13 @@ class EmptyContentTest {
     }
 
     @Test
-    fun `Responses gets no empty input_text and no blank assistant message`() {
+    fun `Responses gets no empty input_text and no empty assistant message`() {
         val responses = OpenAiResponsesModel(HttpClient(MockEngine { respond("") }), config.copy(format = ApiFormat.OPENAI_RESPONSES, model = "gpt-5.2"), "k")
         val items = responses.toInputItems(
             listOf(
                 user("u", "hi"),
-                assistant("a", Part.Text("  "), format = ApiFormat.OPENAI_CHAT),
+                // A reply kept only for its reasoning: no format, no text.
+                assistant("a", Part.Reasoning("…"), format = null).forModel(),
                 Message("e", "c", Role.USER, listOf(Part.Text("")), 0),
                 user("v", "and?"),
             ),

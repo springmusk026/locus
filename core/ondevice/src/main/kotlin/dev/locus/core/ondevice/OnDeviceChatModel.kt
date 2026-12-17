@@ -419,13 +419,15 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
     override val format = ApiFormat.ON_DEVICE
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+        // Turns with nothing in them (a reply that was only reasoning, #494) are left out, as every adapter does.
+        val messages = dev.locus.core.llm.EmptyContent.sendable(request.messages)
         engines.withEngine(modelId) { engine, backend ->
             // Photos go to the model only with the newest user message; older ones are referenced by path.
-            val lastUser = request.messages.indexOfLast { it.role == Role.USER }
+            val lastUser = messages.indexOfLast { it.role == Role.USER }
             val tools = OnDeviceText.tools(request)
             val light = engines.lightMode.value
             val key = configKey(request.system, tools) + if (light) "\u0000light" else ""
-            val turns = request.messages.map(TurnKey::of)
+            val turns = messages.map(TurnKey::of)
 
             // Reuse the conversation from the previous step when it has seen exactly this transcript
             // except the newest message: only that message is prefilled, the rest is already in its
@@ -439,9 +441,9 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
             val last: com.google.ai.edge.litertlm.Message
             if (reuse != null) {
                 conversation = reuse.conversation
-                last = toLiteRt(request.messages.last(), withImages = request.messages.lastIndex == lastUser).single()
+                last = toLiteRt(messages.last(), withImages = messages.lastIndex == lastUser).single()
             } else {
-                val history = request.messages.flatMapIndexed { i, m -> toLiteRt(m, withImages = i == lastUser) }
+                val history = messages.flatMapIndexed { i, m -> toLiteRt(m, withImages = i == lastUser) }
                 last = history.lastOrNull() ?: throw LlmException("Nothing to send.")
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(request.system),
@@ -537,7 +539,7 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                     ?: SpeedMath.estimate(backend, pieces, firstTokenMs, totalMs, kvBefore, kvAfter)
                 android.util.Log.i(
                     TAG,
-                    "turn done: backend=$backend reused=${reuse != null} history=${request.messages.size} firstToken=${firstTokenMs}ms " +
+                    "turn done: backend=$backend reused=${reuse != null} history=${messages.size} firstToken=${firstTokenMs}ms " +
                         "total=${totalMs}ms kvTokens=$kvBefore→$kvAfter pieces=$pieces speed=$speed " +
                         "text=${text.length} calls=${calls.size} channels=${channels.mapValues { it.value.length }}",
                 )

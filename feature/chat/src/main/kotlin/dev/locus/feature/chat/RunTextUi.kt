@@ -102,6 +102,7 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> s(R.string.chat_error_empty_content_refused, v[0], v[1])
         LlmErrorText.Kind.REASONING_ONLY -> s(R.string.chat_error_reasoning_only, v[0])
         LlmErrorText.Kind.EMPTY_REPLY -> s(R.string.chat_error_empty_reply, v[0])
+        LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> s(R.string.chat_error_output_limit_no_answer, v[0])
     }
 }
 

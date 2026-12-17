@@ -27,15 +27,21 @@ object EmptyContent {
     const val NO_OUTPUT = "(no output)"
 
     /**
-     * Words in a 400 or 422 that blame an empty message: UncensoredLabs' `content_required`, "content is required",
-     * "empty content", and Moonshot's "must not be empty" (LiteLLM `llms/moonshot/chat/transformation.py`). Checked
-     * after the usage, effort and cache retries, before the strict-schema one ([StrictFallback]), whose words
-     * ("strict", "schema", "not supported" …) none of these contain.
+     * Words in a 400 or 422 that blame an empty message: UncensoredLabs' `content_required` and "content is
+     * required"; "empty content" and Moonshot's "must not be empty" (LiteLLM `llms/moonshot/chat/transformation.py`)
+     * only when the error is about a message or its content and not about the tools, since "tools[3].function.description
+     * must not be empty" or "'enum' must not be empty" are schema errors the strict shape can't fix. Checked after the
+     * usage, effort and cache retries, before the strict-schema one ([StrictFallback]).
      */
-    private val SIGNS = listOf("content_required", "content is required", "empty content", "must not be empty")
+    private val SIGNS = listOf("content_required", "content is required")
+    private val LOOSE_SIGNS = listOf("empty content", "must not be empty")
 
     /** Whether the error text of a 400 or 422 says a message had no content. */
-    fun refuses(errorText: String): Boolean = errorText.lowercase().let { text -> SIGNS.any { it in text } }
+    fun refuses(errorText: String): Boolean {
+        val text = errorText.lowercase()
+        if (SIGNS.any { it in text }) return true
+        return LOOSE_SIGNS.any { it in text } && ("message" in text || "content" in text) && "tool" !in text && "schema" !in text
+    }
 
     /**
      * The failure for an empty-message refusal that came back from the strict shape too: what happened, in words,
@@ -55,11 +61,34 @@ object EmptyContent {
 
     /**
      * [messages] without the turns that carry nothing ([isEmptyAssistant], [isEmptyUser]): the same list when
-     * there are none. For adapters that rebuild every turn from its parts (Chat Completions); one that replays a
-     * turn's own payload keeps those turns as they were sent.
+     * there are none, so the request's bytes don't change. A user message that a dropped turn would leave right
+     * after another user message joins it (a blank line between), so the roles still alternate where they did:
+     * chat templates such as Gemma's and Mistral's refuse two user turns in a row. For adapters that rebuild every
+     * turn from its parts (Chat Completions, on-device); one that replays a turn's own payload keeps those turns.
      */
-    fun sendable(messages: List<Message>): List<Message> =
-        if (messages.none { isEmptyAssistant(it) || isEmptyUser(it) }) messages else messages.filterNot { isEmptyAssistant(it) || isEmptyUser(it) }
+    fun sendable(messages: List<Message>): List<Message> {
+        if (messages.none(::isEmpty)) return messages
+        val kept = ArrayList<Message>(messages.size)
+        var dropped = false
+        for (message in messages) {
+            val last = kept.lastOrNull()
+            when {
+                isEmpty(message) -> dropped = true
+                dropped && last != null && last.role == Role.USER && message.role == Role.USER -> kept[kept.lastIndex] = joined(last, message)
+                else -> kept += message
+            }
+            if (!isEmpty(message)) dropped = false
+        }
+        return kept
+    }
+
+    private fun isEmpty(message: Message) = isEmptyAssistant(message) || isEmptyUser(message)
+
+    /** [next]'s parts after [first]'s, with a blank line between their texts unless [next] starts with one (Locus's notes do). */
+    private fun joined(first: Message, next: Message): Message {
+        val gap = if (next.text.startsWith("\n")) emptyList() else listOf(Part.Text("\n\n"))
+        return first.copy(parts = first.parts + gap + next.parts)
+    }
 
     /** A tool result's text as sent: [NO_OUTPUT] for one that is empty or only whitespace. */
     fun toolOutput(content: String): String = content.ifBlank { NO_OUTPUT }

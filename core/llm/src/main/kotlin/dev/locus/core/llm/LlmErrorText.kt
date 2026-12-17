@@ -109,6 +109,9 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
 
         /** The model's label: its reply had nothing in it, twice. */
         EMPTY_REPLY,
+
+        /** The model's label: its reply reached the output limit before any answer. */
+        OUTPUT_LIMIT_NO_ANSWER,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -169,6 +172,7 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
                     "again in the strictest form, and it still refused. Another model can carry on with this chat, or start a new one."
             Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
             Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
+            Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
         }
     }
 

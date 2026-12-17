@@ -28,4 +28,10 @@ internal object EmptyReply {
         val text = LlmErrorText(if (reasoned) LlmErrorText.Kind.REASONING_ONLY else LlmErrorText.Kind.EMPTY_REPLY, listOf(label))
         return Outcome.Failed(text.english, LlmException(text.english, text = text), servedBy.first, servedBy.second)
     }
+
+    /** A reply cut off by the output limit with nothing to show: not asked again, since the same request would hit it again. */
+    fun cutOff(label: String, servedBy: Pair<String?, String?>): Outcome.Failed {
+        val text = LlmErrorText(LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER, listOf(label))
+        return Outcome.Failed(text.english, LlmException(text.english, text = text), servedBy.first, servedBy.second)
+    }
 }

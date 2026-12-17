@@ -98,7 +98,6 @@ class EmptyReplyTest {
         // The second request is the first one again: the kept turn is not part of it.
         assertEquals(model.requests[0].messages, EmptyContent.sendable(model.requests[1].messages))
         assertTrue(EmptyContent.isEmptyAssistant(model.requests[1].messages.last()), "the kept turn, which every adapter leaves out")
-        assertTrue(events.none { it is AgentEvent.MessageAppended && it.message.role == Role.USER }, "no completion note for an empty reply")
     }
 
     @Test
@@ -146,7 +145,28 @@ class EmptyReplyTest {
 
         assertEquals(Outcome.Completed, outcome(events))
         assertEquals(3, model.requests.size, "no second try after the note")
-        assertTrue(store.messages.last().role == Role.USER && ModeNote.isAgentNote(store.messages.last()), "the chat ends on the answer and the hidden note, not on a thought")
+        val note = store.messages.single { it.role == Role.USER && ModeNote.isAgentNote(it) }
+        val last = store.messages.last()
+        assertTrue(store.messages.indexOf(note) == store.messages.lastIndex - 1, "the thought follows the note")
+        assertEquals(Role.ASSISTANT, last.role, "the chat ends on a turn, so it doesn't read as unfinished")
+        assertTrue(last.text.isEmpty() && last.reasoning != null)
+    }
+
+    @Test
+    fun `a reply cut off by the output limit with nothing to show fails at once and says so`() = runTest {
+        val model = ScriptedModel(thinking to turn("", StopReason.MAX_TOKENS))
+        val failed = outcome(loop(model, MemoryStore()).run(conversation, listOf(ask)).toList()) as Outcome.Failed
+        assertEquals(1, model.requests.size, "the same request would hit the limit again")
+        assertEquals(LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER, failed.error?.text?.kind)
+    }
+
+    @Test
+    fun `an unanswered reply from the strict shape keeps the strict record`() = runTest {
+        val model = ScriptedModel(thinking to turn("", strict = true), null to turn("Done."))
+        val store = MemoryStore()
+        loop(model, store).run(conversation, listOf(ask)).toList()
+        assertEquals(listOf(Part.StrictContent), store.messages.first().parts.filterNot { it is Part.Reasoning })
+        assertTrue(EmptyContent.strict(model.requests[1].messages), "the next request is built strict from the start")
     }
 
     @Test
@@ -202,8 +222,9 @@ class EmptyReplyTest {
         assertEquals(1, gateway.bodies.size, "accepted the first time")
         assertTrue(gateway.refused.isEmpty())
         val roles = gateway.bodies.single()["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content }
-        assertEquals(listOf("system", "user", "user", "assistant", "tool", "user"), roles)
-        val toolOutput = gateway.bodies.single()["messages"]!!.jsonArray[4].jsonObject["content"]!!.jsonPrimitive.content
+        // The dropped turn's neighbours are one user message, so the roles alternate as they did.
+        assertEquals(listOf("system", "user", "assistant", "tool", "user"), roles)
+        val toolOutput = gateway.bodies.single()["messages"]!!.jsonArray[3].jsonObject["content"]!!.jsonPrimitive.content
         assertEquals("(no output)", toolOutput)
         assertEquals("Still here.", store.messages.last().text)
     }

@@ -784,17 +784,19 @@ class AgentLoop(
     /**
      * A reply with no answer and no calls ([EmptyReply], #494). It is kept for its reasoning only, as a turn no
      * provider is sent ([storeReply]), and never counts as the task's answer: the request goes once more, and a
-     * second empty reply ends the run with a failure that says so (Try again, or another model). After the
-     * completion check's note it is the model saying it has nothing to add, so the task is done with the answer
-     * before the note, and the empty reply is billed but not kept (the chat would end on it).
+     * second empty reply ends the run with a failure that says so (Try again, or another model). One cut off by
+     * the output limit isn't asked again (the same request would hit it again): it fails at once and says so.
+     * After the completion check's note it is the model saying it has nothing to add, so the task is done with
+     * the answer before the note.
      */
     private suspend fun FlowCollector<AgentEvent>.unanswered(s: StepRun): Outcome? = with(s) {
         val afterNote = completionNote != null && transcript.lastOrNull()?.id == completionNote
         val reasoned = streamed.reasoning != null
-        if (afterNote) streamed = streamed.copy(reasoning = null)
+        val cutOff = streamed.turn.stopReason == StopReason.MAX_TOKENS
         storeReply(s, unanswered = true)
         when {
             afterNote -> Outcome.Completed
+            cutOff -> EmptyReply.cutOff(serving.label, serving.servedBy)
             !emptyRetried -> null.also { emptyRetried = true }
             else -> EmptyReply.failed(reasoned, serving.label, serving.servedBy)
         }
@@ -836,7 +838,9 @@ class AgentLoop(
         // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
         // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
         // Whether the chat sends the strict content shape, for the Chat Completions adapter (hidden).
-        val records = if (unanswered) emptyList() else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, Part.StrictContent.takeIf { turn.strictContent })
+        // An unanswered reply keeps only that last one: the other records describe a turn adapters send.
+        val strict = Part.StrictContent.takeIf { turn.strictContent }
+        val records = if (unanswered) listOfNotNull(strict) else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict)
         val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
         config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
         if (replied) appendAndEmit(stored, transcript)

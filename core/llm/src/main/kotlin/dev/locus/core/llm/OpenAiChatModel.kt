@@ -322,9 +322,10 @@ class OpenAiChatModel(
     private fun assistantMessage(message: Message, strictContent: Boolean): JsonObject = buildJsonObject {
         val extras = if (message.format == ApiFormat.OPENAI_CHAT) toolCallExtras(message.rawPayload) else emptyMap()
         put("role", "assistant")
-        // Whitespace alone (Qwen's "\n\n" after its thinking) is no text: servers that trim it see none.
+        // Text before a call is sent as it was stored, whitespace too (Qwen's "\n\n" after its thinking), so
+        // stored chats keep their bytes; the strict shape counts whitespace alone as no text.
         when {
-            message.text.isNotBlank() -> put("content", message.text)
+            message.text.isNotBlank() || (message.text.isNotEmpty() && !strictContent) -> put("content", message.text)
             strictContent -> put("content", "")
             else -> put("content", JsonNull)
         }

@@ -380,7 +380,7 @@ class OpenAiResponsesModel(
                         LlmJson.parseToJsonElement(raw).jsonArray.forEach { add(it.jsonObject) }
                     } else {
                         // Turns from another provider: plain text and calls, no reasoning to carry over.
-                        if (message.text.isNotBlank()) add(buildJsonObject {
+                        if (message.text.isNotEmpty()) add(buildJsonObject {
                             put("type", "message")
                             put("role", "assistant")
                             put("content", message.text)
