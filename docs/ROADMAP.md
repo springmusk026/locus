@@ -2,20 +2,28 @@
 
 Locus aims to give you what Meta's Muse and OpenAI's Dots offer (an agent that keeps working, acts for you and asks before sensitive actions) without a cloud account in the middle. Each phase ends with a usable app.
 
-## Recommended next (after 0.2.0)
+## Recommended next (after 0.4.0)
 
-0.2.0 shipped on 2026-11-21. What comes next, roughly in order of value (also in [STATE.md](STATE.md#what-can-be-done-next)). Every item is still open: an open issue, or an unchecked item further down this page. The earlier lists, all shipped or carried over here, are in [History](#history).
+0.4.0 shipped on 2026-12-17 (0.3.0 on 2026-12-08). What comes next, roughly in order of value. Every item is still open: an open issue, an unchecked item further down this page, or an idea from the [December research](#ideas-from-comparable-projects-and-research-dec-2026). The earlier lists are in [History](#history); what they left open is carried over here.
 
-1. **Bugs from the code review of 2026-11-26** ([#335](https://github.com/springmusk026/locus/issues/335) tracks them). Most are fixed on main (listed under Unreleased in the changelog), including unsent composer text (#319), the release key (#329), the agent and chat bugs (#337–#341), long chats (#321), dates and money (#320), the card-number check (#318), the `js-fix-bug` grader (#334), #370, #376 and Activity text search (#316, indexed in database v21). Still open: GGUF downloads (#309, data loss, first), the llama.cpp bridge (#310), Linux output and stopping (#311, #312), and the notification reply intent (#371).
-2. **Phone checks** for what 0.1.4 to 0.2.0 shipped: most of it is unit-tested only ([STATE.md](STATE.md#tested-on-the-phone-vs-not-yet) lists it). Start with a GGUF model, the self-test, restore, voice mode, the terminal, the update check, a long task on a non-Anthropic model, and the translated screens.
-3. **Distribution:** resubmit to F-Droid on or after **2027-01-31** (fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897) was closed as too new) with the same recipe, updated to the latest release ([FDROID.md](FDROID.md#submission-steps-owner)). Until then, documented but not started: a self-hosted F-Droid repo and Obtainium ([FDROID.md](FDROID.md#until-then-not-started)). Also left for the owner: developer verification ([DISTRIBUTION.md](DISTRIBUTION.md)), IzzyOnDroid if wanted, and locking down the `release` environment (#329).
-4. **Engineering:** done on main: one `unitTests` task and the NDK version in one place (#330), a Kover line-coverage floor and detekt with per-module baselines (#331), tests without sleeps and JVM tests for the app module (#332). Left: a baseline profile and startup benchmark (#331, [plan for a decision](design/baseline-profile.md)), then split the most complex functions (#359).
-5. **Benchmarks:** the first real-model run of the [hard tier](benchmarks/README.md#the-hard-tier), writing the [held-out tasks](benchmarks/README.md#held-out-tasks), and runs of more models.
-6. **Local models:** faster GGUF chats (a saved KV cache per chat, GPU offload, quant suggestions; #327), KleidiAI and images (mmproj) ([design](design/llamacpp.md)); Gemini Nano where supported.
-7. **Providers:** a native Gemini adapter, and Bedrock, Vertex and Azure OpenAI routes (#326).
-8. **Product:** automatic scheduled backups and Argon2id (#328); a layout for tablets, foldables and Chromebooks, and a TalkBack walk-through (#322); an Appearance page with theme mode and dynamic colour (#323); chat import that's easy to find from first run (#324); more ways in (#325).
-9. **Linux under its own uid** stays deferred: the in-uid hardening shipped in 0.1.6, and a companion APK waits until Linux is a default or Locus runs code it fetched itself ([design](design/linux-isolation.md#linux-under-its-own-uid-the-options-researched-2026-11-03)).
-10. **Google Play:** researched, not started; **needs the owner's decision** ([research](research/google-play.md)).
+**In progress now** (open pull requests or branches, not repeated below):
+- **Coding-agent chat extras:** titles, receipts, usage and search snippets for agent chats ([#508](https://github.com/springmusk026/locus/pull/508)).
+- **Message queue and Send now in agent chats:** queue messages while the agent works, and Send now to interrupt and steer (`_session/steering` where the agent advertises it, cancel then prompt otherwise).
+- **On-device crash guard and stay awake:** a marker around LiteRT-LM load, run and close, the GPU skip reason and "Try GPU again", and a wake lock while a run is active ([#509](https://github.com/springmusk026/locus/pull/509)).
+- **Refreshed screenshots** for the README and store listings; the current ones are from the first releases.
+
+**Next:**
+1. **Phone checks** for what 0.2.0 to 0.4.0 shipped: almost all of it says "not yet tried on the phone" in the changelog. Start with coding-agent chats (questions, notifications, reconnect), Linux setup after the extraction hardening, model downloads, strict tool mode on OpenAI with a live key, and #494 against the gateway that reported it.
+2. **ACP follow-ups** (S–M each): bump the agent pins (Codex to ≥2.15.0 for its Node startup fix, Claude adapter 0.118.0, Kiro 3.11.0, OpenCode 2.5.1, agy 1.5.29; Copilot only after checking its new read-only-shell prompts) with `auth/status`; Kiro V3 metering through `session_info_update`; quota from the agent (`quota/status`); session options before the session starts; rename, delete and close; notices and compaction ([ACP follow-ups](#acp-follow-ups)).
+3. **Always-on basics** (S–M each): a notebook for scheduled runs, quiet runs, queued events instead of dropped ones, and a reliable outbox for ntfy, Telegram and Matrix ([always on](#features-we-lack)).
+4. **Park approvals** (M–L) instead of holding the run for 30 minutes and then denying ([features we lack](#features-we-lack)).
+5. **Security:** the Linux network proxy (M), the injected-instruction screen (M), and external-agent sign-ins isolated per agent ([December 2026 opportunities](#december-2026-opportunities) #1). Close #371 and #370, fixed in 0.3.0; #376's remaining gap needs a small native library.
+6. **Usage in one place** (M): plan usage for the ChatGPT-plan sign-in, provider balances where an API exists, and agent quotas from ACP ([December 2026 opportunities](#december-2026-opportunities) #11).
+7. **Distribution:** resubmit to F-Droid on or after **2027-01-31** (fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897) was closed as too new) with the same recipe, updated to the latest release ([FDROID.md](FDROID.md#submission-steps-owner)); developer verification first (owner-only). The Google Play closed test runs from 0.3.0 ([research](research/google-play.md)).
+8. **Engineering:** a baseline profile and startup benchmark (#331, [plan](design/baseline-profile.md)), splitting the most complex functions (#359), and a bench suite for always-on behaviour (S–M).
+9. **Local models and providers:** faster GGUF chats (#327), a native Gemini adapter and more routes (#326), Gemini Nano where supported.
+10. **Product:** scheduled backups and Argon2id (#328), tablets and foldables (#322), an Appearance page with theme mode (#323), more ways in (#325).
+11. **Linux under its own uid** stays deferred ([design](design/linux-isolation.md#linux-under-its-own-uid-the-options-researched-2026-11-03)).
 
 ## Known limitations
 
@@ -380,19 +388,19 @@ Ranked by value over effort; sources, positioning and what not to copy are in [f
 Ranked by value over effort; sources and what Locus already has are in [coding and everyday use](research/coding-and-everyday-2026-12.md).
 
 **Coding**
-- [ ] **Coding-path fixes** (S): git commits through `git_commit`, diff lines starting with `--`, service names checked and kept per project, untrusted output wrapped, `search_files` ordering and hidden characters ([#454](https://github.com/springmusk026/locus/issues/454)).
-- [ ] **The diff on an edit's approval card; the repo's AGENTS.md or CLAUDE.md read at chat start** (S–M) ([#455](https://github.com/springmusk026/locus/issues/455)).
-- [ ] **@-mentions for files** (S–M): `@` in the composer opens a fuzzy search over the project's files and puts the path in the message.
-- [ ] **Built-in `/` commands** (S): diff, rewind, summarise, review the uncommitted changes, run the tests, write the project's instructions from `project_info`.
-- [ ] **Paste images from the keyboard or clipboard** (S).
-- [ ] **Git: a pull-request tool and undoing one file to its committed state** (S each; `git_checkout_file` is a [coding harness](design/coding-harness.md) follow-up).
-- [ ] **Syntax colours and line numbers in the diff sheet** (S).
+- [x] **Coding-path fixes** (S): git commits through `git_commit`, diff lines starting with `--`, service names checked and kept per project, untrusted output wrapped, `search_files` ordering and hidden characters ([#454](https://github.com/springmusk026/locus/issues/454)). *Shipped in 0.3.0: `git_commit`, `--` lines in diffs, services per project (#454 closed).*
+- [x] **The diff on an edit's approval card; the repo's AGENTS.md or CLAUDE.md read at chat start** (S–M) ([#455](https://github.com/springmusk026/locus/issues/455)). *Shipped in 0.3.0: the diff on the approval card, and AGENTS.md (or CLAUDE.md) quoted as the repository's text at chat start (#455 closed).*
+- [x] **@-mentions for files** (S–M): `@` in the composer opens a fuzzy search over the project's files and puts the path in the message. *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
+- [x] **Built-in `/` commands** (S): diff, rewind, summarise, review the uncommitted changes, run the tests, write the project's instructions from `project_info`. *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
+- [x] **Paste images from the keyboard or clipboard** (S). *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
+- [x] **Git: a pull-request tool and undoing one file to its committed state** (S each; `git_checkout_file` is a [coding harness](design/coding-harness.md) follow-up). *Shipped in 0.3.0: open and watch pull requests, undo one file to its last commit.*
+- [x] **Syntax colours and line numbers in the diff sheet** (S). *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
 - [ ] **Edit a file by hand in the workspace viewer** (M).
 - [ ] **Ranked repo map** (M), the first [coding harness](design/coding-harness.md) follow-up.
 
 **Everyday**
-- [ ] **A `calculate` tool** (S): exact arithmetic, units, dates and percentages, offline, no new library.
-- [ ] **"Rewrite with Locus" in Android's text-selection menu** (S): `ACTION_PROCESS_TEXT`, editing text in any app.
+- [x] **A `calculate` tool** (S): exact arithmetic, units, dates and percentages, offline, no new library. *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
+- [x] **"Rewrite with Locus" in Android's text-selection menu** (S): `ACTION_PROCESS_TEXT`, editing text in any app. *Shipped in 0.3.0 (changelog). Not yet tried on the phone.*
 - [x] **Starter prompts by role** (S): installable saved prompts for students, writers, small business, researchers, developers and everyday life, from the empty Home, a new chat, the prompt picker and Library ([saved prompts](design/saved-prompts.md#starter-prompts)). *Not yet tried on the phone.*
 - [x] **Repeating reminders** (S): daily, weekdays, weekly on days, monthly, every N days or hours; ends never, after N or on a date; skip one time or stop the series ([phone integrations](design/phone-integrations.md#repeating-reminders)). *Not yet tried on the phone.*
 - [ ] **Skills: receipts to a spreadsheet, flashcards and quizzes** (S each).
@@ -402,27 +410,102 @@ Ranked by value over effort; sources and what Locus already has are in [coding a
 
 Researched 2026-12-08: features, design, security, distribution and growth, ranked with security first. Sources, efforts, principle checks, items needing the owner's yes and what not to copy are in [December 2026 opportunities](research/2026-12-opportunities.md).
 
-In progress, not repeated here: haptics, plan progress in the Live Update notification, a shorter message footer, saved prompts in the `/` list without raw template syntax, inline code chips (`feat/feel-polish`); external-agent chats matching Locus's own (`feat/acp-chat-parity`); starter prompts and repeating reminders (`feat/everyday-starters-reminders`).
+What was in progress on 2026-12-08 (haptics, plan progress in the Live Update, a shorter footer, saved prompts in the `/` list, inline code chips, external-agent chats matching Locus's own, starter prompts and repeating reminders) shipped in 0.3.0.
 
 1. [ ] **External-agent sign-ins isolated per agent in Linux** (M): each agent's home bound only into its own launch; a tainted run asks before reading a credential path or fetching ([1](research/2026-12-opportunities.md#security-and-reliability-first)).
-2. [ ] **Pin the npm-installed agents** (S): fixed versions, recorded with the registry commit, "Update available" as an explicit action ([2](research/2026-12-opportunities.md#security-and-reliability-first)).
+2. [x] **Pin the npm-installed agents** (S): fixed versions, recorded with the registry commit, "Update available" as an explicit action ([2](research/2026-12-opportunities.md#security-and-reliability-first)). *Shipped in 0.3.0: one checked version and tarball hash per npm agent. The pins are now behind; bumping them is in [ACP follow-ups](#acp-follow-ups).*
 3. [ ] **Cap external transcript storage** (S–M): one unbounded row can pass the 2 MB CursorWindow and make the chat unopenable ([3](research/2026-12-opportunities.md#security-and-reliability-first)).
-4. [ ] **Repo instruction files as untrusted** (S) when #455 reads AGENTS.md or CLAUDE.md at chat start ([4](research/2026-12-opportunities.md#security-and-reliability-first)).
-5. [ ] **Close #371, #376 and #370** (S–M) ([5](research/2026-12-opportunities.md#security-and-reliability-first)).
+4. [x] **Repo instruction files as untrusted** (S) when #455 reads AGENTS.md or CLAUDE.md at chat start ([4](research/2026-12-opportunities.md#security-and-reliability-first)). *Shipped with #455 in 0.3.0: quoted as the repository's text, hidden characters removed, can't overrule the user or loosen sending.*
+5. [ ] **Close #371, #376 and #370** (S–M) ([5](research/2026-12-opportunities.md#security-and-reliability-first)). *Dec 17: #371 and #370 fixed in 0.3.0, the issues still open to close; #376 documented, the rest needs a small native library.*
 6. [ ] **Developer verification for `dev.locus`** (S, owner-only), before the F-Droid resubmission ([7](research/2026-12-opportunities.md#distribution-and-growth)).
 7. [ ] **Growth batch** (S): the ACP client directory listing, Discussions, a Pages site (with the interim F-Droid repo), a launch post on external agents ([8–11](research/2026-12-opportunities.md#distribution-and-growth)).
-8. [ ] **Model name, not id, in the composer and Home** (S) ([15](research/2026-12-opportunities.md#features-and-design)).
+8. [ ] **Model name, not id, in the composer and Home** (S) ([15](research/2026-12-opportunities.md#features-and-design)). *Partly: a GGUF model shows its name in the pill (0.3.0); the model picker has Recent.*
 9. [ ] **Schedule this from a chat** (S–M): "Repeat as a task" from a message, and a deferred `task_draft` the user approves ([16](research/2026-12-opportunities.md#features-and-design)).
 10. [ ] **Context breakdown, `/context`** (S) ([17](research/2026-12-opportunities.md#features-and-design)).
-11. [ ] **Plan usage for the ChatGPT-plan sign-in** (S–M), and provider balances where an API exists ([18](research/2026-12-opportunities.md#features-and-design)).
-12. [ ] **Predictive back inside screens and app-wide transitions** (M) ([19](research/2026-12-opportunities.md#features-and-design)).
+11. [ ] **Plan usage for the ChatGPT-plan sign-in** (S–M), and provider balances where an API exists ([18](research/2026-12-opportunities.md#features-and-design)). *Coding agents' plan usage shipped in 0.3.0; the ChatGPT-plan sign-in and provider balances are still open.*
+12. [ ] **Predictive back inside screens and app-wide transitions** (M) ([19](research/2026-12-opportunities.md#features-and-design)). *Partly: Settings pages and setup steps follow the back gesture (0.3.0).*
 13. [ ] **Approval card as one split button** (M; a BOM bump **needs the owner's yes**, or hand-built) ([20](research/2026-12-opportunities.md#features-and-design)).
-14. [ ] **Privacy map** (S–M): what leaves the phone, per provider, connector and channel ([21](research/2026-12-opportunities.md#features-and-design)).
+14. [x] **Privacy map** (S–M): what leaves the phone, per provider, connector and channel ([21](research/2026-12-opportunities.md#features-and-design)). *Shipped in 0.3.0: Settings → About & privacy → Where your data goes.*
 15. [ ] **TalkBack custom actions and turn headings** (M) ([22](research/2026-12-opportunities.md#features-and-design)).
 16. [ ] **APK size check and "which file?" in the release notes** (S) ([12–13](research/2026-12-opportunities.md#distribution-and-growth)).
 17. [ ] **Record and transcribe** (M; on-device Whisper **needs the owner's yes**) and **image generation with your key** (M), both as deferred tools ([30–31](research/2026-12-opportunities.md#features-and-design)).
 
 Needing the owner's yes before any work: screen reading through the assist screenshot, notification reading, Health Connect, Wear OS, a local server library, dynamic colour and expressive motion theming ([list](research/2026-12-opportunities.md#needs-the-owners-yes)).
+
+## Ideas from comparable projects and research (Dec 2026)
+
+Researched 2026-12-16 and 2026-12-17: forks of Locus, apps released between 2026-09-15 and 2026-12-17, what people ask for in issue trackers and on Hacker News, the labs' published guidance on agents, papers on tool-call reliability, and ACP changes since Locus's client was built. Reddit couldn't be read from here, so demand signals come from GitHub issues, release notes and Hacker News. Each item: why, a source, and effort (S under a week, M one to two weeks, L more). *Unverified* marks claims taken from one source and not checked further. Nothing here is a commitment until it moves to [Recommended next](#recommended-next-after-040).
+
+Already done from this research, not repeated: #494 (empty assistant turns, #507), rootfs extraction hardening and self-recovering downloads (#495), the loop guard and startup recovery barrier (#498), typed MCP arguments, strict tool mode and fix-first errors (#501), coding-agent questions through ACP elicitation (0.4.0), and the model picker's Recent list. In progress: see [Recommended next](#recommended-next-after-040).
+
+### Features we lack
+
+**Always on** (the gaps measured against Anthropic's always-on primitives: inbox, timers, memory, permissions, outbox; [article](https://claude.com/resources/articles/building-always-on-agents))
+- [ ] **A notebook for scheduled runs** (S–M): every run starts a fresh chat and can't know what it reported yesterday, so digests repeat and watchers can't compare. A small per-task `NOTES.md` plus the last three summaries, sent as a mode note (cache-safe), with "What it remembers" on the task page. Tainted writes are marked.
+- [ ] **Quiet runs** (S): every finished run notifies, so watchers get switched off. A per-task Notify setting (Always, When there's news, Only proposals and failures); proposals and failures always notify. The Gemini agent "stays quiet unless something is worth the nudge" ([9to5Google](https://9to5google.com/2026/12/14/gemini-app-agent/)).
+- [ ] **Queued events instead of dropped ones** (S–M): events that arrive while a task is busy, rate-limited or in quiet hours start nothing today. Keep them pending (deduped, capped at 20) and fold them into the next run.
+- [ ] **The agent schedules its own follow-up** (M): "check the deploy in 20 minutes" needs the user to come back. A deferred `follow_up` tool (found through `find_tools`, so the tool list stays fixed) resumes the same chat under background rules, with a cap and a Cancel chip.
+- [ ] **A reliable outbox for ntfy, Telegram and Matrix** (S): a failed delivery is dropped silently. A queue with backoff, a digest when results bunch up, and "Not delivered · Retry" in Tasks.
+- [ ] **Park approvals** (M–L): an approval or question holds the run and its foreground service for 30 minutes, then denies. Park the call after a short live wait, end the run as "Waiting for you", and resume when answered; ask again if it went stale. Deferred tool calls that end the run and resume on the answer are in the article above and in [Managed Agents](https://www.anthropic.com/research/managed-agents).
+- [ ] **Daily briefing as a starter task** (S): the Gemini agent leads with a morning briefing ([9to5Google](https://9to5google.com/2026/12/14/gemini-app-agent/)). A workflow template over calendar, mail connectors and the news digest, using quiet runs.
+
+**Coding and Linux**
+- [ ] **Dev-server preview for the workspace** (M): TermFold 2.1's headline feature ([releases](https://github.com/Bibarud/TermFold/releases)). Detect listening ports, open `localhost:PORT` in the in-app browser, reload on file changes, "Copy console errors to chat". Loopback only.
+- [ ] **"Fix it with a coding agent" from failures** (S–M): TermFold 2.4.4 drafts a report for a coding agent when a package install fails ([releases](https://github.com/Bibarud/TermFold/releases)). Offer it on failed Linux setups, package installs and skill scripts; the user reviews the scrubbed draft before it goes.
+- [ ] **Keep installed packages across a Linux update** (S–M): Mika reinstalls the user's `apk add` packages after a runtime change ([releases](https://github.com/wangzan101/Mika/releases)). Pairs with a "Missing" state for packages; ask first on a metered connection.
+- [ ] **Programmatic tool calls from Linux** (L): a `locus` CLI over a per-launch socket so a script can call read tools (email, GitHub, connectors) through the same policy and audit, keeping bulk data out of the context ([code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp)). Secrets stay in Locus.
+
+**Chats**
+- [ ] **Select several chats: delete, move to a project, export** (S–M): the top-voted request at RikkaHub ([#2298](https://github.com/rikkahub/rikkahub/issues/2298), [#1938](https://github.com/rikkahub/rikkahub/issues/1938)). Undo for deletes.
+- [ ] **Move a draft and its attachments to another chat** (S): OpenMinis 1.16 ([releases](https://github.com/OpenMinis/OpenMinis/releases)).
+- [ ] **"This went wrong" as a local eval case** (S–M): a receipt action that writes a scrubbed bench skeleton the user shares by hand; nothing uploads ([evals guidance](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents): build tasks from real failures).
+
+### Improvements
+
+- [ ] **Plans with "done when" checks** (S–M): a task can end with every todo ticked and nothing proving it works. Optional checks on `plan_propose` (new chats only), shown on the plan card and verified by the completion check ([effective harnesses](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [Codex long-horizon](https://developers.openai.com/blog/run-long-horizon-tasks-with-codex)).
+- [ ] **An independent checker owned by Locus** (M): agents grade their own work too generously ([harness design](https://www.anthropic.com/research/harness-design-long-running-apps)). One helper-model request that sees only the request, the "done when" items and the artifacts, never the agent's reasoning; per-item pass, fail or unknown on the receipt. Opt-in per workflow, after deep research, or from "Check this result". The rule against agent-spawned checkers stays.
+- [ ] **A screen for injected instructions in tool results** (M): wrapping defuses but detects nothing, so the user never learns a page tried something. A local heuristic first (opt-in on-device classifier second); a hit adds a Locus note, raises the run's taint and names the source on approval cards. Never blocks reading ([auto mode](https://www.anthropic.com/research/claude-code-auto-mode), [containment](https://www.anthropic.com/research/how-we-contain-claude)).
+- [ ] **A network proxy for Linux commands** (M): `run_command` traffic is the one sink outside the egress rule ([taint](design/taint.md)). A loopback CONNECT proxy with a per-launch token in the guest's environment logs every host and asks about new ones in tainted runs. Cooperative only (raw sockets bypass it), and package mirrors stay allowed ([sandboxing](https://www.anthropic.com/engineering/claude-code-sandboxing)).
+- [ ] **Memory notes with a basis and a check status** (M): a wrong note spreads into every chat. `basis` (you said, observed, inferred) and an opt-in tidy that checks notes against later user messages and proposes corrections in Needs you ([agent memory](https://www.anthropic.com/research/components-of-agent-memory)).
+- [ ] **Tool examples and concise output on the heaviest tools** (S): `input_examples` raised complex-parameter accuracy from 72% to 90% in Anthropic's tests ([advanced tool use](https://www.anthropic.com/engineering/advanced-tool-use)); a `concise` switch on list tools ([writing tools](https://www.anthropic.com/engineering/writing-tools-for-agents)). Only where the bench shows errors.
+- [ ] **Per-tool lessons** (M), only if the bench still shows repeated argument errors after #501: written by Locus from a failed call followed by a working one, shown only with that tool, counted and expired with its schema ([ACE](https://arxiv.org/abs/2510.04618), [ReasoningBank](https://arxiv.org/abs/2509.25140)). LLM-written lessons from weak feedback can hurt ([Dynamic Cheatsheet](https://arxiv.org/abs/2504.07952)), so no free-text reflections here.
+- [ ] **A bench suite for always-on behaviour** (S–M): repeated digests, "nothing new", injected event payloads, follow-up timing; run locally when the background prompt changes.
+- [ ] **Approval presets per chat** (M), opt-in: nanoMuse's Cautious, Balanced and Unattended show approval fatigue is real ([releases](https://github.com/nano-muse/nanoMuse/releases)). Presets map to the existing Allow, Ask and Deny; taint escalations and must-confirm actions are never skipped.
+- [ ] **Checks from a fork** (S): skill ids from Chinese or Thai titles (empty or clashing folder names?) and clearing the backup passphrase after use, both raised in a fork's branches ([Sans762/locus](https://github.com/Sans762/locus)). May turn out to be non-issues.
+
+#### ACP follow-ups
+
+Locus's client was built against ACP schema 1.36.1 (2026-12-07); sources are the [ACP spec](https://github.com/agentclientprotocol/agent-client-protocol/releases) and the [registry](https://github.com/agentclientprotocol/registry).
+- [ ] **Bump the agent pins, with `auth/status`** (S–M): the pins are 3 to 5 releases behind (Codex 2.13.0, Copilot 1.0.122). Codex to ≥2.15.0 (2.14.x broke startup on Node without zstd; [codex-acp releases](https://github.com/agentclientprotocol/codex-acp/releases)), Claude's adapter 0.118.0 (a 403 is reported as refused, not signed out), Kiro 3.11.0, OpenCode 2.5.1, agy 1.5.29. Copilot ≥1.0.127 asks before read-only shell commands in manual mode; where its opt-out goes is *unverified*. Ask `auth/status` after `initialize` so an unsigned agent goes straight to sign-in. Re-capture fixtures on the phone.
+- [ ] **Kiro V3 metering** (S–M): Kiro CLI 3.x starts the V3 harness by default, which moves credits and context usage from `_kiro.dev/metadata` to `session_info_update` (`turn_completion`, `context_usage`) ([migration](https://kiro.dev/docs/cli/v3/acp-migration/)). Credits likely stop updating over SSH; the phone still got V2 (why is *unverified*). Capture a V3 fixture first; the exact field shape isn't in the docs.
+- [ ] **Quota from the agent** (M): `quota/status` and `quota/status_update` where advertised (Claude, Codex), preferred over the scraped sources, so a limit reads "5-hour limit reached, resets 14:30" ([RFD](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/quotas-and-limits.mdx)). Unstable, so a lenient parser. Usage on the phone is the most repeated request across projects ([codex#58530](https://github.com/openai/codex/issues/58530)).
+- [ ] **Options before the session starts** (S–M): `session/options` so the model, effort, mode and speed pills are live before the first message, sent as `configOptions` on `session/new` ([session config options](https://agentclientprotocol.com/protocol/v1/session-config-options)). Codex 2.16 made speed a select.
+- [ ] **Rename, delete and close sessions** (S): `session/set_title`, `session/delete` with a confirmation, `session/close` on leaving, each where advertised. TermFold added search and delete of agent sessions ([releases](https://github.com/Bibarud/TermFold/releases)).
+- [ ] **Notices and compaction** (S–M): a transient banner for `notice`, and a "Context compacted" divider that expands to the summary.
+- Not now: `session/rewind` (removed from v1 on 2026-12-16, [PR #3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138)), ACP v2 (preview; drops the client `fs` and `terminal` APIs phone mode uses), subagents.
+
+### Ideas (not commitments)
+
+- **AI-built home-screen widgets** (L). The agent researches a data source, writes a **scheduled data job** (a task, a Linux script, an MCP or connector call) and a **declarative widget spec** (a small JSON of rows, numbers, a sparkline, buttons); one generic Locus widget renders any spec, so no code is generated for the launcher. Why: Claude's apps added "ask Claude for a personal Home Screen widget" on 2026-12-14, in beta on the Pro, Max and Ultra plans ([changelog](https://claude.com/changelog), [Android help](https://support.claude.com/en/articles/18999073-make-your-own-home-screen-widgets-with-claude-for-android)); there a widget refreshes every 15 to 60 minutes, may ask Claude 30 times a day, and can stop getting new content unless the app is opened online at least once a week. Locus's angle: the data job runs on the user's own key with no subscription and no weekly stop, Linux scripts and MCP servers can be sources, and the data stays on the phone. Limits: widgets are RemoteViews, so a fixed set of layouts and views, no WebView or custom drawing, and updates no more often than every 30 minutes from the system or 15 minutes from WorkManager ([app widgets](https://developer.android.com/develop/ui/views/appwidgets/overview), [Glance](https://developer.android.com/develop/ui/compose/glance)). Glance 1.2.0 is already a dependency (the chat and usage widgets), so no new library is needed; a spec renderer, a size per spec, and background runs that stay read-only are the work. A tainted data job (web content) shows data only, never actions.
+
+### Avoid
+
+- **Keyless third-party services** (Pollinations images, free Edge TTS, scraped search): they send user data to a service the user never configured ([mo-locus](https://github.com/M7mdloverrr/mo-locus) fork, AndroidHarness).
+- **Default-on "Unattended" approvals, or auto-answering a question card after a timeout** (nanoMuse, [AndroidHarness](https://github.com/Sanuu7/AndroidHarness/releases)): if presets come, they stay opt-in per chat.
+- **Heavy multi-agent fan-out**: about 15× the tokens of a chat, on the user's own key ([multi-agent research](https://www.anthropic.com/engineering/multi-agent-research-system)); keep the three-helper cap.
+- **Agent-driven widening of auto-approval**: the reviewer only narrows; approvals alone aren't a control ([containment](https://www.anthropic.com/research/how-we-contain-claude)).
+- **Continuous background "dreaming" over memory**: it spends the user's key and changes memory unseen; keep it opt-in and as proposals ([agent memory](https://www.anthropic.com/research/components-of-agent-memory)).
+- **APK patching toolchains, rebrands and paid credit gates** seen in forks and rivals.
+
+### Conflicts with our principles
+
+Listed apart so they aren't picked up by accident.
+- **Local-first:** cloud sync of memory, keys or chats through a relay (nanoMuse, [Happy](https://github.com/slopus/happy)); hosted memory stores and server-side session logs; a webhook-fed event inbox (needs a reachable server; ntfy already works as the user's own relay); OpenAI's public-URL index for link safety ([link safety](https://openai.com/index/ai-agent-link-safety/)); server-side programmatic tool calling. Encrypted backup to a file and the Linux bridge above cover the needs.
+- **No telemetry:** anonymous usage stats and vendor-fetched "announcements" (OpenMinis, nanoMuse); production A/B tests for evals. Local benches and the opt-in "This went wrong" export instead.
+- **Secrets never reach the model:** credentials only through a proxy can't work for external coding agents, whose CLIs keep their own tokens on disk in Linux; isolate each agent's home instead ([December 2026 opportunities](#december-2026-opportunities) #1). Local MCP servers that read keys from the environment keep the hidden-process mitigation.
+- **No AccessibilityService:** phone control through accessibility, "keep accessibility online", or a virtual display through wireless debugging (OpenMinis, AndroidHarness, nanoMuse).
+- **Fixed tool list per chat:** adding or removing tools as the run goes; Locus refuses at run time instead, and deferred tools go through `find_tools`.
+- **F-Droid-clean:** a raw `/sdcard` bind into Linux needs all-files access ([rikkahub#1924](https://github.com/rikkahub/rikkahub/issues/1924)); connected folders through the system picker cover it. Proprietary SDKs (Play-only features stay in the Play build).
 
 ## Phase 2b: Learns as it goes
 
@@ -470,7 +553,24 @@ Needing the owner's yes before any work: screen reading through the assist scree
 
 ## History
 
-Earlier "recommended next" lists, kept as they were written. Anything still open from them is in [Recommended next (after 0.2.0)](#recommended-next-after-020).
+Earlier "recommended next" lists, kept as they were written. Anything still open from them is in [Recommended next (after 0.4.0)](#recommended-next-after-040).
+
+### Recommended next (after 0.2.0)
+
+*Status 2026-12-17:* the bugs in item 1 are fixed (#309–#312 closed; #371 and #370 fixed in 0.3.0, issues still open; #376 documented with its remaining gap); the engineering in item 4 and the Play research (item 10, now a closed test) moved on; the rest is carried over to [Recommended next (after 0.4.0)](#recommended-next-after-040).
+
+0.2.0 shipped on 2026-11-21. What comes next, roughly in order of value (also in [STATE.md](STATE.md#what-can-be-done-next)). Every item is still open: an open issue, or an unchecked item further down this page. The earlier lists, all shipped or carried over here, are in [History](#history).
+
+1. **Bugs from the code review of 2026-11-26** ([#335](https://github.com/springmusk026/locus/issues/335) tracks them). Most are fixed on main (listed under Unreleased in the changelog), including unsent composer text (#319), the release key (#329), the agent and chat bugs (#337–#341), long chats (#321), dates and money (#320), the card-number check (#318), the `js-fix-bug` grader (#334), #370, #376 and Activity text search (#316, indexed in database v21). Still open: GGUF downloads (#309, data loss, first), the llama.cpp bridge (#310), Linux output and stopping (#311, #312), and the notification reply intent (#371).
+2. **Phone checks** for what 0.1.4 to 0.2.0 shipped: most of it is unit-tested only ([STATE.md](STATE.md#tested-on-the-phone-vs-not-yet) lists it). Start with a GGUF model, the self-test, restore, voice mode, the terminal, the update check, a long task on a non-Anthropic model, and the translated screens.
+3. **Distribution:** resubmit to F-Droid on or after **2027-01-31** (fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897) was closed as too new) with the same recipe, updated to the latest release ([FDROID.md](FDROID.md#submission-steps-owner)). Until then, documented but not started: a self-hosted F-Droid repo and Obtainium ([FDROID.md](FDROID.md#until-then-not-started)). Also left for the owner: developer verification ([DISTRIBUTION.md](DISTRIBUTION.md)), IzzyOnDroid if wanted, and locking down the `release` environment (#329).
+4. **Engineering:** done on main: one `unitTests` task and the NDK version in one place (#330), a Kover line-coverage floor and detekt with per-module baselines (#331), tests without sleeps and JVM tests for the app module (#332). Left: a baseline profile and startup benchmark (#331, [plan for a decision](design/baseline-profile.md)), then split the most complex functions (#359).
+5. **Benchmarks:** the first real-model run of the [hard tier](benchmarks/README.md#the-hard-tier), writing the [held-out tasks](benchmarks/README.md#held-out-tasks), and runs of more models.
+6. **Local models:** faster GGUF chats (a saved KV cache per chat, GPU offload, quant suggestions; #327), KleidiAI and images (mmproj) ([design](design/llamacpp.md)); Gemini Nano where supported.
+7. **Providers:** a native Gemini adapter, and Bedrock, Vertex and Azure OpenAI routes (#326).
+8. **Product:** automatic scheduled backups and Argon2id (#328); a layout for tablets, foldables and Chromebooks, and a TalkBack walk-through (#322); an Appearance page with theme mode and dynamic colour (#323); chat import that's easy to find from first run (#324); more ways in (#325).
+9. **Linux under its own uid** stays deferred: the in-uid hardening shipped in 0.1.6, and a companion APK waits until Linux is a default or Locus runs code it fetched itself ([design](design/linux-isolation.md#linux-under-its-own-uid-the-options-researched-2026-11-03)).
+10. **Google Play:** researched, not started; **needs the owner's decision** ([research](research/google-play.md)).
 
 ### Recommended next (after 0.1.6)
 
