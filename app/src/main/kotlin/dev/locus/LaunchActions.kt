@@ -19,10 +19,13 @@ object LaunchActions {
     /** Insights, from the usage widget (docs/design/android-bridge.md). */
     const val INSIGHTS = "dev.locus.action.INSIGHTS"
 
+    /** Usage & limits, from the usage widget (docs/design/usage-limits.md). */
+    const val USAGE_LIMITS = "dev.locus.action.USAGE_LIMITS"
+
     /** Settings → Models, from the text-selection sheet when no model is set up (docs/design/everyday-tools.md). */
     const val MODELS = "dev.locus.action.MODELS"
 
-    val ALL = setOf(NEW_CHAT, VOICE, WORKSPACE, ASK, UPDATES, INSIGHTS, MODELS)
+    val ALL = setOf(NEW_CHAT, VOICE, WORKSPACE, ASK, UPDATES, INSIGHTS, USAGE_LIMITS, MODELS)
 
     /**
      * The action to take for an intent's [action]: Android's assist gesture (Locus as the default digital

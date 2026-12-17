@@ -39,6 +39,8 @@ class AnthropicChatModel(
     private val http: HttpClient,
     private val config: ProviderConfig,
     private val apiKey: String,
+    /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
+    private val observer: ResponseObserver? = null,
 ) : ChatModel {
 
     override val format = ApiFormat.ANTHROPIC_MESSAGES
@@ -74,6 +76,7 @@ class AnthropicChatModel(
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), body))
             }.execute { response ->
+                observer?.seen(config.id, response.status.value) { response.headers[it] }
                 // Refused per-message effort (no beta here, a model without it): once more the old way, and
                 // the old way for this provider from now on.
                 if ((perMessage != null || strictSent) && response.status.value == 400) {

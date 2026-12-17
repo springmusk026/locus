@@ -186,6 +186,7 @@
     <string name="settings_privacy_models_none_body">Nothing is sent until you add one.</string>
     <string name="settings_privacy_models_on_phone">Runs on this phone</string>
     <string name="settings_privacy_models_proxy">through %1$s</string>
+    <string name="settings_privacy_models_balance">Its balance is read on Usage &amp; limits, with its key</string>
     <string name="settings_privacy_chip_stays">Nothing leaves</string>
     <string name="settings_privacy_chip_default">Default</string>
     <string name="settings_privacy_chip_helper">Helper</string>

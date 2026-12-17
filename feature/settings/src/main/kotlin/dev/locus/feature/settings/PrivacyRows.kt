@@ -36,7 +36,10 @@ internal fun ProviderDestinationRow(p: ModelDestination, onClick: () -> Unit) {
     }
     ListRow(
         title = p.config.name,
-        subtitle = p.proxy?.let { summaryJoin(where, stringResource(R.string.settings_privacy_models_proxy, it)) } ?: where,
+        subtitle = listOfNotNull(
+            p.proxy?.let { summaryJoin(where, stringResource(R.string.settings_privacy_models_proxy, it)) } ?: where,
+            stringResource(R.string.settings_privacy_models_balance).takeIf { p.balance },
+        ).joinToString("\n"),
         titleMaxLines = 2,
         subtitleMaxLines = Int.MAX_VALUE,
         onClick = onClick,

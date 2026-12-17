@@ -40,6 +40,8 @@ class ProviderAccess @Inject constructor(
     private val switches: NetworkSwitches,
     /** Where the bodies of failed responses go instead of the chat (Diagnostics). */
     private val errors: dev.locus.core.data.diagnostics.ProviderErrorLog,
+    /** Rate limits and limit hits for Usage & limits (docs/design/usage-limits.md). */
+    private val limits: dev.locus.core.data.usage.ProviderLimits,
 ) {
     suspend fun apiKey(providerId: String): String? = secrets.get(SecretStore.providerKey(providerId))
 
@@ -84,7 +86,8 @@ class ProviderAccess @Inject constructor(
     suspend fun chatModel(provider: ProviderConfig): ChatModel {
         if (provider.addressUnconfirmed) throw LlmException(ProviderProblem.unconfirmed(provider).english)
         val client = clients.clientFor(provider)
-        val model = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool).chatModel(provider)
+        val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits).chatModel(provider)
+        val model = dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
         val scrubbed = if (client.secretValues.isEmpty()) model else ScrubbingChatModel(model, client.secretValues)
         return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
     }
@@ -148,12 +151,14 @@ internal class ProviderCredentials(
     /** The provider's backup keys; with any, requests go through a [KeyPoolChatModel]. */
     private val backupKeys: suspend (providerId: String) -> List<String> = { emptyList() },
     private val pool: KeyPool = KeyPool(),
+    /** Told each response's status and headers (rate limits for Usage & limits). */
+    private val observer: dev.locus.core.llm.ResponseObserver? = null,
 ) {
     suspend fun chatModel(provider: ProviderConfig): ChatModel {
-        if (provider.signsIn) return ChatModels.create(http, provider, apiKey = null, bearer = bearer(provider.id))
+        if (provider.signsIn) return ChatModels.create(http, provider, apiKey = null, bearer = bearer(provider.id), observer = observer)
         val own = apiKey(provider.id)
         val keys = (listOfNotNull(own?.takeIf { it.isNotBlank() }) + if (provider.requiresKey) backupKeys(provider.id) else emptyList()).distinct()
-        if (keys.size < 2) return ChatModels.create(http, provider, own)
-        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key) }
+        if (keys.size < 2) return ChatModels.create(http, provider, own, observer = observer)
+        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key, observer = observer) }
     }
 }

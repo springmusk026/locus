@@ -10,7 +10,7 @@ It adds no data collection: the view model reads settings, the vault's key *name
 
 | Section | Built from | Opens |
 |---|---|---|
-| AI models | each provider: name, host from its base URL (port kept when it isn't the scheme's), the proxy its requests go through (its own mode: the default proxy, its own, or direct); chips for default, helper and backup model; a model on the phone says nothing leaves | Settings → Models |
+| AI models | each provider: name, host from its base URL (port kept when it isn't the scheme's), the proxy its requests go through (its own mode: the default proxy, its own, or direct); chips for default, helper and backup model; a model on the phone says nothing leaves; a provider whose balance [Usage & limits](usage-limits.md#balances) reads (OpenRouter, DeepSeek, Moonshot: `BalanceSource.of`) adds "Its balance is read on Usage & limits, with its key" | Settings → Models |
 | Helper model, reviewer, model details | `helperProviderId` / `helperAutomatic`; `reviewerMode` (the reviewer runs on the helper model, or each chat's own: `ReviewerModel`); `modelCatalog` (the models.dev list) | Extras, Permissions, Models |
 | Web | `web_search`'s service: the first of `Integrations.searchOrder` with a key, as the tool picks it; Firecrawl's page reading; direct requests (`fetch_url`, the browser; WebView's Safe Browsing is left at Android's default); Open-Meteo and Wikipedia | Integrations, Permissions |
 | Services and connectors | built-in integrations with a key (search and channels aside), with `Integration.host`; every connector in Library → Connectors with its host, or "runs in Linux on this phone" for a local MCP server | Integrations, Library → Connectors |

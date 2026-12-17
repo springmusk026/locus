@@ -61,4 +61,15 @@ class WidgetLayoutTest {
         // No week without use.
         assertEquals(false, WidgetLayout.usage(188f, 1f, hasTokens = true, hasWeek = false, hasTask = false).strip)
     }
+
+    @Test
+    fun `the tightest limit comes after the tokens, before the week`() {
+        // A 2x2 has room for the figure, its note and the tokens only.
+        assertEquals(false, WidgetLayout.usage(110f, 1f, hasTokens = true, hasWeek = true, hasTask = false, hasLimit = true).limit)
+        val tall = WidgetLayout.usage(188f, 1f, hasTokens = true, hasWeek = true, hasTask = false, hasLimit = true)
+        assertEquals(true, tall.limit)
+        assertEquals(true, tall.strip)
+        // Without a limit nothing changes.
+        assertEquals(false, WidgetLayout.usage(400f, 1f, hasTokens = true, hasWeek = true, hasTask = false).limit)
+    }
 }

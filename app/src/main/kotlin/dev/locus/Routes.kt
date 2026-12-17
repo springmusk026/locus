@@ -80,6 +80,9 @@ import kotlinx.serialization.Serializable
 /** Insights: tokens, reply times, tool outcomes and scheduled runs, counted from local data. */
 @Serializable data object AnalyticsRoute : NavKey
 
+/** Usage & limits: spend, provider balances and rate limits, plan limits (docs/design/usage-limits.md). */
+@Serializable data object UsageLimitsRoute : NavKey
+
 /** Every project (docs/design/projects.md). */
 @Serializable data object ProjectsRoute : NavKey
 
