@@ -71,12 +71,16 @@ class BackupPasswordRotationTest {
 
     @Test
     fun `clearing empties every field`() {
-        val fields = BackupPasswordFields().apply {
-            password = secret
-            again = secret
-            restore = secret
+        // In a snapshot of its own: a write to the global snapshot outside any composition would leave Compose's
+        // global apply scheduler (shared by every Robolectric test in this JVM) waiting, and later screens stuck.
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val fields = BackupPasswordFields().apply {
+                password = secret
+                again = secret
+                restore = secret
+            }
+            fields.clear()
+            assertTrue(fields.isEmpty)
         }
-        fields.clear()
-        assertTrue(fields.isEmpty)
     }
 }
