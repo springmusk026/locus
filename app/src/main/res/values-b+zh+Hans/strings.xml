@@ -92,4 +92,5 @@
 
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">此任务</string>
+    <string name="app_fix_failed">无法打开用于修复的对话：%1$s</string>
 </resources>

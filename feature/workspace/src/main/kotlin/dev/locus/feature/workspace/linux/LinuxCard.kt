@@ -42,6 +42,8 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.FixWithAgentButton
+import dev.locus.core.designsystem.rememberFixWithAgent
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.onContainer
@@ -100,12 +102,17 @@ fun LinuxCard(
             is LinuxPanel.NotInstalled -> NotInstalled(panel, state, viewModel)
             is LinuxPanel.Working -> Working(panel, viewModel::cancel)
             is LinuxPanel.Installed -> Installed(panel, state, viewModel, onOpenTerminal, onOpenHealth)
-            is LinuxPanel.Failed -> ErrorState(
-                title = stringResource(R.string.workspace_linux_failed_title),
-                message = panel.reason.asString(),
-                onRetry = viewModel::install,
-                icon = LocusIcons.Terminal,
-            )
+            is LinuxPanel.Failed -> {
+                val title = stringResource(R.string.workspace_linux_failed_title)
+                val reason = panel.reason.asString()
+                ErrorState(
+                    title = title,
+                    message = reason,
+                    onRetry = viewModel::install,
+                    icon = LocusIcons.Terminal,
+                    action = { FixWithAgentButton({ LinuxFix.setupFailed(title, reason) }) },
+                )
+            }
         }
     }
 }
@@ -230,7 +237,17 @@ private fun Installed(
                 }
             }
         }
-        state.error?.let { Banner(it.asString(), Tone.Critical, title = stringResource(R.string.workspace_linux_error_title), actionsBelow = true) }
+        state.error?.let { error ->
+            val text = error.asString()
+            val title = stringResource(R.string.workspace_linux_error_title)
+            val failed = state.packages.mapNotNull { (p, s) -> (s as? PackageState.Failed)?.let { p to it.detail.asString() } }.toMap()
+            // "Fix with …" (docs/design/fix-with-agent.md) only where the app offers it, so the banner has no empty row.
+            val fix = rememberFixWithAgent()
+            Banner(
+                text, Tone.Critical, title = title, actionsBelow = true,
+                actions = fix?.let { f -> { FixWithAgentButton(f, { LinuxFix.operationFailed(text.lineSequence().first(), text, failed) }) } },
+            )
+        }
         // One focus: the terminal. Health beside it; Repair, Reinstall and Remove are rarer, so they're
         // together in Manage, each with what it does.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

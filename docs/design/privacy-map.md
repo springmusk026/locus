@@ -23,6 +23,8 @@ It adds no data collection: the view model reads settings, the vault's key *name
 
 Each section that can be empty has an empty row that says what that means ("Nothing is sent until you add one", "Notifications stay on this phone") and opens the place to set it up. While the settings load the page shows `LoadingState`.
 
+**Fix with a coding agent** ([fix with agent](fix-with-agent.md), 2026-12-17) adds no row: it sends nothing by itself. It puts a draft in a new chat's box: what failed, the command, its exit code, the last 60 lines (at most 4,000 characters) of the output the failing screen showed or a crashed service's log, Alpine's version, the CPU, Android's and Locus's versions, and for an agent's install its package versions. Every part is scrubbed of the vault's values, local MCP servers' environment values and known credential shapes before it is cut; no file contents, environment values or chat history go in. Only when the user sends it does it go where that chat's messages go (its model's provider, or the coding agent under its own sign-in), as listed above.
+
 "What was sent" exists per reply (a reply's ⋯ menu, kept in memory for recent requests only), so the map can't link to one request; the models section says where to find it. Activity, the log of every action, is linked at the bottom.
 
 ## Navigation

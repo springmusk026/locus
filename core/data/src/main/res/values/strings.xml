@@ -356,4 +356,13 @@
     <string name="data_plan_run_provider_gone">its provider is no longer set up</string>
     <string name="data_plan_run_no_tools">it can\'t call tools, and this chat uses them</string>
     <string name="data_plan_run_another_task">another task started in this chat</string>
+    <string name="data_fix_intro">Something failed in Locus\'s Linux on my phone.</string>
+    <string name="data_fix_what">What failed</string>
+    <string name="data_fix_command">Command</string>
+    <string name="data_fix_exit_code">Exit code</string>
+    <string name="data_fix_output">Last lines of output</string>
+    <string name="data_fix_no_output">It printed nothing.</string>
+    <string name="data_fix_environment">Environment</string>
+    <string name="data_fix_packages">Installing</string>
+    <string name="data_fix_ask">Please find out why it failed and fix it. Tell me what you\'ll change before you change it, and ask before you delete or reinstall anything.</string>
 </resources>

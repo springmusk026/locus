@@ -353,4 +353,13 @@
     <string name="data_plan_run_provider_gone">su proveedor ya no está configurado</string>
     <string name="data_plan_run_no_tools">no puede llamar a herramientas y este chat las usa</string>
     <string name="data_plan_run_another_task">empezó otra tarea en este chat</string>
+    <string name="data_fix_intro">Algo falló en el Linux de Locus en mi teléfono.</string>
+    <string name="data_fix_what">Qué falló</string>
+    <string name="data_fix_command">Comando</string>
+    <string name="data_fix_exit_code">Código de salida</string>
+    <string name="data_fix_output">Últimas líneas de la salida</string>
+    <string name="data_fix_no_output">No mostró nada.</string>
+    <string name="data_fix_environment">Entorno</string>
+    <string name="data_fix_packages">Instalando</string>
+    <string name="data_fix_ask">Averigua por qué falló y arréglalo. Dime qué vas a cambiar antes de cambiarlo, y pregúntame antes de borrar o reinstalar algo.</string>
 </resources>

@@ -61,6 +61,8 @@ import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.FixWithAgentButton
+import dev.locus.core.model.FixRequest
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
@@ -520,6 +522,15 @@ internal fun serviceView(s: LinuxEnvironment.ServiceStatus): ServiceView = when 
         ServiceView(UiText.Res(R.string.workspace_health_service_finished), if (s.autostart) Tone.Caution else Tone.Neutral, ServiceAction.Start)
 }
 
+/** What "Fix with …" says about a crashed service; its log is read when the draft is made. */
+internal fun serviceFixRequest(s: LinuxEnvironment.ServiceStatus, what: String) = FixRequest(
+    kind = FixRequest.Kind.SERVICE,
+    what = what,
+    command = s.command,
+    exitCode = s.exitCode,
+    serviceId = s.id,
+)
+
 @Composable
 private fun Services(
     services: List<LinuxEnvironment.ServiceStatus>,
@@ -560,6 +571,11 @@ private fun Services(
                     }
                 },
             )
+            // A crash: "Fix with …" drafts it with the service's command, exit code and log (docs/design/fix-with-agent.md).
+            if (s.state == LinuxEnvironment.ServiceState.Crashed) {
+                val what = stringResource(R.string.workspace_health_service_description, s.id, label)
+                FixWithAgentButton({ serviceFixRequest(s, what) }, Modifier.padding(horizontal = Spacing.sm))
+            }
             SwitchRow(
                 title = stringResource(R.string.workspace_health_autostart),
                 subtitle = stringResource(R.string.workspace_health_autostart_summary),
