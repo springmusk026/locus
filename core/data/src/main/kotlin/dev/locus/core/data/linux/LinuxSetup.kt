@@ -10,6 +10,8 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.engineText
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxStatus
+import dev.locus.core.linux.SystemCarry
+import dev.locus.core.linux.UpdatePlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,8 +51,12 @@ sealed interface PackageState {
     data class Failed(val detail: EngineText) : PackageState
 }
 
-/** What [LinuxSetup] is doing. Install and Reinstall download, so they run as a foreground job. */
-enum class LinuxOperation { Install, Reinstall, Repair, Remove }
+/**
+ * What [LinuxSetup] is doing. Install, Reinstall and Update download, so they run as a foreground job.
+ * Update is a reinstall that brings a newer Alpine release; both keep the home folder and put the
+ * user's packages back (docs/design/linux-setup.md, "Updates keep your home").
+ */
+enum class LinuxOperation { Install, Reinstall, Update, Repair, Remove }
 
 /**
  * Linux setup as onboarding and the Workspace's Linux card show it: whether an [operation] is
@@ -67,18 +73,26 @@ data class LinuxSetupState(
     val message: EngineText? = null,
     val error: EngineText? = null,
     val cancelled: Boolean = false,
+    /** The last update or reinstall: its summary, or what it still has to put back; null once dismissed. */
+    val update: LinuxUpdateReport? = null,
 ) {
     val installedPackages: Set<LinuxPackage> get() = packages.filterValues { it == PackageState.Installed }.keys
 
-    /** An install or reinstall is running, which [LinuxSetup.cancel] can stop. */
-    val cancellable: Boolean get() = running && (operation == LinuxOperation.Install || operation == LinuxOperation.Reinstall)
+    /** An install, reinstall or update is running, which [LinuxSetup.cancel] can stop. */
+    val cancellable: Boolean get() = running && operation in setOf(LinuxOperation.Install, LinuxOperation.Reinstall, LinuxOperation.Update)
 }
 
 /**
- * An install run: [packages] to add (base Linux comes first when missing), after removing everything
- * when [reinstall]. [run] names this run, so a job left over from an earlier one can't reset it.
+ * An install run: [packages] to add (base Linux comes first when missing); with [reinstall], a new
+ * system first, keeping the home folder and putting the user's packages back; with [finishUpdate], only
+ * what the last update still has to put back. [run] names this run, so a job left over from an earlier one can't reset it.
  */
-data class LinuxSetupRequest(val packages: List<LinuxPackage>, val reinstall: Boolean = false, val run: String = "")
+data class LinuxSetupRequest(
+    val packages: List<LinuxPackage>,
+    val reinstall: Boolean = false,
+    val run: String = "",
+    val finishUpdate: Boolean = false,
+)
 
 /** What [LinuxSetup] needs from Linux, so the state machine can be tested without a phone. */
 interface LinuxOps {
@@ -87,6 +101,21 @@ interface LinuxOps {
     suspend fun run(command: String, timeoutMs: Long, maxChars: Int): CommandResult
     suspend fun uninstall()
     suspend fun repair(): String
+
+    /** This build brings a newer Alpine release than the installed one. */
+    val updateAvailable: Boolean
+
+    /** What an update or reinstall would carry over ([LinuxEnvironment.planUpdate]). */
+    suspend fun planUpdate(): UpdatePlan
+
+    /** Puts a new system in place, keeping the home folder ([LinuxEnvironment.replaceSystem]). */
+    suspend fun replaceSystem(plan: SystemCarry.Journal): SystemCarry.Journal
+
+    /** The last update's journal, or null. */
+    fun updateJournal(): SystemCarry.Journal?
+
+    /** Saves [journal], or forgets the update when null. */
+    fun saveUpdateJournal(journal: SystemCarry.Journal?)
 }
 
 /** [LinuxOps] on the real [LinuxEnvironment]. */
@@ -96,6 +125,11 @@ class EnvironmentLinuxOps(private val linux: LinuxEnvironment) : LinuxOps {
     override suspend fun run(command: String, timeoutMs: Long, maxChars: Int) = linux.run(command, timeoutMs = timeoutMs, maxChars = maxChars)
     override suspend fun uninstall() { linux.uninstall() }
     override suspend fun repair() = linux.repair()
+    override val updateAvailable: Boolean get() = linux.updateAvailable
+    override suspend fun planUpdate() = linux.planUpdate()
+    override suspend fun replaceSystem(plan: SystemCarry.Journal) = linux.replaceSystem(plan)
+    override fun updateJournal() = linux.updateJournal()
+    override fun saveUpdateJournal(journal: SystemCarry.Journal?) = linux.saveUpdateJournal(journal)
 }
 
 /**
@@ -117,12 +151,15 @@ class LinuxSetup(
     private val scope: CoroutineScope,
     /** Runs install requests outside any screen; null runs them in [scope] (tests). */
     private val background: Background?,
+    /** Locus's coding agents, which an update installs again. */
+    private val agents: LinuxAgentRecipes = LinuxAgentRecipes.None,
 ) {
     @Inject constructor(
         environment: LinuxEnvironment,
         @ApplicationScope scope: CoroutineScope,
         @ApplicationContext context: Context,
-    ) : this(EnvironmentLinuxOps(environment), scope, LinuxSetupWorker.Launcher(context))
+        agents: LinuxAgentRecipes,
+    ) : this(EnvironmentLinuxOps(environment), scope, LinuxSetupWorker.Launcher(context), agents)
 
     /** Starts and cancels [execute] somewhere that outlives the screen. */
     interface Background {
@@ -137,6 +174,13 @@ class LinuxSetup(
     val status: StateFlow<LinuxStatus> get() = linux.status
 
     private val lock = Mutex()
+
+    private val updater = LinuxUpdater(linux, agents) { text, fraction -> _state.update { it.copy(phase = text, progress = fraction) } }
+
+    init {
+        // An update that stopped, or whose summary wasn't dismissed yet, shows again after a restart.
+        scope.launch { runCatching { loadUpdate() } }
+    }
 
     /** An inline run (no [background]), kept so [cancel] can stop it. */
     private var inline: Job? = null
@@ -155,15 +199,40 @@ class LinuxSetup(
      * Installs Linux if it's missing, then [packages] that aren't installed yet. With [reinstall], first
      * removes Linux (packages included; the workspace stays). Ignored while something else runs.
      */
-    fun install(packages: Collection<LinuxPackage>, reinstall: Boolean = false) {
+    fun install(packages: Collection<LinuxPackage>, reinstall: Boolean = false) =
+        start(LinuxSetupRequest(LinuxPackage.entries.filter { it in packages }, reinstall, newRun()))
+
+    /** Puts back what the last update couldn't (it was offline, cancelled, or the app was stopped). */
+    fun finishUpdate() = start(LinuxSetupRequest(emptyList(), run = newRun(), finishUpdate = true))
+
+    /** What a reinstall or update would keep, put back and back up now, for the sheet that asks first. */
+    suspend fun previewUpdate(): LinuxUpdatePreview {
+        val waiting = linux.updateJournal()?.takeIf { it.step == SystemCarry.Step.REINSTALLING }
+        return updater.preview(_state.value.installedPackages.flatMap { it.apk } + waiting?.pendingPackages.orEmpty(), waiting?.pendingAgents.orEmpty())
+    }
+
+    /** Forgets the last update's summary once the user has read it (an unfinished one stays). */
+    fun dismissUpdate() {
+        val report = _state.value.update ?: return
+        if (!report.finished || _state.value.running) return
+        _state.update { it.copy(update = null) }
+        scope.launch { runCatching { linux.saveUpdateJournal(null) } }
+    }
+
+    private fun operationOf(request: LinuxSetupRequest): LinuxOperation = when {
+        request.finishUpdate -> if (_state.value.update?.isUpdate == true) LinuxOperation.Update else LinuxOperation.Reinstall
+        request.reinstall -> if (linux.updateAvailable) LinuxOperation.Update else LinuxOperation.Reinstall
+        else -> LinuxOperation.Install
+    }
+
+    private fun start(request: LinuxSetupRequest) {
         if (_state.value.running || pending) return
-        val request = LinuxSetupRequest(LinuxPackage.entries.filter { it in packages }, reinstall, newRun())
         pending = true
         // Show it at once; the job may take a moment to start.
         _state.update {
             it.copy(
                 running = true,
-                operation = if (reinstall) LinuxOperation.Reinstall else LinuxOperation.Install,
+                operation = operationOf(request),
                 phase = EngineText.Res(R.string.data_linux_phase_starting),
                 progress = null,
                 error = null,
@@ -239,7 +308,7 @@ class LinuxSetup(
         _state.update { s ->
             s.copy(
                 running = true,
-                operation = if (request.reinstall) LinuxOperation.Reinstall else LinuxOperation.Install,
+                operation = operationOf(request),
                 phase = null,
                 progress = null,
                 error = null,
@@ -250,16 +319,18 @@ class LinuxSetup(
         }
         var cancelled = false
         try {
-            if (request.reinstall) {
-                phase(R.string.data_linux_phase_removing_old)
-                linux.uninstall()
+            if (request.reinstall || request.finishUpdate) {
+                runUpdate(request)
+                return@withLock
             }
             if (linux.status.value != LinuxStatus.Ready) {
                 phase(R.string.data_linux_phase_installing_alpine)
                 linux.ensureInstalled()
+                // A system that had a home but no marker is carried like an update; its packages show as still to put back.
+                runCatching { loadUpdate() }
             }
             if (chosen.isEmpty()) {
-                _state.update { it.copy(message = EngineText.Res(if (request.reinstall) R.string.data_linux_reinstalled else R.string.data_linux_ready)) }
+                _state.update { it.copy(message = EngineText.Res(R.string.data_linux_ready)) }
                 refreshInstalled()
                 return@withLock
             }
@@ -297,7 +368,6 @@ class LinuxSetup(
             _state.update {
                 when {
                     failed > 0 -> it.copy(error = EngineText.Plural(R.plurals.data_linux_packages_failed, failed, failed, chosen.size))
-                    request.reinstall -> it.copy(message = EngineText.Res(R.string.data_linux_reinstalled_with, chosen.joinToString { p -> p.label }))
                     else -> it.copy(message = EngineText.Res(R.string.data_linux_installed, chosen.joinToString { p -> p.label }))
                 }
             }
@@ -312,6 +382,62 @@ class LinuxSetup(
         }
     }
 
+    /**
+     * A reinstall or update (or the rest of one): a new system with the home folder kept, unless one is
+     * waiting for its packages already, then the packages and agents put back. Each step is in the
+     * journal, so a stop (offline, cancel, the app killed) is finished later with [finishUpdate].
+     */
+    private suspend fun runUpdate(request: LinuxSetupRequest) {
+        val waiting = linux.updateJournal()?.takeIf { it.step == SystemCarry.Step.REINSTALLING }
+        if (request.finishUpdate && waiting == null) {
+            loadUpdate()
+            return
+        }
+        // A new reinstall while an earlier one still waits for packages carries those over: the system it
+        // replaces doesn't list them (they were never put back in it).
+        val journal = if (request.finishUpdate && waiting != null) {
+            waiting
+        } else {
+            updater.start(updateStamp(), request.packages.flatMap { it.apk } + waiting?.pendingPackages.orEmpty(), waiting?.pendingAgents.orEmpty())
+        }
+        showUpdate(journal)
+        val outcome = try {
+            updater.reinstall(journal)
+        } finally {
+            // Cancelled or not: the card shows what's back and what's left.
+            runCatching { loadUpdate() }
+        }
+        showUpdate(outcome.journal)
+        runCatching { refreshInstalled() }
+        val report = _state.value.update
+        _state.update {
+            when {
+                outcome.error != null -> it.copy(error = EngineText.Res(R.string.data_linux_update_unfinished, outcome.error))
+                report == null -> it
+                report.isUpdate -> it.copy(message = EngineText.Res(R.string.data_linux_updated, report.to))
+                else -> it.copy(message = EngineText.Res(R.string.data_linux_reinstalled_kept))
+            }
+        }
+    }
+
+    private fun showUpdate(journal: SystemCarry.Journal) = _state.update { it.copy(update = LinuxUpdateReport.of(journal, agents)) }
+
+    private fun loadUpdate() {
+        val journal = linux.updateJournal()
+        _state.update { it.copy(update = journal?.let { j -> LinuxUpdateReport.of(j, agents) }) }
+    }
+
+    /** Names the backup folder: when the update started, sortable, safe in a path. */
+    private fun updateStamp(): String = java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+
+    /** A cancelled update that already put the new system in place keeps it, and says what's left. */
+    private fun cancelledMessage(s: LinuxSetupState): EngineText =
+        if (s.operation in setOf(LinuxOperation.Update, LinuxOperation.Reinstall) && s.update?.finished == false) {
+            EngineText.Res(R.string.data_linux_update_paused)
+        } else {
+            EngineText.Res(R.string.data_linux_cancelled)
+        }
+
     /** Ends a run: nothing running, no package left waiting. */
     private fun finish(cancelled: Boolean) {
         pending = false
@@ -321,7 +447,7 @@ class LinuxSetup(
                 phase = null,
                 progress = null,
                 cancelled = cancelled,
-                message = if (cancelled) EngineText.Res(R.string.data_linux_cancelled) else s.message,
+                message = if (cancelled) cancelledMessage(s) else s.message,
                 packages = s.packages.mapValues { (_, v) -> if (v == PackageState.Queued || v == PackageState.Installing) PackageState.Unknown else v },
             )
         }

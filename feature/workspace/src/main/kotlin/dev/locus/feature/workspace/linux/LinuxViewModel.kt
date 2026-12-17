@@ -7,6 +7,8 @@ import dev.locus.core.data.linux.LinuxFacts
 import dev.locus.core.data.linux.LinuxPackage
 import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.LinuxSetup
+import dev.locus.core.data.linux.LinuxUpdatePreview
+import dev.locus.core.data.linux.LinuxUpdateReport
 import dev.locus.core.data.linux.PackageState
 import dev.locus.core.data.linux.linuxPanel
 import dev.locus.core.linux.EngineText
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -41,7 +44,17 @@ data class LinuxUiState(
     val selected: Set<LinuxPackage> = emptySet(),
     val error: EngineText? = null,
     val message: EngineText? = null,
+    /** The last update or reinstall: its summary, or what it still has to put back. */
+    val update: LinuxUpdateReport? = null,
+    /** The sheet that says what an update or reinstall keeps and puts back, while it's open. */
+    val updateSheet: UpdateSheet? = null,
 )
+
+/**
+ * The update or reinstall sheet: [preview] is null while Locus reads what's installed, and [failed]
+ * when it couldn't (the sheet then still lets the user go ahead).
+ */
+data class UpdateSheet(val update: Boolean, val preview: LinuxUpdatePreview? = null, val failed: Boolean = false)
 
 /**
  * Drives the Linux card in the Workspace (docs/design/linux-setup.md). Installing, repairing and
@@ -67,7 +80,11 @@ class LinuxViewModel(
     val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
 
     private val selected = MutableStateFlow(DEFAULT_PACKAGES)
-    private val facts = MutableStateFlow(LinuxFacts(version = linux.version))
+    private val facts = MutableStateFlow(versionFacts(LinuxFacts()))
+    private val sheet = MutableStateFlow<UpdateSheet?>(null)
+
+    /** The installed release, and the newer one this build brings, if any. */
+    private fun versionFacts(f: LinuxFacts) = f.copy(version = linux.installedVersion ?: linux.version, updateTo = linux.version.takeIf { linux.updateAvailable })
 
     /** Services, read every few seconds while the card is on screen. */
     private val services = flow {
@@ -80,7 +97,8 @@ class LinuxViewModel(
     val uiState: StateFlow<LinuxUiState> = combine(
         combine(linux.status, setup.state, selected, ::Triple),
         combine(facts, services, linux.androidKill, ::Triple),
-    ) { (status, run, picked), (known, running, killed) ->
+        sheet,
+    ) { (status, run, picked), (known, running, killed), open ->
         val installed = run.installedPackages
         LinuxUiState(
             panel = linuxPanel(status, run, known.copy(services = running, killed = killed), picked),
@@ -88,6 +106,8 @@ class LinuxViewModel(
             selected = picked - installed,
             error = run.error.takeIf { status == LinuxStatus.Ready && !run.running },
             message = run.message,
+            update = run.update,
+            updateSheet = open,
         )
     }.stateIn(
         viewModelScope,
@@ -103,7 +123,7 @@ class LinuxViewModel(
                 .distinctUntilChanged()
                 .collect { ready ->
                     if (ready) {
-                        facts.update { it.copy(diskBytes = runCatching { linux.diskUsage() }.getOrNull()) }
+                        facts.update { versionFacts(it).copy(diskBytes = runCatching { linux.diskUsage() }.getOrNull()) }
                         setup.refreshPackages()
                         selected.value = emptySet()
                     } else if (linux.status.value != LinuxStatus.Ready && !setup.state.value.running) {
@@ -130,14 +150,42 @@ class LinuxViewModel(
 
     fun repair() = setup.repair()
 
-    /** Removes everything and installs it again, with the packages that were installed. */
+    /**
+     * Opens the sheet that says what an update ([update]) or reinstall keeps, puts back and backs up,
+     * reading it from Linux meanwhile.
+     */
+    fun askUpdate(update: Boolean) {
+        if (setup.state.value.running) return
+        sheet.value = UpdateSheet(update)
+        viewModelScope.launch {
+            val preview = withContext(io) { runCatching { setup.previewUpdate() }.getOrNull() }
+            sheet.update { open -> open?.copy(preview = preview, failed = preview == null) }
+        }
+    }
+
+    fun dismissUpdateSheet() {
+        sheet.value = null
+    }
+
+    /**
+     * A new system with the home folder kept and the user's packages put back (an update when this
+     * build brings a newer release). It downloads, so it asks through the install notice first.
+     */
     fun reinstall() {
+        sheet.value = null
         val packages = setup.state.value.installedPackages
         consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
             closeTerminals()
             setup.install(packages, reinstall = true)
         }
     }
+
+    /** Puts back what the last update couldn't (offline, stopped); it downloads, so it asks first too. */
+    fun finishUpdate() {
+        consent.run(dev.locus.core.data.linux.InstallEstimate.of(emptyList(), linuxInstalled = true)) { setup.finishUpdate() }
+    }
+
+    fun dismissUpdate() = setup.dismissUpdate()
 
     fun remove() {
         closeTerminals()

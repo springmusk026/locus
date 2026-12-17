@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 /** The Linux card on a phone without Linux: the install offer and its estimate follow the ticked tools. */
 class LinuxViewModelTest {
@@ -37,6 +38,26 @@ class LinuxViewModelTest {
             val gitOnly = vm.uiState.first { it.selected == setOf(LinuxPackage.Git) }
             assertEquals(InstallEstimate.of(setOf(LinuxPackage.Git)), assertIs<LinuxPanel.NotInstalled>(gitOnly.panel).estimate)
             assertEquals(0, closed)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `Reinstall opens a sheet that reads what's kept first, and Cancel closes it without downloading`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope)
+            val vm = host.add(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository) {})
+            backgroundScope.launch { vm.uiState.collect {} }
+
+            vm.askUpdate(update = false)
+            // Nothing installed here, so nothing to put back; the sheet still says what's kept.
+            val open = vm.uiState.first { it.updateSheet?.preview != null }.updateSheet!!
+            assertEquals(false, open.update)
+            assertEquals(emptyList(), open.preview!!.packages)
+            vm.dismissUpdateSheet()
+            assertNull(vm.uiState.first { it.updateSheet == null }.updateSheet)
+            assertNull(g.linuxSetup.state.value.operation)
         } finally {
             host.clear()
         }
