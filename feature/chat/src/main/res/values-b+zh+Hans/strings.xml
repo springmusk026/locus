@@ -195,8 +195,6 @@
         <item quantity="other">%1$d 次被阻止</item>
     </plurals>
 
-    <string name="chat_changes_hide_files">隐藏文件</string>
-    <string name="chat_changes_show_files">显示文件</string>
     <string name="chat_changes_expanded">已展开</string>
     <string name="chat_changes_collapsed">已收起</string>
     <plurals name="chat_changes_lines_added">
@@ -208,8 +206,16 @@
     <string name="chat_changes_blocked_files">差异仍会显示所有更改的行。你可以打开它手动还原这些文件，或在此对话中让 Locus 改回去。</string>
     <string name="chat_changes_show_diff">显示差异和历史</string>
     <string name="chat_changes_last_changed">上次更改：%1$s</string>
-    <string name="chat_changes_undone_description">已撤销</string>
     <string name="chat_changes_undone">已撤销</string>
+    <string name="chat_changes_tag_new">新建</string>
+    <string name="chat_changes_tag_modified">已修改</string>
+    <string name="chat_changes_tag_deleted">已删除</string>
+    <string name="chat_changes_tag_moved">移至此处</string>
+    <string name="chat_changes_tag_moved_away">已移走</string>
+    <string name="chat_changes_tag_copied">复制到此处</string>
+    <string name="chat_changes_tag_binary">二进制</string>
+    <string name="chat_changes_tag_folder">文件夹</string>
+    <string name="chat_changes_open_file">打开文件</string>
     <string name="chat_changes_undo">撤销</string>
     <string name="chat_changes_you_undid">你已撤销此更改。</string>
     <string name="chat_changes_cannot_undo">工作区回收站中已没有更早的版本，因此无法撤销。</string>

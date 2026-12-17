@@ -14,7 +14,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -111,13 +110,9 @@ class WorkSectionTest {
     }
 
     @Test
-    fun `memory reads, the checklist and the changes card read compactly`() {
+    fun `memory reads and the checklist read compactly`() {
         val todos = listOf(TodoItem("Plan", TodoStatus.COMPLETED), TodoItem("Redesign the portfolio", TodoStatus.IN_PROGRESS), TodoItem("Ship", TodoStatus.PENDING))
         assertEquals("1 of 3 done · Redesign the portfolio", checklistLine(testResources, todos))
-        assertTrue(changesExpandedByDefault(1))
-        assertTrue(changesExpandedByDefault(3))
-        assertFalse(changesExpandedByDefault(4))
-        assertFalse(changesExpandedByDefault(11))
     }
 
     @Test
