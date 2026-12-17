@@ -115,10 +115,17 @@ class ToolCatalog @Inject constructor(
 
     /**
      * The policy for [tool]: the user's global setting (or the tool's default), then the overlay of
-     * the chat's project ([projectId]), which only narrows unless the user widened it there.
+     * the chat's project ([projectId]), which only narrows unless the user widened it there. In a project
+     * whose commands run on an SSH machine, a call that goes there is also held to the SSH tool it counts
+     * as ([dev.locus.core.model.RemoteRouting]): the stricter of the two applies.
      */
-    fun policy(tool: Tool, settings: AppSettings, projectId: String? = null): ToolPolicy =
-        ProjectRepository.policyFor(tool.spec.name, tool.defaultPolicy, settings, projectId)
+    fun policy(tool: Tool, settings: AppSettings, projectId: String? = null): ToolPolicy {
+        val own = ProjectRepository.policyFor(tool.spec.name, tool.defaultPolicy, settings, projectId)
+        val machine = dev.locus.core.model.RemoteRouting.COUNTERPARTS[tool.spec.name]
+            ?.takeIf { projectId != null && projectId in settings.projectRemotes }
+            ?.let { registry[it] } ?: return own
+        return dev.locus.core.model.RemoteRouting.stricter(own, ProjectRepository.policyFor(machine.spec.name, machine.defaultPolicy, settings, projectId))
+    }
 
     companion object {
         /**

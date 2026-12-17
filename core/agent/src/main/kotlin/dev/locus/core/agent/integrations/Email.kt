@@ -50,6 +50,7 @@ import java.io.InputStream
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import dev.locus.core.model.ToolReach
 
 /**
  * The agent's own mailbox over SMTP (send) and IMAP (read), using Jakarta Mail (Eclipse Angus).
@@ -501,6 +502,9 @@ private class EmailSend(private val mail: MailClient) : Tool {
 
 private class EmailList(private val mail: MailClient) : Tool {
     override val risk = ToolRisk.READ
+
+    // Reads the mailbox over IMAP.
+    override val reach = ToolReach.INTERNET
     override val defaultPolicy = ToolPolicy.ALLOW
     override val spec = ToolSpec(
         "email_list",
@@ -568,6 +572,9 @@ private class EmailList(private val mail: MailClient) : Tool {
 
 private class EmailRead(private val mail: MailClient) : Tool {
     override val risk = ToolRisk.READ
+
+    // Reads the message over IMAP.
+    override val reach = ToolReach.INTERNET
     override val defaultPolicy = ToolPolicy.ALLOW
     override val spec = ToolSpec(
         "email_read",

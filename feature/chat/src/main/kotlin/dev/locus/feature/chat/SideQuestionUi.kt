@@ -102,6 +102,8 @@ internal fun SideQuestionCard(
             SupportingText(current.question, style = LocusType.rowSupporting)
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 when {
+                    // An on-device chat keeps everything on the phone, so the question wasn't sent anywhere.
+                    current.onDevice -> SupportingText(stringResource(R.string.chat_side_on_device), style = LocusType.rowSupporting)
                     current.error != null -> Text(current.error!!, style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.error)
                     current.answer.isEmpty() && !current.done -> Row(verticalAlignment = Alignment.CenterVertically) {
                         WorkingMark()

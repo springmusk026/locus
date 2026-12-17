@@ -64,7 +64,8 @@ class MemoryTidyRepository @Inject constructor(
     suspend fun availability(): TidyAvailability {
         val s = settings.current()
         val base = s.provider(s.defaultProviderId) ?: return TidyAvailability.NO_MODEL
-        val provider = helper.providerFor(base) ?: return TidyAvailability.HELPER_UNAVAILABLE
+        // Not one chat's work: the notes go to the helper only on the user's tap, with the default model on the phone too.
+        val provider = helper.providerFor(base, forChat = false) ?: return TidyAvailability.HELPER_UNAVAILABLE
         return if (access.missing(provider) != null) TidyAvailability.HELPER_UNAVAILABLE else TidyAvailability.READY
     }
 
@@ -88,7 +89,7 @@ class MemoryTidyRepository @Inject constructor(
         val s = settings.current()
         val answer = helper.complete(
             s.provider(s.defaultProviderId), MemoryTidy.prompt(snapshot, now),
-            maxOutputTokens = MAX_OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS, source = UsageSource.MEMORY_TIDY,
+            maxOutputTokens = MAX_OUTPUT_TOKENS, timeoutMs = TIMEOUT_MS, source = UsageSource.MEMORY_TIDY, forChat = false,
         ) ?: return TidyOutcome.Failed(TidyFailure.NO_ANSWER)
         return when (val parsed = MemoryTidy.parse(answer, snapshot)) {
             MemoryTidy.Parsed.Malformed -> TidyOutcome.Failed(TidyFailure.MALFORMED)

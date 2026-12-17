@@ -81,6 +81,11 @@ data class ProjectToolRow(
     val own: ToolPolicy?,
     /** What applies in the project's chats. */
     val effective: ToolPolicy,
+    /**
+     * In a project whose commands run on an SSH machine: the SSH tool this one's calls count as there
+     * ([dev.locus.core.model.RemoteRouting]), whose policy also applies (#574). Null otherwise.
+     */
+    val machineTool: String? = null,
 )
 
 /** A connector in the editor's allow-list. */
@@ -185,6 +190,8 @@ class ProjectEditorViewModel @AssistedInject constructor(
                         shellSnapshots = current != null && current in s.shellSnapshotProjects,
                     )
                 }
+                // Linked or unlinked: what the routed tools get changes with it (#574).
+                if (_state.value.tools.isNotEmpty() && _state.value.tools.any { it.machineTool != null } != (linked != null)) refreshPermissions()
             }
         }
     }
@@ -317,9 +324,14 @@ class ProjectEditorViewModel @AssistedInject constructor(
     private suspend fun refreshPermissions() {
         val s = settings.current()
         val policy = currentId.value?.let { s.projectPolicies[it] } ?: ProjectPolicy()
+        val id = currentId.value
+        val linked = id != null && id in s.projectRemotes
         val rows = tools.registry.all.map { t ->
             val global = tools.policy(t, s)
-            ProjectToolRow(t.spec.name, t.spec.description, global, policy.toolPolicies[t.spec.name], policy.effective(t.spec.name, global))
+            // What the project's chats really get: the overlay, and on a linked machine the SSH tool's policy too.
+            val effective = if (id == null) policy.effective(t.spec.name, global) else tools.policy(t, s, id)
+            val machineTool = dev.locus.core.model.RemoteRouting.COUNTERPARTS[t.spec.name]?.takeIf { linked }
+            ProjectToolRow(t.spec.name, t.spec.description, global, policy.toolPolicies[t.spec.name], effective, machineTool)
         }
         val connectors = library.library.first().connectors.filter { !it.draft }.map { e ->
             ProjectConnectorRow(e.connector.id, e.connector.name.ifBlank { e.connector.id }, policy.allowsConnector(e.connector.id))

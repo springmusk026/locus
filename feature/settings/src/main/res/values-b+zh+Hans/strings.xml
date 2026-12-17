@@ -79,7 +79,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">权限</string>
     <string name="settings_permissions_reviewer_section">安全审查器</string>
-    <string name="settings_permissions_reviewer_note">第二个 AI 模型会在操作运行前，对照你的请求进行检查。它能看到你最近的消息和该操作，但看不到智能体读取过的网页、邮件或文件。拿不准的操作会交给你决定，且下方的“拒绝”始终优先。</string>
+    <string name="settings_permissions_reviewer_note">第二个 AI 模型会在操作运行前，对照你的请求进行检查。它能看到你最近的消息和该操作，但看不到智能体读取过的网页、邮件或文件。拿不准的操作会交给你决定，且下方的“拒绝”始终优先。使用设备端模型的对话不会被审查，因此其任何内容都不会离开手机。</string>
     <string name="settings_permissions_tools_section">工具</string>
     <string name="settings_permissions_tools_note">“允许”直接运行，无需询问。“询问”会先向你展示每个操作。“拒绝”会阻止该工具。</string>
     <string name="settings_permissions_always_ask_note">部分操作（例如浏览器中的敏感点击）无论如何设置都会询问你。</string>
@@ -149,7 +149,7 @@
     <string name="settings_agent_helper_reports_title">助手回报后继续</string>
     <string name="settings_agent_helper_reports_subtitle">后台助手在回复之后才完成时，Locus 会带着其报告继续该对话</string>
     <string name="settings_agent_time_limit_section">助手时间上限</string>
-    <string name="settings_agent_time_limit_note">单个助手可工作的时长，包括等待你批准的时间。时间用完或你停止助手时，它会交回已有成果：最后一条回复、工具结果和修改过的文件，并标记为部分结果。智能体可以从这里继续。仅适用于此后启动的助手。</string>
+    <string name="settings_agent_time_limit_note">单个助手可工作的时长。等待你批准的时间不计入，因此等待你的助手实际运行时间会更长。时间用完或你停止助手时，它会交回已有成果：最后一条回复、工具结果和修改过的文件，并标记为部分结果。智能体可以从这里继续。仅适用于此后启动的助手。</string>
     <string name="settings_agent_instructions_placeholder">例如：回复简短些。笔记保存在 notes/ 中。我的时区是 UTC+5:45。</string>
     <string name="settings_agent_instructions_save">保存</string>
 
@@ -179,12 +179,12 @@
     <string name="settings_privacy_chip_helper">辅助</string>
     <string name="settings_privacy_chip_backup">备用模型</string>
     <string name="settings_privacy_helper_title">辅助模型</string>
-    <string name="settings_privacy_helper_provider">标题、后续建议、摘要和辅助任务发送至 %1$s（%2$s）。</string>
+    <string name="settings_privacy_helper_provider">标题、后续建议、摘要和辅助任务发送至 %1$s（%2$s）。使用设备端模型的对话不使用辅助模型。</string>
     <string name="settings_privacy_helper_phone">标题、后续建议、摘要和辅助任务在这部手机上的 %1$s 中运行。</string>
-    <string name="settings_privacy_helper_automatic">标题、后续建议、摘要和辅助任务发送至每个对话所用提供商的更便宜模型。</string>
-    <string name="settings_privacy_helper_chat">标题、后续建议、摘要和辅助任务发送至每个对话自己的模型。</string>
+    <string name="settings_privacy_helper_automatic">标题、后续建议、摘要和辅助任务发送至每个对话所用提供商的更便宜模型。使用设备端模型的对话不使用辅助模型。</string>
+    <string name="settings_privacy_helper_chat">标题、后续建议、摘要和辅助任务发送至每个对话自己的模型。使用设备端模型的对话不使用辅助模型。</string>
     <string name="settings_privacy_reviewer_title">AI 安全审查</string>
-    <string name="settings_privacy_reviewer_body">已开启：它审查的操作会发送至你选择的辅助模型，或每个对话自己的模型。</string>
+    <string name="settings_privacy_reviewer_body">已开启：它审查的操作会发送至你选择的辅助模型，或每个对话自己的模型。使用设备端模型的对话不会被审查：否则它们的操作会离开手机。</string>
     <string name="settings_privacy_catalog_title">模型详情</string>
     <string name="settings_privacy_catalog_body">Locus 会从 models.dev 下载公开列表，不发送任何与你有关的信息。</string>
     <string name="settings_privacy_models_sent">要查看某条回复具体发送了什么，请打开它的 ⋯ 菜单 → 已发送的内容。</string>
@@ -221,7 +221,7 @@
     <string name="settings_privacy_agents_body">Claude、Codex、Kiro 等在这部手机的 Linux 中运行，或通过 SSH 在你的主机上运行。只有在你启动时，它才会以自己的登录身份把你的提示和它读取的文件发送给自己的厂商。Locus 不会把你的任何密钥交给它们。</string>
     <string name="settings_privacy_agents_custom">你自己的：%1$s</string>
     <string name="settings_privacy_voice_title">语音转文字</string>
-    <string name="settings_privacy_voice_body">手机有设备端识别器时使用它；否则使用手机的语音服务，该服务可能会把音频发送给其提供商。朗读使用手机的文字转语音引擎。</string>
+    <string name="settings_privacy_voice_body">语音模式在手机有设备端识别器时使用它；否则会要求手机的语音服务离线工作，但该服务仍可能把音频发送给其提供商。在消息框中听写会打开手机自带的语音应用，它可能会把音频发送给其提供商。朗读使用手机的文字转语音引擎。</string>
     <string name="settings_privacy_locus_section">Locus 本身</string>
     <string name="settings_privacy_updates_daily">已开启：约每天一次，向 %1$s 请求最新版本，不包含任何与你有关的信息。</string>
     <string name="settings_privacy_updates_manual">只在你点按“立即检查”时：向 %1$s 发送一次请求。</string>
@@ -229,9 +229,9 @@
     <string name="settings_privacy_updates_not_in_build">此版本不含此功能：由你的应用商店更新 Locus。</string>
     <string name="settings_privacy_updates_store">由你的应用商店更新 Locus；Locus 不会检查。</string>
     <string name="settings_privacy_telemetry_title">分析与崩溃报告</string>
-    <string name="settings_privacy_telemetry_body">没有：Locus 没有分析、崩溃报告或账号。崩溃详情保存在这部手机的“诊断”中，只有你分享时才会外传。</string>
+    <string name="settings_privacy_telemetry_body">没有：Locus 没有分析、崩溃报告或账号，并且已为 Locus 关闭 Android WebView 自身的使用情况和崩溃指标。崩溃详情保存在这部手机的“诊断”中，只有你分享时才会外传。</string>
     <string name="settings_privacy_downloads_title">你发起的下载</string>
-    <string name="settings_privacy_downloads_body">从 Hugging Face 下载设备端模型，从 Alpine 镜像下载 Linux 及其软件包，从 GitHub 添加技能。只有请求本身会发出。</string>
+    <string name="settings_privacy_downloads_body">从 Hugging Face 或你粘贴的链接下载设备端模型，从 Alpine 镜像下载 Linux 及其软件包，从 npm、GitHub 或开发商自己的下载服务器下载编程智能体，从 GitHub 添加技能。只有请求本身会发出。</string>
     <string name="settings_privacy_stays_section">保留在这部手机上</string>
     <string name="settings_privacy_backup_title">备份</string>
     <string name="settings_privacy_backup_body">Locus 已关闭 Android 云备份。备份只会写入你选择的文件。</string>
@@ -262,7 +262,7 @@
     <string name="settings_extras_helper_title">辅助模型</string>
     <string name="settings_extras_helper_automatic_row">自动 · 使用各对话提供商的较低成本模型</string>
     <string name="settings_extras_helper_same">与各对话相同</string>
-    <string name="settings_extras_helper_note">标题、建议以及研究员和探索员助手都使用辅助模型；选用更便宜的模型可节省费用。只有在此处选择了模型，安全审查器才会使用它。</string>
+    <string name="settings_extras_helper_note">标题、建议以及研究员和探索员助手都使用辅助模型；选用更便宜的模型可节省费用。只有在此处选择了模型，安全审查器才会使用它。使用设备端模型的对话从不使用它。</string>
     <string name="settings_extras_chat_section">对话附加功能</string>
     <string name="settings_extras_auto_title_title">自动命名对话</string>
     <string name="settings_extras_auto_title_subtitle">在第一条回复后为每个对话生成简短标题</string>
@@ -414,7 +414,7 @@
     <string name="settings_ssh_title">SSH 主机</string>
     <string name="settings_ssh_section">主机</string>
     <string name="settings_ssh_add">添加主机</string>
-    <string name="settings_ssh_note">Locus 在主机上运行的每条命令都会先询问你。可在“权限”中更改在主机上运行命令的设置。</string>
+    <string name="settings_ssh_note">Locus 在主机上运行的每条命令都会先询问你，包括项目在那里运行的命令。可在“权限”中更改在主机上运行命令的设置。</string>
     <string name="settings_ssh_editor_title">添加 SSH 主机</string>
     <string name="settings_ssh_editor_subtitle">Locus 会校验一次主机的主机密钥，之后拒绝任何其他密钥。</string>
     <string name="settings_ssh_trust_and_save">信任并保存</string>
@@ -853,7 +853,7 @@
     <string name="settings_models_providers_note">请求直接从这部手机发送给提供商。密钥和登录凭据使用保存在 Android 安全硬件中的密钥加密。打开某个提供商即可将其设为默认。</string>
     <string name="settings_models_providers_note_drafts">请求直接从这部手机发送给提供商。密钥和登录凭据使用保存在 Android 安全硬件中的密钥加密。打开某个提供商即可将其设为默认。智能体起草的提供商在你审核并批准之前绝不会被使用。</string>
     <string name="settings_models_backup_section">备用模型</string>
-    <string name="settings_models_backup_note">当某个对话的模型额度用尽、密钥被拒绝，或多次重试后仍然繁忙时，Locus 会在该轮剩余部分改为询问这里的下一个模型。一条回复绝不会混用两个模型，并会注明由哪个模型作答。切换到另一个提供商会让其提示词缓存从零开始，因此第一条回复费用更高。</string>
+    <string name="settings_models_backup_note">当某个对话的模型额度用尽、密钥被拒绝，或多次重试后仍然繁忙时，Locus 会在该轮剩余部分改为询问这里的下一个模型。一条回复绝不会混用两个模型，并会注明由哪个模型作答。切换到另一个提供商会让其提示词缓存从零开始，因此第一条回复费用更高。使用设备端模型的对话没有备用模型，因此绝不会离开手机。</string>
     <string name="settings_models_details_section">模型详情</string>
     <string name="settings_models_catalog_title">上下文长度与能力</string>
     <string name="settings_models_catalog_subtitle">来自公开的 models.dev 目录，显示在模型选择器中。</string>

@@ -66,7 +66,8 @@ data class AppSettings(
     val clearColdToolResults: Boolean = true,
     /**
      * How long one helper (sub-agent) run may take before it stops and hands back what it had, in
-     * minutes (one of [HelperTimeLimit.CHOICES]). Waiting for the user's approval counts.
+     * minutes (one of [HelperTimeLimit.CHOICES]). Working time only: time an approval card waits for the user
+     * doesn't count (SubagentEngine.awaitWithinTime, docs/design/subagents.md).
      */
     val helperTimeoutMinutes: Int = HelperTimeLimit.DEFAULT_MINUTES,
     /** Models starred in the model sheet; listed first there, in the order starred. */
