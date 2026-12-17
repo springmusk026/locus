@@ -28,6 +28,8 @@ class ExternalQueueStoreTest {
                 preface = "[Locus: note]",
             ),
             ExternalQueued("q2", "then this", 6, blocks = listOf(AcpPromptBlock.Resource("file:///workspace/app/b.md", "# B", "text/markdown"))),
+            // Only an inline picture: nothing left to send after a restart, so it doesn't come back as an empty message.
+            ExternalQueued("q3", "", 7, blocks = listOf(picture), attachments = listOf(ExternalAttachment("shot.png", "/data/shot.png", "image/png", image = true))),
         )
         store.save(chat, queue)
         val text = dir.listFiles()!!.single().readText()

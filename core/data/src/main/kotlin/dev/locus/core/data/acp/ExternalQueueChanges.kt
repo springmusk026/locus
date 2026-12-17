@@ -11,17 +11,17 @@ internal fun ExternalChatState.enqueued(queued: ExternalQueued): ExternalChatSta
  * the key its bubble gets); every bubble in the transcript, and what goes to the agent, all of them as one.
  */
 internal fun ExternalChatState.sending(text: String, at: Long, attachments: List<ExternalAttachment>, own: (String?) -> ExternalUnsent): Pair<ExternalChatState, ExternalUnsent> {
-    val (held, waiting) = transcript.markNotSent(unsent?.keys.orEmpty(), notSent = false).withQueued(queue)
+    val (held, waiting) = transcript.markNotSent(unsent?.keys.orEmpty(), notSent = false).withQueued(sendableQueue)
     val t = held.user(text, at, attachments)
     val message = listOfNotNull(unsent, waiting, own(t.turnKey)).reduce { a, b -> a.then(b) }
-    return copy(transcript = t, failed = null, unsent = null, queue = emptyList(), queueHeld = false) to message
+    return afterSending().copy(transcript = t, failed = null, unsent = null) to message
 }
 
 /** The message that wasn't sent and the queue held back, sent again: their bubbles marked sent, all of them as one. */
 internal fun ExternalChatState.resending(): Pair<ExternalChatState, ExternalUnsent?> {
-    val (t, waiting) = transcript.markNotSent(unsent?.keys.orEmpty(), notSent = false).withQueued(queue)
+    val (t, waiting) = transcript.markNotSent(unsent?.keys.orEmpty(), notSent = false).withQueued(sendableQueue)
     val message = listOfNotNull(unsent, waiting).reduceOrNull { a, b -> a.then(b) }
-    return copy(unsent = null, transcript = t, queue = emptyList(), queueHeld = false) to message
+    return afterSending().copy(unsent = null, transcript = t) to message
 }
 
 /** Queued message [id] with [words] (gone when they and its files are empty); null when it's no longer Locus's to change. */
@@ -37,9 +37,21 @@ internal fun ExternalChatState.discarded(): ExternalChatState =
 
 /** The message waiting for the session with the queue after it: their bubbles join its, and what goes, all of them as one. */
 internal fun ExternalChatState.withWaiting(): Pair<ExternalChatState, ExternalUnsent?> {
-    val (t, waiting) = transcript.withQueued(queue)
-    return copy(queued = null, queuedBlocks = emptyList(), transcript = t, queue = emptyList(), queueHeld = false) to waiting
+    val (t, waiting) = transcript.withQueued(sendableQueue)
+    return afterSending().copy(queued = null, queuedBlocks = emptyList(), transcript = t) to waiting
 }
 
 /** Whether Send now can act on [id]: a turn runs and it's still Locus's. */
 internal fun ExternalChatState.sendable(id: String): ExternalQueued? = queue.firstOrNull { it.id == id && it.steer == ExternalQueued.Steer.LOCAL }?.takeIf { working }
+
+/**
+ * The queue that went as [message] got no answer at all before the agent ended (nothing of the agent's after its last bubble): its
+ * bubbles marked not sent, and it waits with any message before it that didn't go either.
+ */
+internal fun ExternalChatState.unanswered(message: ExternalUnsent): ExternalChatState {
+    val last = message.keys.lastOrNull() ?: return this
+    val at = transcript.items.indexOfFirst { it.key == last }
+    // Only Locus's notes after it (the agent ended), nothing from the agent.
+    if (at < 0 || transcript.items.drop(at + 1).any { it !is ExternalItem.Notice }) return this
+    return copy(transcript = transcript.markNotSent(message.keys, notSent = true), unsent = unsent?.then(message) ?: message)
+}

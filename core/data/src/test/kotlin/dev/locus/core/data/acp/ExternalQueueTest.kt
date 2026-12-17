@@ -375,6 +375,113 @@ class ExternalQueueTest {
         assertEquals("too late", turns.prompts[1])
     }
 
+    @Test
+    fun `Stop and send doesn't stop the agent when the queued turn after it runs longer than Stop's grace`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        val s = session(agents, turns)
+        s.send("first")
+        s.state.first { it.working }
+        s.send("second")
+        s.sendNow(s.state.value.queue.single().id)
+        s.state.first { turns.prompts.size == 2 }
+        testScheduler.advanceTimeBy(30_000)
+        testScheduler.runCurrent()
+        assertTrue(s.state.value.working, "the queued turn still runs: ${s.state.value.phase}")
+        turns.ends.send("end_turn")
+        s.state.first { it.phase == ExternalPhase.Ready }
+        assertFalse(s.state.value.transcript.items.any { it is ExternalItem.Notice && it.kind == ExternalItem.Notice.Kind.ENDED })
+    }
+
+    @Test
+    fun `Stop holds the queue even when the agent ends the turn as end_turn`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        // The cancel crosses the turn's own end: the agent answers end_turn.
+        val s = session(agents, turns, configure = { a -> a.on["session/cancel"] = { null } })
+        s.send("first")
+        s.state.first { it.working }
+        s.send("second")
+        s.stop()
+        s.state.first { (it.phase as? ExternalPhase.Working)?.stopping == true }
+        turns.ends.send("end_turn")
+        s.state.first { it.phase == ExternalPhase.Ready }
+        settle()
+        assertEquals(1, turns.prompts.size)
+        assertTrue(s.state.value.queueHeld)
+        assertEquals(listOf("second"), s.state.value.queue.map { it.text })
+    }
+
+    @Test
+    fun `a steer still unanswered when the turn is stopped is never sent as well, and joins the transcript once taken`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        val answers = Channel<String>(Channel.UNLIMITED)
+        val s = session(agents, turns, configure = steeringAgent { buildJsonObject { put("outcome", answers.receive()) } })
+        s.send("first")
+        s.state.first { it.working }
+        s.send("second")
+        s.sendNow(s.state.value.queue.single().id)
+        s.state.first { it.queue.single().steer == ExternalQueued.Steer.SENDING }
+        s.stop()
+        s.state.first { it.phase == ExternalPhase.Ready }
+        assertEquals(ExternalQueued.Steer.SENDING, s.state.value.queue.single().steer, "still the agent's to answer")
+        s.resend()
+        s.send("third")
+        s.state.first { turns.prompts.size == 2 }
+        assertEquals("third", turns.prompts[1], "the unanswered one doesn't go with it")
+        answers.send("injected")
+        s.state.first { it.queue.isEmpty() }
+        assertEquals(1, users(s).count { it == "second" })
+        assertTrue(turns.prompts.none { "second" in it })
+    }
+
+    @Test
+    fun `queued messages the agent died before answering are marked not sent`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        var n = 0
+        val s = session(agents, turns, configure = { a ->
+            val normal = a.on["session/prompt"]!!
+            a.on["session/prompt"] = { p ->
+                if (++n == 1) {
+                    normal(p)
+                } else {
+                    exit(1, "crashed")
+                    null
+                }
+            }
+        })
+        s.send("first")
+        s.state.first { it.working }
+        s.send("second")
+        turns.ends.send("end_turn")
+        s.state.first { it.phase is ExternalPhase.Offline && it.unsent != null }
+        assertEquals("second", s.state.value.unsent!!.text)
+        assertTrue(s.state.value.transcript.items.filterIsInstance<ExternalItem.User>().single { it.text == "second" }.notSent)
+    }
+
+    @Test
+    fun `Kiro saying it read a steer before answering the steer still counts it as read`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        val s = session(agents, turns, spec = kiro, configure = { a ->
+            a.on["_session/steer"] = { _ ->
+                update(kiroInfo("steering_injected") { put("messageId", "user_1") })
+                buildJsonObject { put("queued", true); put("messageId", "user_1") }
+            }
+        })
+        s.send("first")
+        s.state.first { it.working }
+        s.send("read me")
+        s.sendNow(s.state.value.queue.single().id)
+        s.state.first { it.queue.isEmpty() }
+        assertEquals(listOf("first", "read me"), users(s))
+        turns.ends.send("end_turn")
+        s.state.first { it.phase == ExternalPhase.Ready }
+        assertEquals(1, turns.prompts.size)
+    }
+
     private fun kiroInfo(kind: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = buildJsonObject {
         put("sessionUpdate", "session_info_update")
         put("_meta", buildJsonObject { put("kiro", buildJsonObject { put("kind", kind); extra() }) })

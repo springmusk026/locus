@@ -127,20 +127,23 @@ internal fun QueuedLine(row: ExternalRow.Queued, agentName: String, actions: Que
  */
 @Composable
 internal fun QueueNotSentBanner(state: ExternalChatState, actions: ExternalQueueActions, onDiscard: () -> Unit) {
-    val count = state.queue.size
-    if (!state.showsQueueBanner) return
+    val count = state.queue.count { it.steer != ExternalQueued.Steer.SENDING }
+    if (!state.showsQueueBanner || count == 0) return
     Banner(pluralStringResource(R.plurals.chat_screen_queued_not_sent, count, count), Tone.Brand, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs), actionsBelow = true) {
         TextButton(onClick = { onDiscard(); actions.discard() }) { Text(stringResource(R.string.chat_screen_discard)) }
         TextButton(onClick = actions.send) { Text(stringResource(R.string.chat_screen_send)) }
     }
 }
 
-/** The queue is held and nothing else speaks for it: not while a turn runs or starts, nor beside the Not sent banner. */
+/**
+ * The queue is held and nothing else speaks for it: not while a turn runs or starts, nor beside the Not sent banner or
+ * an error's Retry (the queue goes after the retried message).
+ */
 private val ExternalChatState.showsQueueBanner: Boolean
     get() {
         val idle = !working && !connecting
-        val noOtherBanner = unsent == null && queued == null
-        return queueHeld && queue.isNotEmpty() && idle && noOtherBanner
+        val noOtherBanner = unsent == null && queued == null && failed == null
+        return queueHeld && idle && noOtherBanner
     }
 
 /** A queued message is being changed in the composer: say so, with a way out (Back too). */

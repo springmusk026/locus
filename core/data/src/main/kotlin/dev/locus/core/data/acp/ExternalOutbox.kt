@@ -18,20 +18,28 @@ internal class ExternalOutbox(
     private val state: MutableStateFlow<ExternalChatState>,
     private val store: ExternalChatStore,
     private val clock: () -> Long,
+    /** Saves the transcript now: queued messages that became bubbles are saved there before the queue drops them. */
+    private val persistTranscript: suspend () -> Unit = {},
 ) {
-    val steerer = ExternalSteerer(scope, state, clock, onChange = ::save)
+    val steerer = ExternalSteerer(scope, state, clock, onChange = { save(transcript = true) })
 
     /** Stop & send: once the agent ends the turn as cancelled, the queue goes. */
     @Volatile var sendAfterStop = false
     private val saves = Mutex()
 
-    /** Saves the queue as it stands now; saves go one at a time, each the latest. */
-    fun save() {
-        scope.launch { saveNow() }
+    /**
+     * Saves the queue as it stands now; saves go one at a time, each the latest. [transcript]: messages left the queue
+     * for the transcript (sent, steered), which is saved first, so a kill between the two never loses them.
+     */
+    fun save(transcript: Boolean = false) {
+        scope.launch { saveNow(transcript) }
     }
 
-    suspend fun saveNow() {
-        saves.withLock { runCatching { store.saveQueue(chatId, state.value.queue) } }
+    suspend fun saveNow(transcript: Boolean = false) {
+        saves.withLock {
+            if (transcript) runCatching { persistTranscript() }
+            runCatching { store.saveQueue(chatId, state.value.queue) }
+        }
     }
 
     /** [change] made to the chat's state, then the queue saved. */
@@ -54,7 +62,10 @@ internal class ExternalOutbox(
     }
 
     /** Kiro read a steered message (into the transcript), or the turn ended first (it waits with the queue). */
-    fun kiro(update: AcpUpdate.Steering) = change { it.kiroSteering(update, clock()) }
+    fun kiro(update: AcpUpdate.Steering) {
+        steerer.kiro(update)
+        save(transcript = true)
+    }
 
     /**
      * The turn ended with [stop] ([current]: on the connection that's still the chat's): settled, with its notice.
@@ -62,26 +73,38 @@ internal class ExternalOutbox(
      * it's held back for the user.
      */
     suspend fun turnEnded(stop: AcpStopReason, current: Boolean): ExternalUnsent? {
-        val drain = current && (stop == AcpStopReason.END_TURN || (stop == AcpStopReason.CANCELLED && sendAfterStop))
-        sendAfterStop = false
         // A steer the agent hasn't answered yet may have joined the turn: wait for its answer before deciding.
-        if (drain) steerer.settle()
+        if (current && stop in DRAINING) steerer.settle()
         val notice = noticeFor(stop)
         var next: ExternalUnsent? = null
         state.update { s ->
             val ended = s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t })
             next = null
             when {
-                drain -> ended.drained(clock()).let { (after, message) -> next = message; after }
+                current && drains(s, stop) -> ended.drained(clock()).let { (after, message) -> next = message; after }
                 current -> ended.copy(phase = ExternalPhase.Ready).holdQueue()
                 else -> ended.holdQueue()
             }
         }
-        save()
+        sendAfterStop = false
+        save(transcript = next != null)
         return next
     }
 
+    /**
+     * Whether the queue goes after the turn ended with [stop]. Decided with the state as it is when the turn ends
+     * (after waiting for steers): Stop pressed meanwhile holds it even when the agent ended the turn on its own, and
+     * only Stop & send lets it go after Stop.
+     */
+    private fun drains(s: ExternalChatState, stop: AcpStopReason): Boolean {
+        val stopping = (s.phase as? ExternalPhase.Working)?.stopping == true
+        return stop in DRAINING && (if (stopping) sendAfterStop else stop == AcpStopReason.END_TURN)
+    }
+
     private companion object {
+        /** How a turn ends when what's queued may go next: on its own, or cancelled by Stop & send. */
+        val DRAINING = setOf(AcpStopReason.END_TURN, AcpStopReason.CANCELLED)
+
         fun noticeFor(stop: AcpStopReason): ExternalItem.Notice.Kind? = when (stop) {
             AcpStopReason.CANCELLED -> ExternalItem.Notice.Kind.STOPPED
             AcpStopReason.REFUSAL -> ExternalItem.Notice.Kind.REFUSED

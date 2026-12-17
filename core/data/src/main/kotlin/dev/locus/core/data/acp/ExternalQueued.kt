@@ -44,9 +44,22 @@ internal fun ExternalTranscript.withQueued(items: List<ExternalQueued>): Pair<Ex
     return t to message
 }
 
-/** The queue held back (Stop, an error, a refusal, the agent ending, a restart): it goes only when the user says so. */
+/**
+ * The queue held back (Stop, an error, a refusal, the agent ending, a restart): it goes only when the user says so.
+ * One whose steer is still unanswered stays so until the answer comes (the agent may have it): never sent twice.
+ */
 internal fun ExternalChatState.holdQueue(): ExternalChatState =
-    copy(queueHeld = queue.isNotEmpty(), queue = queue.map { if (it.steer == ExternalQueued.Steer.LOCAL) it else it.copy(steer = ExternalQueued.Steer.LOCAL, messageId = null) })
+    copy(queueHeld = queue.isNotEmpty(), queue = queue.map { if (it.steer == ExternalQueued.Steer.STEERED) it.copy(steer = ExternalQueued.Steer.LOCAL, messageId = null) else it })
+
+/** The queued messages that can go now: not those whose steer is still unanswered. */
+internal val ExternalChatState.sendableQueue: List<ExternalQueued>
+    get() = queue.filter { it.steer != ExternalQueued.Steer.SENDING }
+
+/** The queue after [sendableQueue] went: the unanswered steers, held. */
+internal fun ExternalChatState.afterSending(): ExternalChatState {
+    val staying = queue.filter { it.steer == ExternalQueued.Steer.SENDING }
+    return copy(queue = staying, queueHeld = staying.isNotEmpty())
+}
 
 /** [id] changed in the queue by [change], when it's there and still Locus's to change. */
 internal fun ExternalChatState.changeQueued(id: String, change: (ExternalQueued) -> ExternalQueued?): ExternalChatState =
@@ -74,10 +87,8 @@ internal fun ExternalChatState.kiroSteering(update: AcpUpdate.Steering, at: Long
  * held, so it can't go twice. Nothing to send: the chat is ready.
  */
 internal fun ExternalChatState.drained(now: Long): Pair<ExternalChatState, ExternalUnsent?> {
-    val unanswered = queue.filter { it.steer == ExternalQueued.Steer.SENDING }
-    val going = (queue - unanswered.toSet()).map { it.copy(steer = ExternalQueued.Steer.LOCAL, messageId = null) }
-    val staying = unanswered.map { it.copy(steer = ExternalQueued.Steer.LOCAL) }
+    val going = sendableQueue.map { it.copy(steer = ExternalQueued.Steer.LOCAL, messageId = null) }
     if (going.isEmpty() || queueHeld) return copy(phase = ExternalPhase.Ready).holdQueue() to null
     val (t, message) = transcript.withQueued(going)
-    return copy(transcript = t, queue = staying, queueHeld = staying.isNotEmpty(), phase = ExternalPhase.Working(now)) to message
+    return afterSending().copy(transcript = t, phase = ExternalPhase.Working(now)) to message
 }

@@ -29,7 +29,9 @@ class ExternalQueueStore(private val dir: File?, private val io: CoroutineDispat
     /** [chatId]'s saved queue, oldest first; empty when there's none or it can't be read. */
     suspend fun load(chatId: String): List<ExternalQueued> = withContext(io) {
         val file = fileOf(chatId)?.takeIf { it.isFile } ?: return@withContext emptyList()
+        // A message that was only an inline picture comes back with nothing to send: dropped.
         runCatching { json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList()).map { it.queued() }
+            .filter { it.text.isNotBlank() || it.blocks.isNotEmpty() }
     }
 
     /** Keeps [queue] as [chatId]'s; an empty one removes the file. */

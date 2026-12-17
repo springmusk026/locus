@@ -4,6 +4,7 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.linux.LinuxNotInstalledException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -115,7 +116,7 @@ class ExternalAgentSession(
             queueHeld = initialQueue.isNotEmpty(),
         ),
     )
-    private val outbox = ExternalOutbox(chatId, scope, _state, store, clock)
+    private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
 
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
@@ -132,6 +133,9 @@ class ExternalAgentSession(
     @Volatile private var terminals: ExternalTerminals? = null
     private var connectJob: Job? = null
     private var turnJob: Job? = null
+
+    /** The session/prompt running now, done when it's answered: Stop waits for this one, not the turns the queue chains after it. */
+    @Volatile private var promptEnd: Job? = null
     private var persistJob: Job? = null
     private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
     private val writes = AtomicLong(0)
@@ -303,13 +307,15 @@ class ExternalAgentSession(
         if (phase !is ExternalPhase.Working || phase.stopping) return
         _state.update { it.copy(phase = phase.copy(stopping = true)) }
         cancelPermissions()
+        val stopped = promptEnd ?: turnJob
         scope.launch {
             val c = client ?: return@launch
             val id = sessionId ?: return@launch
             runCatching { c.cancel(id) }
-            val ended = withTimeoutOrNull(stopGrace) { turnJob?.join() }
-            if (ended == null && turnJob?.isActive == true) {
+            val ended = withTimeoutOrNull(stopGrace) { stopped?.join() }
+            if (ended == null && stopped?.isActive == true) {
                 // The agent didn't end the turn: stop its program.
+                outbox.sendAfterStop = false
                 shutdown()
                 _state.update { it.copy(transcript = it.transcript.settle().notice(ExternalItem.Notice.Kind.STOPPED)) }
                 persistNow()
@@ -622,12 +628,15 @@ class ExternalAgentSession(
         val c = client ?: return
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock())) }
+        outbox.sendAfterStop = false
         onBusy(true)
+        // Set before the turn's coroutine runs, so a Stop straight away waits for this prompt.
+        val first = Job().also { promptEnd = it }
         turnJob = scope.launch {
             try {
                 // A turn that ends with messages queued goes straight on with them: still busy, no "finished" between.
-                var next: ExternalUnsent? = ExternalUnsent(emptyList(), text, blocks = blocks)
-                while (next != null) next = turn(c, id, next.wire, next.blocks)
+                var next: ExternalUnsent? = turn(c, id, ExternalUnsent(emptyList(), text, blocks = blocks), drained = false, end = first)
+                while (next != null) next = turn(c, id, next, drained = true)
             } finally {
                 onBusy(false)
                 withContext(NonCancellable) { persistNow() }
@@ -635,18 +644,26 @@ class ExternalAgentSession(
         }
     }
 
-    /** One session/prompt; returns what goes next (the queue, after end_turn or a Stop & send), or null. */
-    private suspend fun turn(c: AcpClient, id: String, text: String, blocks: List<AcpPromptBlock>): ExternalUnsent? {
+    /**
+     * One session/prompt with [message] ([drained]: the queue, sent after the turn before); returns what goes next (the
+     * queue, after end_turn or a Stop & send), or null.
+     */
+    private suspend fun turn(c: AcpClient, id: String, message: ExternalUnsent, drained: Boolean, end: CompletableJob = Job()): ExternalUnsent? {
+        promptEnd = end
         try {
             // Text first (every agent takes it), then files and pictures.
-            val stop = c.prompt(id, listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + blocks)
+            val stop = c.prompt(id, listOfNotNull(message.wire.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + message.blocks)
             return turnEnded(c, stop)
         } catch (e: CancellationException) {
             throw e
         } catch (_: AcpClosedException) {
-            // The connection's end is reported by its watcher.
+            // The connection's end is reported by its watcher. Queued messages the agent died before answering at all
+            // didn't reach it, as far as anyone can tell: Not sent, with Send.
+            if (drained) _state.update { it.unanswered(message) }
         } catch (e: AcpException) {
-            turnFailed(e, text, blocks)
+            turnFailed(e, message.wire, message.blocks)
+        } finally {
+            end.complete()
         }
         return null
     }

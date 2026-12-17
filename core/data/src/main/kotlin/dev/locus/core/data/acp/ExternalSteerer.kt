@@ -28,6 +28,9 @@ internal class ExternalSteerer(
 ) {
     private val running: MutableSet<Job> = ConcurrentHashMap.newKeySet()
 
+    /** Kiro messages it said it read before its answer to `_session/steer` gave Locus their id. */
+    private val readEarly: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     fun steer(client: AcpClient, sessionId: String, item: ExternalQueued) {
         val kind = state.value.steering
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -37,7 +40,11 @@ internal class ExternalSteerer(
         }
         // Known to the end of the turn before it's marked, so the turn's end waits for it rather than sending it too.
         running += job
-        job.invokeOnCompletion { running -= job }
+        job.invokeOnCompletion { cause ->
+            running -= job
+            // Never answered (the session closed): it's Locus's again, so it isn't stuck as sending.
+            if (cause != null) state.update { s -> s.changeQueued(item.id) { q -> if (q.steer == ExternalQueued.Steer.SENDING) q.copy(steer = ExternalQueued.Steer.LOCAL) else q } }
+        }
         // Marked in the same change that checks it's still queued and the turn still runs: one the turn's end already
         // sent isn't steered as well.
         var taken = false
@@ -46,6 +53,15 @@ internal class ExternalSteerer(
             if (taken) s.changeQueued(item.id) { q -> q.copy(steer = ExternalQueued.Steer.SENDING) } else s
         }
         if (taken) job.start() else job.cancel()
+    }
+
+    /** Kiro's word on steered messages; one it read before Locus knew its id is remembered for its answer. */
+    fun kiro(update: AcpUpdate.Steering) {
+        state.update { s ->
+            val known = update.injected == null || s.queue.any { it.messageId == update.injected }
+            if (!known) readEarly += update.injected.orEmpty()
+            s.kiroSteering(update, clock())
+        }
     }
 
     /** Waits (a while) for the steers still unanswered: the turn ended, and a steer the agent took mustn't go twice. */
@@ -59,7 +75,10 @@ internal class ExternalSteerer(
         return when (result) {
             AcpSteerResult.Injected -> steered(id, clock())
             // Taken after the turn ended: Kiro clears it unread, so it waits with the rest.
-            is AcpSteerResult.Queued -> changeQueued(id) { if (working) it.copy(steer = ExternalQueued.Steer.STEERED, messageId = result.messageId) else local(it) }
+            is AcpSteerResult.Queued -> when {
+                readEarly.remove(result.messageId) -> steered(id, clock())
+                else -> changeQueued(id) { if (working) it.copy(steer = ExternalQueued.Steer.STEERED, messageId = result.messageId) else local(it) }
+            }
             AcpSteerResult.Unsupported -> copy(steering = ExternalSteering.NONE).changeQueued(id, local)
             AcpSteerResult.NotTaken -> changeQueued(id, local)
         }
