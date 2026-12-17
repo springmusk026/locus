@@ -110,6 +110,11 @@
     <string name="chat_receipt_outcome_refused">El modelo la rechazó</string>
     <string name="chat_receipt_outcome_step_limit">Límite de pasos alcanzado</string>
     <string name="chat_receipt_outcome_interrupted">Interrumpida</string>
+    <string name="chat_parked_title">En espera — falta tu aprobación</string>
+    <string name="chat_parked_byline">La tarea se detuvo aquí y sigue cuando respondas. Espera hasta el %1$s.</string>
+    <string name="chat_parked_expired_title">Aprobación caducada</string>
+    <string name="chat_parked_expired_byline">Nadie respondió en 7 días, así que no se ejecutó.</string>
+    <string name="chat_receipt_outcome_parked">Esperando tu aprobación</string>
     <string name="chat_receipt_cost_unknown_short">coste desconocido</string>
     <string name="chat_receipt_tests_failed">pruebas con error</string>
     <string name="chat_receipt_tests_timed_out">pruebas sin tiempo</string>

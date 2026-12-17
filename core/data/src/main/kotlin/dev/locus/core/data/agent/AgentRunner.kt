@@ -38,6 +38,7 @@ import dev.locus.core.data.auth.ProviderAccess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,6 +134,12 @@ data class RunState(
      * before it writes one. Shown as one segment per step in the run's Live Update ([planProgress]).
      */
     val todos: List<dev.locus.core.model.TodoItem>? = null,
+    /**
+     * The chat's parked approval (docs/design/approvals-waiting.md, "Parked approvals"): nobody answered its card in
+     * time, so the run stopped there and waits, without the service, for the answer that resumes it. Its request is
+     * also in [approvals] until it's answered; once [ParkedApproval.expired], only here, until dismissed. Null: none.
+     */
+    val parked: ParkedApproval? = null,
 ) {
     /** The request to show now (the oldest). */
     val pendingApproval: ApprovalRequest? get() = approvals.firstOrNull()
@@ -197,6 +204,7 @@ data class BackgroundRun(
         dev.locus.core.model.TaskOutcome.STEP_LIMIT -> "Stopped at the step limit" + (detail?.let { " ($it)" }.orEmpty()) + "."
         dev.locus.core.model.TaskOutcome.INTERRUPTED -> "Stopped: Locus was closed before the task ended."
         dev.locus.core.model.TaskOutcome.TOOL_LOOP -> detail ?: "Stopped: the model kept calling tools it can't use."
+        dev.locus.core.model.TaskOutcome.PARKED -> "Waiting for your approval in Locus" + (detail?.let { ": $it" } ?: ".")
     }
 
     companion object {
@@ -328,6 +336,7 @@ class AgentRunner @Inject constructor(
         is Outcome.BudgetStopped -> TaskEnd(dev.locus.core.model.TaskOutcome.BUDGET, outcome.message)
         is Outcome.ToolLoopStopped -> TaskEnd(dev.locus.core.model.TaskOutcome.TOOL_LOOP, outcome.loop.message)
         Outcome.Interrupted -> TaskEnd(dev.locus.core.model.TaskOutcome.STOPPED, BackgroundRun.TAKEN_OVER)
+        is Outcome.Parked -> TaskEnd(dev.locus.core.model.TaskOutcome.PARKED, outcome.step.request.summary.lineSequence().first())
     }
 
     /** The one-line receipt of [conversationId]'s latest task, for a notification; null when there's none. */
@@ -349,6 +358,51 @@ class AgentRunner @Inject constructor(
     private val slotLock = Any()
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
+
+    /** Parked approvals, saved per chat (docs/design/approvals-waiting.md, "Parked approvals"). */
+    private val parkedRuns = ParkedRuns(
+        java.io.File(context.noBackupFilesDir, "parked"),
+        report = { title, details -> dev.locus.core.datastore.DiagnosticsLog.forApp(context).record(dev.locus.core.datastore.DiagnosticsLog.Kind.STORAGE, title, details) },
+    )
+
+    /** A run that just parked, by chat, until its job's end hands the chat to a [ParkHold] ([endJob]). */
+    private val parkedSteps = ConcurrentHashMap<String, dev.locus.core.agent.ParkedStep>()
+
+    /**
+     * At a run's end ([endJob]): a run that parked hands the chat to its hold (true). Not held, the call it parked on
+     * is answered "not run"; so is a resumed one this run never got to.
+     */
+    private suspend fun handOverParked(conversationId: String, failure: Throwable?, self: Job): Boolean {
+        val parkedStep = parkedSteps.remove(conversationId)
+        val resumed = resuming.remove(conversationId)
+        val held = parkedStep != null && failure == null && holdParked(conversationId, parkedStep, replacing = self)
+        val unanswered = (parkedStep ?: resumed)?.takeIf { !held }
+        if (unanswered != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (dev.locus.core.agent.ParkedApprovals.stillParked(unanswered, conversations.history(conversationId))) closeParked(conversationId, unanswered, STOPPED_WHILE_PARKED)
+            }
+        }
+        return held
+    }
+
+    /** Whether [history] still ends on [step]'s expired result. */
+    private fun expiredLast(step: dev.locus.core.agent.ParkedStep, history: List<Message>): Boolean =
+        history.lastOrNull()?.toolResults?.any { it.callId == step.callId && it.content == dev.locus.core.agent.ParkedApprovals.EXPIRED } == true
+
+    /** The answer each parked card still waits on, by call id, from the live wait to its [ParkHold]. */
+    private val parkedAnswers = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
+
+    /** Each parked chat's hold: it keeps the chat's slot, without the service, until the answer, a dismissal or the expiry. */
+    private val holds = ConcurrentHashMap<String, ParkHold>()
+
+    /**
+     * A parked step answered, by chat, while the run resuming it hasn't stored its results: if that run ends without
+     * reaching it (no provider, Stop, an error), [endJob] answers the call so the transcript stays valid.
+     */
+    private val resuming = ConcurrentHashMap<String, dev.locus.core.agent.ParkedStep>()
+
+    /** How long a card waits with its run held before the run parks; tests shorten it. */
+    internal var parkAfter: kotlin.time.Duration = PARK_AFTER
     /** The user undid changes to [paths] in [conversationId]: the agent is told before its next request. */
     fun noteUndo(conversationId: String, paths: List<String>) = rewinds.noteUndo(conversationId, paths)
 
@@ -511,19 +565,33 @@ class AgentRunner @Inject constructor(
      * As [awaitApproval], with the user's "don't ask again" choice when the card offered one, or the reason
      * they gave when they denied it there ([denyWithReason]).
      */
-    private suspend fun awaitReply(conversationId: String, request: ApprovalRequest): dev.locus.core.agent.ApprovalReply {
+    private suspend fun awaitReply(conversationId: String, request: ApprovalRequest, park: Boolean = false): dev.locus.core.agent.ApprovalReply {
         val answer = CompletableDeferred<dev.locus.core.agent.ApprovalReply>()
         approvals[request.callId] = answer
         update(conversationId) { it.copy(approvals = it.approvals + request) }
+        var parking = false
         return try {
             // Waiting for the user doesn't count against the task's time budget.
             val wait: suspend () -> dev.locus.core.agent.ApprovalReply = {
-                withTimeoutOrNull(30.minutes) { answer.await() } ?: dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY)
+                if (park) {
+                    // The chat's own agent: after a short live wait the run parks instead of holding the phone awake.
+                    withTimeoutOrNull(parkAfter) { answer.await() } ?: run {
+                        parking = true
+                        parkedAnswers[request.callId] = answer
+                        throw dev.locus.core.agent.ApprovalParked(request)
+                    }
+                } else {
+                    // A helper's request: its run lives inside the parent's call, so it can't park; unanswered is no.
+                    withTimeoutOrNull(30.minutes) { answer.await() } ?: dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY)
+                }
             }
             budgets[conversationId]?.waitingForUser(wait) ?: wait()
         } finally {
-            approvals.remove(request.callId)
-            update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.callId == request.callId }) }
+            // Parking, the card stays and its answer still arrives through [answer]: the run's end hands both to a ParkHold.
+            if (!parking) {
+                approvals.remove(request.callId)
+                update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.callId == request.callId }) }
+            }
         }
     }
 
@@ -1012,7 +1080,8 @@ class AgentRunner @Inject constructor(
 
     /** "Finished" for a run the user started ([task]: not a summary they asked for, nor a scheduled task's). */
     private suspend fun notifyRunEnded(conversationId: String, end: TaskEnd, task: Boolean, scheduled: Boolean) {
-        if (!task || scheduled || end.outcome == dev.locus.core.model.TaskOutcome.STOPPED) return
+        // Parked: its approval's own notification says it waits; a second "finished" would say the wrong thing.
+        if (!task || scheduled || end.outcome in SILENT_ENDS) return
         val history = conversations.history(conversationId)
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val done = end.outcome == dev.locus.core.model.TaskOutcome.DONE
@@ -1042,7 +1111,7 @@ class AgentRunner @Inject constructor(
         task: Boolean = true,
         keep: (suspend () -> Unit)? = null,
         block: suspend () -> Unit,
-    ): Boolean = startRun(conversationId, auto, task, keep, block) != null
+    ): Boolean = startRun(conversationId, auto, task, keep, block = block) != null
 
     /**
      * As [start], returning the new run's id (for [awaitRun]) instead; null when nothing started. [keep] stores what the
@@ -1053,11 +1122,13 @@ class AgentRunner @Inject constructor(
         auto: BackgroundStart? = null,
         task: Boolean = true,
         keep: (suspend () -> Unit)? = null,
+        /** A parked run's hold whose slot this run takes over ([ParkHold]); null: the chat must be free. */
+        replacing: Job? = null,
         block: suspend () -> Unit,
     ): String? {
         // An imported chat is a read-only archive (docs/design/import-chats.md): nothing ever runs in it, so
         // its messages never become a provider request. Its screen offers no way to send; this is the backstop.
-        if (jobs.containsKey(conversationId) || dev.locus.core.model.ImportedChats.isImported(conversationId)) return null
+        if ((replacing == null && jobs.containsKey(conversationId)) || dev.locus.core.model.ImportedChats.isImported(conversationId)) return null
         val record = RunRecord(UUID.randomUUID().toString(), keep)
         // Created lazily and started only once it holds the chat's slot, so a caller that loses the race
         // runs nothing and changes nothing.
@@ -1065,7 +1136,7 @@ class AgentRunner @Inject constructor(
             record.ran = true
             runJob(conversationId, record, task, coroutineContext[Job]!!, block)
         }
-        val started = takeSlot(conversationId, job) && startHeld(conversationId, auto, record, job)
+        val started = takeSlot(conversationId, job, replacing) && startHeld(conversationId, auto, record, job)
         // Stopped after it started but before its first line ran, runJob never runs: its cleanup does it here.
         if (started) job.invokeOnCompletion { if (!record.ran) scope.launch(start = CoroutineStart.ATOMIC) { endUnstarted(conversationId, record, job) } }
         return if (started) record.id else null
@@ -1149,7 +1220,8 @@ class AgentRunner @Inject constructor(
      * agent continue. After an error, queued messages wait for the user.
      */
     private suspend fun continueWithWaiting(conversationId: String) {
-        while (true) {
+        // A parked run waits for its answer: what's waiting goes on once that resumes it.
+        while (!parkedSteps.containsKey(conversationId)) {
             val queued = overrides.take(conversationId)
             val reports = if (settings.current().subagentReportsContinue) subagents.engine.takeUncollected(conversationId) else emptyList()
             val messages = _states.value[conversationId]?.error == null && queue.has(conversationId)
@@ -1177,14 +1249,19 @@ class AgentRunner @Inject constructor(
         overrides.offerAgain(conversationId)
         budgets.finish(conversationId)
         library.refresh()
+        // Parked: the chat goes to its hold, in the same step, so nothing else can start on the unanswered call.
+        val held = handOverParked(conversationId, failure, self)
         // The slot is held until the cleanup above is done (none of it may touch a newer run's
         // budget or overrides), and freed only if this job still holds it.
-        jobs.remove(conversationId, self)
+        if (!held) jobs.remove(conversationId, self)
         // Background helpers may still be asking; their requests stay. Skipped if a newer run
         // took the chat meanwhile: its state is its own. Emitted after the slot is free, so
         // AgentService sees the run gone and can stop.
         updateIfIdle(conversationId) { st ->
-            st.copy(running = false, streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null, approvals = st.approvals.filter { it.origin != null }, budgetPause = null, planRun = null)
+            st.copy(
+                running = false, streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null,
+                approvals = st.approvals.filter { it.origin != null || it.callId == st.parked?.callId }, budgetPause = null, planRun = null,
+            )
                 // Said where the user looks next, unless the run ended with a notice of its own.
                 .let { s -> if (ranPlan != null && s.notice == null) s.withNotice(RunNote.PlanRunDone(ranPlan.label, ranPlan.chatLabel)) else s }
         }
@@ -1204,13 +1281,18 @@ class AgentRunner @Inject constructor(
      * the slot and showing the run happen together under slotLock, so an older run's last updateIfIdle lands
      * either before both or not at all. A [job] that lost is cancelled.
      */
-    private fun takeSlot(conversationId: String, job: Job): Boolean {
+    private fun takeSlot(conversationId: String, job: Job, replacing: Job? = null): Boolean {
         val won = synchronized(slotLock) {
-            (jobs.putIfAbsent(conversationId, job) == null).also { won ->
+            val taken = if (replacing != null) jobs.replace(conversationId, replacing, job) else jobs.putIfAbsent(conversationId, job) == null
+            taken.also { won ->
                 // Background helpers' pending approvals and count carry over into the new turn, as do queued messages.
+                // A parked card doesn't: the new run is its answer, or the chat moved on after it expired.
                 if (won) {
+                    // The chat moves on past an expired card: its record goes too.
+                    if (replacing == null && _states.value[conversationId]?.parked != null) parkedRuns.remove(conversationId)
                     update(conversationId) {
-                        RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = it.approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused)
+                        val approvals = it.approvals.filterNot { a -> a.callId == it.parked?.callId }
+                        RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused)
                     }
                 }
             }
@@ -1317,6 +1399,12 @@ class AgentRunner @Inject constructor(
         overrides.drop(conversationId)
         takeovers[conversationId]?.let { takeOver(conversationId, it) }
         subagents.engine.cancelChildren(conversationId)
+        // A parked approval goes with its chat: never answerable again.
+        holds.remove(conversationId)?.let { hold ->
+            approvals.remove(hold.step.callId)
+            hold.job.cancelAndJoin()
+        }
+        parkedRuns.remove(conversationId)
         jobs[conversationId]?.takeIf { it !in quietJobs }?.let { job ->
             job.cancel()
             kotlinx.coroutines.withTimeoutOrNull(FORGET_WAIT_MS) { job.join() }
@@ -1363,7 +1451,7 @@ class AgentRunner @Inject constructor(
      * card offered it; the agent loop stores that choice (docs/design/remembered-approvals.md).
      */
     fun answer(callId: String, answer: dev.locus.core.agent.ApprovalAnswer) {
-        approvals.remove(callId)?.complete(dev.locus.core.agent.ApprovalReply(answer))
+        deliver(callId, dev.locus.core.agent.ApprovalReply(answer))
     }
 
     /**
@@ -1373,7 +1461,193 @@ class AgentRunner @Inject constructor(
      */
     fun denyWithReason(callId: String, reason: String) {
         val cleaned = dev.locus.core.agent.DenyReason.clean(reason)
-        approvals.remove(callId)?.complete(dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY, cleaned))
+        deliver(callId, dev.locus.core.agent.ApprovalReply(dev.locus.core.agent.ApprovalAnswer.DENY, cleaned))
+    }
+
+    /**
+     * Hands [reply] to the card [callId] waits on: a run's live wait, or a parked run's hold, which resumes it. Of
+     * answers racing (the chat, a notification, Telegram), only the first counts. While Locus is still starting (a
+     * notification's button woke it), a parked card isn't back yet: the answer waits for startup recovery.
+     */
+    private fun deliver(callId: String, reply: dev.locus.core.agent.ApprovalReply) {
+        val waiting = approvals.remove(callId)
+        if (waiting != null) {
+            waiting.complete(reply)
+        } else if (!recovered.isCompleted) {
+            scope.launch {
+                recovered.await()
+                approvals.remove(callId)?.complete(reply)
+            }
+        }
+    }
+
+    /**
+     * Dismisses [conversationId]'s parked approval without answering it: the call doesn't run, the agent reads that
+     * the user dismissed it, and the task stays ended. An expired one's card just goes.
+     */
+    fun dismissParked(conversationId: String) {
+        val hold = holds[conversationId]
+        if (hold != null) {
+            hold.dismissed.complete(Unit)
+            return
+        }
+        parkedRuns.remove(conversationId)
+        update(conversationId) { it.copy(parked = null) }
+    }
+
+    /** The run of [conversationId] parked on [step]: saved, and kept for its job's end to hand the chat to a hold. */
+    private fun park(conversationId: String, step: dev.locus.core.agent.ParkedStep): ParkedApproval {
+        parkedSteps[conversationId] = step
+        return parkedRuns.park(step).copy(request = step.request)
+    }
+
+    /**
+     * Puts [conversationId]'s parked [step] in a [ParkHold] that takes the chat's slot: from the run that parked
+     * ([replacing], in its end) or, at startup, from nobody. False when the slot wasn't there to take.
+     */
+    private fun holdParked(conversationId: String, step: dev.locus.core.agent.ParkedStep, replacing: Job?, shown: ParkedApproval? = null): Boolean {
+        val card = shown ?: _states.value[conversationId]?.parked ?: return false
+        val answer = parkedAnswers.remove(step.callId) ?: approvals[step.callId] ?: CompletableDeferred()
+        val hold = ParkHold(conversationId, step, card.expiresAt, answer)
+        quietJobs += hold.job
+        val won = synchronized(slotLock) {
+            if (replacing != null) jobs.replace(conversationId, replacing, hold.job) else jobs.putIfAbsent(conversationId, hold.job) == null
+        }
+        if (won) {
+            holds[conversationId] = hold
+            // A notification's button may have answered already (the deferred is completed): the hold sees it at once.
+            if (!answer.isCompleted) approvals[step.callId] = answer
+            update(conversationId) { st ->
+                val listed = st.approvals.any { it.callId == step.callId }
+                st.copy(approvals = if (listed) st.approvals else st.approvals + card.request, parked = card)
+            }
+            hold.job.start()
+        } else {
+            // Its cleanup ([ParkHold]) runs on the cancel.
+            hold.job.cancel()
+        }
+        return won
+    }
+
+    /**
+     * A parked run's hold on its chat (docs/design/approvals-waiting.md, "Parked approvals"). It holds the slot as a
+     * quiet job, so the service and the wake lock see nothing running and nothing else starts on the unanswered call,
+     * and waits for the answer (which resumes the run in a run of its own), a dismissal, or the expiry.
+     */
+    private inner class ParkHold(
+        val conversationId: String,
+        val step: dev.locus.core.agent.ParkedStep,
+        val expiresAt: Long,
+        val answer: CompletableDeferred<dev.locus.core.agent.ApprovalReply>,
+    ) {
+        val dismissed = CompletableDeferred<Unit>()
+        val job: Job = scope.launch(start = CoroutineStart.LAZY) { hold() }.also { job ->
+            // Also when it's cancelled before it started: the slot never stays taken.
+            job.invokeOnCompletion {
+                holds.remove(conversationId, this)
+                approvals.remove(step.callId, answer)
+                quietJobs -= job
+                jobs.remove(conversationId, job)
+            }
+        }
+
+        private suspend fun hold() {
+            // The timer stops while the phone sleeps, so the answer is checked against the wall clock too.
+            val wait = (expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
+            val reply = withTimeoutOrNull(wait) {
+                kotlinx.coroutines.selects.select<dev.locus.core.agent.ApprovalReply?> {
+                    answer.onAwait { it }
+                    dismissed.onAwait { null }
+                }
+            }
+            when {
+                reply != null && System.currentTimeMillis() < expiresAt -> resumeParked(this, reply)
+                reply == null && dismissed.isCompleted -> {
+                    closeParked(conversationId, step, dev.locus.core.agent.ParkedApprovals.DISMISSED)
+                    // The user is here: what they sent meanwhile goes now. After an expiry it waits for them instead.
+                    scope.launch {
+                        job.join()
+                        continueWithHelperReports(conversationId)
+                        if (queue.has(conversationId)) resume(conversationId, BackgroundStart.QUEUED)
+                    }
+                }
+                else -> expireParked(conversationId, step)
+            }
+        }
+    }
+
+    /**
+     * The user answered a parked card: the record goes before the call can run (a process that dies from here on
+     * never runs it twice; startup recovery answers it from the audit log), then a run takes the hold's slot and
+     * goes on from the parked step with the answer.
+     */
+    private fun resumeParked(hold: ParkHold, reply: dev.locus.core.agent.ApprovalReply) {
+        val conversationId = hold.conversationId
+        if (!parkedRuns.remove(conversationId)) {
+            // A record that can't be deleted would bring the card back after a restart, where a second Allow could
+            // run the call again: it doesn't run at all.
+            scope.launch { closeParked(conversationId, hold.step, STOPPED_WHILE_PARKED) }
+            return
+        }
+        val answer = dev.locus.core.agent.ParkedAnswer(hold.step, reply)
+        resuming[conversationId] = hold.step
+        val started = startRun(conversationId, replacing = hold.job) { run(conversationId, resume = answer) }
+        if (started == null) {
+            resuming.remove(conversationId)
+            // Not taken over (the chat was deleted meanwhile): leave the transcript valid.
+            scope.launch { closeParked(conversationId, hold.step, STOPPED_WHILE_PARKED) }
+        }
+    }
+
+    /**
+     * Ends [step] without running it: its result says [reason], the calls after it weren't reached, and the chat's card
+     * and record go. Holding the chat's slot (or from a job that held it), so nothing is appended in between.
+     */
+    private suspend fun closeParked(conversationId: String, step: dev.locus.core.agent.ParkedStep, reason: String) {
+        parkedRuns.remove(conversationId)
+        approvals.remove(step.callId)
+        parkedAnswers.remove(step.callId)
+        val history = conversations.history(conversationId)
+        dev.locus.core.agent.ParkedApprovals.closing(step, history, reason, UUID.randomUUID().toString(), System.currentTimeMillis())
+            ?.let { conversations.append(it) }
+        update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.callId == step.callId }, parked = null) }
+    }
+
+    /** Nobody answered within [ParkedRuns.EXPIRY]: the call didn't run, the agent reads that, and the chat shows it expired. */
+    private suspend fun expireParked(conversationId: String, step: dev.locus.core.agent.ParkedStep) {
+        approvals.remove(step.callId)
+        val history = conversations.history(conversationId)
+        dev.locus.core.agent.ParkedApprovals.closing(step, history, dev.locus.core.agent.ParkedApprovals.EXPIRED, UUID.randomUUID().toString(), System.currentTimeMillis())
+            ?.let { conversations.append(it) }
+        val record = parkedRuns.expire(conversationId)
+        update(conversationId) { st ->
+            st.copy(approvals = st.approvals.filterNot { it.callId == step.callId }, parked = (st.parked ?: record?.shown())?.copy(expired = true))
+        }
+    }
+
+    /**
+     * At startup ([recoverInterrupted]): each saved park whose chat still ends on its call gets its card and hold back;
+     * one past its time expires now. An expired one shows until dismissed. Returns the chats left alone by recovery.
+     */
+    private suspend fun restoreParked(): Set<String> {
+        val kept = mutableSetOf<String>()
+        for (record in parkedRuns.load()) {
+            val chat = record.chatId
+            val step = record.step()
+            val history = if (conversations.get(chat) == null) null else conversations.history(chat)
+            when {
+                history == null -> parkedRuns.remove(chat)
+                // Its card shows until dismissed while the chat still ends on the expired result; recovery reads that
+                // result as finished, so the chat isn't kept from it.
+                record.expired -> if (expiredLast(step, history)) update(chat) { it.copy(parked = record.shown()) } else parkedRuns.remove(chat)
+                !dev.locus.core.agent.ParkedApprovals.stillParked(step, history) -> parkedRuns.remove(chat)
+                // Answered and started before the process died: recovery answers it from the audit log, never twice.
+                step.callId in conversations.auditedDangling(chat, history) -> parkedRuns.remove(chat)
+                holdParked(chat, step, replacing = null, shown = record.shown()) -> kept += chat
+                else -> parkedRuns.remove(chat)
+            }
+        }
+        return kept
     }
 
     /** The user's answer to a budget pause: Continue (one more increment) or Stop. */
@@ -1433,6 +1707,8 @@ class AgentRunner @Inject constructor(
         // Nothing has started yet: every run waits for this to end ([recovered]), so every open task is a dead process's.
         receipts.closeInterrupted { false }
         recoverQueued()
+        // Parked approvals come back first, with their cards and holds; their chats' unanswered calls are theirs.
+        val parkedChats = runCatching { restoreParked() }.getOrDefault(emptySet())
         // Helpers cut off with the app keep their chat, are marked interrupted and are never offered "Continue".
         for (helperChat in conversations.helpersWithStatus(dev.locus.core.model.SubagentStatus.RUNNING)) {
             if (!subagents.engine.isChild(helperChat.id)) recoverHelper(helperChat.id)
@@ -1441,7 +1717,7 @@ class AgentRunner @Inject constructor(
         for (conversation in conversations.allOnce()) {
             // Imported archives never ran here, so there's nothing to recover (and thousands of them shouldn't slow startup).
             // A chat whose run is waiting for this ([recovered]) is recovered too, before that run touches it.
-            if (!dev.locus.core.model.ImportedChats.isImported(conversation.id)) recoverChat(conversation.id)
+            if (!dev.locus.core.model.ImportedChats.isImported(conversation.id) && conversation.id !in parkedChats) recoverChat(conversation.id)
         }
     }
 
@@ -1571,13 +1847,19 @@ class AgentRunner @Inject constructor(
      * answer ([sendCompare]): that model instead of the chat's, read-only, with no backups, steering or side jobs.
      * Everything else (the frozen system prompt, the tool list, the path) is the chat's, as for any turn.
      */
-    private suspend fun run(conversationId: String, background: Boolean = false, compare: dev.locus.core.model.ModelRef? = null) {
+    private suspend fun run(
+        conversationId: String,
+        background: Boolean = false,
+        compare: dev.locus.core.model.ModelRef? = null,
+        resume: dev.locus.core.agent.ParkedAnswer? = null,
+    ) {
+        // Parked earlier in this job: the transcript ends on the parked call, so nothing more runs until it's answered.
         // An external agent's chat is the agent's (docs/design/unified-agent-chats.md): Locus's loop never runs in it.
-        val conversation = conversations.get(conversationId)?.takeUnless { it.external } ?: return
+        val conversation = conversations.get(conversationId)?.takeUnless { it.external || parkedSteps.containsKey(conversationId) } ?: return
         val turn = prepareTurn(conversationId, conversation, background, compare) ?: return
         val loop = turnLoop(conversationId, turn)
         val events = TurnEvents(conversationId, turn.provider)
-        streamTurn(conversationId, conversation, loop, events)
+        streamTurn(conversationId, conversation, loop, events, resume)
 
         // Side jobs aren't urgent: while the phone is hot or in battery saver they wait (DeferredWork).
         if (events.completed && !turn.readOnly && compare == null) afterTurn.schedule(conversation, turn.provider, turn.current, events.toolsUsed)
@@ -1659,11 +1941,11 @@ class AgentRunner @Inject constructor(
         return null
     }
 
-    /** Approvals a chat's turn asks for, on its chat. */
-    private inner class ChatGate(private val conversationId: String) : ApprovalGate {
-        override suspend fun request(request: ApprovalRequest) = awaitApproval(conversationId, request)
-        override suspend fun answer(request: ApprovalRequest) = awaitReply(conversationId, request).answer
-        override suspend fun reply(request: ApprovalRequest) = awaitReply(conversationId, request)
+    /** Approvals a chat's turn asks for, on its chat. [park]: the run may park ([ApprovalParked]); not a background run's. */
+    private inner class ChatGate(private val conversationId: String, private val park: Boolean) : ApprovalGate {
+        override suspend fun request(request: ApprovalRequest) = reply(request).answer.allowed
+        override suspend fun answer(request: ApprovalRequest) = reply(request).answer
+        override suspend fun reply(request: ApprovalRequest) = awaitReply(conversationId, request, park = park && request.origin == null)
     }
 
     /** The model that actually got a turn's latest request, after any fallback: what "What was sent" shows. */
@@ -1682,7 +1964,7 @@ class AgentRunner @Inject constructor(
     private suspend fun turnLoop(conversationId: String, turn: Turn): AgentLoop {
         val conversation = turn.conversation
         val provider = turn.provider
-        val gate = ChatGate(conversationId)
+        val gate = ChatGate(conversationId, park = !turn.background)
         val chatScope = projects.scopeOf(conversation)
         // A saved workflow's run: its declared tools and approval points add approvals (docs/design/workflows.md).
         val workflowPlan = dev.locus.core.agent.workflow.WorkflowRender.active(conversations.history(conversationId))
@@ -1831,7 +2113,13 @@ class AgentRunner @Inject constructor(
         { compare != null || ChatMode.of(conversations.get(conversationId)?.disabledTools.orEmpty()) == ChatMode.READ_ONLY }
 
     /** Runs [loop] on [conversation]'s context, its events reaching the chat through [events]. */
-    private suspend fun streamTurn(conversationId: String, conversation: dev.locus.core.model.Conversation, loop: AgentLoop, events: TurnEvents) = coroutineScope {
+    private suspend fun streamTurn(
+        conversationId: String,
+        conversation: dev.locus.core.model.Conversation,
+        loop: AgentLoop,
+        events: TurnEvents,
+        resume: dev.locus.core.agent.ParkedAnswer? = null,
+    ) = coroutineScope {
         // Publishes the tail of a burst that's followed by a pause, so the last tokens never wait for the next one.
         val ticker = launch {
             while (true) {
@@ -1840,7 +2128,7 @@ class AgentRunner @Inject constructor(
             }
         }
         try {
-            loop.run(conversation, modelContext(conversations.history(conversationId))).collect { event -> events.on(event) }
+            loop.run(conversation, modelContext(conversations.history(conversationId)), resume).collect { event -> events.on(event) }
         } finally {
             ticker.cancel()
         }
@@ -1993,9 +2281,11 @@ class AgentRunner @Inject constructor(
             // A model failure gets its details and what to try next (docs/design/provider-failures.md).
             val failure = (outcome as? Outcome.Failed)?.let { runFailure(conversationId, it, provider) }
             if (outcome == Outcome.Completed) lastFailures.remove(conversationId)
+            // Parked: saved before anything else, so a process that dies from here on still finds it.
+            val parked = (outcome as? Outcome.Parked)?.let { park(conversationId, it.step) }
             update(conversationId) {
                 taskEnds[conversationId] = taskEnd(outcome)
-                endState(it, outcome, failure)
+                endState(it, outcome, failure).let { s -> if (parked != null) s.copy(parked = parked) else s }
             }
         }
 
@@ -2015,6 +2305,7 @@ class AgentRunner @Inject constructor(
                 ?: state.copy(notice = "${outcome.message} Send a message to go on.")
             is Outcome.ToolLoopStopped -> state.copy(notice = outcome.loop.message)
             Outcome.Interrupted -> state.withProgress(null).withNotice(RunNote.TookOver(message = queue.has(conversationId)))
+            is Outcome.Parked -> state.withProgress(null)
         }
     }
 
@@ -2035,6 +2326,19 @@ class AgentRunner @Inject constructor(
 
         /** How long deleting a chat waits for its cancelled run to finish its cleanup. */
         const val FORGET_WAIT_MS = 5_000L
+
+        /**
+         * How long an approval card holds its run (the service, the chat's slot) before the run parks
+         * (docs/design/approvals-waiting.md, "Parked approvals"): long enough to read the card, short enough that a
+         * phone left alone doesn't keep a foreground service up for nothing.
+         */
+        val PARK_AFTER: kotlin.time.Duration = 2.minutes
+
+        /** Ends that post no "finished" notification: Stop (the user is there), and a park (its card's notification says it waits). */
+        private val SILENT_ENDS = setOf(dev.locus.core.model.TaskOutcome.STOPPED, dev.locus.core.model.TaskOutcome.PARKED)
+
+        /** A parked call whose run was stopped or whose chat went before it was answered. */
+        const val STOPPED_WHILE_PARKED = "Not run: the task stopped before this approval was answered."
 
         /** Finished runs kept for [awaitRun]; a caller asks right after starting one. */
         const val RECENT_RUNS = 64

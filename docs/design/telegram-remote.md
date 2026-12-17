@@ -43,7 +43,7 @@ Locus: callback data is `lc1:<nonce>:a|d` (28 bytes), the nonce 128 random bits 
 
 Locus polls in exactly two situations, and in both a foreground service is already running:
 
-1. **An approval with buttons is waiting.** A task that waits for approval runs under AgentService, so polling adds no new process or wakeup; it stops as soon as no button is waiting.
+1. **An approval with buttons is waiting.** A task that waits for approval runs under AgentService, so polling adds no new process or wakeup; it stops as soon as no button is waiting. After 2 minutes the run [parks](approvals-waiting.md#parked-approvals) and the service stops; the button stays offered, and a press is picked up while Locus runs (Android may freeze a background app with no service).
 2. **Remote mode is on.** The user turns it on for a set time (30 min to 8 h). `TelegramRemoteService` (`specialUse`) shows a persistent notification ("Telegram remote mode is on · Until 14:30") with Turn off. The sheet says it keeps a connection open and uses some battery.
 
 Errors back off from 2 s to 2 min; a refused token (401/404) stops polling. A 409 (a webhook, or another getUpdates on the same bot) backs off too.
@@ -56,7 +56,7 @@ A press counts only if all of these hold (`ApprovalDesk.press`):
 
 - It came from the configured chat **and** the configured user. Remote features need a private chat with the bot, whose id is the user's own; a group (negative id) never qualifies, since anyone in it could press.
 - Its data parses exactly as Locus's (`lc1:` + a 22-character nonce + `a`/`d`).
-- The nonce belongs to an approval still in the chat. It is taken by the press, so a second press (or a replay) finds nothing. The approval ending in Locus (answered there, timed out after 30 minutes, the task stopped) or approvals being switched off also removes it.
+- The nonce belongs to an approval still in the chat. It is taken by the press, so a second press (or a replay) finds nothing. The approval ending in Locus (answered there, expired or dismissed after it [parked](approvals-waiting.md#parked-approvals), the task stopped) or approvals being switched off also removes it.
 
 ### Never by button
 
