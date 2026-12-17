@@ -24,7 +24,7 @@ SHOTS=/data/local/tmp/locus-shots
 FASTLANE=fastlane/metadata/android/en-US/images/phoneScreenshots
 
 # The set, in store order: <file name> (the test saves each under this name).
-ORDER=(chat-code coding-agent needs-you subagents terminal browser-panel workspace model-picker connectors insights)
+ORDER=(chat-code coding-agent needs-you terminal browser-panel workspace model-picker connectors insights)
 
 if [ -z "${SKIP_RUN:-}" ]; then
   "$ADB" shell rm -rf "$SHOTS"

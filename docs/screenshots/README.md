@@ -11,7 +11,6 @@ Nothing personal and no key is on any of them.
 | `chat-code.png` | A reply with highlighted code, and the files the agent sent in the compact Files list |
 | `coding-agent.png` | Claude as a coding agent: its plan, collapsed steps and a permission card with the diff |
 | `needs-you.png` | Home: Needs you with an approval, a question, a scheduled task's proposal and its result |
-| `subagents.png` | Two researcher helpers working in parallel, then the wait for their reports |
 | `terminal.png` | The Linux terminal with tabs and the extra-keys row |
 | `browser-panel.png` | The agent's browser above the chat, with the answer under it |
 | `workspace.png` | The workspace: the Linux card, connected folders and files |
@@ -30,7 +29,7 @@ Nothing personal and no key is on any of them.
    ANDROID_SERIAL=<serial> tools/store-screenshots.sh [play-dir]
    ```
 
-   It runs the test (about 10 minutes), pulls the shots from `/data/local/tmp/locus-shots`, crops the
+   It runs the test (about 10 minutes; one screen: add `#<method>` to the class, e.g. `#terminal`), pulls the shots from `/data/local/tmp/locus-shots`, crops the
    status and navigation bars and writes `docs/screenshots/*.png` and the numbered F-Droid copies. With
    `play-dir` it also writes Play Store JPEGs there (no alpha, padded to 1:2, 1080×2160).
    `SKIP_RUN=1` only pulls and crops the last run's shots. It needs adb and ffmpeg.
@@ -40,4 +39,4 @@ Nothing personal and no key is on any of them.
 3. Look at every picture before committing: the browser shot loads a real page
    (docs.python.org), and the terminal and workspace install Linux (Alpine, about 4 MB) on first use.
 
-The test also saves `activity.png` and `tasks.png`, which aren't in the set.
+The test also saves `activity.png`, `tasks.png` and `subagents.png`, which aren't in the set. `subagents` isn't ready: in its shot the turn's steps (the two helpers) stay folded.

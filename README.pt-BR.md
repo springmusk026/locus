@@ -134,16 +134,15 @@ O Locus dá a um modelo capaz mãos no seu telefone: um shell Linux, um navegado
     <td><img src="docs/screenshots/chat-code.png" alt="Uma resposta com código destacado e os arquivos que o agente enviou, em uma lista compacta" width="200"></td>
     <td><img src="docs/screenshots/coding-agent.png" alt="Claude como agente de código: o plano, os passos e um cartão de permissão com o diff" width="200"></td>
     <td><img src="docs/screenshots/needs-you.png" alt="Início: Precisa de você, com uma aprovação, uma pergunta, a proposta de uma tarefa agendada e o resultado" width="200"></td>
-    <td><img src="docs/screenshots/subagents.png" alt="Dois ajudantes pesquisadores trabalhando em paralelo" width="200"></td>
+    <td><img src="docs/screenshots/terminal.png" alt="O terminal Linux com abas e teclas extras" width="200"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/terminal.png" alt="O terminal Linux com abas e teclas extras" width="200"></td>
     <td><img src="docs/screenshots/browser-panel.png" alt="O navegador do agente acima do chat" width="200"></td>
     <td><img src="docs/screenshots/workspace.png" alt="O espaço de trabalho com Linux, pastas conectadas e arquivos" width="200"></td>
     <td><img src="docs/screenshots/model-picker.png" alt="Escolhendo um modelo entre provedores, agentes de código e um modelo no aparelho" width="200"></td>
+    <td><img src="docs/screenshots/connectors.png" alt="Biblioteca: servidores MCP remotos como conectores" width="200"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/connectors.png" alt="Biblioteca: servidores MCP remotos como conectores" width="200"></td>
     <td><img src="docs/screenshots/insights.png" alt="Estatísticas: tokens, velocidade e uso por modelo" width="200"></td>
   </tr>
 </table>

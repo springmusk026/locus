@@ -14,6 +14,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.onNodeWithTag
+import dev.locus.feature.chat.COMPOSER_TAG
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -44,6 +47,7 @@ import dev.locus.core.model.Role
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.terminal.TerminalSessions
 import dev.locus.testing.FakeModel
 import dev.locus.testing.FakeRequest
 import dev.locus.testing.Gate
@@ -101,6 +105,7 @@ class StoreScreenshotsTest : LocusTest() {
     @Inject lateinit var proposals: ProposalRepository
     @Inject lateinit var externalAgents: ExternalAgents
     @Inject lateinit var linux: LinuxEnvironment
+    @Inject lateinit var terminals: TerminalSessions
     @Inject lateinit var agentHome: AgentHome
     @Inject lateinit var library: LibraryRepository
     @Inject lateinit var auditDao: AuditDao
@@ -303,6 +308,10 @@ class StoreScreenshotsTest : LocusTest() {
         // Opened again from its link, so the screen shows the stored turn as it stands.
         launch(chatIntent(chat))
         compose.awaitText("Use two researcher helpers")
+        // The reopened chat brings back the sent text as a draft; empty the box, and open the turn's steps.
+        compose.onNodeWithTag(COMPOSER_TAG).performTextClearance()
+        hideKeyboard()
+        device.wait(Until.findObject(By.desc("Show steps")), 20_000)?.click()
         Thread.sleep(2_000)
         shot("subagents")
         answer.open()
@@ -316,13 +325,15 @@ class StoreScreenshotsTest : LocusTest() {
         workspace.writeText(workspace.resolve("expenses/sample.csv"), SAMPLE_CSV)
         launch(Intent(context, MainActivity::class.java).setAction(ACTION_WORKSPACE))
         compose.awaitText("Open terminal")
-        // Real touches and key presses, as a person would use the terminal.
         device.wait(Until.findObject(By.text("Open terminal")), 20_000).click()
         compose.awaitText("Shell 1")
-        type("top -b -n 1 | head -n 14")
-        device.wait(Until.findObject(By.desc("New terminal")), 20_000).click()
+        // Commands go through the terminal's own sessions, never as key presses: typed keys that miss the
+        // terminal view would land in Android's type-to-search.
+        waitUntil("the first shell", 20_000) { terminals.selected.value?.let(terminals::session) != null }
+        Thread.sleep(2_000)
+        runOnMain { terminals.session(terminals.selected.value!!)!!.write("top -b -n 1 | head -n 14\r") }
+        runBlocking { terminals.open("cd /workspace/expenses && cat /etc/alpine-release && ls -l && head -n 4 sample.csv") }
         compose.awaitText("Shell 2")
-        type("cd /workspace/expenses && cat /etc/alpine-release && ls -l && head -n 4 sample.csv")
         Thread.sleep(3_000)
         shot("terminal")
     }
@@ -595,13 +606,6 @@ class StoreScreenshotsTest : LocusTest() {
         val matcher = hasContentDescription(description, substring = true) and hasClickAction()
         compose.waitUntil(20_000) { compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
         compose.onAllNodes(matcher).onFirst().performClick()
-    }
-
-    /** Types [line] into the terminal on screen and presses Enter (key events, as a keyboard sends). */
-    private fun type(line: String) {
-        Thread.sleep(2_000) // The shell's prompt.
-        device.executeShellCommand("input text " + line.replace(" ", "%s"))
-        device.pressEnter()
     }
 
     /** A touch on home's title, which does nothing but leave touch mode on. */
