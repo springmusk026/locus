@@ -820,11 +820,22 @@ class SubagentEngine(
             Triple(SubagentStatus.PARTIAL, "the task it works for reached its budget (${ctx.budget?.describe(outcome.limit) ?: "limit"})", HelperStop.TASK_BUDGET)
         is Outcome.Failed -> Triple(SubagentStatus.FAILED, "error: ${outcome.message}", null)
         is Outcome.Refused -> Triple(SubagentStatus.FAILED, "the model declined${outcome.detail?.let { " ($it)" }.orEmpty()}", null)
-        is Outcome.ToolLoopStopped -> Triple(SubagentStatus.PARTIAL, "it kept calling tools it couldn't use (${outcome.loop.count} times in a row)", null)
+        // A report cut off mid-way is partial too, never finished (#524).
+        is Outcome.ToolLoopStopped, is Outcome.CutOff -> Triple(SubagentStatus.PARTIAL, partialReason(outcome), null)
         Outcome.Interrupted -> Triple(SubagentStatus.CANCELLED, "it was stopped", HelperStop.CANCELLED)
         // A helper's approvals never park (only the chat's own agent's do); a gate that parked one anyway ends it unanswered.
         is Outcome.Parked -> Triple(SubagentStatus.PARTIAL, "it stopped waiting for an approval nobody answered", null)
         null -> Triple(SubagentStatus.CANCELLED, run.stopReason ?: "it was stopped", HelperStop.CANCELLED)
+    }
+
+    /** Why a helper's run ended partial: a loop it was stopped in, or a report it didn't finish. */
+    private fun partialReason(outcome: Outcome): String = when {
+        outcome is Outcome.CutOff && outcome.paused -> "the provider kept pausing its reply, so its report may be incomplete"
+        outcome is Outcome.CutOff -> "its report was cut off at the model's output limit"
+        outcome is Outcome.ToolLoopStopped && outcome.loop.kind == dev.locus.core.agent.ToolLoop.Kind.OUTPUT_LIMIT ->
+            "its replies hit the output limit in the middle of a tool call (${outcome.loop.count} times in a row)"
+        outcome is Outcome.ToolLoopStopped -> "it kept calling tools it couldn't use (${outcome.loop.count} times in a row)"
+        else -> "it stopped before it finished"
     }
 
     private suspend fun finish(run: ChildRun, status: SubagentStatus, reason: String, why: HelperStop? = null): ChildResult {

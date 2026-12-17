@@ -1276,6 +1276,7 @@
     <string name="settings_backup_error_newer_content">Los ajustes y archivos de esta copia de seguridad son de una versión más reciente de Locus, que perdería algunos. Actualiza Locus y vuelve a intentarlo.</string>
     <string name="settings_backup_error_run_active">Hay una tarea en ejecución. Detenla primero y luego restaura.</string>
     <string name="settings_backup_error_no_space">No hay suficiente espacio libre en este teléfono para restaurar esta copia de seguridad. Libera espacio y vuelve a intentarlo.</string>
+    <string name="settings_backup_error_rollback_pending">Una restauración anterior aún no ha terminado. Reinicia Locus para que la termine y luego restaura.</string>
     <string name="settings_backup_error_read">No se pudo leer el archivo: %1$s</string>
     <string name="settings_backup_error_unknown">error desconocido</string>
     <string name="settings_backup_failed_no_space">La copia de seguridad falló: el teléfono se quedó sin espacio. Libera espacio y vuelve a hacer la copia; Ajustes → Acerca de y privacidad → Diagnóstico → Almacenamiento muestra lo que usa Locus. Elimina el archivo incompleto donde lo guardaste.</string>

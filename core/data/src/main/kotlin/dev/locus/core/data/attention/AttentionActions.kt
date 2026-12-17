@@ -27,7 +27,7 @@ import dev.locus.core.model.AppLockSettings
  */
 internal class AttentionActions(private val context: Context) {
 
-    /** Deny, then Allow for Locus's approval [callId]; Allow needs the phone unlocked, so it is offered only on Android 12+. */
+    /** Deny, then Allow for Locus's approval [callId] (its key, [dev.locus.core.agent.ApprovalRequest.key]); Allow needs the phone unlocked, so it is offered only on Android 12+. */
     fun approval(callId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
         fun action(approve: Boolean, label: String) = NotificationCompat.Action.Builder(
             0,
@@ -68,13 +68,13 @@ internal class AttentionActions(private val context: Context) {
     fun question(question: UserQuestion, lock: AppLockSettings): List<NotificationCompat.Action> {
         val actions = mutableListOf<NotificationCompat.Action>()
         question.options.take(questionButtons(question)).forEachIndexed { i, option ->
-            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.callId, i.toString()))
-            val pending = PendingIntent.getBroadcast(context, (question.callId + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.OPTION, question.key, i.toString()))
+            val pending = PendingIntent.getBroadcast(context, (question.key + "#" + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             actions += NotificationCompat.Action.Builder(0, option.take(LABEL_CHARS), pending).setAuthenticationRequired(AskButton.LOCUS_ANSWER.unlock(lock)).build()
         }
         if (!allOptionsAsButtons(question)) {
-            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.callId))
-            actions += reply(intent, (question.callId + "#reply").hashCode(), AskButton.LOCUS_ANSWER.unlock(lock))
+            val intent = Intent(context, QuestionReceiver::class.java).setData(NotificationIntents.data(QuestionIntents.REPLY, question.key))
+            actions += reply(intent, (question.key + "#reply").hashCode(), AskButton.LOCUS_ANSWER.unlock(lock))
         }
         return actions
     }

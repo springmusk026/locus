@@ -128,6 +128,72 @@ class ScheduledRunTest {
     }
 
     @Test
+    fun `turned off while it runs, without a stop reason from Android, it's recorded as turned off`() = runTest {
+        // #531: below Android 12 a worker's stop reason is always unknown, so pausing a task was reported as
+        // "Stopped by Android" with a notification, and the marker kept a Run now within 15 minutes out.
+        val f = fixture()
+        f.release = CompletableDeferred()
+        val first = async { runCatching { f.go("w1", WorkInfo.STOP_REASON_UNKNOWN) } }
+        f.asked.await()
+        f.graph.database.scheduledTaskDao.setEnabled(TASK, false)
+        first.cancel()
+        first.join()
+
+        val task = f.task()
+        assertEquals("Stopped: the task was turned off.", task.lastSummary)
+        assertNull(task.runWorkId)
+        assertTrue(f.notified.isEmpty(), f.notified.toString())
+    }
+
+    @Test
+    fun `deleted while it runs, nothing is notified`() = runTest {
+        val f = fixture()
+        f.release = CompletableDeferred()
+        val first = async { runCatching { f.go("w1", WorkInfo.STOP_REASON_UNKNOWN) } }
+        f.asked.await()
+        f.graph.database.scheduledTaskDao.delete(TASK)
+        first.cancel()
+        first.join()
+        assertTrue(f.notified.isEmpty(), f.notified.toString())
+    }
+
+    @Test
+    fun `a run stopped by Android while it sends its result to other devices stays done, and its retry sends nothing`() = runTest {
+        // #531: ReachMe's runCatching swallowed the cancellation; the next suspend call then threw it into the
+        // stop handler, which recorded a finished run as "Stopped by Android" after it was recorded as done.
+        val f = fixture()
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        val sending = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<Unit>()
+        val llm = f.graph.http
+        f.graph.http = { request ->
+            if (request.url.host == "ntfy.example") {
+                sending.complete(Unit)
+                never.await()
+            }
+            llm(request)
+        }
+        val first = async { runCatching { f.go("w1", WorkInfo.STOP_REASON_QUOTA) } }
+        sending.await()
+        first.cancel()
+        first.join()
+
+        val task = f.task()
+        assertEquals(TaskRunOutcome.DONE.name, task.lastOutcome)
+        assertEquals("No rain today.", task.lastSummary)
+        assertEquals(listOf("Weather"), f.notified.map { it.first })
+        // WorkManager runs a stopped worker again: the marker it kept says the prompt went out and the run is
+        // recorded, so the retry ends without asking the model again or recording anything twice.
+        assertEquals("w1", task.runWorkId)
+        never.complete(Unit)
+        assertEquals(ScheduledRun.Result.SKIPPED, f.go("w1"))
+        assertEquals(1, f.chatRequests())
+        assertNull(f.task().runWorkId)
+        assertEquals(TaskRunOutcome.DONE.name, f.task().lastOutcome)
+        assertEquals(1, f.notified.size)
+    }
+
+    @Test
     fun `a retry after the process died records the stop once and never re-sends`() = runTest {
         val f = fixture()
         val chat = f.graph.conversations.create(ScriptedProvider.config.id).id

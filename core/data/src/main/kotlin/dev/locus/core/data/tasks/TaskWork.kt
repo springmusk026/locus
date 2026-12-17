@@ -72,8 +72,10 @@ interface TaskWork {
     /**
      * Stops [taskId]'s schedule. With a [timeOfDay], records it as the task's time of day without scheduling it
      * (one picked while the task is off), used when it is scheduled again ([schedule] without a time keeps it).
+     * With [runs], also cancels its runs outside the schedule, waiting or running: its Run now and every run its
+     * events started. For a task turned off or deleted (docs/design/scheduled-runs.md).
      */
-    fun cancel(taskId: String, timeOfDay: Int? = null)
+    fun cancel(taskId: String, timeOfDay: Int? = null, runs: Boolean = false)
 
     /** Stops every scheduled run. */
     fun cancelAll()
@@ -179,9 +181,13 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
     }
 
     // A paused task keeps its time of day (in [times]) for when it is turned on again.
-    override fun cancel(taskId: String, timeOfDay: Int?) {
+    override fun cancel(taskId: String, timeOfDay: Int?, runs: Boolean) {
         work.cancelUniqueWork(workName(taskId))
         timeOfDay?.let { times.keepTime(taskId, it) }
+        if (runs) {
+            work.cancelUniqueWork(runNowName(taskId))
+            work.cancelAllWorkByTag(eventTag(taskId))
+        }
     }
 
     // WorkManager tags each request with its worker's class name.

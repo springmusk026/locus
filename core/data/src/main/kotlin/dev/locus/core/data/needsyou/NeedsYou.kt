@@ -114,7 +114,7 @@ class NeedsYou internal constructor(
     }
 
     /** A live approval answered in place: the same as answering it in its chat. */
-    fun answer(callId: String, answer: ApprovalAnswer) = runner.answer(callId, answer)
+    fun answer(key: String, answer: ApprovalAnswer) = runner.answer(key, answer)
 
     /** A result opened or dismissed. */
     suspend fun markRead(taskId: String) = tasks.markSeen(taskId)

@@ -73,6 +73,35 @@ class InstructionSealTest {
         assertTrue(reported.isEmpty())
     }
 
+    /** A Keystore that doesn't answer for now (#535). */
+    private class DownKey : IntegrityKey {
+        override fun mac(data: ByteArray): ByteArray = throw dev.locus.core.model.IntegrityKeyUnavailableException()
+        override fun createdThisRun(): Boolean = throw dev.locus.core.model.IntegrityKeyUnavailableException()
+    }
+
+    @Test
+    fun `a Keystore that doesn't answer holds nothing for review and loads nothing unchecked`() {
+        // #535: a transient failure held every approved skill, helper and persona file as changed outside Locus.
+        home().apply {
+            addSkill("weekly-report")
+            saveAgent(helper("price-checker"))
+            writePersona(PersonaFile.SOUL, "Be brief.")
+        }
+        val down = home(DownKey())
+        assertEquals(emptyList(), down.skills())
+        assertEquals(emptyList(), down.agents())
+        assertEquals("", down.readPersona(PersonaFile.SOUL))
+        assertEquals(emptyList(), down.skillDrafts())
+        assertTrue(down.personaChanges().isEmpty())
+        assertTrue(reported.isEmpty())
+
+        val again = home()
+        assertEquals(listOf("weekly-report"), again.skills().map { it.name })
+        assertEquals(listOf("price-checker"), again.agents().map { it.name })
+        assertEquals("Be brief.", again.readPersona(PersonaFile.SOUL))
+        assertTrue(reported.isEmpty())
+    }
+
     @Test
     fun `a skill edited outside Locus is held as a draft and the approved version is put back`() {
         home().addSkill("weekly-report", "Summarise the week.")

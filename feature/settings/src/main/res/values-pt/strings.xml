@@ -1276,6 +1276,7 @@
     <string name="settings_backup_error_newer_content">As configurações e os arquivos deste backup são de uma versão mais nova do Locus, que perderia alguns deles. Atualize o Locus e tente de novo.</string>
     <string name="settings_backup_error_run_active">Uma tarefa está em execução. Pare-a primeiro e depois restaure.</string>
     <string name="settings_backup_error_no_space">Não há espaço livre suficiente neste telefone para restaurar este backup. Libere espaço e tente de novo.</string>
+    <string name="settings_backup_error_rollback_pending">Uma restauração anterior ainda não terminou. Reinicie o Locus para que ele a termine e depois restaure.</string>
     <string name="settings_backup_error_read">Não foi possível ler o arquivo: %1$s</string>
     <string name="settings_backup_error_unknown">erro desconhecido</string>
     <string name="settings_backup_failed_no_space">O backup falhou: o telefone ficou sem espaço. Libere espaço e faça o backup de novo; Configurações → Sobre e privacidade → Diagnóstico → Armazenamento mostra o que o Locus usa. Exclua o arquivo incompleto onde você o salvou.</string>

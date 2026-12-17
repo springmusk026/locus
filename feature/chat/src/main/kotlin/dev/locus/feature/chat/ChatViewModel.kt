@@ -1067,7 +1067,7 @@ class ChatViewModel @AssistedInject constructor(
         // If the question closed meanwhile (answered elsewhere, timed out, the run stopped), the text is sent as a
         // normal message instead of being dropped (#339).
         if (question != null && text.isNotBlank() &&
-            runner.answerQuestion(question.callId, dev.locus.core.agent.tools.QuestionAnswer(text = text))
+            runner.answerQuestion(question.key, dev.locus.core.agent.tools.QuestionAnswer(text = text))
         ) {
             return
         }
@@ -1405,19 +1405,19 @@ class ChatViewModel @AssistedInject constructor(
         conversations.setPlanMode(conversationId, false)
     }
 
-    fun answer(callId: String, approved: Boolean) = runner.answer(callId, approved)
+    fun answer(key: String, approved: Boolean) = runner.answer(key, approved)
 
     /** Allow, and remember it for this chat or always (docs/design/remembered-approvals.md). */
-    fun answerRemembering(callId: String, answer: dev.locus.core.agent.ApprovalAnswer) = runner.answer(callId, answer)
+    fun answerRemembering(key: String, answer: dev.locus.core.agent.ApprovalAnswer) = runner.answer(key, answer)
 
     /** Deny, with the user's reason for the agent (the card's "Deny with a reason"). */
-    fun denyWithReason(callId: String, reason: String) = runner.denyWithReason(callId, reason)
+    fun denyWithReason(key: String, reason: String) = runner.denyWithReason(key, reason)
 
     /** Dismisses this chat's parked approval without answering it (docs/design/approvals-waiting.md, "Parked approvals"). */
     fun dismissParked() = runner.dismissParked(conversationId)
 
-    fun answerQuestion(callId: String, answer: dev.locus.core.agent.tools.QuestionAnswer) {
-        runner.answerQuestion(callId, answer)
+    fun answerQuestion(key: String, answer: dev.locus.core.agent.tools.QuestionAnswer) {
+        runner.answerQuestion(key, answer)
     }
 
     fun runAnyway(callId: String) = runner.runAnyway(conversationId, callId)
@@ -1609,7 +1609,8 @@ internal fun transcriptItems(
     /** By turn id: commands whose changes weren't tracked (docs/design/shell-snapshots.md), shown on the turn's changes card. */
     shellNotes: Map<String, List<dev.locus.core.data.repository.ShellNote>> = emptyMap(),
 ): List<ChatItem> {
-    val results = messages.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+    // By message and call: an id an earlier step used doesn't take that step's result (#521).
+    val results = dev.locus.core.model.ToolPairs.results(messages)
     val receiptsAfter = receipts.groupBy { it.afterMessageId }
     // Receipts whose task ended in the turn being collected; they go after everything that turn shows.
     val endedHere = mutableListOf<dev.locus.core.model.TaskReceipt>()
@@ -1722,6 +1723,7 @@ internal fun fallbackNote(message: Message): UiText? {
 }
 
 internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult>): List<ChatItem> {
+    // [results]: by [dev.locus.core.model.ToolPairs.key].
     if (turn.isEmpty()) return emptyList()
     // Files handed to the user go at the end of the turn, under the reply.
     val sent = mutableListOf<ChatItem>()
@@ -1750,26 +1752,26 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                     AgentControlTools.TODO_WRITE -> Unit
                     AgentControlTools.PLAN_PROPOSE -> {
                         val plan = Plans.parse(call.argumentsJson)
-                        if (plan != null && results[call.id]?.isError != true) add(ChatItem.Plan(key, plan, PlanStatus.Waiting, plannedBy = replyModel(listOf(message), message.id)))
-                        else add(ChatItem.ToolCall(key, call.name, call.argumentsJson, results[call.id]))
+                        if (plan != null && results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]?.isError != true) add(ChatItem.Plan(key, plan, PlanStatus.Waiting, plannedBy = replyModel(listOf(message), message.id)))
+                        else add(ChatItem.ToolCall(key, call.name, call.argumentsJson, results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]))
                     }
                     dev.locus.core.model.ProviderDrafts.TOOL -> {
-                        val result = results[call.id]
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
                         val drafted = dev.locus.core.model.ProviderDrafts.call(call.argumentsJson)
                         // The step stays in the steps card; the card joins the end of the turn, like a sent file.
                         add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                         if (drafted != null && result != null && !result.isError) sent += ChatItem.ProviderDraft("$key:draft", drafted.name, drafted.host)
                     }
                     dev.locus.core.agent.tools.SendFile.NAME -> {
-                        val result = results[call.id]
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
                         val parsed = dev.locus.core.agent.tools.SendFile.parse(call.argumentsJson)
                         if (parsed != null && result != null && !result.isError) sent += ChatItem.SentFile(key, parsed.first, parsed.second)
                         else add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                     }
                     else -> {
-                        val item = ChatItem.ToolCall(key, call.name, call.argumentsJson, results[call.id])
+                        val item = ChatItem.ToolCall(key, call.name, call.argumentsJson, results[dev.locus.core.model.ToolPairs.key(message.id, call.id)])
                         add(verificationOf(item) ?: item)
-                        val result = results[call.id]
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
                         dev.locus.core.agent.home.MemoryReads.saved(call.name, call.id, call.argumentsJson, result?.content, result?.isError == true)
                             ?.takeIf { !it.unchanged }?.let { noted += it }
                     }

@@ -397,7 +397,7 @@ internal sealed interface Entry {
 }
 
 internal fun transcriptEntries(messages: List<Message>): List<Entry> {
-    val results = messages.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+    val results = dev.locus.core.model.ToolPairs.results(messages)
     var tasks = 0
     return buildList {
         messages.forEach { m ->
@@ -413,7 +413,7 @@ internal fun transcriptEntries(messages: List<Message>): List<Entry> {
                 }
                 Role.ASSISTANT -> {
                     if (m.text.isNotBlank()) add(Entry.Said(m.id, m.text))
-                    m.toolCalls.forEach { c -> add(Entry.Call("${m.id}:${c.id}", c.name, c.argumentsJson, results[c.id])) }
+                    m.toolCalls.forEach { c -> add(Entry.Call("${m.id}:${c.id}", c.name, c.argumentsJson, results[dev.locus.core.model.ToolPairs.key(m.id, c.id)])) }
                 }
                 Role.TOOL -> Unit
             }

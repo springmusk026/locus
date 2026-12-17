@@ -22,6 +22,14 @@ interface IntegrityKey {
     fun createdThisRun(): Boolean
 }
 
+/**
+ * The key couldn't be used just now, and nothing says it's gone for good: the Keystore failed in a way that can
+ * pass (busy, a system error). A check that meets it concludes nothing ([SealCheck.UNAVAILABLE]): sealed state is
+ * neither trusted nor reset, and the key is kept. Only a key that is really invalidated or missing is replaced.
+ */
+class IntegrityKeyUnavailableException(cause: Throwable? = null) :
+    IllegalStateException("The Android Keystore couldn't be used just now", cause)
+
 /** Hex encoding and a constant-time comparison for seals. */
 internal object Hex {
     fun of(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
@@ -49,6 +57,12 @@ enum class SealCheck {
 
     /** The seal is missing, wrong or can't be checked: the state was changed outside Locus. */
     TAMPERED,
+
+    /**
+     * The key couldn't be used just now ([IntegrityKeyUnavailableException]): nothing is known. The state is used
+     * as restricted for the moment, but neither reset nor written back; the next check tries the key again.
+     */
+    UNAVAILABLE,
 }
 
 /**
@@ -230,6 +244,8 @@ object PolicySeal {
             s.policySeal.isEmpty() && key.createdThisRun() -> SealCheck.FIRST_USE
             else -> SealCheck.TAMPERED
         }
+    } catch (_: IntegrityKeyUnavailableException) {
+        SealCheck.UNAVAILABLE
     } catch (_: Exception) {
         SealCheck.TAMPERED
     }
@@ -391,6 +407,8 @@ object EndpointSeal {
             s.endpointSeal.isEmpty() && firstUseAllowed && key.createdThisRun() -> SealCheck.FIRST_USE
             else -> SealCheck.TAMPERED
         }
+    } catch (_: IntegrityKeyUnavailableException) {
+        SealCheck.UNAVAILABLE
     } catch (_: Exception) {
         SealCheck.TAMPERED
     }
@@ -440,8 +458,14 @@ object ConnectorSealFormat {
 
     fun mac(connectors: Map<String, String>, key: IntegrityKey): String = Hex.of(key.mac(payload(connectors)))
 
-    fun matches(connectors: Map<String, String>, mac: String, key: IntegrityKey): Boolean =
-        runCatching { Hex.equal(mac, mac(connectors, key)) }.getOrDefault(false)
+    /** Throws [IntegrityKeyUnavailableException] when the key can't be used just now: that's no answer either way. */
+    fun matches(connectors: Map<String, String>, mac: String, key: IntegrityKey): Boolean = try {
+        Hex.equal(mac, mac(connectors, key))
+    } catch (e: IntegrityKeyUnavailableException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 }
 
 /**
@@ -459,6 +483,12 @@ object InstructionSealFormat {
 
     fun mac(context: String, items: Map<String, String>, key: IntegrityKey): String = Hex.of(key.mac(payload(context, items)))
 
-    fun matches(context: String, items: Map<String, String>, mac: String, key: IntegrityKey): Boolean =
-        runCatching { Hex.equal(mac, mac(context, items, key)) }.getOrDefault(false)
+    /** Throws [IntegrityKeyUnavailableException] when the key can't be used just now: that's no answer either way. */
+    fun matches(context: String, items: Map<String, String>, mac: String, key: IntegrityKey): Boolean = try {
+        Hex.equal(mac, mac(context, items, key))
+    } catch (e: IntegrityKeyUnavailableException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 }

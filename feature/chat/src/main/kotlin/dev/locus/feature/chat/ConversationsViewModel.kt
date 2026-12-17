@@ -269,8 +269,8 @@ class ConversationsViewModel @Inject constructor(
     }
 
     /** A live approval answered from home, exactly as in its chat. */
-    fun answerApproval(callId: String, answer: dev.locus.core.agent.ApprovalAnswer) {
-        needsYou?.answer(callId, answer) ?: runner.answer(callId, answer)
+    fun answerApproval(key: String, answer: dev.locus.core.agent.ApprovalAnswer) {
+        needsYou?.answer(key, answer) ?: runner.answer(key, answer)
     }
 
     fun markResultRead(taskId: String) {

@@ -119,7 +119,9 @@ class StreamEndTest {
         assertEquals(listOf("read_file", "list_files"), calls.map { it.name })
         assertEquals(listOf("""{"path":"a"}""", "{}"), calls.map { it.argumentsJson })
         val started = events.filterIsInstance<ChatEvent.ToolCallStarted>().map { it.id }
-        assertEquals(listOf("call_0", "call_1"), started)
+        // Made-up ids: `call_<random>_<n>`, so another reply (or chat) never repeats them (#521).
+        assertEquals(2, started.toSet().size)
+        assertTrue(started.all { it.matches(Regex("call_[0-9a-f]{12}_\\d+")) }, started.toString())
         assertEquals(started, calls.map { it.id })
     }
 

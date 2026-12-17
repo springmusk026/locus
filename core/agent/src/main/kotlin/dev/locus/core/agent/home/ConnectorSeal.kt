@@ -2,6 +2,7 @@ package dev.locus.core.agent.home
 
 import dev.locus.core.model.ConnectorSealFormat
 import dev.locus.core.model.IntegrityKey
+import dev.locus.core.model.IntegrityKeyUnavailableException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -33,6 +34,7 @@ class ConnectorSeal(private val key: IntegrityKey, private val onUnapproved: (Li
     /**
      * Ids in [connectorsDir] the user didn't approve. Without a manifest, everything is trusted once
      * if the key is new (an update from a version without seals) and sealed; otherwise none is approved.
+     * Throws [IntegrityKeyUnavailableException] when the Keystore can't be used just now; see [unapprovedOrUnknown].
      */
     internal fun unapproved(connectorsDir: File): List<String> {
         val now = current(connectorsDir)
@@ -45,7 +47,13 @@ class ConnectorSeal(private val key: IntegrityKey, private val onUnapproved: (Li
                 runCatching { write(connectorsDir) }
                 return emptyList()
             }
-            val firstUse = runCatching { key.createdThisRun() }.getOrDefault(false)
+            val firstUse = try {
+                key.createdThisRun()
+            } catch (e: IntegrityKeyUnavailableException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
             if (firstUse) {
                 write(connectorsDir)
                 return emptyList()
@@ -57,6 +65,16 @@ class ConnectorSeal(private val key: IntegrityKey, private val onUnapproved: (Li
         if (!valid) return now.keys.sorted()
         lastValid = text
         return now.filter { (id, hash) -> manifest!!.connectors[id] != hash }.keys.sorted()
+    }
+
+    /**
+     * [unapproved], or null when the Keystore can't be used just now ([IntegrityKeyUnavailableException]): nothing
+     * is known, so the caller neither uses the connectors nor moves them.
+     */
+    internal fun unapprovedOrUnknown(connectorsDir: File): List<String>? = try {
+        unapproved(connectorsDir)
+    } catch (_: IntegrityKeyUnavailableException) {
+        null
     }
 
     /** Seals the connectors now in [connectorsDir] as approved. */

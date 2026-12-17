@@ -82,8 +82,9 @@ class NeedsYouFeedTest {
                 budgetPause = BudgetPause(BudgetLimit.TOKENS, "Paused"),
             ),
         )
-        val f = feed(states, seen = mapOf("approval:c1" to 5, "question:q1" to 9, "budget:b" to 7))
-        assertEquals(listOf("question:q1", "budget:b", "approval:c1"), f.waiting.map { it.key })
+        // Keyed by chat and call: two chats' calls with one id are two items (#521).
+        val f = feed(states, seen = mapOf("approval:a/c1" to 5, "question:b/q1" to 9, "budget:b" to 7))
+        assertEquals(listOf("question:b/q1", "budget:b", "approval:a/c1"), f.waiting.map { it.key })
         assertEquals("Book a table", f.waiting.last().chatTitle)
         assertEquals(3, f.count)
     }

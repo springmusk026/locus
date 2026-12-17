@@ -118,7 +118,8 @@ class TaskWorker @AssistedInject constructor(
             postHeld()
             throw e
         }
-        val proposed = runCatching { proposals.proposedSince(startedAt) }.getOrDefault(false)
+        // Only this run's own chat counts: another task proposing at the same time doesn't hide this one's result.
+        val proposed = held.map { it.third }.distinct().any { chat -> runCatching { proposals.proposedIn(chat, startedAt) }.getOrDefault(false) }
         if (proposed) held.clear() else postHeld()
         // What it proposed waits in Needs you: one summary notification for all of it, never one per proposal.
         runCatching { needsYou.refresh(newSince = startedAt) }

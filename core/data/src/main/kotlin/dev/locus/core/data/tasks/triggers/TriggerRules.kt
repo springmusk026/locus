@@ -46,7 +46,24 @@ data class TriggerState(
     val checkedAt: Long? = null,
     /** Calendar: the instances already handled ("eventId:begin"), so each starts at most one run. */
     val handled: List<String> = emptyList(),
+    /**
+     * Calendar: entries due before this time (epoch millis) never start a run. Set when a restore brings
+     * the task back ([restarted]): the backup's [handled] list doesn't know what ran after it was made.
+     */
+    val notBefore: Long? = null,
 ) {
+    /**
+     * This state for a trigger that starts over at [now], as a restore leaves it (docs/design/backup.md): what the
+     * source sends from then on counts, nothing from before. ntfy's cursor is that time, the mailbox takes its
+     * newest message as the starting point at the next check, and the calendar skips entries due before it.
+     */
+    fun restarted(source: TriggerSource, now: Long): TriggerState = when (source) {
+        TriggerSource.NTFY -> copy(cursor = (now / 1000).toString())
+        TriggerSource.MAIL -> copy(cursor = null)
+        TriggerSource.CALENDAR -> copy(notBefore = now)
+        TriggerSource.APP -> this
+    }
+
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {

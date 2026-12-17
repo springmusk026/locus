@@ -215,7 +215,7 @@ class VoiceSessionTest {
         s.done()
         assertEquals(VoicePhase.Listening("", ListenFor.CONFIRM), s.phase.value)
         s.heard("confirm")
-        assertEquals(listOf("c1" to true), agent.answers)
+        assertEquals(listOf("chat/c1" to true), agent.answers)
     }
 
     @Test
@@ -225,7 +225,7 @@ class VoiceSessionTest {
         s.onAgent(VoiceAgentView(running = true, approval = approval()))
         s.done()
         s.heard("no, don't")
-        assertEquals(listOf("c1" to false), agent.answers)
+        assertEquals(listOf("chat/c1" to false), agent.answers)
     }
 
     @Test

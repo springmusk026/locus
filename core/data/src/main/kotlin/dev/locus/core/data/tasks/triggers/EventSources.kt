@@ -89,6 +89,8 @@ class CalendarEvents(private val reader: CalendarReader) : EventSource {
             val key = "${i.eventId}:${i.begin}"
             if (key in handled) continue
             val fireAt = i.begin - lead
+            // Due before a restore brought the task back: the backup can't tell whether it ran since.
+            if (state.notBefore != null && fireAt < state.notBefore) continue
             // Too late: the entry began more than LATE ago (Android held the check off for that long).
             if (now > i.begin + LATE) continue
             val event = event(i, now)

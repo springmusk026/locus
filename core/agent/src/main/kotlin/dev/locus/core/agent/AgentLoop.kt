@@ -114,6 +114,29 @@ data class ApprovalRequest(
      * for a plain Ask. The same rule as voice mode: any [flags], unknown flags, or a [reviewerNote].
      */
     val inAppOnly: String? get() = inAppOnlyReason(flags, reviewerNote)
+
+    /**
+     * What an answer names this card by: the asking chat and its call ([ApprovalKeys]). A call id alone isn't
+     * enough: two chats (or two helpers of one chat) can wait on calls with the same id (#521).
+     */
+    val key: String get() = ApprovalKeys.of(conversationId, callId)
+}
+
+/**
+ * Keys for answers to approval cards and `ask_user` questions: `<chat id>/<call id>`. The chat's own agent and each
+ * helper are separate chats, so a key names one waiting call however the provider numbered it (#521).
+ */
+object ApprovalKeys {
+    fun of(conversationId: String, callId: String): String = "$conversationId$SEPARATOR$callId"
+
+    /** The call id of [key]; a bare call id (a notification or Telegram button from before keys) is its own. */
+    fun callId(key: String): String = key.substringAfter(SEPARATOR)
+
+    /** Whether [key] is a bare call id from before keys, which names a call in no particular chat. */
+    fun isBare(key: String): Boolean = SEPARATOR !in key
+
+    /** Chat ids are UUIDs (or `sub-…` for helpers) and never contain it. */
+    private const val SEPARATOR = '/'
 }
 
 /** [ApprovalRequest.inAppOnly]: the reviewer flagged it, its flags are unknown, or it has any. */
@@ -313,6 +336,12 @@ sealed interface Outcome {
      * the same failing call, so the run stopped rather than spin ([ToolLoopGuard]). Every call has its result.
      */
     data class ToolLoopStopped(val loop: ToolLoop) : Outcome
+
+    /**
+     * The last reply isn't complete ([OutputLimit]): still cut off by the output limit after Locus asked the model to
+     * go on, or [paused] by the provider more often than Locus sends a paused turn back. The reply is kept.
+     */
+    data class CutOff(val paused: Boolean) : Outcome
 
     /**
      * Stopped at a step boundary because [AgentConfig.stopAtBoundary] said so (the user took over a
@@ -669,6 +698,11 @@ class AgentLoop(
         var completionNote: String? = null
         // Whether the last step's reply had no answer and was asked once more (EmptyReply); cleared by a real reply.
         var emptyRetried = false
+        // Answers cut off by the output limit, and turns the provider paused, in a row (OutputLimit).
+        var continues = 0
+        var pauses = 0
+        // The stored reply's calls while they have no stored result: a run that ends meanwhile answers them (#522).
+        var dangling: List<Part.ToolCall> = emptyList()
         // Whether the MCP servers' tools were fetched for provider-native search before the first request (DiscoverableTools.warm).
         var warmed = false
         // Stops a model that keeps calling tools it can't use, whatever the model (ToolLoopGuard).
@@ -733,16 +767,39 @@ class AgentLoop(
         val turn = streamed.turn
         if (EmptyReply.of(turn)) return unanswered(s)
         emptyRetried = false
-        val replied = storeReply(s)
-        // Everything after the reply is what the next request adds beyond its reported usage (the compaction check).
-        val tailFrom = transcript.size
+        // A finished reply ends both streaks; one that alternates between the two kinds keeps counting both.
+        if (turn.stopReason != StopReason.PAUSE_TURN && turn.stopReason != StopReason.MAX_TOKENS) {
+            pauses = 0
+            continues = 0
+        }
+        try {
+            val replied = storeReply(s)
+            // Everything after the reply is what the next request adds beyond its reported usage (the compaction check).
+            val tailFrom = transcript.size
 
-        if (turn.toolCalls.isEmpty()) return answered(s, turn, replied)
-        val stop = runCalls(s, turn)
-        // The step boundary: what the user added while this step ran goes to the end of the
-        // transcript, and the next request sees it.
-        if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
-        stop
+            if (turn.toolCalls.isEmpty()) return answered(s, turn, replied)
+            val stop = runCalls(s, turn)
+            // The step boundary: what the user added while this step ran goes to the end of the
+            // transcript, and the next request sees it.
+            if (stop == null && (config.maxSteps == null || step < config.maxSteps)) atBoundary(s, turn, tailFrom)
+            stop
+        } catch (e: Throwable) {
+            answerDangling(s, e)
+            throw e
+        }
+    }
+
+    /**
+     * The run ended (Stop, an error) after the reply with calls was stored and before their results were: each gets
+     * one now, so the chat's next request isn't refused for a call without a result (#522).
+     */
+    private suspend fun answerDangling(s: StepRun, e: Throwable) {
+        val calls = s.dangling.takeIf { it.isNotEmpty() } ?: return
+        s.dangling = emptyList()
+        withContext(NonCancellable) {
+            val text = if (e is CancellationException) CANCELLED else NOT_RUN_AFTER_ERROR
+            store.append(Message(ids(), s.conversation.id, Role.TOOL, calls.map { skipped(it, text) }, clock()))
+        }
     }
 
     /** Before the run's first request: remote MCP servers not listed yet are listed (briefly), so native tool search offers their typed tools. */
@@ -868,12 +925,21 @@ class AgentLoop(
         val records = if (unanswered) listOfNotNull(strict) else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict)
         val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
         config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
-        if (replied) appendAndEmit(stored, transcript)
+        if (replied) {
+            // Stored whole even if Stop comes now; from here until their results are stored, its calls are answered
+            // if the run ends ([answerDangling], #522).
+            withContext(NonCancellable) { store.append(stored) }
+            if (!unanswered) dangling = turn.toolCalls
+            transcript += stored
+            emit(AgentEvent.MessageAppended(stored))
+        }
         replied
     }
 
     /** A reply without calls: the before-finishing rules or the completion check may send the agent back (null), else the run ends. */
     private suspend fun FlowCollector<AgentEvent>.answered(s: StepRun, turn: AssistantTurn, replied: Boolean): Outcome? = with(s) {
+        // Not finished ([OutputLimit]): a paused turn goes back as it is; a cut-off answer is asked to go on.
+        if (turn.stopReason == StopReason.PAUSE_TURN || turn.stopReason == StopReason.MAX_TOKENS) return unfinished(s, turn)
         // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
         if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
             if (runBeforeFinish(conversation.id, transcript, taint)) return null
@@ -890,6 +956,14 @@ class AgentLoop(
             }
         }
         if (turn.stopReason == StopReason.REFUSAL) Outcome.Refused(turn.refusalDetail) else Outcome.Completed
+    }
+
+    /** A reply without calls that didn't finish ([OutputLimit]): another step, or [Outcome.CutOff] past the limit. */
+    private suspend fun FlowCollector<AgentEvent>.unfinished(s: StepRun, turn: AssistantTurn): Outcome? = with(s) {
+        if (turn.stopReason == StopReason.PAUSE_TURN) return if (++pauses > OutputLimit.PAUSE_ROUNDS) Outcome.CutOff(paused = true) else null
+        if (++continues > OutputLimit.CONTINUES) return Outcome.CutOff(paused = false)
+        appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(OutputLimit.NOTE))), clock()), transcript)
+        null
     }
 
     /**
@@ -914,10 +988,16 @@ class AgentLoop(
                 }
             }.let { if (interrupted) it else loopGuard.hint(turn.toolCalls, it) }
         } catch (p: Parking) {
+            // Left unanswered on purpose: the parked approval answers it later (ParkedApprovals).
+            dangling = emptyList()
             val assistant = transcript.last { it.role == Role.ASSISTANT }
             return Outcome.Parked(ParkedStep(assistant.id, p.request, p.done, turn.repairedCallIds))
         }
-        appendAndEmit(Message(ids(), conversation.id, Role.TOOL, results, clock()), transcript)
+        val answers = Message(ids(), conversation.id, Role.TOOL, results, clock())
+        withContext(NonCancellable) { store.append(answers) }
+        dangling = emptyList()
+        transcript += answers
+        emit(AgentEvent.MessageAppended(answers))
         if (interrupted) return Outcome.Interrupted
         // The project's after-edit rules (docs/design/rules.md): their notes follow this step's results.
         if (turn.stopReason != StopReason.REFUSAL) runAfterEdits(conversation.id, turn.toolCalls, results, transcript, taint)
@@ -927,12 +1007,12 @@ class AgentLoop(
     /** The step's calls run, or for a [resume], the parked call answered and the ones after it run. */
     private suspend fun FlowCollector<AgentEvent>.executeStep(s: StepRun, turn: AssistantTurn, resume: ParkedAnswer?): List<Part.ToolResult> = with(s) {
         val notes = DiscoveryTools.notes(conversation.toolDiscovery)
-        if (resume == null) return executeAll(conversation.id, turn.toolCalls, transcript, review, taint, notes)
+        if (resume == null) return executeAll(conversation.id, turn.toolCalls, transcript, review, taint, notes, onStored = { dangling = emptyList() })
         val at = turn.toolCalls.indexOfFirst { it.id == resume.step.callId }
         val done = resume.step.done
         // The results it had are those of the calls before the parked one, in order; anything else can't be trusted.
         check(at >= 0 && done.map { it.callId } == turn.toolCalls.take(at).map { it.id }) { "The parked step doesn't match its message." }
-        return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume)
+        return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume, onStored = { dangling = emptyList() })
     }
 
     /**
@@ -955,7 +1035,8 @@ class AgentLoop(
         turn.stopReason == StopReason.REFUSAL -> Outcome.Refused(turn.refusalDetail)
         endsTurn(turn, results) -> Outcome.Completed
         // Every call of this step has its result, so stopping here leaves a transcript the next turn continues.
-        else -> (if (turn.stopReason != StopReason.MAX_TOKENS) s.loopGuard.afterStep(turn.toolCalls, results)?.let { loop -> Outcome.ToolLoopStopped(loop) } else null)
+        // A reply cut off mid-call counts only toward the output-limit rule (#523).
+        else -> s.loopGuard.afterStep(turn.toolCalls, results, cutOff = turn.stopReason == StopReason.MAX_TOKENS)?.let { loop -> Outcome.ToolLoopStopped(loop) }
             // The caller's own limit (a helper's token budget): every call of this step has its result, so end here.
             ?: Outcome.Interrupted.takeIf { config.endAfterStep?.invoke() == true }
     }
@@ -1626,17 +1707,20 @@ class AgentLoop(
         prior: List<Part.ToolResult> = emptyList(),
         /** A resumed step: [calls]' first is the parked call, answered with the user's reply ([answerParked]). */
         parked: ParkedAnswer? = null,
+        /** Told when the step's results were stored here, because the run stopped or failed midway. */
+        onStored: () -> Unit = {},
     ): List<Part.ToolResult> {
         val results = mutableListOf<Part.ToolResult>()
-        // A call_tool becomes the call of the tool it names before anything else looks at it (see
-        // ToolRegistry.resolve), so it runs exactly as a direct call would.
-        val resolved = calls.map { tools.resolve(it) }.map { coerced(conversationId, it, transcript, review, taint) }
-            .map { if (notes) it else it.copy(note = null) }
         // How many calls were started: the one being handled when something fails may have run.
         var started = 0
         // A resumed step's parked call runs on its own, never batched.
         val solo = if (parked != null) 0 else -1
         try {
+            // A call_tool becomes the call of the tool it names before anything else looks at it (see
+            // ToolRegistry.resolve), so it runs exactly as a direct call would. Inside the guard: fixing the
+            // arguments suspends, and a Stop then still answers every call (#522).
+            val resolved = calls.map { tools.resolve(it) }.map { coerced(conversationId, it, transcript, review, taint) }
+                .map { if (notes) it else it.copy(note = null) }
             var i = 0
             while (i < resolved.size) {
                 // Decided when the run reaches it, after every call before it has finished (and tainted the run, if it did).
@@ -1666,6 +1750,7 @@ class AgentLoop(
                     }
                 }
                 store.append(Message(ids(), conversationId, Role.TOOL, prior + results, clock()))
+                onStored()
             }
             throw e
         }

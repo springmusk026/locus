@@ -217,6 +217,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
     is RunNote.BackgroundRefused -> resources.getString(if (note.helper) R.string.chat_run_background_helper else R.string.chat_run_background_queued)
     RunNote.ToolGone -> resources.getString(R.string.chat_run_tool_gone)
     RunNote.BusyNotStarted -> resources.getString(R.string.chat_run_busy_not_started)
+    is RunNote.CutOff -> resources.getString(if (note.paused) R.string.chat_run_cut_off_paused else R.string.chat_run_cut_off)
     RunNote.NoProvider -> resources.getString(R.string.chat_run_no_provider)
     is RunNote.ProviderNotReady -> note.problem.text.asString(resources)
     is RunNote.CompareFailed -> resources.getString(R.string.chat_run_compare_failed, note.model, note.shownReason ?: resources.getString(R.string.chat_run_unknown_error))

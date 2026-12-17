@@ -193,8 +193,8 @@ class AgentService : LifecycleService() {
         val paused = status.pausedChat
         val covered = when {
             !offers -> null
-            approval != null -> "${approval.conversationId}:approval:${approval.callId}".also { attention.actions.approval(approval.callId, lock).forEach { builder.addAction(it) } }
-            question != null -> "${question.chatId}:question:${question.callId}".also { attention.actions.question(question, lock).forEach { builder.addAction(it) } }
+            approval != null -> "${approval.conversationId}:approval:${approval.key}".also { attention.actions.approval(approval.key, lock).forEach { builder.addAction(it) } }
+            question != null -> "${question.chatId}:question:${question.key}".also { attention.actions.question(question, lock).forEach { builder.addAction(it) } }
             paused != null -> "$paused:budget".also { attention.actions.budget(paused, lock).forEach { builder.addAction(it) } }
             else -> null
         }

@@ -34,6 +34,7 @@ class VoiceViewTest {
         val q = UserQuestion("chat", "q1", "Which city", options = listOf("Paris", "Rome", "Oslo"))
         val view = voiceView(ChatUiState(run = RunState(running = true, questions = listOf(q))))
         assertEquals("Which city. You can say Paris, Rome, or Oslo.", view.question)
-        assertEquals("q1", view.questionId)
+        // The question's key: chat and call (#521).
+        assertEquals("chat/q1", view.questionId)
     }
 }

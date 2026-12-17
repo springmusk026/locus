@@ -177,6 +177,31 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `turning a task off or deleting it stops its Run now and its events' runs too`() = runTest {
+        // #531: only the schedule was cancelled; a Run now or an event's run went on, and still notified and proposed.
+        val g = TestGraph(backgroundScope)
+        val id = g.tasks.create("Weather", "Will it rain?", 60)
+        g.tasks.runNow(id)
+        g.taskWork.setEventRun(id, RunNowStatus.QUEUED)
+        val events = g.database.triggerEventDao
+        events.insert(dev.locus.core.database.TriggerEventEntity("waiting", id, "APP", 1, "Left home", "", "FIRED"))
+        events.insert(dev.locus.core.database.TriggerEventEntity("ran", id, "APP", 2, "Left home", "", "FIRED", conversationId = "chat-1", outcome = "DONE"))
+
+        g.tasks.setEnabled(id, false)
+        assertEquals(listOf(id), g.taskWork.stoppedRuns)
+        assertEquals(RunNowStatus.FAILED, g.tasks.runNowStatus(id).first())
+        assertNull(g.tasks.eventRuns(id).first())
+        // The run that was still waiting says why it never ran; the one that ran is left as it was.
+        val rows = g.database.triggerEventRows.associateBy { it.id }
+        assertEquals("DISABLED", rows.getValue("waiting").decision)
+        assertEquals("FIRED", rows.getValue("ran").decision)
+
+        g.tasks.setEnabled(id, true)
+        g.tasks.delete(id)
+        assertEquals(listOf(id, id), g.taskWork.stoppedRuns)
+    }
+
+    @Test
     fun `editing a paused task doesn't schedule it, and a deleted one reports it's gone`() = runTest {
         val g = TestGraph(backgroundScope)
         g.tasks.create("Weather", "Will it rain?", 60)

@@ -71,7 +71,8 @@ object TaskReceipts {
         otherBranches: List<Usage> = emptyList(),
     ): List<TaskReceipt> {
         if (records.isEmpty() || path.isEmpty()) return emptyList()
-        val results = path.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.associateBy { it.callId }
+        // By message and call (dev.locus.core.model.ToolPairs): ids repeat in chats saved before they were unique.
+        val results = dev.locus.core.model.ToolPairs.results(path)
         val built = records.sortedBy { it.startedAt }.mapNotNull { receipt(it, path, results, audit, changes, helpers, side, price, otherBranches) }
         return withPlans(built, path)
     }
@@ -161,7 +162,7 @@ object TaskReceipts {
             // run_command through call_tool counts too (docs/design/tool-discovery.md).
             m.toolCalls.map { c -> dev.locus.core.model.DiscoveryTools.unwrap(c.name, c.argumentsJson).let { (n, a) -> c.copy(name = n, argumentsJson = a) } }
                 .filter { it.name == "run_command" }.mapNotNull { call ->
-                val result = results[call.id] ?: return@mapNotNull null
+                val result = results[dev.locus.core.model.ToolPairs.key(m.id, call.id)] ?: return@mapNotNull null
                 Verification.ofRunCommand(call.argumentsJson, result.content, result.isError)
                     ?.let { ReceiptCheck(m.id, call.id, it.command.kind, it.passed, uncertain = it.verdict == Verification.Verdict.UNCERTAIN) }
             }

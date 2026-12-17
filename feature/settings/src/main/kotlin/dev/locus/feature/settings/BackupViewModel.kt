@@ -247,23 +247,29 @@ class BackupViewModel @Inject constructor(private val manager: BackupManager) : 
         if (state.value.restore !is RestoreStep.Restoring) manager.discardVerified()
     }
 
-    private fun message(e: Exception): UiText = when ((e as? BackupException)?.error) {
-        BackupError.NotABackup -> UiText.Res(R.string.settings_backup_error_not_a_backup)
-        BackupError.WrongPassword -> UiText.Res(R.string.settings_backup_error_wrong_password)
-        BackupError.Damaged -> UiText.Res(R.string.settings_backup_error_damaged)
-        BackupError.DatabaseDamaged -> UiText.Res(R.string.settings_backup_error_database_damaged)
-        BackupError.NewerFormat -> UiText.Res(R.string.settings_backup_error_newer_format)
-        BackupError.NewerSchema -> UiText.Res(R.string.settings_backup_error_newer_schema)
-        BackupError.NewerContent -> UiText.Res(R.string.settings_backup_error_newer_content)
-        BackupError.RunActive -> UiText.Res(R.string.settings_backup_error_run_active)
-        BackupError.NoSpace -> UiText.Res(R.string.settings_backup_error_no_space)
-        // The system's own reason, as it gave it.
-        null -> if (e is IOException) {
-            UiText.Res(R.string.settings_backup_error_read, e.message?.let(UiText::Plain) ?: UiText.Res(R.string.settings_backup_error_unknown))
-        } else {
-            UiText.Plain(e.message ?: e.javaClass.simpleName)
+    private fun message(e: Exception): UiText {
+        val error = (e as? BackupException)?.error
+        return when {
+            error != null -> UiText.Res(errorText(error))
+            // The system's own reason, as it gave it.
+            e is IOException -> UiText.Res(R.string.settings_backup_error_read, e.message?.let(UiText::Plain) ?: UiText.Res(R.string.settings_backup_error_unknown))
+            else -> UiText.Plain(e.message ?: e.javaClass.simpleName)
         }
     }
+}
+
+/** What the user is told for [error]. */
+private fun errorText(error: BackupError): Int = when (error) {
+    BackupError.NotABackup -> R.string.settings_backup_error_not_a_backup
+    BackupError.WrongPassword -> R.string.settings_backup_error_wrong_password
+    BackupError.Damaged -> R.string.settings_backup_error_damaged
+    BackupError.DatabaseDamaged -> R.string.settings_backup_error_database_damaged
+    BackupError.NewerFormat -> R.string.settings_backup_error_newer_format
+    BackupError.NewerSchema -> R.string.settings_backup_error_newer_schema
+    BackupError.NewerContent -> R.string.settings_backup_error_newer_content
+    BackupError.RunActive -> R.string.settings_backup_error_run_active
+    BackupError.NoSpace -> R.string.settings_backup_error_no_space
+    BackupError.RollbackPending -> R.string.settings_backup_error_rollback_pending
 }
 
 /**
