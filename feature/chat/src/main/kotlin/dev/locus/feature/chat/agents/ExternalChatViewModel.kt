@@ -195,23 +195,23 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
     suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
 
-    /** One send at a time: the files go before the prompt, and a second Send mustn't overtake or vanish. */
+    /** Sends in order: each one's files go before its prompt, and a second Send never overtakes or vanishes. */
     private val sends = SendGate(viewModelScope)
 
     /**
-     * Sends [text] and the files waiting, unless a send is still going out or the agent is busy: then false, and the
-     * text stays in the box (an agent takes one message at a time).
+     * Sends [text] and the files waiting; while the agent works it waits in the queue for the turn to end. The files
+     * are copied or uploaded now, in order with the sends before. False only when the chat has no session yet (the
+     * text stays in the box).
      */
     fun send(text: String): Boolean {
-        val s = session.value
-        // The agent takes one message at a time, and a send still uploading its files comes first.
-        val now = s?.state?.value?.takeIf { !it.working && it.queued == null }
-        if (s == null || now == null || sends.busy) return false
+        val s = session.value ?: return false
         val files = _attachments.value
-        val agent = now.agent
-        val first = now.transcript.items.none { it is ExternalItem.User }
-        return sends.offer {
+        val now = s.state.value
+        val first = now.transcript.items.none { it is ExternalItem.User } && now.queue.isEmpty() && !sends.busy
+        sends.offer {
             val where = s.where
+            // The agent's capabilities as they are when this send's turn comes (it may have started meanwhile).
+            val agent = s.state.value.agent
             val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
             val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
@@ -221,13 +221,27 @@ class ExternalChatViewModel @AssistedInject constructor(
             if (text.isBlank() && sent.isEmpty()) return@offer
             if (first) nameAfter(text)
             s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
-        }.also { taken ->
-            if (taken) {
-                draft.replace("")
-                _attachments.value = emptyList()
-            }
         }
+        draft.replace("")
+        _attachments.value = emptyList()
+        return true
     }
+
+    /** Changes queued message [id] to [text]; one that went meanwhile goes as a new message, after the sends before. */
+    fun editQueued(id: String, text: String) {
+        val s = session.value ?: return
+        draft.replace("")
+        sends.offer { s.editQueued(id, text) }
+    }
+
+    /** Takes queued message [id] back. */
+    fun removeQueued(id: String) = session.value?.removeQueued(id)
+
+    /** Queued message [id] now: steered into the turn where the agent takes that, else Stop & send. */
+    fun sendNow(id: String) = session.value?.sendNow(id)
+
+    /** Drops the queued messages that weren't sent (the banner's Discard). */
+    fun discardQueue() = session.value?.discardQueue()
 
     /** The chat is named after its first message, as a Locus chat is. */
     private fun nameAfter(text: String) {

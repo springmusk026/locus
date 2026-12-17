@@ -58,6 +58,11 @@ internal fun ExternalDock(
         waiting = state.permissions.isNotEmpty() || state.questions.isNotEmpty(),
         cards = {
             UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
+            dock.edit?.let { edit ->
+                QueueAnnouncer(state, header.spec.name, edit, dock.text, dock.onTextChange)
+                QueueNotSentBanner(state, actions.queue, onDiscard = { if (edit.editing != null) edit.end(dock.onTextChange) })
+                EditingQueuedBanner(edit, onStop = { edit.end(dock.onTextChange) })
+            }
             dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
             PhaseBanner(header, state, actions, dock.sheets)
             state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }

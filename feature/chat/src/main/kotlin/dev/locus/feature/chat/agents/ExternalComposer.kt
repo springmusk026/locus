@@ -76,9 +76,9 @@ internal fun ExternalComposer(
     onStop: () -> Unit,
     offer: ComposerOffer = ComposerOffer(),
 ) {
-    val busy = state.busy
     val enabled = state.typeable
-    val canSend = enabled && !busy && (text.isNotBlank() || offer.attachments.isNotEmpty())
+    // While the agent works a message still goes: it waits in the queue for the turn to end.
+    val canSend = enabled && (text.isNotBlank() || offer.attachments.isNotEmpty())
     val context = LocalContext.current
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
@@ -106,14 +106,14 @@ internal fun ExternalComposer(
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         ComposerFieldRow(
             text, flags,
-            // While the agent works the box takes text, but an agent takes one message at a time: say when it can go.
-            ComposerPlaceholder(stringResource(placeholderOf(state), header.spec.name), planMode = false),
+            // While the agent works the box takes text: say that what's sent now goes when it's done.
+            ComposerPlaceholder(stringResource(state.placeholder, header.spec.name), planMode = false),
             onSend, focus, panels = emptyList(), state = box, attach = acceptPictures,
         )
-        val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
         val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = null)
         ComposerButtons(state, header, offer, enabled, onMore = { more = true }) {
-            ComposerSendAction(flags.copy(running = busy, enabled = enabled && !stopping), send)
+            // Stop while the box is empty; with text, Send (it queues while the agent works).
+            ComposerSendAction(sendFlags(flags, state), send)
         }
     }
     if (more) {
@@ -291,6 +291,12 @@ private fun ListenOnOpen(listen: Boolean, start: () -> Unit) {
     }
 }
 
-/** The box's hint: who it's for, or, while the agent works, when the next message can go. */
-private fun placeholderOf(state: ExternalChatState): Int =
-    if (state.working) R.string.external_composer_busy else R.string.external_composer_placeholder
+/** The box's hint: who it's for, or, while the agent works, that what's sent now goes when it's done. */
+/** Send while there's text (it queues while the agent works), else Stop while something runs; nothing while it stops. */
+private fun sendFlags(flags: ComposerFlags, state: ExternalChatState): ComposerFlags {
+    val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
+    return flags.copy(running = state.busy && !flags.canSend, enabled = flags.enabled && (!stopping || flags.canSend))
+}
+
+private val ExternalChatState.placeholder: Int
+    get() = if (working) R.string.external_composer_busy else R.string.external_composer_placeholder
