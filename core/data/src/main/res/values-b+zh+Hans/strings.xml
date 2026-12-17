@@ -5,17 +5,24 @@
     <string name="data_linux_package_node_note">node 和 npm</string>
     <string name="data_linux_package_curl_note">在 shell 中使用 HTTP</string>
     <string name="data_linux_phase_starting">正在开始…</string>
-    <string name="data_linux_phase_removing_old">正在移除旧的 Linux 系统…</string>
     <string name="data_linux_phase_installing_alpine">正在安装 Alpine Linux…</string>
     <string name="data_linux_phase_checking">正在检查已安装的内容…</string>
     <string name="data_linux_phase_updating">正在更新软件包列表（apk update）…</string>
+    <string name="data_linux_phase_planning">正在检查你安装的内容…</string>
+    <string name="data_linux_phase_reinstalling_package">正在重新安装 %1$s（第 %2$d 个，共 %3$d 个）…</string>
+    <string name="data_linux_phase_reinstalling_agent">正在重新安装 %1$s（第 %2$d 个，共 %3$d 个）…</string>
+    <string name="data_linux_updated">Linux 已更新到 Alpine %1$s，你的主文件夹已保留。</string>
+    <string name="data_linux_reinstalled_kept">已重新安装 Linux，你的主文件夹已保留。</string>
+    <string name="data_linux_update_unfinished">新的 Linux 系统已就位，你的主文件夹也已保留，但你的软件包还没有装回来。%1$s</string>
+    <string name="data_linux_update_paused">已停止。新的 Linux 系统已就位，你的主文件夹也已保留。点按“完成”即可装回其余软件包。</string>
+    <plurals name="data_linux_phase_reinstalling_packages">
+        <item quantity="other">正在重新安装你的 %1$d 个软件包…</item>
+    </plurals>
     <string name="data_linux_phase_installing_package">正在安装 %1$s（第 %2$d 个，共 %3$d 个）…</string>
     <string name="data_linux_phase_repairing">正在修复…</string>
     <string name="data_linux_phase_removing">正在移除 Linux…</string>
     <string name="data_linux_working">正在处理…</string>
     <string name="data_linux_ready">Linux 已就绪。</string>
-    <string name="data_linux_reinstalled">已重新安装 Linux。</string>
-    <string name="data_linux_reinstalled_with">已重新安装 Linux，并装好 %1$s。</string>
     <string name="data_linux_installed">已安装 %1$s。</string>
     <string name="data_linux_cancelled">已取消。下载的内容均未保留。</string>
     <string name="data_linux_not_started">无法开始设置 Linux（%1$s）。请重试。</string>

@@ -56,12 +56,16 @@ sealed interface LinuxPanel {
         val cancellable: Boolean,
     ) : LinuxPanel
 
-    /** Installed and usable. [killed] is set when Android killed one of its processes in the background. */
+    /**
+     * Installed and usable. [killed] is set when Android killed one of its processes in the background;
+     * [updateTo] when this build brings a newer Alpine release than [version].
+     */
     data class Installed(
         val version: String,
         val diskBytes: Long?,
         val services: List<LinuxEnvironment.ServiceStatus>,
         val killed: AndroidKillNotice?,
+        val updateTo: String? = null,
     ) : LinuxPanel {
         val running: List<LinuxEnvironment.ServiceStatus> get() = services.filter { it.running }
     }
@@ -76,6 +80,8 @@ data class LinuxFacts(
     val diskBytes: Long? = null,
     val services: List<LinuxEnvironment.ServiceStatus> = emptyList(),
     val killed: AndroidKillNotice? = null,
+    /** A newer Alpine release this build brings, when there is one. */
+    val updateTo: String? = null,
 )
 
 /**
@@ -99,7 +105,7 @@ fun linuxPanel(
             cancellable = setup.cancellable,
         )
     }
-    status == LinuxStatus.Ready -> LinuxPanel.Installed(facts.version, facts.diskBytes, facts.services, facts.killed)
+    status == LinuxStatus.Ready -> LinuxPanel.Installed(facts.version, facts.diskBytes, facts.services, facts.killed, facts.updateTo)
     status is LinuxStatus.Failed -> LinuxPanel.Failed(status.text)
     // A run that failed before Linux reported anything (an unsupported CPU, a crash in setup).
     setup.error != null && !setup.cancelled -> LinuxPanel.Failed(setup.error)

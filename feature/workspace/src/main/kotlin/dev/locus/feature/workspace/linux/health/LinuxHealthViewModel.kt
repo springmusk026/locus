@@ -115,7 +115,7 @@ class LinuxHealthViewModel(
         // Repair and reinstall run in LinuxSetup: when one ends, say how it went and look again.
         viewModelScope.launch {
             setup.state.map { it.running to it.operation }.distinctUntilChanged().drop(1).collect { (running, operation) ->
-                if (!running && (operation == LinuxOperation.Repair || operation == LinuxOperation.Reinstall)) outcome(setup.state.value)
+                if (!running && operation in setOf(LinuxOperation.Repair, LinuxOperation.Reinstall, LinuxOperation.Update)) outcome(setup.state.value)
             }
         }
     }
@@ -201,7 +201,10 @@ class LinuxHealthViewModel(
 
     fun repair() = setup.repair()
 
-    /** Alpine from scratch with Locus's offered tools put back; terminals close first, as from the card. */
+    /**
+     * A new Alpine system with the home folder kept and the user's packages and coding agents put back
+     * (docs/design/linux-setup.md, "Updates keep your home"); terminals close first, as from the card.
+     */
     fun reinstall() {
         val packages = setup.state.value.installedPackages
         consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {

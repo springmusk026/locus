@@ -137,6 +137,7 @@ private fun workingLabel(operation: LinuxOperation) = stringResource(
     when (operation) {
         LinuxOperation.Install -> R.string.workspace_linux_working_install
         LinuxOperation.Reinstall -> R.string.workspace_linux_working_reinstall
+        LinuxOperation.Update -> R.string.workspace_linux_working_update
         LinuxOperation.Repair -> R.string.workspace_linux_working_repair
         LinuxOperation.Remove -> R.string.workspace_linux_working_remove
     },
@@ -192,26 +193,13 @@ private fun Installed(
     onOpenTerminal: () -> Unit,
     onOpenHealth: (() -> Unit)?,
 ) {
-    val context = LocalContext.current
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         panel.killed?.let { kill ->
             KillNotice(kill.whatText.asString(), relativeTime(kill.at), onDismiss = viewModel::dismissKill)
         }
-        Column {
-            KeyValueRow(stringResource(R.string.workspace_linux_version), stringResource(R.string.workspace_linux_alpine_version, panel.version), dense = true, mono = true)
-            KeyValueRow(stringResource(R.string.workspace_linux_space_used), panel.diskBytes?.let { Formatter.formatShortFileSize(context, it) } ?: stringResource(R.string.workspace_linux_checking), dense = true, mono = true)
-            KeyValueRow(
-                stringResource(R.string.workspace_linux_services),
-                if (panel.running.isEmpty()) {
-                    stringResource(R.string.workspace_linux_services_none)
-                } else {
-                    pluralStringResource(R.plurals.workspace_linux_services_running, panel.running.size, panel.running.size)
-                },
-                dense = true,
-                tone = if (panel.running.isEmpty()) null else Tone.Live,
-            )
-        }
+        UpdateNotices(panel, state.update, viewModel.updates)
+        InstalledFacts(panel)
         panel.running.forEach { service ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LocusChip(service.id, tone = Tone.Live, dot = true, contentDescription = stringResource(R.string.workspace_linux_service_running, service.id))
@@ -244,6 +232,9 @@ private fun Installed(
             TextButton(onClick = { confirm = MANAGE }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_linux_manage)) }
         }
     }
+    state.updateSheet?.let { sheet ->
+        UpdateSheetView(sheet, to = panel.updateTo ?: panel.version, onConfirm = viewModel::reinstall, onDismiss = viewModel.updates::close)
+    }
     when (confirm) {
         MANAGE -> LocusSheet(title = stringResource(R.string.workspace_linux_manage_title), subtitle = stringResource(R.string.workspace_linux_alpine_version, panel.version), onDismiss = { confirm = null }) {
             CardGroup {
@@ -259,7 +250,7 @@ private fun Installed(
                     title = stringResource(R.string.workspace_linux_reinstall),
                     subtitle = stringResource(R.string.workspace_linux_reinstall_summary),
                     subtitleMaxLines = 3,
-                    onClick = { confirm = CONFIRM_REINSTALL },
+                    onClick = { confirm = null; viewModel.updates.ask(update = panel.updateTo != null) },
                     leading = { IconTile(LocusIcons.Regenerate) },
                 )
                 GroupDivider(inset = Insets.iconRow)
@@ -272,13 +263,6 @@ private fun Installed(
                 )
             }
         }
-        CONFIRM_REINSTALL -> ConfirmSheet(
-            title = stringResource(R.string.workspace_linux_reinstall_title),
-            message = stringResource(R.string.workspace_linux_reinstall_message),
-            confirmLabel = stringResource(R.string.workspace_linux_reinstall),
-            onConfirm = { confirm = null; viewModel.reinstall() },
-            onDismiss = { confirm = null },
-        )
         CONFIRM_REMOVE -> ConfirmSheet(
             title = stringResource(R.string.workspace_linux_remove_title),
             message = stringResource(R.string.workspace_linux_remove_message),
@@ -286,6 +270,26 @@ private fun Installed(
             tone = Tone.Critical,
             onConfirm = { confirm = null; viewModel.remove() },
             onDismiss = { confirm = null },
+        )
+    }
+}
+
+/** The installed system at a glance: its release, the space it takes, and the services running in it. */
+@Composable
+private fun InstalledFacts(panel: LinuxPanel.Installed) {
+    val context = LocalContext.current
+    Column {
+        KeyValueRow(stringResource(R.string.workspace_linux_version), stringResource(R.string.workspace_linux_alpine_version, panel.version), dense = true, mono = true)
+        KeyValueRow(stringResource(R.string.workspace_linux_space_used), panel.diskBytes?.let { Formatter.formatShortFileSize(context, it) } ?: stringResource(R.string.workspace_linux_checking), dense = true, mono = true)
+        KeyValueRow(
+            stringResource(R.string.workspace_linux_services),
+            if (panel.running.isEmpty()) {
+                stringResource(R.string.workspace_linux_services_none)
+            } else {
+                pluralStringResource(R.plurals.workspace_linux_services_running, panel.running.size, panel.running.size)
+            },
+            dense = true,
+            tone = if (panel.running.isEmpty()) null else Tone.Live,
         )
     }
 }
@@ -335,6 +339,5 @@ private fun PackagePicker(state: LinuxUiState, onToggle: (LinuxPackage) -> Unit,
     }
 }
 
-private const val CONFIRM_REINSTALL = "reinstall"
 private const val CONFIRM_REMOVE = "remove"
 private const val MANAGE = "manage"

@@ -133,9 +133,9 @@ fun installEnd(before: AgentInstall?, after: AgentInstall?): RunEnd? {
     }
 }
 
-/** How a Linux install or reinstall ended; null while it runs, for other operations, or when cancelled. Pure. */
+/** How a Linux install, reinstall or update ended; null while it runs, for other operations, or when cancelled. Pure. */
 fun linuxEnd(before: LinuxSetupState, after: LinuxSetupState): RunEnd? {
-    val installing = before.operation == LinuxOperation.Install || before.operation == LinuxOperation.Reinstall
+    val installing = before.operation in setOf(LinuxOperation.Install, LinuxOperation.Reinstall, LinuxOperation.Update)
     val ended = before.running && !after.running && !after.cancelled
     if (!installing || !ended) return null
     return if (after.error != null) RunEnd.FAILED else RunEnd.DONE

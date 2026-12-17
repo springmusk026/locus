@@ -119,6 +119,7 @@
     <string name="linux_error_still_installing">O Linux ainda está sendo instalado.</string>
     <string name="linux_error_unsupported_cpu">Processador não compatível: %1$s</string>
     <string name="linux_error_damaged">Os arquivos do próprio Linux estão danificados ou faltando. Reinstale-o para resolver.</string>
+    <string name="linux_error_update_unfinished">A última atualização do Linux parou no meio. Tente de novo para concluí-la; sua pasta pessoal é mantida.</string>
     <string name="linux_error_repair_timed_out">O Linux ainda não inicia (tempo esgotado). Reinstale-o para resolver.</string>
     <string name="linux_error_repair_exit">O Linux ainda não inicia (código de saída %1$s). Reinstale-o para resolver.</string>
     <string name="linux_error_checksum">A imagem do Linux baixada falhou na verificação de checksum (obtido %1$s).</string>
