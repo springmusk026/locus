@@ -889,6 +889,16 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun modelsAdd() = snapAfter("settings-models-add-provider", listOf(Step.Tap("Add a model provider")), heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsEditAnthropic() = snapAfter("settings-models-edit-provider", listOf(Step.Tap("Anthropic")), heightDp = 1600) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    /** Remove on a provider with no key says nothing about a key (#553). */
+    @Test fun modelsRemoveKeyless() = snapAfter("settings-models-remove-keyless", listOf(Step.Tap("Ollama on the desktop"), Step.Tap("Remove provider")), heightDp = 1600) {
+        SettingsScreenHost(populated, SettingsDestination.Models)
+    }
+
+    /** Remove on the only provider says chats stay but can't be answered until another is added (#553). */
+    @Test fun modelsRemoveLast() = snapAfter("settings-models-remove-last", listOf(Step.Tap("Anthropic"), Step.Tap("Remove provider")), heightDp = 1600) {
+        SettingsScreenHost(populated.copy(providers = populated.providers.take(1)), SettingsDestination.Models)
+    }
+
     @Test fun modelsEditChatGpt() = snapAfter("settings-models-edit-chatgpt", listOf(Step.Tap("ChatGPT")), heightDp = 1400) { SettingsScreenHost(populated, SettingsDestination.Models) }
 
     // SSH machines: adding and editing one.

@@ -316,6 +316,9 @@
     <string name="workspace_terminal_smaller_text">Texto menor</string>
     <string name="workspace_terminal_close">Fechar este terminal</string>
     <string name="workspace_terminal_close_tab">Fechar aba</string>
+    <string name="workspace_terminal_close_ask_title">Fechar %1$s?</string>
+    <string name="workspace_terminal_close_ask_body">O shell para, e também tudo o que ainda estiver rodando nele, como uma compilação, um servidor ou um login.</string>
+    <string name="workspace_terminal_close_ask_confirm">Fechar terminal</string>
     <string name="workspace_terminal_installing_title">O Linux está sendo instalado</string>
     <string name="workspace_terminal_not_installed_title">O Linux não está instalado</string>
     <string name="workspace_terminal_installing_body">O terminal abre quando a instalação termina: %1$s</string>

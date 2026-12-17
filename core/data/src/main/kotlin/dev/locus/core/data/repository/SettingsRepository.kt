@@ -426,6 +426,9 @@ class SettingsRepository @Inject constructor(
     /** Models the provider offers; [apiKey] null uses the saved key (or the ChatGPT sign-in). */
     suspend fun listModels(config: ProviderConfig, apiKey: String?): List<dev.locus.core.llm.RemoteModel> = access.listModels(config, apiKey)
 
+    /** Checks saved provider [config]'s key without spending anything ([ProviderAccess.checkKey]); how many models it lists. */
+    suspend fun checkProvider(config: ProviderConfig): Int = access.checkKey(config)
+
     /**
      * Whether new chats reach integration [id] through its MCP server when one works ([useMcp]), or keep
      * its built-in tools. Chats that already exist keep the tools they started with.

@@ -42,6 +42,8 @@ Select several chats in **All chats** and delete, pin or unpin, or export them a
 - **TalkBack.** Out of selection, each row's long-press action is labelled "Select", and the menu button stays. In selection, each row is a checkbox with "Selected" or "Not selected". The bar's title is a polite live region, so the count is announced as it changes. Every action has a label.
 - **Large fonts and themes.** At a large font Pin and Export move under More, so the count keeps its room; Delete stays in sight. The bar uses `LocusTopBar` with icon buttons, the selected row uses the brand container colour and an accent check tile. Only design-system tokens, in dark and light.
 
+- **One chat from its menu (#555)** goes through the same plan and delete as a selection (`deletePlan`, `onDeleteChats`): the sheet names the chat, says a running task is stopped first or an agent's session is closed, and the message afterwards says it was deleted or that it couldn't be. `DeleteChatSheetUiTest`.
+
 ## Tests
 
 - `ChatSelectionTest`: toggling, keeping the selection to what's shown, Select all, the order of selected rows, Pin vs Unpin, the delete plan's counts, the export plan leaving locked chats out, distinct file names, and the saver's round trip.

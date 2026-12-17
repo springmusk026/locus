@@ -55,6 +55,13 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val feedback = dev.locus.core.designsystem.Locus.feedback
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.providerChecks.collect { (name, check) ->
+            feedback.show(check.message(resources, name), if (check.problem) dev.locus.core.designsystem.Tone.Critical else dev.locus.core.designsystem.Tone.Neutral)
+        }
+    }
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
     SettingsScreen(
@@ -77,7 +84,8 @@ fun SettingsRoute(
         onOpenActivity = onOpenActivity,
         onOpenAgents = onOpenAgents,
         onSuggestMemories = onSuggestMemories,
-        onSaveProvider = viewModel::saveProvider,
+        // Saved, then checked with no paid request; how it went shows once the provider answers (#553).
+        onSaveProvider = { config, key, network, backups -> viewModel.saveProvider(config, key, network, backups, check = true) },
         onSetFallbacks = { viewModel.setFallbackModels(it) },
         onDeleteProvider = viewModel::deleteProvider,
         onUseModelEffort = { viewModel.useModelDefaultEffort(it) },
