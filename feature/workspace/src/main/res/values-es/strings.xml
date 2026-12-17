@@ -466,4 +466,5 @@
 
     <!-- A terminal tab's name when its shell set none (TerminalTab.label is the English) -->
     <string name="workspace_terminal_tab_shell">Shell %1$d</string>
+    <string name="workspace_terminal_fix_what">Un comando que ejecuté en la terminal (salida abajo)</string>
 </resources>

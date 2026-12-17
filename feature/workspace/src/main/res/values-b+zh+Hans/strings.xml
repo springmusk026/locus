@@ -428,4 +428,5 @@
 
     <!-- A terminal tab's name when its shell set none (TerminalTab.label is the English) -->
     <string name="workspace_terminal_tab_shell">Shell %1$d</string>
+    <string name="workspace_terminal_fix_what">我在终端里运行的一条命令（输出见下）</string>
 </resources>

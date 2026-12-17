@@ -967,6 +967,23 @@ class LibraryScreenshots : ScreenshotTest() {
         snap("library-connectors-add-home-assistant", heightDp = 2200, content = screen(vm, workflows(g), 2, template = "home-assistant"))
     }
 
+    /** A server that didn't start, opened: its reason, its stderr, Try again and "Fix with …" (docs/design/fix-with-agent.md). */
+    @Test
+    fun localMcpFailed() = snapAfter("library-local-mcp-failed", listOf(Step.Tap("Files")), heightDp = 900) {
+        val files = Connector(
+            id = "files", kind = "mcp", name = "Files", description = "Reads and writes files under /workspace.",
+            local = Connector.Local("npx -y @modelcontextprotocol/server-filesystem /workspace"), createdBy = "user",
+        )
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            CardGroup(Modifier.padding(Spacing.lg)) {
+                LocalMcpRow(
+                    ConnectorEntry(files, draft = false, hasSecret = true, health = LocalMcpHealth.Failed("it exited with code 127", "sh: npx: not found")),
+                    onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {},
+                )
+            }
+        }
+    }
+
     @Test
     fun localMcpRows() = snap("library-local-mcp-states", heightDp = 900) {
         val fetch = Connector(

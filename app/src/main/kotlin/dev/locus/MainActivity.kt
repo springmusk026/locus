@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     // them go through the lock (docs/design/app-lock.md).
                     AppFeedback {
                         AppLockGate(appLock) {
-                            LocusNavigation(shareIntents, appLock)
+                            LocusNavigation(shareIntents, appLock, fixWithAgent)
                             AgentInstallConsent()
                         }
                     }
@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var appLock: AppLock
 
     @Inject lateinit var externalAgents: dev.locus.core.data.acp.ExternalAgents
+
+    /** "Fix with …" on failures in Linux and tooling (docs/design/fix-with-agent.md). */
+    @Inject lateinit var fixWithAgent: dev.locus.core.data.fix.FixWithAgent
 
     /**
      * The Linux install notice before a coding agent's install (docs/design/linux-setup.md, "Consent"),
@@ -252,7 +255,7 @@ private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content:
 }
 
 @Composable
-private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) {
+private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
     val gate: OnboardingGateViewModel = hiltViewModel()
     val needsOnboarding = gate.needsOnboarding.collectAsStateWithLifecycle().value
@@ -272,7 +275,10 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     val settingsLinks = remember(backStack) {
         SettingsLinks { page -> AppNavigation.openOnce(backStack, AppNavigation.settingsLink(page)) }
     }
+    // "Fix with …" opens its new chat, whose draft is already its unsent text (docs/design/fix-with-agent.md).
+    val fixLinks = rememberFixWithAgentLinks(fixWithAgent) { id -> backStack.add(ChatRoute(id)) }
     ProvideSettingsLinks(settingsLinks) {
+    dev.locus.core.designsystem.ProvideFixWithAgent(fixLinks) {
     NotificationPermissionOnFirstChat(inChat = backStack.lastOrNull() is ChatRoute)
     PhoneRequestHost()
     RestoreNotice()
@@ -314,6 +320,7 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
             },
         )
     }
+    } // ProvideFixWithAgent
     } // ProvideSettingsLinks
 }
 

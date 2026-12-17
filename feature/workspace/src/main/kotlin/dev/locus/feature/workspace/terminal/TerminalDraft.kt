@@ -22,4 +22,11 @@ object TerminalDraft {
         val fence = "`".repeat(maxOf(3, longestRun + 1))
         return "From my Locus terminal:\n$fence\n$kept\n$fence\n"
     }
+
+    /**
+     * "Fix with …" on [selected] terminal output (docs/design/fix-with-agent.md): the selection as the log, with the
+     * tab's exit status when its shell has ended. Trimmed and scrubbed when the draft is made.
+     */
+    fun fixRequest(what: String, selected: String, exitStatus: Int?) =
+        dev.locus.core.model.FixRequest(dev.locus.core.model.FixRequest.Kind.TERMINAL, what, exitCode = exitStatus, log = selected)
 }

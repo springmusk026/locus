@@ -104,4 +104,6 @@
 
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">Esta tarea</string>
+    <string name="app_fix_failed">No se pudo abrir un chat para arreglarlo: %1$s</string>
+    <string name="app_fix_agent_unavailable">%1$s no pudo tomar este chat, así que está con Locus. Elige un agente en la hoja de modelos para cambiar.</string>
 </resources>
