@@ -184,6 +184,8 @@ data class UsageWidgetModel(
     val bars: List<Float> = emptyList(),
     val week: UsageFigure = UsageFigure.Nothing,
     val task: TaskBudgetFigures? = null,
+    /** The tightest plan or provider limit Locus knows (docs/design/usage-limits.md), or null. */
+    val limit: dev.locus.core.data.usage.LimitHeadline? = null,
 )
 
 /** The usage widget's figures from [today] (Insights' figures) and the running task's budget ([taskBudget]). Pure. */
@@ -415,6 +417,8 @@ class WidgetFeed @Inject constructor(
     @param:ApplicationScope scope: CoroutineScope,
     appLock: AppLock,
     analytics: AnalyticsRepository,
+    /** The tightest limit for the usage widget (docs/design/usage-limits.md). */
+    limits: dev.locus.core.data.usage.UsageLimitsRepository,
 ) {
     /** The tasks' part of the widget, before scrubbing. */
     private data class TaskParts(val latest: LatestTaskRun?, val next: WidgetNext?, val day: Long)
@@ -440,15 +444,16 @@ class WidgetFeed @Inject constructor(
         .shareIn(scope, SharingStarted.WhileSubscribed(SHARE_STOP_MS), replay = 1)
 
     /**
-     * The usage widget's figures: today's and the week's from Insights ([AnalyticsRepository.today]) and the
-     * running task's budget from the run states. Emits only when they change. Not affected by Lock Locus:
-     * amounts and token counts name no chat and quote no one (docs/design/app-lock.md).
+     * The usage widget's figures: today's and the week's from Insights ([AnalyticsRepository.today]), the
+     * running task's budget from the run states, and the tightest limit from Usage & limits. Emits only when they
+     * change. Not affected by Lock Locus: amounts, token counts and a provider's or agent's name name no chat and
+     * quote no one (docs/design/app-lock.md).
      */
     val usage: SharedFlow<UsageWidgetModel> = combine(
         analytics.today(),
         runner.states.map(::taskBudget).distinctUntilChanged(),
-        ::usageWidgetModel,
-    )
+        limits.headline(),
+    ) { today, task, limit -> usageWidgetModel(today, task).copy(limit = limit) }
         .distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(SHARE_STOP_MS), replay = 1)
 

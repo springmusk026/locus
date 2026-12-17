@@ -173,6 +173,7 @@
     <string name="settings_privacy_models_none_body">在你添加模型之前不会发送任何内容。</string>
     <string name="settings_privacy_models_on_phone">在这部手机上运行</string>
     <string name="settings_privacy_models_proxy">经由 %1$s</string>
+    <string name="settings_privacy_models_balance">其余额会在“用量与限额”中用其密钥读取</string>
     <string name="settings_privacy_chip_stays">不外传</string>
     <string name="settings_privacy_chip_default">默认</string>
     <string name="settings_privacy_chip_helper">辅助</string>

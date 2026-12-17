@@ -63,6 +63,11 @@ internal object DataModule {
     @Provides
     fun textActions(runner: dev.locus.core.data.agent.TextActionRunner): dev.locus.core.data.agent.TextActionEngine = runner
 
+    /** Notices of deleted chats taken down (docs/design/chat-selection.md). */
+    @Provides
+    fun chatNotices(@ApplicationContext context: Context): dev.locus.core.data.attention.ChatNotices =
+        dev.locus.core.data.attention.ChatNotices.of(context)
+
     @Provides
     @IoDispatcher
     fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO

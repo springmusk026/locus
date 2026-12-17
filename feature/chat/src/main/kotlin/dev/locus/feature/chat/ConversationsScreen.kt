@@ -11,6 +11,8 @@ import dev.locus.core.ui.largeFont
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +55,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.AnnotatedString
@@ -236,6 +239,11 @@ fun ConversationsRoute(
             onOpenMessage = onOpenMessage,
             onDelete = viewModel::delete,
             onPin = viewModel::setPinned,
+            onDeleteChats = viewModel::deleteAll,
+            onPinChats = viewModel::setPinned,
+            exportChats = viewModel::exportChats,
+            exportable = viewModel::exportable,
+            onSaveExport = if (viewModel.canSaveExports) viewModel::saveExport else null,
             onRename = viewModel::rename,
             onSearch = viewModel::search,
             onOpenSettings = onOpenSettings,
@@ -299,6 +307,16 @@ internal class HomeActions(
     val onImportChats: () -> Unit = {},
     /** The import card's close button: it doesn't come back. */
     val onDismissImport: () -> Unit = {},
+    /** All chats' selection (docs/design/chat-selection.md): delete these chats, each as [onDelete] does one; completes with how many went. */
+    val onDeleteChats: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
+    /** Pin (true) or unpin these chats. */
+    val onPinChats: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    /** The chats to export, as files are made from them; locked ones this session hasn't unlocked never come back. */
+    val exportChats: suspend (List<String>) -> List<ChatToExport> = { emptyList() },
+    /** Saves an export into the workspace and returns its path; null where saving isn't offered. */
+    val onSaveExport: (suspend (name: String, file: java.io.File) -> String)? = null,
+    /** Of these chats, those an export may still hand on now (a lock may have come on while the files were made). */
+    val exportable: (Collection<String>) -> Set<String> = { it.toSet() },
 )
 
 /** The All chats filter value for chats outside any project. */
@@ -365,6 +383,12 @@ internal fun ConversationsScreen(
     var pendingRename by remember { mutableStateOf<ConversationRow?>(null) }
     var allChats by rememberSaveable { mutableStateOf(false) }
     var focusSearch by rememberSaveable { mutableStateOf(false) }
+    // All chats' selection (docs/design/chat-selection.md), kept across rotation and process death.
+    var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(emptySet<String>()) }
+    var pendingBulkDelete by remember { mutableStateOf<DeletePlan?>(null) }
+    var pendingExport by remember { mutableStateOf<ExportPlan?>(null) }
+    // Outlives the delete sheet, which closes before its delete ends.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ready = state as? ConversationsUiState.Ready
     val rowActions = RowActions(
         open = { actions.onOpenConversation(it.conversation.id) },
@@ -375,12 +399,28 @@ internal fun ConversationsScreen(
         // Only where the phone has a screen lock to ask with; a locked chat can always have its lock removed.
         lock = { row -> if (ready?.chatLockAvailable == true || row.locked) actions.onSetLocked(row, !row.locked) },
         lockAvailable = ready?.chatLockAvailable == true,
+        // Home's menu: All chats opens with this chat selected.
+        select = { row -> selected = setOf(row.conversation.id); focusSearch = false; allChats = true },
     )
-    val closeAll = { allChats = false; focusSearch = false; actions.onSearch(null) }
+    val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
 
     if (allChats && ready != null && ready.hasProvider) {
         BackHandler(onBack = closeAll)
-        AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project })
+        val feedback = Locus.feedback
+        val resources = androidx.compose.ui.platform.LocalResources.current
+        val selection = ChatsSelection(
+            ids = selected,
+            onChange = { change -> selected = change(selected) },
+            onPin = { rows ->
+                val pin = rows.pinsAll()
+                actions.onPinChats(rows.map { it.conversation.id }, pin)
+                feedback.show(resources.getQuantityString(if (pin) R.plurals.chat_select_pinned else R.plurals.chat_select_unpinned, rows.size, rows.size))
+                selected = emptySet()
+            },
+            onExport = { rows -> pendingExport = exportPlan(rows) },
+            onDelete = { rows -> pendingBulkDelete = deletePlan(rows) },
+        )
+        AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project }, selection = selection)
     } else {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -431,6 +471,39 @@ internal fun ConversationsScreen(
             onDismiss = { pendingDelete = null },
         )
     }
+    pendingBulkDelete?.let { plan ->
+        val feedback = Locus.feedback
+        val resources = androidx.compose.ui.platform.LocalResources.current
+        DeleteChatsSheet(
+            plan,
+            onConfirm = {
+                val done = actions.onDeleteChats(plan.ids)
+                selected = emptySet()
+                pendingBulkDelete = null
+                // The delete runs in the view model; the message waits for how it went.
+                scope.launch {
+                    val gone = done.await()
+                    val failed = plan.ids.size - gone
+                    if (failed > 0) {
+                        feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, failed, failed), Tone.Critical)
+                    } else {
+                        feedback.show(resources.getQuantityString(R.plurals.chat_select_deleted, gone, gone))
+                    }
+                }
+            },
+            onDismiss = { pendingBulkDelete = null },
+        )
+    }
+    pendingExport?.let { plan ->
+        ExportChatsSheet(
+            plan,
+            load = actions.exportChats,
+            allowed = actions.exportable,
+            onSave = actions.onSaveExport,
+            onDone = { selected = emptySet() },
+            onDismiss = { pendingExport = null },
+        )
+    }
     pendingRename?.let { row ->
         var title by rememberSaveable(row.conversation.id) { mutableStateOf(row.conversation.title) }
         LocusSheet(
@@ -462,7 +535,22 @@ private class RowActions(
     val lock: (ConversationRow) -> Unit = {},
     /** The phone has a screen lock, so "Lock chat" is offered. */
     val lockAvailable: Boolean = false,
+    /** "Select" in a row's menu: All chats with this chat selected (on home, where long-press opens the menu). */
+    val select: ((ConversationRow) -> Unit)? = null,
 )
+
+/** All chats' selection (docs/design/chat-selection.md): the ids, and what the selection bar's actions do with the rows. */
+internal class ChatsSelection(
+    val ids: Set<String>,
+    /** Changes the selection as it stands when applied, so two quick taps both count. */
+    val onChange: ((Set<String>) -> Set<String>) -> Unit,
+    val onPin: (List<ConversationRow>) -> Unit,
+    val onExport: (List<ConversationRow>) -> Unit,
+    val onDelete: (List<ConversationRow>) -> Unit,
+)
+
+/** How a row in All chats takes part in a selection. */
+private class RowSelection(val selecting: Boolean, val selected: Boolean, val toggle: () -> Unit)
 
 /** One line under the title answering "what's happening right now?", most urgent first. */
 @Composable
@@ -779,21 +867,43 @@ private fun Launcher(counts: HomeCounts, actions: HomeActions, modifier: Modifie
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showMenuButton: Boolean = false, hit: ChatSearchHit? = null) {
+private fun ConversationRowItem(
+    row: ConversationRow,
+    actions: RowActions,
+    showMenuButton: Boolean = false,
+    hit: ChatSearchHit? = null,
+    /** In All chats: long-press selects, and while chats are selected a tap toggles this one. */
+    selection: RowSelection? = null,
+) {
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val optionsLabel = stringResource(R.string.chat_home_options)
+    // Where the list selects, long-press selects (Material's contextual selection); the menu stays on its button.
+    val longPressLabel = stringResource(if (selection != null) R.string.chat_select_action else R.string.chat_home_options)
+    val longPress = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (selection != null) selection.toggle() else menu = true
+    }
+    val active = selection?.takeIf { it.selecting }
+    val selecting = active != null
+    val selectedText = stringResource(if (selection?.selected == true) R.string.chat_select_selected else R.string.chat_select_not_selected)
     Box {
         ListRow(
             title = row.shownTitle(),
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = { hit?.message?.let { actions.openAt(row, it.id) } ?: actions.open(row) },
-                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
-                    onLongClickLabel = optionsLabel,
-                )
-                .semantics { onLongClick(label = optionsLabel) { menu = true; true } },
-            leading = { ChatLeading(row) },
+            modifier = if (active != null) {
+                Modifier
+                    .then(if (active.selected) Modifier.background(Tone.Brand.container()) else Modifier)
+                    .toggleable(value = active.selected, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { active.toggle() })
+                    .semantics { stateDescription = selectedText }
+            } else {
+                Modifier
+                    .combinedClickable(
+                        onClick = { hit?.message?.let { actions.openAt(row, it.id) } ?: actions.open(row) },
+                        onLongClick = longPress,
+                        onLongClickLabel = longPressLabel,
+                    )
+                    .semantics { onLongClick(label = longPressLabel) { longPress(); true } }
+            },
+            leading = { if (selection?.selected == true) SelectedMark() else ChatLeading(row) },
             meta = {
                 val match = hit?.message
                 when {
@@ -824,10 +934,10 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                     )
                 }
             },
-            trailing = if (showMenuButton) {
+            trailing = if (showMenuButton && !selecting) {
                 {
                     IconButton(onClick = { menu = true }) {
-                        Icon(LocusIcons.More, contentDescription = optionsLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(LocusIcons.More, contentDescription = stringResource(R.string.chat_home_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -850,6 +960,9 @@ private fun ConversationRowItem(row: ConversationRow, actions: RowActions, showM
                     leadingIcon = { Icon(LocusIcons.Lock, null) },
                     onClick = { menu = false; actions.lock(row) },
                 )
+            }
+            actions.select?.let { select ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_select_action)) }, leadingIcon = { Icon(LocusIcons.Check, null) }, onClick = { menu = false; select(row) })
             }
             DropdownMenuItem(text = { Text(stringResource(R.string.chat_home_delete)) }, leadingIcon = { Icon(LocusIcons.Trash, null) }, onClick = { menu = false; actions.delete(row) })
         }
@@ -906,6 +1019,8 @@ private fun AllChats(
     onSearch: (String?) -> Unit,
     onBack: () -> Unit,
     projects: List<dev.locus.core.model.Project> = emptyList(),
+    /** Selecting several chats (docs/design/chat-selection.md); null where the list doesn't offer it. */
+    selection: ChatsSelection? = null,
 ) {
     val query = state.query.orEmpty()
     val searching = query.isNotBlank()
@@ -920,6 +1035,19 @@ private fun AllChats(
         state.copy(rows = rows)
     }
     @Suppress("NAME_SHADOWING") val state = shown
+    val selected = selection?.ids.orEmpty()
+    val selecting = selected.isNotEmpty()
+    // The selection follows what's shown: a chat deleted, filtered out or no longer found leaves it. Not while a
+    // search's results are on their way, when nothing is shown for a moment.
+    if (selection != null && selecting && !state.searchPending) {
+        val kept = selected.within(state.rows)
+        if (kept != selected) androidx.compose.runtime.SideEffect { selection.onChange { it.within(state.rows) } }
+    }
+    // Back ends the selection first, then leaves All chats.
+    BackHandler(enabled = selecting) { selection?.onChange { emptySet() } }
+    val rowSelection: (ConversationRow) -> RowSelection? = { row ->
+        selection?.let { sel -> RowSelection(selecting, row.conversation.id in selected) { sel.onChange { it.toggled(row.conversation.id) } } }
+    }
     // Search results keep their own order (newest match first) instead of date sections.
     val locale = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
     val sections = remember(state.rows, searching, locale) { if (searching) emptyList() else chatSections(state.rows, includePinned = true, locale = locale) }
@@ -927,6 +1055,23 @@ private fun AllChats(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            if (selection != null && selecting) {
+                val rows = state.rows.selectedOf(selected)
+                SelectionTopBar(
+                    count = selected.size,
+                    allSelected = state.rows.all { it.conversation.id in selected },
+                    pins = rows.pinsAll(),
+                    actions = SelectionActions(
+                        close = { selection.onChange { emptySet() } },
+                        selectAll = { selection.onChange { it.withAll(state.rows) } },
+                        // Only on chats shown selected: none while a search's results are on their way.
+                        pin = { if (rows.isNotEmpty()) selection.onPin(rows) },
+                        export = { if (rows.isNotEmpty()) selection.onExport(rows) },
+                        delete = { if (rows.isNotEmpty()) selection.onDelete(rows) },
+                    ),
+                )
+                return@Scaffold
+            }
             LocusTopBar(
                 stringResource(R.string.chat_home_chats_title),
                 onBack = onBack,
@@ -986,7 +1131,7 @@ private fun AllChats(
                         Box(Modifier.cardSegment(i, state.rows.size)) {
                             Column {
                                 if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                ConversationRowItem(row, actions, showMenuButton = true, hit = state.hits[row.conversation.id])
+                                ConversationRowItem(row, actions, showMenuButton = true, hit = state.hits[row.conversation.id], selection = rowSelection(row))
                             }
                         }
                     }
@@ -999,7 +1144,7 @@ private fun AllChats(
                         Box(Modifier.cardSegment(i, rows.size)) {
                             Column {
                                 if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                ConversationRowItem(row, actions, showMenuButton = true)
+                                ConversationRowItem(row, actions, showMenuButton = true, selection = rowSelection(row))
                             }
                         }
                     }

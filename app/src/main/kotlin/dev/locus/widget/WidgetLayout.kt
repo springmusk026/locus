@@ -37,26 +37,36 @@ internal object WidgetLayout {
 
     /**
      * The usage widget: whether its [note] ("Today"), the [tokens] under a spend, the seven-day [strip]
-     * with its total, and today's [requests] show, and how many lines the running task's budget gets.
+     * with its total, and today's [requests] show, how many lines the running task's budget gets, and whether the
+     * tightest plan or provider [limit] shows (docs/design/usage-limits.md).
      */
-    data class Usage(val note: Boolean, val tokens: Boolean, val strip: Boolean, val requests: Boolean, val taskLines: Int, val stripHeight: Float = 0f)
+    data class Usage(
+        val note: Boolean,
+        val tokens: Boolean,
+        val strip: Boolean,
+        val requests: Boolean,
+        val taskLines: Int,
+        val stripHeight: Float = 0f,
+        val limit: Boolean = false,
+    )
 
     /**
-     * The usage widget at [heightDp]: the figure always; then its note, the tokens, the task's first line,
-     * the week, today's requests and the task's second line while they fit. The week's bars then take the
+     * The usage widget at [heightDp]: the figure always; then its note, the tokens, the tightest limit, the task's
+     * first line, the week, today's requests and the task's second line while they fit. The week's bars then take the
      * height that's left, up to [WidgetSizes.stripMaxHeight], so a tall tile has no empty band.
      */
-    fun usage(heightDp: Float, fontScale: Float, hasTokens: Boolean, hasWeek: Boolean, hasTask: Boolean): Usage {
+    fun usage(heightDp: Float, fontScale: Float, hasTokens: Boolean, hasWeek: Boolean, hasTask: Boolean, hasLimit: Boolean = false): Usage {
         val room = Room(heightDp - 2 * WidgetSizes.padding.value - WidgetSizes.headlineLine.value * fontScale)
         val line = WidgetSizes.line.value * fontScale
         val note = room.take(line + Spacing.xxs.value)
         val tokens = hasTokens && room.take(line + Spacing.xxs.value)
+        val limit = hasLimit && room.take(line + Spacing.xxs.value)
         var task = if (hasTask && room.take(line + Spacing.sm.value)) 1 else 0
         val strip = hasWeek && room.take(WidgetSizes.stripHeight.value + Spacing.sm.value + line + Spacing.xxs.value)
         val requests = room.take(line + Spacing.xxs.value)
         if (task in 1 until MAX_TASK_LINES && room.take(line)) task++
         val stripHeight = if (strip) (WidgetSizes.stripHeight.value + room.left).coerceAtMost(WidgetSizes.stripMaxHeight.value) else 0f
-        return Usage(note, tokens, strip, requests, task, stripHeight)
+        return Usage(note, tokens, strip, requests, task, stripHeight, limit)
     }
 
     /** The height left, in dp; [take] spends [cost] of it when it's there. */

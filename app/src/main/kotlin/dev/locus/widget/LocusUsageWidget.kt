@@ -51,7 +51,8 @@ import kotlinx.coroutines.flow.first
 /**
  * The usage widget (docs/design/android-bridge.md, "The usage widget"): today's estimated spend (or tokens)
  * across every provider, as Insights counts it, then, as the widget grows, today's tokens and requests, the
- * last seven days as bars, and the running task's use of its budget. A tap opens Insights. Text and plain
+ * last seven days as bars, the running task's use of its budget, and the tightest plan or provider limit. A tap
+ * opens Usage & limits. Text and plain
  * coloured boxes only (no bitmaps, nothing for Android 17's widget memory limit to count), no periodic
  * updates: [LocusWidgetUpdater] pushes it when the figures change, while one is placed.
  */
@@ -74,7 +75,9 @@ class LocusUsageWidget : GlanceAppWidget() {
     private fun Content(context: Context, model: UsageWidgetModel, open: Intent) {
         val colors = GlanceTheme.colors
         val res = context.resources
-        val plan = WidgetLayout.usage(LocalSize.current.height.value, res.configuration.fontScale, model.tokens != null, model.bars.isNotEmpty(), model.task != null)
+        val plan = WidgetLayout.usage(
+            LocalSize.current.height.value, res.configuration.fontScale, model.tokens != null, model.bars.isNotEmpty(), model.task != null, model.limit != null,
+        )
         Column(
             GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(WidgetSizes.corner).background(colors.widgetBackground)
                 .padding(WidgetSizes.padding).clickable(actionStartActivity(open)),
@@ -90,6 +93,11 @@ class LocusUsageWidget : GlanceAppWidget() {
             val requests = model.requests.takeIf { plan.requests && it > 0 }?.let { UsageWords.requests(res, it) }
             // Tokens and requests, a line each, in one text: Glance allows at most ten children in a column.
             listOfNotNull(tokens, requests).takeIf { it.isNotEmpty() }?.let { Line(it.joinToString("\n"), colors.onSurfaceVariant, maxLines = it.size) }
+            // The tightest plan or provider limit (docs/design/usage-limits.md), in the error colour at a limit.
+            model.limit?.takeIf { plan.limit }?.let { limit ->
+                val critical = dev.locus.feature.analytics.limits.LimitWords.headlineTone(limit) == dev.locus.core.designsystem.Tone.Critical
+                Line(dev.locus.feature.analytics.limits.LimitWords.headline(context, limit, System.currentTimeMillis()), if (critical) colors.error else colors.onSurfaceVariant)
+            }
             model.task?.takeIf { plan.taskLines > 0 }?.let { task ->
                 Spacer(GlanceModifier.height(Spacing.sm))
                 Line(UsageWords.task(res, task), colors.primary, maxLines = plan.taskLines)
@@ -131,9 +139,9 @@ class LocusUsageWidget : GlanceAppWidget() {
     private companion object {
         val Colors = ColorProviders(light = LocusLightColors, dark = LocusDarkColors)
 
-        /** Insights, where these figures come from. */
+        /** Usage & limits: these figures, the limit line's source and a way on to Insights. */
         fun insightsIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
-            .setAction(LaunchActions.INSIGHTS)
+            .setAction(LaunchActions.USAGE_LIMITS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }

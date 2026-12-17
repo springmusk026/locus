@@ -683,10 +683,24 @@ class ExternalAgents @Inject constructor(
     /** Chats whose screen closed, waiting for their agent to be idle to stop it ([left]). */
     private val leaving = ConcurrentHashMap<String, Job>()
 
+    /**
+     * The chat's transcript as it stands, for an export from the chat list: its open session's, else what's stored.
+     * Opens nothing and starts no agent; null when the chat is gone.
+     */
+    suspend fun transcript(chatId: String): ExternalTranscript? =
+        sessions[chatId]?.state?.value?.transcript ?: dao.get(chatId)?.transcript?.let { json ->
+            if (json.length > DECODE_INLINE_CHARS) withContext(Dispatchers.Default) { ExternalTranscript.decode(json) } else ExternalTranscript.decode(json)
+        }
+
     /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
-    suspend fun delete(chatId: String) {
-        sessions.remove(chatId)?.dispose()
+    suspend fun delete(chatId: String) = sessionLock.withLock {
+        // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
+        // mid-delete and start its agent again.
+        leaving.remove(chatId)?.cancel()
+        // Out of the open sessions before it stops, so its stopping isn't taken for a turn that ended (a "finished" notice).
+        val session = sessions.remove(chatId)
         opened.value = sessions.toMap()
+        session?.dispose()
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)

@@ -35,6 +35,8 @@ class OpenAiChatModel(
     private val http: HttpClient,
     private val config: ProviderConfig,
     private val apiKey: String?,
+    /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
+    private val observer: ResponseObserver? = null,
 ) : ChatModel {
 
     override val format = ApiFormat.OPENAI_CHAT
@@ -50,6 +52,7 @@ class OpenAiChatModel(
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->
+                observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val status = response.status.value
                 if (status == 400 || status == 422) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")

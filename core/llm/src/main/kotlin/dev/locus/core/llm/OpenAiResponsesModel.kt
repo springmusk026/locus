@@ -42,6 +42,8 @@ class OpenAiResponsesModel(
     private val config: ProviderConfig,
     private val apiKey: String?,
     private val bearer: BearerSource? = null,
+    /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
+    private val observer: ResponseObserver? = null,
 ) : ChatModel {
 
     private val chatGpt = config.format == ApiFormat.CHATGPT
@@ -69,6 +71,7 @@ class OpenAiResponsesModel(
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->
+                observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val requestId = requestIdOf(response.headers)
                 // Models without reasoning reject the reasoning settings; ask once more without them.
                 // `prompt_cache_key` is not on the ChatGPT preview's omit list, but if a server refuses it,
