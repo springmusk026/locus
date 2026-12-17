@@ -2146,6 +2146,8 @@
     <string name="external_tool_terminal">Ele rodou isso num terminal próprio; a saída não aparece aqui.</string>
     <string name="external_notice_stopped">Parado</string>
     <string name="external_notice_refused">O agente se recusou a continuar</string>
+    <string name="external_receipt_refused">O agente recusou</string>
+    <string name="external_receipt_turn">Turno: %1$s</string>
     <string name="external_notice_limit">O agente chegou ao limite nesta vez</string>
     <string name="external_notice_resumed">Reconectado à mesma sessão</string>
     <string name="external_notice_new_session">Reconectado numa sessão nova: o agente não lembra das mensagens acima</string>

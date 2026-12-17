@@ -448,8 +448,9 @@ class ConversationRepository @Inject constructor(
 
     /**
      * Search for the user's lists (home's search; docs/design/unified-agent-chats.md): [search] over [listed]
-     * chats, plus external-agent chats whose transcript (the user's and the agent's words) has every term,
-     * as hits without a snippet. Never for the model: chat_history uses [search].
+     * chats, plus external-agent chats whose transcript (the user's and the agent's words) has every term, each
+     * with a snippet of its best matching message ([dev.locus.core.data.search.TranscriptSnippet]). Never for the
+     * model: chat_history uses [search].
      */
     suspend fun searchListed(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> {
         val hits = listedSearch.search(query, limit, snippetTokens)
@@ -461,13 +462,17 @@ class ConversationRepository @Inject constructor(
         val found = hits.mapTo(HashSet()) { it.conversation.id }
         val chats = listed.first().associateBy { it.id }
         val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
-            .filter { it.conversationId !in found && parsed.matchesTitle(transcriptText(it.transcript)) }
-            .mapNotNull { row -> chats[row.conversationId]?.let { ChatSearchHit(it) } }
+            .mapNotNull { row ->
+                val chat = chats[row.conversationId]?.takeIf { row.conversationId !in found } ?: return@mapNotNull null
+                val items = dev.locus.core.data.acp.ExternalTranscript.decode(row.transcript).items
+                if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
+                ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
+            }
         return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
     }
 
     /** What an agent chat's transcript says, the user's and the agent's words, for [searchListed]. */
-    private fun transcriptText(json: String): String = dev.locus.core.data.acp.ExternalTranscript.decode(json).items.joinToString("\n") { item ->
+    private fun transcriptText(items: List<dev.locus.core.data.acp.ExternalItem>): String = items.joinToString("\n") { item ->
         when (item) {
             is dev.locus.core.data.acp.ExternalItem.User -> item.text
             is dev.locus.core.data.acp.ExternalItem.Agent -> item.text

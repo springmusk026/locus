@@ -139,7 +139,14 @@ class ExternalAgents @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
     /** Turning an empty Locus chat into an agent's and back, under its write lock (docs/design/unified-agent-chats.md). */
     private val chatRepository: dev.locus.core.data.repository.ConversationRepository,
+    /** Names agent chats (docs/design/external-agents.md, "Titles"). */
+    private val titles: AgentChatTitles,
+    /** Each turn's receipt and reported cost (docs/design/external-agents.md, "After a turn"). */
+    val turnLog: AgentTurns,
 ) {
+    /** The work around each chat's turns: title, receipt, project recency. */
+    private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
+
     /** Starts agents' programs; a fake in tests. */
     internal var launcher: ExternalLauncher = AgentLauncher(linux, ssh)
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
@@ -525,7 +532,7 @@ class ExternalAgents @Inject constructor(
         conversations.upsert(
             ConversationEntity(
                 id = id,
-                title = title?.take(TITLE_CHARS) ?: spec.name,
+                title = title?.let(AgentTitles::clean) ?: spec.name,
                 providerId = null,
                 systemPrompt = "",
                 createdAt = now,
@@ -535,7 +542,11 @@ class ExternalAgents @Inject constructor(
                 projectId = project?.id,
             ),
         )
-        dao.upsert(ExternalAgentChatEntity(id, agentId, hostId, cwd, sessionId, ExternalTranscript().encode(), now, now))
+        // A title given here (the agent's session list, the home composer's first line) is Locus's: a better one may replace it.
+        val transcript = ExternalTranscript(titles = ExternalTitles(auto = title?.let(AgentTitles::clean) ?: spec.name))
+        dao.upsert(ExternalAgentChatEntity(id, agentId, hostId, cwd, sessionId, transcript.encode(), now, now))
+        // The project sorts as recent, as it does when a Locus chat starts in it.
+        project?.let { projects.touch(it.id) }
         return id
     }
 
@@ -638,7 +649,9 @@ class ExternalAgents @Inject constructor(
             terminalStarter = if (where is ExternalWhere.Phone) terminals else null,
             blockReason = { line -> commandBlock(projectId, line) },
             media = media,
+            events = extras,
         )
+        extras.watch(session)
         sessions[chatId] = session
         opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
@@ -674,7 +687,6 @@ class ExternalAgents @Inject constructor(
         conversations.delete(chatId)
     }
 
-    suspend fun rename(chatId: String, title: String) = conversations.rename(chatId, title)
 
     /** Why [projectId]'s "before a command" rules refuse [line], as they would Locus's own run_command; null when none does. */
     private suspend fun commandBlock(projectId: String?, line: String): String? {
@@ -715,6 +727,7 @@ class ExternalAgents @Inject constructor(
             if (!info.listSessions) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/list")
             val page = AcpTimings.time(agentId, "session/list", { p -> "sessions=${p.sessions.size}" }) { c.listSessions(where.cwd, cursor, LIST_TIMEOUT) }
             if (cursor == null) sessionLists[listKey(agentId, null, where.cwd)] = page
+            titlesFrom(agentId, null, page)
             return page
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) { client?.let { runCatching { it.stop() } } }
@@ -739,6 +752,28 @@ class ExternalAgents @Inject constructor(
     suspend fun sessionsOf(session: ExternalAgentSession, cursor: String? = null): AcpSessionPage =
         AcpTimings.time(session.chatId, "session/list", { p -> "sessions=${p.sessions.size}" }) { session.listSessions(cursor) }
             .also { if (cursor == null) sessionLists[listKey(session)] = it }
+            .also { titlesFrom(session.spec.id, (session.where as? ExternalWhere.Ssh)?.hostId, it) }
+
+    /**
+     * The titles the agent lists its sessions with name the chats that go on with them (docs/design/external-agents.md,
+     * "Titles"), as its live title would: an open chat through its session, another from its stored transcript.
+     */
+    private suspend fun titlesFrom(agentId: String, hostId: String?, page: AcpSessionPage) {
+        for (info in page.sessions.filter { !it.title.isNullOrBlank() }) {
+            val title = info.title.orEmpty()
+            val chatId = dao.findBySession(agentId, hostId, info.sessionId) ?: continue
+            sessionLock.withLock {
+                val open = sessions[chatId]
+                if (open != null) {
+                    titles.agentGave(open, title)
+                } else {
+                    val row = dao.get(chatId) ?: return@withLock
+                    val spec = AgentCatalog.find(row.agentId, settings.current().customAgents) ?: return@withLock
+                    titles.listedTitle(chatId, spec.name, ExternalTranscript.decode(row.transcript), title)?.let { dao.setTranscript(chatId, it.encode(), row.updatedAt) }
+                }
+            }
+        }
+    }
 
     private fun listKey(session: ExternalAgentSession) = listKey(session.spec.id, (session.where as? ExternalWhere.Ssh)?.hostId, session.where.cwd)
 
@@ -788,7 +823,6 @@ class ExternalAgents @Inject constructor(
         private const val CHECK_TIMEOUT_MS = 15_000L
         private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
-        private const val TITLE_CHARS = 60
 
         /** How long the model sheet's agent states count as fresh ([refreshIfStale]). */
         private const val STALE_MS = 60_000L

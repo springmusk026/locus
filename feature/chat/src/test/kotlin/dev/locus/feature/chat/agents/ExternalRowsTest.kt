@@ -60,6 +60,21 @@ class ExternalRowsTest {
     }
 
     @Test
+    fun `a finished turn ends with its receipt, after its changes, counting files not undone`() {
+        val t = transcript(turn)
+        fun change(id: Long, path: String, undone: Boolean) =
+            TrackedChange(id, "u0", path, TrackedChange.Kind.MODIFIED, 1, 1, "", binary = false, isDirectory = false, undone = undone, canUndo = true)
+        val record = dev.locus.core.data.acp.AgentTurnRecord("r", "u0", 0, 252_000, dev.locus.core.model.TaskOutcome.DONE, null, 0.04, "USD")
+        val changes = mapOf("u0" to listOf(change(1, "a.kt", undone = false), change(2, "b.kt", undone = true)))
+        val rows = externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to record))
+        assertEquals(ExternalRow.Changes::class, rows[rows.size - 2]::class)
+        assertEquals(ExternalRow.Receipt("u0", record, files = 1), rows.last())
+        // While the turn runs again (sent again), or before it ended, there's no receipt.
+        val running = record.copy(endedAt = null, outcome = null)
+        assertTrue(externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to running)).none { it is ExternalRow.Receipt })
+    }
+
+    @Test
     fun `while the agent works the reply streams, and with nothing moving the working line shows`() {
         val t = transcript(turn)
         val working = externalRows(ExternalChatState(phase = ExternalPhase.Working(0), transcript = t), emptyMap())

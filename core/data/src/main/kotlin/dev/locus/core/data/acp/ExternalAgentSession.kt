@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +27,35 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a chat's session tells Locus's work around a turn (docs/design/external-agents.md, "After a turn"): the
+ * chat's title, the turn's receipt and the project's recency. Called on the session's own threads; each must
+ * return at once (anything slow goes to its own coroutine).
+ */
+interface ExternalSessionEvents {
+    /** The user's message went into the transcript. */
+    fun sent(session: ExternalAgentSession) = Unit
+
+    /** The agent named its session ([AcpUpdate.Title]: session_info_update, live or replayed). */
+    fun titled(session: ExternalAgentSession, title: String) = Unit
+
+    /**
+     * Turn [turn] (unique across sessions) answering the user's message [turnKey] started; [usage] is the session's
+     * usage as last reported.
+     */
+    fun turnStarted(session: ExternalAgentSession, turn: Long, turnKey: String?, usage: ExternalUsage?) = Unit
+
+    /**
+     * Turn [turn] ended with [outcome] ([detail]: the agent's or the connection's words); [usage] as reported by then.
+     * It may come after the next turn started (the chat is ready before this is told), so it names its turn.
+     */
+    fun turnEnded(session: ExternalAgentSession, turn: Long, outcome: dev.locus.core.model.TaskOutcome, detail: String?, usage: ExternalUsage?) = Unit
+
+    companion object {
+        val NONE: ExternalSessionEvents = object : ExternalSessionEvents {}
+    }
+}
 
 /** Starts an agent's program: in Locus's Linux, over SSH, or a fake in tests. */
 fun interface ExternalLauncher {
@@ -97,6 +127,8 @@ class ExternalAgentSession(
     private val media: ExternalMediaSink? = null,
     /** What the agent says about its plan in passing (a Claude window after a turn, Kiro's credits per turn). */
     private val onQuota: (QuotaSignal) -> Unit = {},
+    /** The chat's title, receipts and project, kept by [ExternalAgents]; nothing in tests that don't need them. */
+    private val events: ExternalSessionEvents = ExternalSessionEvents.NONE,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
@@ -197,6 +229,7 @@ class ExternalAgentSession(
             s.copy(transcript = t, failed = null, unsent = null)
         }
         persistSoon()
+        events.sent(this)
         val message = ExternalUnsent(listOfNotNull(_state.value.transcript.turnKey), prompt, preface, blocks)
         go(before?.then(message) ?: message)
     }
@@ -252,6 +285,7 @@ class ExternalAgentSession(
             return
         }
         if (phase !is ExternalPhase.Working || phase.stopping) return
+        stoppedTurn = turnId
         _state.update { it.copy(phase = phase.copy(stopping = true)) }
         cancelPermissions()
         scope.launch {
@@ -561,10 +595,16 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock())) }
         onBusy(true)
+        val turn = turnIds.incrementAndGet()
+        turnId = turn
+        events.turnStarted(this, turn, _state.value.transcript.turnKey, _state.value.transcript.usage)
         turnJob = scope.launch {
+            // How the turn ended, for its receipt: cut off (the session was disposed) unless something below says otherwise.
+            var end: Pair<dev.locus.core.model.TaskOutcome, String?> = dev.locus.core.model.TaskOutcome.INTERRUPTED to null
             try {
                 // Text first (every agent takes it), then files and pictures.
                 val stop = c.prompt(id, listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + blocks)
+                end = outcomeOf(stop) to null
                 outgoing = null
                 val notice = noticeFor(stop)
                 _state.update { s -> s.copy(transcript = s.transcript.settle().let { t -> notice?.let { t.notice(it, stop.wire) } ?: t }) }
@@ -572,8 +612,10 @@ class ExternalAgentSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: AcpClosedException) {
-                // The connection's end is reported by its watcher.
+                // The connection's end is reported by its watcher; a Stop that had to end the program is still a Stop.
+                end = closedEnd(turn)
             } catch (e: AcpException) {
+                end = dev.locus.core.model.TaskOutcome.FAILED to (ExternalFailure.readable(e.message.orEmpty()).ifBlank { null })
                 if (wantsSignIn(e)) {
                     // The message goes again once the user has signed in.
                     _state.update { it.copy(transcript = it.transcript.settle(), queued = text, queuedBlocks = blocks) }
@@ -587,10 +629,64 @@ class ExternalAgentSession(
                 }
             } finally {
                 onBusy(false)
+                val (outcome, detail) = settled(end, turn)
+                events.turnEnded(this@ExternalAgentSession, turn, outcome, detail, _state.value.transcript.usage)
                 withContext(NonCancellable) { persistNow() }
             }
         }
     }
+
+    /** The turn running now (or last), and the one Stop was pressed in: however that turn ends, the user stopped it. */
+    @Volatile private var turnId = 0L
+    @Volatile private var stoppedTurn = -1L
+
+    /** A turn whose connection ended under it: stopped when the user's Stop had to end the program, else failed. */
+    private fun closedEnd(turn: Long): Pair<dev.locus.core.model.TaskOutcome, String?> =
+        if (stoppedTurn == turn) dev.locus.core.model.TaskOutcome.STOPPED to null else dev.locus.core.model.TaskOutcome.FAILED to CONNECTION_ENDED
+
+    /** [end] as the receipt keeps it: a turn cut off after the user pressed Stop was stopped. */
+    private fun settled(end: Pair<dev.locus.core.model.TaskOutcome, String?>, turn: Long): Pair<dev.locus.core.model.TaskOutcome, String?> =
+        if (stoppedTurn == turn && end.first == dev.locus.core.model.TaskOutcome.INTERRUPTED) dev.locus.core.model.TaskOutcome.STOPPED to null else end
+
+    /**
+     * Notes [title] as the one Locus gave the chat by itself ([ExternalTitles.auto]), [fromAgent] when it's the agent's
+     * own; saved with the transcript.
+     */
+    fun noteTitle(title: String, fromAgent: Boolean): ExternalTitles {
+        val before = _state.getAndUpdate { s -> s.withTitles(s.transcript.titles.copy(auto = title, fromAgent = fromAgent)) }
+        persistSoon()
+        return before.transcript.titles
+    }
+
+    /**
+     * The rename to [noted] didn't happen after all: the title notes go back to [before], unless another title was
+     * noted meanwhile (what the agent stored, [ExternalTitles.sent], is kept).
+     */
+    fun restoreTitles(noted: String, before: ExternalTitles) {
+        _state.update { s -> if (s.transcript.titles.auto == noted) s.withTitles(before.copy(sent = s.transcript.titles.sent)) else s }
+        persistSoon()
+    }
+
+    private fun ExternalChatState.withTitles(titles: ExternalTitles) = copy(transcript = transcript.copy(titles = titles))
+
+    /**
+     * Sends the user's [title] to the agent with session/set_title (only when it advertises sessionCapabilities.title
+     * and the session is open); returns the title it stored, or null when it can't or refused.
+     */
+    suspend fun pushTitle(title: String): String? {
+        val c = client
+        val id = sessionId
+        if (c == null || id == null || _state.value.agent?.setTitle != true) return null
+        val stored = runCatching { c.setTitle(id, title, sessionTimeout) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        if (stored != null) {
+            _state.update { s -> s.withTitles(s.transcript.titles.copy(sent = stored)) }
+            persistSoon()
+        }
+        return stored
+    }
+
+    /** Runs [block] for as long as this session lives (until [dispose]). */
+    fun launchWhileOpen(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
 
     private fun ended(end: AcpEnd?, transport: AcpTransport) {
         client = null
@@ -701,6 +797,8 @@ class ExternalAgentSession(
 
     private inner class Host : AcpClientHost {
         override fun onUpdate(sessionId: String, update: AcpUpdate) {
+            // The agent's name for the session counts however it comes, replayed or live: it's what the agent lists.
+            if (update is AcpUpdate.Title) events.titled(this@ExternalAgentSession, update.title)
             // A replayed session's old usage says nothing about the plan now.
             if (!replaying) {
                 when (update) {
@@ -803,6 +901,9 @@ class ExternalAgentSession(
     }
 
     companion object {
+        /** Numbers turns across every session, so a closed session's late turn end can't match a new session's turn. */
+        private val turnIds = java.util.concurrent.atomic.AtomicLong()
+
         /** Locus's own option ids, for the question it asks before a write to the agent's settings. */
         const val ALLOW = "locus-allow"
         const val REJECT = "locus-reject"
@@ -821,6 +922,17 @@ class ExternalAgentSession(
 
         /** 128 + SIGSYS (31): seccomp refused a system call ("Bad system call"). */
         private const val SIGSYS_EXIT = 159
+
+        /** The receipt's words for a turn whose connection ended under it. */
+        private const val CONNECTION_ENDED = "The agent's connection ended."
+
+        /** How a turn the agent ended with [stop] went, for its receipt. */
+        internal fun outcomeOf(stop: AcpStopReason): dev.locus.core.model.TaskOutcome = when (stop) {
+            AcpStopReason.END_TURN -> dev.locus.core.model.TaskOutcome.DONE
+            AcpStopReason.CANCELLED -> dev.locus.core.model.TaskOutcome.STOPPED
+            AcpStopReason.REFUSAL -> dev.locus.core.model.TaskOutcome.REFUSED
+            AcpStopReason.MAX_TOKENS, AcpStopReason.MAX_TURN_REQUESTS -> dev.locus.core.model.TaskOutcome.STEP_LIMIT
+        }
 
         private fun noticeFor(stop: AcpStopReason): ExternalItem.Notice.Kind? = when (stop) {
             AcpStopReason.CANCELLED -> ExternalItem.Notice.Kind.STOPPED

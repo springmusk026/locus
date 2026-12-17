@@ -37,6 +37,22 @@ suspend fun AcpClient.listSessions(cwd: String, cursor: String? = null, timeout:
 }
 
 /**
+ * `session/set_title` (sessionCapabilities.title, https://agentclientprotocol.com/protocol/v1/session-titles): renames
+ * session [sessionId]; returns the title the agent stored, which it may have normalised (the client shows that one).
+ */
+suspend fun AcpClient.setTitle(sessionId: String, title: String, timeout: Duration? = null): String {
+    val result = connection.request(
+        "session/set_title",
+        buildJsonObject {
+            put("sessionId", sessionId)
+            put("title", title)
+        },
+        timeout,
+    ).obj()
+    return result?.get("title").str() ?: title
+}
+
+/**
  * `session/set_config_option`; returns the options as they stand after it (the agent may change others, e.g. the
  * effort levels a model has). A [legacy][AcpConfigOption.legacy] model option goes through `session/set_model`.
  */

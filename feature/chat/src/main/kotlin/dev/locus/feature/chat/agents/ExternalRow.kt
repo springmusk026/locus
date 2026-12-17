@@ -1,6 +1,7 @@
 package dev.locus.feature.chat.agents
 
 import dev.locus.core.data.acp.AcpToolKind
+import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
@@ -59,6 +60,14 @@ internal sealed interface ExternalRow {
         override val key: String get() = "$turn:changes"
     }
 
+    /**
+     * How the turn went, once it ended (docs/design/external-agents.md, "After a turn"): its [record] (outcome, time,
+     * the cost the agent reported) and the [files] it changed that weren't undone.
+     */
+    data class Receipt(val turn: String, val record: AgentTurnRecord, val files: Int) : ExternalRow {
+        override val key: String get() = "$turn:receipt"
+    }
+
     /** The turn runs but nothing in it moves: no reply being written, no tool running. */
     data object Working : ExternalRow {
         override val key: String get() = "working"
@@ -83,10 +92,14 @@ internal fun ExternalRow.shows(key: String): Boolean = when (this) {
  * reply that carries files, stays a reply wherever it is, so it's read in full and its cards show. The turn's
  * changes close it once the next turn starts or it ends.
  */
-internal fun externalRows(state: ExternalChatState, changed: Map<String, List<TrackedChange>>): List<ExternalRow> {
+internal fun externalRows(
+    state: ExternalChatState,
+    changed: Map<String, List<TrackedChange>>,
+    receipts: Map<String, AgentTurnRecord> = emptyMap(),
+): List<ExternalRow> {
     val items = state.transcript.items
     val lastTool = lastToolIndex(items)
-    val rows = RowBuilder(changed, state.working, state.unsent?.keys.orEmpty())
+    val rows = RowBuilder(changed, receipts, state.working, state.unsent?.keys.orEmpty())
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state))
@@ -135,7 +148,12 @@ private fun liveRow(state: ExternalChatState): ExternalRow? {
 }
 
 /** Gathers the rows: a run of work goes into one steps card, a turn ends with its changes. */
-private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, private val working: Boolean, private val unsent: List<String>) {
+private class RowBuilder(
+    private val changed: Map<String, List<TrackedChange>>,
+    private val receipts: Map<String, AgentTurnRecord>,
+    private val working: Boolean,
+    private val unsent: List<String>,
+) {
     val rows = ArrayList<ExternalRow>()
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
@@ -190,7 +208,11 @@ private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, 
 
     fun closeTurn() {
         flush()
-        turn?.let { t -> changed[t]?.takeIf { it.isNotEmpty() }?.let { rows += ExternalRow.Changes(t, it) } }
+        val t = turn ?: return
+        val files = changed[t].orEmpty()
+        if (files.isNotEmpty()) rows += ExternalRow.Changes(t, files)
+        // A turn's receipt once it ended; a turn still running (or sent again, running anew) has none yet.
+        receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { rows += ExternalRow.Receipt(t, it, files.count { f -> !f.undone }) }
     }
 }
 

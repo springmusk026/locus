@@ -339,4 +339,12 @@ data class TaskRunEntity(
     val outcome: String? = null,
     /** Why it failed or stopped, when there's more to say. */
     val detail: String? = null,
+    /**
+     * A coding agent's turn (v23, docs/design/external-agents.md, "After a turn"): the key of the user's message it
+     * answered in the chat's transcript. Null for Locus's own tasks.
+     */
+    val turnKey: String? = null,
+    /** What the coding agent said the turn cost (the change in its session's reported cost), in [currency]; null when it didn't say. */
+    val cost: Double? = null,
+    val currency: String? = null,
 )

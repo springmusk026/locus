@@ -224,6 +224,7 @@ internal fun AnalyticsScreen(
                     }
                 }
             }
+            agentSpendSection(state)
             // Your picks from Compare models: every comparison so far, whatever the period (docs/design/compare-models.md).
             if (state.picks.isNotEmpty()) {
                 item(key = "picks-label") { SectionLabel(stringResource(R.string.analytics_section_picks)) }
