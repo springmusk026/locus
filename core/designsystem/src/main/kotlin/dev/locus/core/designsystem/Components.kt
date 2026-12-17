@@ -682,16 +682,40 @@ fun LocusSheet(
      * still covers the screen and takes every tap.
      */
     dismissible: Boolean = true,
+    /**
+     * The form holds something typed that isn't saved (#554): Back, a swipe or a tap outside first asks whether to
+     * discard it ([DiscardChangesSheet]), instead of closing at once. The sheet's own buttons aren't affected.
+     */
+    unsavedChanges: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
     val secrets = androidx.compose.runtime.remember { SecureWindow() }
     val canDismiss by androidx.compose.runtime.rememberUpdatedState(dismissible)
+    val guarded by androidx.compose.runtime.rememberUpdatedState(unsavedChanges)
+    var askDiscard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (askDiscard) {
+        DiscardChangesSheet(onDiscard = { askDiscard = false; onDismiss() }, onKeepEditing = { askDiscard = false })
+    }
     androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = { if (canDismiss) onDismiss() },
+        onDismissRequest = {
+            when {
+                !canDismiss -> Unit
+                guarded -> askDiscard = true
+                else -> onDismiss()
+            }
+        },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(
             skipPartiallyExpanded = true,
-            confirmValueChange = { canDismiss || it != androidx.compose.material3.SheetValue.Hidden },
+            confirmValueChange = { value ->
+                when {
+                    value != androidx.compose.material3.SheetValue.Hidden -> true
+                    !canDismiss -> false
+                    // Stays open; the question decides.
+                    guarded -> { askDiscard = true; false }
+                    else -> true
+                }
+            },
         ),
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),

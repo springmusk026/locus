@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.SettingsDestination
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalResources
@@ -439,13 +440,14 @@ private fun ConnectorsTab(
             // Saved across rotation, like the Remote/Local choice.
             nameState = rememberSaveable { mutableStateOf("") },
             urlState = rememberSaveable { mutableStateOf("https://") },
-            tokenState = rememberSaveable { mutableStateOf("") },
+            // A token stays in memory only, never in saved state (#554).
+            tokenState = rememberTypedSecret("custom-mcp-token"),
             local = rememberSaveable(saver = LocalMcpForm.Saver) { LocalMcpForm() },
         )
         CustomMcpSheet(form, library.linuxInstalled, localNetwork, onAddingMcp, actions)
     }
     ui.secretFor?.let { (entry, secretName) ->
-        var value by rememberSaveable { mutableStateOf("") }
+        var value by rememberTypedSecret("connector-secret:${entry.connector.id}:$secretName")
         KeySheet(entry to secretName, value, { value = it }, ui, actions)
     }
     ToolReviewHost(library, toolChanges, ui, actions)

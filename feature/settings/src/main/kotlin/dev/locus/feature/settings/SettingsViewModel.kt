@@ -340,8 +340,30 @@ class SettingsViewModel @Inject constructor(
      * [apiKey] null keeps the stored key; empty removes it. [network] holds new header values and proxy
      * credentials. [backupKeys] works like [apiKey], for the backup keys (commas or new lines between them).
      */
-    fun saveProvider(config: ProviderConfig, apiKey: String?, network: NetworkSecretEdits = NetworkSecretEdits(), backupKeys: String? = null) =
-        viewModelScope.launch { settings.saveProvider(config, apiKey, network, backupKeys) }
+    fun saveProvider(
+        config: ProviderConfig,
+        apiKey: String?,
+        network: NetworkSecretEdits = NetworkSecretEdits(),
+        backupKeys: String? = null,
+        /** After the save, how the provider answered a check that costs nothing (#553); null skips the check. */
+        onChecked: ((ProviderCheck) -> Unit)? = null,
+    ) = viewModelScope.launch {
+        settings.saveProvider(config, apiKey, network, backupKeys)
+        if (onChecked == null) return@launch
+        // The saved config: what the check sends to is what was just stored, with its saved key.
+        val saved = settings.current().providers.firstOrNull { it.id == config.id } ?: config
+        onChecked(
+            if (!ProviderCheck.checks(saved)) {
+                ProviderCheck.Saved
+            } else {
+                try {
+                    ProviderCheck.Works(settings.checkProvider(saved))
+                } catch (e: Exception) {
+                    ProviderCheck.of(e)
+                }
+            },
+        )
+    }
 
     /** The backup models, in order. */
     fun setFallbackModels(models: List<dev.locus.core.model.ModelRef>) = viewModelScope.launch { settings.setFallbackModels(models) }

@@ -908,6 +908,18 @@
     <string name="settings_models_remove_title">移除 %1$s？</string>
     <string name="settings_models_remove_message_chatgpt">Locus 会在这部手机上退出 ChatGPT 登录。使用过它的对话将改用你的默认提供商。</string>
     <string name="settings_models_remove_message_key">其已保存的 API 密钥会从这部手机中删除。使用过它的对话将改用你的默认提供商。</string>
+    <string name="settings_models_remove_message_keyless">使用它的对话会改用你的默认提供商。</string>
+    <string name="settings_models_remove_message_last">这是你唯一的提供商。对话会保留，但在你添加新的提供商之前，Locus 无法在其中回复。</string>
+    <string name="settings_models_remove_message_key_last">已保存的 API 密钥会从这部手机上删除。这是你唯一的提供商：对话会保留，但在你添加新的提供商之前，Locus 无法在其中回复。</string>
+    <string name="settings_models_remove_message_chatgpt_last">Locus 会在这部手机上退出 ChatGPT。这是你唯一的提供商：对话会保留，但在你添加新的提供商之前，Locus 无法在其中回复。</string>
+    <string name="settings_models_saved">已保存 %1$s。</string>
+    <plurals name="settings_models_saved_works">
+        <item quantity="other">已保存并检查 %1$s：它提供 %2$d 个模型。</item>
+    </plurals>
+    <string name="settings_models_saved_rejected">已保存 %1$s，但它拒绝了这个密钥。请在这里打开它并检查密钥。</string>
+    <string name="settings_models_saved_unreachable">已保存 %1$s，但 Locus 无法连接它来检查密钥。请检查网络连接或地址。</string>
+    <string name="settings_models_saved_failed_status">已保存 %1$s，但检查失败（HTTP %2$d）。请检查地址。</string>
+    <string name="settings_models_saved_failed">已保存 %1$s，但检查失败。对话中会说明出了什么问题。</string>
     <string name="settings_models_remove_confirm">移除</string>
     <string name="settings_models_load_failed">无法加载模型：%1$s</string>
     <string name="settings_models_model">模型</string>

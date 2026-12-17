@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LocusType
@@ -248,7 +249,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, on
     var port by rememberSaveable { mutableStateOf(proxy?.port?.toString().orEmpty()) }
     var auth by rememberSaveable { mutableStateOf(proxy?.hasCredentials == true) }
     var user by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by rememberTypedSecret("default-proxy-password")
     val config = ProxyConfig(type, host.trim(), port.toIntOrNull() ?: 0, hasCredentials = auth).takeIf { it.isValid }
     val needsCredentials = auth && !credentialsSaved && user.isEmpty() && password.isEmpty()
     LocusSheet(

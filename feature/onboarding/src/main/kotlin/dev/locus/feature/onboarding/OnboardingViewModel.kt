@@ -245,6 +245,33 @@ class OnboardingViewModel @Inject constructor(
     var profile by mutableStateOf<PermissionProfile?>(null)
         private set
 
+    /**
+     * The profile the saved per-tool permissions match, or null when they match none (tuned by hand in Settings),
+     * read once when setup opens; a first run has no overrides, which is Balanced (#552).
+     */
+    private var matched by mutableStateOf<PermissionProfile?>(null)
+
+    /** The saved permissions have been read: until then the step shows Balanced, as a first run would. */
+    var permissionsLoaded by mutableStateOf(false)
+        private set
+
+    /** The saved permissions match no profile: the step offers "Keep my current permissions", selected. */
+    val customPermissions: Boolean get() = permissionsLoaded && matched == null
+
+    /** The row shown selected: the user's pick, else the profile in effect; null for "Keep my current permissions". */
+    val shownProfile: PermissionProfile? get() = profile ?: if (permissionsLoaded) matched else PermissionProfile.Balanced
+
+    /** A profile is picked over permissions tuned by hand: the step says it replaces them. */
+    val replacesCustom: Boolean get() = customPermissions && profile != null
+
+    init {
+        viewModelScope.launch {
+            val current = settings.current().toolPolicies
+            matched = PermissionProfile.entries.firstOrNull { it.overrides(catalog.registry.all) == current }
+            permissionsLoaded = true
+        }
+    }
+
     fun agree(value: Boolean) {
         consent = value
         saved[CONSENT] = value
@@ -254,9 +281,18 @@ class OnboardingViewModel @Inject constructor(
         profile = value
     }
 
-    /** Applies the chosen profile, if any, when the user moves on from the privacy step. */
+    /** "Keep my current permissions": no profile is applied. */
+    fun keepCurrentPermissions() {
+        profile = null
+    }
+
+    /**
+     * Applies the chosen profile when the user moves on from the privacy step. Nothing is written when none was
+     * picked, or the one picked is already in effect, so running setup again never resets permissions by itself.
+     */
     fun applyProfile() {
         val chosen = profile ?: return
+        if (permissionsLoaded && chosen == matched) return
         viewModelScope.launch { settings.setToolPolicies(chosen.overrides(catalog.registry.all)) }
     }
 
@@ -356,8 +392,30 @@ class OnboardingViewModel @Inject constructor(
             settings.setDefaultProvider(draft.id)
             // A new default model deserves a fresh check.
             modelTest = Job()
-            UiText.Res(R.string.onboarding_provider_saved_default)
+            // Quick start can skip the Test step, so the key is checked here, with nothing spent (#553).
+            if (draft.onDevice) UiText.Res(R.string.onboarding_provider_saved_default) else keyCheck(draft)
         }
+    }
+
+    /**
+     * The saved draft's key, checked the way Settings → Models checks it (its model list; OpenRouter's key
+     * endpoint): a key turned down is an error to fix now; no connection only says it wasn't checked. Any other
+     * answer leaves it to the Test step or the first chat, as before.
+     */
+    private suspend fun keyCheck(draft: ProviderDraft): UiText {
+        val saved = settings.current().providers.firstOrNull { it.id == draft.id }
+        val unreachable = try {
+            if (saved != null) access.checkKey(saved)
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: dev.locus.core.llm.LlmException) {
+            if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, saved?.name.orEmpty())
+            false
+        } catch (_: java.io.IOException) {
+            true
+        }
+        return if (unreachable) UiText.Res(R.string.onboarding_provider_saved_unchecked, saved?.name.orEmpty()) else UiText.Res(R.string.onboarding_provider_saved_default)
     }
 
     fun useExisting(id: String) = viewModelScope.launch {
@@ -741,6 +799,9 @@ class OnboardingViewModel @Inject constructor(
     private class Failure(val text: UiText) : Exception()
 
     private companion object {
+        const val HTTP_UNAUTHORIZED = 401
+        const val HTTP_FORBIDDEN = 403
+
         fun fail(id: Int, vararg args: Any): Nothing = throw Failure(UiText.Res(id, *args))
 
         const val STEP = "step"

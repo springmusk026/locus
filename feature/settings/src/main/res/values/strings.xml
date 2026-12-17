@@ -941,6 +941,19 @@
     <string name="settings_models_remove_title">Remove %1$s?</string>
     <string name="settings_models_remove_message_chatgpt">Locus signs out of ChatGPT on this phone. Chats that used it switch to your default provider.</string>
     <string name="settings_models_remove_message_key">Its saved API key is deleted from this phone. Chats that used it switch to your default provider.</string>
+    <string name="settings_models_remove_message_keyless">Chats that used it switch to your default provider.</string>
+    <string name="settings_models_remove_message_last">It\'s your only provider. Your chats stay, but Locus can\'t reply in them until you add another.</string>
+    <string name="settings_models_remove_message_key_last">Its saved API key is deleted from this phone. It\'s your only provider: your chats stay, but Locus can\'t reply in them until you add another.</string>
+    <string name="settings_models_remove_message_chatgpt_last">Locus signs out of ChatGPT on this phone. It\'s your only provider: your chats stay, but Locus can\'t reply in them until you add another.</string>
+    <string name="settings_models_saved">%1$s saved.</string>
+    <plurals name="settings_models_saved_works">
+        <item quantity="one">%1$s saved and checked: it lists %2$d model.</item>
+        <item quantity="other">%1$s saved and checked: it lists %2$d models.</item>
+    </plurals>
+    <string name="settings_models_saved_rejected">%1$s saved, but it turned the key down. Open it here and check the key.</string>
+    <string name="settings_models_saved_unreachable">%1$s saved, but Locus couldn\'t reach it to check the key. Check your connection or the address.</string>
+    <string name="settings_models_saved_failed_status">%1$s saved, but the check failed (HTTP %2$d). Check the address.</string>
+    <string name="settings_models_saved_failed">%1$s saved, but the check failed. A chat will say what went wrong.</string>
     <string name="settings_models_remove_confirm">Remove</string>
     <string name="settings_models_load_failed">Couldn\'t load models: %1$s</string>
     <string name="settings_models_model">Model</string>

@@ -125,6 +125,18 @@ class Reminders @Inject constructor(
     }
 
     /**
+     * Puts back [reminder] as [cancel] removed it (the Undo after cancelling one, #555): same id, text and time, and
+     * its alarm again. A time that passed meanwhile fires at once. Nothing happens when one with its id is there.
+     */
+    suspend fun restore(reminder: Reminder) {
+        var added = false
+        settings.updateReminders { list ->
+            if (list.any { it.id == reminder.id }) list else prune(list + reminder, clock()).also { added = true }
+        }
+        if (added && reminder.upcoming) alarms.schedule(reminder)
+    }
+
+    /**
      * The alarm went off: shows the notification and records it as shown. Does nothing for a reminder that's gone
      * or not due. A repeating one stays upcoming: a shown copy of this time carries the notification (its own
      * Snooze and Done), and the series moves on to its next time after now, skipping any missed while the phone

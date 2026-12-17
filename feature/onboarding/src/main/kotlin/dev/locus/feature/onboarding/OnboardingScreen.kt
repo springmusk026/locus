@@ -15,6 +15,7 @@ import androidx.compose.animation.core.rememberTransition
 import dev.locus.core.designsystem.PageMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -224,20 +225,21 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
     }
     SectionLabel(stringResource(R.string.onboarding_privacy_profile_label))
     CardGroup {
+        // Setup run again over permissions tuned by hand: keeping them comes first, and is what's selected (#552).
+        if (viewModel.customPermissions) {
+            ProfileRow(
+                stringResource(R.string.onboarding_profile_keep_title), stringResource(R.string.onboarding_profile_keep_summary),
+                selected = viewModel.shownProfile == null, onSelect = viewModel::keepCurrentPermissions,
+            )
+        }
         PermissionProfile.entries.forEachIndexed { i, p ->
             // The text starts after the radio button's touch target.
-            if (i > 0) GroupDivider(Spacing.sm + Sizes.touchTarget + Spacing.xs)
-            Row(
-                Modifier.fillMaxWidth().clickable { viewModel.pickProfile(p) }.padding(horizontal = Spacing.sm, vertical = Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = (viewModel.profile ?: PermissionProfile.Balanced) == p, onClick = { viewModel.pickProfile(p) })
-                Column(Modifier.weight(1f).padding(start = Spacing.xs, end = Spacing.sm)) {
-                    Text(stringResource(p.titleRes), style = LocusType.rowTitle)
-                    SupportingText(stringResource(p.summaryRes), style = LocusType.rowSupporting)
-                }
-            }
+            if (i > 0 || viewModel.customPermissions) GroupDivider(Spacing.sm + Sizes.touchTarget + Spacing.xs)
+            ProfileRow(stringResource(p.titleRes), stringResource(p.summaryRes), selected = viewModel.shownProfile == p, onSelect = { viewModel.pickProfile(p) })
         }
+    }
+    if (viewModel.replacesCustom) {
+        dev.locus.core.designsystem.WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), dev.locus.core.designsystem.Tone.Caution, maxLines = 4)
     }
     SupportingText(stringResource(R.string.onboarding_privacy_profile_note))
     LocusCard(outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null, onClick = { viewModel.agree(!viewModel.consent) }) {
@@ -374,5 +376,22 @@ internal fun JobStatus(job: Job, running: String, modifier: Modifier = Modifier)
 internal fun OutputBlock(text: String, modifier: Modifier = Modifier) {
     CodeSurface(modifier.fillMaxWidth()) {
         Text(text, Modifier.padding(Spacing.md), style = LocusType.mono)
+    }
+}
+
+/** One choice on the privacy step: the whole row picks it, and TalkBack reads it as one radio button. */
+@Composable
+private fun ProfileRow(title: String, summary: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = androidx.compose.ui.semantics.Role.RadioButton)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.weight(1f).padding(start = Spacing.xs, end = Spacing.sm)) {
+            Text(title, style = LocusType.rowTitle)
+            SupportingText(summary, style = LocusType.rowSupporting)
+        }
     }
 }

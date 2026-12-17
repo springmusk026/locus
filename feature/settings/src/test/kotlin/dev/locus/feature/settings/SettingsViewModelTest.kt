@@ -108,6 +108,65 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `saving a provider checks it with its model list and says how it went (#553)`() = runTest {
+        val f = fixture()
+        f.graph.http = { respond("""{"data":[{"id":"gpt-x"},{"id":"gpt-y"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        var check: ProviderCheck? = null
+        f.vm.saveProvider(openAi, "GOOD") { check = it }.join()
+        assertEquals(ProviderCheck.Works(2), check)
+        // The free list, with the key just saved; never a generation.
+        val sent = f.graph.requests.single()
+        assertEquals("/v1/models", sent.url.encodedPath)
+        assertEquals("Bearer GOOD", sent.headers[HttpHeaders.Authorization])
+
+        f.graph.http = { respond("""{"error":{"message":"Incorrect API key"}}""", io.ktor.http.HttpStatusCode.Unauthorized) }
+        f.vm.saveProvider(openAi, "TYPO") { check = it }.join()
+        assertEquals(ProviderCheck.KeyRejected, check)
+        assertTrue(check!!.problem)
+        // Still saved: the user fixes the key from the same row.
+        assertEquals("TYPO", f.graph.secrets.get(SecretStore.providerKey("b")))
+
+        f.graph.http = { throw java.net.UnknownHostException("api.openai.test") }
+        f.vm.saveProvider(openAi, null) { check = it }.join()
+        assertEquals(ProviderCheck.Unreachable, check)
+    }
+
+    @Test
+    fun `OpenRouter's key is checked at its key endpoint, since its model list is public`() = runTest {
+        val f = fixture()
+        val router = ProviderConfig("r", "OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "openai/gpt-5")
+        f.graph.http = { request ->
+            if (request.url.encodedPath.endsWith("/key")) respond("{}", io.ktor.http.HttpStatusCode.Unauthorized)
+            else respond("""{"data":[{"id":"openai/gpt-5"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        var check: ProviderCheck? = null
+        f.vm.saveProvider(router, "sk-or-wrong") { check = it }.join()
+        assertEquals(ProviderCheck.KeyRejected, check)
+        assertEquals("/api/v1/key", f.graph.requests.single().url.encodedPath)
+        assertEquals("Bearer sk-or-wrong", f.graph.requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun `a phone model is saved with nothing to check`() = runTest {
+        val f = fixture()
+        val phone = ProviderConfig("p", "On this phone", ApiFormat.ON_DEVICE, "", "gemma-4-e2b", requiresKey = false)
+        var check: ProviderCheck? = null
+        f.vm.saveProvider(phone, null) { check = it }.join()
+        assertEquals(ProviderCheck.Saved, check)
+        assertTrue(f.graph.requests.isEmpty())
+    }
+
+    @Test
+    fun `Remove says what really goes, by key, sign-in and whether it's the last provider`() {
+        assertEquals(R.string.settings_models_remove_message_key, removeProviderMessage(signsIn = false, hasKey = true, last = false))
+        assertEquals(R.string.settings_models_remove_message_keyless, removeProviderMessage(signsIn = false, hasKey = false, last = false))
+        assertEquals(R.string.settings_models_remove_message_last, removeProviderMessage(signsIn = false, hasKey = false, last = true))
+        assertEquals(R.string.settings_models_remove_message_key_last, removeProviderMessage(signsIn = false, hasKey = true, last = true))
+        assertEquals(R.string.settings_models_remove_message_chatgpt, removeProviderMessage(signsIn = true, hasKey = false, last = false))
+        assertEquals(R.string.settings_models_remove_message_chatgpt_last, removeProviderMessage(signsIn = true, hasKey = false, last = true))
+    }
+
+    @Test
     fun `a listing failure comes back as a result, not a crash`() = runTest {
         val f = fixture()
         var models: Result<List<dev.locus.core.llm.RemoteModel>>? = null

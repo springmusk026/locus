@@ -77,6 +77,25 @@ class ConversationsViewModelTest {
     }
 
     @Test
+    fun `with no provider the chats are still listed, and the composer sends nothing (#551)`() = runTest {
+        val f = fixture(AppSettings(autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false))
+        val kept = f.graph.chatWith("from before the key was removed")
+        val home = f.vm.ready { it.rows.isNotEmpty() }
+        assertFalse(home.hasProvider)
+        assertEquals(listOf(kept), home.rows.map { it.conversation.id })
+
+        f.vm.setPlanMode(true)
+        f.vm.composer.first { it.settings.controls.planMode }
+        var opened: String? = null
+        f.vm.start("hello") { opened = it }
+        runCurrent()
+        assertNull(opened)
+        assertEquals(1, f.graph.conversations.allOnce().size)
+        // The draft's choices stay for when an agent or a model is picked.
+        assertTrue(f.vm.composer.first().settings.controls.planMode)
+    }
+
+    @Test
     fun `lists chats with their provider and model, hiding ones left empty`() = runTest {
         val f = fixture()
         val used = f.graph.chatWith("hello")

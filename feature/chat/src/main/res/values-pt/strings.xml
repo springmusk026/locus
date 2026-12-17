@@ -492,6 +492,8 @@
     <string name="chat_home_choose_model">Escolher um modelo</string>
     <string name="chat_home_delete_title">Excluir este chat?</string>
     <string name="chat_home_delete_body">“%1$s” e o histórico dele serão removidos. Os arquivos do espaço de trabalho não são afetados.</string>
+    <string name="chat_home_delete_working">Está trabalhando agora. Ele é parado primeiro.</string>
+    <string name="chat_home_delete_agent">É um chat de agente de código. A sessão do agente é encerrada.</string>
     <string name="chat_home_delete">Excluir</string>
     <string name="chat_home_rename_title">Renomear chat</string>
     <string name="chat_home_rename_save">Salvar</string>
@@ -575,6 +577,7 @@
     <string name="chat_home_previous_7">Últimos 7 dias</string>
     <string name="chat_home_previous_30">Últimos 30 dias</string>
     <string name="chat_home_ask_temporary">Pergunte em um chat temporário</string>
+    <string name="chat_home_ask_agent">Pergunte a um agente de código</string>
     <string name="chat_home_ask">Pergunte qualquer coisa ao Locus</string>
     <string name="chat_home_setup_identity_title">Dê um nome ao seu agente</string>
     <string name="chat_home_setup_identity_body">Dê a ele um nome, um tom e alguns fatos sobre você, para que as respostas combinem com você.</string>
@@ -854,6 +857,7 @@
     <string name="chat_projecteditor_instructions">Instruções</string>
     <string name="chat_projecteditor_instructions_hint">Como trabalhar neste projeto: objetivos, convenções, o que evitar. Como um arquivo AGENTS.md.</string>
     <string name="chat_projecteditor_new_chats_note">As instruções e a memória valem para os chats novos; os chats existentes mantêm suas configurações.</string>
+    <string name="chat_projecteditor_discard_body">Suas alterações no nome, nas instruções, na memória ou nos modelos não foram salvas. As permissões e onde os comandos rodam foram salvos quando você os mudou.</string>
     <string name="chat_projecteditor_repo_note">Os chats novos também leem o AGENTS.md (ou, se não houver, o CLAUDE.md) na raiz da pasta do projeto, como orientação do próprio repositório sobre como compilar, testar e formatar o código. As suas instruções aqui vêm primeiro.</string>
     <string name="chat_projecteditor_memory">Memória</string>
     <string name="chat_projecteditor_memory_both" tools:ignore="Typos">Os chats leem primeiro a memória deste projeto e depois sua memória geral. O que aprendem é salvo no projeto.</string>

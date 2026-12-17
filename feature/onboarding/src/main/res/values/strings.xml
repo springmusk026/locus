@@ -66,6 +66,9 @@
     <string name="onboarding_privacy_deny_title">Deny</string>
     <string name="onboarding_privacy_deny_body">Never runs.</string>
     <string name="onboarding_privacy_profile_label">Starting point</string>
+    <string name="onboarding_profile_keep_title">Keep my current permissions</string>
+    <string name="onboarding_profile_keep_summary">You changed some tools in Settings → Permissions. Nothing changes.</string>
+    <string name="onboarding_profile_replaces">This replaces the permissions you set for each tool.</string>
     <string name="onboarding_privacy_profile_note">You can change any single tool later in Settings → Permissions.</string>
     <string name="onboarding_privacy_consent">I understand that what I ask Locus to work on is sent to the AI provider I choose, and that the agent acts within the approvals above.</string>
 
@@ -299,6 +302,8 @@
     <string name="onboarding_provider_signed_in_as">Signed in as %1$s</string>
     <string name="onboarding_provider_signed_in">Signed in</string>
     <string name="onboarding_provider_saved_default">Saved as your default model</string>
+    <string name="onboarding_provider_saved_rejected">Saved, but %1$s turned the key down. Check the key and save again.</string>
+    <string name="onboarding_provider_saved_unchecked">Saved as your default model. Locus couldn\'t reach %1$s to check the key; check your connection.</string>
     <string name="onboarding_identity_change_kept">Kept %1$s. New chats use it.</string>
     <string name="onboarding_identity_change_discarded">Discarded the change to %1$s. New chats keep using the version you saved.</string>
     <string name="onboarding_identity_polish_no_model">Set up a model first.</string>

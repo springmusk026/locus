@@ -120,9 +120,32 @@ data class ProjectEditorState(
     val rulesSuspended: Int = 0,
     /** "Snapshot before shell commands" (docs/design/shell-snapshots.md); saved as it changes. */
     val shellSnapshots: Boolean = false,
+    /** The fields Save stores, as last loaded or saved; null while loading. */
+    val savedFields: ProjectFields? = null,
 ) {
     val isNew: Boolean get() = project == null
+
+    /** The fields Save stores, as they are now. */
+    val fields: ProjectFields get() = ProjectFields(name, folder, instructions, memoryScope, providerId, model, helperProviderId, helperModel)
+
+    /**
+     * Name, folder, instructions, memory or models changed since loading or the last Save (#554). Permissions,
+     * the machine and snapshots save as they change, so they never count.
+     */
+    val unsaved: Boolean get() = savedFields != null && fields != savedFields
 }
+
+/** What the project editor's Save stores together (the rest saves as it changes). */
+data class ProjectFields(
+    val name: String,
+    val folder: String,
+    val instructions: String,
+    val memoryScope: MemoryScope,
+    val providerId: String?,
+    val model: String,
+    val helperProviderId: String?,
+    val helperModel: String,
+)
 
 /**
  * Creates or edits a project. Name, models, instructions and memory scope are saved together;
@@ -168,7 +191,7 @@ class ProjectEditorViewModel @AssistedInject constructor(
                     helperProviderId = project?.helperProviderId,
                     helperModel = project?.helperModel.orEmpty(),
                     providers = s.providers.map { it.id to it.name },
-                )
+                ).let { loaded -> loaded.copy(savedFields = loaded.fields) }
             }
             refreshPermissions()
         }
@@ -369,7 +392,7 @@ class ProjectEditorViewModel @AssistedInject constructor(
         if (!created) projects.setInstructions(base.id, st.instructions)
         currentId.value = base.id
         // A new project is now an existing one: its folder is fixed and its permissions can be set.
-        _state.update { it.copy(saved = true, project = updated, folder = base.folder) }
+        _state.update { it.copy(saved = true, project = updated, folder = base.folder).let { s -> s.copy(savedFields = s.fields) } }
         return base.id
     }
 

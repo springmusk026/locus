@@ -79,6 +79,10 @@ for Diagnostics.
   carry one, so each lands in Settings → About & privacy → Diagnostics with its code and ids. It is kept
   across restarts and capped like every other entry. The sheet links there.
 
+### Checking a saved provider (#553)
+
+Saving a provider in Settings → Models checks it at once, with nothing spent: `ProviderAccess.checkKey` lists its models (`GET /models`, Anthropic's `GET /v1/models`, ChatGPT's list), which needs a valid key at OpenAI, Anthropic, Gemini, Groq and most others. OpenRouter's model list is public, so its key is checked first with `GET /api/v1/key` (openrouter.ai/docs/api-reference/api-keys/get-current-key), which returns the key's limits and usage. A provider whose address isn't confirmed gets no request. The message (`ProviderCheck`): "saved and checked: it lists N models", "turned the key down" (401/403), "couldn't reach it" (no connection, unknown host, timeout), or "the check failed (HTTP n)". The provider stays saved in every case. A phone model has nothing to check. `SettingsViewModelTest`.
+
 ## Repeat failures (core/agent `RunFailure`)
 
 `AgentRunner` keeps each chat's last failure across runs. A new failure counts as a repeat when two things

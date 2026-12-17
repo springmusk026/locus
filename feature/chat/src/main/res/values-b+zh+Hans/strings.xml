@@ -446,6 +446,8 @@
     <string name="chat_home_choose_model">选择模型</string>
     <string name="chat_home_delete_title">删除此对话？</string>
     <string name="chat_home_delete_body">“%1$s”及其历史记录将被移除。工作区中的文件不受影响。</string>
+    <string name="chat_home_delete_working">它正在运行，会先被停止。</string>
+    <string name="chat_home_delete_agent">这是编程智能体对话，它的智能体会话会被关闭。</string>
     <string name="chat_home_delete">删除</string>
     <string name="chat_home_rename_title">重命名对话</string>
     <string name="chat_home_rename_save">保存</string>
@@ -517,6 +519,7 @@
     <string name="chat_home_previous_7">过去 7 天</string>
     <string name="chat_home_previous_30">过去 30 天</string>
     <string name="chat_home_ask_temporary">在临时对话中提问</string>
+    <string name="chat_home_ask_agent">向编程智能体提问</string>
     <string name="chat_home_ask">向 Locus 提问</string>
     <string name="chat_home_setup_identity_title">给你的智能体起个名字</string>
     <string name="chat_home_setup_identity_body">为它设定名字、语气，再告诉它一些关于你的信息，让回复更贴合你。</string>
@@ -762,6 +765,7 @@
     <string name="chat_projecteditor_instructions">指令</string>
     <string name="chat_projecteditor_instructions_hint">如何在此项目中工作：目标、约定、需要避免的事项。类似 AGENTS.md 文件。</string>
     <string name="chat_projecteditor_new_chats_note">指令和记忆适用于新对话；现有对话保留各自的设置。</string>
+    <string name="chat_projecteditor_discard_body">你对名称、指令、记忆或模型的更改还没有保存。权限和命令运行位置在更改时已经保存。</string>
     <string name="chat_projecteditor_repo_note">新聊天还会读取项目文件夹顶层的 AGENTS.md（没有时读取 CLAUDE.md），作为仓库自带的构建、测试和代码风格指引。你在这里写的说明优先。</string>
     <string name="chat_projecteditor_memory">记忆</string>
     <string name="chat_projecteditor_memory_both">对话先读取此项目的记忆，再读取你的通用记忆。它们学到的内容会保存到项目中。</string>

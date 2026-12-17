@@ -82,7 +82,9 @@ internal fun IntegrationsSettings(
     email: EmailActions = EmailActions.None,
     reachMe: ReachMeActions = ReachMeActions.None,
 ) {
-    var keyFor by remember { mutableStateOf<Integration?>(null) }
+    // By id, so the open sheet comes back after a rotation (#554).
+    var keyForId by rememberSaveable { mutableStateOf<String?>(null) }
+    val keyFor: Integration? = keyForId?.let { id -> state.integrations.firstOrNull { it.first.id == id }?.first }
     LaunchedEffect(Unit) { onCheckMcp() }
 
     SettingsPageScaffold(stringResource(R.string.settings_integrations_title), onBack) {
@@ -108,7 +110,7 @@ internal fun IntegrationsSettings(
                         subtitle = integration.summaryText(res),
                         titleMaxLines = 2,
                         subtitleMaxLines = if (large) Int.MAX_VALUE else 2,
-                        onClick = { keyFor = integration },
+                        onClick = { keyForId = integration.id },
                         leading = { IntegrationIcon(integration.id) },
                         // A fact about the row, not a link: a quiet chip (the sheet has the way to it).
                         meta = when {
@@ -150,24 +152,24 @@ internal fun IntegrationsSettings(
     }
 
     keyFor?.takeIf { it.id == "telegram" }?.let { integration ->
-        TelegramSheet(integration, state.integrations.any { it.first == integration && it.second }, telegram, onDismiss = { keyFor = null })
+        TelegramSheet(integration, state.integrations.any { it.first == integration && it.second }, telegram, onDismiss = { keyForId = null })
     }
 
     keyFor?.takeIf { it.id == Integrations.email.id }?.let { integration ->
-        EmailSheet(integration, state.integrations.any { it.first == integration && it.second }, email, onDismiss = { keyFor = null })
+        EmailSheet(integration, state.integrations.any { it.first == integration && it.second }, email, onDismiss = { keyForId = null })
     }
 
     keyFor?.takeIf { ReachMeChannel.of(it.id) != null }?.let { integration ->
-        ReachMeSheet(integration, state.integrations.any { it.first == integration && it.second }, reachMe, onDismiss = { keyFor = null })
+        ReachMeSheet(integration, state.integrations.any { it.first == integration && it.second }, reachMe, onDismiss = { keyForId = null })
     }
 
     keyFor?.takeIf { it.id != "telegram" && it.id != Integrations.email.id && ReachMeChannel.of(it.id) == null }?.let { integration ->
         IntegrationKeySheet(
             integration,
             hasKey = state.integrations.any { it.first == integration && it.second },
-            onSave = { onSetIntegrationKey(integration, it); keyFor = null },
-            onDismiss = { keyFor = null },
-            onUseMcp = officialMcp(integration.id)?.let { t -> { keyFor = null; onUseMcpTemplate(t.id) } },
+            onSave = { onSetIntegrationKey(integration, it); keyForId = null },
+            onDismiss = { keyForId = null },
+            onUseMcp = officialMcp(integration.id)?.let { t -> { keyForId = null; onUseMcpTemplate(t.id) } },
             mcpFirst = state.mcpFirst[integration.id]?.takeIf { it.both },
             onSetUseMcp = { use -> onSetUseMcp(integration.id, use) },
         )
