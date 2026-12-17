@@ -928,13 +928,31 @@
     <string name="chat_sentfile_save_failed">无法保存 %1$s</string>
     <string name="chat_sentfile_open_named">打开 %1$s</string>
     <string name="chat_sentfile_gone">已不在工作区中</string>
-    <string name="chat_sentfile_open">打开</string>
     <string name="chat_sentfile_share">分享</string>
-    <string name="chat_sentfile_save">保存</string>
     <string name="chat_sentfile_more">%1$s 的更多操作</string>
     <string name="chat_sentfile_open_with">用其他应用打开</string>
     <string name="chat_sentfile_no_app_open">没有应用可以打开 %1$s</string>
     <string name="chat_sentfile_no_app_share">没有应用可以分享 %1$s</string>
+    <string name="chat_files_path_clip">文件路径</string>
+    <string name="chat_files_path_copied">已复制路径</string>
+    <string name="chat_files_save">保存到设备</string>
+    <string name="chat_files_show_preview">显示预览</string>
+    <string name="chat_files_hide_preview">隐藏预览</string>
+    <string name="chat_files_copy_path">复制路径</string>
+    <string name="chat_files_changed">已更改</string>
+    <string name="chat_files_not_found">未找到</string>
+    <string name="chat_files_remote">在代理所在的机器上</string>
+    <string name="chat_files_in_folder">位于 %1$s</string>
+    <string name="chat_files_show_fewer">收起文件</string>
+    <plurals name="chat_files_count">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
+    <plurals name="chat_files_changed_count">
+        <item quantity="other">%1$d 个已更改</item>
+    </plurals>
+    <plurals name="chat_files_show_all">
+        <item quantity="other">显示全部 %1$d 个文件</item>
+    </plurals>
     <string name="chat_sent_title">已发送的内容</string>
     <string name="chat_sent_loading">正在加载…</string>
     <plurals name="chat_sent_missing">
@@ -2037,8 +2055,6 @@
     <string name="external_output_body">%1$s 停止前写入错误输出的最后部分。</string>
     <string name="external_output_copy">复制</string>
     <string name="external_output_clip">智能体输出</string>
-    <string name="external_file_missing">找不到文件：代理提到了它，但它不存在</string>
-    <string name="external_file_remote">在代理运行的机器上：%1$s</string>
     <string name="external_file_looking">正在查找文件…</string>
     <string name="external_tool_open_file">打开文件</string>
     <string name="external_terminal_truncated">较早的输出已被截断</string>

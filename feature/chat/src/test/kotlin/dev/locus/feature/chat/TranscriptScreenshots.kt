@@ -487,21 +487,19 @@ class TranscriptScreenshots : ScreenshotTest() {
 
     @Test
     fun sentFiles() = snap("sent-file-cards", heightDp = 520) {
-        OnScreen {
-            SentFileCard(
-                ChatItem.SentFile(
-                    "f1", "garden-app/dist/coverage/index.html", "Coverage report for the checkout module",
-                    SentFileInfo("index.html", 86_400, "/nonexistent/index.html", "text/html", "garden-app/dist/coverage/index.html"),
-                ),
-            )
-            SentFileCard(
-                ChatItem.SentFile(
-                    "f2", "photos/2026-10/basil-on-the-balcony.jpg", null,
-                    SentFileInfo("basil-on-the-balcony.jpg", 3_412_000, "/nonexistent/basil.jpg", "image/jpeg", "photos/2026-10/basil-on-the-balcony.jpg"),
-                ),
-            )
-            SentFileCard(ChatItem.SentFile("f3", "notes/lisbon-itinerary-final-v2-with-restaurants-and-tram-times.md", "The day-by-day plan", null))
-        }
+        // A turn's three sent files, as the chat groups them: one list, a row each.
+        val sent = listOf(
+            ChatItem.SentFile(
+                "f1", "garden-app/dist/coverage/index.html", "Coverage report for the checkout module",
+                SentFileInfo("index.html", 86_400, "/nonexistent/index.html", "text/html", "garden-app/dist/coverage/index.html"),
+            ),
+            ChatItem.SentFile(
+                "f2", "photos/2026-10/basil-on-the-balcony.jpg", null,
+                SentFileInfo("basil-on-the-balcony.jpg", 3_412_000, "/nonexistent/basil.jpg", "image/jpeg", "photos/2026-10/basil-on-the-balcony.jpg"),
+            ),
+            ChatItem.SentFile("f3", "notes/lisbon-itinerary-final-v2-with-restaurants-and-tram-times.md", "The day-by-day plan", null),
+        )
+        OnScreen { ChatFilesGroup(sent.map { it.asChatFile() }, "sent") }
     }
 
     /**
@@ -526,7 +524,7 @@ class TranscriptScreenshots : ScreenshotTest() {
         val info = SentFileInfo(page.name, page.length(), page.absolutePath, "text/html", "out/create-invoice.html")
         snap("sent-file-web-page", heightDp = 900) {
             CompositionLocalProvider(LocalOpenWorkspaceFile provides {}) {
-                OnScreen { SentFileCard(ChatItem.SentFile("f1", "out/create-invoice.html", "Invoice INV-2026-001 for Northwind", info)) }
+                OnScreen { ChatFilesGroup(listOf(ChatItem.SentFile("f1", "out/create-invoice.html", "Invoice INV-2026-001 for Northwind", info).asChatFile()), "invoice") }
             }
         }
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { dev.locus.core.markdown.artifact.ArtifactPreviews.slot.release("another-card") }

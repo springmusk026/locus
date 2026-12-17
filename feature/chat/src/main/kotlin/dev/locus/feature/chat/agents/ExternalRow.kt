@@ -26,6 +26,8 @@ internal sealed interface ExternalRow {
      * left as the agent writes it (taking a file out would rewrite text already shown), and the screen reads it
      * from the live stream rather than from here. [outside]: written after the agent read outside content (the
      * web, a command's output), so its links follow the normal chat's rules for those ([LinkContext]).
+     * [changed]: the workspace paths the agent changed in this turn (still standing), so its file list can
+     * tell a file it changed from one it only named.
      */
     data class Reply(
         val item: ExternalItem.Agent,
@@ -33,6 +35,7 @@ internal sealed interface ExternalRow {
         val refs: List<LocalFileRefs.Ref>,
         val streaming: Boolean,
         val outside: Boolean = true,
+        val changed: Set<String> = emptySet(),
     ) : ExternalRow {
         override val key: String get() = item.key
     }
@@ -167,9 +170,13 @@ private class RowBuilder(private val changed: Map<String, List<TrackedChange>>, 
         if (inWork && plainNote) {
             if (item.text.isNotBlank()) run += item
         } else if (streaming || item.text.isNotBlank() || item.files.isNotEmpty()) {
-            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming, outside))
+            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming, outside, changedPaths()))
         }
     }
+
+    /** What this turn changed and still stands, by workspace path; deleted files aren't there to open. */
+    private fun changedPaths(): Set<String> = turn?.let { changed[it] }.orEmpty()
+        .filter { !it.undone && it.kind != TrackedChange.Kind.DELETED }.mapTo(HashSet()) { it.path }
 
     private fun row(row: ExternalRow) {
         flush()
