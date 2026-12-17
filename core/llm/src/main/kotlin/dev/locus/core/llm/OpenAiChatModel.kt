@@ -41,11 +41,14 @@ class OpenAiChatModel(
 
     override val format = ApiFormat.OPENAI_CHAT
 
+    /** The form this host and model want tool-call ids in; a call made elsewhere is sent in it ([WireIds], #526). */
+    private val idRule = WireIds.chatRule(config.baseUrl, config.model)
+
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
-        val retries = Retries(request, withEffort = effort() != null, withCache = cacheHints(request).any)
+        val retries = Retries(request)
         while (true) {
             var again = false
-            val wire = buildBody(retries.sending, retries.withEffort, retries.withCache, retries.withUsage, retries.strictContent)
+            val wire = buildBody(retries.sending, retries.options())
             val strictSent = !retries.loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/chat/completions") {
                 if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
@@ -56,7 +59,7 @@ class OpenAiChatModel(
                 val status = response.status.value
                 if (status == 400 || status == 422) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    if (retries.next(body, strictSent)) {
+                    if (retries.next(body, strictSent, reasoningSent = retries.withReasoning && ChatReasoning.sent(wire))) {
                         again = true
                         return@execute
                     }
@@ -93,21 +96,30 @@ class OpenAiChatModel(
      * for their hosts, but a server behind them that refuses one gets the request without them: an uncached reply
      * beats a failed one. An empty message refused (#494): once more in the strict content shape ([EmptyContent]),
      * which the chat keeps from then on. Last, only an error none of these explains is put down to the strict
-     * schemas ([StrictFallback]).
+     * schemas ([StrictFallback]). Reasoning sent back (#527) that the server refuses goes the same way, checked before
+     * the effort field, whose check also matches its name.
+     *
+     * A refused usage option, effort level, cache hint or reasoning is remembered for this provider and model until
+     * the app restarts ([RejectedFields], #528), so later requests don't pay for the same refusal first.
      */
-    private class Retries(private val request: ChatRequest, var withEffort: Boolean, var withCache: Boolean) {
-        var withUsage = true
+    private inner class Retries(private val request: ChatRequest) {
+        private val level = effort()?.second.orEmpty()
+        var withEffort = level.isNotEmpty() && !RejectedFields.refused(config, RejectedFields.Field.EFFORT, level)
+        var withCache = cacheHints(request).any && !RejectedFields.refused(config, RejectedFields.Field.CACHE)
+        var withUsage = !RejectedFields.refused(config, RejectedFields.Field.USAGE)
+        var withReasoning = !RejectedFields.refused(config, RejectedFields.Field.REASONING_REPLAY)
         var sending = request
         var loose = false
         var strictContent = EmptyContent.strict(request.messages)
 
         /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
-        fun next(body: String, strictSent: Boolean): Boolean {
+        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean {
             val lower = body.lowercase()
             when {
-                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false
-                withEffort && refusesReasoningField(body) -> withEffort = false
-                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false
+                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false.also { reject(RejectedFields.Field.USAGE) }
+                reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
+                withEffort && refusesReasoningField(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
+                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
                 !strictContent && EmptyContent.refuses(body) -> strictContent = true
                 strictSent && StrictFallback.refuses(body) -> {
                     sending = StrictFallback.loose(request)
@@ -117,6 +129,10 @@ class OpenAiChatModel(
             }
             return true
         }
+
+        private fun reject(field: RejectedFields.Field, detail: String = "") = RejectedFields.reject(config, field, detail)
+
+        fun options() = WireOptions(withEffort, withCache, withUsage, strictContent, withReasoning)
     }
 
     /**
@@ -201,13 +217,22 @@ class OpenAiChatModel(
         val any: Boolean get() = anthropicMarkers || sessionId != null || promptCacheKey != null
     }
 
-    internal fun buildBody(
-        request: ChatRequest,
-        withEffort: Boolean = true,
-        withCache: Boolean = true,
-        withUsage: Boolean = true,
-        strictContent: Boolean = EmptyContent.strict(request.messages),
-    ): JsonObject = buildJsonObject {
+    /** Which optional parts a request carries; each is on until a server refuses it ([Retries]). */
+    internal data class WireOptions(
+        val effort: Boolean = true,
+        val cache: Boolean = true,
+        val usage: Boolean = true,
+        /** The strict content shape ([EmptyContent]); null: as the chat's turns say. */
+        val strictContent: Boolean? = null,
+        /** Reasoning sent back on earlier turns, where the host wants it ([ChatReasoning]). */
+        val reasoning: Boolean = true,
+    )
+
+    internal fun buildBody(request: ChatRequest, options: WireOptions = WireOptions()): JsonObject = buildJsonObject {
+        val withCache = options.cache
+        val withEffort = options.effort
+        val withUsage = options.usage
+        val strictContent = options.strictContent ?: EmptyContent.strict(request.messages)
         val cache = if (withCache) cacheHints(request) else CacheHints()
         put("model", config.model.trim())
         put("stream", true)
@@ -233,7 +258,7 @@ class OpenAiChatModel(
                     }
                 })
             }
-            toWireMessages(request.messages, strictContent).forEach { add(it) }
+            toWireMessages(request.messages, strictContent, options.reasoning).forEach { add(it) }
         }
         if (request.tools.isNotEmpty()) {
             putJsonArray("tools") {
@@ -273,7 +298,8 @@ class OpenAiChatModel(
      * which keeps stored chats byte for byte what they were; with [strictContent] (a provider refused an empty
      * message in this chat) it has `""`, and consecutive user messages are merged ([EmptyContent.mergeUsers]).
      */
-    internal fun toWireMessages(messages: List<Message>, strictContent: Boolean = false): List<JsonObject> = buildList {
+    internal fun toWireMessages(messages: List<Message>, strictContent: Boolean = false, withReasoning: Boolean = true): List<JsonObject> = buildList {
+        val reasoningFrom = if (withReasoning && ChatReasoning.replays(config.baseUrl)) ChatReasoning.source(config.baseUrl, config.model) else null
         // A tool message takes text only, so a step's tool images (view_image) follow its last tool message
         // as one user message (docs/design/view-image.md). Results that carry none add nothing.
         val pendingImages = mutableListOf<Part.ToolResult>()
@@ -307,11 +333,11 @@ class OpenAiChatModel(
                         }
                     }
                 })
-                Role.ASSISTANT -> add(assistantMessage(message, strictContent))
+                Role.ASSISTANT -> add(assistantMessage(message, strictContent, reasoningFrom))
                 Role.TOOL -> message.toolResults.forEach { result ->
                     add(buildJsonObject {
                         put("role", "tool")
-                        put("tool_call_id", result.callId)
+                        put("tool_call_id", WireIds.fit(result.callId, idRule))
                         put("content", if (result.isError) "ERROR: ${result.content}" else EmptyContent.toolOutput(result.content))
                     })
                     if (result.images.isNotEmpty()) pendingImages += result
@@ -321,10 +347,16 @@ class OpenAiChatModel(
         flushImages()
     }.let { if (strictContent) EmptyContent.mergeUsers(it) else it }
 
-    /** One assistant turn: its text, or null (`""` in the strict shape) when it has none, and its calls. */
-    private fun assistantMessage(message: Message, strictContent: Boolean): JsonObject = buildJsonObject {
-        val extras = if (message.format == ApiFormat.OPENAI_CHAT) toolCallExtras(message.rawPayload) else emptyMap()
+    /**
+     * One assistant turn: its text, or null (`""` in the strict shape) when it has none, and its calls. With the
+     * reasoning it was written with when [reasoningFrom] (this host and model) wrote it and the host wants it back
+     * ([ChatReasoning]).
+     */
+    private fun assistantMessage(message: Message, strictContent: Boolean, reasoningFrom: String?): JsonObject = buildJsonObject {
+        val native = message.format == ApiFormat.OPENAI_CHAT
+        val extras = if (native) toolCallExtras(message.rawPayload) else emptyMap()
         put("role", "assistant")
+        if (native && reasoningFrom != null) ChatReasoning.replay(message.rawPayload, reasoningFrom)?.let { (field, value) -> put(field, value) }
         // Text before a call is sent as it was stored, whitespace too (Qwen's "\n\n" after its thinking), so
         // stored chats keep their bytes; the strict shape counts whitespace alone as no text.
         when {
@@ -336,7 +368,7 @@ class OpenAiChatModel(
             putJsonArray("tool_calls") {
                 message.toolCalls.forEach { call ->
                     add(buildJsonObject {
-                        put("id", call.id)
+                        put("id", WireIds.fit(call.id, idRule))
                         put("type", "function")
                         putJsonObject("function") {
                             put("name", call.name)
@@ -385,6 +417,7 @@ class OpenAiChatModel(
         /** Made-up ids of this reply: `call_<random>_<n>`, never the same in two replies (#521). */
         private val idPrefix = CallIds.replyPrefix()
         private val text = StringBuilder()
+        private val reasoning = ChatReasoning.Collector()
         private val calls = sortedMapOf<Int, CallBuilder>()
         /** The builder the last index-less call delta went to, which the next one may continue. */
         private var unindexed: Int? = null
@@ -405,8 +438,7 @@ class OpenAiChatModel(
                 if (code != null) {
                     throw httpError(config.name, code, LlmJson.encodeToString(JsonObject.serializer(), JsonObject(mapOf("error" to error))))
                 }
-                val overflow = ContextOverflow.matches(error.string("code") ?: error.string("type"), error.string("message"))
-                throw LlmException("${config.name} stream error: ${error.string("message") ?: error}", retryable = false, kind = if (overflow) LlmFailure.CONTEXT_OVERFLOW else LlmFailure.OTHER)
+                throw streamError(config.name, error)
             }
             val choice = (chunk["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
             choice.string("finish_reason")?.let { finishReason = it }
@@ -416,10 +448,8 @@ class OpenAiChatModel(
                 text.appendCapped(it, StreamLimits.Default.textChars, "a reply's text")
                 events += ChatEvent.TextDelta(it)
             }
-            // Servers disagree on the reasoning field name; accept either.
-            (delta.string("reasoning_content") ?: delta.string("reasoning"))?.takeIf { it.isNotEmpty() }?.let {
-                events += ChatEvent.ReasoningDelta(it)
-            }
+            // Servers disagree on the reasoning field name; either is shown, and kept to send back where wanted (#527).
+            reasoning.add(delta)?.let { events += ChatEvent.ReasoningDelta(it) }
             val deltas = delta["tool_calls"] as? JsonArray
             deltas?.forEachIndexed { position, element ->
                 val call = element as? JsonObject ?: return@forEachIndexed
@@ -489,10 +519,18 @@ class OpenAiChatModel(
                 },
                 format = ApiFormat.OPENAI_CHAT,
                 usage = usage?.let(::tokenUsage),
-                rawPayload = calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { pairs -> buildJsonObject { put(EXTRAS_KEY, JsonObject(pairs.toMap())) }.toString() },
+                rawPayload = rawPayload(calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }),
             )
+        }
+
+        /** What the turn keeps for its next requests: the calls' `extra_content`, and reasoning to send back. Null for neither. */
+        private fun rawPayload(extras: List<Pair<String, JsonObject>>): String? {
+            val kept = if (ChatReasoning.replays(config.baseUrl)) reasoning.payload(ChatReasoning.source(config.baseUrl, config.model)) else null
+            if (extras.isEmpty() && kept == null) return null
+            return buildJsonObject {
+                if (extras.isNotEmpty()) put(EXTRAS_KEY, JsonObject(extras.toMap()))
+                kept?.let { put(ChatReasoning.KEY, it) }
+            }.toString()
         }
     }
 

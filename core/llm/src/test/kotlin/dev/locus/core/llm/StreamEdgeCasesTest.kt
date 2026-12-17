@@ -22,6 +22,11 @@ import kotlin.test.assertTrue
  * types we don't know, `[DONE]`, usage in its own chunk, mid-stream errors, and streams that just stop.
  */
 class StreamEdgeCasesTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val request = ChatRequest("sys", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), emptyList())
 
     private fun completed(events: List<ChatEvent>) = assertIs<ChatEvent.Completed>(events.last()).turn
@@ -94,6 +99,32 @@ class StreamEdgeCasesTest {
         assertEquals(429, http.httpStatus)
         assertTrue(http.retryable)
         assertFalse(assertFailsWith<LlmException> { chat("bad key", HttpStatusCode.Unauthorized) }.retryable)
+    }
+
+    @Test
+    fun `chat completions error chunks without a numeric code are classified by their code or type (#525)`() = runTest {
+        // OpenAI's own shape: a type, and a null code.
+        val server = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"The server had an error","type":"server_error","code":null}}""")) }
+        assertTrue(server.retryable)
+        assertEquals(LlmFailure.TRANSIENT, server.kind)
+        assertEquals("server_error", server.errorCode)
+        // A string code.
+        val limited = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"Rate limit reached","type":"requests","code":"rate_limit_exceeded"}}""")) }
+        assertTrue(limited.retryable)
+        assertEquals(LlmFailure.RATE_LIMIT, limited.kind)
+        val busy = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"busy","code":"server_is_overloaded"}}""")) }
+        assertEquals(LlmFailure.OVERLOADED, busy.kind)
+        val quota = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"no credit","type":"insufficient_quota","code":"insufficient_quota"}}""")) }
+        assertFalse(quota.retryable)
+        assertEquals(LlmFailure.QUOTA, quota.kind)
+        // Overflow is still overflow, and an unknown code is still a plain failure.
+        val overflow = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"too long","code":"context_length_exceeded"}}""")) }
+        assertEquals(LlmFailure.CONTEXT_OVERFLOW, overflow.kind)
+        val other = assertFailsWith<LlmException> { chat(sse(null to """{"error":{"message":"bad","type":"invalid_request_error","code":"invalid_value"}}""")) }
+        assertFalse(other.retryable)
+        assertEquals(LlmFailure.OTHER, other.kind)
+        // An error that says nothing at all is treated as a transient fault, as the Responses adapter does.
+        assertTrue(assertFailsWith<LlmException> { chat(sse(null to """{"error":{}}""")) }.retryable)
     }
 
     @Test

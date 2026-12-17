@@ -158,9 +158,37 @@ The backup gets the same `ChatRequest` object:
 Adapters already rebuild other formats' assistant turns from `parts` and ignore their `rawPayload`
 (`Message` docs), the same way they handle a chat whose model the user switched.
 
+**Tool-call ids in the target's form (#526, checked 2026-12-17).** Rebuilt turns keep the ids their calls were made
+with, and providers disagree on what an id may be, so each adapter sends ids through `WireIds`:
+
+| Target | Rule | Source |
+|---|---|---|
+| Anthropic Messages | `^[a-zA-Z0-9_-]+$` (64 characters at most) | the API's "String should match pattern" on `tool_use.id`; Kimi ids such as `functions.read_file:0` fail it |
+| OpenAI's own Chat Completions | 40 characters at most | `string_above_max_length` on `messages[].tool_calls[].id` (developer reports; not in the API reference) |
+| Mistral's API, Mistral models on any Chat Completions host, every on-device template | exactly nine letters or digits | mistral_common ("Tool call id was … but must be a-z, A-Z, 0-9, with a length of 9"), Mistral Nemo's chat template |
+| Anything else | as stored | |
+
+An id that already fits goes as it is, so a chat that never left its provider sends the same bytes as before. One that
+doesn't is replaced by a stand-in derived from it (SHA-256, letters and digits), the same for the call and the result
+that answers it, and the same on every request, so the prompt cache holds after the first. A replayed Anthropic turn's
+raw blocks get the same treatment (an Anthropic-compatible server's foreign ids). The chat keeps its own ids.
+
+An error result with no text (a tool that failed without a message) is refused by Anthropic, so it goes as "(no
+output)", as Chat Completions already sent empty results; the agent loop also says "The tool failed without saying
+why." for such a failure. An empty ordinary result still goes to Anthropic as `""`, which it accepts.
+
 **The prompt cache is lost when the provider changes.** Caches belong to a provider and an account,
 so the first reply on a backup provider pays full input price. Settings → Models says so. A backup
 on the same provider (another model) may still miss, since caches are also per model.
+
+### Errors after the stream opened (#525)
+
+A Chat Completions `error` chunk is classified like any other failure (`streamError`): OpenRouter's numeric `code` as
+that HTTP status, and OpenAI's own shape (`{"type":"server_error","code":null}`, or a string code such as
+`rate_limit_exceeded`) through the same code table as the Responses adapter (`responsesFailure`), `code` first and then
+`type`. So a brief server fault, rate limit or overload mid-stream is retried, rotates the key and fails over; quota
+codes fail over without retrying. Before, anything without a numeric code ended the chat as a plain failure. An error
+object that names nothing is treated as transient.
 
 ### Showing it
 

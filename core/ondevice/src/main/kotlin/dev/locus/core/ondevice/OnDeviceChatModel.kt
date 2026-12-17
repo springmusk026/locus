@@ -99,7 +99,8 @@ class OnDeviceEngines @Inject constructor(
     private class LoadedEngine(val modelId: String, val engine: Engine, val backend: Accelerator, val threads: Int?)
 
     /** A GGUF model loaded in llama.cpp: [handle] is the native session (locus_llama.cpp). */
-    private class LoadedLlama(val modelId: String, val handle: Long)
+    /** [parallelCalls]: whether its template can show a reply with several calls ([GgufWire.Info.supportsParallelToolCalls]). */
+    private class LoadedLlama(val modelId: String, val handle: Long, val parallelCalls: Boolean = true)
 
     private var llama: LoadedLlama? = null
 
@@ -172,6 +173,9 @@ class OnDeviceEngines @Inject constructor(
     fun chatModel(modelId: String): ChatModel =
         if (isGgufModel(modelId)) GgufChatModel(this, modelId) else OnDeviceChatModel(this, modelId)
 
+    /** Whether [modelId]'s loaded template takes several calls in one reply; true until it's loaded and said otherwise. */
+    internal fun llamaParallelCalls(modelId: String): Boolean = llama?.takeIf { it.modelId == modelId }?.parallelCalls ?: true
+
     internal fun ggufSendsTools(modelId: String): Boolean = gguf.model(modelId)?.callsTools == true
 
     /** Runs [block] with the GGUF model [modelId] loaded in llama.cpp, loading it first if needed. */
@@ -218,7 +222,7 @@ class OnDeviceEngines @Inject constructor(
         val memory = processMemoryBytes()?.let { after -> memoryBefore?.let { after - it } }
         android.util.Log.i(TAG, "loaded ${model.id} (${info?.description}) ctx=${info?.contextTokens} tools=${info?.supportsToolCalls} in $millis ms; $systemInfo")
         tracker.loaded(model.id, LoadedBackend(Unit, Accelerator.CPU, gpuFailure = null), millis, memory)
-        return LoadedLlama(model.id, handle).also { llama = it }
+        return LoadedLlama(model.id, handle, parallelCalls = info?.supportsParallelToolCalls != false).also { llama = it }
     }
 
     internal suspend fun <T> withEngine(modelId: String, block: suspend (Engine, Accelerator) -> T): T = lock.withLock {

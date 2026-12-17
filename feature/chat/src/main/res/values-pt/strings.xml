@@ -158,6 +158,36 @@
         <item quantity="many">%1$d mensagens anteriores foram resumidas para liberar contexto.</item>
         <item quantity="other">%1$d mensagens anteriores foram resumidas para liberar contexto.</item>
     </plurals>
+    <plurals name="chat_run_tool_loop_refused">
+        <item quantity="one">Parou: este modelo continuou chamando ferramentas que não pode usar neste chat (%1$d vez seguida). Mude para um modelo maior ou ative as ferramentas no menu de ferramentas.</item>
+        <item quantity="many">Parou: este modelo continuou chamando ferramentas que não pode usar neste chat (%1$d vezes seguidas). Mude para um modelo maior ou ative as ferramentas no menu de ferramentas.</item>
+        <item quantity="other">Parou: este modelo continuou chamando ferramentas que não pode usar neste chat (%1$d vezes seguidas). Mude para um modelo maior ou ative as ferramentas no menu de ferramentas.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_refused_task">
+        <item quantity="one">Parou: o modelo continuou chamando ferramentas que esta tarefa não pode usar, e elas foram recusadas %1$d vez seguida. Edite a tarefa para que precise de menos ferramentas ou escolha um modelo mais capaz.</item>
+        <item quantity="many">Parou: o modelo continuou chamando ferramentas que esta tarefa não pode usar, e elas foram recusadas %1$d vezes seguidas. Edite a tarefa para que precise de menos ferramentas ou escolha um modelo mais capaz.</item>
+        <item quantity="other">Parou: o modelo continuou chamando ferramentas que esta tarefa não pode usar, e elas foram recusadas %1$d vezes seguidas. Edite a tarefa para que precise de menos ferramentas ou escolha um modelo mais capaz.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit">
+        <item quantity="one">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vez seguida, então nada foi executado. Peça o trabalho em partes menores (um arquivo grande uma seção por vez) ou mude para um modelo com limite de saída maior.</item>
+        <item quantity="many">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vezes seguidas, então nada foi executado. Peça o trabalho em partes menores (um arquivo grande uma seção por vez) ou mude para um modelo com limite de saída maior.</item>
+        <item quantity="other">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vezes seguidas, então nada foi executado. Peça o trabalho em partes menores (um arquivo grande uma seção por vez) ou mude para um modelo com limite de saída maior.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit_task">
+        <item quantity="one">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vez seguida, então nada foi executado. Edite a tarefa para fazer o trabalho em partes menores ou escolha um modelo com limite de saída maior.</item>
+        <item quantity="many">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vezes seguidas, então nada foi executado. Edite a tarefa para fazer o trabalho em partes menores ou escolha um modelo com limite de saída maior.</item>
+        <item quantity="other">Parou: a resposta do modelo atingiu o limite de saída no meio de uma chamada de ferramenta %1$d vezes seguidas, então nada foi executado. Edite a tarefa para fazer o trabalho em partes menores ou escolha um modelo com limite de saída maior.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated">
+        <item quantity="one">Parou: este modelo repetiu a mesma chamada com falha a %2$s %1$d vez. Reformule o pedido ou mude para um modelo maior.</item>
+        <item quantity="many">Parou: este modelo repetiu a mesma chamada com falha a %2$s %1$d vezes. Reformule o pedido ou mude para um modelo maior.</item>
+        <item quantity="other">Parou: este modelo repetiu a mesma chamada com falha a %2$s %1$d vezes. Reformule o pedido ou mude para um modelo maior.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated_task">
+        <item quantity="one">Parou: o modelo continuou falhando na mesma chamada a %2$s (%1$d vez seguida). Edite a tarefa ou escolha um modelo mais capaz.</item>
+        <item quantity="many">Parou: o modelo continuou falhando na mesma chamada a %2$s (%1$d vezes seguidas). Edite a tarefa ou escolha um modelo mais capaz.</item>
+        <item quantity="other">Parou: o modelo continuou falhando na mesma chamada a %2$s (%1$d vezes seguidas). Edite a tarefa ou escolha um modelo mais capaz.</item>
+    </plurals>
     <plurals name="chat_run_step_limit">
         <item quantity="one">Parou depois de %1$d passo. Envie uma mensagem para continuar.</item>
         <item quantity="many">Parou depois de %1$d passos. Envie uma mensagem para continuar.</item>

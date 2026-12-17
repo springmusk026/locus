@@ -74,6 +74,11 @@ sealed interface RunNote {
         val detail: String get() = if (paused) "the provider kept pausing the reply" else "the reply reached the model's output limit"
     }
 
+    /** The run stopped a model that kept calling tools it couldn't use, or kept failing or cutting off a call ([dev.locus.core.agent.ToolLoopGuard]). */
+    data class ToolLoopStopped(val loop: dev.locus.core.agent.ToolLoop) : RunNote {
+        override val english get() = loop.message
+    }
+
     /** "Stopped after 40 steps. Send a message to continue." */
     data class StepLimit(val steps: Int) : RunNote {
         override val english get() = "Stopped after $steps steps. Send a message to continue."

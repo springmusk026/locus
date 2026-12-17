@@ -17,6 +17,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OpenAiChatModelTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val config = ProviderConfig("p", "Ollama", ApiFormat.OPENAI_CHAT, "http://10.0.0.2:11434/v1", "qwen3", requiresKey = false)
     private val request = ChatRequest("sys", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), emptyList())
 

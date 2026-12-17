@@ -81,8 +81,8 @@ object Compaction {
 
     /**
      * Whether a summary may keep the turns written after the point it covers, word for word after it, on a
-     * model of [format]. Only Chat Completions: there Locus replays no reasoning, so a kept turn doesn't depend on
-     * the exact transcript before it. Anthropic's preserved thinking is checked against everything before the
+     * model of [format]. Only Chat Completions: the reasoning it sends back on some hosts (core/llm `ChatReasoning`)
+     * is plain text that isn't signed, so a kept turn doesn't depend on the exact transcript before it. Anthropic's preserved thinking is checked against everything before the
      * thinking block, and Responses (and the ChatGPT plan) replay encrypted reasoning items, which Locus never sends
      * after a changed prefix (docs/design/rewind.md, "Prefix byte-identity per provider"). On-device models don't
      * compact at a threshold.

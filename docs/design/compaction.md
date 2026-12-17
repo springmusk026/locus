@@ -24,6 +24,11 @@ follows them, and about 1,600 tokens for each image; before #303 only the tool r
 long failing test run could push the next request over the window and into overflow recovery) (four characters a token, but one token for each Chinese, Japanese or Korean character: `Compaction.estimateTokens`, since real tokenizers spend 0.7 to 1.5 on one and four characters a token put 2,100 Chinese characters at 525). If that's above 80% of the model's window
 (`Compaction.THRESHOLD`, the same threshold as before), the loop compacts before the next request.
 
+**When the server reports no usage (#528).** Some servers send none: one that refuses `stream_options`, many local
+servers. The threshold is the only protection there, so the loop then estimates the request instead (`UsageEstimate`:
+the system prompt, tools and messages it sent, and the reply, by `Compaction.estimateTokens`). Before, `due` was false
+whenever usage was missing, and such chats never compacted until the server overflowed or dropped messages itself.
+
 The window and the threshold come from the same rule as before (`compactionSetup` in `AgentRunner.kt`):
 the provider's `contextWindow`, not on-device models, and not Anthropic models that compact on the
 server (they still get the overflow recovery below).

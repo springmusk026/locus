@@ -28,6 +28,11 @@ import kotlin.test.assertTrue
 
 /** The ChatGPT-plan mode of [OpenAiResponsesModel] and [ModelLister] (SIWC preview rules). */
 class ChatGptPlanTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val config = ProviderConfig("p", "ChatGPT", ApiFormat.CHATGPT, "https://api.openai.com/v1", "gpt-6.1-sol", effort = "high", requiresKey = false)
     private val tools = listOf("read_file", "list_files").map { ToolSpec(it, "Does $it", JsonObject(mapOf("type" to JsonPrimitive("object")))) }
     private val request = ChatRequest("You are Locus.", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), tools)
