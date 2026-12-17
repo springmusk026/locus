@@ -49,6 +49,8 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
         // Already at critical heat: don't load or prefill at all (#585). The stop below only catches heat that rises mid-reply.
         GgufHeat.refusal(engines.conditions.state.value)?.let { throw it }
         engines.withLlama(modelId) { model, handle ->
+            // Again once the engine is ours: a wait for another reply or a load can take long enough to get hot.
+            GgufHeat.refusal(engines.conditions.state.value)?.let { throw it }
             val light = engines.lightMode.value
             val body = GgufWire.request(request, withTools = model.callsTools, parallelCalls = engines.llamaParallelCalls(modelId)).toByteArray(Charsets.UTF_8)
             val maxTokens = if (light) LIGHT_MAX_OUTPUT_TOKENS else model.contextTokens

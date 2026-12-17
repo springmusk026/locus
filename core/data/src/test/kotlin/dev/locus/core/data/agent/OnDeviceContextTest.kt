@@ -11,7 +11,6 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** #586: an on-device chat recovers from a full context, and its prompt is sized for the model it runs. */
@@ -24,9 +23,12 @@ class OnDeviceContextTest {
     @Test
     fun `an on-device chat summarises only when a request overflows, never at a threshold`() {
         val setup = assertNotNull(compactionSetup(phone, settings), "an overflow is summarised and sent again, as llamacpp.md says")
-        assertNull(setup.limit)
         assertFalse(setup.background, "one engine: no summary beside the run")
         assertFalse(Compaction.due(TokenUsage(input = 16_000, output = 300), setup))
+        assertFalse(Compaction.due(TokenUsage(input = 1_000_000, output = 300), setup))
+        // The window is the chat model's, so the summary keeps a share of the user's words that fits a small one.
+        assertEquals(4_096, compactionSetup(phone, settings, modelWindow = 4_096).contextWindow)
+        assertEquals(512, Compaction.keptTokens(4_096))
     }
 
     @Test

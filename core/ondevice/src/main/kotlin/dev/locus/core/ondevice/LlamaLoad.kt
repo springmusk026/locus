@@ -41,21 +41,22 @@ internal object LlamaLoad {
  * either the delete sees the load (and refuses, as for a reply) or the load sees the delete (and is refused).
  */
 internal class DeletingModels {
-    private val ids = ConcurrentHashMap.newKeySet<String>()
+    /** How many deletes of each model are running: two at once mustn't let a load in when the first ends. */
+    private val ids = ConcurrentHashMap<String, Int>()
 
     /** Throws when [modelId] is being deleted, after [settle] puts the engine's status back. */
     fun refuseLoad(modelId: String, settle: () -> Unit) {
-        if (modelId !in ids) return
+        if (!ids.containsKey(modelId)) return
         settle()
         throw LlmException("This model is being deleted. Pick another model for this chat.")
     }
 
     suspend fun <T> during(modelId: String, block: suspend () -> T): T {
-        ids += modelId
+        ids.merge(modelId, 1, Int::plus)
         try {
             return block()
         } finally {
-            ids -= modelId
+            ids.computeIfPresent(modelId) { _, n -> (n - 1).takeIf { it > 0 } }
         }
     }
 }

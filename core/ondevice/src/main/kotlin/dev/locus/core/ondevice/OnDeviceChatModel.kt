@@ -209,15 +209,17 @@ class OnDeviceEngines @Inject constructor(
         val memoryBefore = processMemoryBytes()
         val started = System.nanoTime()
         gguf.loadStarted(model.id)
-        var loadedOk = false
         val handle = try {
             LlamaLoad.step(onFailed = { tracker.loadFailed(model.id, it) }, mapError = { e -> LlamaLoad.loadError(model, e) }) {
                 LlamaNative.nativeLoad(gguf.file(model).path, model.contextTokens, llamaThreads, LLAMA_BATCH)
-            }.also { loadedOk = true }
-        } finally {
-            // Whatever ended it, the load is over: no marker left to flag a crash at the next start.
-            gguf.loadFinished(model.id, ok = loadedOk)
+            }
+        } catch (e: Exception) {
+            // Any failure Locus survives clears the marker, so the next start doesn't flag a crash. An Error (out of
+            // memory) leaves it, as a killed process does: the model then shows "Ran out of memory".
+            gguf.loadFinished(model.id, ok = false)
+            throw e
         }
+        gguf.loadFinished(model.id, ok = true)
         val info = runCatching { GgufWire.info(String(LlamaNative.nativeInfo(handle), Charsets.UTF_8)) }.getOrNull()
         gguf.confirmTools(model.id, info?.supportsToolCalls)
         val millis = (System.nanoTime() - started) / 1_000_000

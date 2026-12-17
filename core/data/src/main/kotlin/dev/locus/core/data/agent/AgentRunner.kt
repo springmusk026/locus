@@ -2082,7 +2082,10 @@ class AgentRunner @Inject constructor(
             // A background run has nobody to ask: reaching the budget stops it.
             budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> budgets.ask(conversationId, b, limit) },
             // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
-            compaction = compactionSetup(provider, current, directory.price(provider)),
+            compaction = compactionSetup(
+                provider, current, directory.price(provider),
+                modelWindow = if (provider.format == ApiFormat.ON_DEVICE) directory.capabilities(provider, provider.model).contextWindow else null,
+            ),
             // A long tool result keeps its start and end inline; all of it is saved under .locus/out/.
             spill = tools.outputSpill,
             // A project chat's tools work in the project's folder and memory.
@@ -2421,10 +2424,17 @@ internal fun compactionSetup(
     provider: dev.locus.core.model.ProviderConfig,
     settings: dev.locus.core.model.AppSettings,
     price: dev.locus.core.model.ModelPrice? = null,
+    /** The chat model's own window when known (an on-device model's context, not its provider's saved default's). */
+    modelWindow: Int? = null,
 ): dev.locus.core.agent.CompactionSetup {
     if (provider.format == ApiFormat.ON_DEVICE) {
-        // No window and no ceiling: no limit, so only an overflow starts a summary. Not in the background: one engine.
-        return dev.locus.core.agent.CompactionSetup(contextWindow = null, prompt = dev.locus.core.model.HelperPrompts.compaction(settings))
+        // The real window, so a summary keeps a share of the user's words that fits it (Compaction.keptTokens), but an
+        // unreachable threshold: only an overflow starts a summary. Not in the background: one engine.
+        return dev.locus.core.agent.CompactionSetup(
+            contextWindow = modelWindow ?: provider.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS,
+            prompt = dev.locus.core.model.HelperPrompts.compaction(settings),
+            threshold = Double.POSITIVE_INFINITY,
+        )
     }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model)
     return dev.locus.core.agent.CompactionSetup(

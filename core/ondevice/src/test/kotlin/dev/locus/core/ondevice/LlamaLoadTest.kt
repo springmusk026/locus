@@ -48,5 +48,10 @@ class LlamaLoadTest {
         }
         assertTrue(settled)
         deleting.refuseLoad("gguf:a") { error("the delete is over") }
+        // Two deletes of one model: the first ending doesn't let a load in while the second runs.
+        deleting.during("gguf:a") {
+            deleting.during("gguf:a") {}
+            assertFailsWith<LlmException> { deleting.refuseLoad("gguf:a") {} }
+        }
     }
 }
