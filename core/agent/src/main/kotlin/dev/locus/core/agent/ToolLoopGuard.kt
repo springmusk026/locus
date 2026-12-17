@@ -76,8 +76,11 @@ internal class ToolLoopGuard(private val unattended: Boolean = false) {
      * Records one step's [calls] and their [results]; returns why to stop, or null to carry on. [cutOff]: the reply hit
      * the output limit, so its calls weren't run; only the output-limit rule counts it.
      */
-    fun afterStep(calls: List<Part.ToolCall>, results: List<Part.ToolResult>, cutOff: Boolean = false): ToolLoop? {
-        if (cutOff) return afterCutOff(calls)
+    fun afterStep(calls: List<Part.ToolCall>, results: List<Part.ToolResult>, cutOff: Boolean = false): ToolLoop? =
+        if (cutOff) afterCutOff(calls) else afterRanStep(calls, results)
+
+    /** A step whose calls were answered as usual: the refused-steps and repeated-failures rules. */
+    private fun afterRanStep(calls: List<Part.ToolCall>, results: List<Part.ToolResult>): ToolLoop? {
         cutOffSteps = 0
         if (results.isEmpty()) return null
         val byId = calls.associateBy { it.id }

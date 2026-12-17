@@ -286,6 +286,13 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(Fx.finished, run = RunState(notice = note.english, noticeNote = note)))
     }
 
+    /** The reply stopped at the output limit after Locus asked it to go on: not reported as finished (#524). */
+    @Test
+    fun replyCutOff() = snap("chat-reply-cut-off") {
+        val note = dev.locus.core.data.agent.RunNote.CutOff(paused = false)
+        Chat(Fx.state(Fx.finished, run = RunState(notice = note.english, noticeNote = note)))
+    }
+
     /** The one chat waiting is locked: counted, never named. */
     @Test
     fun waitingBannerLocked() = snap("chat-waiting-banner-locked") {
