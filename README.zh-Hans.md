@@ -130,19 +130,20 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/chat-code.png" alt="一条带有高亮代码、运行输出和智能体所创建文件的回复" width="200"></td>
+    <td><img src="docs/screenshots/chat-code.png" alt="一条带有高亮代码的回复，以及智能体发送的文件（紧凑列表）" width="200"></td>
+    <td><img src="docs/screenshots/coding-agent.png" alt="作为编程智能体的 Claude：计划、步骤和显示差异的权限卡片" width="200"></td>
+    <td><img src="docs/screenshots/needs-you.png" alt="首页的“需要你处理”：一个审批、一个问题、定时任务的提议及其结果" width="200"></td>
     <td><img src="docs/screenshots/subagents.png" alt="两个研究助手并行工作" width="200"></td>
-    <td><img src="docs/screenshots/terminal.png" alt="实时终端面板" width="200"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/terminal.png" alt="带标签页和附加按键的 Linux 终端" width="200"></td>
     <td><img src="docs/screenshots/browser-panel.png" alt="位于对话上方的智能体浏览器" width="200"></td>
+    <td><img src="docs/screenshots/workspace.png" alt="带 Linux、已连接文件夹和文件的工作区" width="200"></td>
+    <td><img src="docs/screenshots/model-picker.png" alt="在多个提供商、编程智能体和设备上模型之间选择模型" width="200"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/model-picker.png" alt="在多个提供商之间选择模型，包括 ChatGPT 订阅和设备上的 Gemma" width="200"></td>
-    <td><img src="docs/screenshots/integrations.png" alt="各项集成及其连接状态" width="200"></td>
-    <td><img src="docs/screenshots/activity.png" alt="把操作按运行分组的活动页面" width="200"></td>
+    <td><img src="docs/screenshots/connectors.png" alt="资料库：作为连接器的远程 MCP 服务器" width="200"></td>
     <td><img src="docs/screenshots/insights.png" alt="统计：各模型的令牌数、速度和用量" width="200"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/workspace.png" alt="工作区中的文件夹和文件，带文件类型图标" width="200"></td>
   </tr>
 </table>
 

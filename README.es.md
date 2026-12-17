@@ -130,19 +130,20 @@ Locus le da a un modelo capaz manos en tu teléfono: una shell de Linux, un nave
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/chat-code.png" alt="Una respuesta con código resaltado, su salida y el archivo que creó el agente" width="200"></td>
+    <td><img src="docs/screenshots/chat-code.png" alt="Una respuesta con código resaltado y los archivos que envió el agente, en una lista compacta" width="200"></td>
+    <td><img src="docs/screenshots/coding-agent.png" alt="Claude como agente de código: su plan, sus pasos y una tarjeta de permiso con el diff" width="200"></td>
+    <td><img src="docs/screenshots/needs-you.png" alt="Inicio: Te necesita, con una aprobación, una pregunta, la propuesta de una tarea programada y su resultado" width="200"></td>
     <td><img src="docs/screenshots/subagents.png" alt="Dos ayudantes investigadores trabajando en paralelo" width="200"></td>
-    <td><img src="docs/screenshots/terminal.png" alt="El panel del terminal en vivo" width="200"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/terminal.png" alt="El terminal de Linux con pestañas y teclas extra" width="200"></td>
     <td><img src="docs/screenshots/browser-panel.png" alt="El navegador del agente sobre el chat" width="200"></td>
+    <td><img src="docs/screenshots/workspace.png" alt="El espacio de trabajo con Linux, carpetas conectadas y archivos" width="200"></td>
+    <td><img src="docs/screenshots/model-picker.png" alt="Elegir un modelo entre proveedores, agentes de código y un modelo en el dispositivo" width="200"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/model-picker.png" alt="Elegir un modelo entre proveedores, incluidos un plan de ChatGPT y Gemma en el dispositivo" width="200"></td>
-    <td><img src="docs/screenshots/integrations.png" alt="Las integraciones y su estado de conexión" width="200"></td>
-    <td><img src="docs/screenshots/activity.png" alt="Actividad agrupando las acciones en ejecuciones" width="200"></td>
+    <td><img src="docs/screenshots/connectors.png" alt="Biblioteca: servidores MCP remotos como conectores" width="200"></td>
     <td><img src="docs/screenshots/insights.png" alt="Estadísticas: tokens, velocidad y uso por modelo" width="200"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/workspace.png" alt="Las carpetas y archivos del espacio de trabajo con iconos por tipo de archivo" width="200"></td>
   </tr>
 </table>
 
