@@ -2411,4 +2411,59 @@
     <string name="chat_report_open_issue">Open a GitHub issue</string>
     <string name="chat_reply_hidden">You hid this reply</string>
     <string name="chat_reply_show">Show</string>
+    <!-- Selecting several chats in All chats (docs/design/chat-selection.md) -->
+    <string name="chat_select_action">Select</string>
+    <string name="chat_select_close">Clear selection</string>
+    <string name="chat_select_all">Select all</string>
+    <string name="chat_select_more">More options</string>
+    <string name="chat_select_export">Export</string>
+    <string name="chat_select_selected">Selected</string>
+    <string name="chat_select_not_selected">Not selected</string>
+    <string name="chat_select_delete_body">Their history will be removed. Files in the workspace are not affected.</string>
+    <string name="chat_select_export_failed">Couldn\'t make the export. Try again.</string>
+    <string name="chat_select_export_none">There\'s nothing to export: the selected chats are locked. Unlock them first.</string>
+    <plurals name="chat_select_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="chat_select_delete_title">
+        <item quantity="one">Delete %1$d chat?</item>
+        <item quantity="other">Delete %1$d chats?</item>
+    </plurals>
+    <plurals name="chat_select_delete_working">
+        <item quantity="one">%1$d of them is working now. It\'s stopped first.</item>
+        <item quantity="other">%1$d of them are working now. They\'re stopped first.</item>
+    </plurals>
+    <plurals name="chat_select_delete_agents">
+        <item quantity="one">%1$d is a coding-agent chat. Its agent\'s session is closed.</item>
+        <item quantity="other">%1$d are coding-agent chats. Their agents\' sessions are closed.</item>
+    </plurals>
+    <plurals name="chat_select_deleted">
+        <item quantity="one">Deleted %1$d chat</item>
+        <item quantity="other">Deleted %1$d chats</item>
+    </plurals>
+    <plurals name="chat_select_export_title">
+        <item quantity="one">Export %1$d chat</item>
+        <item quantity="other">Export %1$d chats</item>
+    </plurals>
+    <plurals name="chat_select_export_locked">
+        <item quantity="one">%1$d locked chat is left out. Unlock it to export it.</item>
+        <item quantity="other">%1$d locked chats are left out. Unlock them to export them.</item>
+    </plurals>
+    <plurals name="chat_select_saved">
+        <item quantity="one">Saved %1$d file to exports in the workspace</item>
+        <item quantity="other">Saved %1$d files to exports in the workspace</item>
+    </plurals>
+    <plurals name="chat_select_pinned">
+        <item quantity="one">Pinned %1$d chat</item>
+        <item quantity="other">Pinned %1$d chats</item>
+    </plurals>
+    <plurals name="chat_select_unpinned">
+        <item quantity="one">Unpinned %1$d chat</item>
+        <item quantity="other">Unpinned %1$d chats</item>
+    </plurals>
+    <plurals name="chat_select_delete_failed">
+        <item quantity="one">Couldn\'t delete %1$d chat. Try again.</item>
+        <item quantity="other">Couldn\'t delete %1$d chats. Try again.</item>
+    </plurals>
 </resources>

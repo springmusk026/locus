@@ -27,6 +27,7 @@ import dev.locus.core.model.SetupItem
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.UtcRule
+import dev.locus.core.screenshot.Variant
 import org.junit.Rule
 import org.junit.Test
 
@@ -314,6 +315,41 @@ class HomeScreenshots : ScreenshotTest() {
     /** All chats with the locked rows. (A row's menu is a popup the screenshot steps can't settle, so it isn't drawn here.) */
     @Test
     fun allChatsLocked() = snapAfter("home-all-chats-locked", listOf(Step.Tap("All chats")), heightDp = 1400) { Home(locked, projects) }
+
+    // ---- Selecting several chats (docs/design/chat-selection.md)
+
+    /** All chats with Locus's chats, coding agents' and a locked one ("Locked chat"), for the selection. */
+    private val selectable = locked.copy(rows = locked.rows + agentRows.filter { it.agent != null }.take(2))
+
+    /** Long-press a running chat, then tap a locked one and an agent's: the bar counts 3, the rows show their checks. */
+    private val selectSteps = listOf(
+        Step.Tap("All chats"),
+        Step.LongPress("Book a table"),
+        Step.Tap("Locked chat", index = 1),
+        Step.Tap("Migrate the build"),
+    )
+
+    @Test
+    fun allChatsSelected() = snapAfter("home-all-chats-selected", selectSteps, heightDp = 1500) { Home(selectable, projects) }
+
+    /** Delete for the selection: the count, the working chats stopped first, the agent's session closed. */
+    @Test
+    fun allChatsSelectedDelete() = snapAfter("home-select-delete", selectSteps + Step.Tap("Delete"), heightDp = 1500) { Home(selectable, projects) }
+
+    /** Export for the selection: the locked chat left out, the formats with Share. */
+    @Test
+    fun allChatsSelectedExport() = snapAfter(
+        "home-select-export", selectSteps + Step.Tap("Export"), heightDp = 1500, variants = Variant.entries - Variant.Font200,
+    ) { Home(selectable, projects) }
+
+    /**
+     * The export sheet at 200% font, drawn on its own: there Export is under More, a popup menu the screenshot steps
+     * can't settle.
+     */
+    @Test
+    fun selectExportLargeFont() = snap("home-select-export-large", heightDp = 1200, variants = listOf(Variant.Font200)) {
+        ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {})
+    }
 
     // ---- Needs you (docs/design/needs-you.md)
 
