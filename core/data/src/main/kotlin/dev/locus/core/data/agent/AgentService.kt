@@ -36,6 +36,9 @@ import javax.inject.Inject
  * Keeps the process alive while an agent task runs, and lets the user approve or deny tool calls,
  * and answer the agent's questions (`ask_user`), from notifications while the app is in the background.
  *
+ * While a run works it also holds a partial wake lock ([RunWakeLock]): the foreground service keeps the
+ * process alive, not the CPU awake with the screen off.
+ *
  * Uses the `specialUse` foreground service type: the agent work is user-initiated and open-ended,
  * which no predefined type describes, and `dataSync` is capped at 6 hours a day on Android 15+.
  */
@@ -81,6 +84,15 @@ class AgentService : LifecycleService() {
                     lock = lock,
                 )
             }.distinctUntilChanged().collectLatest { model -> refreshNotifications(model.appVisible) }
+        }
+        // The CPU stays awake with the screen off while a run works (docs/design/stay-awake.md). Cancelled with
+        // the service, which releases the lock; a process that dies takes its wake locks with it.
+        lifecycleScope.launch {
+            RunWakeLock(AndroidWakeLock(this@AgentService)).holdWhile(
+                combine(runner.states, external.active) { states, active -> runNeedsCpu(runner.activeCount, active.size, states.values) },
+                // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
+                stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values) },
+            )
         }
     }
 

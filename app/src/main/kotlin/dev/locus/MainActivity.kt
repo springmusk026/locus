@@ -278,6 +278,8 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock) 
     RestoreNotice()
     IntegrityNotice()
     StorageNotice()
+    // The on-device engine took Locus down last time: said once, with what Locus did (GPU off for that model).
+    dev.locus.feature.settings.ondevice.EngineStopNotice()
     SavedKeysReset()
     ShareFailures(share)
     // Never Play's own update prompt during setup.

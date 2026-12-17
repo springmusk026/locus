@@ -52,7 +52,9 @@ wall-clock budget of **8 minutes**, on top of its step limit.
   period would add a second scheduling path for a few minutes of quota that runs out in the background
   anyway.
 - **Not long-running:** a scheduled run starts in the background almost every time, where
-  `setForeground` throws on Android 12+ unless the user turned off battery optimisation for Locus. A
+  `setForeground` throws on Android 12+ unless the user turned off battery optimisation for Locus
+  (Settings → Battery & heat → Battery optimisation shows the state and opens Android's page;
+  docs/design/stay-awake.md). A
   foreground run would then be the exception, and on Android 16 it still counts against the job quota.
   Two kinds of run with different limits would be harder to explain than one predictable one.
 - **8 minutes:** it leaves two minutes before WorkManager's ten to record the outcome, notify and

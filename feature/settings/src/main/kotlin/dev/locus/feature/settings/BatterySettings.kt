@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +33,7 @@ import dev.locus.core.model.NetworkKind
 import dev.locus.core.model.PowerSettings
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.model.ThermalLevel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -39,16 +41,27 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Settings → Battery & heat: the phone's conditions now, and what Locus does about them. */
-data class BatteryUiState(val now: DeviceState = DeviceState(), val power: PowerSettings = PowerSettings())
+/**
+ * Settings → Battery & heat: the phone's conditions now, and what Locus does about them. [unrestricted] is
+ * whether Android's battery optimisation leaves Locus alone ([BatteryOptimisation]); null until read.
+ */
+data class BatteryUiState(val now: DeviceState = DeviceState(), val power: PowerSettings = PowerSettings(), val unrestricted: Boolean? = null)
 
 @HiltViewModel
 class BatteryViewModel @Inject constructor(
     private val settings: SettingsRepository,
     conditions: DeviceConditions,
+    private val optimisation: BatteryOptimisation,
 ) : ViewModel() {
-    val state: StateFlow<BatteryUiState> = combine(conditions.state, settings.settings) { now, s -> BatteryUiState(now, s.power) }
+    private val unrestricted = MutableStateFlow<Boolean?>(null)
+
+    val state: StateFlow<BatteryUiState> = combine(conditions.state, settings.settings, unrestricted) { now, s, free -> BatteryUiState(now, s.power, free) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BatteryUiState(conditions.state.value))
+
+    /** Reads the battery optimisation state again: on every return to the page, so a change made in Android's settings shows. */
+    fun refreshOptimisation() {
+        unrestricted.value = optimisation.unrestricted()
+    }
 
     fun update(transform: (PowerSettings) -> PowerSettings) = viewModelScope.launch { settings.setPower(transform) }
 }
@@ -56,6 +69,10 @@ class BatteryViewModel @Inject constructor(
 @Composable
 internal fun BatteryRoute(onBack: () -> Unit, viewModel: BatteryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshOptimisation()
+        onPauseOrDispose {}
+    }
     BatterySettings(state, onBack, viewModel::update)
 }
 
@@ -107,6 +124,10 @@ internal fun BatterySettings(state: BatteryUiState, onBack: () -> Unit, onChange
                 )
             }
         }
+        // Right under "now": the one setting outside Locus that decides whether long runs survive the screen going off.
+        item { SectionLabel(stringResource(R.string.settings_battery_background_section), SectionPadding) }
+        item { BatteryOptimisationRow(state.unrestricted) }
+        item { SectionNote(stringResource(R.string.settings_battery_optimisation_note), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_battery_hot_section), SectionPadding) }
         item {
             CardGroup {

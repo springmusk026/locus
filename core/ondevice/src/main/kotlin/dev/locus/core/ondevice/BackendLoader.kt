@@ -3,22 +3,28 @@ package dev.locus.core.ondevice
 /** The compute backend an engine was actually created with. */
 enum class Accelerator { GPU, CPU }
 
-/** An engine and the backend it really runs on. [gpuFailure] is set when GPU was tried first and failed. */
-data class LoadedBackend<E>(val engine: E, val backend: Accelerator, val gpuFailure: String?)
+/**
+ * An engine and the backend it really runs on. [gpuFailure] is set when GPU was tried first and failed;
+ * [gpuSkipped] when GPU wasn't tried, because it stopped Locus before ([NativeCrashGuard]).
+ */
+data class LoadedBackend<E>(val engine: E, val backend: Accelerator, val gpuFailure: String?, val gpuSkipped: Boolean = false)
 
 /** Both backends failed. The message carries both reasons so the user sees why. */
 class BackendLoadException(val gpuReason: String, val cpuReason: String, cause: Throwable) :
     Exception("GPU: $gpuReason; CPU: $cpuReason", cause)
 
 /**
- * Tries GPU, then CPU, and reports which one worked. The backend is taken from the call that
+ * Tries GPU, then CPU (only CPU with skipGpu), and reports which one worked. The backend is taken from the call that
  * succeeded, never assumed: if GPU creation throws, the result says CPU and keeps GPU's reason.
  * [create] must fully initialise the engine (and free it if initialisation fails) so a GPU that
  * fails late is still caught here.
  */
 object BackendLoader {
 
-    fun <E> load(create: (Accelerator) -> E): LoadedBackend<E> {
+    fun <E> load(skipGpu: Boolean = false, create: (Accelerator) -> E): LoadedBackend<E> =
+        if (skipGpu) cpuOnly(create) else gpuFirst(create)
+
+    private fun <E> gpuFirst(create: (Accelerator) -> E): LoadedBackend<E> {
         val gpuError = try {
             return LoadedBackend(create(Accelerator.GPU), Accelerator.GPU, gpuFailure = null)
         } catch (e: Throwable) {
@@ -32,6 +38,13 @@ object BackendLoader {
             rethrowFatal(e)
             throw BackendLoadException(gpuReason, reason(e), e)
         }
+    }
+
+    private fun <E> cpuOnly(create: (Accelerator) -> E): LoadedBackend<E> = try {
+        LoadedBackend(create(Accelerator.CPU), Accelerator.CPU, gpuFailure = null, gpuSkipped = true)
+    } catch (e: Throwable) {
+        rethrowFatal(e)
+        throw BackendLoadException(GPU_SKIPPED, reason(e), e)
     }
 
     /**
@@ -51,4 +64,7 @@ object BackendLoader {
     }
 
     const val MAX_REASON = 120
+
+    /** GPU's part of a [BackendLoadException] when it wasn't tried. */
+    const val GPU_SKIPPED = "not tried (it stopped Locus before)"
 }
