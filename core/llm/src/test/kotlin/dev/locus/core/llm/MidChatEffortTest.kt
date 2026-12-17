@@ -40,6 +40,11 @@ import kotlin.test.assertTrue
  * breakpoint stays byte for byte the same.
  */
 class MidChatEffortTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     @BeforeTest
     @AfterTest
     fun reset() = MidChatEffort.clearRejections()

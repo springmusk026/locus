@@ -127,6 +127,13 @@ sealed interface ChatEvent {
     data class Completed(val turn: AssistantTurn) : ChatEvent
 
     /**
+     * What the request has used so far, before it completes (Anthropic's `message_start` reports the whole input). The
+     * agent loop counts it when the attempt fails after this, since the provider bills it all the same (#529); a
+     * completed turn's own [AssistantTurn.usage] replaces it.
+     */
+    data class UsageSoFar(val usage: dev.locus.core.model.TokenUsage) : ChatEvent
+
+    /**
      * The provider refused the request's strict tool schemas, and the adapter sent it once more without strict
      * ([StrictFallback]); what follows is that request's reply. The agent loop keeps strict off for the chat.
      */

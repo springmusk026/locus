@@ -51,8 +51,10 @@ class OpenAiResponsesModel(
     override val format = if (chatGpt) ApiFormat.CHATGPT else ApiFormat.OPENAI_RESPONSES
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
-        var withReasoning = true
-        var withCacheKey = request.cacheKey != null
+        // Settings this provider and model refused before are left out from the start (RejectedFields, #528).
+        val level = config.effort.trim()
+        var withReasoning = !RejectedFields.refused(config, RejectedFields.Field.REASONING, level)
+        var withCacheKey = request.cacheKey != null && !RejectedFields.refused(config, RejectedFields.Field.CACHE_KEY)
         // Effort changes as configuration_update items (MidChatEffort): what this chat's earlier requests sent.
         var plan = midChatPlan(request)
         // The system prompt as the first developer input item (SystemPlacement): what this chat's earlier requests did.
@@ -98,6 +100,7 @@ class OpenAiResponsesModel(
                         return@execute
                     }
                     if (withCacheKey && "prompt_cache_key" in body) {
+                        RejectedFields.reject(config, RejectedFields.Field.CACHE_KEY)
                         withCacheKey = false
                         retryWithout = true
                         return@execute
@@ -105,6 +108,7 @@ class OpenAiResponsesModel(
                     // Only when the error is about the reasoning settings (refusesReasoningField), not one that
                     // just mentions a replayed reasoning item: dropping them then would fail again or lose it.
                     if (withReasoning && refusesReasoningField(body)) {
+                        RejectedFields.reject(config, RejectedFields.Field.REASONING, level)
                         withReasoning = false
                         retryWithout = true
                         return@execute
@@ -409,7 +413,7 @@ class OpenAiResponsesModel(
                         } else {
                             // view_image: the text, then the images, in the output itself (docs/design/view-image.md).
                             putJsonArray("output") {
-                                add(inputText(text))
+                                add(inputText(EmptyContent.toolOutput(text)))
                                 result.images.forEach { a -> add(inputImage(a)) }
                             }
                         }

@@ -255,6 +255,26 @@ without it, or ask them to turn it on." They are tool results, not the system pr
 Tests: `ToolLoopGuardTest` (core/agent), `ChatOnlyChatsTest` (core/data), `SmallModelsTest`
 (core/model), `GgufCatalogTest.tinyModelsAreChatOnly`, and `ChatOnlyMigrationTest`.
 
+## Reasoning sent back on Chat Completions (#527, checked 2026-12-17)
+
+Interleaved-thinking models reason between tool calls and expect that reasoning back on the assistant message that made
+the calls. The Chat Completions adapter keeps it on the turn (`rawPayload`, `ChatReasoning`) and sends it back, but only
+to the host and model that wrote it, and only on hosts whose docs ask for it:
+
+| Host | Field sent back | What the docs say |
+|---|---|---|
+| DeepSeek (`api.deepseek.com`) | `reasoning_content` | With `tools`, "the `reasoning_content` must be fully passed back to the API in all subsequent requests … even for turns where the model did not perform a tool call"; otherwise a 400 ([thinking mode](https://api-docs.deepseek.com/guides/thinking_mode)). Without tools it is ignored. |
+| Kimi / Moonshot (`api.moonshot.ai`, `.cn`) | `reasoning_content` | In multi-step tool calls, "pass the complete assistant message back as-is, including `reasoning_content`" ([thinking models](https://platform.kimi.ai/docs/guide/use-thinking-models)) |
+| OpenRouter | `reasoning_details` (joined chunk by chunk, by `index`), else the `reasoning` string | "Preserving reasoning blocks is useful specifically for tool calling"; the sequence must match what the model produced ([reasoning tokens](https://openrouter.ai/docs/use-cases/reasoning-tokens)) |
+| Alibaba DashScope | `reasoning_content` | Refuses a thinking-mode tool-call turn without it (reported for Kimi there; not in DashScope's own docs) |
+
+Elsewhere nothing is kept or sent: the field isn't documented there, and Groq refuses unknown message properties. The
+catalogue's `interleaved` field (models.dev) isn't read: the host decides, since the same model on another host may not
+take the field. A server that refuses it anyway gets the request without it, remembered until restart
+(`RejectedFields.Field.REASONING_REPLAY`). A backup model or a switched model gets the turn without the reasoning. Not
+yet checked with a live key on each host. Not handled: DeepSeek after a mid-chat switch from another model, whose
+earlier turns have no `reasoning_content` to send.
+
 ## Not done
 
 - **Structured output** is modelled and checked, but no chat request asks for it yet.

@@ -283,13 +283,17 @@ class AnthropicChatModel(
                 Role.TOOL -> append("user", message.toolResults.map { result ->
                     buildJsonObject {
                         put("type", "tool_result")
-                        put("tool_use_id", result.callId)
+                        put("tool_use_id", WireIds.anthropic(result.callId))
+                        // An empty error result (a tool that failed with no message) is refused, and a blank text block
+                        // always is: "(no output)" instead, as the other adapters send (#526). An empty ordinary result
+                        // is accepted and goes as it always did, so stored chats keep their bytes.
+                        val text = if (result.isError || result.images.isNotEmpty()) EmptyContent.toolOutput(result.content) else result.content
                         if (result.images.isEmpty()) {
-                            put("content", result.content)
+                            put("content", text)
                         } else {
                             // view_image: the text, then the images, as one tool_result (docs/design/view-image.md).
                             putJsonArray("content") {
-                                add(textBlock(result.content))
+                                add(textBlock(text))
                                 result.images.forEach { add(attachmentBlock(it)) }
                             }
                         }
@@ -299,14 +303,14 @@ class AnthropicChatModel(
                 Role.ASSISTANT -> {
                     val raw = message.rawPayload
                     if (message.format == ApiFormat.ANTHROPIC_MESSAGES && raw != null) {
-                        append("assistant", LlmJson.parseToJsonElement(raw).jsonArray)
+                        append("assistant", WireIds.anthropicBlocks(LlmJson.parseToJsonElement(raw).jsonArray))
                     } else {
                         append("assistant", buildList {
                             if (message.text.isNotBlank()) add(textBlock(message.text))
                             message.toolCalls.forEach { call ->
                                 add(buildJsonObject {
                                     put("type", "tool_use")
-                                    put("id", call.id)
+                                    put("id", WireIds.anthropic(call.id))
                                     put("name", call.name)
                                     put("input", parseObjectOrEmpty(call.argumentsJson))
                                 })
@@ -428,7 +432,11 @@ class AnthropicChatModel(
 
         fun handle(event: JsonObject): ChatEvent? {
             when (event.string("type")) {
-                "message_start" -> mergeUsage((event["message"] as? JsonObject)?.get("usage") as? JsonObject)
+                "message_start" -> {
+                    mergeUsage((event["message"] as? JsonObject)?.get("usage") as? JsonObject)
+                    // The input is billed from here on, even if the stream breaks before the end (#529).
+                    return usage?.let { ChatEvent.UsageSoFar(usageOf(it)) }
+                }
                 "content_block_start" -> {
                     val index = event.int("index") ?: return null
                     val block = event["content_block"]?.jsonObject ?: return null

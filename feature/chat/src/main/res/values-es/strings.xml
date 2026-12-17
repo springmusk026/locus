@@ -158,6 +158,36 @@
         <item quantity="many">Se resumieron %1$d mensajes anteriores para liberar contexto.</item>
         <item quantity="other">Se resumieron %1$d mensajes anteriores para liberar contexto.</item>
     </plurals>
+    <plurals name="chat_run_tool_loop_refused">
+        <item quantity="one">Se detuvo: este modelo siguió llamando a herramientas que no puede usar en este chat (%1$d vez seguida). Cambia a un modelo más grande o activa las herramientas en el menú de herramientas.</item>
+        <item quantity="many">Se detuvo: este modelo siguió llamando a herramientas que no puede usar en este chat (%1$d veces seguidas). Cambia a un modelo más grande o activa las herramientas en el menú de herramientas.</item>
+        <item quantity="other">Se detuvo: este modelo siguió llamando a herramientas que no puede usar en este chat (%1$d veces seguidas). Cambia a un modelo más grande o activa las herramientas en el menú de herramientas.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_refused_task">
+        <item quantity="one">Se detuvo: el modelo siguió llamando a herramientas que esta tarea no puede usar, y se rechazaron %1$d vez seguida. Edita la tarea para que necesite menos herramientas o elige un modelo más capaz.</item>
+        <item quantity="many">Se detuvo: el modelo siguió llamando a herramientas que esta tarea no puede usar, y se rechazaron %1$d veces seguidas. Edita la tarea para que necesite menos herramientas o elige un modelo más capaz.</item>
+        <item quantity="other">Se detuvo: el modelo siguió llamando a herramientas que esta tarea no puede usar, y se rechazaron %1$d veces seguidas. Edita la tarea para que necesite menos herramientas o elige un modelo más capaz.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit">
+        <item quantity="one">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d vez seguida, así que no se ejecutó nada. Pide el trabajo por partes más pequeñas (un archivo grande por secciones) o cambia a un modelo con un límite de salida mayor.</item>
+        <item quantity="many">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d veces seguidas, así que no se ejecutó nada. Pide el trabajo por partes más pequeñas (un archivo grande por secciones) o cambia a un modelo con un límite de salida mayor.</item>
+        <item quantity="other">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d veces seguidas, así que no se ejecutó nada. Pide el trabajo por partes más pequeñas (un archivo grande por secciones) o cambia a un modelo con un límite de salida mayor.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit_task">
+        <item quantity="one">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d vez seguida, así que no se ejecutó nada. Edita la tarea para que haga el trabajo por partes más pequeñas o elige un modelo con un límite de salida mayor.</item>
+        <item quantity="many">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d veces seguidas, así que no se ejecutó nada. Edita la tarea para que haga el trabajo por partes más pequeñas o elige un modelo con un límite de salida mayor.</item>
+        <item quantity="other">Se detuvo: la respuesta del modelo alcanzó su límite de salida en medio de una llamada a una herramienta %1$d veces seguidas, así que no se ejecutó nada. Edita la tarea para que haga el trabajo por partes más pequeñas o elige un modelo con un límite de salida mayor.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated">
+        <item quantity="one">Se detuvo: este modelo repitió la misma llamada fallida a %2$s %1$d vez. Reformula la petición o cambia a un modelo más grande.</item>
+        <item quantity="many">Se detuvo: este modelo repitió la misma llamada fallida a %2$s %1$d veces. Reformula la petición o cambia a un modelo más grande.</item>
+        <item quantity="other">Se detuvo: este modelo repitió la misma llamada fallida a %2$s %1$d veces. Reformula la petición o cambia a un modelo más grande.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated_task">
+        <item quantity="one">Se detuvo: el modelo siguió fallando la misma llamada a %2$s (%1$d vez seguida). Edita la tarea o elige un modelo más capaz.</item>
+        <item quantity="many">Se detuvo: el modelo siguió fallando la misma llamada a %2$s (%1$d veces seguidas). Edita la tarea o elige un modelo más capaz.</item>
+        <item quantity="other">Se detuvo: el modelo siguió fallando la misma llamada a %2$s (%1$d veces seguidas). Edita la tarea o elige un modelo más capaz.</item>
+    </plurals>
     <plurals name="chat_run_step_limit">
         <item quantity="one">Se detuvo tras %1$d paso. Envía un mensaje para continuar.</item>
         <item quantity="many">Se detuvo tras %1$d pasos. Envía un mensaje para continuar.</item>

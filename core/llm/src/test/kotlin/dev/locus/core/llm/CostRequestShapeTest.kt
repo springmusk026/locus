@@ -33,6 +33,11 @@ import kotlin.test.assertTrue
  * billing, cache writes, the compaction trigger below a price step, cache lifetimes and effort fields.
  */
 class CostRequestShapeTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val messages = listOf(Message("m1", "c", Role.USER, listOf(Part.Text("hi")), 0))
     private val done = sse(
         "message_start" to """{"type":"message_start","message":{"id":"msg_1","role":"assistant","content":[],"usage":{"input_tokens":10,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}""",

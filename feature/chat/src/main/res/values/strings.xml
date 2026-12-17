@@ -156,6 +156,30 @@
         <item quantity="one">Summarised %1$d earlier messages to free up context.</item>
         <item quantity="other">Summarised %1$d earlier messages to free up context.</item>
     </plurals>
+    <plurals name="chat_run_tool_loop_refused">
+        <item quantity="one">Stopped: this model kept calling tools it can\'t use in this chat (%1$d time in a row). Switch to a larger model, or turn tools on in the tools menu.</item>
+        <item quantity="other">Stopped: this model kept calling tools it can\'t use in this chat (%1$d times in a row). Switch to a larger model, or turn tools on in the tools menu.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_refused_task">
+        <item quantity="one">Stopped: the model kept calling tools this task can\'t use, and they were refused %1$d time in a row. Edit the task so it needs fewer tools, or pick a more capable model for it.</item>
+        <item quantity="other">Stopped: the model kept calling tools this task can\'t use, and they were refused %1$d times in a row. Edit the task so it needs fewer tools, or pick a more capable model for it.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit">
+        <item quantity="one">Stopped: the model\'s reply hit its output limit in the middle of a tool call %1$d time in a row, so nothing ran. Ask for the work in smaller parts (a big file a section at a time), or switch to a model with a larger output limit.</item>
+        <item quantity="other">Stopped: the model\'s reply hit its output limit in the middle of a tool call %1$d times in a row, so nothing ran. Ask for the work in smaller parts (a big file a section at a time), or switch to a model with a larger output limit.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_output_limit_task">
+        <item quantity="one">Stopped: the model\'s reply hit its output limit in the middle of a tool call %1$d time in a row, so nothing ran. Edit the task so it does the work in smaller parts, or pick a model with a larger output limit.</item>
+        <item quantity="other">Stopped: the model\'s reply hit its output limit in the middle of a tool call %1$d times in a row, so nothing ran. Edit the task so it does the work in smaller parts, or pick a model with a larger output limit.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated">
+        <item quantity="one">Stopped: this model repeated the same failing call to %2$s %1$d time. Rephrase the request, or switch to a larger model.</item>
+        <item quantity="other">Stopped: this model repeated the same failing call to %2$s %1$d times. Rephrase the request, or switch to a larger model.</item>
+    </plurals>
+    <plurals name="chat_run_tool_loop_repeated_task">
+        <item quantity="one">Stopped: the model kept failing the same call to %2$s (%1$d time in a row). Edit the task, or pick a more capable model for it.</item>
+        <item quantity="other">Stopped: the model kept failing the same call to %2$s (%1$d times in a row). Edit the task, or pick a more capable model for it.</item>
+    </plurals>
     <plurals name="chat_run_step_limit">
         <item quantity="one">Stopped after %1$d steps. Send a message to continue.</item>
         <item quantity="other">Stopped after %1$d steps. Send a message to continue.</item>

@@ -34,6 +34,11 @@ import kotlin.test.assertTrue
  * that hosts without documented support get nothing, and how cache usage is read back.
  */
 class ChatCompletionsCachingTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val done = sse(null to """{"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}""", null to "[DONE]")
     private val tools = listOf(ToolSpec("read_file", "Reads a file", JsonObject(mapOf("type" to JsonPrimitive("object")))))
     private val key = PromptCacheKey.forChat("chat-42")

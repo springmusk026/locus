@@ -27,6 +27,11 @@ import kotlin.test.assertTrue
  * what a mid-stream error keeps and when a 400 is retried without reasoning (#308).
  */
 class StreamEndTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private val request = ChatRequest("sys", listOf(Message("m", "c", Role.USER, listOf(Part.Text("hi")), 0)), emptyList())
 
     private val chatConfig = ProviderConfig("p", "vLLM", ApiFormat.OPENAI_CHAT, "http://192.168.1.5:8000/v1", "m")

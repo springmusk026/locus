@@ -8,6 +8,11 @@ import kotlin.test.assertTrue
 
 /** Each provider's "doesn't fit the context window" error, as documented or observed (see [ContextOverflow]). */
 class ContextOverflowTest {
+    /** Refusals are remembered per provider until restart (RejectedFields): each test starts from none. */
+    @kotlin.test.BeforeTest
+    @kotlin.test.AfterTest
+    fun forgetRefusals() = RejectedFields.clear()
+
     private fun kind(status: Int, body: String) = httpError("P", status, body).kind
 
     @Test

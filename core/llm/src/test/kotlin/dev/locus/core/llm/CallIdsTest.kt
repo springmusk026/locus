@@ -31,4 +31,14 @@ class CallIdsTest {
         val calls = listOf(Part.ToolCall("toolu_1", "a", "{}"), Part.ToolCall("toolu_2", "b", "{}"))
         assertEquals(calls, CallIds.unique(calls, setOf("toolu_0")))
     }
+
+    @Test
+    fun `on-device ids are nine letters or digits, different per reply (#587)`() {
+        val a = CallIds.alnumReplyPrefix()
+        val b = CallIds.alnumReplyPrefix()
+        kotlin.test.assertNotEquals(a, b)
+        val ids = (1..70).map { CallIds.alnumId(a, it) }
+        ids.forEach { kotlin.test.assertTrue(Regex("^[a-zA-Z0-9]{9}$").matches(it), it) }
+        kotlin.test.assertEquals(ids.size, ids.toSet().size)
+    }
 }

@@ -251,6 +251,9 @@ interface SubagentBackend {
 
     /** Helper [state] had a summary written in the background that it didn't use; it was billed, for the usage log. */
     fun summaryUnused(state: SubagentState, event: AgentEvent.SummaryUnused) {}
+
+    /** Helper [state] had an attempt fail after the provider billed it ([AgentEvent.AttemptBilled]), for the usage log. */
+    fun attemptBilled(state: SubagentState, event: AgentEvent.AttemptBilled) {}
 }
 
 /**
@@ -750,6 +753,11 @@ class SubagentEngine(
                     event.usage?.let { count(it, model = null) }
                     backend.summaryUnused(run.state, event)
                 }
+                is AgentEvent.AttemptBilled -> {
+                    // A failed attempt the provider billed (#529): it counts too.
+                    count(event.usage, event.model)
+                    backend.attemptBilled(run.state, event)
+                }
                 is AgentEvent.Finished -> outcome = event.outcome
                 else -> Unit
             }
@@ -764,16 +772,18 @@ class SubagentEngine(
                     run.progress.called(c)
                 }
             }
-            m.usage?.let { u ->
-                val total = count(u, m.reply?.model)
-                if (total >= limits.tokenBudget) overBudget = true
-            }
+            m.usage?.let { u -> count(u, m.reply?.model) }
         }
 
-        /** Adds a request's [usage] to the run's and the turn's tokens and to its cost; returns the run's total. */
+        /**
+         * Adds a request's [usage] to the run's and the turn's tokens and to its cost; returns the run's total. Every
+         * request checks the helper's limit, a summary's too (often its largest), so the run ends after its current
+         * step rather than at its next counted reply (#529).
+         */
         private fun count(usage: dev.locus.core.model.TokenUsage, model: String?): Long {
             val used = TaskBudget.budgetTokens(usage)
             val total = run.tokens.addAndGet(used)
+            if (total >= limits.tokenBudget) overBudget = true
             turn.tokens.addAndGet(used)
             run.spent(usage, model)
             // Shown as the helper's running total; the budget is per run (a continuation gets a fresh one).
