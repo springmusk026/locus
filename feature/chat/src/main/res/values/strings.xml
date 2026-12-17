@@ -211,8 +211,6 @@
     </plurals>
 
     <!-- ChangesCard -->
-    <string name="chat_changes_hide_files">Hide files</string>
-    <string name="chat_changes_show_files">Show files</string>
     <string name="chat_changes_expanded">Expanded</string>
     <string name="chat_changes_collapsed">Collapsed</string>
     <plurals name="chat_changes_lines_added">
@@ -225,8 +223,16 @@
     <string name="chat_changes_blocked_files">The diff still shows every line that changed. Open it to put the files back by hand, or ask Locus in this chat to change them back.</string>
     <string name="chat_changes_show_diff">Show diff and history</string>
     <string name="chat_changes_last_changed">last changed %1$s</string>
-    <string name="chat_changes_undone_description">undone</string>
     <string name="chat_changes_undone">Undone</string>
+    <string name="chat_changes_tag_new">New</string>
+    <string name="chat_changes_tag_modified">Modified</string>
+    <string name="chat_changes_tag_deleted">Deleted</string>
+    <string name="chat_changes_tag_moved">Moved here</string>
+    <string name="chat_changes_tag_moved_away">Moved away</string>
+    <string name="chat_changes_tag_copied">Copied here</string>
+    <string name="chat_changes_tag_binary">Binary</string>
+    <string name="chat_changes_tag_folder">Folder</string>
+    <string name="chat_changes_open_file">Open file</string>
     <string name="chat_changes_undo">Undo</string>
     <string name="chat_changes_you_undid">You undid this change.</string>
     <string name="chat_changes_cannot_undo">The earlier version is no longer in the workspace trash, so this can\'t be undone.</string>
@@ -2115,8 +2121,17 @@
     <string name="external_permission_allow">Allow</string>
     <string name="external_permission_deny">Deny</string>
     <string name="external_composer_placeholder">Message %1$s</string>
-    <string name="external_composer_busy">%1$s is working. Your next message can go when it\'s done.</string>
+    <string name="external_composer_busy">%1$s is working. Messages you send now go when it\'s done.</string>
     <string name="external_not_sent">Not sent</string>
+    <string name="external_queued_turn">Goes when %1$s is done</string>
+    <string name="external_queued_start">Goes when %1$s is ready</string>
+    <string name="external_queued_steered">%1$s reads this after its current step</string>
+    <string name="external_queued_remove">Remove</string>
+    <string name="external_queued_send_now">Send now</string>
+    <string name="external_queued_stop_send">Stop &amp; send</string>
+    <string name="external_queued_description">Queued %1$d of %2$d: %3$s. %4$s</string>
+    <string name="external_queued_announce">Queued for %1$s</string>
+    <string name="external_sent_announce">Sent to %1$s</string>
     <string name="external_unsent">Your message didn\'t reach %1$s.</string>
     <string name="external_link_remote">%1$s is on %2$s, so it can\'t be opened on this phone.</string>
     <string name="external_link_unreachable">Locus can\'t open %1$s: only files in the workspace open here.</string>

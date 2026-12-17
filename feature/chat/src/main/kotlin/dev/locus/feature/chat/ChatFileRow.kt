@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -57,25 +58,57 @@ import kotlinx.coroutines.withContext
  * rest ([fileMenu]). TalkBack reads the row as one item, with the menu's actions as its custom actions.
  * A file that isn't there opens its menu instead, where Copy path still is.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatFileRow(file: ChatFile, items: List<FileMenuItem>, onOpen: () -> Unit, modifier: Modifier = Modifier, thumbnail: Boolean = true) {
+    FileListRow(
+        name = file.name,
+        subtitle = fileSubtitle(file),
+        label = fileRowLabel(file),
+        items = items,
+        // A file that isn't there has nothing to open: a tap opens its menu.
+        onClick = onOpen.takeIf { file.ready },
+        clickLabel = stringResource(R.string.chat_sentfile_open_named, file.name),
+        modifier = modifier,
+        // Nothing to do yet (a saved file still being looked up has no menu): no action to announce.
+        enabled = file.ready || items.isNotEmpty(),
+    ) { FileLeading(file, thumbnail) }
+}
+
+/**
+ * The row both file lists share (a reply's files, [ChatFileRow]; a turn's changes, `ChangeFileRow`):
+ * [leading] (the type's icon), the [name] on one line cut in the middle so the extension shows, one
+ * quiet [subtitle] line, and a ⋮ with [items]. A tap runs [onClick] ([clickLabel] for TalkBack), or
+ * opens the menu when there's none; a long press opens the menu. TalkBack reads the row as one stop:
+ * [label], the tap, and the menu's items as its custom actions. At a large font the name and its line
+ * wrap to two lines rather than being cut to a few letters.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FileListRow(
+    name: String,
+    subtitle: AnnotatedString,
+    label: String,
+    items: List<FileMenuItem>,
+    onClick: (() -> Unit)?,
+    clickLabel: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    nameStyle: TextStyle = LocusType.rowTitle,
+    leading: @Composable () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
-    // At a large font the name and its line wrap to a second line rather than being cut to a few letters.
     val lines = if (dev.locus.core.ui.largeFont()) 2 else 1
-    val more = stringResource(R.string.chat_sentfile_more, file.name)
-    val label = fileRowLabel(file)
+    val more = stringResource(R.string.chat_sentfile_more, name)
     Row(
         modifier.fillMaxWidth().heightIn(min = Sizes.row)
             .combinedClickable(
-                // Nothing to do yet (a saved file still being looked up has no menu): no action to announce.
-                enabled = file.ready || items.isNotEmpty(),
-                onClickLabel = if (file.ready) stringResource(R.string.chat_sentfile_open_named, file.name) else more,
+                enabled = enabled,
+                onClickLabel = if (onClick != null) clickLabel else more,
                 onLongClickLabel = more,
                 onLongClick = { menu = true }.takeIf { items.isNotEmpty() },
-                onClick = { if (file.ready) onOpen() else if (items.isNotEmpty()) menu = true },
+                onClick = { if (onClick != null) onClick() else if (items.isNotEmpty()) menu = true },
             )
-            // One stop for TalkBack: the row's label, Open on a double tap, the menu's actions as custom actions.
+            // One stop for TalkBack: the row's label, the tap on a double tap, the menu's actions as custom actions.
             .clearAndSetSemantics {
                 contentDescription = label
                 customActions = items.map { item -> CustomAccessibilityAction(item.label) { item.run(); true } }
@@ -83,11 +116,11 @@ internal fun ChatFileRow(file: ChatFile, items: List<FileMenuItem>, onOpen: () -
             .padding(start = Spacing.md, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FileLeading(file, thumbnail)
+        leading()
         Column(Modifier.weight(1f).padding(start = Spacing.md)) {
             // On one line, cut in the middle, so the extension (what kind of file it is) always shows.
-            Text(file.name, style = LocusType.rowTitle, maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-            SupportingText(fileSubtitle(file), style = LocusType.rowSupporting, maxLines = lines)
+            Text(name, style = nameStyle, maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+            SupportingText(subtitle, style = LocusType.rowSupporting, maxLines = lines)
         }
         if (items.isNotEmpty()) {
             Box {

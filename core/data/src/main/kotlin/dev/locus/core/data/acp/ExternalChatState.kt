@@ -133,8 +133,30 @@ data class ExternalChatState(
      * rather than showing an empty chat. False once session/load (or resume, or a new session) has answered.
      */
     val earlier: Boolean = false,
+    /**
+     * Messages sent while the agent worked, in order ([ExternalQueued]): they go as one prompt when the turn ends with
+     * end_turn, or join it with Send now ([steering]).
+     */
+    val queue: List<ExternalQueued> = emptyList(),
+    /**
+     * The queue doesn't go by itself: the turn was stopped, failed, refused, hit a limit or the agent ended, or Locus
+     * restarted. The dock says how many weren't sent, with Send and Discard.
+     */
+    val queueHeld: Boolean = false,
+    /** How the running agent takes a message mid-turn; [ExternalSteering.NONE] when it doesn't (or isn't running). */
+    val steering: ExternalSteering = ExternalSteering.NONE,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
+
+    /**
+     * Send now can steer: a turn runs, the agent takes steering, and it isn't asking anything (steering into a pending
+     * permission or question wedged an agent, t3code #44729): then Send now stops the turn and sends instead.
+     */
+    val canSteer: Boolean
+        get() = working && steering != ExternalSteering.NONE && permissions.isEmpty() && questions.none { it.waiting } && (phase as? ExternalPhase.Working)?.stopping != true
+
+    /** Whether Send now steers [queued] into the turn ([canSteer]; Kiro takes text only), rather than Stop & send. */
+    fun steers(queued: ExternalQueued): Boolean = canSteer && (steering == ExternalSteering.STEERING || queued.blocks.isEmpty())
     val connecting: Boolean get() = phase is ExternalPhase.Connecting
 
     /** The agent's modes as their own control: only when no option has the mode category (options supersede modes). */

@@ -80,7 +80,6 @@ internal fun rememberFileActions(): FileActions {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val feedback = Locus.feedback
-    val clipboard = LocalClipboard.current
     val openInApp = LocalOpenWorkspaceFile.current
     // One picker for the list: the file being saved waits here while the picker is up, saved with the
     // screen, so the answer still finds it after a rotation or the app being killed behind the picker.
@@ -102,13 +101,23 @@ internal fun rememberFileActions(): FileActions {
         openWith = { openWith(context, it, feedback) },
         share = { share(context, it, feedback) },
         save = { info -> pending = info; save.launch(info) },
-        copyPath = { path ->
-            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(resources.getString(R.string.chat_files_path_clip), path))) }
-            // Android 13 and later confirm a copy themselves; a second message would say it twice.
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) feedback.show(resources.getString(R.string.chat_files_path_copied))
-        },
+        copyPath = rememberCopyPath(),
         opensInApp = { sentFileOpen(it, openInApp != null) is SentFileOpen.InApp },
     )
+}
+
+/** Copy path for a file row (a reply's files, a turn's changes): the whole path, as the agent named it, on the clipboard. */
+@Composable
+internal fun rememberCopyPath(): (String) -> Unit {
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val feedback = Locus.feedback
+    val clipboard = LocalClipboard.current
+    return { path ->
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(resources.getString(R.string.chat_files_path_clip), path))) }
+        // Android 13 and later confirm a copy themselves; a second message would say it twice.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) feedback.show(resources.getString(R.string.chat_files_path_copied))
+    }
 }
 
 /** A file waiting for the save picker's answer, as plain values a saved state can hold. */

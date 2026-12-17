@@ -208,6 +208,13 @@ private fun externalActions(
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
     questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion),
     unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
+    queue = ExternalQueueActions(
+        edit = viewModel::editQueued,
+        remove = viewModel::removeQueued,
+        sendNow = viewModel::sendNow,
+        send = { viewModel.resend() },
+        discard = viewModel::discardQueue,
+    ),
     onDismissAttachNotice = viewModel::dismissAttachNotice,
 )
 
@@ -264,8 +271,11 @@ internal fun ExternalChatScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
     val ui = rememberExternalUi(shown, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
+    val edit = rememberQueueEdit()
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
-    val rows = remember(shown.transcript, shown.working, shown.unsent, changed, receipts) { externalRows(shown, changed, receipts) }
+    val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
+        externalRows(shown, changed, receipts)
+    }
     val list = rememberLazyListState()
     val follower = rememberTranscriptFollower(
         list = list,
@@ -293,17 +303,25 @@ internal fun ExternalChatScreen(
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     listenOnOpen = listenOnOpen,
                 )
-                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice)
+                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
-                    // Refused (the last message is still going out): the text stays where it was typed.
-                    if (actions.onSend(text)) text = ""
+                    val editing = edit.editing
+                    if (editing != null) {
+                        // A queued message's edit: it changes before it goes (or goes as a new message if it went meanwhile).
+                        actions.queue.edit(editing, text)
+                        edit.end(setText)
+                    } else if (actions.onSend(text)) {
+                        // Refused (no session yet): the text stays where it was typed.
+                        text = ""
+                    }
                 }
             }
         },
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile))
+        val queueRow = queueRowActions(edit, text, setText, actions.queue)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -348,6 +366,8 @@ internal class BodyParts(
     val onPick: (String) -> Unit = {},
     /** Opens a file link in a reply ([AgentLink]); null: links go to the link guard. */
     val openFile: ((String) -> Boolean)? = null,
+    /** The queued bubbles' buttons. */
+    val queue: QueueRowActions = QueueRowActions(),
 )
 
 @Composable
@@ -386,7 +406,7 @@ private fun ChatBody(
             }
             val parts = TranscriptParts(
                 header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
-                reportModel = externalModel(state, header.spec.name), rows = body.rows,
+                reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue,
             )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey)
         }
@@ -423,4 +443,23 @@ private fun fileOpener(
 }
 
 /** The dock's own pieces from the screen: the sheets its banners open, and the box. */
-internal class DockParts(val sheets: DockSheets, val text: String, val onTextChange: (String) -> Unit, val offer: ComposerOffer, val attachNotice: AttachNotice? = null)
+internal class DockParts(
+    val sheets: DockSheets,
+    val text: String,
+    val onTextChange: (String) -> Unit,
+    val offer: ComposerOffer,
+    val attachNotice: AttachNotice? = null,
+    /** The queued message being changed in the box, if any. */
+    val edit: QueueEdit? = null,
+)
+
+/** A pending bubble's buttons: Edit takes it into the box; Remove and Send now end an edit of it first. */
+private fun queueRowActions(edit: QueueEdit, text: String, setText: (String) -> Unit, queue: ExternalQueueActions): QueueRowActions {
+    val leave = { id: String -> if (edit.editing == id) edit.end(setText) }
+    return QueueRowActions(
+        editing = edit.editing,
+        onEdit = { q -> edit.begin(q, text, setText) },
+        onRemove = { id -> leave(id); queue.remove(id) },
+        onSendNow = { id -> leave(id); queue.sendNow(id) },
+    )
+}

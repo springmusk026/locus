@@ -6,8 +6,8 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-// An agent chat's sign-in and session end beside [ExternalAgentSession]: the sign-in check before session/new
-// (with the agent's own `auth/status`, protocol/v1/authentication) and session/close when the chat is left.
+// An agent chat's sign-in and its sessions' ends beside [ExternalAgentSession]: the sign-in check before session/new
+// (with the agent's own `auth/status`, protocol/v1/authentication), session/close when the chat is left and session/delete.
 
 /** The agent's word that its sign-in changed (protocol/v1/authentication, "Status updates"). */
 internal const val AUTH_STATUS_UPDATE = "auth/status_update"
@@ -59,7 +59,24 @@ internal fun ExternalAgentSpec.signInPhase(where: ExternalWhere, info: AcpAgentI
 
 private fun shellWord(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-/** session/close for a chat being left: a refusal, an error or no answer within [timeout] changes nothing. */
-internal suspend fun AcpClient.closeQuietly(sessionId: String, timeout: Duration) {
+/**
+ * The chat after `auth/status_update` said [status]: a sign-out while it's open and idle (a token expired, a sign-out in
+ * another terminal) shows the sign-in now rather than at the next message. Only from an agent that advertises auth.status;
+ * during a turn the turn's own error says so. Applied in one step, so updates apply in the order they came.
+ */
+internal fun ExternalChatState.signedOut(status: AcpAuthStatus, spec: ExternalAgentSpec, where: ExternalWhere): ExternalChatState {
+    val out = status.state == AcpAuthStatus.State.UNAUTHENTICATED && agent?.authStatus == true && phase == ExternalPhase.Ready
+    return if (out) copy(phase = spec.signInPhase(where, agent, ExternalPhase.SignIn.Why.AGENT_SAID)) else this
+}
+
+/** session/close for a chat being left, where [info] offers it: a refusal, an error or no answer within [timeout] changes nothing. */
+internal suspend fun AcpClient.closeQuietly(info: AcpAgentInfo?, sessionId: String?, timeout: Duration) {
+    if (info?.closeSession != true || sessionId == null) return
     withContext(NonCancellable) { runCatching { closeSession(sessionId, timeout) } }
+}
+
+/** session/delete for [sessionId] where [info] offers it; an agent that doesn't gets "method not found" without being asked. */
+internal suspend fun AcpClient.deleteIfOffered(info: AcpAgentInfo?, sessionId: String, timeout: Duration) {
+    if (info?.deleteSession != true) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/delete")
+    deleteSession(sessionId, timeout)
 }

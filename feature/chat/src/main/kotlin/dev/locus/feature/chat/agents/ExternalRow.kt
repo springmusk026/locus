@@ -5,6 +5,8 @@ import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.LocalFileRefs
 import dev.locus.core.data.repository.TrackedChange
 
@@ -77,6 +79,38 @@ internal sealed interface ExternalRow {
     data class Live(val title: String) : ExternalRow {
         override val key: String get() = "live"
     }
+
+    /**
+     * A message waiting to go ([ExternalChatState.queue]), [position] of [total]: when it goes ([wait]), and what its
+     * Send now does ([sendNow], null where there's none: no turn running, or the agent has it already).
+     */
+    data class Queued(val item: ExternalQueued, val position: Int, val total: Int, val wait: QueuedWait, val sendNow: QueuedSendNow?) : ExternalRow {
+        override val key: String get() = "queued:" + item.id
+    }
+}
+
+/** When a queued message goes, as its label says. */
+internal enum class QueuedWait {
+    /** When the agent's turn ends. */
+    TURN,
+
+    /** When the agent is ready (it's starting, or the message before waits for it). */
+    START,
+
+    /** The agent has it and reads it after its current step (steered). */
+    STEERED,
+
+    /** Not sent: held back until the user sends it. */
+    HELD,
+}
+
+/** What a queued message's Send now does. */
+internal enum class QueuedSendNow {
+    /** Joins the running turn (steering). */
+    STEER,
+
+    /** Stops the turn, then sends the queue. */
+    STOP_AND_SEND,
 }
 
 /** Whether this row shows the transcript item [key] (a search result, say). */
@@ -102,7 +136,27 @@ internal fun externalRows(
     val rows = RowBuilder(changed, receipts, state.working, state.unsent?.keys.orEmpty())
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
-    return rows.rows + listOfNotNull(liveRow(state))
+    return rows.rows + listOfNotNull(liveRow(state)) + queuedRows(state)
+}
+
+/** The queue's messages after everything else, in order, as pending bubbles. */
+private fun queuedRows(state: ExternalChatState): List<ExternalRow> {
+    val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
+    return state.queue.mapIndexed { i, q ->
+        val local = q.steer == ExternalQueued.Steer.LOCAL
+        val wait = when {
+            !local -> QueuedWait.STEERED
+            state.queueHeld -> QueuedWait.HELD
+            state.working -> QueuedWait.TURN
+            else -> QueuedWait.START
+        }
+        val now = when {
+            !state.working || !local || stopping -> null
+            state.steers(q) -> QueuedSendNow.STEER
+            else -> QueuedSendNow.STOP_AND_SEND
+        }
+        ExternalRow.Queued(q, i + 1, state.queue.size, wait, now)
+    }
 }
 
 /**

@@ -139,6 +139,8 @@ class ExternalAgents @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
     /** Turning an empty Locus chat into an agent's and back, under its write lock (docs/design/unified-agent-chats.md). */
     private val chatRepository: dev.locus.core.data.repository.ConversationRepository,
+    /** Each chat's queued messages, kept across a restart (docs/design/external-agents.md, "Queued messages"). */
+    private val queues: ExternalQueueStore,
     /** Names agent chats (docs/design/external-agents.md, "Titles"). */
     private val titles: AgentChatTitles,
     /** Each turn's receipt and reported cost (docs/design/external-agents.md, "After a turn"). */
@@ -606,7 +608,8 @@ class ExternalAgents @Inject constructor(
         val others = attachments.filterNot { it.mimeType.startsWith("image/") }.mapNotNull { a ->
             runCatching { workspace.stored(java.io.File(a.path)) }.getOrNull()
         }
-        val files = mentionBlocks(where, others, embed = false)
+        // Nothing to look up without files: no hop to the IO threads (a test waits on this in virtual time).
+        val files = if (others.isEmpty()) emptyList() else mentionBlocks(where, others, embed = false)
         val sent = files + pictures
         session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
         return id
@@ -649,6 +652,7 @@ class ExternalAgents @Inject constructor(
             terminalStarter = if (where is ExternalWhere.Phone) terminals else null,
             blockReason = { line -> commandBlock(projectId, line) },
             media = media,
+            initialQueue = queues.load(chatId),
             events = extras,
         )
         extras.watch(session)
@@ -683,6 +687,7 @@ class ExternalAgents @Inject constructor(
     suspend fun delete(chatId: String) {
         sessions.remove(chatId)?.dispose()
         opened.value = sessions.toMap()
+        queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
     }
@@ -821,6 +826,8 @@ class ExternalAgents @Inject constructor(
         }
 
         override suspend fun saveSession(chatId: String, sessionId: String?) = dao.setSession(chatId, sessionId, System.currentTimeMillis())
+
+        override suspend fun saveQueue(chatId: String, queue: List<ExternalQueued>) = queues.save(chatId, queue)
     }
 
     companion object {

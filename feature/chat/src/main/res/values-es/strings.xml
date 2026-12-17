@@ -225,8 +225,6 @@
         <item quantity="other">%1$d bloqueadas</item>
     </plurals>
 
-    <string name="chat_changes_hide_files">Ocultar archivos</string>
-    <string name="chat_changes_show_files">Mostrar archivos</string>
     <string name="chat_changes_expanded">Expandido</string>
     <string name="chat_changes_collapsed">Contraído</string>
     <plurals name="chat_changes_lines_added">
@@ -240,8 +238,16 @@
     <string name="chat_changes_blocked_files">El diff sigue mostrando cada línea que cambió. Ábrelo para restaurar los archivos a mano, o pídele a Locus en este chat que los revierta.</string>
     <string name="chat_changes_show_diff">Mostrar diff e historial</string>
     <string name="chat_changes_last_changed">último cambio: %1$s</string>
-    <string name="chat_changes_undone_description">deshecho</string>
     <string name="chat_changes_undone">Deshecho</string>
+    <string name="chat_changes_tag_new">Nuevo</string>
+    <string name="chat_changes_tag_modified">Modificado</string>
+    <string name="chat_changes_tag_deleted">Eliminado</string>
+    <string name="chat_changes_tag_moved">Movido aquí</string>
+    <string name="chat_changes_tag_moved_away">Movido a otro sitio</string>
+    <string name="chat_changes_tag_copied">Copiado aquí</string>
+    <string name="chat_changes_tag_binary">Binario</string>
+    <string name="chat_changes_tag_folder">Carpeta</string>
+    <string name="chat_changes_open_file">Abrir archivo</string>
     <string name="chat_changes_undo">Deshacer</string>
     <string name="chat_changes_you_undid">Deshiciste este cambio.</string>
     <string name="chat_changes_cannot_undo">La versión anterior ya no está en la papelera del espacio de trabajo, así que no se puede deshacer.</string>
@@ -2161,8 +2167,17 @@
     <string name="external_permission_allow">Permitir</string>
     <string name="external_permission_deny">Denegar</string>
     <string name="external_composer_placeholder">Mensaje para %1$s</string>
-    <string name="external_composer_busy">%1$s está trabajando. Tu próximo mensaje podrá enviarse cuando termine.</string>
+    <string name="external_composer_busy">%1$s está trabajando. Los mensajes que envíes ahora saldrán cuando termine.</string>
     <string name="external_not_sent">No enviado</string>
+    <string name="external_queued_turn">Sale cuando %1$s termine</string>
+    <string name="external_queued_start">Sale cuando %1$s esté listo</string>
+    <string name="external_queued_steered">%1$s lo lee después de su paso actual</string>
+    <string name="external_queued_remove">Quitar</string>
+    <string name="external_queued_send_now">Enviar ya</string>
+    <string name="external_queued_stop_send">Detener y enviar</string>
+    <string name="external_queued_description">En cola %1$d de %2$d: %3$s. %4$s</string>
+    <string name="external_queued_announce">En cola para %1$s</string>
+    <string name="external_sent_announce">Enviado a %1$s</string>
     <string name="external_unsent">Tu mensaje no llegó a %1$s.</string>
     <string name="external_link_remote">%1$s está en %2$s, así que no se puede abrir en este teléfono.</string>
     <string name="external_link_unreachable">Locus no puede abrir %1$s: aquí solo se abren archivos del espacio de trabajo.</string>

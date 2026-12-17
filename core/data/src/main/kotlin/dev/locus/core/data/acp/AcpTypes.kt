@@ -33,6 +33,11 @@ data class AcpAgentInfo(
     val listSessions: Boolean = false,
     /** sessionCapabilities.resume: `session/resume` picks a session up again without replaying it. */
     val resumeSession: Boolean = false,
+    /**
+     * `_meta.steering.supported`: the agent takes `_session/steering`, a message joining the running turn (codex-acp and
+     * claude-agent-acp, a pre-standard extension; codex-acp docs/steering.md).
+     */
+    val steering: Boolean = false,
     /** sessionCapabilities.title: `session/set_title` renames a session (protocol/v1/session-titles). */
     val setTitle: Boolean = false,
     /** sessionCapabilities.close: `session/close` ends a session's work and frees it (protocol/v1/session-setup, "Closing"). */
@@ -66,6 +71,7 @@ data class AcpAgentInfo(
                 // A capability is an object when supported, null or missing when not (SessionCapabilities).
                 listSessions = sessions?.get("list") is JsonObject,
                 resumeSession = sessions?.get("resume") is JsonObject,
+                steering = o["_meta"].obj()?.get("steering").obj()?.get("supported").bool() == true,
                 setTitle = sessions?.get("title") is JsonObject,
                 closeSession = sessions?.get("close") is JsonObject,
                 deleteSession = sessions?.get("delete") is JsonObject,
@@ -341,6 +347,13 @@ sealed interface AcpUpdate {
 
     /** A usage_update Locus can't read as context use that still carries a plan window ([Usage.planLimit]). */
     data class PlanLimit(val window: QuotaWindow) : AcpUpdate
+
+    /**
+     * Kiro's word on a message steered into the running turn (`_session/steer`), in a session_info_update's
+     * `_meta.kiro`: [injected] is the message id it read ("steering_injected"); [cleared] the ids the turn ended
+     * without reading ("steering_cleared"), which go as the next prompt instead.
+     */
+    data class Steering(val injected: String? = null, val cleared: List<String> = emptyList()) : AcpUpdate
     data class Other(val kind: String?) : AcpUpdate
 
     companion object {
@@ -362,6 +375,7 @@ sealed interface AcpUpdate {
         private fun session(kind: String?, update: JsonObject): AcpUpdate? = when (kind) {
             "current_mode_update" -> update["currentModeId"].str()?.let { ModeChanged(it) }
             "session_info_update" -> QuotaParsers.kiroTurnCredits(update["_meta"].obj())?.let { Metering(it) }
+                ?: kiroSteering(update)
                 ?: update["title"].str()?.takeIf { it.isNotBlank() }?.let { Title(it) }
             "config_option_update" -> ConfigOptions(AcpConfigOption.parseAll(update["configOptions"]))
             "usage_update" -> {
@@ -369,6 +383,16 @@ sealed interface AcpUpdate {
                 AcpUsage.parse(update)?.let { Usage(it, limit) } ?: limit?.let { PlanLimit(it) }
             }
             else -> null
+        }
+
+        /** Kiro's steering_injected or steering_cleared (kiro-cli 3.11), else null. */
+        private fun kiroSteering(update: JsonObject): AcpUpdate? {
+            val kiro = update["_meta"].obj()?.get("kiro").obj() ?: return null
+            return when (kiro["kind"].str()) {
+                "steering_injected" -> kiro["messageId"].str()?.let { Steering(injected = it) }
+                "steering_cleared" -> Steering(cleared = kiro["messageIds"].arr().mapNotNull { it.str() })
+                else -> null
+            }
         }
 
         private fun chunk(kind: String, update: JsonObject): AcpUpdate? {

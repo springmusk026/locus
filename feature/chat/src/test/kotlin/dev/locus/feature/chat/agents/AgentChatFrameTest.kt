@@ -190,10 +190,10 @@ class AgentChatFrameTest {
     }
 
     @Test
-    fun `while the agent works the box says when the next message can go`() {
+    fun `while the agent works the box says a message sent now goes when it is done`() {
         val state = streaming("Porting")
         setContent { LocusTheme { ExternalChatScreen(header, true, state, emptyMap(), null, ExternalChatActions()) } }
-        compose.onNodeWithText("${claude.name} is working. Your next message can go when it's done.").assertExists()
+        compose.onNodeWithText("${claude.name} is working. Messages you send now go when it's done.").assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String) =
