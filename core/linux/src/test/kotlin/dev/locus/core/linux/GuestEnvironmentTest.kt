@@ -62,8 +62,9 @@ class GuestEnvironmentTest {
     @Test
     fun `the command sees the variables as its own, values untouched, carriers gone`() {
         val tricky = "it's \$HOME; `id` \"q\" \$(echo no)\nline2"
-        val extra = mapOf("LD_PRELOAD" to "/workspace/x.so", "TRICKY" to tricky, "IFS" to "x")
-        val launch = guest.piped("printf '%s|' \"\$LD_PRELOAD\" \"\$TRICKY\" \"\${LOCUS_GUEST_0-gone}\" \"\$0\"", "/workspace", extra, base)
+        // Not LD_PRELOAD itself here: the test machine's own loader would act on it for the test's sh.
+        val extra = mapOf("AGENT_LIB" to "/workspace/x.so", "TRICKY" to tricky, "IFS" to "x")
+        val launch = guest.piped("printf '%s|' \"\$AGENT_LIB\" \"\$TRICKY\" \"\${LOCUS_GUEST_0-gone}\" \"\$0\"", "/workspace", extra, base)
         assertEquals("/workspace/x.so|$tricky|gone|/bin/sh|", runGuestLine(launch))
     }
 
