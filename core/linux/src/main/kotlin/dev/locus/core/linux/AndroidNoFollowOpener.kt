@@ -38,10 +38,16 @@ object AndroidNoFollowOpener : NoFollowOpener {
     }
 
     override fun openRead(path: Path): NoFollowOpener.Reading {
+        // O_NONBLOCK so a FIFO swapped in for the file can't hold the open forever; it's refused below.
         val fd = try {
-            Os.open(path.toString(), OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW, 0)
+            Os.open(path.toString(), OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or OsConstants.O_NONBLOCK, 0)
         } catch (e: ErrnoException) {
             throw if (e.errno == OsConstants.ELOOP) IOException("$path is a link", e) else IOException("Couldn't open $path: ${e.message}", e)
+        }
+        val regular = runCatching { OsConstants.S_ISREG(Os.fstat(fd).st_mode) }.getOrDefault(false)
+        if (!regular) {
+            runCatching { Os.close(fd) }
+            throw IOException("$path isn't a regular file")
         }
         return object : NoFollowOpener.Reading {
             override val realPath: String? = realPath(fd)

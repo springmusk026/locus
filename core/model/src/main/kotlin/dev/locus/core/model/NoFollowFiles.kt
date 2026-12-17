@@ -192,23 +192,19 @@ object NoFollowFiles {
     internal fun openReadChecked(root: File, file: File, opener: NoFollowOpener): NoFollowOpener.Reading {
         val base = root.absoluteFile.toPath().normalize()
         val target = file.absoluteFile.toPath().normalize()
-        if (target == base || !target.startsWith(base)) throw IOException("$file isn't inside $root")
-        folders(base, target.parent, create = false)
         val link = { LinkException("${base.relativize(target)} is a link; Locus won't read through it.") }
-        if (Files.isSymbolicLink(target)) throw link()
-        val opened = try {
-            opener.openRead(target)
-        } catch (e: IOException) {
-            throw if (Files.isSymbolicLink(target)) link() else e
+        val refusal = when {
+            target == base || !target.startsWith(base) -> IOException("$file isn't inside $root")
+            else -> folders(base, target.parent, create = false).let { if (Files.isSymbolicLink(target)) link() else null }
         }
-        try {
+        if (refusal != null) throw refusal
+        val opened = runCatching { opener.openRead(target) }
+            .getOrElse { e -> throw if (e is IOException && Files.isSymbolicLink(target)) link() else e }
+        runCatching {
             checkReal(base, target, opened.realPath, opener) {
                 LinkException("A folder on the way to ${base.relativize(target)} was replaced with a link while Locus read it; nothing was read.")
             }
-        } catch (e: Throwable) {
-            opened.close()
-            throw e
-        }
+        }.onFailure { opened.close() }.getOrThrow()
         return opened
     }
 

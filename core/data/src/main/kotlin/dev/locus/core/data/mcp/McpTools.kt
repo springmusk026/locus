@@ -120,8 +120,8 @@ class McpClients @Inject constructor(
         } catch (e: Exception) {
             // An OAuth token the server no longer accepts: refresh once and retry.
             val refreshed = (if (connector.auth.type == "oauth") signIn.forceRefresh(connector.auth.secret, connector.baseUrl) else null)
-                ?: throw ToolException("Could not connect to ${connector.host}: ${e.message}")
-            runCatching { connect(connector, refreshed) }.getOrElse { throw ToolException("Could not connect to ${connector.host}: ${it.message}") }
+                ?: throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), id))
+            runCatching { connect(connector, refreshed) }.getOrElse { throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(it.message.orEmpty(), id)) }
                 .also { tokens[id] = refreshed }
         }
         clients[id] = client
@@ -248,7 +248,13 @@ private class McpListTools(private val clients: McpClients) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("connector").orEmpty()
-        val tools = clients.tools(id, refresh = true)
+        val tools = try {
+            clients.tools(id, refresh = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw McpErrors.forModel(e, id, clients.local::scrub)
+        }
         // Only names and a count: what a held-back tool says is exactly what isn't trusted yet.
         val held = clients.heldBack(id, tools).takeIf { it > 0 }?.let {
             "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back: new or changed since the user approved this server. " +
@@ -409,8 +415,7 @@ private class McpCall(private val clients: McpClients) : Tool {
         } catch (e: Exception) {
             // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
             // way, and marked like its results, since the server wrote it (#543).
-            val message = if (e is ToolException) e.message.orEmpty() else "${e::class.simpleName}: ${e.message}"
-            throw ToolException(McpErrors.forModel(clients.local.scrub(message), args.str("connector").orEmpty()))
+            throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
         val text = result.content.joinToString("\n") { block -> (block as? TextContent)?.text ?: "[${block::class.simpleName}]" }
             .ifBlank { result.structuredContent?.toString().orEmpty() }
@@ -428,13 +433,21 @@ private class McpCall(private val clients: McpClients) : Tool {
     private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
 }
 
-/** What the model reads when a call to an MCP server fails. */
+/**
+ * What the model reads when a call to an MCP server fails (#543). The server's own words (a JSON-RPC
+ * error, a transport error quoting its reply, a local server's stderr) are marked like its results
+ * ([UntrustedContent]: hidden characters removed, closing tags defused); Locus's own explanations ("ask
+ * the user to sign in again", "the call may not have run") stay plain, so the model still follows them.
+ */
 internal object McpErrors {
+    /** [text] from the server [connector], marked, for putting inside one of Locus's own messages. */
+    fun server(text: String, connector: String): String =
+        UntrustedContent.wrap(text.ifBlank { "(no message)" }, UntrustedContent.note("an error from the MCP server “$connector”"))
+
     /**
-     * [message] marked as text from the server [connector] ([UntrustedContent]): a JSON-RPC error or a
-     * local server's stderr is the server's own words, as much as a result is, so it gets the same
-     * marking and loses hidden characters.
+     * The [ToolException] for [e]: Locus's own [ToolException] as it is (server text in it was marked
+     * where it was added), anything else as the server's words. Both pass through [scrub] first.
      */
-    fun forModel(message: String, connector: String): String =
-        UntrustedContent.wrap(message.ifBlank { "(no message)" }, UntrustedContent.note("an error from the MCP server “$connector”"))
+    fun forModel(e: Exception, connector: String, scrub: (String) -> String): ToolException =
+        if (e is ToolException) ToolException(scrub(e.message.orEmpty())) else ToolException(server(scrub("${e::class.simpleName}: ${e.message}"), connector))
 }

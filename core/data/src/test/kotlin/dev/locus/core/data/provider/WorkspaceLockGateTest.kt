@@ -12,7 +12,8 @@ import kotlin.test.assertTrue
 /**
  * Lock Locus covers the workspace in the Files app and other apps' pickers (#541): browsing is refused
  * whenever Locus would ask for the unlock, including while it's away past "Lock after", when its own
- * session hasn't noticed yet. A grant for one file (Locus's own Open with) isn't browsing.
+ * session hasn't noticed yet. A grant on that one file (Locus's own Open with) still opens it; a tree
+ * grant or the Files app gets nothing.
  */
 class WorkspaceLockGateTest {
     private var now = 0L
@@ -21,7 +22,7 @@ class WorkspaceLockGateTest {
     fun `the Files app loses the workspace once Locus would ask for the unlock`() = runTest {
         val graph = TestGraph(backgroundScope)
         val lock = AppLock.forTest(graph.settingsRepository, DeviceSecurity { true }, backgroundScope) { now }
-        suspend fun browsing(): Boolean = lock.lockedNow().let { locked -> WorkspaceLockGate.refuses(browsing = true) { locked } }
+        suspend fun browsing(): Boolean = lock.lockedNow().let { locked -> WorkspaceLockGate.refuses(own = false, browsing = true, granted = false) { locked } }
 
         // Off: open.
         runCurrent()
@@ -38,7 +39,11 @@ class WorkspaceLockGateTest {
         assertFalse(browsing(), "away less than five minutes")
         now = 301_000
         assertTrue(browsing(), "away five minutes: locked although Locus hasn't come back")
-        assertFalse(WorkspaceLockGate.refuses(browsing = false) { lock.status.value!!.lockedAt(now) }, "an app holding a grant for one file")
+        val locked = { lock.status.value!!.lockedAt(now) }
+        assertFalse(WorkspaceLockGate.refuses(own = false, browsing = false, granted = true, locked), "an app holding a grant for that file")
+        assertFalse(WorkspaceLockGate.refuses(own = true, browsing = false, granted = false, locked), "Locus itself")
+        assertTrue(WorkspaceLockGate.refuses(own = false, browsing = false, granted = false, locked), "an app with a tree grant has none on the document")
+        assertTrue(WorkspaceLockGate.refuses(own = false, browsing = true, granted = true, locked), "the Files app, whatever it holds")
 
         now = 302_000; lock.onForeground(); lock.unlocked()
         runCurrent()

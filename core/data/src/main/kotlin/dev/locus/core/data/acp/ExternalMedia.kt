@@ -321,14 +321,11 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
                 dir.mkdirs()
                 // Read without following a link swapped in since [paths] checked it (#542), and capped as it's read.
                 val root = paths.rootOf(real) ?: throw IOException("$path isn't in Linux")
-                try {
+                runCatching {
                     workspace.write(copy) { out ->
                         NoFollowFiles.readStream(root, real) { input -> if (!BoundedRead.copyAtMost(input, out, maxBytes)) throw IOException("$path grew too large") }
                     }
-                } catch (e: Exception) {
-                    copy.delete()
-                    throw e
-                }
+                }.onFailure { copy.delete() }.getOrThrow()
             }
             copy
         }.getOrNull()

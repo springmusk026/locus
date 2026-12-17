@@ -228,7 +228,7 @@ class LocalMcpServers(
             }
         } catch (e: StartFailure) {
             setHealth(id, LocalMcpHealth.Failed(e.reason, e.stderrTail))
-            throw ToolException("Local MCP server “$id” didn't start (tried twice): ${e.reason}." + tailNote(e.stderrTail))
+            throw ToolException("Local MCP server “$id” didn't start (tried twice): ${e.reason}." + tailNote(e.stderrTail, id))
         } catch (e: LinuxNotInstalledException) {
             val reason = e.unavailableReason ?: "Linux isn't installed"
             setHealth(id, LocalMcpHealth.Failed(reason, ""))
@@ -309,7 +309,7 @@ class LocalMcpServers(
         // Unless a fresh server already replaced it (and has its own health).
         if (live[id] == null) setHealth(id, failure)
         discard(server)
-        "Local MCP server “$id” stopped unexpectedly (${failure.reason.lowercase()})." + tailNote(failure.stderrTail)
+        "Local MCP server “$id” stopped unexpectedly (${failure.reason.lowercase()})." + tailNote(failure.stderrTail, id)
     }
 
     private suspend fun markFailed(id: String, server: Live) {
@@ -374,7 +374,9 @@ class LocalMcpServers(
 
     private fun setHealth(id: String, health: LocalMcpHealth) = _health.update { it + (id to health) }
 
-    private fun tailNote(tail: String) = if (tail.isBlank()) " It printed nothing to stderr." else "\nLast stderr output:\n${tail.takeLast(1_500)}"
+    /** The end of a server's stderr for an error the model reads: the server's own words, so marked (#543). */
+    private fun tailNote(tail: String, id: String) =
+        if (tail.isBlank()) " It printed nothing to stderr." else "\nLast stderr output:\n" + McpErrors.server(tail.takeLast(1_500), id)
 
     private fun scrub(text: String, launch: LocalLaunch): String =
         launch.env.values.filter { it.length >= 4 }.sortedByDescending { it.length }.fold(text) { acc, v -> acc.replace(v, "[secret]") }

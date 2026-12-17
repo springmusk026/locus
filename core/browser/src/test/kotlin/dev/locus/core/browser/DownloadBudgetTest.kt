@@ -34,6 +34,17 @@ class DownloadBudgetTest {
     }
 
     @Test
+    fun `a page can't keep filling storage window after window`() {
+        val budget = DownloadBudget({ now }, windowMs = 600_000, maxCount = 100, maxBytes = 1_000 * mb, maxInFlight = 10, maxTotalBytes = 2_000 * mb)
+        repeat(2) {
+            assertNull(budget.refusal(-1))
+            budget.start(); budget.finish(1_000 * mb)
+            now += 600_000
+        }
+        assertTrue(budget.refusal(-1)!!.contains("2000 MB"), "the session's total is spent although the window moved on")
+    }
+
+    @Test
     fun `only a few run at once`() {
         val budget = DownloadBudget({ now }, maxInFlight = 2)
         budget.start(); budget.start()

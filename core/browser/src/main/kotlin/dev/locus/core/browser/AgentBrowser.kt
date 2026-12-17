@@ -1114,16 +1114,13 @@ class AgentBrowser @Inject constructor(
         val s = tab.session
         // Counted even when refused: the navigation that led here stops waiting for a page either way.
         s.downloadsStarted++
-        if (!sessionsBook.downloadsAllowed(s.key)) {
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: this chat's run is read-only.")
-            return
+        val refusal = when {
+            !sessionsBook.downloadsAllowed(s.key) -> "this chat's run is read-only"
+            length > Transfers.MAX_DOWNLOAD_BYTES -> "it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit"
+            else -> s.downloadBudget.refusal(length)
         }
-        if (length > Transfers.MAX_DOWNLOAD_BYTES) {
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit.")
-            return
-        }
-        s.downloadBudget.refusal(length)?.let { reason ->
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: $reason.")
+        if (refusal != null) {
+            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: $refusal.")
             return
         }
         s.downloadBudget.start()
@@ -1132,6 +1129,8 @@ class AgentBrowser @Inject constructor(
         val referer = tab.view.url
         val cookieManager = cookies()
         s.downloadsInFlight++
+        // Given back however the job ends, even cancelled before it ran, so the budget can't leak a slot.
+        var written = 0L
         io.launch {
             val result = runCatching {
                 // The folder is made, and the file opened, without following a link (Workspace.write).
@@ -1152,14 +1151,14 @@ class AgentBrowser @Inject constructor(
                 }
                 file
             }
-            s.downloadBudget.finish(result.getOrNull()?.length() ?: 0L)
+            written = result.getOrNull()?.length() ?: 0L
             withContext(Dispatchers.Main) {
                 s.downloadsInFlight--
                 result
                     .onSuccess { s.event("Downloaded ${workspace.relative(it)} (${readableSize(it.length())}) into the workspace. send_file gives it to the user.") }
                     .onFailure { s.event("The download of $name failed: ${it.message}") }
             }
-        }
+        }.invokeOnCompletion { s.downloadBudget.finish(written) }
     }
 
     /** Each redirect hop gets its own cookies ([cookiesFor]) and only the page's origin as Referer (Transfers.openDownload). */

@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit
  * redirect to any host and drops only `Authorization` on the way, so a connector's own key header
  * (`x-api-key`, `X-Goog-Api-Key`, …) would go wherever the server, or an open redirect on its path,
  * pointed (#539). Here OkHttp and Ktor follow nothing; this interceptor follows a redirect itself only
- * within the request's origin (scheme, host and port), the one the key was saved for, and refuses the
- * rest with an error that names where it was sent.
+ * within the request's origin (scheme, host and port), the one the key was saved for, or from http to
+ * https on the same host, and refuses the rest with an error that names where it was sent.
  */
 internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -29,7 +29,7 @@ internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interc
             val next = request.url.resolve(location)
             val refusal = when {
                 next == null -> "${request.url.host} redirected to an address Locus can't read"
-                origin(next) != origin -> "${request.url.host} redirected to ${next.scheme}://${next.host}, and Locus only talks to the address the connector was saved for, so its key wasn't sent there"
+                origin(next) != origin && !upgrade(request.url, next) -> "${request.url.host} redirected to ${next.scheme}://${next.host}, and Locus only talks to the address the connector was saved for, so its key wasn't sent there"
                 hops >= maxHops -> "${request.url.host} redirected more than $maxHops times"
                 response.code !in KEEP_METHOD && request.method != "GET" && request.method != "HEAD" -> "${request.url.host} redirected a ${request.method} with HTTP ${response.code}, which would drop the request"
                 else -> null
@@ -51,6 +51,11 @@ internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interc
         val KEEP_METHOD = setOf(307, 308)
 
         fun origin(url: HttpUrl) = Triple(url.scheme, url.host, url.port)
+
+        /** The same host moving a plain-http server to https on its default port: only safer for the key. */
+        fun upgrade(from: HttpUrl, to: HttpUrl) = from.scheme == "http" && to.scheme == "https" && to.host == from.host && to.port == HTTPS_PORT
+
+        const val HTTPS_PORT = 443
     }
 }
 
@@ -60,6 +65,8 @@ internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interc
  * only within the origin ([SameOriginRedirects]). A server's event stream may stay quiet for minutes
  * between notifications, hence the read timeout.
  */
+private const val STREAM_READ_TIMEOUT_MINUTES = 5L
+
 internal fun mcpHttpClient(okHttp: OkHttpClient): HttpClient = HttpClient(OkHttp) {
     install(SSE)
     followRedirects = false
@@ -68,7 +75,7 @@ internal fun mcpHttpClient(okHttp: OkHttpClient): HttpClient = HttpClient(OkHttp
             .followRedirects(false)
             .followSslRedirects(false)
             .addInterceptor(SameOriginRedirects())
-            .readTimeout(5, TimeUnit.MINUTES)
+            .readTimeout(STREAM_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
             .build()
     }
 }

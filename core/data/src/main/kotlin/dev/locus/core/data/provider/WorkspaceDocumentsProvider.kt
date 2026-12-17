@@ -27,10 +27,10 @@ import java.io.FileNotFoundException
  * app may name, create, rename and write are in [WorkspaceDocuments].
  *
  * Lock Locus covers it (docs/design/app-lock.md, "The workspace in other apps"; #541): while Locus would
- * ask for the unlock, the system's document UI (the Files app and every app's file picker, which alone
- * hold `MANAGE_DOCUMENTS`) gets no root and can't list, open or change anything. An app Locus or the user
- * already handed a file to (Open with, Share, a file picked earlier) holds a grant for that one file and
- * keeps it, which is how Locus's own Open with still works with "Lock after: Now".
+ * ask for the unlock, every caller gets no root and can't list, open or change anything, except Locus
+ * itself and an app holding a grant for that very document (Open with, Share, one file picked earlier),
+ * which is how Locus's own Open with still works with "Lock after: Now". A grant on the whole workspace
+ * (a folder picked with "use this folder") doesn't count: it would open everything.
  */
 class WorkspaceDocumentsProvider : DocumentsProvider() {
 
@@ -44,23 +44,33 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         return true
     }
 
-    /** Locked, and the caller is the system's document UI rather than an app holding a grant ([WorkspaceLockGate]). */
-    private fun refused(): Boolean {
+    /**
+     * Locked, and the caller is neither Locus nor an app with a grant on [documentId]'s own URI
+     * ([WorkspaceLockGate]). A tree grant is on another URI, so it doesn't count; the system's document
+     * UI holds no grant either.
+     */
+    private fun refused(documentId: String?): Boolean {
         val ctx = context ?: return true
+        val own = android.os.Binder.getCallingPid() == android.os.Process.myPid()
+        // The system's document UI holds the provider's own permission; whatever it holds besides, it's browsing.
         val browsing = ctx.checkCallingPermission(android.Manifest.permission.MANAGE_DOCUMENTS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        return WorkspaceLockGate.refuses(browsing) {
+        val granted = documentId != null && ctx.checkCallingUriPermission(
+            android.provider.DocumentsContract.buildDocumentUri(authority(), documentId),
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return WorkspaceLockGate.refuses(own = own, browsing = browsing, granted = granted) {
             val lock = EntryPointAccessors.fromApplication(ctx.applicationContext, LockEntryPoint::class.java).appLock()
             // The settings are read once per process, in a moment; until then it counts as locked.
             runBlocking { withTimeoutOrNull(WorkspaceLockGate.LOAD_MS) { lock.lockedNow() } } ?: true
         }
     }
 
-    private fun checkOpen() {
-        if (refused()) throw FileNotFoundException(WorkspaceLockGate.MESSAGE)
+    private fun checkOpen(documentId: String?) {
+        if (refused(documentId)) throw FileNotFoundException(WorkspaceLockGate.MESSAGE)
     }
 
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: ROOT_COLUMNS).apply {
-        if (refused()) return@apply
+        if (refused(null)) return@apply
         newRow().apply {
             add(Root.COLUMN_ROOT_ID, ROOT_ID)
             add(Root.COLUMN_DOCUMENT_ID, ROOT_DOC)
@@ -72,12 +82,12 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        checkOpen()
+        checkOpen(documentId)
         return MatrixCursor(projection ?: DOCUMENT_COLUMNS).apply { addFile(this, documentId, fileFor(documentId)) }
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
-        checkOpen()
+        checkOpen(parentDocumentId)
         val cursor = MatrixCursor(projection ?: DOCUMENT_COLUMNS)
         fileFor(parentDocumentId).listFiles().orEmpty().forEach { addFile(cursor, idFor(it), it) }
         cursor.setNotificationUri(context!!.contentResolver, android.provider.DocumentsContract.buildChildDocumentsUri(authority(), parentDocumentId))
@@ -85,32 +95,37 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
-        checkOpen()
+        checkOpen(documentId)
         return ParcelFileDescriptor.open(documents.beforeOpen(documentId, mode), ParcelFileDescriptor.parseMode(mode))
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
-        checkOpen()
+        checkOpen(parentDocumentId)
         val target = documents.create(parentDocumentId, mimeType == Document.MIME_TYPE_DIR, displayName)
         notifyChildren(parentDocumentId)
         return idFor(target)
     }
 
     override fun deleteDocument(documentId: String) {
-        checkOpen()
+        checkOpen(documentId)
         notifyChildren(idFor(documents.delete(documentId)))
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
-        checkOpen()
+        checkOpen(documentId)
         val target = documents.rename(documentId, displayName)
         notifyChildren(idFor(target.parentFile ?: workspace.root))
         return idFor(target)
     }
 
-    override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean = documents.isChild(parentDocumentId, documentId)
+    override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean =
+        !refused(documentId) && documents.isChild(parentDocumentId, documentId)
 
-    override fun getDocumentType(documentId: String): String = mimeType(fileFor(documentId))
+    override fun getDocumentType(documentId: String): String {
+        // getType needs no permission at all, so while locked it mustn't say what's there.
+        checkOpen(documentId)
+        return mimeType(fileFor(documentId))
+    }
 
     private fun fileFor(documentId: String): File = documents.fileFor(documentId)
 
