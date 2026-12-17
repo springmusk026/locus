@@ -127,6 +127,7 @@ A reply that handed over or named several files used to show a full card per fil
 - **A lone file** is one row, not a card: a lone picture also shows large above its row (a tap opens it), a lone page (`.html`, `.svg`) its live preview below; in a longer list a page's preview is in its row's menu.
 - **States:** not in the workspace any more, not found, on the SSH machine (named, not fetched), still being looked up: the row says so, its icon fades, and a tap opens the menu, where Copy path is.
 - **TalkBack:** one stop per row, read as "name, size, in folder, changed"; a double tap opens, and the menu's actions are the row's custom actions. The header is a heading; "Show all" is a button.
+- **The changes card** (2026-12-17) uses the same row (`FileListRow`), fold and "Show all" for the files a turn changed: a tag, the +/− counts and the short folder on the quiet line, the diff on a tap, Open file, Undo and Copy path in the menu ([change tracking](change-tracking.md), "The changes card").
 
 ## 6. Later phases (planned)
 

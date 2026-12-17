@@ -156,12 +156,6 @@ class TranscriptScreenshots : ScreenshotTest() {
         OnScreen { ChangesCard(createdThenEdited, ChangeActions()) }
     }
 
-    /** The same card folded: the totals show only what isn't zero, with the new and deleted files counted. */
-    @Test
-    fun changesCardNewCollapsed() = snapAfter("changes-card-new-collapsed", listOf(Step.Tap("Changed 3 files")), heightDp = 260) {
-        OnScreen { ChangesCard(createdThenEdited, ChangeActions()) }
-    }
-
     /** Only new files: the total is "+121 · 1 new file", with no "−0". */
     @Test
     fun changesCardOnlyNew() = snap("changes-card-only-new", heightDp = 300) {
@@ -174,7 +168,7 @@ class TranscriptScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun changesCardMany() = snapAfter("changes-card-many", listOf(Step.Tap("Changed 6 files")), heightDp = 760) {
+    fun changesCardMany() = snapAfter("changes-card-many", listOf(Step.Tap("Show all 7 files")), heightDp = 900) {
         OnScreen { ChangesCard(many, ChangeActions()) }
     }
 
@@ -227,7 +221,7 @@ class TranscriptScreenshots : ScreenshotTest() {
     )
 
     @Test
-    fun changesCardByCommand() = snapAfter("changes-card-by-command", listOf(Step.Tap("Changed 4 files")), heightDp = 640) {
+    fun changesCardByCommand() = snap("changes-card-by-command", heightDp = 640) {
         OnScreen { ChangesCard(byCommand, ChangeActions()) }
     }
 

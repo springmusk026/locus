@@ -43,10 +43,10 @@ internal data class ChatFile(
 internal const val FILES_SHOWN = 3
 
 /**
- * The files to draw: all of them when [expanded] or when hiding would save at most one row (a
+ * The files to draw (a reply's files, or a turn's changes): all of them when [expanded] or when hiding would save at most one row (a
  * "Show all 4 files" row in place of the fourth file saves nothing), otherwise the first [FILES_SHOWN].
  */
-internal fun shownFiles(files: List<ChatFile>, expanded: Boolean): List<ChatFile> =
+internal fun <T> shownFiles(files: List<T>, expanded: Boolean): List<T> =
     if (expanded || !collapsible(files.size)) files else files.take(FILES_SHOWN)
 
 /** Whether a list of [count] files folds behind "Show all". */

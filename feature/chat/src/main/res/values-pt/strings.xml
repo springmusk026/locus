@@ -225,8 +225,6 @@
         <item quantity="other">%1$d bloqueadas</item>
     </plurals>
 
-    <string name="chat_changes_hide_files">Ocultar arquivos</string>
-    <string name="chat_changes_show_files">Mostrar arquivos</string>
     <string name="chat_changes_expanded">Expandido</string>
     <string name="chat_changes_collapsed">Recolhido</string>
     <plurals name="chat_changes_lines_added">
@@ -240,8 +238,16 @@
     <string name="chat_changes_blocked_files">O diff ainda mostra todas as linhas que mudaram. Abra-o para restaurar os arquivos manualmente, ou peça ao Locus neste chat que os reverta.</string>
     <string name="chat_changes_show_diff">Mostrar diff e histórico</string>
     <string name="chat_changes_last_changed">última alteração: %1$s</string>
-    <string name="chat_changes_undone_description">desfeito</string>
     <string name="chat_changes_undone">Desfeito</string>
+    <string name="chat_changes_tag_new">Novo</string>
+    <string name="chat_changes_tag_modified">Modificado</string>
+    <string name="chat_changes_tag_deleted">Excluído</string>
+    <string name="chat_changes_tag_moved">Movido para cá</string>
+    <string name="chat_changes_tag_moved_away">Movido para outro lugar</string>
+    <string name="chat_changes_tag_copied">Copiado para cá</string>
+    <string name="chat_changes_tag_binary">Binário</string>
+    <string name="chat_changes_tag_folder">Pasta</string>
+    <string name="chat_changes_open_file">Abrir arquivo</string>
     <string name="chat_changes_undo">Desfazer</string>
     <string name="chat_changes_you_undid">Você desfez esta alteração.</string>
     <string name="chat_changes_cannot_undo">A versão anterior não está mais na lixeira do espaço de trabalho, então não dá para desfazer.</string>

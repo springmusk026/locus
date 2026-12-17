@@ -108,9 +108,9 @@ private fun FilesHeader(files: List<ChatFile>) {
     )
 }
 
-/** "Show all 6 files" / "Show fewer files": the whole row is the button. */
+/** "Show all 6 files" / "Show fewer files": the whole row is the button. The changes card folds with it too. */
 @Composable
-private fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
+internal fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
     val label = if (expanded) stringResource(R.string.chat_files_show_fewer) else pluralStringResource(R.plurals.chat_files_show_all, count, count)
     Row(
         Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
