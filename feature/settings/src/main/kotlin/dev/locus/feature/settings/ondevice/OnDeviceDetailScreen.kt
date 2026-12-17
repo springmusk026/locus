@@ -13,8 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +65,8 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.llm.Fit as ContextFit
 import dev.locus.core.ondevice.DeviceMemory
 import dev.locus.core.ondevice.EngineStatus
+import dev.locus.core.ondevice.GpuOff
+import dev.locus.core.ondevice.NativePhase
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -98,6 +102,7 @@ fun OnDeviceModelScreen(
             setDefault = { viewModel.setDefault() },
             unload = { viewModel.unload() },
             benchmark = { viewModel.benchmark() },
+            retryGpu = { viewModel.retryGpu() },
             delete = { viewModel.delete() },
             dismissCheck = viewModel::dismissCheck,
             downloadChecked = { viewModel.downloadChecked() },
@@ -119,6 +124,7 @@ class DetailActions(
     val setDefault: () -> Unit = {},
     val unload: () -> Unit = {},
     val benchmark: () -> Unit = {},
+    val retryGpu: () -> Unit = {},
     val delete: () -> Unit = {},
     val dismissCheck: () -> Unit = {},
     val downloadChecked: () -> Unit = {},
@@ -199,6 +205,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
             val installed = state.installed
             if (installed != null) {
                 if (installed.loadCrashed) item { LoadCrashedBanner() }
+                state.gpuOff?.let { off -> item { GpuOffBanner(off, actions.retryGpu) } }
                 item { SectionLabel(stringResource(R.string.settings_ondevice_detail_on_phone)) }
                 item { InstalledActions(state, installed, actions, onDelete = { confirmDelete = true }) }
                 item { SectionLabel(stringResource(R.string.settings_ondevice_detail_engine)) }
@@ -351,6 +358,28 @@ private fun LoadCrashedBanner() = Banner(
     actionsBelow = true,
     modifier = Modifier.padding(top = Spacing.md),
 )
+
+/** GPU took Locus down with this model, so it runs on CPU: when and in which step, and "Try GPU again". */
+@Composable
+private fun GpuOffBanner(off: GpuOff, onRetry: () -> Unit) {
+    val date = remember(off.at) { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(off.at)) }
+    Banner(
+        text = stringResource(
+            when (off.phase) {
+                NativePhase.LOAD -> R.string.settings_ondevice_gpu_off_load
+                NativePhase.GENERATE -> R.string.settings_ondevice_gpu_off_generate
+                NativePhase.CLOSE -> R.string.settings_ondevice_gpu_off_close
+            },
+            date,
+        ),
+        tone = Tone.Caution,
+        title = stringResource(R.string.settings_ondevice_gpu_off_title),
+        actionsBelow = true,
+        modifier = Modifier.padding(top = Spacing.md),
+    ) {
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.settings_ondevice_gpu_retry)) }
+    }
+}
 
 /** What can be done with the installed model: one card of ListRows with tiles. */
 @Composable

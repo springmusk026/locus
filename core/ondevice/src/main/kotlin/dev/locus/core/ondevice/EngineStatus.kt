@@ -26,6 +26,8 @@ data class EngineStatus(
     val backend: Accelerator? = null,
     /** Why GPU didn't work, when the engine fell back to CPU. */
     val gpuFailure: String? = null,
+    /** GPU wasn't tried: it stopped Locus before and is off for this model ([NativeCrashGuard]). */
+    val gpuSkipped: Boolean = false,
     val loadMillis: Long? = null,
     /** Process memory added by loading, approximate; null when it couldn't be measured. */
     val memoryBytes: Long? = null,
@@ -53,22 +55,22 @@ class EngineStatusTracker {
     val recentTurns: StateFlow<Map<String, TurnSpeed>> = _recent.asStateFlow()
 
     fun loading(modelId: String) = _status.update {
-        it.copy(modelId = modelId, loading = true, backend = null, gpuFailure = null, loadMillis = null, memoryBytes = null, lastTurn = null, lastError = null)
+        it.copy(modelId = modelId, loading = true, backend = null, gpuFailure = null, gpuSkipped = false, loadMillis = null, memoryBytes = null, lastTurn = null, lastError = null)
     }
 
     fun loaded(modelId: String, result: LoadedBackend<*>, loadMillis: Long, memoryBytes: Long?) = _status.update {
         it.copy(
-            modelId = modelId, loading = false, backend = result.backend, gpuFailure = result.gpuFailure,
+            modelId = modelId, loading = false, backend = result.backend, gpuFailure = result.gpuFailure, gpuSkipped = result.gpuSkipped,
             loadMillis = loadMillis, memoryBytes = memoryBytes?.takeIf { b -> b > 0 }, lastError = null,
         )
     }
 
     fun loadFailed(modelId: String, message: String) = _status.update {
-        it.copy(modelId = modelId, loading = false, backend = null, gpuFailure = null, loadMillis = null, memoryBytes = null, lastError = message)
+        it.copy(modelId = modelId, loading = false, backend = null, gpuFailure = null, gpuSkipped = false, loadMillis = null, memoryBytes = null, lastError = message)
     }
 
     fun unloaded() = _status.update {
-        it.copy(modelId = null, loading = false, backend = null, gpuFailure = null, loadMillis = null, memoryBytes = null, busy = false, lastTurn = null)
+        it.copy(modelId = null, loading = false, backend = null, gpuFailure = null, gpuSkipped = false, loadMillis = null, memoryBytes = null, busy = false, lastTurn = null)
     }
 
     fun busy(value: Boolean) = _status.update { it.copy(busy = value) }

@@ -86,6 +86,11 @@ class OnDeviceEngines @Inject constructor(
     /** Heat, battery saver and memory: idle unloading, light mode and the stop at critical heat. */
     val conditions: DeviceConditions,
     private val gguf: GgufModels,
+    /**
+     * Marks every LiteRT-LM native step (load, reply, close) so a native crash there is noticed at the next
+     * start, and turns GPU off for a model whose GPU took Locus down (docs/design/ondevice-crash-guard.md).
+     */
+    val crashGuard: NativeCrashGuard,
 ) {
     private val lock = Mutex()
     private var loaded: LoadedEngine? = null
@@ -127,6 +132,16 @@ class OnDeviceEngines @Inject constructor(
     }.asCoroutineDispatcher()
 
     private val tracker = EngineStatusTracker()
+
+    /**
+     * "Try GPU again" for [modelId]: GPU is first again at its next load. A copy of it loaded on CPU is
+     * unloaded so that load comes on the next use, unless it is replying (then it stays until idle).
+     */
+    suspend fun retryGpu(modelId: String) {
+        crashGuard.retryGpu(modelId)
+        val s = status.value
+        if (s.modelId == modelId && s.backend == Accelerator.CPU) unload()
+    }
 
     /** Which model is loaded, on which backend (only as actually created), and how fast it ran. */
     val status: StateFlow<EngineStatus> = tracker.status
@@ -230,10 +245,13 @@ class OnDeviceEngines @Inject constructor(
         val path = models.file(model).path
         val memoryBefore = processMemoryBytes()
         val started = System.nanoTime()
-        // GPU is much faster where the driver supports it; fall back to CPU otherwise. The backend
-        // reported is the one the engine was created with, never assumed.
+        crashGuard.recover()
+        // GPU is much faster where the driver supports it; fall back to CPU otherwise, or go straight to CPU
+        // when GPU took Locus down before. The backend reported is the one the engine was created with.
         val result = try {
-            BackendLoader.load { accelerator -> createEngine(path, accelerator, threads) }
+            BackendLoader.load(skipGpu = crashGuard.isGpuOff(modelId)) { accelerator ->
+                crashGuard.during(modelId, accelerator, NativePhase.LOAD) { createEngine(path, accelerator, threads) }
+            }
         } catch (e: Throwable) {
             tracker.loadFailed(modelId, BackendLoader.reason(e, 200))
             if (e !is Exception) throw e
@@ -274,9 +292,17 @@ class OnDeviceEngines @Inject constructor(
     }
 
     private fun closeLoaded() {
-        live?.conversation?.closeQuietly()
+        val engine = loaded
+        if (engine != null) {
+            // Closing can die in native code too (seen with the GPU delegate): marked like a load.
+            crashGuard.during(engine.modelId, engine.backend, NativePhase.CLOSE) {
+                live?.conversation?.closeQuietly()
+                runCatching { engine.engine.close() }
+            }
+        } else {
+            live?.conversation?.closeQuietly()
+        }
         live = null
-        loaded?.engine?.let { runCatching { it.close() } }
         loaded = null
         llama?.let { LlamaNative.nativeFree(it.handle) }
         llama = null
@@ -312,12 +338,16 @@ class OnDeviceEngines @Inject constructor(
             closeLoaded()
             tracker.unloaded()
             val path = models.file(model).path
-            val run = BackendLoader.load { accelerator ->
+            crashGuard.recover()
+            val run = BackendLoader.load(skipGpu = crashGuard.isGpuOff(modelId)) { accelerator ->
                 refuseGpuIfForcedOff(accelerator)
-                benchmark(
-                    path, backendFor(accelerator), null, null, BENCH_PREFILL, BENCH_DECODE,
-                    context.cacheDir.path, Contents.of(BENCH_PROMPT), null, null, MAX_TOKENS,
-                )
+                // A benchmark loads, generates and closes in one native call: marked as a load.
+                crashGuard.during(modelId, accelerator, NativePhase.LOAD) {
+                    benchmark(
+                        path, backendFor(accelerator), null, null, BENCH_PREFILL, BENCH_DECODE,
+                        context.cacheDir.path, Contents.of(BENCH_PROMPT), null, null, MAX_TOKENS,
+                    )
+                }
             }
             val info = run.engine
             BenchmarkResult(
@@ -420,174 +450,177 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
         engines.withEngine(modelId) { engine, backend ->
-            // Photos go to the model only with the newest user message; older ones are referenced by path.
-            val lastUser = request.messages.indexOfLast { it.role == Role.USER }
-            val tools = OnDeviceText.tools(request)
-            val light = engines.lightMode.value
-            val key = configKey(request.system, tools) + if (light) "\u0000light" else ""
-            val turns = request.messages.map(TurnKey::of)
+            // The whole turn is one native step for the crash guard: building the conversation, decoding, closing it.
+            engines.crashGuard.during(modelId, backend, NativePhase.GENERATE) {
+                // Photos go to the model only with the newest user message; older ones are referenced by path.
+                val lastUser = request.messages.indexOfLast { it.role == Role.USER }
+                val tools = OnDeviceText.tools(request)
+                val light = engines.lightMode.value
+                val key = configKey(request.system, tools) + if (light) "\u0000light" else ""
+                val turns = request.messages.map(TurnKey::of)
 
-            // Reuse the conversation from the previous step when it has seen exactly this transcript
-            // except the newest message: only that message is prefilled, the rest is already in its
-            // KV cache. Anything else (an edit, a retry, another chat, other tools) rebuilds it.
-            val cached = engines.live
-            engines.live = null
-            val reuse = cached?.takeIf { it.key == key && it.conversation.isAlive && TranscriptPrefix.continues(it.consumed, turns) }
-            if (cached != null && reuse == null) cached.conversation.closeQuietly()
+                // Reuse the conversation from the previous step when it has seen exactly this transcript
+                // except the newest message: only that message is prefilled, the rest is already in its
+                // KV cache. Anything else (an edit, a retry, another chat, other tools) rebuilds it.
+                val cached = engines.live
+                engines.live = null
+                val reuse = cached?.takeIf { it.key == key && it.conversation.isAlive && TranscriptPrefix.continues(it.consumed, turns) }
+                if (cached != null && reuse == null) cached.conversation.closeQuietly()
 
-            val conversation: Conversation
-            val last: com.google.ai.edge.litertlm.Message
-            if (reuse != null) {
-                conversation = reuse.conversation
-                last = toLiteRt(request.messages.last(), withImages = request.messages.lastIndex == lastUser).single()
-            } else {
-                val history = request.messages.flatMapIndexed { i, m -> toLiteRt(m, withImages = i == lastUser) }
-                last = history.lastOrNull() ?: throw LlmException("Nothing to send.")
-                val config = ConversationConfig(
-                    systemInstruction = Contents.of(request.system),
-                    initialMessages = history.dropLast(1),
-                    tools = tools.map { spec -> tool(SchemaTool(spec.name, spec.description, spec.inputSchema)) },
-                    automaticToolCalling = false,
-                    maxOutputToken = if (light) LIGHT_MAX_OUTPUT_TOKENS else null,
-                )
-                conversation = engine.createConversation(config)
-            }
+                val conversation: Conversation
+                val last: com.google.ai.edge.litertlm.Message
+                if (reuse != null) {
+                    conversation = reuse.conversation
+                    last = toLiteRt(request.messages.last(), withImages = request.messages.lastIndex == lastUser).single()
+                } else {
+                    val history = request.messages.flatMapIndexed { i, m -> toLiteRt(m, withImages = i == lastUser) }
+                    last = history.lastOrNull() ?: throw LlmException("Nothing to send.")
+                    val config = ConversationConfig(
+                        systemInstruction = Contents.of(request.system),
+                        initialMessages = history.dropLast(1),
+                        tools = tools.map { spec -> tool(SchemaTool(spec.name, spec.description, spec.inputSchema)) },
+                        automaticToolCalling = false,
+                        maxOutputToken = if (light) LIGHT_MAX_OUTPUT_TOKENS else null,
+                    )
+                    conversation = engine.createConversation(config)
+                }
 
-            var keep = false
-            try {
-                // Tokens already in the KV cache, so this turn's prefill can be estimated afterwards.
-                val kvBefore = runCatching { conversation.getTokenCount() }.getOrNull()
-                val started = System.nanoTime()
-                var firstTokenMs = -1L
-                var pieces = 0
-                val text = StringBuilder()
-                val calls = mutableListOf<Part.ToolCall>()
-                val channels = linkedMapOf<String, StringBuilder>()
-                // Calls recovered from a LiteRT parse error (see GemmaCallRepair); the turn then ends there.
-                var repaired: List<GemmaCallRepair.Call> = emptyList()
-                // Set when the phone reached critical heat mid-reply and decoding was stopped (see below).
-                val stoppedHot = AtomicBoolean(false)
-                callbackFlow {
-                    val finished = AtomicBoolean(false)
-                    // At critical heat, stop decoding now and keep what was written (PowerPolicy.stopLocalGeneration).
-                    val heatWatch = launch {
-                        engines.conditions.state.first(PowerPolicy::stopLocalGeneration)
-                        if (!finished.get()) {
-                            stoppedHot.set(true)
-                            runCatching { conversation.cancelProcess() }
-                            // Don't wait on the runtime's callback to end the stream: what was written so far is the reply.
-                            finished.set(true)
-                            close()
-                        }
-                    }
-                    conversation.sendMessageAsync(last, object : MessageCallback {
-                        override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
-                            trySend(message)
-                        }
-
-                        override fun onDone() {
-                            finished.set(true)
-                            close()
-                        }
-
-                        override fun onError(throwable: Throwable) {
-                            finished.set(true)
-                            // The cancel above ends the stream with an error; that is a clean stop, not a failure.
-                            if (stoppedHot.get()) {
+                var keep = false
+                try {
+                    // Tokens already in the KV cache, so this turn's prefill can be estimated afterwards.
+                    val kvBefore = runCatching { conversation.getTokenCount() }.getOrNull()
+                    val started = System.nanoTime()
+                    var firstTokenMs = -1L
+                    var pieces = 0
+                    val text = StringBuilder()
+                    val calls = mutableListOf<Part.ToolCall>()
+                    val channels = linkedMapOf<String, StringBuilder>()
+                    // Calls recovered from a LiteRT parse error (see GemmaCallRepair); the turn then ends there.
+                    var repaired: List<GemmaCallRepair.Call> = emptyList()
+                    // Set when the phone reached critical heat mid-reply and decoding was stopped (see below).
+                    val stoppedHot = AtomicBoolean(false)
+                    callbackFlow {
+                        val finished = AtomicBoolean(false)
+                        // At critical heat, stop decoding now and keep what was written (PowerPolicy.stopLocalGeneration).
+                        val heatWatch = launch {
+                            engines.conditions.state.first(PowerPolicy::stopLocalGeneration)
+                            if (!finished.get()) {
+                                stoppedHot.set(true)
+                                runCatching { conversation.cancelProcess() }
+                                // Don't wait on the runtime's callback to end the stream: what was written so far is the reply.
+                                finished.set(true)
                                 close()
-                                return
-                            }
-                            val recovered = GemmaCallRepair.fromError(throwable.message)
-                            if (recovered.isNotEmpty()) {
-                                repaired = recovered
-                                close()
-                            } else {
-                                close(LlmException("On-device model error: ${throwable.message}", cause = throwable))
                             }
                         }
-                    })
-                    // Cancelled mid-reply (user pressed stop): stop decoding instead of letting it run on.
-                    awaitClose { heatWatch.cancel(); if (!finished.get()) runCatching { conversation.cancelProcess() } }
-                }.buffer(Channel.UNLIMITED).collect { message ->
-                    if (firstTokenMs < 0) firstTokenMs = (System.nanoTime() - started) / 1_000_000
-                    pieces++
-                    val delta = message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
-                    if (delta.isNotEmpty()) {
-                        text.append(delta)
-                        emit(ChatEvent.TextDelta(delta))
+                        conversation.sendMessageAsync(last, object : MessageCallback {
+                            override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
+                                trySend(message)
+                            }
+
+                            override fun onDone() {
+                                finished.set(true)
+                                close()
+                            }
+
+                            override fun onError(throwable: Throwable) {
+                                finished.set(true)
+                                // The cancel above ends the stream with an error; that is a clean stop, not a failure.
+                                if (stoppedHot.get()) {
+                                    close()
+                                    return
+                                }
+                                val recovered = GemmaCallRepair.fromError(throwable.message)
+                                if (recovered.isNotEmpty()) {
+                                    repaired = recovered
+                                    close()
+                                } else {
+                                    close(LlmException("On-device model error: ${throwable.message}", cause = throwable))
+                                }
+                            }
+                        })
+                        // Cancelled mid-reply (user pressed stop): stop decoding instead of letting it run on.
+                        awaitClose { heatWatch.cancel(); if (!finished.get()) runCatching { conversation.cancelProcess() } }
+                    }.buffer(Channel.UNLIMITED).collect { message ->
+                        if (firstTokenMs < 0) firstTokenMs = (System.nanoTime() - started) / 1_000_000
+                        pieces++
+                        val delta = message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                        if (delta.isNotEmpty()) {
+                            text.append(delta)
+                            emit(ChatEvent.TextDelta(delta))
+                        }
+                        message.channels.forEach { (name, value) -> channels.getOrPut(name) { StringBuilder() }.append(value) }
+                        message.toolCalls.forEach { call ->
+                            val id = "call_${calls.size + 1}"
+                            calls += Part.ToolCall(id, call.name, toJson(call.arguments).toString())
+                            emit(ChatEvent.ToolCallStarted(id, call.name))
+                        }
                     }
-                    message.channels.forEach { (name, value) -> channels.getOrPut(name) { StringBuilder() }.append(value) }
-                    message.toolCalls.forEach { call ->
+                    val repairedIds = mutableSetOf<String>()
+                    repaired.forEach { call ->
                         val id = "call_${calls.size + 1}"
-                        calls += Part.ToolCall(id, call.name, toJson(call.arguments).toString())
+                        repairedIds += id
+                        calls += Part.ToolCall(id, call.name, call.arguments.toString())
                         emit(ChatEvent.ToolCallStarted(id, call.name))
                     }
-                }
-                val repairedIds = mutableSetOf<String>()
-                repaired.forEach { call ->
-                    val id = "call_${calls.size + 1}"
-                    repairedIds += id
-                    calls += Part.ToolCall(id, call.name, call.arguments.toString())
-                    emit(ChatEvent.ToolCallStarted(id, call.name))
-                }
-                if (repaired.isNotEmpty()) android.util.Log.w(TAG, "repaired ${repaired.size} malformed tool call(s): ${repaired.map { it.name }}")
-                val totalMs = (System.nanoTime() - started) / 1_000_000
-                val kvAfter = runCatching { conversation.getTokenCount() }.getOrNull()
-                val speed = runtimeSpeed(conversation, backend)
-                    ?: SpeedMath.estimate(backend, pieces, firstTokenMs, totalMs, kvBefore, kvAfter)
-                android.util.Log.i(
-                    TAG,
-                    "turn done: backend=$backend reused=${reuse != null} history=${request.messages.size} firstToken=${firstTokenMs}ms " +
-                        "total=${totalMs}ms kvTokens=$kvBefore→$kvAfter pieces=$pieces speed=$speed " +
-                        "text=${text.length} calls=${calls.size} channels=${channels.mapValues { it.value.length }}",
-                )
-                if (stoppedHot.get()) {
-                    // A cut-off tool call isn't run; the note says why the reply ends here, and stays in the chat.
-                    val note = HeatStop.note(droppedCalls = calls.size + repaired.size)
-                    calls.clear()
-                    repairedIds.clear()
-                    repaired = emptyList()
-                    text.append(note)
-                    emit(ChatEvent.TextDelta(note))
-                    android.util.Log.w(TAG, "stopped at critical thermal status after ${text.length} chars")
-                } else if (text.isBlank() && calls.isEmpty()) {
-                    // Some model builds route the answer to a named channel; use it unless it's reasoning.
-                    val reasoning = listOf("thought", "think", "analysis", "reason")
-                    val answer = channels.filterKeys { name -> reasoning.none { name.contains(it, true) } }.values.joinToString("") { it }.trim()
-                    if (answer.isEmpty()) throw LlmException("The on-device model returned an empty reply. Try again, or rephrase.", retryable = true)
-                    text.append(answer)
-                    emit(ChatEvent.TextDelta(answer))
-                }
-                val reply = text.toString()
-                engines.recordTurn(reply, speed)
-                // Keep the conversation for the next step: the agent will send this transcript plus our
-                // reply (as it builds it from the turn) plus one new message.
-                // After a repaired call LiteRT's own state is unreliable; start fresh next step.
-                // After a stop for heat LiteRT's state is unreliable too (a cancel isn't rolled back).
-                if (repaired.isEmpty() && !stoppedHot.get()) {
-                    engines.live = LiveConversation(conversation, key, turns + TurnKey.assistant(reply, calls))
-                    keep = true
-                }
-                emit(
-                    ChatEvent.Completed(
-                        AssistantTurn(
-                            text = reply,
-                            toolCalls = calls,
-                            // LiteRT-LM's onDone() doesn't say why decoding ended; a reply stopped for heat, or one
-                            // that used light mode's whole output cap, was cut off (a summary must not pass as whole).
-                            stopReason = onDeviceStopReason(
-                                hasCalls = calls.isNotEmpty(),
-                                cutOff = stoppedHot.get() || reachedOutputCap(speed.decodeTokens, if (light) LIGHT_MAX_OUTPUT_TOKENS else null),
+                    if (repaired.isNotEmpty()) android.util.Log.w(TAG, "repaired ${repaired.size} malformed tool call(s): ${repaired.map { it.name }}")
+                    val totalMs = (System.nanoTime() - started) / 1_000_000
+                    val kvAfter = runCatching { conversation.getTokenCount() }.getOrNull()
+                    val speed = runtimeSpeed(conversation, backend)
+                        ?: SpeedMath.estimate(backend, pieces, firstTokenMs, totalMs, kvBefore, kvAfter)
+                    android.util.Log.i(
+                        TAG,
+                        "turn done: backend=$backend reused=${reuse != null} history=${request.messages.size} firstToken=${firstTokenMs}ms " +
+                            "total=${totalMs}ms kvTokens=$kvBefore→$kvAfter pieces=$pieces speed=$speed " +
+                            "text=${text.length} calls=${calls.size} channels=${channels.mapValues { it.value.length }}",
+                    )
+                    if (stoppedHot.get()) {
+                        // A cut-off tool call isn't run; the note says why the reply ends here, and stays in the chat.
+                        val note = HeatStop.note(droppedCalls = calls.size + repaired.size)
+                        calls.clear()
+                        repairedIds.clear()
+                        repaired = emptyList()
+                        text.append(note)
+                        emit(ChatEvent.TextDelta(note))
+                        android.util.Log.w(TAG, "stopped at critical thermal status after ${text.length} chars")
+                    } else if (text.isBlank() && calls.isEmpty()) {
+                        // Some model builds route the answer to a named channel; use it unless it's reasoning.
+                        val reasoning = listOf("thought", "think", "analysis", "reason")
+                        val answer = channels.filterKeys { name -> reasoning.none { name.contains(it, true) } }.values.joinToString("") { it }.trim()
+                        if (answer.isEmpty()) throw LlmException("The on-device model returned an empty reply. Try again, or rephrase.", retryable = true)
+                        text.append(answer)
+                        emit(ChatEvent.TextDelta(answer))
+                    }
+                    val reply = text.toString()
+                    engines.recordTurn(reply, speed)
+                    // Keep the conversation for the next step: the agent will send this transcript plus our
+                    // reply (as it builds it from the turn) plus one new message.
+                    // After a repaired call LiteRT's own state is unreliable; start fresh next step.
+                    // After a stop for heat LiteRT's state is unreliable too (a cancel isn't rolled back).
+                    if (repaired.isEmpty() && !stoppedHot.get()) {
+                        engines.live = LiveConversation(conversation, key, turns + TurnKey.assistant(reply, calls))
+                        keep = true
+                    }
+                    emit(
+                        ChatEvent.Completed(
+                            AssistantTurn(
+                                text = reply,
+                                toolCalls = calls,
+                                // LiteRT-LM's onDone() doesn't say why decoding ended; a reply stopped for heat, or one
+                                // that used light mode's whole output cap, was cut off (a summary must not pass as whole).
+                                stopReason = onDeviceStopReason(
+                                    hasCalls = calls.isNotEmpty(),
+                                    cutOff = stoppedHot.get() || reachedOutputCap(speed.decodeTokens, if (light) LIGHT_MAX_OUTPUT_TOKENS else null),
+                                ),
+                                format = ApiFormat.ON_DEVICE,
+                                rawPayload = null,
+                                repairedCallIds = repairedIds,
                             ),
-                            format = ApiFormat.ON_DEVICE,
-                            rawPayload = null,
-                            repairedCallIds = repairedIds,
                         ),
-                    ),
-                )
-            } finally {
-                // An error, cancellation or empty reply leaves the conversation in an unknown state.
-                if (!keep) conversation.closeQuietly()
+                    )
+                } finally {
+                    // An error, cancellation or empty reply leaves the conversation in an unknown state.
+                    if (!keep) conversation.closeQuietly()
+                }
             }
         }
     }.flowOn(engines.dispatcher)
