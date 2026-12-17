@@ -59,6 +59,9 @@ sealed interface Step {
     /** Taps the [index]th clickable node whose text or content description is [label]. */
     data class Tap(val label: String, val index: Int = 0) : Step
 
+    /** Long-presses the [index]th node with a long-press action whose text or content description is [label]. */
+    data class LongPress(val label: String, val index: Int = 0) : Step
+
     /** Types [text] into the [index]th editable field. */
     data class Type(val text: String, val index: Int = 0) : Step
 
@@ -122,6 +125,13 @@ internal fun takeStep(step: Step) {
             val node = matches.getOrNull(step.index)
                 ?: error("Nothing clickable says \"${step.label}\"; found: ${nodes.flatMap { it.labels() }.distinct().take(60)}")
             node.config[SemanticsActions.OnClick].action!!.invoke()
+        }
+        is Step.LongPress -> {
+            val pressable = nodes.filter { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+            val node = (pressable.filter { it.labels().any { l -> l == step.label } }.ifEmpty { pressable.filter { it.labels().any { l -> l.contains(step.label) } } })
+                .getOrNull(step.index)
+                ?: error("Nothing long-pressable says \"${step.label}\"; found: ${pressable.flatMap { it.labels() }.distinct().take(60)}")
+            node.config[SemanticsActions.OnLongClick].action!!.invoke()
         }
         is Step.Type -> {
             val node = nodes.filter { it.config.getOrNull(SemanticsActions.SetText) != null }.getOrNull(step.index)

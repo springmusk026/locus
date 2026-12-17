@@ -2438,4 +2438,70 @@
     <string name="chat_report_open_issue">Abrir una incidencia en GitHub</string>
     <string name="chat_reply_hidden">Ocultaste esta respuesta</string>
     <string name="chat_reply_show">Mostrar</string>
+    <!-- Selecting several chats in All chats (docs/design/chat-selection.md) -->
+    <string name="chat_select_action">Seleccionar</string>
+    <string name="chat_select_close">Borrar selección</string>
+    <string name="chat_select_all">Seleccionar todo</string>
+    <string name="chat_select_more">Más opciones</string>
+    <string name="chat_select_export">Exportar</string>
+    <string name="chat_select_selected">Seleccionado</string>
+    <string name="chat_select_not_selected">No seleccionado</string>
+    <string name="chat_select_delete_body">Su historial se eliminará. Los archivos del espacio de trabajo no se ven afectados.</string>
+    <string name="chat_select_export_failed">No se pudo crear la exportación. Inténtalo de nuevo.</string>
+    <string name="chat_select_export_none">No hay nada que exportar: los chats seleccionados están bloqueados. Desbloquéalos primero.</string>
+    <plurals name="chat_select_count">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="chat_select_delete_title">
+        <item quantity="one">¿Eliminar %1$d chat?</item>
+        <item quantity="many">¿Eliminar %1$d chats?</item>
+        <item quantity="other">¿Eliminar %1$d chats?</item>
+    </plurals>
+    <plurals name="chat_select_delete_working">
+        <item quantity="one">%1$d de ellos está trabajando ahora. Se detiene primero.</item>
+        <item quantity="many">%1$d de ellos están trabajando ahora. Se detienen primero.</item>
+        <item quantity="other">%1$d de ellos están trabajando ahora. Se detienen primero.</item>
+    </plurals>
+    <plurals name="chat_select_delete_agents">
+        <item quantity="one">%1$d es un chat con un agente de programación. Se cierra la sesión de su agente.</item>
+        <item quantity="many">%1$d son chats con agentes de programación. Se cierran las sesiones de sus agentes.</item>
+        <item quantity="other">%1$d son chats con agentes de programación. Se cierran las sesiones de sus agentes.</item>
+    </plurals>
+    <plurals name="chat_select_deleted">
+        <item quantity="one">%1$d chat eliminado</item>
+        <item quantity="many">%1$d chats eliminados</item>
+        <item quantity="other">%1$d chats eliminados</item>
+    </plurals>
+    <plurals name="chat_select_export_title">
+        <item quantity="one">Exportar %1$d chat</item>
+        <item quantity="many">Exportar %1$d chats</item>
+        <item quantity="other">Exportar %1$d chats</item>
+    </plurals>
+    <plurals name="chat_select_export_locked">
+        <item quantity="one">Se deja fuera %1$d chat bloqueado. Desbloquéalo para exportarlo.</item>
+        <item quantity="many">Se dejan fuera %1$d chats bloqueados. Desbloquéalos para exportarlos.</item>
+        <item quantity="other">Se dejan fuera %1$d chats bloqueados. Desbloquéalos para exportarlos.</item>
+    </plurals>
+    <plurals name="chat_select_saved">
+        <item quantity="one">%1$d archivo guardado en exports del espacio de trabajo</item>
+        <item quantity="many">%1$d archivos guardados en exports del espacio de trabajo</item>
+        <item quantity="other">%1$d archivos guardados en exports del espacio de trabajo</item>
+    </plurals>
+    <plurals name="chat_select_pinned">
+        <item quantity="one">%1$d chat fijado</item>
+        <item quantity="many">%1$d chats fijados</item>
+        <item quantity="other">%1$d chats fijados</item>
+    </plurals>
+    <plurals name="chat_select_unpinned">
+        <item quantity="one">%1$d chat desfijado</item>
+        <item quantity="many">%1$d chats desfijados</item>
+        <item quantity="other">%1$d chats desfijados</item>
+    </plurals>
+    <plurals name="chat_select_delete_failed">
+        <item quantity="one">No se pudo eliminar %1$d chat. Inténtalo de nuevo.</item>
+        <item quantity="many">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
+        <item quantity="other">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
+    </plurals>
 </resources>
