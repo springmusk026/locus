@@ -53,9 +53,16 @@ object FakeModel {
     /** Every chat request so far, oldest first. */
     val requests: List<FakeRequest> get() = received.toList()
 
+    /**
+     * Answers `GET …/models` (a provider's model list) with an OpenAI-style `{"data":[…]}` body, by the
+     * request's path; null (the default) or a null answer is a 404, as before.
+     */
+    @Volatile var modelLists: ((path: String) -> String?)? = null
+
     fun reset() {
         script = Script { text("OK") }
         received.clear()
+        modelLists = null
     }
 
     fun script(script: Script) {
@@ -67,6 +74,10 @@ object FakeModel {
     fun toolCall(id: String, tool: String, argumentsJson: String): String = ScriptedProvider.toolCall(id, tool, argumentsJson)
 
     internal suspend fun handle(scope: MockRequestHandleScope, data: HttpRequestData): HttpResponseData = with(scope) {
+        if (data.url.host == "llm.test" && data.url.encodedPath.endsWith("/models")) {
+            val list = modelLists?.invoke(data.url.encodedPath) ?: return respond("", HttpStatusCode.NotFound)
+            return respond(list, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
         if (data.url.host != "llm.test" || !data.url.encodedPath.endsWith("/chat/completions")) {
             return respond("", HttpStatusCode.NotFound)
         }
