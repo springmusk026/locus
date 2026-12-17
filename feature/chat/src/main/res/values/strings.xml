@@ -1013,13 +1013,34 @@
     <string name="chat_sentfile_save_failed">Couldn\'t save %1$s</string>
     <string name="chat_sentfile_open_named">Open %1$s</string>
     <string name="chat_sentfile_gone">No longer in the workspace</string>
-    <string name="chat_sentfile_open">Open</string>
     <string name="chat_sentfile_share">Share</string>
-    <string name="chat_sentfile_save">Save</string>
     <string name="chat_sentfile_more">More actions for %1$s</string>
     <string name="chat_sentfile_open_with">Open with another app</string>
     <string name="chat_sentfile_no_app_open">No app here can open %1$s</string>
     <string name="chat_sentfile_no_app_share">No app here can share %1$s</string>
+    <string name="chat_files_path_clip">File path</string>
+    <string name="chat_files_path_copied">Path copied</string>
+    <string name="chat_files_save">Save to device</string>
+    <string name="chat_files_show_preview">Show preview</string>
+    <string name="chat_files_hide_preview">Hide preview</string>
+    <string name="chat_files_copy_path">Copy path</string>
+    <string name="chat_files_changed">Changed</string>
+    <string name="chat_files_not_found">Not found</string>
+    <string name="chat_files_remote">On the agent\'s machine</string>
+    <string name="chat_files_in_folder">in %1$s</string>
+    <string name="chat_files_show_fewer">Show fewer files</string>
+    <plurals name="chat_files_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="chat_files_changed_count">
+        <item quantity="one">%1$d changed</item>
+        <item quantity="other">%1$d changed</item>
+    </plurals>
+    <plurals name="chat_files_show_all">
+        <item quantity="one">Show all %1$d files</item>
+        <item quantity="other">Show all %1$d files</item>
+    </plurals>
     <!-- SentSheet -->
     <string name="chat_sent_title">What was sent</string>
     <string name="chat_sent_loading">Loading…</string>
@@ -2199,8 +2220,6 @@
     <string name="external_output_body">The end of what %1$s wrote to its error output before it stopped.</string>
     <string name="external_output_copy">Copy</string>
     <string name="external_output_clip">Agent output</string>
-    <string name="external_file_missing">File not found: the agent named it, but it isn\'t there</string>
-    <string name="external_file_remote">On the machine the agent runs on: %1$s</string>
     <string name="external_file_looking">Looking for the file…</string>
     <string name="external_tool_open_file">Open the file</string>
     <string name="external_terminal_truncated">Earlier output was cut</string>

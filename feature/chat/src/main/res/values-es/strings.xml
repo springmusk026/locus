@@ -1046,13 +1046,37 @@
     <string name="chat_sentfile_save_failed">No se pudo guardar %1$s</string>
     <string name="chat_sentfile_open_named">Abrir %1$s</string>
     <string name="chat_sentfile_gone">Ya no está en el espacio de trabajo</string>
-    <string name="chat_sentfile_open">Abrir</string>
     <string name="chat_sentfile_share">Compartir</string>
-    <string name="chat_sentfile_save">Guardar</string>
     <string name="chat_sentfile_more">Más acciones para %1$s</string>
     <string name="chat_sentfile_open_with">Abrir con otra app</string>
     <string name="chat_sentfile_no_app_open">Ninguna app puede abrir %1$s</string>
     <string name="chat_sentfile_no_app_share">Ninguna app puede compartir %1$s</string>
+    <string name="chat_files_path_clip">Ruta del archivo</string>
+    <string name="chat_files_path_copied">Ruta copiada</string>
+    <string name="chat_files_save">Guardar en el dispositivo</string>
+    <string name="chat_files_show_preview">Mostrar vista previa</string>
+    <string name="chat_files_hide_preview">Ocultar vista previa</string>
+    <string name="chat_files_copy_path">Copiar ruta</string>
+    <string name="chat_files_changed">Modificado</string>
+    <string name="chat_files_not_found">No encontrado</string>
+    <string name="chat_files_remote">En la máquina del agente</string>
+    <string name="chat_files_in_folder">en %1$s</string>
+    <string name="chat_files_show_fewer">Mostrar menos archivos</string>
+    <plurals name="chat_files_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <plurals name="chat_files_changed_count">
+        <item quantity="one">%1$d modificado</item>
+        <item quantity="many">%1$d modificados</item>
+        <item quantity="other">%1$d modificados</item>
+    </plurals>
+    <plurals name="chat_files_show_all">
+        <item quantity="one">Mostrar los %1$d archivos</item>
+        <item quantity="many">Mostrar los %1$d archivos</item>
+        <item quantity="other">Mostrar los %1$d archivos</item>
+    </plurals>
     <string name="chat_sent_title">Lo que se envió</string>
     <string name="chat_sent_loading">Cargando…</string>
     <plurals name="chat_sent_missing">
@@ -2241,8 +2265,6 @@
     <string name="external_output_body">El final de lo que %1$s escribió en su salida de errores antes de detenerse.</string>
     <string name="external_output_copy">Copiar</string>
     <string name="external_output_clip">Salida del agente</string>
-    <string name="external_file_missing">Archivo no encontrado: el agente lo nombró, pero no está ahí</string>
-    <string name="external_file_remote">En la máquina donde se ejecuta el agente: %1$s</string>
     <string name="external_file_looking">Buscando el archivo…</string>
     <string name="external_tool_open_file">Abrir el archivo</string>
     <string name="external_terminal_truncated">Se recortó la salida anterior</string>

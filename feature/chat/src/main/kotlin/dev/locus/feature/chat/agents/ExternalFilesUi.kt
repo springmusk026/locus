@@ -1,20 +1,17 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.ExternalAttachment
 import dev.locus.core.data.acp.ExternalFile
 import dev.locus.core.data.acp.ExternalFileView
 import dev.locus.core.data.acp.LocalFileRefs
-import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.Part
-import dev.locus.feature.chat.ChatItem
-import dev.locus.feature.chat.R
-import dev.locus.feature.chat.SentFileCard
+import dev.locus.feature.chat.ChatFile
+import dev.locus.feature.chat.ChatFilesGroup
 import dev.locus.feature.chat.SentFileInfo
+import dev.locus.feature.chat.distinctFiles
 
 /** The key a file from the agent is looked up by ([ExternalChatViewModel.files]): one Locus saved, or a path on the agent's machine. */
 internal fun fileKey(file: ExternalFile): String = if (file.stored) "stored:${file.path}" else "agent:${file.path}"
@@ -22,34 +19,46 @@ internal fun fileKey(file: ExternalFile): String = if (file.stored) "stored:${fi
 internal fun fileKey(ref: LocalFileRefs.Ref): String = "agent:${ref.path}"
 
 /**
- * A file or picture from the agent as the normal chat shows the files its agent sends ([SentFileCard]):
- * the picture or the file's icon, its name and size, Open / Share / Save. A file that isn't there says
- * so; one on the SSH machine is named, not fetched; one still being looked up says that.
+ * A file from the agent as the chat's file list shows it ([ChatFile]): found on the phone, not there, on
+ * the SSH machine (named, not fetched), or still being looked up. [path] is the path as the agent named it;
+ * [changed]: workspace paths the agent changed this turn.
  */
-@Composable
-internal fun ExternalFileCard(key: String, name: String, files: Map<String, ExternalFileView>, modifier: Modifier = Modifier) {
-    when (val view = files[key]) {
-        is ExternalFileView.Ready -> SentFileCard(
-            ChatItem.SentFile(key, view.storedPath, note = null, file = SentFileInfo(view.name, view.size, view.absolutePath, view.mimeType, view.storedPath)),
-            modifier,
-        )
-        is ExternalFileView.Missing -> SentFileCard(ChatItem.SentFile(key, view.path.ifEmpty { name }, note = null), modifier, missingNote = stringResource(R.string.external_file_missing))
-        is ExternalFileView.Remote -> SentFileCard(ChatItem.SentFile(key, view.path, note = null), modifier, missingNote = stringResource(R.string.external_file_remote, view.path))
-        null -> SentFileCard(ChatItem.SentFile(key, name, note = null), modifier, missingNote = stringResource(R.string.external_file_looking))
-    }
+internal fun chatFileOf(key: String, name: String, path: String, view: ExternalFileView?, changed: Set<String> = emptySet()): ChatFile = when (view) {
+    is ExternalFileView.Ready -> ChatFile(
+        key, view.name, path.ifEmpty { view.storedPath }, ChatFile.Status.READY,
+        info = SentFileInfo(view.name, view.size, view.absolutePath, view.mimeType, view.storedPath),
+        changed = view.storedPath in changed,
+    )
+    is ExternalFileView.Missing -> ChatFile(key, name, view.path.ifEmpty { path }, ChatFile.Status.MISSING)
+    is ExternalFileView.Remote -> ChatFile(key, name, view.path.ifEmpty { path }, ChatFile.Status.REMOTE)
+    null -> ChatFile(key, name, path, ChatFile.Status.LOOKING)
 }
 
-/** The cards under a reply: the files the agent sent, then the ones its text names. */
+/**
+ * A reply's files, in order: the ones the agent sent, then the ones its text names, once each. A file it
+ * both sent (saved as a copy in the chat's inbox) and named in its text, the same name and size, shows once,
+ * as the one it sent.
+ */
+internal fun replyFiles(sent: List<ExternalFile>, named: List<LocalFileRefs.Ref>, files: Map<String, ExternalFileView>, changed: Set<String>): List<ChatFile> {
+    val fromSent = sent.map { chatFileOf(fileKey(it), it.name, if (it.stored) "" else it.path, files[fileKey(it)], changed) }
+    val sentFiles = fromSent.mapNotNull { f -> f.info?.takeIf { f.ready }?.let { it.name to it.size } }.toSet()
+    val fromNamed = named.map { chatFileOf(fileKey(it), it.path.substringAfterLast('/'), it.path, files[fileKey(it)], changed) }
+        .filterNot { f -> f.info?.takeIf { f.ready }?.let { (it.name to it.size) in sentFiles } == true }
+    return distinctFiles(fromSent + fromNamed)
+}
+
+/** The list under a reply: the files the agent sent, then the ones its text names ([replyFiles]). */
 @Composable
-internal fun ReplyFiles(sent: List<ExternalFile>, named: List<LocalFileRefs.Ref>, files: Map<String, ExternalFileView>) {
-    if (sent.isEmpty() && named.isEmpty()) return
-    // A file the agent both sent and named in its text shows once.
-    val sentFiles = sent.mapNotNull { files[fileKey(it)] as? ExternalFileView.Ready }.map { it.name to it.size }.toSet()
-    val shownNamed = named.filter { ref -> (files[fileKey(ref)] as? ExternalFileView.Ready)?.let { (it.name to it.size) !in sentFiles } ?: true }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        sent.forEach { ExternalFileCard(fileKey(it), it.name, files) }
-        shownNamed.forEach { ExternalFileCard(fileKey(it), it.path.substringAfterLast('/'), files) }
-    }
+internal fun ReplyFiles(row: ExternalRow.Reply, files: Map<String, ExternalFileView>) {
+    val list = remember(row.item.files, row.refs, files, row.changed) { replyFiles(row.item.files, row.refs, files, row.changed) }
+    ChatFilesGroup(list, "files:${row.key}")
+}
+
+/** The files a tool call made, as one list under its row. */
+@Composable
+internal fun ToolFiles(callId: String, made: List<ExternalFile>, files: Map<String, ExternalFileView>, modifier: Modifier = Modifier) {
+    val list = remember(made, files) { distinctFiles(made.map { chatFileOf(fileKey(it), it.name, if (it.stored) "" else it.path, files[fileKey(it)]) }) }
+    ChatFilesGroup(list, "tool-files:$callId", modifier)
 }
 
 /** What the user sent with a message, as the normal chat's bubble shows it ([dev.locus.feature.chat.SentAttachments]). */

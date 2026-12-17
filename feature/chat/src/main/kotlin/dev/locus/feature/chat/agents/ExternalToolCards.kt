@@ -140,9 +140,8 @@ private fun ToolExtras(call: AcpToolCall, working: Boolean, terminals: () -> Map
         // Read here, so a terminal's output recomposes its block alone.
         TerminalBlock(terminals()[t.id], t, working, actions.onStopTerminal, inset)
     }
-    call.content.filterIsInstance<AcpToolContent.File>().forEach { f ->
-        ExternalFileCard(fileKey(f.file), f.file.name, files, inset)
-    }
+    val made = call.content.filterIsInstance<AcpToolContent.File>().map { it.file }
+    if (made.isNotEmpty()) ToolFiles(call.id, made, files, inset)
 }
 
 /** Tapped open: every file it's about, its input, its text output and its diffs. */
