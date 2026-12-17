@@ -275,7 +275,8 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, 
     val settingsLinks = remember(backStack) {
         SettingsLinks { page -> AppNavigation.openOnce(backStack, AppNavigation.settingsLink(page)) }
     }
-    val fixLinks = rememberFixWithAgentLinks(fixWithAgent, backStack)
+    // "Fix with …" opens its new chat, whose draft is already its unsent text (docs/design/fix-with-agent.md).
+    val fixLinks = rememberFixWithAgentLinks(fixWithAgent) { id -> backStack.add(ChatRoute(id)) }
     ProvideSettingsLinks(settingsLinks) {
     dev.locus.core.designsystem.ProvideFixWithAgent(fixLinks) {
     NotificationPermissionOnFirstChat(inChat = backStack.lastOrNull() is ChatRoute)

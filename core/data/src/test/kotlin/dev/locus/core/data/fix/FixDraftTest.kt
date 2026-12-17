@@ -142,4 +142,34 @@ class FixDraftTest {
         val draft = FixDraft.build(request(), FixDraft.Env(agentPackages = listOf("pkg@1.0.0")), { it.replace("pkg", "[x]") })
         assertTrue("Installing: [x]@1.0.0" in draft)
     }
+
+    @Test
+    fun `a token in colour is cleaned before it is scrubbed, so it can't hide behind an escape`() {
+        val key = "sk-" + "proj0123456789abcdefABCDEF"
+        val github = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123"
+        val log = "key: \u001B[32m$key\u001B[0m\nAuthorization: Bearer \u001B[1m${github}\u001B[0m"
+        val draft = FixDraft.build(request(log), FixDraft.Env(), SecretScrubber()::scrub)
+        assertFalse(key in draft)
+        assertFalse(github in draft)
+        assertFalse("\u001B" in draft)
+    }
+
+    @Test
+    fun `values after credential-named flags are masked, words in prose are not`() {
+        assertEquals("run --api-key [secret] --port 8080", FixDraft.maskFlags("run --api-key 0123abcd --port 8080"))
+        assertEquals("x --token='[secret]'", FixDraft.maskFlags("x --token='abcdefg'"))
+        assertEquals("GH_TOKEN=[secret] npm i", FixDraft.maskFlags("GH_TOKEN=gho_xyzw npm i"))
+        assertEquals("db_password = [secret]", FixDraft.maskFlags("db_password = hunter22"))
+        assertEquals("Error: invalid token provided", FixDraft.maskFlags("Error: invalid token provided"))
+        assertEquals("--port 8080 --verbose", FixDraft.maskFlags("--port 8080 --verbose"))
+        val draft = FixDraft.build(request(command = "server --auth-token abcd1234efgh"), FixDraft.Env(), none)
+        assertFalse("abcd1234efgh" in draft)
+    }
+
+    @Test
+    fun `output left out on purpose says why`() {
+        val draft = FixDraft.build(request("secret stuff"), FixDraft.Env(), none, withheld = true)
+        assertFalse("secret stuff" in draft)
+        assertTrue(FixDraft.Words().withheld in draft)
+    }
 }

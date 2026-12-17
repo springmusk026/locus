@@ -48,7 +48,7 @@ class FixWithAgentButtonTest {
     }
 
     private fun show(provided: Boolean = true, content: @Composable () -> Unit) {
-        val links = FixWithAgentLinks(agent, refresh = { refreshed++ }, fix = { asked += it })
+        val links = FixWithAgentLinks(agent, refresh = { refreshed++ }, locusFor = setOf(FixRequest.Kind.LINUX_SETUP), fix = { asked += it })
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent { LocusTheme(darkTheme = false) { if (provided) ProvideFixWithAgent(links, content) else content() } }
         }
@@ -56,7 +56,7 @@ class FixWithAgentButtonTest {
 
     @Test
     fun `with an agent ready it names the agent, and a tap hands over the request once`() {
-        show { FixWithAgentButton({ request }) }
+        show { FixWithAgentButton(FixRequest.Kind.SERVICE, { request }) }
         compose.onNodeWithText("Fix with Codex").performClick()
         assertEquals(listOf(request), asked)
         assertEquals(1, refreshed)
@@ -65,7 +65,7 @@ class FixWithAgentButtonTest {
     @Test
     fun `with no agent ready it offers Locus`() {
         agent.value = null
-        show { FixWithAgentButton({ request }) }
+        show { FixWithAgentButton(FixRequest.Kind.SERVICE, { request }) }
         compose.onNodeWithText("Ask Locus to fix it").performClick()
         assertEquals(listOf(request), asked)
     }
@@ -73,7 +73,7 @@ class FixWithAgentButtonTest {
     @Test
     fun `the label follows the agent as it becomes ready`() {
         agent.value = null
-        show { FixWithAgentButton({ request }) }
+        show { FixWithAgentButton(FixRequest.Kind.SERVICE, { request }) }
         compose.onNodeWithText("Ask Locus to fix it").assertExists()
         agent.value = "Claude Code"
         compose.onNodeWithText("Fix with Claude Code").assertExists()
@@ -81,7 +81,7 @@ class FixWithAgentButtonTest {
 
     @Test
     fun `where the app doesn't offer it, nothing shows`() {
-        show(provided = false) { FixWithAgentButton({ request }) }
+        show(provided = false) { FixWithAgentButton(FixRequest.Kind.SERVICE, { request }) }
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
         assertEquals(emptyList(), asked)
@@ -90,10 +90,17 @@ class FixWithAgentButtonTest {
     @Test
     fun `the request is read on the tap, not before`() {
         var reads = 0
-        show { FixWithAgentButton({ reads++; request }) }
+        show { FixWithAgentButton(FixRequest.Kind.SERVICE, { reads++; request }) }
         compose.waitForIdle()
         assertEquals(0, reads)
         compose.onNodeWithText("Fix with Codex").performClick()
         assertEquals(1, reads)
+    }
+
+    @Test
+    fun `a failure of Linux itself says Locus even with an agent ready`() {
+        show { FixWithAgentButton(FixRequest.Kind.LINUX_SETUP, { request }) }
+        compose.onNodeWithText("Ask Locus to fix it").assertExists()
+        compose.onNodeWithText("Fix with Codex").assertDoesNotExist()
     }
 }

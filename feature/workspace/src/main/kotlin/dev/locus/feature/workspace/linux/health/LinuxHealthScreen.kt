@@ -574,7 +574,7 @@ private fun Services(
             // A crash: "Fix with …" drafts it with the service's command, exit code and log (docs/design/fix-with-agent.md).
             if (s.state == LinuxEnvironment.ServiceState.Crashed) {
                 val what = stringResource(R.string.workspace_health_service_description, s.id, label)
-                FixWithAgentButton({ serviceFixRequest(s, what) }, Modifier.padding(horizontal = Spacing.sm))
+                FixWithAgentButton(FixRequest.Kind.SERVICE, { serviceFixRequest(s, what) }, Modifier.padding(horizontal = Spacing.sm))
             }
             SwitchRow(
                 title = stringResource(R.string.workspace_health_autostart),

@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /** A local MCP server that didn't start offers "Fix with …" (docs/design/fix-with-agent.md); one that runs doesn't. */
@@ -70,7 +71,7 @@ class LocalMcpFixTest {
     }
 
     @Test
-    fun `a server that failed offers the fix with its command, exit code and stderr, and never its key`() {
+    fun `a server that failed offers the fix with its command, exit code and stderr, and nothing of its environment`() {
         show(LocalMcpHealth.Failed("it exited with code 127", "sh: npx: not found"))
         compose.onNodeWithText("Fix with Codex").performClick()
         val request = asked.single()
@@ -79,7 +80,8 @@ class LocalMcpFixTest {
         assertEquals(127, request.exitCode)
         assertEquals("sh: npx: not found", request.log)
         assertEquals("Files: Failed: it exited with code 127", request.what)
-        // The environment's values stay in the vault: only the command line is in the request.
+        // The environment stays out: not its variable, not the vault entry it names.
+        listOf("TOKEN", "files-token").forEach { assertFalse(it in request.command.orEmpty() + request.log + request.what) }
         assertNull(request.serviceId)
     }
 

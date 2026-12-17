@@ -119,7 +119,7 @@ private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actio
             Banner(stringResource(R.string.agents_install_failed_body), Tone.Critical, actionsBelow = true) {
                 TextButton(onClick = { actions.onDismissInstall(); actions.onInstall(spec.id) }) { Text(stringResource(R.string.agents_try_again)) }
                 // A new chat with a draft about it (docs/design/fix-with-agent.md); the sheet closes so the chat is in front.
-                FixWithAgentButton({ actions.onDismissInstall(); installFixRequest(spec, install, what) })
+                FixWithAgentButton(FixRequest.Kind.AGENT_INSTALL, { actions.onDismissInstall(); installFixRequest(spec, install, what) })
             }
         }
         AgentInstall.Result.CANCELLED -> SupportingText(stringResource(R.string.agents_install_cancelled_body), style = LocusType.rowSupporting)

@@ -1,5 +1,6 @@
 package dev.locus.core.data.fix
 
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.model.FixRequest
 
 /**
@@ -7,8 +8,10 @@ import dev.locus.core.model.FixRequest
  * code, the end of its output, a few facts about the phone's Linux, and the ask. Only ever a draft: the user reads
  * it, edits it and sends it, or doesn't.
  *
- * [scrub] runs over every piece taken from the failure before anything is cut, so a credential is replaced whole
- * rather than half of it surviving the cut. File contents never go in; only the output the screen already showed.
+ * Every piece taken from the failure is first cleaned ([clean]: colours and other escapes out, so a coloured token
+ * reads as one word), then [scrub]bed and its flag values masked ([maskFlags]), and only then cut, so a credential is
+ * replaced whole rather than half of it surviving the cut. File contents never go in; only the output the screen
+ * already showed.
  */
 object FixDraft {
     /** Lines of output kept: the end, where the error is. */
@@ -32,6 +35,7 @@ object FixDraft {
         val packages: String = "Installing",
         val ask: String = "Please find out why it failed and fix it. Tell me what you'll change before you change it, " +
             "and ask before you delete or reinstall anything.",
+        val withheld: String = "Its output was left out: Locus's saved keys couldn't be read, so secrets in it couldn't be removed.",
     )
 
     /** What the draft says about where it ran. Null parts are left out. */
@@ -44,12 +48,14 @@ object FixDraft {
         val agentPackages: List<String> = emptyList(),
     )
 
-    fun build(request: FixRequest, env: Env, scrub: (String) -> String, words: Words = Words()): String = buildString {
+    /** [withheld]: the output was left out on purpose (see [Words.withheld]). */
+    fun build(request: FixRequest, env: Env, scrub: (String) -> String, words: Words = Words(), withheld: Boolean = false): String = buildString {
+        val safe: (String) -> String = { maskFlags(scrub(clean(it))) }
         appendLine(words.intro)
         appendLine()
-        appendLine("${words.what}: ${oneLine(scrub(request.what))}")
+        appendLine("${words.what}: ${oneLine(safe(request.what))}")
         request.command?.takeIf { it.isNotBlank() }?.let { cmd ->
-            val shown = command(scrub(cmd))
+            val shown = command(safe(cmd))
             if ('\n' in shown) {
                 appendLine("${words.command}:")
                 appendLine(fenced(shown, "sh"))
@@ -59,8 +65,10 @@ object FixDraft {
         }
         request.exitCode?.let { appendLine("${words.exitCode}: $it") }
         appendLine()
-        val output = tail(scrub(request.log))
-        if (output.isEmpty()) {
+        val output = cut(safe(request.log))
+        if (withheld) {
+            appendLine(words.withheld)
+        } else if (output.isEmpty()) {
             appendLine("${words.output}: ${words.noOutput}")
         } else {
             appendLine("${words.output}:")
@@ -70,7 +78,7 @@ object FixDraft {
             env.alpine?.let { "Alpine Linux $it" + (env.arch?.let { a -> " ($a, proot)" } ?: " (proot)") },
             env.android?.let { "Android $it" },
             env.locus?.let { "Locus $it" },
-            env.agentPackages.takeIf { it.isNotEmpty() }?.let { "${words.packages}: ${it.joinToString(", ") { p -> scrub(p) }}" },
+            env.agentPackages.takeIf { it.isNotEmpty() }?.let { "${words.packages}: ${it.joinToString(", ") { p -> safe(p) }}" },
         )
         if (facts.isNotEmpty()) {
             appendLine()
@@ -81,24 +89,42 @@ object FixDraft {
         append(words.ask)
     }
 
+    /** The end of [log] as [clean] leaves it, then [cut]. */
+    fun tail(log: String): String = cut(clean(log))
+
     /**
-     * The end of [log] as a terminal would have left it: colours and other escapes gone, carriage-return
-     * rewrites at their last state, trailing spaces and blank edges dropped, then the last [MAX_LINES] lines
-     * within [MAX_CHARS], cut at a line, with "…" first when something was left out.
+     * [text] as a terminal would have left it: colours and other escapes gone, carriage-return rewrites at their last
+     * state, trailing spaces and blank edges dropped.
      */
-    fun tail(log: String): String {
-        val lines = log.replace(ESCAPES, "").replace("\r\n", "\n").split('\n')
-            .map { it.substringAfterLast('\r').trimEnd() }
-            .dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }
-        if (lines.isEmpty()) return ""
+    fun clean(text: String): String = text.replace(ESCAPES, "").replace("\r\n", "\n").split('\n')
+        .map { it.substringAfterLast('\r').trimEnd() }
+        .dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }
+        .joinToString("\n")
+
+    /**
+     * The last [MAX_LINES] lines of [text] within [MAX_CHARS], cut at a line, with "…" first when something was left
+     * out. A single line longer than that keeps its end.
+     */
+    fun cut(text: String): String {
+        if (text.isEmpty()) return ""
+        val lines = text.split('\n')
         var kept = lines.takeLast(MAX_LINES)
         var cut = kept.size < lines.size
         while (kept.size > 1 && kept.sumOf { it.length + 1 } > MAX_CHARS) {
             kept = kept.drop(1)
             cut = true
         }
-        val text = kept.joinToString("\n").let { if (it.length > MAX_CHARS) it.takeLast(MAX_CHARS).also { cut = true } else it }
-        return if (cut) "…\n$text" else text
+        val joined = kept.joinToString("\n").let { if (it.length > MAX_CHARS) it.takeLast(MAX_CHARS).also { cut = true } else it }
+        return if (cut) "…\n$joined" else joined
+    }
+
+    /**
+     * Values after a credential-named flag (`--api-key abc`, `--token=abc`, `-auth abc`) or assignment (`GH_TOKEN=abc`,
+     * `db_password = abc`) masked: the forms [SecretScrubber]'s labels don't cover, a value after a space and names such
+     * as `token` or `passwd`. Words in prose ("invalid token provided") are left alone.
+     */
+    fun maskFlags(text: String): String = listOf(DASH_FLAG, ASSIGNMENT).fold(text) { acc, r ->
+        r.replace(acc) { m -> m.destructured.let { (name, between, quote) -> name + between + quote + SecretScrubber.SECRET } }
     }
 
     private fun command(cmd: String): String {
@@ -121,6 +147,16 @@ object FixDraft {
     }
 
     private fun longestRun(text: String) = Regex("`+").findAll(text).maxOfOrNull { it.value.length } ?: 0
+
+    /** A dash flag named like a credential, `=` or spaces, an optional quote, then the value (not one already masked). */
+    private val DASH_FLAG = Regex(
+        """(?i)((?<![\w-])--?[\w-]*(?:api[_-]?key|token|secret|password|passwd|auth)[\w-]*)(\s*=\s*|\s+)(["']?)(?!\[secret)[^\s"']{4,}""",
+    )
+
+    /** A name like a credential, `=`, an optional quote, then the value. */
+    private val ASSIGNMENT = Regex(
+        """(?i)(\b[\w-]*(?:api[_-]?key|token|secret|password|passwd)[\w-]*)(\s*=\s*)(["']?)(?!\[secret)[^\s"'&;,]{4,}""",
+    )
 
     /** CSI (colours, cursor moves) and OSC sequences, and lone two-byte escapes, as [dev.locus.core.data.acp.InstallLog] strips them. */
     private val ESCAPES = Regex("""\u001B\[[0-?]*[ -/]*[@-~]|\u001B\][^\u0007\u001B]*(?:\u0007|\u001B\\)|\u001B[@-Z\\-_]""")

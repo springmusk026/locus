@@ -362,4 +362,5 @@
     <string name="data_fix_environment">Ambiente</string>
     <string name="data_fix_packages">Instalando</string>
     <string name="data_fix_ask">Descubra por que falhou e corrija. Diga o que vai mudar antes de mudar, e pergunte antes de apagar ou reinstalar qualquer coisa.</string>
+    <string name="data_fix_withheld">A saída foi omitida: as chaves salvas do Locus não puderam ser lidas, então os segredos nela não puderam ser removidos.</string>
 </resources>

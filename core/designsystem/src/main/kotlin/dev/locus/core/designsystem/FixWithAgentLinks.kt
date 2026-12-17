@@ -29,10 +29,14 @@ class FixWithAgentLinks(
     val agentName: StateFlow<String?>,
     /** Looks again which agents are ready (at most once a minute), when an action shows. */
     val refresh: () -> Unit = {},
+    /** Failures that always go to Locus's own chat (Linux itself, where an agent would run), so their label says so. */
+    val locusFor: Set<FixRequest.Kind> = emptySet(),
     /** Opens the new chat with the draft; never sends it. */
     val fix: (FixRequest) -> Unit,
 )
 
+// The app root's one action for every failure deep in a card or sheet, as LocalSettingsLinks is for Settings links.
+@Suppress("CompositionLocalAllowlist")
 internal val LocalFixWithAgent = staticCompositionLocalOf<FixWithAgentLinks?> { null }
 
 /** Makes [links] what [rememberFixWithAgent] and [FixWithAgentButton] use for everything in [content]. */
@@ -44,22 +48,24 @@ fun ProvideFixWithAgent(links: FixWithAgentLinks, content: @Composable () -> Uni
 /** The action's words and what it does, for a place with its own control (a menu item); null where it isn't offered. */
 class FixAction(val label: String, val run: (FixRequest) -> Unit)
 
+/** The action for a failure of [kind], or null where it isn't offered. */
 @Composable
-fun rememberFixWithAgent(): FixAction? {
+fun rememberFixWithAgent(kind: FixRequest.Kind): FixAction? {
     val links = LocalFixWithAgent.current ?: return null
     LaunchedEffect(links) { links.refresh() }
     val name by links.agentName.collectAsState()
-    val label = name?.let { stringResource(R.string.designsystem_fix_with_agent, it) } ?: stringResource(R.string.designsystem_fix_with_locus)
+    val agent = name.takeUnless { kind in links.locusFor }
+    val label = agent?.let { stringResource(R.string.designsystem_fix_with_agent, it) } ?: stringResource(R.string.designsystem_fix_with_locus)
     return FixAction(label, links.fix)
 }
 
 /**
  * "Fix with Codex" (or "Ask Locus to fix it"): a quiet text action beside a failure's own Try again. [request] is
- * read on the tap, so a long log isn't copied on every recomposition.
+ * read on the tap, so a long log isn't copied on every recomposition; [kind] is what it will be, for the label.
  */
 @Composable
-fun FixWithAgentButton(request: () -> FixRequest, modifier: Modifier = Modifier) {
-    val action = rememberFixWithAgent() ?: return
+fun FixWithAgentButton(kind: FixRequest.Kind, request: () -> FixRequest, modifier: Modifier = Modifier) {
+    val action = rememberFixWithAgent(kind) ?: return
     FixWithAgentButton(action, request, modifier)
 }
 

@@ -3,6 +3,7 @@ package dev.locus.core.data.fix
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.ExternalChatInfo
+import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.updates.UpdateBuild
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.FixRequest
@@ -71,10 +72,13 @@ class FixWithAgentTest {
         assertNull(FixWithAgent.archOf(null))
     }
 
-    private fun TestScope.fixer(): Pair<TestGraph, FixWithAgent> {
+    private val drafts = ChatDrafts(null)
+
+    /** [vault]: the values the vault holds; null, a vault that can't be read. */
+    private fun TestScope.fixer(vault: (TestGraph) -> (suspend () -> Collection<String>?) = { g -> { g.secrets.valuesForScrubbing() } }): Pair<TestGraph, FixWithAgent> {
         val g = TestGraph(backgroundScope)
         return g to FixWithAgent(
-            g.externalAgents, g.conversations, g.settingsRepository, g.secrets, g.linux,
+            g.externalAgents, g.conversations, g.settingsRepository, vault(g), g.linux, drafts,
             UpdateBuild(enabled = false, debug = false, versionName = "9.9.9"),
         ) { FixWithAgent.Platform("aarch64", "15") }
     }
@@ -99,6 +103,8 @@ class FixWithAgentTest {
         val chat = assertNotNull(g.conversations.get(opened.chatId))
         assertFalse(chat.external)
         assertEquals(0, g.database.messageDao.observeVersion(opened.chatId).first().count)
+        // The draft waits as the chat's own unsent text, which both chats read; the route carries none.
+        assertEquals(opened.draft, drafts.get(opened.chatId))
         assertFalse(vaultValue in opened.draft)
         assertFalse("abcdefghijklmnop123456" in opened.draft)
         assertTrue("Exit code: 1" in opened.draft)
@@ -122,7 +128,7 @@ class FixWithAgentTest {
         // Nothing was written to the agent: no user item in its transcript, and no Locus message either.
         assertFalse("\"user\"" in row.transcript)
         assertEquals(0, g.database.messageDao.observeVersion(opened.chatId).first().count)
-        assertTrue(opened.draft.isNotBlank())
+        assertEquals(opened.draft, drafts.get(opened.chatId))
     }
 
     @Test
@@ -130,6 +136,8 @@ class FixWithAgentTest {
         val (g, fix) = fixer()
         val opened = fix.open(failure, FixDraft.Words(), agent = FixTarget("no-such-agent", "Nope"))
         assertNull(opened.agent)
+        // Asked for, so the app can say the chat stayed Locus's.
+        assertEquals("no-such-agent", opened.wanted?.agentId)
         assertFalse(assertNotNull(g.conversations.get(opened.chatId)).external)
     }
 
@@ -140,5 +148,23 @@ class FixWithAgentTest {
         val draft = fix.draft(FixRequest(FixRequest.Kind.SERVICE, "web: Crashed", command = "python app.py", exitCode = 2, serviceId = "web"), FixDraft.Words())
         assertTrue("It printed nothing." in draft)
         assertTrue("Exit code: 2" in draft)
+    }
+
+    @Test
+    fun `with the vault unreadable, a server's stderr and a service's log are left out, and the terminal's kept`() = runTest {
+        val (_, fix) = fixer { { null } }
+        val mcp = fix.draft(failure, FixDraft.Words())
+        assertFalse("bad key" in mcp)
+        assertTrue(FixDraft.Words().withheld in mcp)
+        // The command's flag value is still masked by shape.
+        assertFalse(vaultValue in mcp)
+        val terminal = fix.draft(FixRequest(FixRequest.Kind.TERMINAL, "A command", log = "make: Error 2"), FixDraft.Words())
+        assertTrue("make: Error 2" in terminal)
+    }
+
+    @Test
+    fun `a failure of Linux itself always goes to Locus`() {
+        assertTrue(FixRequest.Kind.LINUX_SETUP in FixWithAgent.LOCUS_ONLY)
+        assertFalse(FixRequest.Kind.AGENT_INSTALL in FixWithAgent.LOCUS_ONLY)
     }
 }

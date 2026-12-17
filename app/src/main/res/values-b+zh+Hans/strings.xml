@@ -93,4 +93,5 @@
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">此任务</string>
     <string name="app_fix_failed">无法打开用于修复的对话：%1$s</string>
+    <string name="app_fix_agent_unavailable">%1$s 无法接手这个对话，所以由 Locus 处理。可在模型面板中选择代理来切换。</string>
 </resources>

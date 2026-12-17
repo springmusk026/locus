@@ -211,12 +211,7 @@ internal fun LocalMcpRow(
                     // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
                     is LocalMcpHealth.Running, LocalMcpHealth.Starting -> TextButton(onClick = onStop) { Text(stringResource(R.string.library_localmcp_stop)) }
                     else -> {
-                        // A server that didn't start: "Fix with …" beside Try again (docs/design/fix-with-agent.md).
-                        if (health is LocalMcpHealth.Failed) {
-                            val name = c.displayName(LocalResources.current)
-                            val what = stringResource(R.string.library_localmcp_health_failed, health.reason)
-                            FixWithAgentButton({ mcpFixRequest(name, what, local, health) })
-                        }
+                        if (health is LocalMcpHealth.Failed) McpFixButton(c, local, health)
                         TextButton(onClick = onStart, enabled = entry.hasSecret) { Text(stringResource(if (health is LocalMcpHealth.Failed) R.string.library_action_try_again else R.string.library_localmcp_start)) }
                     }
                 }
@@ -239,6 +234,14 @@ internal fun mcpFixRequest(name: String, what: String, local: Connector.Local, f
 )
 
 private val EXIT_CODE = Regex("""code (-?\d+)""")
+
+/** A server that didn't start: "Fix with …" beside Try again (docs/design/fix-with-agent.md). */
+@Composable
+private fun McpFixButton(c: Connector, local: Connector.Local, health: LocalMcpHealth.Failed) {
+    val name = c.displayName(LocalResources.current)
+    val what = stringResource(R.string.library_localmcp_health_failed, health.reason)
+    FixWithAgentButton(FixRequest.Kind.MCP_SERVER, { mcpFixRequest(name, what, local, health) })
+}
 
 @Composable
 private fun HealthNote(health: LocalMcpHealth?) {

@@ -137,7 +137,7 @@ fun TerminalRoute(
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTab = tabs.firstOrNull { it.id == selected }
     // "Fix with …" on the selected output (docs/design/fix-with-agent.md): a new chat with a scrubbed draft, never sent.
-    val fix = rememberFixWithAgent()
+    val fix = rememberFixWithAgent(dev.locus.core.model.FixRequest.Kind.TERMINAL)
     val fixWhat = stringResource(R.string.workspace_terminal_fix_what)
     val fixSelection: (String?) -> Unit = { text ->
         if (fix != null && !text.isNullOrBlank()) fix.run(TerminalDraft.fixRequest(fixWhat, text, selectedTab?.takeIf { !it.running }?.exitStatus))
@@ -231,8 +231,6 @@ fun TerminalRoute(
                         fontSp = fontSp,
                         client = client,
                         onAsk = ask,
-                        fixLabel = fix?.label,
-                        onFix = fixSelection,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                     ExtraKeys(client, onPaste = { selected?.let { viewModel.sessions.session(it) }?.onPasteTextFromClipboard() })
@@ -278,11 +276,17 @@ private fun TerminalPane(
     fontSp: Int,
     client: LocusTerminalViewClient,
     onAsk: (String?) -> Unit,
-    /** "Fix with …" in the selection's menu; null: not offered. */
-    fixLabel: String?,
-    onFix: (String?) -> Unit,
     modifier: Modifier,
 ) {
+    // "Fix with …" in the selection's menu too (docs/design/fix-with-agent.md), with the tab's exit status once its shell ended.
+    val fix = rememberFixWithAgent(dev.locus.core.model.FixRequest.Kind.TERMINAL)
+    val fixWhat = stringResource(R.string.workspace_terminal_fix_what)
+    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val exitStatus = tabs.firstOrNull { it.id == sessionId }?.takeIf { !it.running }?.exitStatus
+    val fixLabel = fix?.label
+    val onFix: (String?) -> Unit = { text ->
+        if (fix != null && !text.isNullOrBlank()) fix.run(TerminalDraft.fixRequest(fixWhat, text, exitStatus))
+    }
     val density = LocalDensity.current
     val textPx = with(density) { fontSp.sp.toPx() }.toInt().coerceAtLeast(1)
     val onAskNow by rememberUpdatedState(onAsk)

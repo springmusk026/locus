@@ -111,4 +111,5 @@
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">This task</string>
     <string name="app_fix_failed">Couldn\'t start a chat to fix this: %1$s</string>
+    <string name="app_fix_agent_unavailable">%1$s couldn\'t take this chat, so it\'s with Locus. Pick an agent in the model sheet to switch.</string>
 </resources>

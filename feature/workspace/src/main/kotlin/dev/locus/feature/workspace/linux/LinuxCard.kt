@@ -36,6 +36,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxPackage
+import dev.locus.core.linux.EngineText
 import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.PackageState
 import dev.locus.core.designsystem.Banner
@@ -44,6 +45,7 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.FixWithAgentButton
 import dev.locus.core.designsystem.rememberFixWithAgent
+import dev.locus.core.model.FixRequest
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.onContainer
@@ -110,7 +112,7 @@ fun LinuxCard(
                     message = reason,
                     onRetry = viewModel::install,
                     icon = LocusIcons.Terminal,
-                    action = { FixWithAgentButton({ LinuxFix.setupFailed(title, reason) }) },
+                    action = { FixWithAgentButton(FixRequest.Kind.LINUX_SETUP, { LinuxFix.setupFailed(title, reason) }) },
                 )
             }
         }
@@ -237,17 +239,7 @@ private fun Installed(
                 }
             }
         }
-        state.error?.let { error ->
-            val text = error.asString()
-            val title = stringResource(R.string.workspace_linux_error_title)
-            val failed = state.packages.mapNotNull { (p, s) -> (s as? PackageState.Failed)?.let { p to it.detail.asString() } }.toMap()
-            // "Fix with …" (docs/design/fix-with-agent.md) only where the app offers it, so the banner has no empty row.
-            val fix = rememberFixWithAgent()
-            Banner(
-                text, Tone.Critical, title = title, actionsBelow = true,
-                actions = fix?.let { f -> { FixWithAgentButton(f, { LinuxFix.operationFailed(text.lineSequence().first(), text, failed) }) } },
-            )
-        }
+        state.error?.let { OperationError(it, state.packages) }
         // One focus: the terminal. Health beside it; Repair, Reinstall and Remove are rarer, so they're
         // together in Manage, each with what it does.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -305,6 +297,20 @@ private fun Installed(
             onDismiss = { confirm = null },
         )
     }
+}
+
+/** The last operation's error, with "Fix with …" where the app offers it (docs/design/fix-with-agent.md). */
+@Composable
+private fun OperationError(error: EngineText, packages: Map<LinuxPackage, PackageState>) {
+    val text = error.asString()
+    val title = stringResource(R.string.workspace_linux_error_title)
+    val failed = packages.mapNotNull { (p, s) -> (s as? PackageState.Failed)?.let { p to it.detail.asString() } }.toMap()
+    // Only where the app offers it, so the banner has no empty row.
+    val fix = rememberFixWithAgent(if (failed.isEmpty()) FixRequest.Kind.LINUX_SETUP else FixRequest.Kind.PACKAGES)
+    Banner(
+        text, Tone.Critical, title = title, actionsBelow = true,
+        actions = fix?.let { f -> { FixWithAgentButton(f, { LinuxFix.operationFailed(text.lineSequence().first(), text, failed) }) } },
+    )
 }
 
 /** Android killed a Linux process in the background: why, and how to stop it (from [AndroidKill]). */

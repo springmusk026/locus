@@ -330,4 +330,5 @@
     <string name="data_fix_environment">环境</string>
     <string name="data_fix_packages">正在安装</string>
     <string name="data_fix_ask">请找出失败的原因并修复。修改之前先告诉我你要改什么，删除或重装任何东西之前先问我。</string>
+    <string name="data_fix_withheld">输出已省略：无法读取 Locus 保存的密钥，因此无法去除其中的机密信息。</string>
 </resources>

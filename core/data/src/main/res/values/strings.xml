@@ -365,4 +365,5 @@
     <string name="data_fix_environment">Environment</string>
     <string name="data_fix_packages">Installing</string>
     <string name="data_fix_ask">Please find out why it failed and fix it. Tell me what you\'ll change before you change it, and ask before you delete or reinstall anything.</string>
+    <string name="data_fix_withheld">Its output was left out: Locus\'s saved keys couldn\'t be read, so secrets in it couldn\'t be removed.</string>
 </resources>
