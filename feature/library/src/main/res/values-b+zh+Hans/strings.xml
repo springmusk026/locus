@@ -200,6 +200,7 @@
     <string name="library_skills_import_link_hint">技能文件夹（…/tree/main/skills/名称），或根目录含 SKILL.md 的仓库。如果你在“集成”中添加了 GitHub 令牌，会使用它。</string>
     <string name="library_skills_import_zip">改为选择 zip 文件</string>
     <string name="library_skills_review_title">导入“%1$s”？</string>
+    <string name="library_skills_review_saved_as">保存为“%1$s”：Locus 中的技能名称只能使用拉丁字母、数字和连字符。</string>
     <string name="library_skills_review_exists_title">“%1$s”已存在</string>
     <string name="library_skills_review_subtitle_none">请阅读它需要的内容。它会作为草稿保存；在你批准之前，其中的任何内容都不会被使用。</string>
     <string name="library_skills_review_subtitle_active">可以用新名称保存，或替换你现有的技能。替换后，在你批准时它会成为新版本；当前版本会保留在历史记录中。</string>

@@ -75,6 +75,15 @@ class AppNavigationTest {
     }
 
     @Test
+    fun `a moved draft goes back to its chat when that chat is open further down`() {
+        val backStack = stack(ConversationsRoute, ChatRoute("a"), ProjectRoute("p"), ChatRoute("b"))
+        AppNavigation.returnToChat(backStack, "a")
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), backStack)
+        AppNavigation.returnToChat(backStack, "c")
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), ChatRoute("c")), backStack)
+    }
+
+    @Test
     fun `settings links open their page, and on-device models as its own screen`() {
         assertEquals(SettingsRoute(SettingsDestination.Logins), AppNavigation.settingsLink(SettingsDestination.Logins))
         assertEquals(OnDeviceModelsRoute, AppNavigation.settingsLink(SettingsDestination.OnDeviceModels))

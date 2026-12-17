@@ -11,6 +11,7 @@ import dev.locus.core.model.HelperPrompts
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.ModelRefs
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
@@ -89,6 +90,9 @@ class SettingsRepository @Inject constructor(
                 providers = remaining,
                 defaultProviderId = s.defaultProviderId.takeUnless { it == id } ?: remaining.firstOrNull()?.id,
                 fallbackModels = s.fallbackModels.filterNot { it.providerId == id },
+                // The provider's id never comes back, so its favourites and recent models would only linger.
+                favoriteModels = s.favoriteModels.filterNot { it.providerId == id },
+                recentModels = s.recentModels.filterNot { it.providerId == id },
                 effortChosen = s.effortChosen - id,
                 pickerModels = s.pickerModels - id,
             )
@@ -294,8 +298,25 @@ class SettingsRepository @Inject constructor(
     /** Stars or unstars a model in the model sheet. */
     suspend fun toggleFavoriteModel(ref: ModelRef) = store.updateData { it.copy(favoriteModels = ModelRefs.toggle(it.favoriteModels, ref.normalized())) }
 
-    /** Remembers a model picked in the model sheet as recently used. */
+    /** Puts [ref] first in the model sheet's Recent. */
     suspend fun recordRecentModel(ref: ModelRef) = store.updateData { it.copy(recentModels = ModelRefs.pushRecent(it.recentModels, ref.normalized())) }
+
+    /**
+     * A message went to [chat]: its model goes first in the model sheet's Recent (docs/design/model-picker.md).
+     * Only sends count, not picks. A temporary chat leaves nothing behind, and an agent chat has no model of Locus's.
+     */
+    suspend fun recordSentModel(chat: dev.locus.core.model.Conversation?) {
+        if (chat == null || chat.temporary || chat.external) return
+        // The provider the runner sends with: the chat's, else the default (its own was removed).
+        val provider = current().provider(chat.providerId) ?: return
+        recordRecentModel(ModelRef(provider.id, provider.effectiveModel(chat.modelOverride)))
+    }
+
+    /** Drops on-device model [model] from Recent: its file was deleted from the phone. A favourite stays, to come back with the file. */
+    suspend fun forgetOnDeviceModel(model: String) = store.updateData { s ->
+        val onDevice = s.providers.filter { it.format == dev.locus.core.model.ApiFormat.ON_DEVICE }.mapTo(HashSet()) { it.id }
+        s.copy(recentModels = s.recentModels.filterNot { it.providerId in onDevice && it.model == model })
+    }
 
     /**
      * Changes which of [providerId]'s models the model sheet lists ("your models", docs/design/model-picker.md),

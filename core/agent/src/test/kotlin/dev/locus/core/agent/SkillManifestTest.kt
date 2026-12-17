@@ -1,6 +1,11 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.AgentHome
+import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.agent.home.homeTools
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillImportException
 import dev.locus.core.agent.home.SkillManifest
@@ -281,6 +286,22 @@ class SkillManifestTest {
         assertEquals(listOf("pypdf==4.2.0"), m.dependencies.pip)
         assertFalse(".locus-inferred" in draft.files)
         assertTrue(draft.raw.contains("# Inferred by Locus"))
+    }
+
+    @Test
+    fun `skill_create with a name in another script drafts it under a latin id`() = kotlinx.coroutines.test.runTest {
+        val tool = homeTools(home, HttpClient(MockEngine { respond("") }), SecretResolver { null }, origins = { emptySet() })
+            .first { it.spec.name == "skill_create" }
+        val args = kotlinx.serialization.json.buildJsonObject {
+            put("name", kotlinx.serialization.json.JsonPrimitive("周报"))
+            put("description", kotlinx.serialization.json.JsonPrimitive("Build the weekly report."))
+            put("instructions", kotlinx.serialization.json.JsonPrimitive("Collect the notes."))
+        }
+        val result = tool.execute(args)
+        val draft = home.skillDrafts().single()
+        assertTrue(AgentHome.SKILL_NAME.matches(draft.name), draft.name)
+        // The model is told the name it was saved under, to use it with skill_use later.
+        assertTrue(draft.name in result.content, result.content)
     }
 
     @Test

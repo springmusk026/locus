@@ -279,8 +279,8 @@ internal fun ambiguousTitles(rows: List<PickerRow>): Set<String> =
 
 internal const val MAX_MODELS_PER_PROVIDER = 40
 
-/** How many recent picks the sheet lists under its favourites. */
-internal const val MAX_RECENT = 3
+/** How many recently used models (sent with, newest first) the sheet lists under its favourites. */
+internal const val MAX_RECENT = 5
 
 /** "200K", "1M": a context window in the sheet's capability chips. */
 internal fun contextLabel(tokens: Int): String = Fit.tokensLabel(tokens)

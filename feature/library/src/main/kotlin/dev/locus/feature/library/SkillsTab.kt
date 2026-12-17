@@ -389,7 +389,7 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
     var accepted by remember(original) { mutableStateOf(false) }
     val problem = viewModel.renameProblem(name)
     LocusSheet(
-        title = stringResource(if (clash == SkillClash.None) R.string.library_skills_review_title else R.string.library_skills_review_exists_title, original),
+        title = stringResource(if (clash == SkillClash.None) R.string.library_skills_review_title else R.string.library_skills_review_exists_title, status.bundle.declaredName ?: original),
         subtitle = stringResource(
             when (clash) {
                 SkillClash.None -> R.string.library_skills_review_subtitle_none
@@ -402,6 +402,8 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
         actionEnabled = clash == SkillClash.None || problem == null,
         onAction = { if (clash == SkillClash.None) viewModel.saveImport() else viewModel.renameImport(name) },
     ) {
+        // A name in another script: the skill is kept under a latin id made from it (docs/design/skill-manifests.md).
+        if (status.bundle.declaredName != null) SupportingText(stringResource(R.string.library_skills_review_saved_as, original))
         if (diff != null) UpdateDiff(diff, current = stringResource(if (clash == SkillClash.Active) R.string.library_skills_current_yours else R.string.library_skills_current_draft))
         ManifestSummary(review)
         if (clash != SkillClash.None) {

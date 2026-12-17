@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Test
+import kotlinx.coroutines.flow.first
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,6 +28,21 @@ class ChatDraftsTest {
         val restarted = ChatDrafts(dir)
         assertEquals("first line\nsecond line", restarted.get("chat-a"))
         assertEquals("other", restarted.get("chat-b"))
+    }
+
+    @Test
+    fun `what's handed to a chat is taken once, and only by that chat`() = kotlinx.coroutines.test.runTest {
+        val drafts = ChatDrafts(null)
+        val a = dev.locus.core.model.Part.Attachment("plan.pdf", "application/pdf", "/w/inbox/plan.pdf", "inbox/plan.pdf", 10)
+        val b = a.copy(name = "map.png", mimeType = "image/png", path = "/w/inbox/map.png", workspacePath = "inbox/map.png")
+        drafts.hand("chat-b", "first", listOf(a))
+        drafts.hand("chat-b", "second", listOf(b))
+        drafts.hand("chat-b", " ", emptyList())
+        assertEquals(DraftArrival("first\n\nsecond", listOf(a, b)), drafts.arrivals("chat-b").first())
+        assertNull(drafts.take("chat-a"))
+        assertEquals(DraftArrival("first\n\nsecond", listOf(a, b)), drafts.take("chat-b"))
+        assertNull(drafts.take("chat-b"))
+        assertNull(drafts.arrivals("chat-b").first())
     }
 
     @Test

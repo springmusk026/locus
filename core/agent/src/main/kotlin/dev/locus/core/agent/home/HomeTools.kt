@@ -472,12 +472,16 @@ private class SkillCreate(private val home: AgentHome) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val files = (args["files"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }?.toMap().orEmpty()
+        val asked = args.str("name").orEmpty().trim()
+        // A name in the user's own script ("周报") becomes a latin id rather than an error the model has to fix.
+        val name = if (asked.isEmpty() || AgentHome.SKILL_NAME.matches(asked)) asked else TitleIds.from(asked, "skill")
         try {
-            home.draftSkill(args.str("name").orEmpty(), args.str("description").orEmpty(), args.str("instructions").orEmpty(), files)
+            home.draftSkill(name, args.str("description").orEmpty(), args.str("instructions").orEmpty(), files)
         } catch (e: IllegalArgumentException) {
             throw ToolException(e.message.orEmpty())
         }
-        return ToolResult("Drafted skill “${args.str("name")}”. Tell the user it is waiting for their review in Library → Skills; it is not active yet.")
+        val renamed = if (name != asked) " Skill names use latin letters, so it was saved as “$name”: use that name with skill_use." else ""
+        return ToolResult("Drafted skill “$name”.$renamed Tell the user it is waiting for their review in Library → Skills; it is not active yet.")
     }
 }
 

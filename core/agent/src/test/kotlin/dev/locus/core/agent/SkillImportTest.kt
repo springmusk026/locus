@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -242,6 +243,30 @@ class SkillImportTest {
         val active = assertNotNull(home.skill("pdf-tools"))
         assertEquals("zip", active.source?.kind)
         assertTrue("- pdf-tools: Fill and merge PDFs." in home.snapshot())
+    }
+
+    @Test
+    fun `a skill named in another script imports under a stable latin id`() {
+        // The Agent Skills reference validator accepts Unicode letters in names; Locus's folders and tool
+        // arguments use latin ids, so the import gets one instead of being refused.
+        fun md(name: String) = "---\nname: $name\ndescription: Daily weather. Use when asked about the weather.\n---\n\nBody\n"
+        val bundle = readZip(zip("SKILL.md" to md("天气预报")))
+        assertTrue(AgentHome.SKILL_NAME.matches(bundle.name), bundle.name)
+        assertEquals("天气预报", bundle.declaredName)
+        assertTrue(bundle.skillMd.startsWith("---\nname: ${bundle.name}\n"), bundle.skillMd)
+        // The same skill again (a newer copy) gets the same id, so it's offered as a replacement.
+        assertEquals(bundle.name, readZip(zip("SKILL.md" to md("天气预报"))).name)
+        assertNotEquals(bundle.name, readZip(zip("SKILL.md" to md("ข่าวกีฬา"))).name)
+
+        home.draftImportedSkill(bundle)
+        assertEquals(bundle.name, home.skillDrafts().single().name)
+        home.approveSkill(bundle.name)
+        assertNotNull(home.skill(bundle.name))
+
+        // A latin name keeps its own; nothing to report.
+        val latin = readZip(zip("SKILL.md" to skillMd))
+        assertEquals("pdf-tools", latin.name)
+        assertNull(latin.declaredName)
     }
 
     @Test

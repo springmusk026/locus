@@ -424,7 +424,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     // The backup password sheet's new states (the empty, short and mismatched ones are with the restore
     // sheets below): a password anyone would try, and a strong one.
-    private val passwordSheet = @androidx.compose.runtime.Composable { NewPasswordSheet(includesVault = true, onDismiss = {}, onDone = {}) }
+    private val passwordSheet = @androidx.compose.runtime.Composable { NewPasswordSheet(includesVault = true, fields = BackupPasswordFields(), onDismiss = {}, onDone = {}) }
 
     @Test
     fun backupPasswordWeak() = snapAfter("settings-backup-password-weak", listOf(Step.Type("aaaaaaaa", 0), Step.Type("aaaaaaaa", 1)), heightDp = 900, content = passwordSheet)
@@ -795,12 +795,12 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     fun backupPassword() = snap("settings-backup-password-sheet", heightDp = 800) {
-        PrivateComposable(backupFile, "NewPasswordSheet", false, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", false, BackupPasswordFields(), {}, { _: String -> })
     }
 
     @Test
     fun backupPasswordShort() = snapAfter("settings-backup-password-sheet-short", listOf(Step.Type("basil")), heightDp = 800) {
-        PrivateComposable(backupFile, "NewPasswordSheet", true, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", true, BackupPasswordFields(), {}, { _: String -> })
     }
 
     @Test
@@ -809,13 +809,13 @@ class SettingsScreenshots : ScreenshotTest() {
         listOf(Step.Type("tram twenty eight lisbon"), Step.Type("tram twenty eight lisboa", index = 1)),
         heightDp = 800,
     ) {
-        PrivateComposable(backupFile, "NewPasswordSheet", true, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", true, BackupPasswordFields(), {}, { _: String -> })
     }
 
     private val backupUri = android.net.Uri.parse("content://com.android.providers.downloads.documents/document/msf%3A1000004521")
 
     private fun restore(step: RestoreStep, runActive: Boolean = false) = @androidx.compose.runtime.Composable {
-        PrivateComposable(backupFile, "RestoreSheet", step, runActive, { _: String -> }, {}, {}, {})
+        PrivateComposable(backupFile, "RestoreSheet", step, runActive, BackupPasswordFields(), { _: String -> }, {}, {}, {})
     }
 
     private val manifest = dev.locus.core.data.backup.BackupManifest(

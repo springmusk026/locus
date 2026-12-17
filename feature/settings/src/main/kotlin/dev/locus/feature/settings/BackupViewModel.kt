@@ -1,6 +1,10 @@
 package dev.locus.feature.settings
 
 import android.net.Uri
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -90,10 +94,33 @@ data class BackupUiState(
     val runActive: Boolean = false,
 )
 
+/**
+ * The backup and restore password fields while they're typed. Held by [BackupViewModel], so turning the phone
+ * keeps them, but never in saved state: the system's saved-state Bundle outlives the process, and this password
+ * opens everything in a backup, the keys too. Emptied as soon as the password is taken, and when the sheet closes.
+ */
+@Stable
+class BackupPasswordFields {
+    var password by mutableStateOf("")
+    var again by mutableStateOf("")
+    var restore by mutableStateOf("")
+
+    val isEmpty: Boolean get() = password.isEmpty() && again.isEmpty() && restore.isEmpty()
+
+    fun clear() {
+        password = ""
+        again = ""
+        restore = ""
+    }
+}
+
 @HiltViewModel
 class BackupViewModel @Inject constructor(private val manager: BackupManager) : ViewModel() {
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
+
+    /** What the password sheets hold while they're open (see [BackupPasswordFields]). */
+    val passwords = BackupPasswordFields()
 
     /** Held between the password sheet and the system's save dialog, then wiped. */
     private var pendingPassword: CharArray? = null
@@ -111,14 +138,21 @@ class BackupViewModel @Inject constructor(private val manager: BackupManager) : 
     fun setIncludeVault(on: Boolean) = _state.update { it.copy(includeVault = on) }
     fun dismissResult() = _state.update { it.copy(result = null) }
 
-    /** The password is set; the screen opens the save dialog next. */
+    /** The password is set; the screen opens the save dialog next. The sheet's fields are emptied. */
     fun setBackupPassword(password: String) {
+        pendingPassword?.fill('\u0000')
         pendingPassword = password.toCharArray()
+        passwords.clear()
     }
 
     fun backup(target: Uri?) {
-        val password = pendingPassword ?: return
+        val password = pendingPassword
         pendingPassword = null
+        if (password == null) {
+            // Locus was closed while the save dialog was open: the password went with it, as it should.
+            if (target != null) _state.update { it.copy(result = BackupResult(UiText.Res(R.string.settings_backup_password_gone), failed = true)) }
+            return
+        }
         if (target == null) return password.fill('\u0000')
         val options = BackupOptions(includeWorkspace = state.value.includeWorkspace, includeVault = state.value.includeVault)
         job = viewModelScope.launch {
@@ -167,6 +201,8 @@ class BackupViewModel @Inject constructor(private val manager: BackupManager) : 
     fun unlock(password: String) {
         val step = state.value.restore as? RestoreStep.Password ?: return
         val chars = password.toCharArray()
+        // Out of the field at once: a wrong password is typed again, as on a sign-in screen.
+        passwords.clear()
         job = viewModelScope.launch {
             _state.update { it.copy(restore = RestoreStep.Verifying(BackupProgress(UiText.Res(R.string.settings_backup_progress_checking)))) }
             val next = try {
@@ -199,12 +235,14 @@ class BackupViewModel @Inject constructor(private val manager: BackupManager) : 
     }
 
     fun closeRestore() {
+        passwords.clear()
         job?.cancel()
         manager.discardVerified()
         _state.update { it.copy(restore = RestoreStep.Idle) }
     }
 
     override fun onCleared() {
+        passwords.clear()
         pendingPassword?.fill('\u0000')
         if (state.value.restore !is RestoreStep.Restoring) manager.discardVerified()
     }

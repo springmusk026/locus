@@ -223,6 +223,35 @@ class SheetScreenshots : ScreenshotTest() {
         )
     }
 
+    // Move a draft to another chat (docs/design/move-draft.md).
+
+    private val moveTargets = listOf(
+        DraftTarget("c1", "Raised beds: soil mix and spacing", redacted = false, project = "garden-app", hasDraft = false),
+        DraftTarget("c2", "", redacted = true, project = null, hasDraft = false),
+        DraftTarget("c3", "Quarterly VAT return checklist", redacted = false, project = "Taxes 2026", hasDraft = true),
+        DraftTarget("c4", "Trip to Lisbon in March", redacted = false, project = null, hasDraft = false),
+        DraftTarget("c5", "", redacted = false, project = null, hasDraft = false),
+    )
+
+    /** The + sheet with a draft in the box: Move draft to… under the attachment rows. */
+    @Test
+    fun moreWithDraft() = snap("sheet-more-move-draft", heightDp = 1200) {
+        LocusComposer(
+            text = "Compare these two soil mixes for the raised beds", onTextChange = {}, settings = Fx.settings,
+            actions = ComposerActions(onCompact = {}, onWorkflows = {}, moveDraft = DraftMoveActions(kotlinx.coroutines.flow.flowOf(moveTargets)) {}),
+            sheet = ControlSheet.More, onSheet = {}, onSend = {}, canCompact = true,
+        )
+    }
+
+    @Test
+    fun moveDraft() = snap("sheet-move-draft", heightDp = 1300) { MoveDraftSheetContent(moveTargets, onPick = {}, onDismiss = {}) }
+
+    @Test
+    fun moveDraftLoading() = snap("sheet-move-draft-loading", heightDp = 600) { MoveDraftSheetContent(null, onPick = {}, onDismiss = {}) }
+
+    @Test
+    fun moveDraftNone() = snap("sheet-move-draft-none", heightDp = 600) { MoveDraftSheetContent(emptyList(), onPick = {}, onDismiss = {}) }
+
     // Saved prompts in the composer (docs/design/saved-prompts.md).
 
     private val savedPrompts = listOf(

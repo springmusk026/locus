@@ -2,9 +2,14 @@ package dev.locus.core.data.repository
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.model.Part
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.util.concurrent.Executor
@@ -56,6 +61,28 @@ class ChatDrafts(
         if (!inMemory) write(chatId, kept)
     }
 
+    private val arrived = MutableStateFlow<Map<String, DraftArrival>>(emptyMap())
+
+    /**
+     * Hands [chatId]'s composer what was just moved to it from another chat's draft ("Move draft to…"), after the
+     * text was added to its saved draft. A composer open on that chat adds both to what it shows; one opened later
+     * reads the text from the saved draft and takes only the attachments. In memory only, as a composer's unsent
+     * attachments always are: the files are in the workspace, only the composer's list of them is here.
+     */
+    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>) {
+        if (text.isBlank() && attachments.isEmpty()) return
+        arrived.update { all ->
+            val before = all[chatId]
+            all + (chatId to DraftArrival(listOfNotNull(before?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n"), before?.attachments.orEmpty() + attachments))
+        }
+    }
+
+    /** What was handed to [chatId] and not taken yet, as it arrives. */
+    fun arrivals(chatId: String): Flow<DraftArrival?> = arrived.map { it[chatId] }.distinctUntilChanged()
+
+    /** What was handed to [chatId], once: it's that chat's composer's from then on. */
+    fun take(chatId: String): DraftArrival? = arrived.getAndUpdate { it - chatId }[chatId]
+
     /** Drops [chatId]'s draft (the chat was deleted). */
     fun clear(chatId: String) {
         loaded.value
@@ -98,3 +125,6 @@ class ChatDrafts(
         private val SAFE_ID = Regex("[A-Za-z0-9_-]{1,100}")
     }
 }
+
+/** A draft moved to a chat from another ([ChatDrafts.hand]): the text added to its draft, and the attached files. */
+data class DraftArrival(val text: String, val attachments: List<Part.Attachment>)

@@ -124,6 +124,33 @@ Like taint (docs/design/taint.md), this is a policy decision only. The tool list
 
 The frontmatter carries a comment saying it was inferred, and a `.locus-inferred` marker shows "Inferred manifest: check it" in Library. Instructions that use nothing visible stay undeclared, because an empty manifest would make every call ask while the skill is active. An import can't plant Locus's marker files.
 
+## Names in other scripts (2026-12-17)
+
+Locus's skill names are its folder names and the argument of `skill_use`, so they stay `AgentHome.SKILL_NAME`: lowercase
+latin letters, digits and single hyphens. The Agent Skills reference validator (`skills-ref`, `_validate_name`)
+accepts Unicode letters ("Skill names support i18n characters"), so a skill named `天气预报` or `สรุปข่าว` is valid
+there, and Locus refused to import it. Now a name that isn't a Locus id gets one made from it (`TitleIds.from`):
+
+- Latin words keep their slug, accents folded ("Café notes" → `cafe-notes`) and letters that don't decompose spelled
+  out ("Straße" → `strasse`, "Łódź" → `lodz`). Accented names used to lose the letter ("caf"), so re-adding an
+  MCP server named "Café" makes a second server instead of replacing the first.
+- Letters or digits of another script can't go into the id, so an 8-character tag of the whole name (SHA-256 of
+  its NFC, lower-cased form) is added: `天气预报` → `skill-<tag>`, `Thai สรุปข่าว` → `thai-<tag>`, emoji-only →
+  `skill-<tag>`. The same name always gives the same id, so a newer copy of the skill finds the one already
+  saved and is offered as a replacement; different names don't collide.
+- The import rewrites SKILL.md's `name:` to the id (so the saved skill is valid for every tool), keeps the name
+  it declared on the bundle (`SkillBundle.declaredName`), and the review sheet shows that name in its title with
+  "Saved as “skill-…”: skill names in Locus use latin letters, digits and hyphens."
+- `skill_create` does the same with a name the model gives in another script, and tells the model the id it was
+  saved under.
+- The same rule names workflows (`WorkflowDraft.idFor`, which used to fall back to `workflow`, then `workflow-2`,
+  …) and MCP servers the user adds (`LibraryRepository.addMcpServer` and `addLocalMcpServer`). Every non-latin server
+  name used to become `note`, so a second one replaced the first and its token overwrote the first's.
+- **No migration.** Nothing saved has a broken id: skills with such names were refused, and workflows and
+  servers got valid ids (`workflow-2`, `note`), which keep working and keep their names; only new ones get the new
+  ids. A server that was replaced that way is in the connectors archive, but its token was overwritten, so it
+  needs its token again.
+
 ## Not done
 
 - Locus doesn't install dependencies itself. They're shown so the user knows what a skill will `apk add` or `pip install`.

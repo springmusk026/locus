@@ -88,6 +88,8 @@ class ChatGateNavigation(
     val onOpenLinux: () -> Unit = {},
     /** Another chat, with a draft for its composer. */
     val onOpenChat: (id: String, draft: String?) -> Unit = { _, _ -> },
+    /** The chat a draft was just moved to: back to it when it's open further down, else on top (docs/design/move-draft.md). */
+    val onOpenMovedDraft: (String) -> Unit = { onOpenChat(it, null) },
     val onOpenProject: (String) -> Unit = {},
     val onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** A workspace file in Locus's viewer, at a line when given. */
@@ -123,6 +125,7 @@ fun UnifiedChatRoute(
             onOpenBrowser = navigation.onOpenBrowser,
             onOpenTerminal = navigation.onOpenTerminal,
             onOpenChat = navigation.onOpenChat,
+            onOpenMovedDraft = navigation.onOpenMovedDraft,
             onOpenProject = navigation.onOpenProject,
             focusMessageId = focusMessageId,
             startVoice = startVoice,

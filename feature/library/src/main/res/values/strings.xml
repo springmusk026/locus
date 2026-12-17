@@ -219,6 +219,7 @@
     <string name="library_skills_import_link_hint">A skill folder (…/tree/main/skills/name) or a repository with SKILL.md at the top. Uses your GitHub token from Integrations if you added one.</string>
     <string name="library_skills_import_zip">Choose a zip file instead</string>
     <string name="library_skills_review_title">Import “%1$s”?</string>
+    <string name="library_skills_review_saved_as">Saved as “%1$s”: skill names in Locus use latin letters, digits and hyphens.</string>
     <string name="library_skills_review_exists_title">“%1$s” already exists</string>
     <string name="library_skills_review_subtitle_none">Read what it needs. It\'s saved as a draft; nothing in it is used until you approve it.</string>
     <string name="library_skills_review_subtitle_active">Save it under a new name, or replace yours. Replacing makes this a new version once you approve it; the current one is kept in history.</string>

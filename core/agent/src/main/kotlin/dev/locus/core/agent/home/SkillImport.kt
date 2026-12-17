@@ -83,6 +83,11 @@ class SkillBundle(
     val hiddenRemoved: Int = 0,
     /** Other text files with hidden characters, and how many: left as they are (they may be code), but shown in the review. */
     val hiddenInFiles: Map<String, Int> = emptyMap(),
+    /**
+     * The name SKILL.md gave when it couldn't be a Locus id ("天气预报", "PDF Tools"): [name] is then one made
+     * from it ([TitleIds]) and SKILL.md says that one. Null when the skill's own name was kept.
+     */
+    val declaredName: String? = null,
 ) {
     /** What Locus pins for it: [SkillManifest.contentHash] of SKILL.md and every file. */
     val contentHash: String get() = source.contentHash ?: SkillManifest.contentHash(skillMd, files)
@@ -200,7 +205,11 @@ object SkillImport {
         // SKILL.md is what the model follows: hidden characters (Unicode tags, bidi controls, zero-width
         // text) come out before anything reads it, so the review shows exactly what the model will get.
         val cleaned = dev.locus.core.model.HiddenText.clean(md.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
-        val text = cleaned.text
+        // A name in another script is valid Agent Skills (its reference validator takes Unicode letters), but
+        // Locus's folders and tool arguments use latin ids: the skill gets one made from its name.
+        val declared = SkillFrontmatter.parse(cleaned.text)?.first?.get("name")?.trim()
+            ?.takeIf { it.isNotEmpty() && !AgentHome.SKILL_NAME.matches(it) }
+        val text = declared?.let { SkillFrontmatter.rename(cleaned.text, TitleIds.from(it, "skill")) } ?: cleaned.text
         val front = SkillFrontmatter.validate(text)
         val manifest = SkillManifest.parse(text)
         manifest.hash?.let { declared ->
@@ -211,7 +220,7 @@ object SkillImport {
         }
         val pinned = source.copy(version = manifest.version, contentHash = SkillManifest.contentHash(text, others))
         val hiddenInFiles = others.mapNotNull { (path, bytes) -> hiddenIn(bytes)?.let { path to it } }.toMap()
-        return SkillBundle(front.getValue("name").trim(), front.getValue("description").trim(), text, others, pinned, manifest, cleaned.removed, hiddenInFiles)
+        return SkillBundle(front.getValue("name").trim(), front.getValue("description").trim(), text, others, pinned, manifest, cleaned.removed, hiddenInFiles, declared)
     }
 
     /** How many hidden characters a text file holds; null for none, or for a file that isn't UTF-8 text. */

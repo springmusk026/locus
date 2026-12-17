@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -142,6 +143,8 @@ internal class ComposerActions(
     val setPlanRun: ((dev.locus.core.model.ModelRef?) -> Unit)? = null,
     /** Picking a coding agent, and the links its card needs; null where agents aren't offered ([ComposerSettings.agents]). */
     val agents: AgentPickActions? = null,
+    /** "Move draft to…" in the + sheet (docs/design/move-draft.md); null where there's no chat to move from (home). */
+    val moveDraft: DraftMoveActions? = null,
 )
 
 /** A live panel's toggle at the composer's top right (in a chat): tinted while open, a live dot while its tool runs. */
@@ -228,6 +231,8 @@ internal fun LocusComposer(
         onPickPhotos = { photos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         onTakePhoto = { takePhoto(context, shot, camera) },
         onPrompts = prompts?.let { p -> { p.open(text) } },
+        // Something to move: text, or files without text.
+        hasDraft = text.isNotBlank() || attachments.isNotEmpty(),
     )
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -461,6 +466,7 @@ private fun ComposerSheets(
     onPickPhotos: () -> Unit,
     onTakePhoto: () -> Unit,
     onPrompts: (() -> Unit)? = null,
+    hasDraft: Boolean = false,
 ) {
     val close = { onSheet(null) }
     when (sheet) {
@@ -505,11 +511,14 @@ private fun ComposerSheets(
             onPrompts = onPrompts?.let { open -> { close(); open() } },
             onVoiceMode = actions.onVoiceMode?.let { open -> { close(); open() } },
             onCompare = actions.setCompare?.let { { onSheet(ControlSheet.Compare) } },
+            onMoveDraft = actions.moveDraft?.takeIf { hasDraft }?.let { { onSheet(ControlSheet.MoveDraft) } },
             // The first time it's turned on, the + sheet makes way for what it means.
             onSetTemporary = actions.setTemporary?.let { set ->
                 { on: Boolean -> set(on); if (on && !settings.temporaryExplained) onSheet(ControlSheet.Temporary) }
             },
         )
+        // Restored open where it isn't offered now (an edit began): closed once composed, not while composing.
+        ControlSheet.MoveDraft -> actions.moveDraft?.let { MoveDraftSheet(it, onDismiss = close) } ?: LaunchedEffect(Unit) { close() }
         null -> Unit
     }
 }
@@ -534,6 +543,8 @@ private fun MoreSheet(
     onSetTemporary: ((Boolean) -> Unit)? = null,
     /** Compare models: pick a second model for the next message; null where it isn't offered (home). */
     onCompare: (() -> Unit)? = null,
+    /** "Move draft to…": shown while the composer holds something to move; null otherwise. */
+    onMoveDraft: (() -> Unit)? = null,
 ) {
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
         if (onVoiceMode != null) {
@@ -554,6 +565,10 @@ private fun MoreSheet(
             if (onWorkflows != null) {
                 GroupDivider(inset = Insets.iconRow)
                 SheetRow(LocusIcons.Play, stringResource(R.string.chat_composer_workflow), stringResource(R.string.chat_composer_workflow_hint), onClick = onWorkflows)
+            }
+            if (onMoveDraft != null) {
+                GroupDivider(inset = Insets.iconRow)
+                SheetRow(LocusIcons.Chats, stringResource(R.string.chat_draft_move_row), stringResource(R.string.chat_draft_move_row_hint), onClick = onMoveDraft) { RowChevron() }
             }
         }
         CardGroup {

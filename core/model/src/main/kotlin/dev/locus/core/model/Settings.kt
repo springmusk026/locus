@@ -71,7 +71,7 @@ data class AppSettings(
     val helperTimeoutMinutes: Int = HelperTimeLimit.DEFAULT_MINUTES,
     /** Models starred in the model sheet; listed first there, in the order starred. */
     val favoriteModels: List<ModelRef> = emptyList(),
-    /** Models picked lately in the model sheet, newest first, at most [ModelRefs.MAX_RECENT]. */
+    /** Models messages were sent with lately, newest first, at most [ModelRefs.MAX_RECENT] (the sheet shows fewer). */
     val recentModels: List<ModelRef> = emptyList(),
     /**
      * "Your models" (docs/design/model-picker.md): by provider id, which models the model sheet lists. A provider

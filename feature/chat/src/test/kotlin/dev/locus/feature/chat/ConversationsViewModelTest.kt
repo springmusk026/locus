@@ -422,6 +422,21 @@ class ConversationsViewModelTest {
     }
 
     @Test
+    fun `an empty chat is listed while it holds a draft`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val drafts = dev.locus.core.data.repository.ChatDrafts(null)
+        val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, drafts = drafts))
+        backgroundScope.launch { vm.uiState.collect {} }
+        val talked = g.chatWith("hi")
+        val empty = g.conversations.create(ScriptedProvider.config.id).id
+        val moved = g.conversations.create(ScriptedProvider.config.id).id
+        // A draft moved to a new chat (docs/design/move-draft.md): nobody wrote in it yet, but it isn't empty.
+        drafts.set(moved, "a draft moved here")
+        val rows = vm.ready { r -> r.rows.any { it.conversation.id == talked } && r.rows.any { it.conversation.id == moved } }.rows.map { it.conversation.id }
+        assertTrue(empty !in rows, rows.toString())
+    }
+
+    @Test
     fun `home lists projects with their chat count, leaving out empty chats`() = runTest {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, g.projects))

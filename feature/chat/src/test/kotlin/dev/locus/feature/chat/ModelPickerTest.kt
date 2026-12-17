@@ -170,7 +170,7 @@ class ModelPickerTest {
     }
 
     @Test
-    fun `recent never repeats a favourite or the pinned model, and lists at most three`() {
+    fun `recent never repeats a favourite or the pinned model, and lists at most five`() {
         val many = mapOf(
             "a" to ModelList.Loaded((1..6).map { RemoteModel("claude-$it") } + RemoteModel("claude-opus-5-5")),
             "r" to lists.getValue("r"),
@@ -178,17 +178,26 @@ class ModelPickerTest {
         val recents = listOf(
             ModelRef("a", "claude-opus-5-5"), // the chat's model, pinned on top
             ModelRef("a", "claude-1"), // a favourite
-            ModelRef("a", "claude-2"), ModelRef("a", "claude-3"), ModelRef("a", "claude-4"), ModelRef("a", "claude-5"),
+            ModelRef("a", "claude-2"), ModelRef("a", "claude-3"), ModelRef("a", "claude-4"), ModelRef("a", "claude-5"), ModelRef("a", "claude-6"),
+            ModelRef("r", "openai/gpt-5"),
         )
         val sections = buildModelPicker(
             providers, many, "a", inUse, favorites = listOf(ModelRef("a", "claude-1")), recents = recents, pinned = ModelRef("a", "claude-opus-5-5"),
         )
         assertEquals(listOf("a:claude-1"), sections.single { it.key == FAVORITES_KEY }.rows.map { "${it.ref.providerId}:${it.id}" })
-        assertEquals(listOf("claude-2", "claude-3", "claude-4"), sections.single { it.key == RECENT_KEY }.rows.map { it.id })
-        assertEquals(3, MAX_RECENT)
-        // Without a pinned model (Compare, Run with) the chat's model can be a recent pick like any other.
+        assertEquals(listOf("claude-2", "claude-3", "claude-4", "claude-5", "claude-6"), sections.single { it.key == RECENT_KEY }.rows.map { it.id })
+        assertEquals(5, MAX_RECENT)
+        // Without a pinned model (Compare, Run with) the chat's model can be a recent one like any other.
         val unpinned = buildModelPicker(providers, many, "a", inUse, emptyList(), recents)
-        assertEquals(listOf("claude-opus-5-5", "claude-1", "claude-2"), unpinned.single { it.key == RECENT_KEY }.rows.map { it.id })
+        assertEquals(listOf("claude-opus-5-5", "claude-1", "claude-2", "claude-3", "claude-4"), unpinned.single { it.key == RECENT_KEY }.rows.map { it.id })
+    }
+
+    @Test
+    fun `recent spans providers, skips ones that are gone, and is hidden when empty`() {
+        val recents = listOf(ModelRef("r", "openai/gpt-5"), ModelRef("gone", "old-model"), ModelRef("a", "claude-sonnet-5-5"))
+        val sections = buildModelPicker(providers, lists, "a", inUse, emptyList(), recents)
+        assertEquals(listOf("r:openai/gpt-5", "a:claude-sonnet-5-5"), sections.single { it.key == RECENT_KEY }.rows.map { "${it.ref.providerId}:${it.id}" })
+        assertTrue(buildModelPicker(providers, lists, "a", inUse, emptyList(), emptyList()).none { it.key == RECENT_KEY })
     }
 
     @Test
