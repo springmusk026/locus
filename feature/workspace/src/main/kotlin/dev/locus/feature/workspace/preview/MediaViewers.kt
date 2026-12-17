@@ -66,7 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 /**
  * The file as a content URI from the workspace DocumentsProvider (`<package>.workspace`, which has
  * grantUriPermissions; its document id is the workspace-relative path), so other apps get a one-off
- * read grant and no FileProvider is needed. Same approach as chat's SentFileCard.
+ * read grant and no FileProvider is needed. Same approach as the chat's file list (ChatFileActions).
  */
 internal fun workspaceUri(context: Context, relativePath: String): Uri =
     DocumentsContract.buildDocumentUri("${context.packageName}.workspace", relativePath)

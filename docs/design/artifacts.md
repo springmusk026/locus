@@ -7,7 +7,7 @@ Status: researched and built 2026-11-02. This is research item U2 in [product-pl
 When the agent hands over an `.html` or `.svg` file with `send_file`, or replies with an artifact fence, the chat shows a card with a live, interactive preview, 280 dp high. The card has four actions:
 
 - **Full screen** opens the preview in a full-screen dialog.
-- **Save to workspace** writes the source to `artifacts/<title>.html|svg`. Only fences get this button, because a sent file is already in the workspace and keeps its own Open, Share and Save to device row.
+- **Save to workspace** writes the source to `artifacts/<title>.html|svg`. Only fences get this button, because a sent file is already in the workspace and keeps its own Open, Share and Save to device in its row of the reply's file list.
 - **Share as image** draws the WebView to a bitmap and shares a PNG through the existing `exports` FileProvider.
 - **View source** swaps the preview for the source in the card.
 
@@ -88,7 +88,7 @@ The CSP refuses `<script src="https://…">`, `<link rel="stylesheet" href="http
 
 ## Opening a sent file
 
-Open on a sent file (and a tap on an image thumbnail) goes to Locus's own viewer first: the Workspace's viewer opened on the file (`WorkspaceRoute(openPath)`), and back returns to the chat. The decision is `openTargetFor(name, mimeType)` in `core/markdown/files`, the same extension table the Workspace uses (`basePreviewKind`), so the two never disagree:
+A tap on a sent file's row (and on a lone picture) goes to Locus's own viewer first: the Workspace's viewer opened on the file (`WorkspaceRoute(openPath)`), and back returns to the chat. The decision is `openTargetFor(name, mimeType)` in `core/markdown/files`, the same extension table the Workspace uses (`basePreviewKind`), so the two never disagree:
 
 | Type | Viewer |
 | --- | --- |

@@ -570,13 +570,16 @@ class SheetScreenshots : ScreenshotTest() {
         OnScreen {
             ChangesCard(Fx.finished.filterIsInstance<ChatItem.Changes>().single(), ChangeActions())
             Fx.finished.firstNotNullOfOrNull { (it as? ChatItem.Receipt) }?.let { ReceiptLine(it.copy(attached = false), ReceiptActions()) }
-            SentFileCard(
-                ChatItem.SentFile(
-                    "f1", "garden-app/dist/report.pdf", "The test report, as asked",
-                    SentFileInfo("report.pdf", 248_000, "/nonexistent/report.pdf", "application/pdf", "garden-app/dist/report.pdf"),
+            ChatFilesGroup(
+                listOf(
+                    ChatItem.SentFile(
+                        "f1", "garden-app/dist/report.pdf", "The test report, as asked",
+                        SentFileInfo("report.pdf", 248_000, "/nonexistent/report.pdf", "application/pdf", "garden-app/dist/report.pdf"),
+                    ).asChatFile(),
                 ),
+                "report",
             )
-            SentFileCard(ChatItem.SentFile("f2", "notes/old-plan.md", null, null))
+            ChatFilesGroup(listOf(ChatItem.SentFile("f2", "notes/old-plan.md", null, null).asChatFile()), "old-plan")
             ThoughtRow(ChatItem.Thought("th1", "The failing assertion compares cents to euros; the mock returns 1999 but the test expects 19.99.", 8_200, inSteps = false))
             PausedChip(PauseReason.POWER_SAVE, onRunAnyway = {})
             RemoteChip(ChatRemoteInfo("p1", UiText.Plain("build-server"), "~/locus/garden-app", RemoteActivity.SYNCING), onClick = {})
