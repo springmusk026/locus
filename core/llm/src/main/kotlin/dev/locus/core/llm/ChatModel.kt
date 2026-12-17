@@ -108,6 +108,11 @@ data class AssistantTurn(
      * turn as [Part.SystemInInput] so later requests of the chat keep that placement.
      */
     val systemInInput: Boolean = false,
+    /**
+     * The request used the strict content shape ([EmptyContent.strict]); stored on the turn as
+     * [Part.StrictContent] so later requests of the chat keep it.
+     */
+    val strictContent: Boolean = false,
 )
 
 /** One billed model attempt within a request: [model] and its own token counts. */

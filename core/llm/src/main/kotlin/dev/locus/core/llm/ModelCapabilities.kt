@@ -210,6 +210,7 @@ data class ModelRequirements(
                 is Part.Reasoning -> 0
                 is Part.TurnEffort -> 0
                 is Part.SystemInInput -> 0
+                is Part.StrictContent -> 0
             }
         }
 

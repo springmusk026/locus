@@ -49,6 +49,9 @@
     <string name="chat_error_chatgpt_plan_unavailable">O uso do plano do ChatGPT está indisponível agora (HTTP 503). Tente de novo em instantes.</string>
     <string name="chat_error_unexplained">%1$s encerrou a resposta com um erro e não deu motivo.</string>
     <string name="chat_error_unexplained_with_id">%1$s encerrou a resposta com um erro e não deu motivo (id da solicitação %2$s).</string>
+    <string name="chat_error_empty_content_refused">%1$s recusou este chat porque uma das mensagens não tem texto (HTTP %2$s). O Locus deixou de fora as mensagens vazias e enviou de novo na forma mais estrita, e ainda assim foi recusado. Outro modelo pode continuar este chat, ou comece um novo.</string>
+    <string name="chat_error_reasoning_only">%1$s retornou só o raciocínio, sem resposta. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
+    <string name="chat_error_empty_reply">%1$s retornou uma resposta vazia. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_overflow">Esta tarefa não cabe mais na janela de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarefa não cabe mais na janela de contexto de %1$s, mesmo depois de resumir as mensagens anteriores.</string>
     <string name="chat_error_overflow_next">Comece um novo chat para o restante (o agente de lá pode ler este com chat_history_read) ou mude para um modelo com uma janela maior.</string>

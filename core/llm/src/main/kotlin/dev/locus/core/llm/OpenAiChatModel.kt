@@ -40,59 +40,29 @@ class OpenAiChatModel(
     override val format = ApiFormat.OPENAI_CHAT
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
-        var withEffort = effort() != null
-        var withCache = cacheHints(request).any
-        var withUsage = true
-        // Strict schemas the provider refused: the request once more without them (StrictFallback).
-        var sending = request
-        var loose = false
+        val retries = Retries(request, withEffort = effort() != null, withCache = cacheHints(request).any)
         while (true) {
-            var retryWithout = false
-            val wire = buildBody(sending, withEffort, withCache, withUsage)
-            val strictSent = !loose && StrictFallback.sent(wire)
+            var again = false
+            val wire = buildBody(retries.sending, retries.withEffort, retries.withCache, retries.withUsage, retries.strictContent)
+            val strictSent = !retries.loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/chat/completions") {
                 if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->
                 val status = response.status.value
-                val canRetry = withEffort || withCache || withUsage || strictSent
-                if (canRetry && (status == 400 || status == 422)) {
+                if (status == 400 || status == 422) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    val lower = body.lowercase()
-                    // A server that doesn't take the usage option: once more without it. The reply then has no usage.
-                    if (withUsage && USAGE_FIELDS.any { it in lower }) {
-                        withUsage = false
-                        retryWithout = true
+                    if (retries.next(body, strictSent)) {
+                        again = true
                         return@execute
                     }
-                    // A model that doesn't reason (or not at this level) may refuse the effort field: ask once more
-                    // without it, as the Responses adapter does for its reasoning settings.
-                    // Only an error about the field itself: one that merely mentions reasoning (a replayed item, say)
-                    // would fail again without it and cost a second request.
-                    if (withEffort && refusesReasoningField(body)) {
-                        withEffort = false
-                        retryWithout = true
-                        return@execute
-                    }
-                    // The cache hints are documented for these hosts, but a server behind them that refuses one
-                    // gets the request once more without them: an uncached reply beats a failed one.
-                    if (withCache && CACHE_FIELDS.any { it in lower }) {
-                        withCache = false
-                        retryWithout = true
-                        return@execute
-                    }
-                    // Last: only an error none of the checks above explains is put down to the strict schemas.
-                    if (strictSent && StrictFallback.refuses(body)) {
-                        sending = StrictFallback.loose(request)
-                        loose = true
-                        retryWithout = true
-                        return@execute
-                    }
+                    // Still refused in the strict shape: say what it was, not only the provider's code.
+                    if (EmptyContent.refuses(body)) throw EmptyContent.refused(config.name, status, body.take(2000))
                     throw httpError(config.name, status, body.take(2000), response.retryAfterMs())
                 }
                 response.throwIfFailed(config.name)
-                if (loose) emit(ChatEvent.StrictOff)
+                if (retries.loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 var done = false
                 response.forEachSseEvent { sse ->
@@ -104,9 +74,45 @@ class OpenAiChatModel(
                 // A complete reply ends with `[DONE]`, and its last choice chunk has a finish_reason; a body
                 // that ends with neither was cut off (docs/design/stream-timeouts.md, "Streams that end early").
                 if (!done && !acc.finished) throw streamCutOff(config.name, "its final event ([DONE] or a finish_reason)")
-                emit(ChatEvent.Completed(acc.finish()))
+                val turn = acc.finish()
+                emit(ChatEvent.Completed(if (retries.strictContent) turn.copy(strictContent = true) else turn))
             }
-            if (!retryWithout) break
+            if (!again) break
+        }
+    }
+
+    /**
+     * What the next attempt leaves out or changes after a 400 or 422, each at most once. `stream_options.include_usage`
+     * goes to every host, and a server that rejects it gets the request once more without it. A model that doesn't
+     * reason (or not at this level) may refuse the effort field: once more without it, as the Responses adapter does
+     * for its reasoning settings, but only for an error about the field itself (one that merely mentions reasoning,
+     * a replayed item say, would fail again without it and cost a second request). The cache hints are documented
+     * for their hosts, but a server behind them that refuses one gets the request without them: an uncached reply
+     * beats a failed one. An empty message refused (#494): once more in the strict content shape ([EmptyContent]),
+     * which the chat keeps from then on. Last, only an error none of these explains is put down to the strict
+     * schemas ([StrictFallback]).
+     */
+    private class Retries(private val request: ChatRequest, var withEffort: Boolean, var withCache: Boolean) {
+        var withUsage = true
+        var sending = request
+        var loose = false
+        var strictContent = EmptyContent.strict(request.messages)
+
+        /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
+        fun next(body: String, strictSent: Boolean): Boolean {
+            val lower = body.lowercase()
+            when {
+                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false
+                withEffort && refusesReasoningField(body) -> withEffort = false
+                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false
+                !strictContent && EmptyContent.refuses(body) -> strictContent = true
+                strictSent && StrictFallback.refuses(body) -> {
+                    sending = StrictFallback.loose(request)
+                    loose = true
+                }
+                else -> return false
+            }
+            return true
         }
     }
 
@@ -192,7 +198,13 @@ class OpenAiChatModel(
         val any: Boolean get() = anthropicMarkers || sessionId != null || promptCacheKey != null
     }
 
-    internal fun buildBody(request: ChatRequest, withEffort: Boolean = true, withCache: Boolean = true, withUsage: Boolean = true): JsonObject = buildJsonObject {
+    internal fun buildBody(
+        request: ChatRequest,
+        withEffort: Boolean = true,
+        withCache: Boolean = true,
+        withUsage: Boolean = true,
+        strictContent: Boolean = EmptyContent.strict(request.messages),
+    ): JsonObject = buildJsonObject {
         val cache = if (withCache) cacheHints(request) else CacheHints()
         put("model", config.model.trim())
         put("stream", true)
@@ -218,7 +230,7 @@ class OpenAiChatModel(
                     }
                 })
             }
-            toWireMessages(request.messages).forEach { add(it) }
+            toWireMessages(request.messages, strictContent).forEach { add(it) }
         }
         if (request.tools.isNotEmpty()) {
             putJsonArray("tools") {
@@ -252,7 +264,13 @@ class OpenAiChatModel(
         }
     }
 
-    internal fun toWireMessages(messages: List<Message>): List<JsonObject> = buildList {
+    /**
+     * The conversation as Chat Completions messages. Turns with nothing in them are left out and an empty tool
+     * result says [EmptyContent.NO_OUTPUT] (#494). A tool-call-only turn has `content: null`, the spec's form,
+     * which keeps stored chats byte for byte what they were; with [strictContent] (a provider refused an empty
+     * message in this chat) it has `""`, and consecutive user messages are merged ([EmptyContent.mergeUsers]).
+     */
+    internal fun toWireMessages(messages: List<Message>, strictContent: Boolean = false): List<JsonObject> = buildList {
         // A tool message takes text only, so a step's tool images (view_image) follow its last tool message
         // as one user message (docs/design/view-image.md). Results that carry none add nothing.
         val pendingImages = mutableListOf<Part.ToolResult>()
@@ -261,7 +279,7 @@ class OpenAiChatModel(
             add(toolImagesMessage(pendingImages))
             pendingImages.clear()
         }
-        for (message in messages) {
+        for (message in EmptyContent.sendable(messages)) {
             if (message.role != Role.TOOL) flushImages()
             when (message.role) {
                 Role.USER -> add(buildJsonObject {
@@ -286,38 +304,46 @@ class OpenAiChatModel(
                         }
                     }
                 })
-                Role.ASSISTANT -> add(buildJsonObject {
-                    val extras = if (message.format == ApiFormat.OPENAI_CHAT) toolCallExtras(message.rawPayload) else emptyMap()
-                    put("role", "assistant")
-                    if (message.text.isNotEmpty()) put("content", message.text) else put("content", JsonNull)
-                    if (message.toolCalls.isNotEmpty()) {
-                        putJsonArray("tool_calls") {
-                            message.toolCalls.forEach { call ->
-                                add(buildJsonObject {
-                                    put("id", call.id)
-                                    put("type", "function")
-                                    putJsonObject("function") {
-                                        put("name", call.name)
-                                        put("arguments", call.argumentsJson)
-                                    }
-                                    // Provider data the server attached to this call (Gemini's thought signature), sent back as received.
-                                    extras[call.id]?.let { put("extra_content", it) }
-                                })
-                            }
-                        }
-                    }
-                })
+                Role.ASSISTANT -> add(assistantMessage(message, strictContent))
                 Role.TOOL -> message.toolResults.forEach { result ->
                     add(buildJsonObject {
                         put("role", "tool")
                         put("tool_call_id", result.callId)
-                        put("content", if (result.isError) "ERROR: ${result.content}" else result.content)
+                        put("content", if (result.isError) "ERROR: ${result.content}" else EmptyContent.toolOutput(result.content))
                     })
                     if (result.images.isNotEmpty()) pendingImages += result
                 }
             }
         }
         flushImages()
+    }.let { if (strictContent) EmptyContent.mergeUsers(it) else it }
+
+    /** One assistant turn: its text, or null (`""` in the strict shape) when it has none, and its calls. */
+    private fun assistantMessage(message: Message, strictContent: Boolean): JsonObject = buildJsonObject {
+        val extras = if (message.format == ApiFormat.OPENAI_CHAT) toolCallExtras(message.rawPayload) else emptyMap()
+        put("role", "assistant")
+        // Whitespace alone (Qwen's "\n\n" after its thinking) is no text: servers that trim it see none.
+        when {
+            message.text.isNotBlank() -> put("content", message.text)
+            strictContent -> put("content", "")
+            else -> put("content", JsonNull)
+        }
+        if (message.toolCalls.isNotEmpty()) {
+            putJsonArray("tool_calls") {
+                message.toolCalls.forEach { call ->
+                    add(buildJsonObject {
+                        put("id", call.id)
+                        put("type", "function")
+                        putJsonObject("function") {
+                            put("name", call.name)
+                            put("arguments", call.argumentsJson)
+                        }
+                        // Provider data the server attached to this call (Gemini's thought signature), sent back as received.
+                        extras[call.id]?.let { put("extra_content", it) }
+                    })
+                }
+            }
+        }
     }
 
     /**

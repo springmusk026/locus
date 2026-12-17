@@ -105,6 +105,48 @@ again at the same point, isn't a passing glitch. The request itself is the likel
 including whatever breaks the request, so it isn't offered. Summarise chat does the same job inside the
 chat: the model sees only the checkpoint from then on.
 
+## Empty turns and replies with no answer (#494, checked 2026-12-17)
+
+Two chats on UncensoredLabs (Chat Completions, a Qwen model) failed with HTTP 400 `content_required`
+and stayed broken. Qwen-style servers can put a whole reply in `reasoning_content`, leave `content`
+empty and finish with `stop`. Locus stored that reply as a finished turn. `Message.forModel` strips the
+reasoning, so the turn went out as `{"role":"assistant","content":null}` with no `tool_calls`, and the
+completion check's note sent the next request straight away. History is append-only, so every later
+request carried the same turn.
+
+What the servers accept:
+
+| Server | Assistant `content: null` without `tool_calls` | Source |
+|---|---|---|
+| OpenAI spec | Not allowed: content is "Required unless `tool_calls` or `function_call` is specified" | openai/openai-openapi `openapi.yaml`, `ChatCompletionRequestAssistantMessage` |
+| vLLM | Accepted (null becomes no parts) | vllm-project/vllm `vllm/renderers/chat_utils/content_parser.py`, `parse_chat_message_content` |
+| llama.cpp server | Accepted; only a message with neither `content` nor `tool_calls` is refused | ggml-org/llama.cpp `common/chat.cpp` ("Expected 'content' or 'tool_calls'") |
+| LiteLLM | Fills `content: ""` on reasoning-only assistant messages before sending to vLLM and Perplexity, "strict OpenAI-compatible servers … reject one without it"; Moonshot refuses an empty assistant message with "must not be empty" | BerriAI/litellm `prompt_templates/common_utils.py`, `llms/moonshot/chat/transformation.py` |
+| UncensoredLabs | Refuses with `content_required` (from the issue; its validator isn't public) | #494 |
+
+What Locus does now, all while it builds the request, so chats saved by earlier versions need no change:
+
+- **Chat Completions** (`EmptyContent`, `OpenAiChatModel.toWireMessages`): an assistant turn with no text
+  (or only whitespace) and no calls is left out; so is a user message with no text and no attachments. An
+  empty tool result says "(no output)", as a project rule's empty output does. A tool-call-only turn keeps
+  `content: null`, the spec's form, so a chat with no empty turns is sent byte for byte as before and its
+  prompt cache still hits.
+- **Anthropic** sends no blank text block (the API refuses them); **Responses** sends no empty
+  `input_text` and no blank assistant message.
+- **One retry in the strict shape.** A 400 or 422 whose text says `content_required`, "content is
+  required", "empty content" or "must not be empty" is sent once more with `content: ""` on tool-call-only
+  turns and consecutive user messages merged. It is checked after the usage, effort and cache retries and
+  before the strict-schema one, whose words it doesn't share. The reply then carries `Part.StrictContent`,
+  and a chat with that record in its request keeps the strict shape (after a summary drops the record from
+  the request, one refusal brings it back). Refused again, the banner says the provider refused a message
+  with no text even in the strictest form, and offers another model; the provider's body is in Details.
+- **A reply with no answer is not an answer** (core/agent `EmptyReply`). No text and no calls, other than a
+  refusal or a paused turn: the reply is kept for its reasoning only, with no format or payload so no
+  adapter sends it, and the request goes once more. A second one ends the run with "… returned only its
+  reasoning, no answer" (or "an empty reply" when it showed none), Try again, and Regenerate on the turn.
+  Right after the completion check's note it means the model has nothing to add: the task is done and the
+  empty reply isn't kept.
+
 ## The run in question: what code and docs say, and what's still unknown
 
 Possible causes, checked against the code and docs:

@@ -640,6 +640,10 @@ class AgentLoop(
         var compactedAtStep = Int.MIN_VALUE / 2
         // Whether this run already sent its completion-check note (the transcript is checked too, for the task).
         var completionAsked = false
+        // That note's id, when this run sent it: an empty reply right after it is the model having nothing to add.
+        var completionNote: String? = null
+        // Whether the last step's reply had no answer and was asked once more (EmptyReply); cleared by a real reply.
+        var emptyRetried = false
         // Whether the MCP servers' tools were fetched for provider-native search before the first request (DiscoverableTools.warm).
         var warmed = false
         // Stops a model that keeps calling tools it can't use, whatever the model (ToolLoopGuard).
@@ -702,6 +706,8 @@ class AgentLoop(
         warmDiscovery(s)
         send(s)?.let { return it }
         val turn = streamed.turn
+        if (EmptyReply.of(turn)) return unanswered(s)
+        emptyRetried = false
         val replied = storeReply(s)
         // Everything after the reply is what the next request adds beyond its reported usage (the compaction check).
         val tailFrom = transcript.size
@@ -775,8 +781,31 @@ class AgentLoop(
         }
     }
 
-    /** Bills the reply and stores it, when there is one. Returns whether the model replied. */
-    private suspend fun FlowCollector<AgentEvent>.storeReply(s: StepRun): Boolean = with(s) {
+    /**
+     * A reply with no answer and no calls ([EmptyReply], #494). It is kept for its reasoning only, as a turn no
+     * provider is sent ([storeReply]), and never counts as the task's answer: the request goes once more, and a
+     * second empty reply ends the run with a failure that says so (Try again, or another model). After the
+     * completion check's note it is the model saying it has nothing to add, so the task is done with the answer
+     * before the note, and the empty reply is billed but not kept (the chat would end on it).
+     */
+    private suspend fun FlowCollector<AgentEvent>.unanswered(s: StepRun): Outcome? = with(s) {
+        val afterNote = completionNote != null && transcript.lastOrNull()?.id == completionNote
+        val reasoned = streamed.reasoning != null
+        if (afterNote) streamed = streamed.copy(reasoning = null)
+        storeReply(s, unanswered = true)
+        when {
+            afterNote -> Outcome.Completed
+            !emptyRetried -> null.also { emptyRetried = true }
+            else -> EmptyReply.failed(reasoned, serving.label, serving.servedBy)
+        }
+    }
+
+    /**
+     * Bills the reply and stores it, when there is one. Returns whether the model replied. An [unanswered] reply
+     * keeps only its reasoning, with no format and no payload, so no adapter sends it (core/llm `EmptyContent`):
+     * the next request is the one this step sent.
+     */
+    private suspend fun FlowCollector<AgentEvent>.storeReply(s: StepRun, unanswered: Boolean = false): Boolean = with(s) {
         val (turn, reasoning, timing) = streamed
         val servedBy = serving.servedBy
         // The provider may have answered with another model (Anthropic's server-side fallback): each
@@ -791,12 +820,12 @@ class AgentLoop(
             role = Role.ASSISTANT,
             parts = buildList {
                 reasoning?.let(::add)
-                if (turn.text.isNotEmpty()) add(Part.Text(turn.text))
+                if (turn.text.isNotEmpty() && !unanswered) add(Part.Text(turn.text))
                 addAll(turn.toolCalls)
             },
             createdAt = clock(),
-            format = turn.format,
-            rawPayload = turn.rawPayload,
+            format = turn.format.takeUnless { unanswered },
+            rawPayload = turn.rawPayload.takeUnless { unanswered },
             usage = turn.usage,
             reply = ReplyInfo(
                 servedBy.first, answeredBy, timing.firstTokenMs, timing.totalMs,
@@ -806,7 +835,8 @@ class AgentLoop(
         val replied = assistant.parts.isNotEmpty() || assistant.rawPayload != null
         // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
         // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
-        val records = listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput })
+        // Whether the chat sends the strict content shape, for the Chat Completions adapter (hidden).
+        val records = if (unanswered) emptyList() else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, Part.StrictContent.takeIf { turn.strictContent })
         val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
         config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
         if (replied) appendAndEmit(stored, transcript)
@@ -824,7 +854,9 @@ class AgentLoop(
             val open = CompletionCheck.open(transcript)
             if (!open.isEmpty) {
                 completionAsked = true
-                appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(CompletionCheck.note(open)))), clock()), transcript)
+                val note = Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(CompletionCheck.note(open)))), clock())
+                completionNote = note.id
+                appendAndEmit(note, transcript)
                 return null
             }
         }
