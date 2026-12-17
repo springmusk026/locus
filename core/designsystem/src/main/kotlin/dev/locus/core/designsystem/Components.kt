@@ -76,9 +76,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -575,17 +577,26 @@ fun LocusTopBar(
     onBack: (() -> Unit)? = null,
     status: (@Composable () -> Unit)? = null,
     subtitle: String? = null,
+    /** The icon [onBack] shows: a close icon for a mode the bar ends (a selection), not leaving the screen. */
+    backIcon: ImageVector = LocusIcons.Back,
+    /** What [backIcon] says to TalkBack; "Back" when null. */
+    backLabel: String? = null,
+    /** The title is announced as it changes (a selection's count). */
+    liveTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         modifier = modifier,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
-        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(LocusIcons.Back, contentDescription = stringResource(R.string.common_back)) } },
+        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(backIcon, contentDescription = backLabel ?: stringResource(R.string.common_back)) } },
         title = {
             Column {
                 Text(
                     title,
-                    Modifier.semantics { heading() },
+                    Modifier.semantics {
+                        heading()
+                        if (liveTitle) liveRegion = LiveRegionMode.Polite
+                    },
                     style = LocusType.screenTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

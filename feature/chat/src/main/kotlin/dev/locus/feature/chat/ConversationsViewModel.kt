@@ -235,6 +235,10 @@ class ConversationsViewModel @Inject constructor(
      * one (which stops its agent). Null in tests that don't need it (agent chats then show idle and delete as rows).
      */
     private val external: dev.locus.core.data.acp.ExternalAgents? = null,
+    /** Deleted chats' finished and tap-to-continue notifications, taken down with them; null in tests that don't need it. */
+    private val notices: dev.locus.core.data.attention.ChatNotices? = null,
+    /** The workspace, where a selection's export can be saved; null in tests that don't need it (Save is then not offered). */
+    private val files: dev.locus.core.agent.tools.Workspace? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -630,19 +634,97 @@ class ConversationsViewModel @Inject constructor(
      * or the drafts (#338): a running task would otherwise keep spending tokens and acting for a chat that's gone.
      */
     fun delete(id: String) {
-        viewModelScope.launch {
-            // An agent chat goes through ExternalAgents, which stops its agent first (docs/design/unified-agent-chats.md).
-            if (external != null && conversations.get(id)?.external == true) {
-                external.delete(id)
-                drafts?.clear(id)
-                appLock?.forgetChat(id)
-                return@launch
-            }
+        viewModelScope.launch { deleteNow(listOf(id)) }
+    }
+
+    /**
+     * Deletes the chats selected in All chats (docs/design/chat-selection.md), each as [delete] does one: its run or
+     * agent stopped first, then its rows. Only listed chats: an id that isn't one (a helper chat, one already gone)
+     * is left alone. The chats go at once rather than one after another, since stopping a run may wait for it.
+     * Completes with how many were deleted.
+     */
+    fun deleteAll(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = viewModelScope.async { deleteNow(ids) }
+
+    /**
+     * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop
+     * the others or bring the app down: it stays listed, and the count says so.
+     */
+    internal suspend fun deleteNow(ids: Collection<String>): Int {
+        val listed = conversations.listed.first().associateBy { it.id }
+        val going = ids.distinct().mapNotNull { listed[it] }
+        if (going.isEmpty()) return 0
+        // Its notices go first too: a tap on one mid-delete would open a chat that's going.
+        notices?.clear(going.map { it.id })
+        val gone = kotlinx.coroutines.supervisorScope {
+            going.map { chat ->
+                async {
+                    // runCatching: a delete fails in many ways (the database, the agent's stop); each leaves its chat listed.
+                    runCatching { deleteOne(chat) }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                        .map { chat.id }.getOrNull()
+                }
+            }.mapNotNull { it.await() }
+        }
+        // Again once they're gone: stopping a run may have posted one.
+        notices?.clear(gone)
+        return gone.size
+    }
+
+    private suspend fun deleteOne(chat: Conversation) {
+        val id = chat.id
+        // An agent chat goes through ExternalAgents, which stops its agent first (docs/design/unified-agent-chats.md).
+        if (external != null && chat.external) {
+            external.delete(id)
+        } else {
             runner.forget(id)
             browser?.forget(id)
-            drafts?.clear(id)
             conversations.delete(id)
-            appLock?.forgetChat(id)
+        }
+        drafts?.clear(id)
+        appLock?.forgetChat(id)
+    }
+
+    /** Pins (or unpins) every chat in [ids]: All chats' selection. */
+    fun setPinned(ids: Collection<String>, pinned: Boolean) {
+        viewModelScope.launch { ids.forEach { conversations.setPinned(it, pinned) } }
+    }
+
+    /**
+     * Of [ids], the chats an export may still hand on now: checked again once the files are made, so a lock that came
+     * on meanwhile (Locus locked itself) keeps a locked chat's file from being shared or saved.
+     */
+    fun exportable(ids: Collection<String>): Set<String> {
+        val lock = appLock?.status?.value ?: dev.locus.core.model.AppLockStatus()
+        return ids.filterNotTo(HashSet()) { lock.redactInApp(it) }
+    }
+
+    /** Whether a selection's export can be saved into the workspace. */
+    val canSaveExports: Boolean get() = files != null
+
+    /** Copies an export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
+    suspend fun saveExport(name: String, source: java.io.File): String =
+        saveChatExport(checkNotNull(files) { "no workspace" }, name, source)
+
+    /**
+     * The chats [ids] as an export takes them (docs/design/chat-selection.md): a Locus chat's shown branch, an agent
+     * chat's transcript with its agent as the replier. A locked chat this session hasn't unlocked is never included,
+     * whatever the screen asked for; nor is a chat that's gone.
+     */
+    internal suspend fun exportChats(ids: Collection<String>): List<ChatToExport> {
+        val allowed = exportable(ids)
+        val agents = conversations.agentOfChat.first()
+        val custom = settings.current().customAgents
+        return ids.distinct().filter { it in allowed }.mapNotNull { id ->
+            val chat = conversations.get(id) ?: return@mapNotNull null
+            if (chat.external) {
+                val transcript = external?.transcript(id) ?: return@mapNotNull null
+                val replier = agents[id]?.let { rowAgent(it, custom).name }
+                ChatToExport(chat.title, chat.createdAt, dev.locus.feature.chat.agents.exportItems(transcript.items), replier, id = id)
+            } else {
+                val history = conversations.history(id)
+                // A long chat's transcript is built off the main thread.
+                ChatToExport(chat.title, chat.createdAt, kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { transcriptItems(history) }, id = id)
+            }
         }
     }
 }

@@ -137,13 +137,22 @@ private fun ShareChatSheet(
 }
 
 /** Writes the export to cache/exports (old exports there are cleared after an hour). */
-private suspend fun exportFile(context: Context, title: String, startedAt: Long, items: List<ChatItem>, format: ExportFormat, replier: String? = null): File =
+internal suspend fun exportFile(
+    context: Context,
+    title: String,
+    startedAt: Long,
+    items: List<ChatItem>,
+    format: ExportFormat,
+    replier: String? = null,
+    /** The file's name; several chats exported together get distinct ones. */
+    name: String = ChatExport.fileName(title, startedAt, format.extension),
+): File =
     withContext(Dispatchers.IO) {
         val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier))
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
         dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
-        val file = File(dir, ChatExport.fileName(title, startedAt, format.extension))
+        val file = File(dir, name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
             ExportFormat.Pdf -> file.outputStream().use { ChatPdf.write(markdown, it) }

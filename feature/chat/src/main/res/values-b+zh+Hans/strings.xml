@@ -2236,4 +2236,48 @@
     <string name="chat_report_open_issue">打开 GitHub issue</string>
     <string name="chat_reply_hidden">你已隐藏这条回复</string>
     <string name="chat_reply_show">显示</string>
+    <!-- Selecting several chats in All chats (docs/design/chat-selection.md) -->
+    <string name="chat_select_action">选择</string>
+    <string name="chat_select_close">清除选择</string>
+    <string name="chat_select_all">全选</string>
+    <string name="chat_select_more">更多选项</string>
+    <string name="chat_select_export">导出</string>
+    <string name="chat_select_selected">已选择</string>
+    <string name="chat_select_not_selected">未选择</string>
+    <string name="chat_select_delete_body">它们的历史记录将被移除。工作区中的文件不受影响。</string>
+    <string name="chat_select_export_failed">无法生成导出文件。请重试。</string>
+    <string name="chat_select_export_none">没有可导出的内容：所选对话已锁定。请先解锁。</string>
+    <plurals name="chat_select_count">
+        <item quantity="other">已选择 %1$d 个</item>
+    </plurals>
+    <plurals name="chat_select_delete_title">
+        <item quantity="other">删除 %1$d 个对话？</item>
+    </plurals>
+    <plurals name="chat_select_delete_working">
+        <item quantity="other">其中 %1$d 个正在运行，会先停止。</item>
+    </plurals>
+    <plurals name="chat_select_delete_agents">
+        <item quantity="other">其中 %1$d 个是编程智能体对话，其智能体会话将被关闭。</item>
+    </plurals>
+    <plurals name="chat_select_deleted">
+        <item quantity="other">已删除 %1$d 个对话</item>
+    </plurals>
+    <plurals name="chat_select_export_title">
+        <item quantity="other">导出 %1$d 个对话</item>
+    </plurals>
+    <plurals name="chat_select_export_locked">
+        <item quantity="other">%1$d 个已锁定的对话未包含在内。解锁后即可导出。</item>
+    </plurals>
+    <plurals name="chat_select_saved">
+        <item quantity="other">已将 %1$d 个文件保存到工作区的 exports 文件夹</item>
+    </plurals>
+    <plurals name="chat_select_pinned">
+        <item quantity="other">已置顶 %1$d 个对话</item>
+    </plurals>
+    <plurals name="chat_select_unpinned">
+        <item quantity="other">已取消置顶 %1$d 个对话</item>
+    </plurals>
+    <plurals name="chat_select_delete_failed">
+        <item quantity="other">有 %1$d 个对话无法删除。请重试。</item>
+    </plurals>
 </resources>
