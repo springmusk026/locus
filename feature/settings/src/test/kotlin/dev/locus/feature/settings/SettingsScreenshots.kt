@@ -281,19 +281,67 @@ class SettingsScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Battery optimisation still on for Locus: the caution chip and what it means for long runs. */
     @Test
-    fun battery() = snap("settings-battery", heightDp = 1000) {
-        BatterySettings(BatteryUiState(DeviceState(batteryPercent = 64, charging = false, network = NetworkKind.UNMETERED), PowerSettings()), onBack = {}, onChange = {})
+    fun battery() = snap("settings-battery", heightDp = 1400) {
+        BatterySettings(BatteryUiState(DeviceState(batteryPercent = 64, charging = false, network = NetworkKind.UNMETERED), PowerSettings(), unrestricted = false), onBack = {}, onChange = {})
     }
 
     @Test
-    fun batteryHot() = snap("settings-battery-hot", heightDp = 1000) {
+    fun batteryHot() = snap("settings-battery-hot", heightDp = 1400) {
         BatterySettings(
             BatteryUiState(
                 DeviceState(thermal = ThermalLevel.SEVERE, batteryPercent = 12, powerSave = true, network = NetworkKind.METERED, lowMemory = true),
                 PowerSettings(deferWhenHot = false, taskDefaults = TaskConditions(requiresCharging = true, unmeteredOnly = true), downloadsUnmeteredOnly = false),
+                unrestricted = true,
             ),
             onBack = {}, onChange = {},
+        )
+    }
+
+    /** Before the state is read (or where Android can't say): no chip, no claim. */
+    @Test
+    fun batteryOptimisationUnknown() = snap("settings-battery-optimisation-unknown", heightDp = 700) {
+        BatterySettings(BatteryUiState(DeviceState(batteryPercent = 80, charging = true, network = NetworkKind.UNMETERED), PowerSettings(), unrestricted = null), onBack = {}, onChange = {})
+    }
+
+    /** The once-only notice after the GPU took Locus down, and after a kill for memory. */
+    @Test
+    fun engineStopGpuOff() = snap("settings-engine-stop-gpu-off-sheet") {
+        dev.locus.feature.settings.ondevice.EngineStopSheet(
+            dev.locus.core.ondevice.EngineStop("gemma-4-e2b", dev.locus.core.ondevice.Accelerator.GPU, dev.locus.core.ondevice.NativePhase.LOAD, dev.locus.core.ondevice.ExitCause.NATIVE_CRASH, 0, gpuTurnedOff = true),
+            onDismiss = {},
+        )
+    }
+
+    @Test
+    fun engineStopMemory() = snap("settings-engine-stop-memory-sheet") {
+        dev.locus.feature.settings.ondevice.EngineStopSheet(
+            dev.locus.core.ondevice.EngineStop("gemma-4-e4b", dev.locus.core.ondevice.Accelerator.GPU, dev.locus.core.ondevice.NativePhase.GENERATE, dev.locus.core.ondevice.ExitCause.MEMORY, 0, gpuTurnedOff = false),
+            onDismiss = {},
+        )
+    }
+
+    private val gpuOffState = dev.locus.feature.settings.ondevice.DetailUiState(
+        loading = false,
+        info = dev.locus.feature.settings.ondevice.ModelInfo(
+            "Gemma 4 E2B", UiText.Plain("Google (LiteRT community)"), "Fast, good for everyday tasks. Best on phones with 8 GB of memory or more.",
+            dev.locus.feature.settings.ondevice.Engine.LiteRt, "Apache 2.0", "https://ai.google.dev/gemma/docs/gemma_4_license", null, null, true,
+            UiText.Plain("litert-community/gemma-4-E2B-it-litert-lm"),
+        ),
+        installed = dev.locus.feature.settings.ondevice.InstalledInfo("gemma-4-e2b", 2_588_147_712, null, null, null, null, null, "181938105e0e", true, null, false, true),
+        engine = dev.locus.core.ondevice.EngineStatus(modelId = "gemma-4-e2b", backend = dev.locus.core.ondevice.Accelerator.CPU, gpuSkipped = true, loadMillis = 6_200),
+        // 2026-12-16 21:40 UTC: the night it stopped.
+        gpuOff = dev.locus.core.ondevice.GpuOff(dev.locus.core.ondevice.NativePhase.LOAD, dev.locus.core.ondevice.ExitCause.NATIVE_CRASH, 1_797_457_200_000L),
+    )
+
+    /** A Gemma model whose GPU took Locus down: the banner with "Try GPU again", and the engine line saying CPU and why. */
+    @Test
+    fun onDeviceGpuOff() = snap("settings-ondevice-gpu-off", heightDp = 1400) {
+        dev.locus.feature.settings.ondevice.OnDeviceModelDetail(
+            gpuOffState,
+            onBack = {},
+            actions = dev.locus.feature.settings.ondevice.DetailActions(),
         )
     }
 

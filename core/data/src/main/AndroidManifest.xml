@@ -33,6 +33,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- A partial wake lock while a run works, held by AgentService (docs/design/stay-awake.md). A normal
+         permission (no prompt); WorkManager declares it too. Never REQUEST_IGNORE_BATTERY_OPTIMIZATIONS. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets device_alarm / device_timer hand an alarm to the Clock app (a normal permission). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
