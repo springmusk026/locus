@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,8 @@ internal class BrowserActions(
     val selectTab: (Int) -> Unit = {},
     val closeTab: (Int) -> Unit = {},
     val answerDialog: (accept: Boolean, text: String?) -> Unit = { _, _ -> },
+    /** The refused-download message was shown. */
+    val dismissRefusedDownload: () -> Unit = {},
     val clearData: (onDone: (Boolean) -> Unit) -> Unit = {},
     val saveLogin: (username: String) -> Unit = {},
     val neverSaveLogin: () -> Unit = {},
@@ -142,6 +145,7 @@ fun BrowserRoute(
                 selectTab = { viewModel.selectTab(it) },
                 closeTab = { viewModel.closeTab(it) },
                 answerDialog = { accept, text -> viewModel.answerDialog(accept, text) },
+                dismissRefusedDownload = { viewModel.dismissRefusedDownload() },
                 clearData = { done -> viewModel.clearData(done) },
                 saveLogin = { viewModel.saveLogin(it) },
                 neverSaveLogin = { viewModel.neverSaveLogin() },
@@ -257,7 +261,15 @@ internal fun BrowserScreen(
     if (sheets.showTabs) TabsSheet(state, actions, onDismiss = { sheets.showTabs = false })
     state.dialog?.let { dialog ->
         var answer by remember(dialog) { mutableStateOf(dialog.defaultText) }
-        PageDialogSheet(dialog, state.url, answer, onAnswerChange = { answer = it }, actions)
+        PageDialogSheet(dialog, answer, onAnswerChange = { answer = it }, actions)
+    }
+    state.refusedDownload?.let { refused ->
+        val message = refusedDownloadMessage(refused)
+        // Once per refusal: a download the page or the user started and that wasn't saved (#572).
+        LaunchedEffect(refused.id) {
+            feedback.show(message, Tone.Caution)
+            actions.dismissRefusedDownload()
+        }
     }
     if (sheets.confirmClear) ClearDataSheet(sheets, actions, feedback)
 }

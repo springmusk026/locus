@@ -141,4 +141,21 @@ class BrowserSessionsTest {
         assertEquals(emptyList(), b.idle(shown = "stale"))
         assertEquals(2, b.liveTabs())
     }
+
+    @Test
+    fun theUsersOwnBrowsingSavesDownloadsAndChatsFollowTheirRun() {
+        val b = book()
+        // Workspace → Browser: the user taps "Download statement.pdf"; no agent run will ever set a policy there.
+        assertNull(b.downloadRefusal(STANDALONE, userOwned = true))
+        // A chat's browser before its agent's first browser call: refused, and not called read-only.
+        assertEquals("no run of this chat that may change files has used the browser yet", b.downloadRefusal("A", userOwned = false))
+        b.setReadOnly("A", true)
+        assertEquals("this chat's run is read-only", b.downloadRefusal("A", userOwned = false))
+        b.setReadOnly("A", false)
+        assertNull(b.downloadRefusal("A", userOwned = false))
+    }
+
+    private companion object {
+        const val STANDALONE = "browser:you"
+    }
 }

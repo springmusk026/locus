@@ -1,5 +1,6 @@
 package dev.locus.feature.browser
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -8,10 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.browser.BrowserState
 import dev.locus.core.browser.LoginOffer
 import dev.locus.core.browser.PendingDialog
+import dev.locus.core.browser.RefusedDownload
+import dev.locus.core.browser.Transfers
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.GroupDivider
@@ -100,15 +104,18 @@ internal fun TabsSheet(state: BrowserState, actions: BrowserActions, onDismiss: 
 
 /**
  * A page's confirm() or prompt(), which pauses it; the agent can answer it too. Swiping the sheet
- * away answers Cancel, as the page's own dialog would.
+ * away answers Cancel, as the page's own dialog would. Titled by the frame that asked, as Chrome does:
+ * "An embedded page at ads.example says" for another site inside the page, never the active tab's
+ * address (#569).
  */
 @Composable
-internal fun PageDialogSheet(dialog: PendingDialog, url: String, answer: String, onAnswerChange: (String) -> Unit, actions: BrowserActions) {
+internal fun PageDialogSheet(dialog: PendingDialog, answer: String, onAnswerChange: (String) -> Unit, actions: BrowserActions) {
     ConfirmSheet(
-        title = stringResource(
-            R.string.browser_dialog_title,
-            url.substringAfter("://").substringBefore('/').ifBlank { stringResource(R.string.browser_dialog_this_page) },
-        ),
+        title = when {
+            dialog.embedded && dialog.from.isNotEmpty() -> stringResource(R.string.browser_dialog_title_embedded, dialog.from)
+            dialog.embedded -> stringResource(R.string.browser_dialog_title_embedded_unknown)
+            else -> stringResource(R.string.browser_dialog_title, dialog.from.ifBlank { stringResource(R.string.browser_dialog_this_page) })
+        },
         message = dialog.message,
         confirmLabel = stringResource(R.string.browser_dialog_ok),
         onConfirm = { actions.answerDialog(true, answer) },
@@ -119,6 +126,18 @@ internal fun PageDialogSheet(dialog: PendingDialog, url: String, answer: String,
             null
         },
     )
+}
+
+/** What to tell the user about a download that wasn't saved. */
+@Composable
+internal fun refusedDownloadMessage(refused: RefusedDownload): String = when (refused.reason) {
+    RefusedDownload.Reason.NO_WRITE -> stringResource(R.string.browser_download_refused_no_write, refused.file)
+    RefusedDownload.Reason.TOO_BIG -> stringResource(
+        R.string.browser_download_refused_too_big,
+        refused.file,
+        Formatter.formatShortFileSize(LocalContext.current, Transfers.MAX_DOWNLOAD_BYTES),
+    )
+    RefusedDownload.Reason.LIMIT -> stringResource(R.string.browser_download_refused_limit, refused.file)
 }
 
 /** Clearing the browser's data, with its progress and a failure shown next to Try again. */

@@ -15,6 +15,11 @@
 (function () {
   if (window.__locus && window.__locus.v === 2) return;
   var SECRET = '__LOCUS_SECRET__';
+  // Proves a "Save this login?" report (see "Saved logins" below) came from this copy. Unlike SECRET, which
+  // every sealed answer carries (L.seal is callable by the page too), nothing here ever returns it.
+  var LOGIN_SECRET = '__LOCUS_LOGIN_SECRET__';
+  // Bytes of files being uploaded (fileStart/fileChunk/fileSet), private to this closure so the page can't read them.
+  var uploads = {};
   // Natives captured before page scripts can replace them (when this runs at document start).
   var nativeStringify = JSON.stringify, nativeKeys = Object.keys, isArray = Array.isArray;
   // For saved logins (see "Saved logins" below): the form's real action even when a field is named
@@ -1348,19 +1353,28 @@
     return { ref: assign(input).ref, multiple: !!input.multiple, accept: input.accept || '' };
   };
 
-  L.fileStart = function (id) { L.jobs[id] = { state: 'upload', parts: [] }; return { ok: true }; };
-  L.fileChunk = function (id, part) { L.jobs[id].parts.push(part); return { ok: true }; };
+  var uploadLost = 'The upload was interrupted (the page changed). Take a new snapshot and upload again.';
+  L.fileStart = function (id) { uploads[id] = []; return { ok: true }; };
+  L.fileChunk = function (id, part) {
+    if (!uploads[id]) return { error: uploadLost };
+    uploads[id].push(part);
+    return { ok: true };
+  };
+  // Forgets the bytes of an upload that failed or was abandoned.
+  L.fileDrop = function (ids) { for (var i = 0; i < ids.length; i++) delete uploads[ids[i]]; return { ok: true }; };
 
   // Puts the uploaded files into the input, as if the user had picked them, and tells the page.
   L.fileSet = function (ref, files) {
+    var ids = files.map(function (f) { return f.id; });
     var input = L.find(ref);
-    if (!input) return { error: missing(ref) };
+    if (!input) { L.fileDrop(ids); return { error: missing(ref) }; }
+    for (var k = 0; k < ids.length; k++) if (!uploads[ids[k]]) { L.fileDrop(ids); return { error: uploadLost }; }
     var dt = new DataTransfer();
     files.forEach(function (f) {
-      var b64 = L.jobs[f.id].parts.join(''), bin = atob(b64), bytes = new Uint8Array(bin.length);
+      var b64 = uploads[f.id].join(''), bin = atob(b64), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       dt.items.add(new File([bytes], f.name, { type: f.type || 'application/octet-stream', lastModified: Date.now() }));
-      delete L.jobs[f.id];
+      delete uploads[f.id];
     });
     input.files = dt.files;
     input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
@@ -1468,10 +1482,10 @@
   };
 
   // Offering to save a login the user typed. Only the copy that ran at document start (it knows the tab's
-  // secret) and only in the top frame. A password is captured only from the user's own typing (trusted
+  // login secret) and only in the top frame. A password is captured only from the user's own typing (trusted
   // input events) into a password field, and only if the field still holds what they typed; it's handed to
   // Kotlin, which shows "Save this login?" and keeps it in memory only until the user answers.
-  if (SECRET && window.top === window) {
+  if (SECRET && LOGIN_SECRET && window.top === window) {
     var typed = new WeakMap(), sent = '';
     document.addEventListener('input', function (e) {
       var t = e.composedPath ? e.composedPath()[0] : e.target;
@@ -1491,7 +1505,7 @@
         var key = user + '\n' + pass.value;
         if (key === sent) return;
         sent = key;
-        nativePrompt.call(window, '__locus_login__' + SECRET, ser({ u: user, p: pass.value }));
+        nativePrompt.call(window, '__locus_login__' + LOGIN_SECRET, ser({ u: user, p: pass.value }));
       } catch (e) {}
     };
     document.addEventListener('submit', function (e) { if (e.isTrusted) offer(e.target); }, true);
