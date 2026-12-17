@@ -34,7 +34,7 @@ class AcpPiecesTest {
         val script = claude.installScript()!!
         assertTrue(script.startsWith("set -e"))
         assertTrue("sha256sum -c -" in script)
-        assertTrue("31d28fd9803e76c930b81cd6ee5d952e16041489d45a2c1c583b9deab6a00784" in script)
+        assertTrue("61078c8cdcb82e9ace63b7ab7ba6910e2b5d526069ca95c0ab8615f3d93d771b" in script)
         assertTrue("${ExternalAgentSpec.STEP_MARK}1" in script && "${ExternalAgentSpec.STEP_MARK}2" in script)
         assertTrue(script.trimEnd().endsWith(ExternalAgentSpec.DONE_MARK + "'"))
     }
@@ -44,7 +44,7 @@ class AcpPiecesTest {
         val script = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }.installScript()!!
         assertTrue("cli_linux_arm64_musl.tar.gz" in script && "cli_linux_x64_musl.tar.gz" in script)
         assertTrue("sha512sum -c -" in script)
-        assertTrue("8e4fed4ceacc980cdaeafbaa94783073e5a6ce6e7e82dde276c03b35f5c7c7b853b19b88d9ec733c216c0f55968377fbb5becbb10a8f6bbad1d5c48e77e373a1" in script)
+        assertTrue("78a311f74f2f0ed0f5e296329c885979d8ed9e2026cb95212b641c5d900d661cbcf29ef850c376da48d0dc611d282227fdd707119674a024ac240aad8d5f75c7" in script)
         assertTrue("/usr/local/bin/agy" in script)
     }
 
@@ -94,17 +94,17 @@ class AcpPiecesTest {
             assertTrue("nodejs npm curl" in spec.phoneInstall!!.first().command, spec.id)
         }
         val copilot = AgentCatalog.COPILOT
-        assertEquals("https://registry.npmjs.org/@github/copilot/-/copilot-1.0.122.tgz", copilot.tarball)
-        // sha512 of that tarball, computed from the file itself (2026-12-08).
+        assertEquals("https://registry.npmjs.org/@github/copilot/-/copilot-1.0.128.tgz", copilot.tarball)
+        // sha512 of that tarball, checked against the downloaded file itself (2026-12-17).
         assertEquals(
-            "16129753622144da449bd1d6cd6f05983d9aa2c395d335512b70edd379cdd23e8aaa877d59e87a2b3ef71cf7fa8ce854f8d0f4947e031c7bacb1e48522ea67aa",
+            "0bb69dc9d1b2d2f1ecf0f7f607787cedc655586568c9af3e2e0a3d522dce8ac438f27c52c3d11b0ec5bc5645be736f0aebdb32e020772621fb047cc96e132843",
             copilot.sha512,
         )
         assertTrue("echo \"${copilot.sha512}  " in AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!)
-        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.13.0.tgz", AgentCatalog.CODEX_ACP.tarball)
-        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.13.0", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
+        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.16.1.tgz", AgentCatalog.CODEX_ACP.tarball)
+        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.16.1", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
         // The install sheet names the package and version, not the script.
-        assertEquals("@github/copilot@1.0.122", AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.phoneInstall!!.first { it.kind == InstallStep.Kind.NPM }.subject)
+        assertEquals("@github/copilot@1.0.128", AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.phoneInstall!!.first { it.kind == InstallStep.Kind.NPM }.subject)
         assertFailsWith<IllegalArgumentException> { AgentCatalog.NpmPackage("x", "1.0.0", "sha1-abc").sha512 }
     }
 
@@ -148,6 +148,29 @@ class AcpPiecesTest {
         log.close()
         // Only the last three lines are kept; the newest is last.
         assertEquals("(1/2) Installing ripgrep\n 100%\npkg: OK", log.text())
+    }
+
+    @Test
+    fun `each pinned download names one version for both CPUs, the version this update moved to`() {
+        // Checked 2026-12-17 against the ACP registry (commit 8ce2464) and each vendor's own release page or manifest.
+        val expected = mapOf(
+            "claude-acp" to "v0.118.1",
+            "opencode" to "v2.5.1",
+            "kiro" to "/3.11.1/",
+            "antigravity-acp" to "/1.5.32-",
+        )
+        for ((id, version) in expected) {
+            val script = AgentCatalog.builtIn.first { it.id == id }.installScript()!!
+            val urls = Regex("""https://[^']+""").findAll(script.lines().first { it.startsWith("case ") }).map { it.value }.toList()
+            assertEquals(2, urls.size, id)
+            assertTrue(urls.all { version in it }, "$id: $urls")
+            assertTrue(urls.any { "arm64" in it || "aarch64" in it } && urls.any { "x64" in it || "x86_64" in it }, id)
+        }
+        assertEquals("2.16.1", AgentCatalog.CODEX_ACP.version)
+        assertEquals("1.0.128", AgentCatalog.COPILOT.version)
+        assertEquals("0.74.0", AgentCatalog.GEMINI_CLI.version)
+        // Codex stays off 2.14.x, which didn't start on a Node without zstd.
+        assertTrue(!AgentCatalog.CODEX_ACP.version.startsWith("2.14."))
     }
 
     @Test

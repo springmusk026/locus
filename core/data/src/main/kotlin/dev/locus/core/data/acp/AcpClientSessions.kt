@@ -53,6 +53,31 @@ suspend fun AcpClient.setTitle(sessionId: String, title: String, timeout: Durati
 }
 
 /**
+ * `session/close` (sessionCapabilities.close, protocol/v1/session-setup "Closing active sessions"): the agent cancels the
+ * session's work and frees it. Closing is idempotent: -32002 (no such active session) counts as closed.
+ */
+suspend fun AcpClient.closeSession(sessionId: String, timeout: Duration? = null) = forgiveUnknownSession {
+    connection.request("session/close", buildJsonObject { put("sessionId", sessionId) }, timeout)
+}
+
+/**
+ * `session/delete` (sessionCapabilities.delete, protocol/v1/session-delete): the session leaves the agent's session/list.
+ * A session already gone (-32002) counts as deleted, as the spec says.
+ */
+suspend fun AcpClient.deleteSession(sessionId: String, timeout: Duration? = null) = forgiveUnknownSession {
+    connection.request("session/delete", buildJsonObject { put("sessionId", sessionId) }, timeout)
+}
+
+/** Runs [block]; an agent's -32002 ("resource not found": the session isn't there) is success. */
+private suspend fun forgiveUnknownSession(block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: AcpException) {
+        if (e.code != AcpException.RESOURCE_NOT_FOUND) throw e
+    }
+}
+
+/**
  * `session/set_config_option`; returns the options as they stand after it (the agent may change others, e.g. the
  * effort levels a model has). A [legacy][AcpConfigOption.legacy] model option goes through `session/set_model`.
  */

@@ -65,6 +65,13 @@ class PrivacyMapTest {
     }
 
     @Test
+    fun `providers whose balance Usage & limits reads say so`() {
+        val openRouter = ProviderConfig("r", "OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "x")
+        val balance = map(AppSettings(providers = listOf(anthropic, openRouter, ollama, phone))).providers.associate { it.config.id to it.balance }
+        assertEquals(mapOf("a" to false, "r" to true, "o" to false, "p" to false), balance)
+    }
+
+    @Test
     fun `a provider's proxy follows its own mode`() {
         val custom = anthropic.copy(id = "c", network = ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(host = "own.lan", port = 8080)))
         val direct = anthropic.copy(id = "d", network = ProviderNetwork(proxyMode = ProxyMode.DIRECT))

@@ -64,4 +64,26 @@ class ExternalReopenScreenshots : ScreenshotTest() {
     fun sessionsRefreshFailed() = snap("external-sessions-refresh-failed", variants = two) {
         SessionsSheet("Claude Code", SessionsUi.Loaded(list, next = null, refreshFailed = true), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {})
     }
+
+    @Test
+    fun sessionsDeletable() = snap("external-sessions-deletable", variants = two + Variant.Font200) {
+        SessionsSheet("Claude Code", SessionsUi.Loaded(list, next = null), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {}, onDelete = {})
+    }
+
+    @Test
+    fun sessionsDeleteAsked() = snap("external-sessions-delete-asked", variants = two) {
+        SessionsSheet("Claude Code", SessionsUi.Loaded(list, next = null), onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {}, onDelete = {}, deleteAsking = "s2")
+    }
+
+    @Test
+    fun sessionsDeleting() = snap("external-sessions-deleting", variants = two) {
+        val busy = SessionsUi.Loaded(list, next = null, deletion = SessionsUi.Deletion("s2", busy = true))
+        SessionsSheet("Claude Code", busy, onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {}, onDelete = {}, deleteAsking = "s2")
+    }
+
+    @Test
+    fun sessionsDeleteFailed() = snap("external-sessions-delete-failed", variants = two + Variant.Font200) {
+        val refused = SessionsUi.Loaded(list, next = null, deletion = SessionsUi.Deletion("s2", busy = false, error = "Session is in use by another client"))
+        SessionsSheet("Claude Code", refused, onOpen = {}, onMore = {}, onRetry = {}, onDismiss = {}, onDelete = {}, deleteAsking = "s2")
+    }
 }

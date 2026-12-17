@@ -195,6 +195,7 @@
     <string name="settings_privacy_models_none_body">No se envía nada hasta que añadas uno.</string>
     <string name="settings_privacy_models_on_phone">Se ejecuta en este teléfono</string>
     <string name="settings_privacy_models_proxy">a través de %1$s</string>
+    <string name="settings_privacy_models_balance">Su saldo se lee en Uso y límites, con su clave</string>
     <string name="settings_privacy_chip_stays">No sale nada</string>
     <string name="settings_privacy_chip_default">Predeterminado</string>
     <string name="settings_privacy_chip_helper">Ayudante</string>

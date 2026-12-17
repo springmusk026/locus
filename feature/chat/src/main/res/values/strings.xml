@@ -2260,6 +2260,10 @@
     <string name="external_sessions_refreshing">Checking for newer sessions…</string>
     <string name="external_sessions_refresh_failed">Couldn\'t check for newer sessions</string>
     <string name="external_sessions_note">A session opens as its own chat and goes on where it left off.</string>
+    <string name="external_sessions_delete">Delete</string>
+    <string name="external_sessions_delete_named">Delete %1$s</string>
+    <string name="external_sessions_delete_title">Delete this session?</string>
+    <string name="external_sessions_delete_body">It leaves %1$s\'s list of sessions. A chat in Locus that goes on with it keeps its messages.</string>
     <string name="external_usage_cost">Cost of this session</string>
     <string name="external_usage_note">As %1$s last reported it.</string>
     <string name="quota_title">Plan</string>

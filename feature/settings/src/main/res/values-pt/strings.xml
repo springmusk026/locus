@@ -195,6 +195,7 @@
     <string name="settings_privacy_models_none_body">Nada é enviado até você adicionar um.</string>
     <string name="settings_privacy_models_on_phone">Roda neste telefone</string>
     <string name="settings_privacy_models_proxy">via %1$s</string>
+    <string name="settings_privacy_models_balance">O saldo é lido em Uso e limites, com a chave dele</string>
     <string name="settings_privacy_chip_stays">Nada sai</string>
     <string name="settings_privacy_chip_default">Padrão</string>
     <string name="settings_privacy_chip_helper">Auxiliar</string>

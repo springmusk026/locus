@@ -200,6 +200,7 @@ private fun externalActions(
         onRetry = viewModel::showSessions,
         onHide = viewModel::hideSessions,
         onOpen = { info -> viewModel.openSession(info, onOpenChat) },
+        onDelete = viewModel::deleteSession,
     ),
     onRefreshQuota = viewModel::refreshQuota,
     onDraftChange = viewModel::setDraft,

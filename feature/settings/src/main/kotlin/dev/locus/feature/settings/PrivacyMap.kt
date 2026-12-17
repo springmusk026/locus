@@ -47,6 +47,11 @@ internal data class ModelDestination(
     val proxy: String? = null,
     /** In the backup models list, so a chat can be sent here when its own model fails. */
     val fallback: Boolean = false,
+    /**
+     * Usage & limits reads this provider's balance from its documented endpoint, with its key, on its own host
+     * (docs/design/usage-limits.md): when that page opens (at most every 15 minutes) and on its Refresh.
+     */
+    val balance: Boolean = false,
     /** The helper model's provider (titles, follow-ups, summaries, helpers, the reviewer). */
     val helper: Boolean = false,
 )
@@ -163,6 +168,7 @@ private fun modelDestinations(settings: AppSettings): List<ModelDestination> {
             proxy = proxy?.takeIf { p.format != ApiFormat.ON_DEVICE }?.let { "${it.host}:${it.port}" },
             fallback = p.id in fallbackIds,
             helper = p.id == settings.helperProviderId,
+            balance = dev.locus.core.data.usage.BalanceSource.of(p) != null,
         )
     }.sortedByDescending { it.isDefault }
 }

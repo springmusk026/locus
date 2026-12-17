@@ -88,6 +88,9 @@ sealed interface ExternalPhase {
 
             /** It didn't open a session in time and isn't signed in (Codex waits for a sign-in instead of answering). */
             TIMED_OUT,
+
+            /** The agent itself says it isn't signed in (`auth/status`, or `auth/status_update` while the chat is open). */
+            AGENT_SAID,
         }
     }
 }

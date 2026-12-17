@@ -137,7 +137,8 @@ Built 2026-11-21 (the "Smaller" list of [feature opportunities](../research/feat
 - **The running task** (`taskBudget`): while a task with a budget runs, "Task: 12k of 50k tokens · $0.08 of $0.50" ("Task paused: …" while it waits at the budget, first). A cost limit that can't apply shows no "of". No time: it would change the widget every second. Scheduled runs count too; their budget is the user's money as well.
 - The figures start over at local midnight while Locus runs (`dayStarts`: one delay to the next midnight, not polling); a widget whose process was killed before midnight shows the old day until Locus next starts (*accepted*, as the status widget's "Working").
 - **Lock.** Amounts and token counts name no chat and quote no one, so the widget shows the same with Lock Locus on (decided; [app lock](app-lock.md#notifications)). Never a chat's title, a model's words or a tool's arguments.
-- **Tap**: Insights (`LaunchActions.INSIGHTS`), through the app lock like every way in.
+- **The tightest limit** (added 2026-12-17): the plan window, key cap, balance or limit reached closest to stopping work, from [Usage & limits](usage-limits.md#the-usage-widget), under the tokens when there's room, in the error colour at a limit.
+- **Tap**: Usage & limits (`LaunchActions.USAGE_LIMITS`; Insights, `LaunchActions.INSIGHTS`, until 2026-12-17), through the app lock like every way in.
 - `updatePeriodMillis` 0. `LocusWidgetUpdater` pushes it when its figures change, at most once a second, and computes nothing while none is placed: it checks at start, and the receiver's `onEnabled` and `onDisabled` switch the figures on and off.
 
 ### Sizes
