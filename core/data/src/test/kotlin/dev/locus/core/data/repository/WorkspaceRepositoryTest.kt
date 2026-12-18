@@ -197,4 +197,46 @@ class WorkspaceRepositoryTest {
         val ok = g.workspaceRepository.importStream("notes.txt", "text/plain", declaredSize = 5, limit = limit) { "hello".byteInputStream() }
         assertEquals("hello", File(ok.path).readText())
     }
+
+    @Test
+    fun `an attachment brought into a project is never copied through a swapped inbox`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val before = g.workspaceRepository.saveAttachment("data.csv", "text/csv", null) { it.write("a,b".toByteArray()) }
+        val private = File(g.context.filesDir, "databases").apply { mkdirs() }
+        File(private, "data.csv").writeText("SECRET-ROW")
+        dev.locus.core.data.ReadRace().use { race ->
+            race.arm(g.workspace.base.resolve("inbox"), private)
+            val error = assertFailsWith<ToolException> { g.workspaceRepository.attachmentFor(before, project) }
+            assertTrue(race.raced)
+            assertTrue("link" in error.message.orEmpty(), error.message)
+        }
+        val projectInbox = g.workspace.base.resolve("projects/garden/inbox")
+        assertTrue(projectInbox.walkTopDown().filter { it.isFile }.none { "SECRET" in it.readText() }, "nothing copied from Locus's data")
+    }
+
+    @Test
+    fun `export and save_file never copy through a link, and leave the destination unopened when refused`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val private = File(g.context.filesDir, "databases").apply { mkdirs() }
+        File(private, "report.md").writeText("SECRET-ROW")
+        val docs = g.workspace.resolve("docs").apply { mkdirs() }
+        val report = File(docs, "report.md").apply { writeText("# Report") }
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(g.workspaceRepository.copyOut(report) { out })
+        assertEquals("# Report", out.toString())
+        assertFalse(g.workspaceRepository.copyOut(report) { null }, "nothing to write to")
+
+        var opened = false
+        // A link at the name, leading out of the workspace.
+        val planted = File(docs, "planted.md").also { Files.createSymbolicLink(it.toPath(), File(private, "report.md").toPath()) }
+        assertFailsWith<ToolException> { g.workspaceRepository.copyOut(planted) { opened = true; java.io.ByteArrayOutputStream() } }
+        // The folder swapped for a link to Locus's data at the open.
+        dev.locus.core.data.ReadRace().use { race ->
+            race.arm(docs, private)
+            val error = assertFailsWith<ToolException> { g.workspaceRepository.copyOut(report) { opened = true; java.io.ByteArrayOutputStream() } }
+            assertTrue(race.raced)
+            assertTrue("link" in error.message.orEmpty(), error.message)
+        }
+        assertFalse(opened, "the destination was never opened")
+    }
 }

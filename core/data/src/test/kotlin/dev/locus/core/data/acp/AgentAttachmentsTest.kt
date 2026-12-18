@@ -14,6 +14,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -186,6 +187,47 @@ class AgentAttachmentsTest {
         val copy = File(workspace.base, "projects/garden-app/attachments/2026-12-16/spec.pdf")
         assertEquals(copy.canonicalPath, File(sent.shown.path).canonicalPath, "a path on the phone, not the agent's /workspace one")
         assertTrue(!File(pick.path).exists(), "the inbox copy is gone once linked")
+    }
+
+    /** Locus's copy in the workspace's inbox, where Linux can write, and Locus's private data beside the workspace. */
+    private fun inboxCopy(name: String, bytes: ByteArray, mime: String): Pair<AgentAttachments.Pending, File> {
+        val inbox = File(workspace.base, "inbox").apply { mkdirs() }
+        val f = File(inbox, name).apply { writeBytes(bytes) }
+        val private = File(tmp.root, "databases").apply { mkdirs() }
+        return AgentAttachments.Pending(name, f.path, mime, f.length()) to private
+    }
+
+    @Test
+    fun `an attachment is never read through a link at its name or a swapped inbox, and is read once`() = runBlocking {
+        val secret = "SECRET-ROW-0123456789"
+        val (pick, private) = inboxCopy("build.log", "ok\n".toByteArray(), "text/plain")
+        File(private, "build.log").writeText(secret)
+        val ssh = ExternalWhere.Ssh("h1", "mac-mini", "/home/sam/app")
+        dev.locus.core.data.ReadRace().use { race ->
+            // Without a race: one open for probe, upload and all.
+            val fs = FakeFs()
+            assertIs<AttachResult.Sent>(attachments(fs).blocks(ssh, none, listOf(pick), day).single())
+            assertEquals(1, race.opens)
+
+            // The inbox swapped for a link to Locus's data at the open: refused, nothing uploaded or embedded.
+            race.arm(File(workspace.base, "inbox"), private)
+            val failing = FakeFs(failUploads = true)
+            assertEquals(AttachResult.Failed("build.log", AttachRefusal.NO_ROUTE), attachments(failing).blocks(ssh, all, listOf(pick), day).single())
+            assertTrue(race.raced)
+            race.arm(File(workspace.base, "inbox"), private)
+            val onPhone = attachments().blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(pick), day).single()
+            assertEquals(AttachResult.Failed("build.log", AttachRefusal.NO_ROUTE), onPhone)
+            assertTrue(File(workspace.base, "projects").walkTopDown().filter { it.isFile }.none { secret in it.readText() })
+        }
+
+        // A link at the name, leading out: the vault scan can't read it, so it can't go; sending it refuses too.
+        val planted = File(workspace.base, "inbox/notes.md").also { Files.createSymbolicLink(it.toPath(), File(private, "build.log").toPath()) }
+        val vault = attachments(vault = listOf("unrelated-value"))
+        assertEquals(AttachRefusal.NO_ROUTE, vault.check(planted, "notes.md"))
+        val linked = AgentAttachments.Pending("notes.md", planted.path, "text/markdown", 21)
+        val fs = FakeFs()
+        assertEquals(AttachResult.Failed("notes.md", AttachRefusal.NO_ROUTE), attachments(fs).blocks(ssh, all, listOf(linked), day).single())
+        assertTrue(fs.uploads.isEmpty())
     }
 
     @Test

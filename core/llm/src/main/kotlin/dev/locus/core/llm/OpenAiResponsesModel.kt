@@ -44,6 +44,8 @@ class OpenAiResponsesModel(
     private val bearer: BearerSource? = null,
     /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
     private val observer: ResponseObserver? = null,
+    /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) : ChatModel {
 
     private val chatGpt = config.format == ApiFormat.CHATGPT
@@ -368,7 +370,7 @@ class OpenAiResponsesModel(
                     put("role", "user")
                     putJsonArray("content") {
                         message.attachments.forEach { a ->
-                            when (val p = payload(a, allowPdf = false)) {
+                            when (val p = payload(a, allowPdf = false, attachments)) {
                                 is AttachmentPayload.Image -> add(buildJsonObject {
                                     put("type", "input_image")
                                     put("image_url", "data:${p.mimeType};base64,${p.base64}")
@@ -444,7 +446,7 @@ class OpenAiResponsesModel(
     }
 
     /** A tool's image as an input part; a copy that's gone becomes a note. */
-    private fun inputImage(a: Part.Attachment): JsonObject = when (val p = payload(a, allowPdf = false)) {
+    private fun inputImage(a: Part.Attachment): JsonObject = when (val p = payload(a, allowPdf = false, attachments)) {
         is AttachmentPayload.Image -> buildJsonObject {
             put("type", "input_image")
             put("image_url", "data:${p.mimeType};base64,${p.base64}")

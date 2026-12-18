@@ -181,9 +181,12 @@ class ExternalAgents @Inject constructor(
             }
         }
 
-    /** A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read. */
+    /**
+     * A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read, or only through
+     * a link (#597).
+     */
     suspend fun pictureBlock(path: String, mimeType: String): AcpPromptBlock.Image? = withContext(Dispatchers.IO) {
-        runCatching { java.io.File(path).takeIf { it.length() <= WorkspaceMediaSink.MAX_BYTES }?.readBytes() }.getOrNull()
+        dev.locus.core.data.repository.AttachmentFiles(workspace).read(java.io.File(path), WorkspaceMediaSink.MAX_BYTES)
             ?.let { AcpPromptBlock.Image(java.util.Base64.getEncoder().encodeToString(it), mimeType) }
     }
 

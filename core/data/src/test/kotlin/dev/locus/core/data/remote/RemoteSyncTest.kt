@@ -14,6 +14,7 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -173,6 +174,28 @@ class RemoteSyncTest {
         assertEquals(listOf("config.txt"), report.refused)
         assertEquals(setOf("main.py"), state.files.keys)
         assertTrue(fs.content.values.none { String(it).contains("PRIVATE KEY") })
+    }
+
+    @Test
+    fun `sync up never uploads through a folder swapped for a link at the open`() = runBlocking {
+        val src = File(project, "src").apply { mkdirs() }
+        File(src, "main.py").writeText("print(1)")
+        File(outside, "main.py").writeText("PRIVATE KEY")
+        val fs = FakeFs()
+        // Anchored at the workspace, as RemoteExecution builds it.
+        val s = RemoteSync(fs, project, REMOTE, SyncRules(null), emptyList(), tmpParent, anchor = project.parentFile)
+        val scan = s.scanLocal()
+        dev.locus.core.data.ReadRace().use { race ->
+            race.arm(src, outside)
+            val error = assertFailsWith<java.io.IOException> { s.up(SyncState(), scan) }
+            assertTrue(race.raced)
+            assertTrue("link" in error.message.orEmpty(), error.message)
+        }
+        assertTrue(fs.content.values.none { String(it).contains("PRIVATE KEY") })
+        // Without a race it goes as before.
+        s.up(SyncState(), scan)
+        assertEquals(listOf("$REMOTE/src/main.py"), fs.uploads)
+        assertEquals("print(1)", String(fs.content.getValue("$REMOTE/src/main.py")))
     }
 
     @Test

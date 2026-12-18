@@ -465,7 +465,7 @@ class RemoteExecution @Inject constructor(
     private suspend fun syncer(fs: RemoteFs, projectFolder: String, remoteFolder: String): RemoteSync {
         val root = localRoot(projectFolder)
         val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
-        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot)
+        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, anchor = workspace.base)
     }
 
     /** The project's folder on the phone, which must really be in the workspace: not a link to elsewhere. */

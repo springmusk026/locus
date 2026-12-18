@@ -37,6 +37,8 @@ class OpenAiChatModel(
     private val apiKey: String?,
     /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
     private val observer: ResponseObserver? = null,
+    /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) : ChatModel {
 
     override val format = ApiFormat.OPENAI_CHAT
@@ -332,7 +334,7 @@ class OpenAiChatModel(
                     } else {
                         putJsonArray("content") {
                             message.attachments.forEach { a ->
-                                when (val p = payload(a, allowPdf = false)) {
+                                when (val p = payload(a, allowPdf = false, attachments)) {
                                     is AttachmentPayload.Image -> add(buildJsonObject {
                                         put("type", "image_url")
                                         putJsonObject("image_url") { put("url", "data:${p.mimeType};base64,${p.base64}") }
@@ -409,7 +411,7 @@ class OpenAiChatModel(
                     put("text", "Images from ${result.toolName} (call ${result.callId}): ${result.images.joinToString("; ") { toolImageLabel(it) }}")
                 })
                 result.images.forEach { a ->
-                    when (val p = payload(a, allowPdf = false)) {
+                    when (val p = payload(a, allowPdf = false, attachments)) {
                         is AttachmentPayload.Image -> add(buildJsonObject {
                             put("type", "image_url")
                             putJsonObject("image_url") {

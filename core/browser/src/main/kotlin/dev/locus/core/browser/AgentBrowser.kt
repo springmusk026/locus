@@ -112,6 +112,9 @@ class AgentBrowser @Inject constructor(
     /** Clock for login offers; a field so tests can fix it. */
     var clock: () -> Long = System::currentTimeMillis
 
+    /** browser_upload's files, read after the approval through the workspace (#597). */
+    private val uploads by lazy { UploadSources(workspace, java.io.File(appContext.cacheDir, "browser-uploads")) }
+
     /** "Save this login?" after the user signed in themselves; null when there's nothing to ask. */
     private val offer = MutableStateFlow<LoginOffer?>(null)
     val loginOffer: StateFlow<LoginOffer?> = offer.asStateFlow()
@@ -1070,10 +1073,12 @@ class AgentBrowser @Inject constructor(
         if (files.size > 1 && target.string("multiple") != "true") {
             throw ToolException("This file input takes one file. Upload them one at a time, or look for another input.")
         }
+        // Read now, after the approval, never through a link (#597).
+        val contents = withContext(Dispatchers.IO) { uploads.read(files) }
         val specs = files.mapIndexed { i, file ->
             val id = "up${SystemClock.uptimeMillis()}x$i"
             js("__locus.fileStart(${quote(id)})")
-            val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) }
+            val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(contents[i], android.util.Base64.NO_WRAP) }
             data.chunked(UPLOAD_CHUNK_CHARS).forEach { js("__locus.fileChunk(${quote(id)}, ${quote(it)})") }
             "{\"id\":${quote(id)},\"name\":${quote(file.name)},\"type\":${quote(mimeOf(file))}}"
         }
@@ -1086,7 +1091,8 @@ class AgentBrowser @Inject constructor(
 
     private suspend fun Session.uploadThroughChooser(ref: String, doc: String?, files: List<File>): String {
         val answered = CompletableDeferred<Unit>()
-        pendingChooser = files
+        // The picker gets Locus's own copies, read now through the workspace: WebView opens what it's given by path (#597).
+        pendingChooser = withContext(Dispatchers.IO) { uploads.copies(files) }
         chooserAnswered = answered
         try {
             clickNow(ref, doc)?.let { throw ToolException(it) }
@@ -1646,7 +1652,7 @@ class AgentBrowser @Inject constructor(
                 return true
             }
 
-            // Only files browser_upload armed in this chat (workspace files the user approved); anything else is cancelled.
+            // Only files browser_upload armed in this chat (copies of the workspace files the user approved); anything else is cancelled.
             override fun onShowFileChooser(view: WebView, callback: android.webkit.ValueCallback<Array<android.net.Uri>>, params: FileChooserParams): Boolean {
                 val files = s.pendingChooser
                 if (files == null) {

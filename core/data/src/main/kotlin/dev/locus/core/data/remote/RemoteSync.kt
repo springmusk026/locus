@@ -2,6 +2,7 @@ package dev.locus.core.data.remote
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import dev.locus.core.model.NoFollowFiles
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -103,9 +104,17 @@ class RemoteSync(
      * to wait in before they're checked and put in place.
      */
     private val tmpParent: File,
+    /**
+     * The folder reads are checked from: the workspace, whose parent Linux can't name. Each file is opened
+     * without following a link at its name or on the way, and must really be where it was named
+     * ([NoFollowFiles.openRead]; docs/design/linux-isolation.md, "Closing the read race").
+     */
+    anchor: File = localRoot,
 ) {
     /** The project folder, links resolved: what every file must stay inside. */
     private val root: File = localRoot.canonicalFile
+
+    private val anchor: File = anchor.canonicalFile
 
     /**
      * [path] (relative, `/`-separated) in the project folder on the phone, or null when it isn't safe to
@@ -129,8 +138,11 @@ class RemoteSync(
         return file
     }
 
-    /** Opens [file] for reading without following a link in its place (O_NOFOLLOW). */
-    private fun open(file: File): InputStream = Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+    /**
+     * Opens [file] for reading without following a link in its place (O_NOFOLLOW) or a folder on the way
+     * swapped for one since [local] checked it (#597).
+     */
+    private fun open(file: File): InputStream = NoFollowFiles.openRead(anchor, file)
 
     fun scanLocal(): LocalScan {
         val files = linkedMapOf<String, LocalFile>()
