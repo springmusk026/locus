@@ -325,7 +325,7 @@ private fun Destination(host: String, url: String, known: Boolean, named: Boolea
         SupportingText(stringResource(R.string.settings_draft_destination))
         Text(
             host.ifBlank { stringResource(R.string.settings_draft_no_address) },
-            style = MaterialTheme.typography.headlineSmall,
+            style = LocusType.screenTitle,
             color = if (unfamiliar) Tone.Caution.onContainer() else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = Spacing.xxs).semantics { heading() },
         )

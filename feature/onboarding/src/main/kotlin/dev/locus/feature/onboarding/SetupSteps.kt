@@ -156,7 +156,7 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(stringResource(R.string.onboarding_linux_downloads_title), style = LocusType.rowTitle)
                 SupportingText(stringResource(R.string.onboarding_linux_downloads_body), style = LocusType.rowSupporting)
-                // Where to do it later, as a link (Home → Files opens the same screen).
+                // Where to do it later, as a link (Home → Workspace opens the same screen).
                 DestinationLink(
                     destinationPath(stringResource(R.string.onboarding_linux_workspace_link)),
                     onNavigate = onOpenWorkspace,
@@ -355,12 +355,15 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
             isError = problem != null,
             supportingText = problem?.asString() ?: integration.keyHelpText(res),
         )
-        Row {
+        // At a large font Remove key wraps under the link instead of squeezing beside it.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             TextButton(onClick = { uri.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
-            if (hasKey) {
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.onboarding_connectors_key_remove), color = Locus.colors.critical) }
-            }
+            if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.onboarding_connectors_key_remove), color = Locus.colors.critical) }
         }
     }
     if (confirmRemove) {

@@ -43,7 +43,7 @@ The design guard (`DesignGuardTest`, see [Guardrail](#guardrail)) enforces these
 | `material-feedback` | `Snackbar`, `SnackbarHost`, `Toast.makeText` | `Locus.feedback.show(…)` for transient messages, `Banner` for persistent ones |
 | `material-progress` | `LinearProgressIndicator`, `CircularProgressIndicator` | `Meter` for progress; `InlineSpinner`, `LoadingState` or a `busy` flag for waiting |
 | `material-chip` | `AssistChip`, `FilterChip`, `SuggestionChip`, `InputChip` | `LocusChip` (Status, Filter or Count) |
-| `material-type` | `MaterialTheme.typography.bodySmall` and the other slots a role covers | the `LocusType` role that says what the text is |
+| `material-type` | every `MaterialTheme.typography` slot: title, body, label (`labelSmall` included, a size the scale doesn't have), headline and display | the `LocusType` role that says what the text is: `figure` or `heroFigure` for a number, `screenTitle` for a step's or card's big title, `chip` or `supporting` for a small label |
 | `raw-secret-field` | `PasswordVisualTransformation()` | `PasswordField` (`compact = true` in a row) |
 | `muted-text` | `color = …onSurfaceVariant` on a `Text`, `onSurfaceVariant.copy(alpha…)` | `SupportingText`; `Emphasis.muted` on `onSurface` for a faded icon |
 | `fixed-format` (feature modules and core/ui) | `ofPattern(…)`, `SimpleDateFormat("…")`, `"$%.2f"` | `formatDateTime` with a `DateSkeleton`; `usdText`, `usdEstimate`, `usdAmount` (docs/design/localization.md, "Formats") |

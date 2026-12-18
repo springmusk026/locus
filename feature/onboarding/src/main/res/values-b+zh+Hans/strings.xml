@@ -9,7 +9,7 @@
     <string name="onboarding_step_identity">你的智能体</string>
     <string name="onboarding_step_linux">工作区</string>
     <string name="onboarding_step_ssh">主机</string>
-    <string name="onboarding_step_connectors">连接器</string>
+    <string name="onboarding_step_connectors">集成</string>
     <string name="onboarding_step_test">检查</string>
     <string name="onboarding_step_done">就绪</string>
     <string name="onboarding_screen_step_counter">第 %1$d 步，共 %2$d 步</string>
@@ -17,7 +17,7 @@
     <string name="onboarding_screen_progress">设置进度</string>
     <string name="onboarding_action_get_started">开始使用</string>
     <string name="onboarding_action_continue">继续</string>
-    <string name="onboarding_action_set_up_model">设置模型后才能继续</string>
+    <string name="onboarding_action_set_up_model">添加模型，或暂时跳过</string>
     <string name="onboarding_action_save_continue">保存并继续</string>
     <string name="onboarding_action_finish">完成</string>
     <string name="onboarding_action_start_chatting">开始对话</string>
@@ -281,4 +281,5 @@
     <string name="onboarding_test_linux_exited">退出代码 %1$s</string>
     <string name="onboarding_connectors_ntfy_problem">这不是主题 URL，例如 https://ntfy.sh/your-topic（后面可以跟一个 tk_ 令牌）。</string>
     <string name="onboarding_connectors_email_problem">这不是 Locus 能读取的邮件服务器设置。</string>
+    <string name="onboarding_screen_skip_for_now">暂时跳过</string>
 </resources>

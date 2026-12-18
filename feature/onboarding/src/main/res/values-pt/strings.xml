@@ -9,7 +9,7 @@
     <string name="onboarding_step_identity">Seu agente</string>
     <string name="onboarding_step_linux">Espaço</string>
     <string name="onboarding_step_ssh">Máquinas</string>
-    <string name="onboarding_step_connectors">Conectores</string>
+    <string name="onboarding_step_connectors">Integrações</string>
     <string name="onboarding_step_test">Teste</string>
     <string name="onboarding_step_done">Pronto</string>
     <string name="onboarding_screen_step_counter">Etapa %1$d de %2$d</string>
@@ -17,7 +17,7 @@
     <string name="onboarding_screen_progress">Progresso da configuração</string>
     <string name="onboarding_action_get_started">Começar</string>
     <string name="onboarding_action_continue">Continuar</string>
-    <string name="onboarding_action_set_up_model">Configure um modelo para continuar</string>
+    <string name="onboarding_action_set_up_model">Adicione um modelo ou pule por agora</string>
     <string name="onboarding_action_save_continue">Salvar e continuar</string>
     <string name="onboarding_action_finish">Concluir</string>
     <string name="onboarding_action_start_chatting">Começar a conversar</string>
@@ -289,4 +289,5 @@
     <string name="onboarding_test_linux_exited">Encerrou com o código %1$s</string>
     <string name="onboarding_connectors_ntfy_problem">Isso não é uma URL de tópico como https://ntfy.sh/seu-topico (opcionalmente seguida de um token tk_).</string>
     <string name="onboarding_connectors_email_problem">Isso não é uma configuração de servidor de e-mail que o Locus consiga ler.</string>
+    <string name="onboarding_screen_skip_for_now">Pular por agora</string>
 </resources>

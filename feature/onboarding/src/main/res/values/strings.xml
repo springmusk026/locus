@@ -16,7 +16,7 @@
     <string name="onboarding_step_identity">Your agent</string>
     <string name="onboarding_step_linux">Workspace</string>
     <string name="onboarding_step_ssh">Machines</string>
-    <string name="onboarding_step_connectors">Connectors</string>
+    <string name="onboarding_step_connectors">Integrations</string>
     <string name="onboarding_step_test">Check</string>
     <string name="onboarding_step_done">Ready</string>
 
@@ -28,7 +28,7 @@
     <!-- Bottom action -->
     <string name="onboarding_action_get_started">Get started</string>
     <string name="onboarding_action_continue">Continue</string>
-    <string name="onboarding_action_set_up_model">Set up a model to continue</string>
+    <string name="onboarding_action_set_up_model">Add a model, or skip for now</string>
     <string name="onboarding_action_save_continue">Save and continue</string>
     <string name="onboarding_action_finish">Finish</string>
     <string name="onboarding_action_start_chatting">Start chatting</string>
@@ -321,4 +321,5 @@
     <string name="onboarding_test_linux_exited">Exited with %1$s</string>
     <string name="onboarding_connectors_ntfy_problem">That isn\'t a topic URL like https://ntfy.sh/your-topic (optionally followed by a tk_ token).</string>
     <string name="onboarding_connectors_email_problem">That isn\'t a mail server setting Locus can read.</string>
+    <string name="onboarding_screen_skip_for_now">Skip for now</string>
 </resources>

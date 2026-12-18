@@ -2,7 +2,6 @@ package dev.locus.feature.chat
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.ShimmerText
 import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -274,13 +273,11 @@ private fun SubagentTranscriptSheet(
             }
             if (helper.status == SubagentStatus.RUNNING) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = Spacing.xs)) {
-                        WorkingMark()
-                        ShimmerText(helper.currentTool?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_helper_working), Modifier.padding(start = Spacing.sm), style = LocusType.supporting)
-                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onSteer) { Text(stringResource(R.string.chat_helper_steer)) }
-                        TextButton(onClick = { runner.stop(helper.agentId) }) { Text(stringResource(R.string.chat_helper_stop)) }
-                    }
+                    HelperWorkingLine(
+                        helper.currentTool?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_helper_working),
+                        onSteer = onSteer,
+                        onStop = { runner.stop(helper.agentId) },
+                    )
                 }
             }
         }
