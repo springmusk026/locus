@@ -152,6 +152,23 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `an Azure draft saves the v1 address and the deployment, and only once both are valid`() {
+        val azure = ProviderDraft(ProviderPresets.all.single { it.name == ProviderPresets.AZURE }, key = "fake-key")
+        assertTrue(azure.azure)
+        assertFalse(azure.canSave)
+        val pasted = azure.withAzure(azure.azureForm.withEndpoint("https://my-res.openai.azure.com/openai/deployments/gpt-5-mini/chat/completions?api-version=2024-10-21"))
+        assertTrue(pasted.canSave)
+        assertFalse(pasted.canListModels, "Azure's list names models, not deployments")
+        val config = pasted.config()
+        assertEquals("https://my-res.openai.azure.com/openai/v1", config.baseUrl)
+        assertEquals("gpt-5-mini", config.model)
+        assertEquals(ApiFormat.OPENAI_CHAT, config.format)
+        assertFalse(pasted.withAzure(pasted.azureForm.withEndpoint("http://my-res.openai.azure.com")).canSave)
+        assertFalse(pasted.withAzure(pasted.azureForm.copy(deployment = "")).canSave)
+        assertFalse(pasted.copy(key = "").canSave)
+    }
+
+    @Test
     fun `saving the provider stores its key under its own id and makes it the default`() = runTest {
         val g = TestGraph(backgroundScope, AppSettings(providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id))
         val vm = vm(g)

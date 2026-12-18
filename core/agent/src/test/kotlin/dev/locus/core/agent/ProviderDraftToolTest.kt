@@ -88,6 +88,25 @@ class ProviderDraftToolTest {
     }
 
     @Test
+    fun `an Azure OpenAI resource is drafted at its v1 address, a legacy URL's deployment first among the models`() = runTest {
+        val store = Store()
+        val tool = ProviderDraftTool(store)
+        tool.execute(args(name = "Azure", url = "https://my-res.openai.azure.com/openai/v1/", models = listOf("gpt-5-mini")))
+        assertEquals("https://my-res.openai.azure.com/openai/v1", store.saved.last().baseUrl)
+        assertEquals(listOf("gpt-5-mini"), store.saved.last().models)
+        tool.execute(args(name = "Azure", url = "https://my-res.openai.azure.com/openai/deployments/chat-dep/chat/completions?api-version=2024-10-21", models = listOf("other")))
+        assertEquals("https://my-res.openai.azure.com/openai/v1", store.saved.last().baseUrl)
+        assertEquals(listOf("chat-dep", "other"), store.saved.last().models)
+        // The resource's bare host is its v1 address too, for the Responses API as well.
+        tool.execute(args(name = "Azure", api = "openai_responses", url = "https://my-res.services.ai.azure.com"))
+        assertEquals("https://my-res.services.ai.azure.com/openai/v1", store.saved.last().baseUrl)
+        // A key in the query is still refused, before anything is dropped.
+        assertTrue("looks like an API key" in refused(tool, args(url = "https://my-res.openai.azure.com/openai/deployments/d/chat/completions?api-key=0123456789abcdef0123")))
+        // Another API type keeps the address as given, and a query there is refused as before.
+        assertTrue("query" in refused(tool, args(api = "anthropic", url = "https://my-res.openai.azure.com/openai/deployments/d?api-version=1")))
+    }
+
+    @Test
     fun `a key argument is refused with the reason, and nothing is saved`() = runTest {
         val store = Store()
         val tool = ProviderDraftTool(store)

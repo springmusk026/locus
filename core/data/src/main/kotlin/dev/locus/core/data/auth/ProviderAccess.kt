@@ -88,12 +88,23 @@ class ProviderAccess @Inject constructor(
     suspend fun scrubForDisplay(text: String): String =
         dev.locus.core.agent.SecretScrubber(runCatching { secrets.valuesForScrubbing() }.getOrDefault(emptyList())).scrub(text)
 
-    /** A cloud model for [provider]. On-device models come from the on-device engines instead. */
-    suspend fun chatModel(provider: ProviderConfig): ChatModel {
+    /**
+     * A cloud model for [provider]. On-device models come from the on-device engines instead.
+     *
+     * With [primaryKeyOnly] (Test connection, docs/design/test-connection.md) it uses the provider's own saved key (or
+     * sign-in) and nothing else: no backup key, so a pass says the key in the field works; not the shared key pool, so
+     * a refusal rests no key; no limit watcher or rate-limit observer, so a 429 changes nothing chats see. The network
+     * settings, the secret scrubbing, Diagnostics and the network-switch interruption are the same either way.
+     */
+    suspend fun chatModel(provider: ProviderConfig, primaryKeyOnly: Boolean = false): ChatModel {
         if (provider.addressUnconfirmed) throw LlmException(ProviderProblem.unconfirmed(provider).english)
         val client = clients.clientFor(provider)
-        val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
-        val model = dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
+        val model = if (primaryKeyOnly) {
+            ProviderCredentials(client.http, ::apiKey, ::bearer, attachments = attachments).chatModel(provider)
+        } else {
+            val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
+            dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
+        }
         val scrubbed = if (client.secretValues.isEmpty()) model else ScrubbingChatModel(model, client.secretValues)
         return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
     }

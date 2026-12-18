@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import androidx.datastore.core.DataStore
 import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.ProviderAccess
+import dev.locus.core.data.auth.testConnection
 import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.AppSettings
@@ -457,6 +458,12 @@ class SettingsRepository @Inject constructor(
 
     /** Checks saved provider [config]'s key without spending anything ([ProviderAccess.checkKey]); how many models it lists. */
     suspend fun checkProvider(config: ProviderConfig): Int = access.checkKey(config)
+
+    /**
+     * Test connection on saved provider [config]: one small paid request with its saved key, checking the key, streaming,
+     * usage and tool calls ([dev.locus.core.data.auth.testConnection]).
+     */
+    suspend fun testConnection(config: ProviderConfig): dev.locus.core.data.auth.ConnectionTestResult = access.testConnection(config)
 
     /**
      * Whether new chats reach integration [id] through its MCP server when one works ([useMcp]), or keep
