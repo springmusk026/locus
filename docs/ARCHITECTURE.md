@@ -125,6 +125,7 @@ Each provider is a small adapter over raw HTTP + SSE, with one HTTP stack (Ktor 
 | `OpenAiChatModel` | OpenAI Chat Completions: OpenAI, OpenRouter, Groq, Ollama, LM Studio, llama.cpp server, vLLM |
 | `AnthropicChatModel` | Anthropic Messages API, `anthropic-version: 2026-10-21` |
 | `OpenAiResponsesModel` | OpenAI Responses API (stateless, encrypted reasoning replayed), also for a ChatGPT plan |
+| `GeminiChatModel` | Google's Gemini API in its own format (`streamGenerateContent?alt=sse`, thought signatures replayed); the "Google Gemini" preset. Gemini's OpenAI-compatible endpoint stays on `OpenAiChatModel` |
 | `OnDeviceChatModel` (`core/ondevice`) | Gemma 4 through LiteRT-LM |
 | `GgufChatModel` (`core/ondevice`) | Imported GGUF models through llama.cpp (JNI bridge in `core/ondevice/src/main/cpp`) |
 
@@ -135,7 +136,7 @@ Each provider is a small adapter over raw HTTP + SSE, with one HTTP stack (Ktor 
 - Shipping several Jackson/Guava-based SDKs together invites version conflicts.
 - The closest open-source app, [Agora](https://github.com/newo-ether/Agora), uses raw adapters too.
 
-The trade-off is that we maintain the wire formats ourselves. Request shapes are pinned by tests (`AnthropicChatModelTest`, `OpenAiChatModelTest`).
+The trade-off is that we maintain the wire formats ourselves. Request shapes are pinned by tests (`AnthropicChatModelTest`, `OpenAiChatModelTest`, `GeminiChatModelTest`).
 
 Anthropic specifics implemented:
 
@@ -145,6 +146,13 @@ Anthropic specifics implemented:
 - `eager_input_streaming` on tools.
 - Server-side `fallbacks: "default"` on the first-party API.
 - Assistant turns are stored as received (thinking blocks and signatures included) and replayed verbatim. After a mid-stream fallback, blocks before the `fallback` marker are dropped except text, per the API docs.
+
+Gemini specifics implemented (`ApiFormat.GEMINI`, see [design/gemini-native.md](design/gemini-native.md)):
+
+- Key in `x-goog-api-key`, never in the URL; models listed with the native `GET {base}/models`.
+- Assistant turns are stored as the parts received (thought signatures, thought summaries, order) and replayed verbatim; turns from other formats are rebuilt, their first call carrying the documented dummy signature.
+- `thinkingConfig`: `thinkingLevel` fitted to each Gemini 3 or 4 model's levels, `thinkingBudget` on 2.5, `includeThoughts` for the summaries; never both fields.
+- Usage with cached (`cachedContentTokenCount`) and thinking (`thoughtsTokenCount`, billed as output) tokens; `RetryInfo.retryDelay` on a 429; safety stops and blocked prompts end as refusals.
 
 ### Choosing a model
 

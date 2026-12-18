@@ -84,8 +84,9 @@ object Compaction {
      * model of [format]. Only Chat Completions: a kept turn doesn't depend on the exact transcript before it, except
      * one whose reasoning sent back is signed or encrypted ([keptAfterSummary] checks each kept reply for that). Anthropic's preserved thinking is checked against everything before the
      * thinking block, and Responses (and the ChatGPT plan) replay encrypted reasoning items, which Locus never sends
-     * after a changed prefix (docs/design/rewind.md, "Prefix byte-identity per provider"). On-device models don't
-     * compact at a threshold.
+     * after a changed prefix (docs/design/rewind.md, "Prefix byte-identity per provider"). Gemini's own format keeps
+     * none either: its replies carry thought signatures, and whether one still validates after the turns before it
+     * were replaced by a summary isn't documented. On-device models don't compact at a threshold.
      */
     fun keepsTurnsAfterSummary(format: dev.locus.core.model.ApiFormat?): Boolean = format == dev.locus.core.model.ApiFormat.OPENAI_CHAT
 

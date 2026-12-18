@@ -29,11 +29,14 @@ object RejectedFields {
         /** Chat Completions reasoning sent back on earlier turns (`reasoning_content`, `reasoning_details`; #527). */
         REASONING_REPLAY,
 
-        /** Responses `reasoning` settings, per level. */
+        /** Responses `reasoning` settings, per level; Gemini's `thinkingConfig` (its level, or `includeThoughts`). */
         REASONING,
 
         /** Responses `prompt_cache_key`. */
         CACHE_KEY,
+
+        /** Gemini `generationConfig.maxOutputTokens`, refused as over the model's own limit. */
+        OUTPUT_LIMIT,
     }
 
     /** How long a refusal is remembered. */

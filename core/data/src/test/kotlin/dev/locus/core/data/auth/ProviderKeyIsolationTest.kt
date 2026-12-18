@@ -31,19 +31,20 @@ class ProviderKeyIsolationTest {
     private val groq = ProviderConfig("c", "Groq", ApiFormat.OPENAI_CHAT, "https://api.groq.com/openai/v1", "llama-x")
     private val ollama = ProviderConfig("d", "Ollama", ApiFormat.OPENAI_CHAT, "http://192.168.1.10:11434/v1", "qwen", requiresKey = false)
     private val chatGpt = ProviderConfig("e", "ChatGPT", ApiFormat.CHATGPT, "https://chatgpt.example/v1", "gpt-y", requiresKey = false)
+    private val gemini = ProviderConfig("f", "Google Gemini", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "gemini-4-neon")
 
-    private val keys = mapOf("a" to "sk-ant-AAAA", "b" to "sk-proj-BBBB", "c" to "gsk_CCCC")
+    private val keys = mapOf("a" to "sk-ant-AAAA", "b" to "sk-proj-BBBB", "c" to "gsk_CCCC", "f" to "fake-gemini-FFFF")
     private val tokens = mapOf("e" to "at-EEEE")
     private val allSecrets = keys.values + tokens.values
 
-    private class Sent(val host: String, val path: String, val headers: Map<String, List<String>>, val body: String)
+    private class Sent(val host: String, val path: String, val headers: Map<String, List<String>>, val body: String, val url: String = "")
 
     @Test
     fun `switching a chat between providers never sends one provider's key to another`() = runTest {
         val sent = mutableListOf<Sent>()
         val http = HttpClient(MockEngine { req ->
             val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
-            sent += Sent(req.url.host, req.url.encodedPath, req.headers.entries().associate { it.key to it.value }, body)
+            sent += Sent(req.url.host, req.url.encodedPath, req.headers.entries().associate { it.key to it.value }, body, req.url.toString())
             respond("", HttpStatusCode.OK)
         })
         val lookedUp = mutableListOf<String>()
@@ -54,7 +55,7 @@ class ProviderKeyIsolationTest {
         )
         val history = listOf(Message("m", "chat", Role.USER, listOf(Part.Text("hello")), 0))
         // The order a chat might switch in, including back and forth and a per-chat model override.
-        val switches = listOf(anthropic, openAi, groq, ollama, chatGpt, anthropic.copy(model = "claude-y"), ollama, openAi, chatGpt, groq)
+        val switches = listOf(anthropic, openAi, groq, ollama, chatGpt, gemini, anthropic.copy(model = "claude-y"), ollama, gemini, openAi, chatGpt, groq)
         switches.forEach { provider ->
             runCatching { credentials.chatModel(provider).stream(ChatRequest("sys", history, emptyList())).toList() }
             val request = sent.last()
@@ -65,9 +66,14 @@ class ProviderKeyIsolationTest {
             }
             when (provider.format) {
                 ApiFormat.ANTHROPIC_MESSAGES -> assertEquals<List<String>?>(listOfNotNull(own), request.headers["x-api-key"])
+                ApiFormat.GEMINI -> {
+                    assertEquals<List<String>?>(listOfNotNull(own), request.headers["x-goog-api-key"])
+                    assertNull(request.headers["Authorization"])
+                }
                 else -> if (own == null) assertNull(request.headers["Authorization"]) else assertEquals<List<String>?>(listOf("Bearer $own"), request.headers["Authorization"])
             }
             if (own != null) assertFalse(request.body.contains(own), "keys travel in headers, never in the body")
+            if (own != null) assertFalse(request.url.contains(own), "keys travel in headers, never in the URL")
         }
         // Anthropic also looks up the model's capabilities (GET /v1/models/{id}) at most once per model;
         // those carry only Anthropic's own key too.

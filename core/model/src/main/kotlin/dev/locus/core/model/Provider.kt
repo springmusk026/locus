@@ -22,11 +22,23 @@ enum class ApiFormat {
     ANTHROPIC_MESSAGES,
 
     /**
+     * Google's Gemini API in its own form (`models/{model}:streamGenerateContent?alt=sse`, key in
+     * `x-goog-api-key`): usage with cached and thinking tokens, thought signatures sent back as received,
+     * and `RetryInfo` on rate limits (core/llm `GeminiChatModel`;
+     * https://aistudio.google.com/api-reference/generate-content). Gemini's OpenAI-compatible endpoint
+     * (`…/v1beta/openai`) stays [OPENAI_CHAT].
+     */
+    GEMINI,
+
+    /**
      * A model running on the phone itself. `model` is a LiteRT-LM model id from the on-device catalog,
      * or a GGUF file the user imported, run by llama.cpp (ids starting with [GGUF_MODEL_PREFIX]).
      */
     ON_DEVICE,
 }
+
+/** The Gemini API's own address ([ApiFormat.GEMINI]); its OpenAI-compatible endpoint is this plus `/openai`. */
+const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 /** On-device model ids of imported GGUF files ("gguf:qwen2.5-1.5b-instruct-q4_k_m"); see docs/design/llamacpp.md. */
 const val GGUF_MODEL_PREFIX = "gguf:"
@@ -85,7 +97,7 @@ object ProviderPresets {
         ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5", true, "Claude models with your Anthropic API key."),
         ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, "https://api.openai.com/v1", "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),
         ProviderPreset("OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "", true, "OpenAI models with your API key, over the Responses API (keeps reasoning between steps)."),
-        ProviderPreset("Google Gemini", ApiFormat.OPENAI_CHAT, "https://generativelanguage.googleapis.com/v1beta/openai", "", true, "Gemini models with a Google AI Studio key. Enter the model ID from ai.google.dev."),
+        ProviderPreset("Google Gemini", ApiFormat.GEMINI, GEMINI_BASE_URL, "", true, "Gemini models with a Google AI Studio key. Enter the model ID from ai.google.dev."),
         ProviderPreset("OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "", true, "Hundreds of models behind one key."),
         ProviderPreset("Groq", ApiFormat.OPENAI_CHAT, "https://api.groq.com/openai/v1", "", true, "Fast hosted open models."),
         ProviderPreset("Ollama (your network)", ApiFormat.OPENAI_CHAT, "http://192.168.1.10:11434/v1", "", false, "Replace the address with your computer's LAN IP."),
