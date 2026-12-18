@@ -29,7 +29,7 @@ internal class FileEdit(private val ws: Workspace, private val reads: FileReads,
     override val stored get() = ws.stored(file)
     override fun state(chat: String) = reads.state(chat, file)
     override fun record(chat: String) = reads.record(chat, file)
-    override fun readText() = file.readText()
+    override fun readText() = ws.readText(file)
     override fun backup() = ws.backup(file, TrashEntry.Reason.OVERWRITTEN)
     override fun write(text: String) = ws.writeText(file, text)
 }

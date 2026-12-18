@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,6 +83,9 @@ import java.util.UUID
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.SwitchRow
+import dev.locus.core.designsystem.radioChoice
+import dev.locus.core.designsystem.RowRadio
+import dev.locus.core.designsystem.RadioRow
 
 /** Model providers (cloud and on-device), the default, backup models, and on-device model storage. */
 @Composable
@@ -402,12 +404,12 @@ private fun FallbackPicker(
             providers.forEachIndexed { i, p ->
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
                 val select = { if (id != p.id) { id = p.id; model = "" } }
-                ListRow(
+                RadioRow(
                     title = providerName(p.name),
+                    selected = id == p.id,
+                    onSelect = select,
                     subtitle = p.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: stringResource(R.string.settings_models_not_set),
-                    onClick = select,
                     leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
-                    trailing = { RadioButton(selected = id == p.id, onClick = select) },
                 )
             }
         }
@@ -480,6 +482,8 @@ private fun ProviderEditor(
     var backupKeys by rememberTypedSecret("provider-backup-keys:${initial.id}")
     var clearBackupKeys by rememberSaveable { mutableStateOf(false) }
     var effort by rememberSaveable { mutableStateOf(initial.effort) }
+    // What's stored: "Use model effort" saves at once, so the cleared field isn't an unsaved change.
+    var storedEffort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
     val network = remember(initial.id) { NetworkDraft(initial.network) }
@@ -508,7 +512,7 @@ private fun ProviderEditor(
     }
 
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
-    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != initial.effort ||
+    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != storedEffort ||
         key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
         network.dirty
     LocusSheet(
@@ -609,6 +613,7 @@ private fun ProviderEditor(
                     modelEffort = effortOffer,
                     onUse = {
                         effort = ""
+                        storedEffort = ""
                         onUseModelEffort()
                     },
                     onKeep = onKeepEffort,
@@ -784,9 +789,9 @@ private fun OnDeviceModelPicker(
         stringResource(R.string.settings_models_on_device_note),
     )
     models.forEach { (m, state) ->
-        Column(Modifier.fillMaxWidth().clickable { onSelect(m.id) }.padding(vertical = Spacing.xs)) {
+        Column(Modifier.fillMaxWidth().radioChoice(selected == m.id) { onSelect(m.id) }.padding(vertical = Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = selected == m.id, onClick = { onSelect(m.id) })
+                RowRadio(selected == m.id)
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.settings_models_on_device_size, m.name, gb(m.sizeBytes)), style = LocusType.rowSupporting)
                     SupportingText(m.description)
@@ -807,8 +812,8 @@ private fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (S
     }
     rows.forEach { row ->
         val m = row.model
-        Row(Modifier.fillMaxWidth().clickable { onSelect(m.id) }.padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected == m.id, onClick = { onSelect(m.id) })
+        Row(Modifier.fillMaxWidth().radioChoice(selected == m.id) { onSelect(m.id) }.padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            RowRadio(selected == m.id)
             Column(Modifier.weight(1f)) {
                 Text(summaryJoin(listOfNotNull(m.name, m.quant, stringResource(R.string.settings_models_gb, gb(m.sizeBytes)))), style = LocusType.rowSupporting)
                 SupportingText(stringResource(if (m.tools) R.string.settings_models_gguf_tools else R.string.settings_models_gguf_chat_only))

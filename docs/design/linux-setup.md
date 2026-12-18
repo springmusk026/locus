@@ -94,7 +94,7 @@ A running operation takes precedence over the status, so a reinstall that passes
 
 **Paths to the card.**
 
-- `LINUX_INSTALL_PATH` is now "Home → Files → Linux", and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
+- `LINUX_INSTALL_PATH` is now "Home → Workspace → Linux" (Home's tile is named Workspace, like the screen it opens, #556), and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
 - The terminal's empty state offers "Set up Linux", which goes back to the Workspace instead of opening onboarding.
 
 ### Updates keep your home

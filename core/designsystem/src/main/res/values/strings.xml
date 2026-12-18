@@ -888,4 +888,12 @@
     <string name="designsystem_linux_consent_not_now">Not now</string>
     <string name="designsystem_fix_with_agent">Fix with %1$s</string>
     <string name="designsystem_fix_with_locus">Ask Locus to fix it</string>
+    <string name="common_expand">Expand</string>
+    <string name="common_collapse">Collapse</string>
+    <string name="common_expanded">Expanded</string>
+    <string name="common_collapsed">Collapsed</string>
+    <string name="designsystem_chart_previous">Previous bar</string>
+    <string name="designsystem_chart_next">Next bar</string>
+    <string name="designsystem_chart_clear">Clear selection</string>
+    <string name="designsystem_chart_bar_of">Bar %1$d of %2$d</string>
 </resources>

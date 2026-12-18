@@ -32,6 +32,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import kotlin.coroutines.resume
 
+/**
+ * Waits for a callback-style answer that [start] asks for, at most [timeoutMs]; null when none came (a
+ * WebView whose renderer died or hangs never answers `evaluateJavascript`).
+ */
+internal suspend fun <T : Any> awaitCallback(timeoutMs: Long, start: (done: (T?) -> Unit) -> Unit): T? =
+    withTimeoutOrNull(timeoutMs) {
+        suspendCancellableCoroutine { cont -> start { if (cont.isActive) cont.resume(it) } }
+    }
+
 /** A drawn diagram and its natural size in dp (Mermaid's CSS pixels). */
 class MermaidImage(val bitmap: ImageBitmap, val widthDp: Int, val heightDp: Int)
 
@@ -103,7 +112,11 @@ object MermaidRenderer {
         }
         val id = (++nextId).toString()
         val density = context.resources.displayMetrics.density.coerceIn(1f, 3f)
-        evaluate(view, "locusRender(${jsStringLiteral(id)}, ${jsStringLiteral(source)}, $dark, $density, $MAX_SIDE_PX, $MAX_AREA_PX)")
+        if (evaluate(view, "locusRender(${jsStringLiteral(id)}, ${jsStringLiteral(source)}, $dark, $density, $MAX_SIDE_PX, $MAX_AREA_PX)") == null) {
+            // No answer: the page is wedged or its renderer went away. Not remembered as a failure; a later visit retries.
+            teardown()
+            return null
+        }
         val outcome = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
             var result: MermaidOutcome? = null
             while (result == null) {
@@ -129,9 +142,13 @@ object MermaidRenderer {
         }.getOrNull()
     }
 
-    private suspend fun evaluate(view: WebView, script: String): String? = suspendCancellableCoroutine { cont ->
-        view.evaluateJavascript(script) { if (cont.isActive) cont.resume(it) }
-    }
+    /**
+     * [script]'s answer, or null when none came within [EVAL_TIMEOUT_MS] (#568). A renderer that died or
+     * hangs never calls back; unbounded, that held the mutex for good, so no diagram drew anywhere and the
+     * idle and low-memory teardowns (which skip while it's held) never ran.
+     */
+    private suspend fun evaluate(view: WebView, script: String): String? =
+        awaitCallback(EVAL_TIMEOUT_MS) { done -> view.evaluateJavascript(script) { done(it) } }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWebView(context: Context): WebView {
@@ -236,5 +253,6 @@ object MermaidRenderer {
     private const val POLL_MS = 40L
     private const val LOAD_TIMEOUT_MS = 10_000L
     private const val RENDER_TIMEOUT_MS = 12_000L
+    private const val EVAL_TIMEOUT_MS = 5_000L
     private const val IDLE_MS = 45_000L
 }

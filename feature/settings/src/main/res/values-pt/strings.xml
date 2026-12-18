@@ -89,7 +89,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissões</string>
     <string name="settings_permissions_reviewer_section">Revisor de segurança</string>
-    <string name="settings_permissions_reviewer_note">Um segundo modelo de IA confere as ações com o que você pediu antes de executá-las. Ele vê suas mensagens recentes e a ação, nunca páginas da web, e-mails ou arquivos que o agente leu. O que ele não tiver certeza vem para você, e Negar sempre prevalece. Chats com o modelo no dispositivo não são verificados, então nada deles sai do telefone.</string>
+    <string name="settings_permissions_reviewer_note">Um segundo modelo de IA confere as ações com o que você pediu antes de executá-las. Ele vê suas mensagens recentes e a ação, nunca páginas da web, e-mails ou arquivos que o agente leu. O que ele não tiver certeza vem para você, e Negar sempre prevalece. Chats com o modelo no dispositivo não são enviados para verificação, então nada deles sai do telefone: o que o verificador conferiria ali é perguntado a você.</string>
     <string name="settings_permissions_tools_section">Ferramentas</string>
     <string name="settings_permissions_tools_note">Permitir executa sem perguntar. Perguntar mostra cada ação antes. Negar bloqueia a ferramenta.</string>
     <string name="settings_permissions_always_ask_note">Algumas ações, como cliques sensíveis no navegador, sempre perguntam, independentemente destas configurações.</string>
@@ -206,7 +206,7 @@
     <string name="settings_privacy_helper_automatic">Títulos, ideias de continuação, resumos e auxiliares vão para um modelo mais barato do provedor de cada chat. Chats com o modelo no dispositivo não usam auxiliar.</string>
     <string name="settings_privacy_helper_chat">Títulos, ideias de continuação, resumos e auxiliares vão para o modelo de cada chat. Chats com o modelo no dispositivo não usam auxiliar.</string>
     <string name="settings_privacy_reviewer_title">Revisor de segurança com IA</string>
-    <string name="settings_privacy_reviewer_body">Ativado: as ações que ele verifica vão para o modelo auxiliar que você escolheu ou para o modelo de cada chat. Chats com o modelo no dispositivo não são verificados: as ações deles sairiam do telefone.</string>
+    <string name="settings_privacy_reviewer_body">Ativado: as ações que ele verifica vão para o modelo auxiliar que você escolheu ou para o modelo de cada chat. Chats com o modelo no dispositivo não são enviados para verificação, porque as ações deles sairiam do telefone: o que ele conferiria é perguntado a você.</string>
     <string name="settings_privacy_catalog_title">Detalhes dos modelos</string>
     <string name="settings_privacy_catalog_body">O Locus baixa a lista pública do models.dev. Nada sobre você é enviado.</string>
     <string name="settings_privacy_models_sent">Para ver exatamente o que uma resposta enviou, abra o menu ⋯ dela → O que foi enviado.</string>

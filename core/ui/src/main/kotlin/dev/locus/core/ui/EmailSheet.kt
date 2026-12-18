@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -208,7 +209,9 @@ fun EmailSheet(
 
         ServerSettings(state, problems, domain, actions)
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // At a large font Remove wraps under Test connection instead of squeezing beside it a letter a line.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 enabled = ready,
                 onClick = {
@@ -218,7 +221,6 @@ fun EmailSheet(
                     actions.test(form) { r -> r.onSuccess { state.running = null; state.check = it }.onFailure(::failed) }
                 },
             ) { BusyLabel(stringResource(R.string.ui_email_test), state.running == EmailRun.TEST) }
-            Spacer(Modifier.weight(1f))
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
         if (state.running == EmailRun.TEST || state.check != null) TestResults(form, state.check)

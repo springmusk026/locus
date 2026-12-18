@@ -171,6 +171,28 @@ class ViewImage(private val ws: Workspace, private val preparer: ImagePreparer, 
         return ToolResult((lines + note).joinToString("\n"), images = shown)
     }
 
+    /**
+     * The image's bytes from [input], at most [ImageFiles.MAX_SOURCE_BYTES], or null when the first bytes aren't an
+     * image (the rest isn't read then). One array sized for [length]; a file that grew past the cap is refused.
+     */
+    private fun readImage(input: java.io.InputStream, shownPath: String, length: Long): ByteArray? {
+        var buffer = ByteArray(minOf(maxOf(length, ImageFiles.HEAD_BYTES.toLong()), ImageFiles.MAX_SOURCE_BYTES).toInt() + 1)
+        var n = 0
+        var sniffed = false
+        while (n <= ImageFiles.MAX_SOURCE_BYTES) {
+            if (n == buffer.size) buffer = buffer.copyOf(minOf(buffer.size.toLong() * 2, ImageFiles.MAX_SOURCE_BYTES + 1).toInt())
+            val read = input.read(buffer, n, buffer.size - n)
+            if (read < 0) break
+            n += read
+            if (!sniffed && n >= ImageFiles.HEAD_BYTES) {
+                sniffed = true
+                if (ImageFiles.sniff(buffer.copyOf(ImageFiles.HEAD_BYTES)) == null) return null
+            }
+        }
+        if (n > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, length.coerceAtLeast(n.toLong()))
+        return if (n == buffer.size) buffer else buffer.copyOf(n)
+    }
+
     /** The image at [path], prepared and kept, with the original's size when it was scaled down. */
     private fun load(path: String): Pair<Part.Attachment, Pair<Int, Int>?> {
         val c = ws.connected
@@ -185,19 +207,9 @@ class ViewImage(private val ws: Workspace, private val preparer: ImagePreparer, 
             val shownPath = ws.relative(file)
             if (file.isDirectory) throw ToolException("'$shownPath' is a folder; give an image file.")
             if (file.length() > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, file.length())
-            // The type is checked on the first bytes, before the file is read whole.
-            val head = file.inputStream().use { input ->
-                val buffer = ByteArray(ImageFiles.HEAD_BYTES)
-                var n = 0
-                while (n < buffer.size) {
-                    val read = input.read(buffer, n, buffer.size - n)
-                    if (read < 0) break
-                    n += read
-                }
-                buffer.copyOf(n)
-            }
-            if (ImageFiles.sniff(head) == null) throw notImage(shownPath)
-            shownPath to file.readBytes()
+            // One open, never through a link (#592): the type is checked on the first bytes, before the
+            // rest is read, so what is sent is the file whose type was checked.
+            shownPath to (ws.read(file) { input -> readImage(input, shownPath, file.length()) } ?: throw notImage(shownPath))
         }
         val mime = ImageFiles.sniff(bytes.copyOf(minOf(bytes.size, ImageFiles.HEAD_BYTES))) ?: throw notImage(display)
         val prepared = preparer.prepare(bytes, mime)

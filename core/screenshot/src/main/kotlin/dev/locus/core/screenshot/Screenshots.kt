@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.FixWithAgentLinks
 import dev.locus.core.designsystem.ProvideFixWithAgent
 import dev.locus.core.designsystem.ProvideSettingsLinks
 import java.io.File
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -55,6 +56,7 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "mdpi")
+@Category(ScreenshotCategory::class)
 abstract class ScreenshotTest {
 
     /**

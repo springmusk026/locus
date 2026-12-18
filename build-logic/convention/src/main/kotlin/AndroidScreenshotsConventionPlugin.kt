@@ -15,6 +15,10 @@ import org.gradle.kotlin.dsl.withType
  * - `./gradlew <module>:recordRoborazziDebug` (CI's screenshots job) draws every screen into the module's
  *   gitignored `build/screenshots`, and the render guard checks contrast and raw ids in each,
  * - without it, the tests run but draw nothing.
+ *
+ * A record run runs only the screenshot tests (the `ScreenshotCategory` JUnit category every
+ * `ScreenshotTest` carries): the module's other unit tests already ran in `unitTests`, CI's unit-tests
+ * job, and the record property made them miss the build cache, so each ran twice per UI change.
  */
 class AndroidScreenshotsConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
@@ -28,6 +32,11 @@ class AndroidScreenshotsConventionPlugin : Plugin<Project> {
         val module = path.removePrefix(":").replace(':', '-')
         val dir = providers.gradleProperty("locus.screenshots.dir").map { "$it/$module" }.orElse("")
         val density = providers.gradleProperty("locus.screenshots.density").orElse("")
+        // Only a run that asks for nothing but recording: `testDebugUnitTest recordRoborazziDebug` in one
+        // invocation must still run every test.
+        val tasksAsked = gradle.startParameter.taskNames.filterNot { it.startsWith("-") }
+        val recording = (tasksAsked.isNotEmpty() && tasksAsked.all { RECORD_TASK in it }) ||
+            providers.gradleProperty(RECORD_PROPERTY).orNull == "true"
         tasks.withType<Test>().configureEach {
             inputs.property("locusScreenshotsDir", dir)
             inputs.property("locusScreenshotsDensity", density)
@@ -38,6 +47,13 @@ class AndroidScreenshotsConventionPlugin : Plugin<Project> {
             // Robolectric 4.17 at SDK 36 reaches into FileDescriptor internals (its release notes: "may
             // need jvmFlags on JDK 17+").
             jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+            if (recording) useJUnit { includeCategories(SCREENSHOT_CATEGORY) }
         }
+    }
+
+    private companion object {
+        const val RECORD_TASK = "recordRoborazzi"
+        const val RECORD_PROPERTY = "roborazzi.test.record"
+        const val SCREENSHOT_CATEGORY = "dev.locus.core.screenshot.ScreenshotCategory"
     }
 }
