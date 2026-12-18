@@ -13,6 +13,7 @@ import dev.locus.core.database.ExternalAgentChatDao
 import dev.locus.core.database.ExternalAgentChatEntity
 import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.database.ImportedStamp
+import dev.locus.core.database.LeafRow
 import dev.locus.core.database.LinkRow
 import dev.locus.core.database.MessageDao
 import dev.locus.core.database.MessageEntity
@@ -96,6 +97,14 @@ class FakeDatabase {
     private fun Tables.listed() = conversations.values
         .filter { !it.hidden || (it.agentType == dev.locus.core.model.Conversation.EXTERNAL_AGENT && it.id in externalChats) }
         .sortedWith(ORDER)
+    private fun List<ConversationEntity>.withoutPrompts() = map { it.copy(systemPrompt = "") }
+
+    /** MessageDao.leaf: the active leaf if it's one of the chat's messages, else its newest message. */
+    private fun Tables.leafOf(id: String): MessageEntity? {
+        val mine = messages.filter { it.conversationId == id }
+        return mine.firstOrNull { it.id == conversations[id]?.activeLeafId } ?: mine.maxByOrNull { it.seq }
+    }
+
     private fun Tables.tree(id: String): List<TreeRow> {
         val leaf = conversations[id]?.activeLeafId
         return messages.filter { it.conversationId == id }.map { TreeRow(it, leaf) }
@@ -125,9 +134,10 @@ class FakeDatabase {
     }
 
     val conversationDao: ConversationDao = object : ConversationDao {
-        override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER) }
-        override fun observeVisible() = select { t -> t.visible() }
-        override fun observeListed() = select { t -> t.listed() }
+        // LIST_COLUMNS: list queries read the system prompt as empty, as the real ones do.
+        override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER).withoutPrompts() }
+        override fun observeVisible() = select { t -> t.visible().withoutPrompts() }
+        override fun observeListed() = select { t -> t.listed().withoutPrompts() }
         override suspend fun children(parentId: String) =
             tables.value.conversations.values.filter { it.parentConversationId == parentId }.sortedBy { it.createdAt }
         override fun observeByParentCall(callId: String) = select { t -> t.conversations.values.firstOrNull { it.parentCallId == callId } }
@@ -245,6 +255,9 @@ class FakeDatabase {
                 )
             }.also { viewRowReads += it.size }
         override suspend fun tree(conversationId: String) = tables.value.tree(conversationId).also { treeRowReads += it.size }
+        override suspend fun activeLeaves() = tables.value.let { t ->
+            t.visible().mapNotNull { c -> t.leafOf(c.id)?.let { LeafRow(c.id, it.role, it.partsJson) } }
+        }
         override suspend fun insert(message: MessageEntity) = write { t ->
             require(t.conversations.containsKey(message.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${message.conversationId}" }
             require(t.messages.none { it.id == message.id }) { "UNIQUE constraint failed: messages.id ${message.id}" }

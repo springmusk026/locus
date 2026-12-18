@@ -49,6 +49,11 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.File
 import java.nio.file.Files
 
@@ -95,7 +100,7 @@ class TestGraph(
     /**
      * The scripted engine answers on [dispatcher] when one is given, like everything else here. On its
      * default (a real IO thread) a reply would race the test's virtual clock: while it's in flight the
-     * runner's stream ticker keeps the scheduler busy, so virtual time runs on and timeouts that wrap a
+     * run pacer ([runner]) keeps the scheduler busy, so virtual time runs on and timeouts that wrap a
      * request (the safety reviewer's, an approval's) can fire before a reply that took no time at all.
      */
     private val engine: () -> HttpClientEngine = realEngine ?: {
@@ -234,10 +239,24 @@ class TestGraph(
     /** Needs you's proposals (docs/design/needs-you.md), on [proposalClock]. */
     val proposals = dev.locus.core.data.needsyou.ProposalRepository(database.proposalDao, { proposalClock }, { java.util.UUID.randomUUID().toString() })
 
-    /** Created on first use: its init starts recovery and helper tracking in [scope]. */
+    /**
+     * Created on first use: its init starts recovery and helper tracking in [scope].
+     *
+     * While a run (or a scheduled run) is going, a pacer wakes every 66 ms in [scope], as the runner's stream ticker once did for the
+     * whole turn. With a test dispatcher, virtual time then moves in small steps while a run waits on work on a
+     * real thread (the file tools' IO), instead of jumping straight to the next far timeout (a scheduled run's
+     * limit, a parked approval's expiry) and firing it before that work is back.
+     */
     val runner: AgentRunner by lazy {
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
+            .also { r -> scope.launch { paceWhileRunning(r) } }
     }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private suspend fun paceWhileRunning(runner: AgentRunner) =
+        runner.states.map { all -> all.values.any { it.running || it.scheduled } }.distinctUntilChanged().collectLatest { running ->
+            while (running) delay(PACE_MS)
+        }
 
     /** Coding agents' turns and their reported cost (docs/design/external-agents.md, "After a turn"). */
     val agentTurns = dev.locus.core.data.acp.AgentTurns(database.taskRunDao)
@@ -320,5 +339,10 @@ class TestGraph(
         val plan = importer.scan(listOf(file)).plan()
         importer.import(listOf(file), plan.ids)
         return dev.locus.core.model.ImportedChats.chatId(source, sourceId)
+    }
+
+    private companion object {
+        /** The runner's stream interval (StreamCoalescer.DEFAULT_INTERVAL_MS). */
+        const val PACE_MS = 66L
     }
 }

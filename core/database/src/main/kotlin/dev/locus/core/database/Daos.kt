@@ -11,21 +11,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ConversationDao {
-    /** Every conversation, helper (sub-agent) chats included. For analytics; lists use [observeVisible]. */
-    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
+    /**
+     * Every conversation, helper (sub-agent) chats included. For analytics; lists use [observeVisible].
+     * Without the system prompt ([LIST_COLUMNS]).
+     */
+    @Query("SELECT $LIST_COLUMNS FROM conversations ORDER BY pinned DESC, updatedAt DESC")
     fun observeAll(): Flow<List<ConversationEntity>>
 
     /**
      * The user's Locus chats, without hidden helper, temporary and external-agent chats: what the model may
-     * see (recent chats, chat_history, memory suggestions, recovery). Lists use [observeListed].
+     * see (recent chats, chat_history, memory suggestions, recovery). Lists use [observeListed]. Without the
+     * system prompt ([LIST_COLUMNS]).
      */
-    @Query("SELECT * FROM conversations WHERE hidden = 0 ORDER BY pinned DESC, updatedAt DESC")
+    @Query("SELECT $LIST_COLUMNS FROM conversations WHERE hidden = 0 ORDER BY pinned DESC, updatedAt DESC")
     fun observeVisible(): Flow<List<ConversationEntity>>
 
     /**
      * The chats the user's lists show (home, search, projects, launcher shortcuts): [observeVisible]'s, plus
      * external-agent chats (hidden, so model-facing paths never see them; docs/design/unified-agent-chats.md).
-     * Never for anything the model reads.
+     * Never for anything the model reads. Without the system prompt ([LIST_COLUMNS]).
      */
     @Query(OBSERVE_LISTED)
     fun observeListed(): Flow<List<ConversationEntity>>
@@ -209,6 +213,14 @@ interface MessageDao {
     suspend fun leaf(conversationId: String): String?
 
     /**
+     * Each of the user's chats ([ConversationDao.observeVisible]'s) with its [leaf] message's role and parts, and
+     * nothing else: startup recovery reads only the chats whose last turn may not have finished, instead of every
+     * chat's whole tree. Chats without messages are left out. Read-only. See [ACTIVE_LEAVES].
+     */
+    @Query(ACTIVE_LEAVES)
+    suspend fun activeLeaves(): List<LeafRow>
+
+    /**
      * Messages matching the FTS5 query [match], at most one per chat (its newest match), newest first,
      * each with a snippet of [tokens] tokens where matches sit between U+E000 and U+E001. Read-only.
      * See [SEARCH_MESSAGES].
@@ -366,16 +378,26 @@ interface ScheduledTaskDao {
 }
 
 /**
+ * Every column of `conversations` but the system prompt, read as empty: chat lists (home, Needs you, launcher
+ * shortcuts, Insights) re-run on every message write, and the prompt frozen into each chat is its largest
+ * column. A [ConversationEntity] read this way has `systemPrompt = ""`: anything that builds a request reads
+ * the chat with [ConversationDao.get] or [ConversationDao.observe].
+ */
+const val LIST_COLUMNS = "id, title, providerId, '' AS systemPrompt, createdAt, updatedAt, pinned, modelOverride, effort, planMode, " +
+    "disabledTools, parentConversationId, parentCallId, agentType, agentStatus, hidden, activeLeafId, mcpFirst, projectId, " +
+    "projectMemory, toolDiscovery, chatOnly"
+
+/** [ConversationDao.observeListed]; a constant so its SQL is tested on a real SQLite. */
+const val OBSERVE_LISTED = "SELECT $LIST_COLUMNS FROM conversations WHERE hidden = 0 OR (agentType = 'external-agent' " +
+    "AND EXISTS (SELECT 1 FROM external_agent_chats e WHERE e.conversationId = conversations.id)) ORDER BY pinned DESC, updatedAt DESC"
+
+/**
  * The single-flight claim behind [ScheduledTaskDao.claimRun]: one statement, so two workers starting the
  * same task at once (the schedule and Run now) can't both take it. It succeeds when no run holds the task,
  * when the holder's marker is stale (started at or before [staleBefore]: no worker lives that long), or when
  * [workId] itself holds it without a chat yet (it claimed, then died before sending anything). A claim
  * has no chat (`runConversationId` NULL) until [ScheduledTaskDao.setRunConversation] names one.
  */
-/** [ConversationDao.observeListed]; a constant so its SQL is tested on a real SQLite. */
-const val OBSERVE_LISTED = "SELECT * FROM conversations WHERE hidden = 0 OR (agentType = 'external-agent' " +
-    "AND EXISTS (SELECT 1 FROM external_agent_chats e WHERE e.conversationId = conversations.id)) ORDER BY pinned DESC, updatedAt DESC"
-
 const val CLAIM_RUN = "UPDATE scheduled_tasks SET runWorkId = :workId, runConversationId = NULL, runStartedAt = :now " +
     "WHERE id = :id AND (runWorkId IS NULL OR runStartedAt IS NULL OR runStartedAt <= :staleBefore " +
     "OR (runWorkId = :workId AND runConversationId IS NULL))"
@@ -638,10 +660,23 @@ const val SEARCH_MESSAGES = "SELECT m.id AS messageId, m.conversationId AS conve
 /**
  * The query behind [MessageDao.observeStats]: each message's timing, usage and (since v9) the model that
  * answered, with its parent's time for older replies' speed. Fork copies are left out.
+ *
+ * `+m.seq` keeps the order but stops SQLite reading the whole table in seq order to skip a sort: it reads
+ * only the window through the createdAt index (v24) and sorts that.
  */
 const val MESSAGE_STATS = "SELECT m.conversationId AS conversationId, m.role AS role, m.createdAt AS createdAt, m.usageJson AS usageJson, " +
     "p.createdAt AS parentCreatedAt, m.providerId AS providerId, m.model AS model, m.firstTokenMs AS firstTokenMs, m.totalMs AS totalMs " +
-    "FROM messages AS m LEFT JOIN messages AS p ON p.id = m.parentId WHERE m.createdAt >= :since AND m.copiedFrom IS NULL ORDER BY m.seq"
+    "FROM messages AS m LEFT JOIN messages AS p ON p.id = m.parentId WHERE m.createdAt >= :since AND m.copiedFrom IS NULL ORDER BY +m.seq"
+
+/** [MessageDao.activeLeaves]: the active leaf as [MessageDao.leaf] picks it, the user's chats only. */
+const val ACTIVE_LEAVES = "SELECT c.id AS conversationId, m.role AS role, m.partsJson AS partsJson FROM conversations AS c " +
+    "JOIN messages AS m ON m.conversationId = c.id AND m.id = COALESCE(" +
+    "(SELECT x.id FROM messages AS x WHERE x.id = c.activeLeafId AND x.conversationId = c.id), " +
+    "(SELECT y.id FROM messages AS y WHERE y.conversationId = c.id ORDER BY y.seq DESC LIMIT 1)) " +
+    "WHERE c.hidden = 0"
+
+/** A chat's active leaf message, role and parts only (see [MessageDao.activeLeaves]). Read-only projection. */
+data class LeafRow(val conversationId: String, val role: String, val partsJson: String)
 
 /** An imported chat's id and last update (see [ConversationDao.importedStamps]). Read-only projection. */
 data class ImportedStamp(val id: String, val updatedAt: Long, val pinned: Boolean)

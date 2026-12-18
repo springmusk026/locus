@@ -1,0 +1,62 @@
+package dev.locus.feature.chat
+
+import dev.locus.core.data.repository.WorkspaceEntry
+import dev.locus.core.model.Conversation
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import kotlin.test.assertEquals
+
+/**
+ * Home's recent files ([recentFilesOn]) walk the workspace again only when a chat was written in. Before, every
+ * chat-list emission (a rename, a pin, a helper's status) walked it, once a second at most.
+ */
+class HomeRecentFilesTest {
+    private fun chat(id: String, updatedAt: Long, title: String = "Chat", pinned: Boolean = false) =
+        Conversation(id, title, null, "", 1, updatedAt, pinned)
+
+    private val file = WorkspaceEntry("notes.md", "notes.md", false, 5, 1)
+
+    @Test
+    fun `renames and pins don't walk the workspace, a write in a chat does`() = runTest {
+        val chats = MutableSharedFlow<List<Conversation>>()
+        var walks = 0
+        val shown = mutableListOf<List<WorkspaceEntry>>()
+        backgroundScope.launch { recentFilesOn(chats) { walks++; listOf(file) }.collect { shown += it } }
+        runCurrent()
+
+        chats.emit(listOf(chat("a", 10), chat("b", 5)))
+        advanceTimeBy(1_001)
+        assertEquals(1, walks)
+        // A rename, a pin and a title: the list changes, nobody wrote in a chat.
+        chats.emit(listOf(chat("a", 10, title = "Trip"), chat("b", 5)))
+        advanceTimeBy(1_001)
+        chats.emit(listOf(chat("a", 10, title = "Trip", pinned = true), chat("b", 5)))
+        advanceTimeBy(1_001)
+        chats.emit(listOf(chat("a", 10, title = "Trip", pinned = true), chat("b", 5, title = "Notes")))
+        advanceTimeBy(1_001)
+        assertEquals(1, walks)
+        // The agent wrote in b.
+        chats.emit(listOf(chat("a", 10, title = "Trip", pinned = true), chat("b", 20, title = "Notes")))
+        advanceTimeBy(1_001)
+        assertEquals(2, walks)
+        assertEquals(listOf(emptyList(), listOf(file), listOf(file)), shown)
+    }
+
+    @Test
+    fun `a burst of writes walks once, and a walk that fails shows no files`() = runTest {
+        val chats = MutableSharedFlow<List<Conversation>>()
+        var walks = 0
+        val shown = mutableListOf<List<WorkspaceEntry>>()
+        backgroundScope.launch { recentFilesOn(chats) { walks++; error("unreadable") }.collect { shown += it } }
+        runCurrent()
+
+        repeat(10) { chats.emit(listOf(chat("a", 10L + it))) }
+        advanceTimeBy(1_001)
+        assertEquals(1, walks)
+        assertEquals(listOf(emptyList(), emptyList()), shown)
+    }
+}

@@ -579,6 +579,19 @@ class ConversationRepository @Inject constructor(
 
     fun observeAudit(limit: Int = 500): Flow<List<AuditEntry>> = audit.observeRecent(limit).map { list -> list.map { it.toModel() } }
 
+    /**
+     * The user's chats ([all]'s) whose shown branch ends on a finished reply: an assistant message with no tool
+     * calls and no compaction checkpoint. Startup recovery has nothing to do in them, so it skips reading their
+     * whole tree; it reads only the last message of each chat here. A chat whose last message can't be decoded
+     * isn't in the set, so it's read in full as before.
+     */
+    suspend fun settledChats(): Set<String> = messages.activeLeaves().mapNotNullTo(HashSet()) { leaf ->
+        leaf.conversationId.takeIf {
+            leaf.role == Role.ASSISTANT.name && runCatching { json.decodeFromString(partsSerializer, leaf.partsJson) }.getOrNull()
+                ?.none { it is Part.ToolCall || it is Part.Checkpoint } == true
+        }
+    }
+
     internal companion object {
         val json = Json { ignoreUnknownKeys = true; classDiscriminator = "kind" }
         val partsSerializer = ListSerializer(Part.serializer())

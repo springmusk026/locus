@@ -305,6 +305,48 @@ class StartupRecoveryTest {
     }
 
     @Test
+    fun `startup reads in full only the chats whose last turn may not have finished`() = runTest {
+        val g = graph()
+        // Fifty chats that ended on a finished reply, as most do.
+        repeat(50) { i ->
+            val chat = g.conversations.create(ScriptedProvider.config.id).id
+            g.conversations.appendUserMessage(chat, "hello $i")
+            g.conversations.append(assistant(chat, "r$i", Part.Text("Hello.")))
+        }
+        val cut = g.cutOffChat()
+        // Killed before the model answered at all.
+        val unanswered = g.conversations.create(ScriptedProvider.config.id).id
+        g.conversations.appendUserMessage(unanswered, "what's the weather")
+        val before = g.database.treeRowReads
+        val runner = g.runner
+        runCurrent()
+
+        // Only the cut-off chat's two messages and the unanswered chat's one (all 103 were read before).
+        assertEquals(3, g.database.treeRowReads - before)
+        assertRecoveredFirst(g.conversations.history(cut))
+        assertTrue(runner.states.value.getValue(cut).interrupted)
+        assertTrue(runner.states.value.getValue(unanswered).interrupted)
+        assertEquals(1, runner.states.value.count { it.value.interrupted && it.key != unanswered })
+    }
+
+    @Test
+    fun `a chat ending on a compaction checkpoint or a tool result is still recovered`() = runTest {
+        val g = graph()
+        val compacted = g.cutOffChat("c")
+        g.conversations.append(assistant(compacted, "cp", Part.Checkpoint("Listed files so far.", 2)))
+        val answered = g.conversations.create(ScriptedProvider.config.id).id
+        g.conversations.appendUserMessage(answered, "list the files")
+        g.conversations.append(assistant(answered, "a1", Part.ToolCall("k1", "list_files", "{}")))
+        g.conversations.append(Message("t1", answered, Role.TOOL, listOf(Part.ToolResult("k1", "list_files", "notes.md")), clock++))
+        val runner = g.runner
+        runCurrent()
+
+        assertTrue(runner.states.value.getValue(compacted).interrupted)
+        assertTrue(runner.states.value.getValue(answered).interrupted)
+        assertTrue(g.database.messageRows.any { it.conversationId == compacted && it.role == Role.TOOL.name && "k1c" in it.partsJson })
+    }
+
+    @Test
     fun `an imported chat is left as it is`() = runTest {
         val g = TestGraph(backgroundScope)
         val chat = g.importChat(ChatImportSource.CLAUDE, "abc", "Notes", listOf("Hi", "Hello"))
