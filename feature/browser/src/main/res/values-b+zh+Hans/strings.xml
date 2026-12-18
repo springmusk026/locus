@@ -45,6 +45,11 @@
     <string name="browser_tabs_close">关闭标签页</string>
     <string name="browser_dialog_title">%1$s 提示</string>
     <string name="browser_dialog_this_page">此页面</string>
+    <string name="browser_dialog_title_embedded">%1$s 上的嵌入页面提示</string>
+    <string name="browser_dialog_title_embedded_unknown">嵌入页面提示</string>
+    <string name="browser_download_refused_no_write">未保存 %1$s。聊天中的浏览器只在其智能体可以修改文件时保存下载。如需自行下载，请打开“工作区”，然后打开“浏览器”。</string>
+    <string name="browser_download_refused_too_big">未保存 %1$s。超过 %2$s 的下载不会保存。</string>
+    <string name="browser_download_refused_limit">未保存 %1$s。此浏览器发起的下载过多，请几分钟后重试。</string>
     <string name="browser_dialog_ok">确定</string>
     <string name="browser_dialog_answer">回答</string>
     <string name="browser_clear_title">清除浏览数据？</string>

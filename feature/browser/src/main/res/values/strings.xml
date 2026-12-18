@@ -62,6 +62,11 @@
     <!-- A page's confirm() or prompt() -->
     <string name="browser_dialog_title">%1$s says</string>
     <string name="browser_dialog_this_page">This page</string>
+    <string name="browser_dialog_title_embedded">An embedded page at %1$s says</string>
+    <string name="browser_dialog_title_embedded_unknown">An embedded page says</string>
+    <string name="browser_download_refused_no_write">Didn\'t save %1$s. A chat\'s browser saves downloads only while its agent may change files. To download it yourself, open Workspace, then Browser.</string>
+    <string name="browser_download_refused_too_big">Didn\'t save %1$s. Downloads over %2$s aren\'t saved.</string>
+    <string name="browser_download_refused_limit">Didn\'t save %1$s. This browser started too many downloads; try again in a few minutes.</string>
     <string name="browser_dialog_ok">OK</string>
     <string name="browser_dialog_answer">Answer</string>
 
