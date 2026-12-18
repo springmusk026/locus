@@ -15,6 +15,15 @@ android {
     }
 }
 
+// core:data keeps its engine modules to itself, so this module's compile classpath no longer sees the newer
+// androidx versions they bring and would fall back to the older ones app-update and Hilt ask for. Compile
+// against the versions that ship (each component's runtime classpath, unit tests included), as before.
+androidComponents {
+    onVariants { variant ->
+        variant.components.forEach { it.compileConfiguration.shouldResolveConsistentlyWith(it.runtimeConfiguration) }
+    }
+}
+
 dependencies {
     implementation(projects.core.data)
     // Not in gradle/libs.versions.toml on purpose: F-Droid's scanner reads version catalogs, and its
