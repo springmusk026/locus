@@ -83,6 +83,23 @@ class OnboardingScreenshots : ScreenshotTest() {
     @Test
     fun privacy() = snap("onboarding-privacy", heightDp = 1700, content = screen(vm(graph(), Step.Privacy)))
 
+    /** Setup run again over hand-tuned permissions: "Keep my current permissions" first and selected (#552). */
+    @Test
+    fun privacyCustom() {
+        val vm = vm(graph(AppSettings(toolPolicies = mapOf("run_command" to dev.locus.core.model.ToolPolicy.ALLOW, "browser_open" to dev.locus.core.model.ToolPolicy.ASK))), Step.Privacy)
+        settle { vm.permissionsLoaded }
+        snap("onboarding-privacy-custom", heightDp = 1900, content = screen(vm))
+    }
+
+    /** A profile picked over them says it replaces them. */
+    @Test
+    fun privacyCustomReplaced() {
+        val vm = vm(graph(AppSettings(toolPolicies = mapOf("run_command" to dev.locus.core.model.ToolPolicy.ALLOW))), Step.Privacy)
+        settle { vm.permissionsLoaded }
+        vm.pickProfile(PermissionProfile.Balanced)
+        snap("onboarding-privacy-custom-replaced", heightDp = 1900, content = screen(vm))
+    }
+
     @Test
     fun privacyAgreed() {
         val vm = vm(graph(), Step.Privacy)

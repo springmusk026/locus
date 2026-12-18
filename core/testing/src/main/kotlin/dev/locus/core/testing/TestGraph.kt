@@ -144,7 +144,7 @@ class TestGraph(
     var stdioLauncher: StdioLauncher = StdioLauncher { linux.startPiped(it.command, it.env); error("unreachable") }
     val localMcp = LocalMcpServers({ stdioLauncher.launch(it) }, secretResolver, scope, linux.redactor)
     /** Which address each connector key was saved for, in the vault. */
-    val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home)
+    val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home, io)
     /** The approved MCP tool definitions, in [settingsStore]. */
     val mcpPins = dev.locus.core.data.mcp.McpToolPinStore(settingsStore, database.conversationDao)
     val mcp = McpClients(home, secretResolver, mcpSignIn, localMcp, okhttp3.OkHttpClient(), keyOrigins, mcpPins)
@@ -259,7 +259,7 @@ class TestGraph(
     /** Deletes temporary chats when they're left (docs/design/temporary-chats.md). */
     val temporaryChats: dev.locus.core.data.repository.TemporaryChats by lazy {
         dev.locus.core.data.repository.TemporaryChats(
-            database.conversationDao, database.messageDao, database.usageEventDao, database.auditDao, conversations, runner, workspace, scope,
+            database.conversationDao, database.messageDao, conversations, runner, workspace, scope,
         )
     }
 

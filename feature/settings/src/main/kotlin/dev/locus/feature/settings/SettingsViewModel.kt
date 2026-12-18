@@ -38,8 +38,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** An imported GGUF model in Settings: [ramWarning] when this phone is short of memory for it, [tooLarge] when it can't load at all. */
@@ -340,8 +342,35 @@ class SettingsViewModel @Inject constructor(
      * [apiKey] null keeps the stored key; empty removes it. [network] holds new header values and proxy
      * credentials. [backupKeys] works like [apiKey], for the backup keys (commas or new lines between them).
      */
-    fun saveProvider(config: ProviderConfig, apiKey: String?, network: NetworkSecretEdits = NetworkSecretEdits(), backupKeys: String? = null) =
-        viewModelScope.launch { settings.saveProvider(config, apiKey, network, backupKeys) }
+    fun saveProvider(
+        config: ProviderConfig,
+        apiKey: String?,
+        network: NetworkSecretEdits = NetworkSecretEdits(),
+        backupKeys: String? = null,
+        /** After the save, check the provider with a request that costs nothing and report it on [providerChecks] (#553). */
+        check: Boolean = false,
+    ) = viewModelScope.launch {
+        settings.saveProvider(config, apiKey, network, backupKeys)
+        if (!check) return@launch
+        // The saved config: what the check sends to is what was just stored, with its saved key.
+        val saved = settings.current().providers.firstOrNull { it.id == config.id } ?: config
+        val result = if (!ProviderCheck.checks(saved)) {
+            ProviderCheck.Saved
+        } else {
+            // A host that takes the connection and never answers isn't left spinning: that's unreachable too.
+            withTimeoutOrNull(PROVIDER_CHECK_TIMEOUT_MS) {
+                // [ProviderCheck.of] rethrows cancellation, the timeout's included.
+                runCatching { ProviderCheck.Works(settings.checkProvider(saved)) }.getOrElse(ProviderCheck::of)
+            } ?: ProviderCheck.Unreachable
+        }
+        // Through the view model, so a rotation during the check doesn't lose the message.
+        checks.send(ProviderSaved(saved.name, result))
+    }
+
+    private val checks = kotlinx.coroutines.channels.Channel<ProviderSaved>(kotlinx.coroutines.channels.Channel.BUFFERED)
+
+    /** How each provider saved with `check = true` answered, once, for the screen's message. */
+    val providerChecks: kotlinx.coroutines.flow.Flow<ProviderSaved> = checks.receiveAsFlow()
 
     /** The backup models, in order. */
     fun setFallbackModels(models: List<dev.locus.core.model.ModelRef>) = viewModelScope.launch { settings.setFallbackModels(models) }

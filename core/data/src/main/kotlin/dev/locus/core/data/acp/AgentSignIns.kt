@@ -108,24 +108,39 @@ class AgentSignIns internal constructor(
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
     private var job: Job? = null
-    @Volatile private var process: LoginProcess? = null
-    @Volatile private var tty = false
 
-    /** The question last answered: it stays on screen in the output until the command prints more. */
-    @Volatile private var answered: String? = null
+    /**
+     * One sign-in's own state: its login program and what the output reader needs. Each start makes a new one, so a
+     * sign-in that's ending (its login stopping, its reader taking the last output) never touches the next one's (#567).
+     */
+    private class Login(val agentId: String) {
+        @Volatile var process: LoginProcess? = null
+        @Volatile var tty = false
 
-    /** The pasted code, kept out of the output shown when it fails (a terminal echoes what's typed). */
-    @Volatile private var pasted: String? = null
+        /** The question last answered: it stays on screen in the output until the command prints more. */
+        @Volatile var answered: String? = null
 
-    /** How much output there has been, and how much there was when the code was pasted. */
-    @Volatile private var total = 0L
-    @Volatile private var pasteMark = 0L
+        /** The pasted code, kept out of the output shown when it fails (a terminal echoes what's typed). */
+        @Volatile var pasted: String? = null
 
-    /** The output since the code was pasted, without the code itself (a terminal echoes it). */
-    private fun sincePaste(all: String): String {
-        val n = (total - pasteMark).coerceIn(0L, all.length.toLong()).toInt()
-        val tail = all.takeLast(n)
-        return pasted?.let { tail.replace(it, "") } ?: tail
+        /** How much output there has been, and how much there was when the code was pasted. */
+        @Volatile var total = 0L
+        @Volatile var pasteMark = 0L
+
+        /** The output since the code was pasted, without the code itself (a terminal echoes it). */
+        fun sincePaste(all: String): String {
+            val n = (total - pasteMark).coerceIn(0L, all.length.toLong()).toInt()
+            val tail = all.takeLast(n)
+            return pasted?.let { tail.replace(it, "") } ?: tail
+        }
+    }
+
+    /** The sign-in [current] shows; pasted codes and answers go to its login. */
+    @Volatile private var login: Login? = null
+
+    /** Changes [current] only while it's [mine]'s: a sign-in that was replaced leaves the new one's state alone. */
+    private fun updateFor(mine: Login, change: (AgentSignIn) -> AgentSignIn) {
+        synchronized(this) { if (login === mine) _current.update { s -> s?.takeIf { it.agentId == mine.agentId }?.let(change) ?: s } }
     }
 
     /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
@@ -142,22 +157,30 @@ class AgentSignIns internal constructor(
     fun start(spec: ExternalAgentSpec) {
         val login = spec.login ?: return
         if (_current.value?.let { it.running && it.agentId == spec.id } == true) return
-        job?.cancel()
-        _current.value = AgentSignIn(spec.id)
+        val previous = job
+        previous?.cancel()
+        val mine = Login(spec.id)
+        synchronized(this) {
+            this.login = mine
+            _current.value = AgentSignIn(spec.id)
+        }
         val key = RUN_KEY + spec.id
         job = scope.launch {
             runs(key, true)
             try {
-                run(spec, login)
+                // The sign-in this one replaces ends first, its login stopped and its output read to the end (#567).
+                previous?.join()
+                run(spec, login, mine, this)
             } catch (e: CancellationException) {
-                _current.update { s -> s?.takeIf { it.agentId == spec.id }?.copy(phase = AgentSignIn.Phase.Cancelled) ?: s }
+                updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Cancelled) }
                 throw e
             } catch (e: LinuxNotInstalledException) {
-                fail(spec.id, e.message.orEmpty())
+                fail(mine, e.message.orEmpty())
             } finally {
                 withContext(NonCancellable) {
-                    process?.stop()
-                    process = null
+                    // Its own login, never the one a newer sign-in started. Its output reader, a child of this job, then
+                    // ends with the output.
+                    mine.process?.stop()
                     runs(key, false)
                     _changes.update { it + 1 }
                 }
@@ -168,22 +191,24 @@ class AgentSignIns internal constructor(
     /** Sends a code pasted from the vendor's page to the command waiting for it. */
     fun submit(code: String) {
         val text = code.trim().takeIf { it.isNotEmpty() && '\n' !in it }
-        val p = process
+        val mine = login
+        val p = mine?.process
         if (text == null || p == null || _current.value?.phase != AgentSignIn.Phase.Waiting) return
         // A terminal (tty) reads Enter as a carriage return; a pipe as a line end.
-        scope.launch(Dispatchers.IO) { runCatching { p.write(text + if (tty) "\r" else "\n") } }
-        pasted = text
-        pasteMark = total
-        _current.update { it?.copy(submitted = true, refused = false) }
+        scope.launch(Dispatchers.IO) { runCatching { p.write(text + if (mine.tty) "\r" else "\n") } }
+        mine.pasted = text
+        mine.pasteMark = mine.total
+        updateFor(mine) { it.copy(submitted = true, refused = false) }
     }
 
     /** Answers the yes/no question the command is waiting on ([LoginPrompt.question]). */
     fun answer(yes: Boolean) {
-        val p = process ?: return
+        val mine = login
+        val p = mine?.process ?: return
         if (_current.value?.prompt?.question == null) return
-        scope.launch(Dispatchers.IO) { runCatching { p.write((if (yes) "y" else "n") + if (tty) "\r" else "\n") } }
-        answered = _current.value?.prompt?.question
-        _current.update { it?.copy(prompt = it.prompt.copy(question = null)) }
+        scope.launch(Dispatchers.IO) { runCatching { p.write((if (yes) "y" else "n") + if (mine.tty) "\r" else "\n") } }
+        mine.answered = _current.value?.prompt?.question
+        updateFor(mine) { it.copy(prompt = it.prompt.copy(question = null)) }
     }
 
     /** Cancel: stops the command. */
@@ -207,23 +232,20 @@ class AgentSignIns internal constructor(
         return signedIn(spec) != true
     }
 
-    private suspend fun run(spec: ExternalAgentSpec, login: AgentLogin) {
+    /** [spec]'s login as [mine], its output read by a child of [owner], the sign-in's job (which so ends only once the output has). */
+    private suspend fun run(spec: ExternalAgentSpec, login: AgentLogin, mine: Login, owner: CoroutineScope) {
         val before = signedIn(spec)
-        tty = login.tty
-        answered = null
-        pasted = null
-        total = 0L
-        pasteMark = 0L
+        mine.tty = login.tty
         val p = launcher.start(spec.onPhone(login.shellCommand()), login.env)
-        process = p
+        mine.process = p
         val text = StringBuilder()
-        val reader = scope.launch(Dispatchers.IO) { pump(p.output, spec.id, text) }
+        val reader = owner.launch(Dispatchers.IO) { pump(p.output, mine, text) }
         val outcome = withTimeoutOrNull(limitMs) {
             while (isActive) {
                 p.exitCode()?.let { return@withTimeoutOrNull it }
                 // Polled only when it wasn't signed in before: a login that leaves the old file in place until it ends can't be told apart.
                 if (before == false && signedIn(spec) == true) {
-                    _current.update { it?.copy(phase = AgentSignIn.Phase.Verifying) }
+                    updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Verifying) }
                     // The file is there: give the command a moment to finish by itself, then it's done either way.
                     withTimeoutOrNull(exitGraceMs) { while (p.exitCode() == null) delay(POLL_EXIT_MS) }
                     return@withTimeoutOrNull 0
@@ -235,20 +257,20 @@ class AgentSignIns internal constructor(
         // Let the reader take the last of the output before it's judged.
         withTimeoutOrNull(READ_GRACE_MS) { reader.join() }
         reader.cancel()
-        val output = LoginOutput.clean(synchronized(text) { text.toString() }).let { o -> pasted?.let { o.replace(it, "…") } ?: o }.trim().takeLast(OUTPUT_CHARS)
-        _current.update { it?.copy(output = output) }
+        val output = LoginOutput.clean(synchronized(text) { text.toString() }).let { o -> mine.pasted?.let { o.replace(it, "…") } ?: o }.trim().takeLast(OUTPUT_CHARS)
+        updateFor(mine) { it.copy(output = output) }
         when (outcome) {
-            null -> fail(spec.id, "", timedOut = true)
+            null -> fail(mine, "", timedOut = true)
             0 -> {
-                _current.update { it?.copy(phase = AgentSignIn.Phase.Verifying) }
-                if (signedIn(spec) == false) fail(spec.id, LoginOutput.headline(output)) else _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) }
+                updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Verifying) }
+                if (signedIn(spec) == false) fail(mine, LoginOutput.headline(output)) else updateFor(mine) { it.copy(phase = AgentSignIn.Phase.SignedIn) }
             }
             // "error: Already logged in, please logout with kiro-cli logout first" (Kiro): the sign-in is there, whatever Locus's check said.
-            else -> if (LoginOutput.alreadySignedIn(output)) _current.update { it?.copy(phase = AgentSignIn.Phase.SignedIn) } else fail(spec.id, LoginOutput.headline(output), outcome, crash = LoginOutput.crashSignal(output))
+            else -> if (LoginOutput.alreadySignedIn(output)) updateFor(mine) { it.copy(phase = AgentSignIn.Phase.SignedIn) } else fail(mine, LoginOutput.headline(output), outcome, crash = LoginOutput.crashSignal(output))
         }
     }
 
-    private fun pump(input: InputStream, agentId: String, text: StringBuilder) {
+    private fun pump(input: InputStream, mine: Login, text: StringBuilder) {
         val chunk = ByteArray(BUFFER)
         runCatching {
             while (true) {
@@ -256,20 +278,18 @@ class AgentSignIns internal constructor(
                 if (n < 0) break
                 val all = synchronized(text) {
                     text.append(String(chunk, 0, n, Charsets.UTF_8))
-                    total += n
+                    mine.total += n
                     if (text.length > KEEP_CHARS) text.delete(0, text.length - KEEP_CHARS)
                     text.toString()
                 }
-                val prompt = LoginOutput.read(all).let { p -> if (p.question != null && p.question == answered) p.copy(question = null) else p }
-                _current.update { s -> if (s != null && s.takesOutput(agentId)) s.seen(prompt) { LoginOutput.refused(sincePaste(all)) } else s }
+                val prompt = LoginOutput.read(all).let { p -> if (p.question != null && p.question == mine.answered) p.copy(question = null) else p }
+                updateFor(mine) { s -> if (s.takesOutput(mine.agentId)) s.seen(prompt) { LoginOutput.refused(mine.sincePaste(all)) } else s }
             }
         }
     }
 
-    private fun fail(agentId: String, message: String, code: Int? = null, timedOut: Boolean = false, crash: String? = null) {
-        _current.update { s ->
-            s?.takeIf { it.agentId == agentId }?.copy(phase = AgentSignIn.Phase.Failed(if (timedOut) TIMED_OUT else message, code, crash)) ?: s
-        }
+    private fun fail(mine: Login, message: String, code: Int? = null, timedOut: Boolean = false, crash: String? = null) {
+        updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Failed(if (timedOut) TIMED_OUT else message, code, crash)) }
     }
 
     companion object {

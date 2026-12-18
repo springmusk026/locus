@@ -242,6 +242,13 @@ class SettingsRepository @Inject constructor(
         )
     }
 
+    /** Forgets the "Allow for this chat" approvals of every chat in [conversationIds] (a chat deleted with its helpers), in one write. */
+    suspend fun forgetChatApprovals(conversationIds: Collection<String>) {
+        val ids = conversationIds.toSet()
+        if (ids.isEmpty()) return
+        store.updateData { s -> s.copy(rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids }) }
+    }
+
     /** Settings → Phone: the calendar Locus may change (docs/design/phone-integrations.md). */
     suspend fun setPhone(transform: (dev.locus.core.model.PhoneSettings) -> dev.locus.core.model.PhoneSettings) =
         store.updateData { it.copy(phone = transform(it.phone)) }
@@ -418,6 +425,9 @@ class SettingsRepository @Inject constructor(
 
     /** Models the provider offers; [apiKey] null uses the saved key (or the ChatGPT sign-in). */
     suspend fun listModels(config: ProviderConfig, apiKey: String?): List<dev.locus.core.llm.RemoteModel> = access.listModels(config, apiKey)
+
+    /** Checks saved provider [config]'s key without spending anything ([ProviderAccess.checkKey]); how many models it lists. */
+    suspend fun checkProvider(config: ProviderConfig): Int = access.checkKey(config)
 
     /**
      * Whether new chats reach integration [id] through its MCP server when one works ([useMcp]), or keep

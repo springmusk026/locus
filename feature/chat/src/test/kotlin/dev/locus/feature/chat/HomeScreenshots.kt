@@ -226,6 +226,18 @@ class HomeScreenshots : ScreenshotTest() {
         Home(ConversationsUiState.Ready(rows = emptyList(), hasProvider = false))
     }
 
+    /** No provider, but chats from before and an agent chat: all still listed, under the card (#551). */
+    @Test
+    fun homeNoProviderChats() = snap("home-no-provider-chats", heightDp = 1500) {
+        Home(ready.copy(hasProvider = false, defaultModel = null, counts = ready.counts.copy(latestResult = null)))
+    }
+
+    /** Deleting one working chat from its menu: named, and says it's stopped first (#555). */
+    @Test
+    fun deleteOneWorking() = snap("home-delete-one-working", heightDp = 600) {
+        DeleteChatsSheet(deletePlan(listOf(rows[0])), onConfirm = {}, onDismiss = {}, chatTitle = rows[0].conversation.title)
+    }
+
     @Test
     fun homeLoading() = snap("home-loading") { Home(ConversationsUiState.Loading) }
 

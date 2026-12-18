@@ -239,7 +239,12 @@ class ScheduledRun @Inject constructor(
                     eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.STOPPED, "Stopped: the task was turned off.") }
                     tasks.clearMarker(taskId, workId)
                 } else {
-                    val summary = "Stopped by Android (${stopReasonText(reason)}). It runs again at its next time; the chat has what it found so far."
+                    // An event's run isn't run again (its retry finds the prompt sent): no "next time" for it.
+                    val summary = if (eventId == null) {
+                        "Stopped by Android (${stopReasonText(reason)}). It runs again at its next time; the chat has what it found so far."
+                    } else {
+                        "Stopped by Android (${stopReasonText(reason)}). The chat has what it found so far."
+                    }
                     tasks.recordRun(taskId, conversation.id, summary, TaskRunOutcome.STOPPED)
                     eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.STOPPED, summary) }
                     notify(titleText(task.title, TaskRunOutcome.STOPPED), withReceipt(summary, conversation.id), conversation.id)
@@ -281,11 +286,23 @@ class ScheduledRun @Inject constructor(
     /** [taskId]'s task while it exists and is turned on, as it is now; null otherwise. */
     suspend fun enabledTask(taskId: String): dev.locus.core.database.ScheduledTaskEntity? = tasks.get(taskId)?.takeIf { it.enabled }
 
-    /** Records a run whose prompt went out but whose end was never recorded (the process died), and tells the user. */
+    /**
+     * Records a run whose prompt went out but whose end was never recorded (the process died), and tells the user. A
+     * run an event started gets its outcome on the event too, so the trigger's history doesn't say Running forever,
+     * and its words don't promise a next time: an event doesn't come again (#564).
+     */
     private suspend fun closeInterrupted(taskId: String, title: String, marker: RunMarker, notify: ((EngineText, String, String) -> Unit)?) {
-        val task = tasks.get(taskId) ?: return
-        if (task.lastConversationId == marker.conversationId) return // Its stop was recorded already.
-        val summary = "Stopped: Locus was closed before the run finished. It runs again at its next time; the chat has what it found so far."
+        val event = tasks.openEventRun(marker.conversationId)
+        val task = tasks.get(taskId)
+        if (task?.lastConversationId == marker.conversationId) {
+            // The run's end was recorded on the task, and the process died before it reached the event: the event gets it.
+            val ended = task.lastOutcome?.let { o -> TaskRunOutcome.entries.firstOrNull { it.name == o } } ?: TaskRunOutcome.STOPPED
+            event?.let { tasks.recordEventRun(it.id, marker.conversationId, ended, task.lastSummary) }
+            return
+        }
+        event?.let { tasks.recordEventRun(it.id, marker.conversationId, TaskRunOutcome.STOPPED, INTERRUPTED_EVENT_SUMMARY) }
+        if (task == null) return
+        val summary = if (event != null) INTERRUPTED_EVENT_SUMMARY else INTERRUPTED_SUMMARY
         tasks.recordRun(taskId, marker.conversationId, summary, TaskRunOutcome.STOPPED)
         notify?.invoke(titleText(title, TaskRunOutcome.STOPPED), summary, marker.conversationId)
     }
@@ -335,6 +352,12 @@ class ScheduledRun @Inject constructor(
 
         /** What a run the user took over records and, if they left Locus, notifies. */
         const val TAKEN_OVER_SUMMARY = "Stopped: you took over in the chat, so the run stopped after its last step. It runs again at its next time."
+
+        /** A run Locus was closed in the middle of (the process died), recorded when its work next starts. */
+        const val INTERRUPTED_SUMMARY = "Stopped: Locus was closed before the run finished. It runs again at its next time; the chat has what it found so far."
+
+        /** [INTERRUPTED_SUMMARY] for a run an event started: an event doesn't come again, so there's no next time. */
+        const val INTERRUPTED_EVENT_SUMMARY = "Stopped: Locus was closed before the run finished. The chat has what it found so far."
 
         /** A marker older than this was left by a run that died: no worker lives past ten minutes. */
         val MARKER_STALE: Duration = 15.minutes

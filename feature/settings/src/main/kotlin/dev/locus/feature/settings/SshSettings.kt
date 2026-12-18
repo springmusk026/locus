@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -108,9 +109,9 @@ private fun SshHostEditor(
     var user by rememberSaveable { mutableStateOf(initial.user) }
     var method by rememberSaveable { mutableStateOf(initial.authMethod) }
     // One field per method, so a password typed before switching to a key doesn't carry over.
-    var privateKey by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passphrase by rememberSaveable { mutableStateOf("") }
+    var privateKey by rememberTypedSecret("ssh-key:${initial.id}")
+    var password by rememberTypedSecret("ssh-password:${initial.id}")
+    var passphrase by rememberTypedSecret("ssh-passphrase:${initial.id}")
     var fingerprint by rememberSaveable { mutableStateOf(initial.fingerprint) }
     var checking by remember { mutableStateOf(false) }
     var probeError by remember { mutableStateOf<String?>(null) }
@@ -179,7 +180,7 @@ private fun SshHostEditor(
     }
 }
 
-/** Keeps the host being edited across a rotation (its secrets are the editor's own saved fields). */
+/** Keeps the host being edited across a rotation; its secrets stay in memory only ([rememberTypedSecret]). */
 internal val SshHostSaver = listSaver<SshHost?, Any>(
     save = { host -> if (host == null) emptyList() else listOf(host.id, host.alias, host.host, host.port, host.user, host.auth, host.fingerprint) },
     restore = { v -> if (v.isEmpty()) null else SshHost(v[0] as String, v[1] as String, v[2] as String, v[3] as Int, v[4] as String, v[5] as String, v[6] as String) },

@@ -14,9 +14,12 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import dev.locus.core.model.UsageSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -120,8 +123,10 @@ class HelperModel @Inject constructor(
             ?.let { if (quick) quick(it) else it }
             ?.copy(maxOutputTokens = maxOutputTokens) ?: return null
         if (access.missing(provider) != null) return null
-        return runCatching {
-            withTimeout(timeoutMs) {
+        // The helper's own time limit gives null; the caller being cancelled (a side question closed, Stop) is rethrown, not
+        // taken for a failed request (#567). Anything else that fails the request is null, as before.
+        val answer = runCatching {
+            withTimeoutOrNull(timeoutMs) {
                 val startedAt = System.currentTimeMillis()
                 val message = Message(UUID.randomUUID().toString(), "helper", Role.USER, listOf(Part.Text(prompt)), startedAt)
                 val turn = access.chatModel(provider)
@@ -132,7 +137,9 @@ class HelperModel @Inject constructor(
                 usage.record(source, conversationId, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
                 turn.text.trim()
             }
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        if (answer.exceptionOrNull() is CancellationException) currentCoroutineContext().ensureActive()
+        return answer.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     companion object {
