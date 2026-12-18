@@ -172,21 +172,22 @@ class ViewImage(private val ws: Workspace, private val preparer: ImagePreparer, 
     }
 
     /**
-     * The image's bytes from [input], at most [ImageFiles.MAX_SOURCE_BYTES]: the type is checked on the first
-     * bytes before the rest is read. One array sized for [length] (the file can still grow, then it's refused).
+     * The image's bytes from [input], at most [ImageFiles.MAX_SOURCE_BYTES], or null when the first bytes aren't an
+     * image (the rest isn't read then). One array sized for [length]; a file that grew past the cap is refused.
      */
-    private fun readImage(input: java.io.InputStream, shownPath: String, length: Long): ByteArray {
+    private fun readImage(input: java.io.InputStream, shownPath: String, length: Long): ByteArray? {
         var buffer = ByteArray(minOf(maxOf(length, ImageFiles.HEAD_BYTES.toLong()), ImageFiles.MAX_SOURCE_BYTES).toInt() + 1)
         var n = 0
-        while (true) {
-            if (n == buffer.size) {
-                if (n > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, length.coerceAtLeast(n.toLong()))
-                buffer = buffer.copyOf(minOf(buffer.size.toLong() * 2, ImageFiles.MAX_SOURCE_BYTES + 1).toInt())
-            }
+        var sniffed = false
+        while (n <= ImageFiles.MAX_SOURCE_BYTES) {
+            if (n == buffer.size) buffer = buffer.copyOf(minOf(buffer.size.toLong() * 2, ImageFiles.MAX_SOURCE_BYTES + 1).toInt())
             val read = input.read(buffer, n, buffer.size - n)
             if (read < 0) break
             n += read
-            if (n >= ImageFiles.HEAD_BYTES && n - read < ImageFiles.HEAD_BYTES && ImageFiles.sniff(buffer.copyOf(ImageFiles.HEAD_BYTES)) == null) throw notImage(shownPath)
+            if (!sniffed && n >= ImageFiles.HEAD_BYTES) {
+                sniffed = true
+                if (ImageFiles.sniff(buffer.copyOf(ImageFiles.HEAD_BYTES)) == null) return null
+            }
         }
         if (n > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, length.coerceAtLeast(n.toLong()))
         return if (n == buffer.size) buffer else buffer.copyOf(n)
@@ -208,7 +209,7 @@ class ViewImage(private val ws: Workspace, private val preparer: ImagePreparer, 
             if (file.length() > ImageFiles.MAX_SOURCE_BYTES) throw tooLarge(shownPath, file.length())
             // One open, never through a link (#592): the type is checked on the first bytes, before the
             // rest is read, so what is sent is the file whose type was checked.
-            shownPath to ws.read(file) { input -> readImage(input, shownPath, file.length()) }
+            shownPath to (ws.read(file) { input -> readImage(input, shownPath, file.length()) } ?: throw notImage(shownPath))
         }
         val mime = ImageFiles.sniff(bytes.copyOf(minOf(bytes.size, ImageFiles.HEAD_BYTES))) ?: throw notImage(display)
         val prepared = preparer.prepare(bytes, mime)
