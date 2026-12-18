@@ -455,6 +455,9 @@ class AgentRunner @Inject constructor(
     /** Runs keeping the app busy: chats' turns plus background helpers that outlive them. */
     val activeCount: Int get() = jobs.values.count { it !in quietJobs } + subagents.engine.activeCount
 
+    /** Ticks when a background helper starts or its result comes in: [activeCount] changed, though [states] may not have (#534). */
+    val helpersActive: kotlinx.coroutines.flow.StateFlow<Int> get() = subagents.engine.active
+
     /**
      * Completed once startup recovery ([recoverInterrupted]) has ended, however it ended. Everything that touches a
      * transcript waits for it first (a run, a scheduled run, a branch switch, Rewind, a summary, an approved

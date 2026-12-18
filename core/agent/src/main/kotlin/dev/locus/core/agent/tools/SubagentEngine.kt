@@ -384,6 +384,17 @@ class SubagentEngine(
 
     val activeCount: Int get() = runs.values.count { !it.result.isCompleted }
 
+    private val _active = MutableStateFlow(0)
+
+    /**
+     * [activeCount] as it changes: when a helper starts, and when its result is in, which is after its last state change
+     * ([states] says nothing then), so the foreground service learns that the last helper ended (#534).
+     */
+    val active: StateFlow<Int> = _active.asStateFlow()
+
+    /** Counted again after a run was added or finished; under a lock, so an older count never lands after a newer one. */
+    private fun recount() = synchronized(_active) { _active.value = activeCount }
+
     fun activeFor(parentConversationId: String): Int = runs.values.count { it.parentId == parentConversationId && !it.result.isCompleted }
 
     fun profile(type: String): AgentProfile? = backend.profile(type.trim().lowercase())
@@ -460,6 +471,7 @@ class SubagentEngine(
             _states.update { it + (agentId to state) }
             ChildRun(profile, prepared, runInBackground, state, fork = fork, limits = ctx.run).also { runs[agentId] = it }
         }
+        recount()
         backend.changed()
         return start(run, ctx, "Started")
     }
@@ -590,6 +602,7 @@ class SubagentEngine(
             )
                 .also { runs[id] = it }
         }
+        recount()
         backend.changed()
         return start(run, ctx, "Continued")
     }
@@ -866,6 +879,7 @@ class SubagentEngine(
         val result = ChildResult(status, wrapped)
         run.finishedSeq = finishOrder.incrementAndGet()
         run.result.complete(result)
+        recount()
         if (run.background && !run.reported) backend.backgroundFinished(run.parentId)
         return result
     }

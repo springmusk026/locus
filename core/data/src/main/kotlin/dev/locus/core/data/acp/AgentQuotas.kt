@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxNotInstalledException
+import dev.locus.core.linux.PipedLife
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -374,7 +375,8 @@ private class LinuxQuotaRunner(private val linux: LinuxEnvironment) : QuotaRunne
         val process = linux.startPiped(command, emptyMap())
         val text = StringBuilder()
         try {
-            withContext(Dispatchers.IO) {
+            // A quota check cancelled meanwhile stops the program at once, rather than when its time runs out (#533).
+            PipedLife.readStoppable(stop = { linux.stopPiped(process) }) {
                 runCatching {
                     process.outputStream.write(input.toByteArray(Charsets.UTF_8))
                     process.outputStream.flush()

@@ -239,47 +239,10 @@ object MemoryTidy {
         var applied = 0
         val skipped = mutableListOf<String>()
         accepted.forEach { p ->
-            if (p is Proposal.New) {
-                // A new note never replaces one: if a note of that name was saved meanwhile, it is skipped.
-                val store = storeFor(null)
-                if (store.hasMemory(p.topic)) {
-                    skipped += p.topic
-                } else {
-                    store.saveMemory(
-                        p.topic, p.summary, p.content,
-                        by = MemoryAuthor.IMPORT,
-                        chatId = p.chat.id,
-                        // Imported text is outside content (docs/design/taint.md): the note stays flagged, as one
-                        // saved by a run that read the chat with chat_history_read would be.
-                        taintedBy = listOf(MemorySuggest.TAINT_SOURCE),
-                    )
-                    applied++
-                }
-                return@forEach
-            }
-            val store = storeFor(p.sources.first().projectId)
-            val current = p.sources.all { e -> store.memoryTopic(e.topic.name)?.let { fingerprint(it.content, it.summary) } == e.fingerprint }
-            if (!current) {
-                skipped += p.sources.first().topic.name
-                return@forEach
-            }
-            when (p) {
-                is Proposal.Merge -> {
-                    val origins = p.sources.mapNotNull { it.topic.provenance }
-                    val newest = p.sources.maxByOrNull { it.topic.provenance?.savedAt ?: it.topic.modified }
-                    store.saveMemory(
-                        p.topic, p.summary, p.content,
-                        by = MemoryAuthor.TIDY,
-                        chatId = newest?.topic?.provenance?.chatId ?: origins.firstNotNullOfOrNull { it.chatId },
-                        taintedBy = origins.flatMap { it.taintedBy }.toSortedSet(),
-                        mergedFrom = p.sources.map { it.topic.name },
-                    )
-                    p.sources.map { it.topic.name }.filter { it != p.topic }.forEach { store.forgetMemory(it) }
-                }
-                is Proposal.Delete -> store.forgetMemory(p.entry.topic.name)
-                is Proposal.New -> Unit
-            }
-            applied++
+            val store = storeFor(if (p is Proposal.New) null else p.sources.first().projectId)
+            // The check and the change under the memory's lock: a save from a chat can't land between them (#566).
+            val skip = store.atomically { TidyApply.one(p, store) }
+            if (skip == null) applied++ else skipped += skip
         }
         return Applied(applied, skipped)
     }
@@ -292,6 +255,6 @@ object MemoryTidy {
 
     internal fun day(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
-    private fun fingerprint(content: String, summary: String): String =
+    internal fun fingerprint(content: String, summary: String): String =
         MessageDigest.getInstance("SHA-256").digest("$summary\n$content".toByteArray()).joinToString("") { "%02x".format(it) }
 }
