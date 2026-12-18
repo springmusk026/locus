@@ -212,7 +212,7 @@ object CommandSafety {
     private val TAR_OLD_STYLE = setOf('I', 'F', 'T')
 
     /** Whether [arg] is one of [name]'s options that run a program, in any spelling it accepts. */
-    private fun runsProgram(name: String, arg: String): Boolean {
+    internal fun runsProgram(name: String, arg: String): Boolean {
         val opts = EXEC_OPTIONS[name] ?: return false
         if (!arg.startsWith("-") || arg == "-" || arg == "--") return false
         if (arg in opts.exact || arg.substringBefore('=') in opts.exact) return true
@@ -239,7 +239,7 @@ object CommandSafety {
      * longer than its letter with `/`, `~` or `..` in it is refused outright, since a bundle (`-xvf/x`)
      * can hide where its value starts. A false "dangerous" only means one more card.
      */
-    private fun outside(word: String): Boolean {
+    internal fun outside(word: String): Boolean {
         if (pathOutside(word)) return true
         if ('=' in word && pathOutside(word.substringAfter('='))) return true
         return word.length > 2 && word[0] == '-' && word[1] != '-' && ('/' in word || '~' in word || ".." in word)
