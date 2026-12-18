@@ -290,19 +290,25 @@ class SubagentsTest {
         }
     }
 
-    private class Fake(override val risk: ToolRisk, name: String) : Tool {
+    private class Fake(override val risk: ToolRisk, name: String, private val hold: CompletableDeferred<Unit>? = null) : Tool {
         var runs = 0
         override val spec = ToolSpec(name, "test", ObjectSchema().string("q", "q", required = false).string("path", "path", required = false).build())
         override fun describe(args: JsonObject) = spec.name
-        override suspend fun execute(args: JsonObject): ToolResult = ToolResult("ok").also { runs++ }
+        override suspend fun execute(args: JsonObject): ToolResult {
+            hold?.await()
+            return ToolResult("ok").also { runs++ }
+        }
     }
 
     private class Store : TranscriptStore {
         val messages = mutableListOf<Message>()
         /** Every append after the task fails, as a full disk would. */
         var failing = false
+        /** How long each append takes (virtual time), as a busy database would. */
+        var appendMs = 0L
         override suspend fun append(message: Message) {
             if (failing) throw java.io.IOException("disk full")
+            if (appendMs > 0) kotlinx.coroutines.delay(appendMs)
             messages += message
         }
         override suspend fun record(entry: AuditEntry) = Unit
@@ -329,6 +335,8 @@ class SubagentsTest {
         val timeoutFails: Boolean = false,
         /** The parent's tools include the agent browser's browser_open. */
         val browserTool: Boolean = false,
+        /** web_search waits for this before it answers; null: at once. */
+        val searchHold: CompletableDeferred<Unit>? = null,
     ) : SubagentBackend {
         override suspend fun requestReply(parentConversationId: String, request: ApprovalRequest): ApprovalReply {
             val reason = denyReason ?: return super.requestReply(parentConversationId, request)
@@ -339,7 +347,7 @@ class SubagentsTest {
         val compactions = mutableListOf<AgentEvent.Compacted>()
         override fun compacted(state: SubagentState, event: AgentEvent.Compacted) { compactions += event }
         lateinit var engine: SubagentEngine
-        val webSearch = Fake(ToolRisk.NETWORK, "web_search")
+        val webSearch = Fake(ToolRisk.NETWORK, "web_search", searchHold)
         val writeFile = Fake(ToolRisk.WRITE, "write_file")
         val browserOpen = Fake(ToolRisk.NETWORK, "browser_open")
         val registry: ToolRegistry by lazy {
@@ -854,6 +862,35 @@ class SubagentsTest {
         runCurrent()
         assertEquals(SubagentStatus.CANCELLED, engine.states.value.values.single().status)
         assertEquals(0, engine.activeCount)
+    }
+
+    @Test
+    fun `deleting the chat stops its helpers and waits until their last writes are stored`() = runTest {
+        // The helper is cancelled inside a call; the loop then stores that call's "cancelled" answer, which takes a moment.
+        val backend = Backend({ Scripted(listOf(Turn(calls = listOf(call("web_search"))), Turn("done"))) }, searchHold = CompletableDeferred())
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task, background = true)
+        runCurrent()
+        val store = backend.stores.values.single()
+        store.appendMs = 1_000
+        assertTrue(engine.stopChildrenAndWait("parent", waitMs = 5_000))
+        // Returned after the answer landed: the chat's rows can be deleted now without a write coming after.
+        assertTrue(store.messages.any { m -> m.toolResults.any { it.toolName == "web_search" } })
+        assertEquals(SubagentStatus.CANCELLED, engine.states.value.values.single().status)
+        assertEquals(1_000, currentTime)
+        // Its report doesn't restart the deleted chat.
+        assertTrue(backend.late.isEmpty())
+    }
+
+    @Test
+    fun `deleting the chat waits for its helpers only so long`() = runTest {
+        val backend = Backend({ Scripted(listOf(Turn(calls = listOf(call("web_search"))), Turn("done"))) }, searchHold = CompletableDeferred())
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task, background = true)
+        runCurrent()
+        backend.stores.values.single().appendMs = 60_000
+        assertFalse(engine.stopChildrenAndWait("parent", waitMs = 5_000))
+        assertEquals(5_000, currentTime)
     }
 
     @Test

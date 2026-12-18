@@ -104,7 +104,7 @@ class AnthropicChatModel(
                 // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
                 // input and output tokens that only message_delta reports would otherwise pass as a reply.
                 if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
-                val turn = acc.finish()
+                val turn = acc.overflow()?.let { throw it } ?: acc.finish()
                 emit(ChatEvent.Completed(if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn))
             }
             if (retryLoose) {
@@ -500,6 +500,17 @@ class AnthropicChatModel(
             return null
         }
 
+        /**
+         * The reply filled the context window: not a reply cut off by the output limit, which asking to go on would only
+         * hit again, but the overflow a "prompt is too long" error is, so the agent compacts and sends the step again.
+         * What streamed is dropped, as when a stream fails with that error (its cost is counted, #529). Null otherwise.
+         */
+        fun overflow(): LlmException? = if (stopReason != CONTEXT_WINDOW_EXCEEDED) null else LlmException(
+            "Anthropic stopped the reply because the conversation filled the model's context window ($CONTEXT_WINDOW_EXCEEDED).",
+            kind = LlmFailure.CONTEXT_OVERFLOW,
+            errorCode = CONTEXT_WINDOW_EXCEEDED,
+        )
+
         fun finish(): AssistantTurn {
             var finalBlocks = blocks.values.map { it.build() }
             // After a mid-stream server-side fallback, blocks before the last `fallback` marker came
@@ -524,7 +535,7 @@ class AnthropicChatModel(
                 stopReason = when (stopReason) {
                     "end_turn", "stop_sequence" -> StopReason.END_TURN
                     "tool_use" -> StopReason.TOOL_USE
-                    "max_tokens", "model_context_window_exceeded" -> StopReason.MAX_TOKENS
+                    "max_tokens" -> StopReason.MAX_TOKENS
                     "refusal" -> StopReason.REFUSAL
                     "pause_turn" -> StopReason.PAUSE_TURN
                     else -> StopReason.OTHER
@@ -625,6 +636,9 @@ class AnthropicChatModel(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.anthropic.com"
+
+        /** The stop reason of a reply that filled the context window: overflow, not the output limit ([StreamAccumulator.finish]). */
+        const val CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded"
 
         /** Whether this model compacts long chats itself (server-side), so Locus needn't. */
         fun compactsOnServer(model: String) = AnthropicCapabilities.compaction(model)

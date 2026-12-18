@@ -189,11 +189,16 @@ private sealed interface PdfState {
  * Pages re-render sharper once a zoom settles. [onPageCount] reports the count for the top bar.
  */
 @Composable
-internal fun PdfViewer(file: File, modifier: Modifier = Modifier, onPageCount: (Int) -> Unit = {}) {
-    // Kept across a rotation, so turning the phone doesn't ask for the password again, but in memory only, never
-    // in saved state (docs/design/design-system.md, "Secrets in a form stay in memory"; #595). Empty: none given.
-    var typed by dev.locus.core.designsystem.rememberTypedSecret("pdf-password:${file.path}")
-    val password = typed.ifEmpty { null }
+internal fun PdfViewer(
+    file: File,
+    password: String?,
+    onPassword: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onPageCount: (Int) -> Unit = {},
+) {
+    // The password given is kept by the screen's view model with the open file ([password]): a rotation, or another
+    // screen on top and back, doesn't ask again. In memory only, never in saved state (docs/design/design-system.md,
+    // "Secrets in a form stay in memory"; #595).
     val work = LocalPreviewDispatchers.current
     val state by produceState<PdfState>(PdfState.Loading, file, password) {
         value = PdfState.Loading
@@ -223,7 +228,7 @@ internal fun PdfViewer(file: File, modifier: Modifier = Modifier, onPageCount: (
             modifier,
             icon = LocusIcons.File,
         )
-        is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, file.path, modifier) { typed = it }
+        is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, file.path, modifier, onPassword)
         is PdfState.Ready -> if (s.doc.pageCount == 0) {
             EmptyState(stringResource(R.string.workspace_preview_pdf_empty_title), stringResource(R.string.workspace_preview_pdf_empty_body), modifier, icon = LocusIcons.File)
         } else {

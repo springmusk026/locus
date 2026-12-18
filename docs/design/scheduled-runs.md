@@ -77,6 +77,7 @@ is recorded on the task (`lastOutcome`: done, failed or stopped, plus the summar
 | Stopped by Android | Stopped by Android (network lost / background work quota used up / ...) | "Title: stopped" |
 | The process died mid-run | Stopped: Locus was closed before the run finished (found by the retry); for an event's run, the event is marked stopped too, without "It runs again at its next time" (#564) | "Title: stopped" |
 | The user turned the task off or deleted it | Stopped: the task was turned off | No |
+| The user deleted the run's chat | Stopped at once (`AgentRunner.forget` cancels the run and waits up to 5 s; "its chat was deleted"), not at its next step boundary: none of its calls runs after that and no approval is asked | No |
 
 A stop is recorded under `NonCancellable` in the cancelled worker, then the cancellation is rethrown.
 

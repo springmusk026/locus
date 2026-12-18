@@ -154,6 +154,7 @@ fun WorkspaceRoute(
     var menuOpen by remember(openPath) { mutableStateOf(false) }
 
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
+    val pdfPassword by viewModel.pdfPassword.collectAsStateWithLifecycle()
     ProvideLocusFeedback(feedback) {
     Scaffold(
         snackbarHost = { LocusFeedbackHost(feedback) },
@@ -256,6 +257,8 @@ fun WorkspaceRoute(
                     onExport = { exportLauncher.launch(open.name) },
                     onDetail = { detail = it },
                     modifier = Modifier.padding(padding),
+                    pdfPassword = viewModel.pdfPasswordFor(open, pdfPassword),
+                    onPdfPassword = { viewModel.givePdfPassword(open, it) },
                 )
             }
             // Opened on a file from elsewhere: its viewer is on the way, not the folder list.

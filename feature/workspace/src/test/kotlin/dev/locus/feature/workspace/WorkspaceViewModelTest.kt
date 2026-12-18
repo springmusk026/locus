@@ -152,4 +152,48 @@ class WorkspaceViewModelTest {
             host.clear()
         }
     }
+
+    @Test
+    fun `a protected PDF's password stays with the open file, in memory only, and goes when it's closed`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            listOf("locked.pdf", "other.pdf").forEach { g.workspace.resolve(it).apply { parentFile?.mkdirs() }.writeBytes("%PDF-1.7".toByteArray()) }
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            val entries = vm.uiState.first { s -> s.entries.size >= 2 }.entries
+            vm.open(entries.first { it.path == "locked.pdf" })
+            val locked = vm.uiState.first { it.openFile?.path == "locked.pdf" }.openFile!!
+            assertNull(vm.pdfPasswordFor(locked))
+
+            vm.givePdfPassword(locked, "hunter2")
+            // The viewer leaves composition (another screen on top) and comes back: the view model still has it.
+            assertEquals("hunter2", vm.pdfPasswordFor(locked))
+            // Not in the screen's state, and never printed.
+            assertFalse("hunter2" in vm.uiState.value.toString())
+            assertFalse("hunter2" in vm.pdfPassword.value.toString())
+            // The view model takes no SavedStateHandle: nothing of it goes to the saved-state Bundle.
+            assertTrue(WorkspaceViewModel::class.java.constructors.all { c -> c.parameterTypes.none { it.name == "androidx.lifecycle.SavedStateHandle" } })
+
+            // Closed: gone. The same file opened again asks again.
+            assertTrue(vm.up())
+            testScheduler.runCurrent()
+            assertNull(vm.pdfPassword.value)
+            vm.open(entries.first { it.path == "locked.pdf" })
+            val again = vm.uiState.first { it.openFile != null }.openFile!!
+            assertNull(vm.pdfPasswordFor(again))
+            assertNull(vm.pdfPasswordFor(locked))
+
+            // Replaced by another file: not handed to it, and dropped.
+            vm.givePdfPassword(again, "hunter2")
+            vm.open(entries.first { it.path == "other.pdf" })
+            val other = vm.uiState.first { it.openFile?.path == "other.pdf" }.openFile!!
+            assertNull(vm.pdfPasswordFor(other))
+            testScheduler.runCurrent()
+            assertNull(vm.pdfPassword.value)
+            // A password for a file that isn't the open one is refused.
+            vm.givePdfPassword(again, "hunter2")
+            assertNull(vm.pdfPassword.value)
+        } finally {
+            host.clear()
+        }
+    }
 }

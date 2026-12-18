@@ -19,6 +19,7 @@ import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -161,6 +162,44 @@ class CompactionTest {
             assertEquals(3, next.size, reason)
             assertEquals(task.id, next.first().id)
         }
+    }
+
+    @Test
+    fun `an Anthropic reply that filled the context window compacts and sends the step again, never asks to go on`() = runTest {
+        fun reply(text: String, stop: String) = listOf(
+            "message_start" to """{"type":"message_start","message":{"id":"m","usage":{"input_tokens":900,"output_tokens":1}}}""",
+            "content_block_start" to """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}""",
+            "content_block_delta" to """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":${kotlinx.serialization.json.JsonPrimitive(text)}}}""",
+            "content_block_stop" to """{"type":"content_block_stop","index":0}""",
+            "message_delta" to """{"type":"message_delta","delta":{"stop_reason":"$stop"},"usage":{"output_tokens":40}}""",
+            "message_stop" to """{"type":"message_stop"}""",
+        ).joinToString("") { (event, data) -> "event: $event\ndata: $data\n\n" }
+        val replies = ArrayDeque(listOf(reply("Renamed 2023; now the 2024 fo", "model_context_window_exceeded"), reply(summary.text, "end_turn"), reply("All renamed.", "end_turn")))
+        val sent = mutableListOf<String>()
+        val client = io.ktor.client.HttpClient(
+            io.ktor.client.engine.mock.MockEngine { request ->
+                sent += (request.body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                respond(io.ktor.utils.io.ByteReadChannel(replies.removeFirst()), io.ktor.http.HttpStatusCode.OK, io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "text/event-stream"))
+            },
+        )
+        val model = dev.locus.core.llm.AnthropicChatModel(client, dev.locus.core.model.ProviderConfig("a", "Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5"), "k")
+        val earlier = listOf(
+            task,
+            Message("a1", "chat-1", Role.ASSISTANT, listOf(Part.Text("Renamed the 2023 photos.")), 1, ApiFormat.ANTHROPIC_MESSAGES),
+            Message("u2", "chat-1", Role.USER, listOf(Part.Text("Now the 2024 folder")), 2),
+        )
+        val store = Store().apply { messages += earlier }
+        val events = loop(model, store, window = 200_000).run(conversation, earlier).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        // The step, its summary, the step again: no "go on" note, which would only fill the window again.
+        assertEquals(3, sent.size)
+        assertTrue(sent.none { "cut off by the output limit" in it })
+        assertTrue("Summarise the chat." in sent[1])
+        assertEquals(1, events.filterIsInstance<AgentEvent.Compacted>().size)
+        // What streamed before the window filled is dropped, as after a "prompt is too long" error.
+        assertTrue(store.messages.none { m -> m.role == Role.ASSISTANT && "now the 2024 fo" in m.text })
+        assertEquals("All renamed.", store.messages.last { it.role == Role.ASSISTANT }.text)
     }
 
     @Test

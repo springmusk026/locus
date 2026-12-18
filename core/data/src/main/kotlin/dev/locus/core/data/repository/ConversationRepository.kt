@@ -557,7 +557,10 @@ class ConversationRepository @Inject constructor(
      * conversion holds too, so either the message lands first (and the conversion is refused) or it isn't stored.
      */
     private suspend fun appendLocus(message: Message): Boolean = writes.withLock {
-        if (conversations.get(message.conversationId)?.agentType == Conversation.EXTERNAL_AGENT) return@withLock false
+        // A chat deleted meanwhile: a run or helper that was still stopping stores its last rows after the delete
+        // (AgentRunner.forget waits for them, but only so long). Dropped; its messages would fail the foreign key.
+        val chat = conversations.get(message.conversationId) ?: return@withLock false
+        if (chat.agentType == Conversation.EXTERNAL_AGENT) return@withLock false
         messages.insertAsLeaf(message.toEntity(parentId = messages.leaf(message.conversationId)), message.createdAt)
         true
     }
@@ -609,6 +612,9 @@ class ConversationRepository @Inject constructor(
     }
 
     override suspend fun record(entry: AuditEntry) = audit.insert(entry.toEntity())
+
+    /** Deleted: its run stops at the next write or card ([dev.locus.core.agent.ChatDeleted]). */
+    override suspend fun gone(conversationId: String): Boolean = conversations.get(conversationId) == null
 
     /**
      * The provider refused this chat's strict tool schemas ([dev.locus.core.llm.ChatEvent.StrictOff]): its version

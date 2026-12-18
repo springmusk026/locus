@@ -4,14 +4,16 @@ import dev.locus.core.model.ProviderConfig
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Optional request fields a provider refused, remembered until the app restarts (#528), as [MidChatEffort] and
- * [SystemPlacement] remember theirs. A server that refuses `stream_options`, a cache hint, the effort field or the
+ * Optional request fields a provider refused, remembered for [TTL_MS] (#528). A server that refuses `stream_options`, a cache hint, the effort field or the
  * reasoning sent back gets the request again without it; without this memory every later request of every chat
  * paid for that refusal first (a failed round trip each time, doubling latency and rate-limit use on a local server).
+ * Only an error that names the field as refused counts ([FieldRefusal]); and the memory ends after half an hour, so a
+ * refusal that was a misreading, or a server updated meanwhile, costs the field (prompt caching, usage) for that long at
+ * most, and then one failed round trip again if it really is refused.
  *
  * Kept per provider, address and model, so another model on the same server still gets the field. The effort and
  * reasoning settings are kept per level too ([detail]): a model that refuses `xhigh` may take `high`. Nothing is
- * written to disk: a server that is updated to take the field gets it again after a restart.
+ * written to disk.
  */
 object RejectedFields {
     enum class Field {
@@ -34,14 +36,28 @@ object RejectedFields {
         CACHE_KEY,
     }
 
-    private val rejected = ConcurrentHashMap.newKeySet<String>()
+    /** How long a refusal is remembered. */
+    const val TTL_MS = 30 * 60_000L
 
-    /** Whether [config]'s server refused [field] (at [detail], for a per-level field) since the app started. */
-    fun refused(config: ProviderConfig, field: Field, detail: String = ""): Boolean = key(config, field, detail) in rejected
+    /** When each refusal was seen, by [key]. */
+    private val rejected = ConcurrentHashMap<String, Long>()
 
-    /** Remembers that [config]'s server refused [field] (at [detail]). */
+    /** The clock refusals are timed by (elapsed time, so changing the phone's clock doesn't matter); a field for tests. */
+    @Volatile
+    internal var clock: () -> Long = { System.nanoTime() / 1_000_000L }
+
+    /** Whether [config]'s server refused [field] (at [detail], for a per-level field) in the last [TTL_MS]. */
+    fun refused(config: ProviderConfig, field: Field, detail: String = ""): Boolean {
+        val key = key(config, field, detail)
+        val at = rejected[key] ?: return false
+        val fresh = clock() - at < TTL_MS
+        if (!fresh) rejected.remove(key, at)
+        return fresh
+    }
+
+    /** Remembers that [config]'s server refused [field] (at [detail]), from now. */
     fun reject(config: ProviderConfig, field: Field, detail: String = "") {
-        rejected += key(config, field, detail)
+        rejected[key(config, field, detail)] = clock()
     }
 
     /** For tests: forget every refusal. */

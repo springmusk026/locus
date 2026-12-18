@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1396,8 +1397,8 @@ class AgentRunner @Inject constructor(
 
     /**
      * The chat [conversationId] is being deleted (#338): its run and its helpers stop, messages queued in it and
-     * side jobs held for it are dropped, and nothing about it is kept here. Returns once its run has ended (at most
-     * [FORGET_WAIT_MS]), so the caller deletes the rows after the last write. A scheduled run's worker owns its job:
+     * side jobs held for it are dropped, and nothing about it is kept here. Returns once its run and then its background
+     * helpers have ended (each at most [FORGET_WAIT_MS]), so the caller deletes the rows after the last write. A scheduled run's worker owns its job:
      * it is taken over and stops at its next step boundary, with nothing queued to continue.
      */
     suspend fun forget(conversationId: String) {
@@ -1417,12 +1418,38 @@ class AgentRunner @Inject constructor(
             job.cancel()
             kotlinx.coroutines.withTimeoutOrNull(FORGET_WAIT_MS) { job.join() }
         }
+        // A scheduled or triggered run doesn't go on to its step boundary either: it stops now, waited for as long.
+        scheduledRuns[conversationId]?.let { job ->
+            job.cancel(dev.locus.core.agent.ChatDeleted(conversationId))
+            kotlinx.coroutines.withTimeoutOrNull(FORGET_WAIT_MS) { job.join() }
+        }
+        // Background helpers run outside the chat's job: they get as long to store their last rows (the answers of the
+        // calls they were stopped in), so none lands after the chat's rows are deleted. Also any started meanwhile.
+        subagents.engine.stopChildrenAndWait(conversationId, FORGET_WAIT_MS)
         deferred.drop(conversationId)
         folders.remove(conversationId)
         taskEnds.remove(conversationId)
         lastFailures.remove(conversationId)
         // A run still holding the slot (a scheduled one, until its step boundary) keeps its state until it ends.
         synchronized(slotLock) { if (!jobs.containsKey(conversationId)) _states.update { it - conversationId } }
+    }
+
+    /** The running part of each chat's scheduled or triggered run ([deletable]): what deleting the chat stops. */
+    private val scheduledRuns = ConcurrentHashMap<String, Job>()
+
+    /**
+     * Runs [block] (a scheduled run's turn) as a job that deleting the chat cancels ([forget]). Stopped so, it ends as a
+     * stopped task whose chat was deleted; the worker's own coroutine goes on to record that.
+     */
+    private suspend fun deletable(conversationId: String, block: suspend () -> Unit) = coroutineScope {
+        val job = launch { block() }
+        scheduledRuns[conversationId] = job
+        try {
+            job.join()
+        } finally {
+            scheduledRuns.remove(conversationId, job)
+        }
+        if (job.isCancelled && isActive) taskEnds[conversationId] = TaskEnd(dev.locus.core.model.TaskOutcome.STOPPED, CHAT_DELETED)
     }
 
     /** A scheduled or triggered run the user may take over: set once they send a message or tap Stop in its chat. */
@@ -1835,7 +1862,7 @@ class AgentRunner @Inject constructor(
             val planBudget = notes.firstNotNullOfOrNull { dev.locus.core.agent.workflow.WorkflowRender.planInNote(it) }?.budget
             budgets.start(conversationId, planBudget)
             try {
-                run(conversationId, background = true)
+                deletable(conversationId) { run(conversationId, background = true) }
             } catch (e: Throwable) {
                 failure = e
                 throw e
@@ -2009,6 +2036,7 @@ class AgentRunner @Inject constructor(
             store = conversations,
             config = turnConfig(conversationId, turn, LoopInputs(chatScope, workflowPlan, reviewer, fallbacks, served)),
             ids = { UUID.randomUUID().toString() },
+            denialFor = { tool -> tools.routedDenial(tool, turn.current, conversation.projectId) },
         )
     }
 
@@ -2362,6 +2390,9 @@ class AgentRunner @Inject constructor(
 
         /** How long deleting a chat waits for its cancelled run to finish its cleanup. */
         const val FORGET_WAIT_MS = 5_000L
+
+        /** A scheduled run's end when its chat was deleted under it ([deletable]). */
+        const val CHAT_DELETED = "its chat was deleted"
 
         /**
          * How long an approval card holds its run (the service, the chat's slot) before the run parks

@@ -7,6 +7,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -27,6 +30,9 @@ class AgentSignInsTest {
                 val one = ByteArray(1)
                 return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xff
             }
+            override fun close() {
+                closed = true
+            }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 if (!ended && at >= current.size) {
                     current = chunks.take()
@@ -43,6 +49,17 @@ class AgentSignInsTest {
         val typed = StringBuilder()
         @Volatile var code: Int? = null
         @Volatile var stopped = false
+
+        /** Its output was closed by Locus. Closing doesn't end a read here: the worst case, a read close can't interrupt. */
+        @Volatile var closed = false
+
+        /** A helper the login started keeps the output open after the login is stopped: it never ends by itself. */
+        @Volatile var outputOutlivesStop = false
+
+        /** Ends the output (the test's cleanup). */
+        fun end() {
+            chunks.put(ByteArray(0))
+        }
 
         fun print(s: String) {
             chunks.put(s.toByteArray())
@@ -64,7 +81,7 @@ class AgentSignInsTest {
         override suspend fun stop() {
             stopped = true
             stopGate?.await()
-            chunks.put(ByteArray(0))
+            if (!outputOutlivesStop) chunks.put(ByteArray(0))
         }
     }
 
@@ -211,6 +228,42 @@ class AgentSignInsTest {
         assertTrue(!second.stopped)
         s.cancel()
         waitFor { second.stopped }
+    }
+
+    @Test
+    fun `a replaced login whose output never ends holds up the next sign-in only a few seconds`() = runTest {
+        val launcher = Launcher()
+        val s = AgentSignIns(launcher, { _, _ -> }, backgroundScope, pollMs = 20, exitGraceMs = 200)
+        s.start(codex)
+        runCurrent()
+        val first = launcher.logins.single()
+        first.outputOutlivesStop = true
+        s.start(gemini)
+        runCurrent()
+        waitForReal { first.stopped }
+        // Its reader is still blocked on the open output, so the first job hasn't ended.
+        advanceTimeBy(AgentSignIns.PREVIOUS_WAIT_MS - 1)
+        runCurrent()
+        assertEquals(1, launcher.logins.size)
+        advanceTimeBy(2)
+        runCurrent()
+        waitForReal { launcher.logins.size == 2 }
+        assertTrue(first.closed, "the old reader's output was closed")
+        assertEquals(gemini.id, s.current.value?.agentId)
+        assertTrue(s.current.value!!.running)
+        s.cancel()
+        first.end()
+    }
+
+    /** Waits on real time for what another thread (the output reader, Dispatchers.IO) does, up to 5 s. */
+    private suspend fun kotlinx.coroutines.test.TestScope.waitForReal(test: () -> Boolean) {
+        val until = System.nanoTime() + 5_000_000_000L
+        while (!test() && System.nanoTime() < until) {
+            runCurrent()
+            // Real time on another dispatcher: the reader runs on Dispatchers.IO, outside the test's virtual clock.
+            kotlinx.coroutines.withContext(Dispatchers.Default) { delay(5) }
+        }
+        assertTrue(test())
     }
 
     @Test

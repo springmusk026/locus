@@ -101,6 +101,7 @@ class PolicyPrecedenceTest {
         restrict: (suspend (Tool, JsonObject) -> String?)? = null,
         reviewer: ToolReviewer? = null,
         maxResultChars: Int = 60_000,
+        denialFor: (Tool) -> String? = { null },
     ): Store {
         val store = Store()
         var n = 0
@@ -111,6 +112,7 @@ class PolicyPrecedenceTest {
                 reviewer = reviewer?.let { ReviewerSetup(it, ReviewerMode.REVIEW_ALL_BUT_READS, allowOutward = true, trustedMessages = listOf("go")) },
             ),
             ids = { "id${n++}" },
+            denialFor = denialFor,
         ).run(conversation, listOf(user)).toList()
         return store
     }
@@ -150,6 +152,17 @@ class PolicyPrecedenceTest {
         assertEquals(0, tool.confirmChecks)
         assertTrue(gate.asked.isEmpty())
         assertTrue("turned this tool off" in store.result.content)
+    }
+
+    @Test
+    fun `a call refused by another tool's setting names that setting, not its own`() = runTest {
+        // A linked project's run_command, held to ssh_exec's Deny while run_command itself is allowed.
+        val tool = Probe(name = "run_command")
+        val store = run(tool, ToolPolicy.DENY, denialFor = { "in this project run_command runs on the project's SSH machine, so it follows ssh_exec, which is turned off in Settings → Permissions" })
+        assertEquals(ApprovalDecision.POLICY_DENIED, store.decision)
+        assertEquals(0, tool.runs)
+        assertTrue("follows ssh_exec, which is turned off" in store.result.content, store.result.content)
+        assertTrue("turned this tool off" !in store.result.content, store.result.content)
     }
 
     @Test

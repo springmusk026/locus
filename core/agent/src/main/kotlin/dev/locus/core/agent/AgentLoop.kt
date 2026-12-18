@@ -61,7 +61,16 @@ interface TranscriptStore {
 
     /** The provider refused the chat's strict tool schemas ([ChatEvent.StrictOff]): record that the chat sends none from now on. */
     suspend fun strictOff(conversationId: String) = Unit
+
+    /** Whether chat [conversationId] was deleted: its run stops ([ChatDeleted]); what it still writes is dropped. */
+    suspend fun gone(conversationId: String): Boolean = false
 }
+
+/**
+ * Chat [conversationId] was deleted while its run went on: the run ends as if cancelled, before any more of its tool
+ * calls runs or an approval is asked for it.
+ */
+class ChatDeleted(val conversationId: String) : CancellationException("The chat was deleted.")
 
 data class ApprovalRequest(
     val conversationId: String,
@@ -607,6 +616,11 @@ class AgentLoop(
     private val config: AgentConfig = AgentConfig(),
     private val ids: () -> String,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Why [policyFor] refuses a tool when the setting that refuses it is another tool's (a linked project's
+     * run_command follows ssh_exec), in English for the model; null: the tool's own setting.
+     */
+    private val denialFor: (Tool) -> String? = { null },
 ) {
 
     /**
@@ -796,6 +810,11 @@ class AgentLoop(
         }
     }
 
+    /** Ends the run as cancelled when chat [conversationId] was deleted ([TranscriptStore.gone]). */
+    private suspend fun stopIfGone(conversationId: String) {
+        if (store.gone(conversationId)) throw ChatDeleted(conversationId)
+    }
+
     /**
      * The run ended (Stop, an error) after the reply with calls was stored and before their results were: each gets
      * one now, so the chat's next request isn't refused for a call without a result (#522).
@@ -936,6 +955,8 @@ class AgentLoop(
             // Stored whole even if Stop comes now; from here until their results are stored, its calls are answered
             // if the run ends ([answerDangling], #522).
             withContext(NonCancellable) { store.append(stored) }
+            // Deleted meanwhile: the reply wasn't kept, and none of its calls may run.
+            stopIfGone(conversation.id)
             if (!unanswered) dangling = turn.toolCalls
             transcript += stored
             emit(AgentEvent.MessageAppended(stored))
@@ -2295,7 +2316,13 @@ class AgentLoop(
         if (policy == ToolPolicy.DENY) {
             Authorized(
                 ApprovalDecision.POLICY_DENIED,
-                ToolResult.error(if (limits.readOnly) "Not allowed: this is a read-only background run." else "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."),
+                ToolResult.error(
+                    when {
+                        limits.readOnly -> "Not allowed: this is a read-only background run."
+                        else -> denialFor(tool)?.let { "Not allowed: $it. Don't call ${tool.spec.name} again here; answer the user without it." }
+                            ?: "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."
+                    },
+                ),
             )
         } else {
             null
@@ -2456,6 +2483,8 @@ class AgentLoop(
         if (parked != null && stored == null) {
             return@with Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(ParkedApprovals.ASKS_MORE), checked?.audit)
         }
+        // Never a card for a chat that's gone.
+        if (stored == null) stopIfGone(conversationId)
         if (stored == null) emit(AgentEvent.AwaitingApproval(request))
         val reply = stored ?: gate.reply(request)
         val answer = reply.answer
