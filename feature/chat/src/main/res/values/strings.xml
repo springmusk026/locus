@@ -545,7 +545,7 @@
         <item quantity="other">Tasks, %1$d scheduled</item>
     </plurals>
     <string name="chat_home_files">Workspace</string>
-    <string name="chat_home_files_description">Files and Linux</string>
+    <string name="chat_home_files_description">Workspace, files and Linux</string>
     <string name="chat_home_activity">Activity</string>
     <string name="chat_home_activity_description">Activity, everything it did</string>
     <string name="chat_home_insights">Insights</string>

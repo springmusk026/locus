@@ -17,7 +17,7 @@
     <string name="onboarding_screen_progress">设置进度</string>
     <string name="onboarding_action_get_started">开始使用</string>
     <string name="onboarding_action_continue">继续</string>
-    <string name="onboarding_action_set_up_model">添加模型，或暂时跳过</string>
+    <string name="onboarding_action_set_up_model">设置模型后才能继续</string>
     <string name="onboarding_action_save_continue">保存并继续</string>
     <string name="onboarding_action_finish">完成</string>
     <string name="onboarding_action_start_chatting">开始对话</string>
@@ -205,7 +205,7 @@
     <string name="onboarding_ssh_fingerprint_label">主机密钥指纹</string>
     <string name="onboarding_ssh_fingerprint_note">请核对它与服务器一致，例如在服务器上运行 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub。Locus 会拒绝任何其他密钥。</string>
     <string name="onboarding_ssh_trust_add">信任并添加</string>
-    <string name="onboarding_connectors_title">连接器</string>
+    <string name="onboarding_connectors_title">集成</string>
     <string name="onboarding_connectors_body">用你自己的密钥为智能体提供网页搜索和其他服务，或连接 MCP 服务器。全部可选。</string>
     <string name="onboarding_connectors_integrations_label">集成</string>
     <string name="onboarding_connectors_connected">已连接</string>

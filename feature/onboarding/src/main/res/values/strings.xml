@@ -28,7 +28,7 @@
     <!-- Bottom action -->
     <string name="onboarding_action_get_started">Get started</string>
     <string name="onboarding_action_continue">Continue</string>
-    <string name="onboarding_action_set_up_model">Add a model, or skip for now</string>
+    <string name="onboarding_action_set_up_model">Set up a model to continue</string>
     <string name="onboarding_action_save_continue">Save and continue</string>
     <string name="onboarding_action_finish">Finish</string>
     <string name="onboarding_action_start_chatting">Start chatting</string>
@@ -235,7 +235,7 @@
     <string name="onboarding_ssh_trust_add">Trust and add</string>
 
     <!-- Connectors -->
-    <string name="onboarding_connectors_title">Connectors</string>
+    <string name="onboarding_connectors_title">Integrations</string>
     <string name="onboarding_connectors_body">Give the agent web search and other services with your own keys, or connect an MCP server. All optional.</string>
     <string name="onboarding_connectors_integrations_label">Integrations</string>
     <string name="onboarding_connectors_connected">Connected</string>

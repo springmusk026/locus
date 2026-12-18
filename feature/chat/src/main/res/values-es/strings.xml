@@ -572,7 +572,7 @@
         <item quantity="other">Tareas, %1$d programadas</item>
     </plurals>
     <string name="chat_home_files">Espacio de trabajo</string>
-    <string name="chat_home_files_description">Archivos y Linux</string>
+    <string name="chat_home_files_description">Espacio de trabajo, archivos y Linux</string>
     <string name="chat_home_activity">Actividad</string>
     <string name="chat_home_activity_description">Actividad, todo lo que hizo</string>
     <string name="chat_home_insights">Estadísticas</string>

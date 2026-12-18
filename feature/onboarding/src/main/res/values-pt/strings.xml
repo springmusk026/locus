@@ -17,7 +17,7 @@
     <string name="onboarding_screen_progress">Progresso da configuração</string>
     <string name="onboarding_action_get_started">Começar</string>
     <string name="onboarding_action_continue">Continuar</string>
-    <string name="onboarding_action_set_up_model">Adicione um modelo ou pule por agora</string>
+    <string name="onboarding_action_set_up_model">Configure um modelo para continuar</string>
     <string name="onboarding_action_save_continue">Salvar e continuar</string>
     <string name="onboarding_action_finish">Concluir</string>
     <string name="onboarding_action_start_chatting">Começar a conversar</string>
@@ -209,7 +209,7 @@
     <string name="onboarding_ssh_fingerprint_label">Impressão digital da chave do host</string>
     <string name="onboarding_ssh_fingerprint_note">Confira se ela corresponde ao servidor, por exemplo executando lá ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub. O Locus recusará qualquer outra chave.</string>
     <string name="onboarding_ssh_trust_add">Confiar e adicionar</string>
-    <string name="onboarding_connectors_title">Conectores</string>
+    <string name="onboarding_connectors_title">Integrações</string>
     <string name="onboarding_connectors_body">Dê ao agente pesquisa na web e outros serviços com suas próprias chaves, ou conecte um servidor MCP. Tudo opcional.</string>
     <string name="onboarding_connectors_integrations_label">Integrações</string>
     <string name="onboarding_connectors_connected">Conectado</string>

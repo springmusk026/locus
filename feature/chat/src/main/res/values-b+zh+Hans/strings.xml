@@ -504,7 +504,7 @@
         <item quantity="other">任务，%1$d 个已设置定时</item>
     </plurals>
     <string name="chat_home_files">工作区</string>
-    <string name="chat_home_files_description">文件和 Linux</string>
+    <string name="chat_home_files_description">工作区、文件和 Linux</string>
     <string name="chat_home_activity">活动</string>
     <string name="chat_home_activity_description">活动，它做过的所有事</string>
     <string name="chat_home_insights">统计</string>
