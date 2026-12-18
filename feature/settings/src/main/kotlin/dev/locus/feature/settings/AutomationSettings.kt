@@ -37,6 +37,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SwitchRow
+import dev.locus.core.designsystem.sortedForDisplay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -58,7 +59,7 @@ class AutomationViewModel @Inject constructor(
     val state: StateFlow<AutomationUiState> = settings.settings.map { s ->
         AutomationUiState(
             enabled = s.automationEnabled,
-            apps = s.automationCallers.map { (pkg, allowed) -> AutomationApp(pkg, labelOf(pkg), allowed) }.sortedBy { it.label.lowercase() },
+            apps = s.automationCallers.map { (pkg, allowed) -> AutomationApp(pkg, labelOf(pkg), allowed) }.sortedForDisplay { it.label },
             permission = AutomationContract.permission(context.packageName),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutomationUiState())

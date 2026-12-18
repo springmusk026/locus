@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillManifestDiff
+import dev.locus.core.agent.home.SkillNote
 import dev.locus.core.agent.home.SkillReview
 import dev.locus.core.data.repository.Library
 import dev.locus.core.data.repository.SkillClash
@@ -438,9 +440,11 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
 /** What changes against the skill of the same name: new permissions, a changed copy, a new source. */
 @Composable
 internal fun UpdateDiff(diff: SkillManifestDiff, current: String) {
+    val res = LocalResources.current
+    val lines = { diff.changes().joinToString("\n") { changeText(res, it) } }
     when {
-        diff.grown -> Banner(diff.lines().joinToString("\n"), Tone.Critical, title = stringResource(R.string.library_skills_diff_more, current))
-        diff.shrunk -> Banner(diff.lines().joinToString("\n"), Tone.Brand, title = stringResource(R.string.library_skills_diff_less, current))
+        diff.grown -> Banner(lines(), Tone.Critical, title = stringResource(R.string.library_skills_diff_more, current))
+        diff.shrunk -> Banner(lines(), Tone.Brand, title = stringResource(R.string.library_skills_diff_less, current))
         diff.same -> Banner(stringResource(R.string.library_skills_diff_same, current), Tone.Neutral, title = stringResource(R.string.library_skills_diff_no_changes))
     }
     if (diff.changedWithoutVersionBump) {
@@ -460,21 +464,22 @@ internal fun UpdateDiff(diff: SkillManifestDiff, current: String) {
 /** A manifest in plain words: what it can do, which hosts, what it installs, and where it's from. */
 @Composable
 private fun ManifestSummary(review: SkillReview) {
+    val res = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (!review.declared) {
-            Banner(SkillReview.UNDECLARED, Tone.Caution, title = stringResource(R.string.library_skills_undeclared))
+            Banner(noteText(res, SkillNote.Undeclared), Tone.Caution, title = stringResource(R.string.library_skills_undeclared))
         } else {
             Text(stringResource(R.string.library_skills_can_do), style = LocusType.label)
-            val can = review.capabilities + review.network
+            val can = review.capabilityIds.map { capabilityText(res, it) } + review.hosts.map { hostText(res, it) }
             if (can.isEmpty()) Bullet(stringResource(R.string.library_skills_nothing_beyond)) else can.forEach { Bullet(it) }
             SupportingText(stringResource(R.string.library_skills_else_asks))
         }
-        if (review.dependencies.isNotEmpty()) {
+        if (review.dependencyIds.isNotEmpty()) {
             Text(stringResource(R.string.library_skills_installs), style = LocusType.label)
-            review.dependencies.forEach { Bullet(it) }
+            review.dependencyIds.forEach { Bullet(dependencyText(res, it, unpinned = it in review.unpinned)) }
         }
-        review.notes.filter { it != SkillReview.UNDECLARED }.forEach {
-            Text(it, style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+        review.noteData.filter { it != SkillNote.Undeclared }.forEach {
+            Text(noteText(res, it), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         }
         Text(stringResource(R.string.library_skills_from), style = LocusType.label)
         review.source?.let { Detail(stringResource(R.string.library_skills_detail_imported_from), it) }

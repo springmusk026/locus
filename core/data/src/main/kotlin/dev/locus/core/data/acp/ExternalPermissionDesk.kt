@@ -1,0 +1,42 @@
+package dev.locus.core.data.acp
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * The permission requests waiting for the user in one chat ([ExternalChatState.permissions]): the agent's
+ * session/request_permission and Locus's own question before a write to the agent's settings. Each waits until the
+ * user answers it ([answer]) or the turn ends ([cancelAll], answered "cancelled" as the spec requires).
+ */
+internal class ExternalPermissionDesk(private val state: MutableStateFlow<ExternalChatState>) {
+    private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
+
+    /** Asks the user; returns the chosen option id, or null when cancelled. */
+    suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
+        val id = ExternalRequestIds.shared.next()
+        val deferred = CompletableDeferred<String?>()
+        synchronized(waiting) { waiting[id] = deferred }
+        state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }
+        return try {
+            deferred.await()
+        } finally {
+            synchronized(waiting) { waiting.remove(id) }
+            state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
+        }
+    }
+
+    /** The user's answer to request [id]; false when it no longer waits. */
+    fun answer(id: Long, optionId: String?): Boolean {
+        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return false
+        state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
+        return deferred.complete(optionId)
+    }
+
+    /** Every waiting request answered "cancelled". */
+    fun cancelAll() {
+        val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
+        state.update { it.copy(permissions = emptyList()) }
+        pending.forEach { it.complete(null) }
+    }
+}

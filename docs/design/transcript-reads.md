@@ -80,6 +80,14 @@ transformations in your ViewModel …) so Compose can skip using instance equali
   and passes both through an `InstanceKeeper`: an element equal to the one it had under the same key
   comes back as the previous instance, and an unchanged list as the previous list. Unchanged rows
   therefore skip recomposition, and `remember(state.items)` blocks don't re-run.
+- The rows don't get the whole `ChatUiState` (#549): each gets a `RowState` with only what rows read
+  (running, imported-from, the editable checkpoint, links, an approval waiting, the plan's model and
+  Run with; the items only as a lambda for Report), made again only when one of those changes, and
+  its own `RowOwn` (its history menu, its reply's task, the tool running for a step). `ChatRoute`
+  remembers every action bundle it passes (controls, branches, queue, "What was sent"), and
+  `ChatScreen` remembers `TranscriptActions` while its parts are the same: rows compare it by
+  identity under strong skipping. A run's meters, progress and tool changing recompose no message
+  row. Test: `TranscriptRowSkipTest` (18 row recompositions over 6 such emissions before, 0 after).
 - `groupSteps` moved from the screen into the ViewModel; the rows are `ChatUiState.rows`.
 - On-device speed lines are applied in the same background step, and `markWaitingPlan` returns the
   same list when there is no waiting plan (it used to copy it on every run-state change).
@@ -182,6 +190,47 @@ the unchanged rows are the same instances.
 
 `ChatItem.User` (a list of attachments) and `ChatItem.Changes` (a list of changes) stay
 runtime-checked and `ChatItem.Receipt` unstable; the `InstanceKeeper` covers them.
+
+## Reads outside the chat screen (December 2026)
+
+Schema v24 (#557, #558, #560). Counts from JVM tests; not measured on a phone.
+
+- **Startup recovery** read every user chat's whole tree (all branches, payloads) at every cold start,
+  and every run waits for recovery. It now reads each chat's shown leaf first (`MessageDao.activeLeaves`,
+  role and parts only; imported archives are left out in the SQL by their `imported-` id prefix, as recovery
+  always skipped them by id) and skips chats whose leaf is a finished reply: an assistant message with no tool
+  calls and no compaction checkpoint, where recovery has nothing to answer or offer. Every other chat
+  (open calls, a turn that ended on a tool result or a user message, parked approvals, helpers, queued
+  messages) is recovered exactly as before, and if the leaf read fails every chat is read. 50 finished
+  chats and 2 cut-off ones: 103 tree rows read before, 3 after (`StartupRecoveryTest`). Startup still
+  lists the chats; a "runs in flight" marker, retention for task-run chats and moving `Application`
+  start-up work off the main thread are not done.
+- **Usage stats** (`MESSAGE_STATS`, the usage widget and Insights, re-run on every message write)
+  scanned `messages` in `seq` order. v24 adds an index on `createdAt`, and the query orders by
+  `+m.seq` so SQLite searches the window through it and sorts only that, instead of scanning the
+  table to skip the sort (`MessageStatsIndexTest` checks the plan). Insights' All time reads every row anyway, so
+  it uses `MESSAGE_STATS_ALL` instead: no window, the table in `seq` order with no sort, the plan it had before.
+- **Chat lists** (`observeAll`, `observeVisible`, `observeListed`: home, Needs you, launcher shortcuts,
+  Insights) select `LIST_COLUMNS`, every column but the frozen system prompt, read as `''`. A
+  `Conversation` from a list therefore has an empty `systemPrompt`; anything that builds a request reads
+  the chat with `get()`/`observe(id)`, as every caller already did.
+- **A turn** reads its history once and hands it to the workflow plan, the reviewer's trusted messages
+  and the model's context (it read it two or three times). A turn in a 40-message chat: 206 tree rows
+  read for the send before, 165 after, the rest being the compaction check before it and the title and
+  notification after it (`TurnHistoryReadsTest`).
+- **Stream ticker**: it woke every 66 ms for the whole turn, tool runs and approval waits included. It
+  now sleeps until the coalescer holds text back and flushes it one interval later (`flushHeld`,
+  `StreamTickerTest`): no wake-ups during a 10 s tool run instead of about 150. `TestGraph` keeps a
+  66 ms pacer while a run is going, so tests on virtual time don't jump to a far timeout while a run
+  waits on a real thread.
+- **Commands** (`CommandOutput.awaitEnd`) waited by asking `exitValue()` every 100 ms; they now block
+  in `Process.waitFor(timeout)` inside `runInterruptible`, so cancelling still stops the process and
+  the output reader (`CommandWaitTest`).
+- **Home's recent files** walked the workspace and sorted every file by modification time after every
+  chat-list emission. They are read again only when a chat's last activity or shown branch moves
+  (`recentFilesOn`; a Rewind puts files back and moves only `Conversation.activeLeafId`), and
+  the newest three are kept in a small heap as the walk goes (`newest`): one modification time per file
+  instead of two per comparison (`NewestFilesTest`, `HomeRecentFilesTest`).
 
 ## Not done here
 

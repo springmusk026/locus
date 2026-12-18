@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -30,7 +31,7 @@ internal fun SignInBanner(header: ExternalChatHeader, phase: ExternalPhase.SignI
     val ssh = header.where as? ExternalWhere.Ssh
     val sheet = ssh == null && header.spec.login != null
     val why = signInWhy(header, phase)
-    val body = if (waiting) why + " " + stringResource(R.string.external_sign_in_then_sends) else why
+    val body = if (waiting) joinSentences(listOf(why, stringResource(R.string.external_sign_in_then_sends))) else why
     Column(modifier) {
         Banner(
             text = body,

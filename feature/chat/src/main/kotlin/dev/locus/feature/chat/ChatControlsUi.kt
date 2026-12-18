@@ -363,7 +363,7 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
             )
             if (running && current?.status == TodoStatus.IN_PROGRESS && !open) WorkingMark(Modifier.padding(horizontal = Spacing.xs), compact = true)
             Icon(
-                LocusIcons.ChevronRight,
+                LocusIcons.Disclosure,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(IconSize.small).rotate(if (open) 90f else 270f),
@@ -438,7 +438,7 @@ internal fun ThoughtRow(item: ChatItem.Thought, modifier: Modifier = Modifier) {
 @Composable
 private fun ExpandChevron(open: Boolean) {
     Icon(
-        LocusIcons.ChevronRight,
+        LocusIcons.Disclosure,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = Spacing.xs).size(IconSize.small).rotate(if (open) -90f else 90f),

@@ -1,6 +1,8 @@
 package dev.locus.core.data.agent
 
 import dev.locus.core.agent.appendReasoning
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 
 /**
  * Collects streamed text and reasoning deltas and hands out a snapshot at most every [intervalMs],
@@ -42,6 +44,10 @@ internal class StreamCoalescer(
     @Synchronized
     fun flush(): Snapshot? = if (textDirty || reasoningDirty) snapshot() else null
 
+    /** Whether text or reasoning is waiting for [flush]. */
+    val pending: Boolean
+        @Synchronized get() = textDirty || reasoningDirty
+
     /** Drops the streamed text (the message was stored, or the step restarted). */
     @Synchronized
     fun clearText() {
@@ -78,5 +84,19 @@ internal class StreamCoalescer(
         const val DEFAULT_INTERVAL_MS = 66L
         /** The live thinking block shows the tail; this much is plenty and keeps each snapshot cheap. */
         const val REASONING_LIMIT = 6_000
+    }
+}
+
+/**
+ * The stream ticker: [intervalMs] after streamed text was [held] back, [flush]es it, so the tail of a burst
+ * followed by a pause never waits for the next token. Between bursts (a tool running, an approval waiting)
+ * it sleeps instead of waking every interval for nothing.
+ */
+internal suspend fun flushHeld(held: ReceiveChannel<Unit>, intervalMs: Long = StreamCoalescer.DEFAULT_INTERVAL_MS, flush: () -> Unit) {
+    for (signal in held) {
+        delay(intervalMs)
+        // Held again meanwhile: this flush takes that text too, so it needn't wake the ticker a second time.
+        held.tryReceive()
+        flush()
     }
 }

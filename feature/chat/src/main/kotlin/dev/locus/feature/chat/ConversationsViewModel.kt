@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -488,9 +487,8 @@ class ConversationsViewModel @Inject constructor(
     /** New chats start on [providerId] (its default model). */
     fun setDefaultProvider(providerId: String) = viewModelScope.launch { settings.setDefaultProvider(providerId) }
 
-    /** Re-read after chats change (that's when the agent writes files), at most once a second. */
-    @OptIn(FlowPreview::class)
-    private val recentFiles = chats.debounce(1_000).map { runCatching { workspace.recent(3) }.getOrDefault(emptyList()) }.onStart { emit(emptyList()) }
+    /** Re-read after a chat was written in (that's when the agent writes files), at most once a second. */
+    private val recentFiles = recentFilesOn(chats) { workspace.recent(3) }
 
     private val counts = combine(library.library, tasks.tasks, recentFiles) { lib, list, files ->
         HomeCounts(

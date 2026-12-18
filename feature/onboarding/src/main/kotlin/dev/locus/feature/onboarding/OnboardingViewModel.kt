@@ -378,10 +378,10 @@ class OnboardingViewModel @Inject constructor(
     /** Goes ahead on mobile data with a download that was waiting for Wi-Fi. */
     fun downloadModelOverAnyNetwork(id: String) = models.downloadOverAnyNetwork(id)
 
-    /** A warning when this phone has less memory than the model is meant for (or is low right now). */
-    fun ramWarning(id: String): String? {
-        val model = models.model(id) ?: return null
-        return models.ramCheck(id)?.let { dev.locus.core.ondevice.MemoryGate.warning(model.name, it) }
+    /** A warning when this phone has less memory than the model is meant for (or is low right now), as data the step words. */
+    fun ramWarning(id: String): dev.locus.core.ondevice.RamWarning? {
+        if (models.model(id) == null) return null
+        return models.ramCheck(id)?.let(dev.locus.core.ondevice.MemoryGate::warningOf)
     }
     fun pauseModel(id: String) = models.cancel(id)
 

@@ -523,9 +523,14 @@
     <string name="designsystem_tool_activity_helpers">正在与助手协作</string>
     <string name="designsystem_tool_activity_files">正在处理文件</string>
 
+    <string name="common_chat_title_new">新对话</string>
+    <string name="common_chat_title_untitled">未命名对话</string>
+    <string name="common_chat_title_scheduled">定时：%1$s</string>
+    <string name="common_chat_title_event">事件：%1$s</string>
     <string name="common_cancel">取消</string>
     <string name="common_ok">确定</string>
     <string name="common_retry">重试</string>
+    <string name="common_sentence_join">%1$s%2$s</string>
     <string name="common_try_again">重试</string>
     <string name="common_back">返回</string>
     <string name="common_close">关闭</string>

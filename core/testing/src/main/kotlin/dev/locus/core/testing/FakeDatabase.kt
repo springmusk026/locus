@@ -13,6 +13,7 @@ import dev.locus.core.database.ExternalAgentChatDao
 import dev.locus.core.database.ExternalAgentChatEntity
 import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.database.ImportedStamp
+import dev.locus.core.database.LeafRow
 import dev.locus.core.database.LinkRow
 import dev.locus.core.database.MessageDao
 import dev.locus.core.database.MessageEntity
@@ -111,6 +112,12 @@ class FakeDatabase {
     var viewRowReads = 0
     var treeRowReads = 0
 
+    /** Which message-stats query each subscription used: "all", or "since <millis>". */
+    val statsQueries: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+
+    /** Leaf rows [MessageDao.activeLeaves] returned (each one is decoded by startup recovery). */
+    var leafRowReads = 0
+
     /** Rows for assertions. */
     val conversationRows: List<ConversationEntity> get() = tables.value.conversations.values.toList()
     val messageRows: List<MessageEntity> get() = tables.value.messages
@@ -126,6 +133,8 @@ class FakeDatabase {
     private fun Tables.listed() = conversations.values
         .filter { !it.hidden || (it.agentType == dev.locus.core.model.Conversation.EXTERNAL_AGENT && it.id in externalChats) }
         .sortedWith(ORDER)
+    private fun List<ConversationEntity>.withoutPrompts() = map { it.copy(systemPrompt = "") }
+
     private fun Tables.tree(id: String): List<TreeRow> {
         val leaf = conversations[id]?.activeLeafId
         return messages.filter { it.conversationId == id }.map { TreeRow(it, leaf) }
@@ -159,9 +168,10 @@ class FakeDatabase {
     }
 
     val conversationDao: ConversationDao = object : ConversationDao {
-        override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER) }
-        override fun observeVisible() = select { t -> t.visible() }
-        override fun observeListed() = select { t -> t.listed() }
+        // LIST_COLUMNS: list queries read the system prompt as empty, as the real ones do.
+        override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER).withoutPrompts() }
+        override fun observeVisible() = select { t -> t.visible().withoutPrompts() }
+        override fun observeListed() = select { t -> t.listed().withoutPrompts() }
         override suspend fun children(parentId: String) =
             tables.value.conversations.values.filter { it.parentConversationId == parentId }.sortedBy { it.createdAt }
         override fun observeByParentCall(callId: String) = select { t -> t.conversations.values.firstOrNull { it.parentCallId == callId } }
@@ -294,6 +304,14 @@ class FakeDatabase {
                 )
             }.also { viewRowReads += it.size }
         override suspend fun tree(conversationId: String) = tables.value.tree(conversationId).also { treeRowReads += it.size }
+        override suspend fun activeLeaves() = tables.value.let { t ->
+            // ACTIVE_LEAVES leaves out imported archives by id prefix.
+            t.visible().filterNot { it.id.startsWith(dev.locus.core.model.ImportedChats.PREFIX) }.mapNotNull { c ->
+                // MessageDao.leaf: the active leaf if it's one of the chat's messages, else its newest message.
+                val mine = t.messages.filter { it.conversationId == c.id }
+                (mine.firstOrNull { it.id == c.activeLeafId } ?: mine.maxByOrNull { it.seq })?.let { LeafRow(c.id, it.role, it.partsJson) }
+            }
+        }.also { leafRowReads += it.size }
         override suspend fun insert(message: MessageEntity) = write { t ->
             require(t.conversations.containsKey(message.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${message.conversationId}" }
             require(t.messages.none { it.id == message.id }) { "UNIQUE constraint failed: messages.id ${message.id}" }
@@ -351,7 +369,9 @@ class FakeDatabase {
             val byId = t.messages.associateBy { it.id }
             t.messages.filter { it.createdAt >= since && it.copiedFrom == null }
                 .map { MessageStatRow(it.conversationId, it.role, it.createdAt, it.usageJson, it.parentId?.let(byId::get)?.createdAt) }
-        }
+        }.also { statsQueries += "since $since" }
+        // MESSAGE_STATS_ALL: the same rows with no window.
+        override fun observeAllStats() = observeStats(Long.MIN_VALUE).also { statsQueries[statsQueries.lastIndex] = "all" }
     }
 
     val auditDao: AuditDao = object : AuditDao {

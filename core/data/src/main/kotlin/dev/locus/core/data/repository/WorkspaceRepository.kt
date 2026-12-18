@@ -61,10 +61,8 @@ class WorkspaceRepository @Inject constructor(
             .onEnter { dir -> dir == workspace.resolve(".") || (!dir.name.startsWith(".") && dir.name !in skip && !FileTrees.isLink(dir)) }
             .filter { !FileTrees.isLink(it) }
             .filter { it.isFile && !it.name.startsWith(".") }
-            .sortedByDescending { it.lastModified() }
-            .take(limit)
+            .let { files -> newest(files, limit) { it.lastModified() } }
             .map { it.toEntry() }
-            .toList()
     }
 
     suspend fun preview(path: String, maxChars: Int = 200_000): String? = withContext(io) {
@@ -101,7 +99,7 @@ class WorkspaceRepository @Inject constructor(
         val name = displayName(uri) ?: "shared-${System.currentTimeMillis()}"
         val target = uniqueFile(workspace.resolve(intoFolder), name)
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException("it couldn't be read")
+            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException(SharedImport.UNREADABLE)
             input.use { source ->
                 workspace.write(target) { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -118,7 +116,7 @@ class WorkspaceRepository @Inject constructor(
         } catch (e: Exception) {
             target.delete()
             if (e is SharedImportException || e is kotlinx.coroutines.CancellationException) throw e
-            throw SharedImportException(e.message ?: "it couldn't be read")
+            throw SharedImportException(e.message ?: SharedImport.UNREADABLE)
         }
         workspace.relative(target)
     }

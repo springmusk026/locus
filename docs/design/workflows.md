@@ -213,7 +213,7 @@ Every run-level limit is one value, `RunScope` (core/agent/RunScope.kt): read-on
 - taint from both, trusting only the hosts both trust;
 - every skill either loaded.
 
-So a helper is never less restricted than its parent, and a new run-level limit added to `RunScope` reaches helpers without more code. An `agent_send` continuation gets the sending call's scope held together with the scope its helper had before, while that is still in memory.
+So a helper is never less restricted than its parent, and a new run-level limit added to `RunScope` reaches helpers without more code. `PolicyCompositionTest` checks through real runs that a helper given read-only, a refusal, an escalation or taint through `AgentConfig.inherited` ends as a run with both scopes' limits as its own would, and that switching on any one of the gates in `AgentLoop.authorizeAndRun` never lets a call through more easily. It holds the reviewer fixed, since a reviewer that says run is meant to clear calls that would ask; remembered approvals have their own tests. An `agent_send` continuation gets the sending call's scope held together with the scope its helper had before, while that is still in memory.
 
 ## Limits
 

@@ -551,9 +551,14 @@
     <string name="designsystem_tool_activity_helpers">Trabajando con ayudantes</string>
     <string name="designsystem_tool_activity_files">Trabajando con archivos</string>
 
+    <string name="common_chat_title_new">Chat nuevo</string>
+    <string name="common_chat_title_untitled">Chat sin título</string>
+    <string name="common_chat_title_scheduled">Programada: %1$s</string>
+    <string name="common_chat_title_event">Evento: %1$s</string>
     <string name="common_cancel">Cancelar</string>
     <string name="common_ok">Aceptar</string>
     <string name="common_retry">Reintentar</string>
+    <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Reintentar</string>
     <string name="common_back">Atrás</string>
     <string name="common_close">Cerrar</string>

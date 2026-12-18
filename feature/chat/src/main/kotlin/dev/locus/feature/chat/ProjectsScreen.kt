@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -212,7 +213,7 @@ fun ProjectRoute(
                             // An agent chat names its agent beside the time (no leading icon: Locus's chats here have none).
                             val agent = agents[c.id]?.takeIf { c.external }
                             ListRow(
-                                title = if (lock.redactInApp(c.id)) stringResource(R.string.chat_lock_hidden_title) else c.title,
+                                title = if (lock.redactInApp(c.id)) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(c.title),
                                 subtitle = listOfNotNull(relativeTime(c.updatedAt), agent?.name).joinToString(" · "),
                                 onClick = { onOpenChat(c.id) },
                                 trailing = { RowChevron() },

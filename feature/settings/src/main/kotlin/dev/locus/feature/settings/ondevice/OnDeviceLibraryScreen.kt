@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.ui.text
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -224,7 +225,7 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
     confirm?.let { item ->
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_library_download_anyway_title, item.name),
-            message = item.warning,
+            message = item.ramWarning?.text(LocalResources.current, item.name) ?: item.warning,
             confirmLabel = stringResource(R.string.settings_ondevice_download_anyway),
             onConfirm = { confirm = null; actions.get(item) },
             onDismiss = { confirm = null },
