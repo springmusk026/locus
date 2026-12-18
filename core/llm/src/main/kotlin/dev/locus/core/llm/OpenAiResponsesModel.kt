@@ -99,7 +99,7 @@ class OpenAiResponsesModel(
                         retryWithout = true
                         return@execute
                     }
-                    if (withCacheKey && "prompt_cache_key" in body) {
+                    if (withCacheKey && FieldRefusal.names(body, listOf("prompt_cache_key"))) {
                         RejectedFields.reject(config, RejectedFields.Field.CACHE_KEY)
                         withCacheKey = false
                         retryWithout = true

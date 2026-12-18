@@ -121,11 +121,35 @@ class ToolCatalog @Inject constructor(
      */
     fun policy(tool: Tool, settings: AppSettings, projectId: String? = null): ToolPolicy {
         val own = ProjectRepository.policyFor(tool.spec.name, tool.defaultPolicy, settings, projectId)
-        val machine = dev.locus.core.model.RemoteRouting.COUNTERPARTS[tool.spec.name]
-            ?.takeIf { projectId != null && projectId in settings.projectRemotes }
-            ?.let { registry[it] } ?: return own
+        val machine = machineTool(tool, settings, projectId) ?: return own
         return dev.locus.core.model.RemoteRouting.stricter(own, ProjectRepository.policyFor(machine.spec.name, machine.defaultPolicy, settings, projectId))
     }
+
+    /**
+     * Why [tool] is refused when it isn't its own setting that refuses it but the SSH tool's it counts as in
+     * [projectId] (a run_command that goes to the project's machine, with ssh_exec set to Deny): English, for the
+     * model and the chat's notice, naming where that Deny is set (Settings → Permissions, or the project's own
+     * permissions). Null when the tool's own setting is Deny, or nothing refuses it.
+     */
+    fun routedDenial(tool: Tool, settings: AppSettings, projectId: String? = null): String? {
+        val machine = machineTool(tool, settings, projectId) ?: return null
+        val own = ProjectRepository.policyFor(tool.spec.name, tool.defaultPolicy, settings, projectId)
+        val there = ProjectRepository.policyFor(machine.spec.name, machine.defaultPolicy, settings, projectId)
+        // Where the Deny comes from: the user's setting in Settings → Permissions, else the project's own overlay.
+        val where = if ((settings.toolPolicies[machine.spec.name] ?: machine.defaultPolicy) == ToolPolicy.DENY) {
+            "which is turned off in Settings → Permissions"
+        } else {
+            "which is set to Deny in this project's permissions"
+        }
+        return "in this project ${tool.spec.name} runs on the project's SSH machine, so it follows ${machine.spec.name}, $where"
+            .takeIf { own != ToolPolicy.DENY && there == ToolPolicy.DENY }
+    }
+
+    /** The SSH tool [tool]'s calls count as in [projectId], whose commands run on an SSH machine ([dev.locus.core.model.RemoteRouting]). */
+    private fun machineTool(tool: Tool, settings: AppSettings, projectId: String?): Tool? =
+        dev.locus.core.model.RemoteRouting.COUNTERPARTS[tool.spec.name]
+            ?.takeIf { projectId != null && projectId in settings.projectRemotes }
+            ?.let { registry[it] }
 
     companion object {
         /**

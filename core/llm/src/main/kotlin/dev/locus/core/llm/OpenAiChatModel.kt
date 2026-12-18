@@ -99,8 +99,9 @@ class OpenAiChatModel(
      * schemas ([StrictFallback]). Reasoning sent back (#527) that the server refuses goes the same way, checked before
      * the effort field, whose check also matches its name.
      *
-     * A refused usage option, effort level, cache hint or reasoning is remembered for this provider and model until
-     * the app restarts ([RejectedFields], #528), so later requests don't pay for the same refusal first.
+     * Each drop needs an error that names the field as refused ([FieldRefusal]), not one that merely mentions it. A
+     * refused usage option, effort level, cache hint or reasoning is remembered for this provider and model for half an
+     * hour ([RejectedFields], #528), so later requests don't pay for the same refusal first.
      */
     private inner class Retries(private val request: ChatRequest) {
         private val level = effort()?.second.orEmpty()
@@ -130,13 +131,12 @@ class OpenAiChatModel(
 
         /** Leaves out the optional field [body] refuses, remembered ([RejectedFields]); false when it names none. */
         private fun dropOptional(body: String, reasoningSent: Boolean): Boolean {
-            val lower = body.lowercase()
             when {
-                withUsage && USAGE_FIELDS.any { it in lower } -> withUsage = false.also { reject(RejectedFields.Field.USAGE) }
+                withUsage && FieldRefusal.names(body, USAGE_FIELDS) -> withUsage = false.also { reject(RejectedFields.Field.USAGE) }
                 reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
                 // Not an error about reasoning sent back, whose field names start the same way.
                 withEffort && refusesEffort(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
-                withCache && CACHE_FIELDS.any { it in lower } -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
+                withCache && FieldRefusal.names(body, CACHE_FIELDS) -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
                 else -> return false
             }
             return true

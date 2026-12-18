@@ -139,6 +139,8 @@ class PreparedChild(
     val tools: ToolRegistry,
     /** The user's policy for each tool (Settings → Permissions). */
     val userPolicy: (Tool) -> ToolPolicy,
+    /** Why [userPolicy] refuses a tool when another tool's setting does it ([dev.locus.core.agent.AgentLoop]'s `denialFor`). */
+    val userDenial: (Tool) -> String? = { null },
     val store: TranscriptStore,
     /**
      * A fork's in-memory copy of the parent's transcript, which [history] starts with; empty for a
@@ -711,6 +713,7 @@ class SubagentEngine(
             ),
             ids = ids,
             clock = clock,
+            denialFor = prepared.userDenial,
         )
     }
 
@@ -945,6 +948,17 @@ class SubagentEngine(
             it.reported = true
             stop(it.agentId, "the main task was stopped")
         }
+    }
+
+    /**
+     * Chat [parentConversationId] is being deleted: its helpers stop as with [cancelChildren], and this returns once
+     * each has ended, its last writes (the answers of calls it was cancelled in) stored, or after [waitMs]. Helpers
+     * can't start helpers ([SubagentPolicy]), so its direct ones are all there are. True when they all ended in time.
+     */
+    suspend fun stopChildrenAndWait(parentConversationId: String, waitMs: Long): Boolean {
+        val stopping = runs.values.filter { it.parentId == parentConversationId && !it.result.isCompleted }
+        cancelChildren(parentConversationId)
+        return withTimeoutOrNull(waitMs) { stopping.forEach { it.result.await() } } != null
     }
 
     fun hasUncollected(parentConversationId: String): Boolean =

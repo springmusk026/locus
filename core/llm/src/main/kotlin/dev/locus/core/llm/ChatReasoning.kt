@@ -120,7 +120,7 @@ internal object ChatReasoning {
      * ask for more of it (DeepSeek's "reasoning_content … must be passed back" wants it on a turn that has none, which
      * sending less can't fix).
      */
-    fun refuses(errorText: String): Boolean = named(errorText) && WANTS_MORE.none { it in errorText.lowercase() }
+    fun refuses(errorText: String): Boolean = FieldRefusal.names(errorText, REPLAY_FIELDS) && WANTS_MORE.none { it in errorText.lowercase() }
 
     /** Whether error words name a field reasoning is sent back in. */
     fun named(errorText: String): Boolean = errorText.lowercase().let { text -> REPLAY_FIELDS.any { it in text } }

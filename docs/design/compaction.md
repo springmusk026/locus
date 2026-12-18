@@ -152,9 +152,11 @@ window without the cap isn't detected. A rejected summary is still billed; a run
 says why), an early one falls back to the ordinary summary, and Compact now and Summarise from here
 show the reason as their error.
 
-Anthropic's `model_context_window_exceeded` stop reason is not an error: the turn is treated as
-truncated (as `max_tokens` already was), and its usage, close to the full window, makes the next step
-boundary compact.
+Anthropic's `model_context_window_exceeded` stop reason (the reply filled the context window) is handled
+as the overflow it is: the adapter raises a `CONTEXT_OVERFLOW` error, so the step compacts and is sent
+again, and what streamed before is dropped as after a "prompt is too long" error (its cost is counted,
+#529). Before, it counted as a reply cut off at the output limit, and asking the model to go on
+(`OutputLimit`) only filled the window again.
 
 Ollama can't be detected from errors at all; there the threshold check against the configured window
 is the only protection, so the provider's context window should match its `num_ctx`.

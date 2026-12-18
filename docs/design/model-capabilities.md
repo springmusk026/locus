@@ -270,7 +270,7 @@ to the host and model that wrote it, and only on hosts whose docs ask for it:
 
 Elsewhere nothing is kept or sent: the field isn't documented there, and Groq refuses unknown message properties. The
 catalogue's `interleaved` field (models.dev) isn't read: the host decides, since the same model on another host may not
-take the field. A server that refuses it anyway gets the request without it, remembered until restart
+take the field. A server that refuses it anyway gets the request without it, remembered for 30 minutes
 (`RejectedFields.Field.REASONING_REPLAY`). A backup model or a switched model gets the turn without the reasoning. Not
 yet checked with a live key on each host. Not handled: DeepSeek after a mid-chat switch from another model, whose
 earlier turns have no `reasoning_content` to send.

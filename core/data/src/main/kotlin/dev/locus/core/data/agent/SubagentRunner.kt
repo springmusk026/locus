@@ -170,6 +170,7 @@ class SubagentRunner @Inject constructor(
             // The parent chat's list (the helper chat copies its choice), so a fork shares its cached prefix.
             tools = tools.forChat(child),
             userPolicy = { tool -> tools.policy(tool, current, parentChat.projectId) },
+            userDenial = { tool -> tools.routedDenial(tool, current, parentChat.projectId) },
             store = conversations,
             forkPrefix = prefix,
             compaction = compactionSetup(provider, current, price),
@@ -259,6 +260,7 @@ class SubagentRunner @Inject constructor(
             providerBaseUrl = providerBaseUrl,
             tools = tools.forChat(helperChat),
             userPolicy = { tool -> tools.policy(tool, current, helperChat.projectId) },
+            userDenial = { tool -> tools.routedDenial(tool, current, helperChat.projectId) },
             store = conversations,
             forkPrefix = prefix,
             compaction = compaction,

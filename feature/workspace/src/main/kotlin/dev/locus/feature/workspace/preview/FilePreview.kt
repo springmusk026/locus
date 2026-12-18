@@ -34,6 +34,8 @@ internal fun defaultShowsSource(file: OpenFile): Boolean =
 /**
  * Picks the viewer for [file]. [showSource] switches Markdown, HTML/SVG and CSV to their text.
  * [onDetail] receives a short fact for the top bar (page count, image dimensions, language).
+ * [pdfPassword] is the password given for a protected PDF while it's open, [onPdfPassword] gives one (kept by the
+ * screen's view model, in memory only).
  */
 @Composable
 internal fun FilePreview(
@@ -42,12 +44,14 @@ internal fun FilePreview(
     onExport: () -> Unit,
     onDetail: (String) -> Unit,
     modifier: Modifier = Modifier,
+    pdfPassword: String? = null,
+    onPdfPassword: (String) -> Unit = {},
 ) {
     val text = file.text
     val notices = textNotices(file)
     val resources = LocalResources.current
     when {
-        file.kind == PreviewKind.Pdf -> PdfViewer(file.file, modifier) { onDetail(UiText.Plural(R.plurals.workspace_preview_pages, it).asString(resources)) }
+        file.kind == PreviewKind.Pdf -> PdfViewer(file.file, pdfPassword, onPdfPassword, modifier) { onDetail(UiText.Plural(R.plurals.workspace_preview_pages, it).asString(resources)) }
         file.kind == PreviewKind.Image -> ImageViewer(file.file, modifier, onDetail)
         file.kind == PreviewKind.Video -> VideoPlayer(file.file, modifier)
         file.kind == PreviewKind.Audio -> AudioPlayer(file.file, modifier)

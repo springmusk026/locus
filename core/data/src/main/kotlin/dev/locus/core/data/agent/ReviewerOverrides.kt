@@ -123,6 +123,7 @@ internal class ReviewerOverrides(
         val current = settings.current()
         val refusal = ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
             ?: ChatPolicy.projectDenial(tool, args, c?.projectId?.let { current.projectPolicies[it] })
+            ?: tools.routedDenial(tool, current, c?.projectId)
             ?: "the tool is turned off in Settings → Permissions".takeIf { tools.policy(tool, current, c?.projectId) == ToolPolicy.DENY }
         if (refusal != null) update(conversationId) { it.copy(notice = "Couldn't run it: $refusal") }
         return Prepared(tool, args, c).takeIf { refusal == null }

@@ -342,8 +342,14 @@ class AgentBrowser @Inject constructor(
     // Lazy: Dispatchers.Main doesn't exist in JVM tests that build the app graph, and only clearData needs it.
     private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
+    /** For work on the next pass of the main loop ([reload]). Lazy, like [main]. */
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     /** When Locus last stopped the agent renderer because a page hung (#568), for the closed tabs' notes. Main thread. */
     private var rendererStoppedAt = 0L
+
+    /** The WebView whose page hung when Locus last stopped the renderer: only its tab closes ([RendererHang.afterGone]). Main thread. */
+    private var hungView: WebView? = null
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private fun session(key: String): Session = sessions.getOrPut(key) { Session(key) }
@@ -374,6 +380,16 @@ class AgentBrowser @Inject constructor(
         /** The last snapshot's element lines and URL, for describing what an action changed. */
         var lastBody: List<String>? = null
         var lastUrl: String? = null
+
+        /** When this tab last got a fresh WebView after Locus stopped the renderer for another tab's page ([reload]). */
+        var reloadedAt = 0L
+
+        /** The stop ([rendererStoppedAt]) it was last reloaded for, and how many fresh WebViews it got for that one. */
+        var reloadedForStop = 0L
+        var reloadsThisStop = 0
+
+        /** The dead WebView this tab waits to replace ([reload]); its own late gone notices are ignored. */
+        var dead: WebView? = null
 
         val logs = PageLogs()
     }
@@ -534,6 +550,8 @@ class AgentBrowser @Inject constructor(
         // A dialog shown while loading holds the page, and a file download never finishes loading a
         // page, so stop waiting for the load when either happens.
         withTimeoutOrNull(NAVIGATION_TIMEOUT_MS) { while (!load.isCompleted && dialog == null && downloadsStarted == downloads) delay(50) }
+        // Reloaded in a fresh WebView meanwhile (another tab's page hung): not the page it asked for.
+        PageLoads.check(load)
         tab.loadError?.let { throw ToolException(it) }
         if (tab.hasPage) orDialog { settle() }
         awaitDownloads()
@@ -1326,10 +1344,78 @@ class AgentBrowser @Inject constructor(
         s.refreshState()
     }
 
+    /** [tab]'s WebView [view] lost its renderer (onRenderProcessGone): closed or reloaded per [RendererHang.afterGone]. */
+    private fun rendererGone(tab: Tab, view: WebView) {
+        val s = tab.session
+        // A view the tab no longer shows, or the dead one it's about to replace: this death is handled already.
+        if (tab.view !== view || tab.dead === view || tab !in s.tabs) return
+        val now = SystemClock.uptimeMillis()
+        val sameStop = tab.reloadedForStop == rendererStoppedAt
+        val fate = RendererHang.afterGone(
+            stoppedByLocus = now - rendererStoppedAt < RENDERER_STOP_NOTE_MS,
+            hungTab = view === hungView,
+            reloadedLately = !sameStop && tab.reloadedAt != 0L && now - tab.reloadedAt < RendererHang.RELOAD_LOOP_MS,
+            reloadsThisStop = if (sameStop) tab.reloadsThisStop else 0,
+        )
+        val n = s.tabs.indexOf(tab) + 1
+        when (fate) {
+            RendererHang.Gone.CRASHED -> s.event("The page in tab $n crashed and its tab was closed. Open the page again.")
+            RendererHang.Gone.CLOSE -> s.event("A page stopped responding, so Locus stopped the browser's page process; tab $n was closed. Open the page again.")
+            RendererHang.Gone.RELOAD -> {
+                reload(tab, view)
+                s.event("A page in another tab stopped responding, so Locus restarted the browser's page process and reloaded this tab (tab $n). Take a new snapshot.")
+                return
+            }
+        }
+        close(tab)
+    }
+
+    /**
+     * Another tab's page hung and Locus stopped the renderer they share: [tab] gets a fresh WebView at the page [old]
+     * showed, in its place. The dead view goes now; the new one is made on the next pass of the main loop, not inside
+     * Chromium's report of the death to every tab ([recreate]). A call waiting on the tab ends saying it was reloaded.
+     */
+    private fun reload(tab: Tab, old: WebView) {
+        val s = tab.session
+        val url = runCatching { old.url }.getOrNull()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val stop = rendererStoppedAt
+        if (s.dialog?.tab === tab) s.answer(false, null)
+        PageLoads.reloaded(tab.pageLoad)
+        tab.dead = old
+        (old.parent as? ViewGroup)?.removeView(old)
+        old.destroy()
+        mainHandler.post { recreate(tab, url, stop) }
+    }
+
+    /** [reload]'s second half: [tab]'s fresh WebView, loading [url]; a tab whose WebView can't be made now closes. */
+    private fun recreate(tab: Tab, url: String?, stop: Long) {
+        val s = tab.session
+        if (tab.dead == null || tab !in s.tabs) return
+        val fresh = runCatching { create(tab) }.getOrNull()
+        if (fresh == null) {
+            s.event("Locus couldn't reopen tab ${s.tabs.indexOf(tab) + 1} after restarting the browser's page process, so it was closed. Open the page again.")
+            close(tab)
+            return
+        }
+        tab.view = fresh
+        tab.dead = null
+        tab.reloadsThisStop = if (tab.reloadedForStop == stop) tab.reloadsThisStop + 1 else 1
+        tab.reloadedForStop = stop
+        tab.reloadedAt = SystemClock.uptimeMillis()
+        tab.lastBody = null
+        tab.lastUrl = null
+        tab.shownError = null
+        tab.hasPage = url != null
+        layoutOffscreen(fresh)
+        url?.let(fresh::loadUrl)
+        if (s.active === tab) activate(tab) else s.refreshState()
+    }
+
     private fun close(tab: Tab) {
         val s = tab.session
         if (s.dialog?.tab === tab) s.answer(false, null)
         if (!s.tabs.remove(tab)) return
+        if (tab.view === hungView) hungView = null
         sessionsBook.tabClosed(s.key)
         tab.pageLoad?.complete(Unit)
         (tab.view.parent as? ViewGroup)?.removeView(tab.view)
@@ -1694,17 +1780,12 @@ class AgentBrowser @Inject constructor(
                 s.refreshState()
             }
 
-            /** The page's renderer crashed or was killed for memory: drop this tab, keep the app alive. */
+            /**
+             * The page's renderer crashed, was killed for memory, or Locus stopped it because a page hung:
+             * a crash drops this tab; after a stop only the hung tab closes and the others reload. The app stays alive.
+             */
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                val stopped = SystemClock.uptimeMillis() - rendererStoppedAt < RENDERER_STOP_NOTE_MS
-                s.event(
-                    if (stopped) {
-                        "A page stopped responding, so Locus stopped the browser's page process; tab ${s.tabs.indexOf(tab) + 1} was closed. Open the page again."
-                    } else {
-                        "The page in tab ${s.tabs.indexOf(tab) + 1} crashed and its tab was closed. Open the page again."
-                    },
-                )
-                close(tab)
+                rendererGone(tab, view)
                 return true
             }
 
@@ -1860,23 +1941,31 @@ class AgentBrowser @Inject constructor(
         view.evaluateJavascript(script) { result.complete(it) }
         return withTimeoutOrNull(JS_TIMEOUT_MS) {
             while (!result.isCompleted) {
-                waitingCheck(tab)
+                waitingCheck(tab, view)
                 delay(50)
             }
             result.await()
         } ?: throw ToolException(
             if (stopIfHung(view)) {
-                "The page stopped responding, so Locus stopped it. The browser's open tabs were closed; open the page again with browser_open, or try another site."
+                "The page stopped responding, so Locus stopped it and closed its tab; the browser's other tabs were reloaded. Open the page again with browser_open, or try another site."
             } else {
                 "The page did not respond in time; it may be busy. Try browser_wait, then browser_snapshot."
             },
         )
     }
 
-    /** While a call waits: a dialog that blocks the page, or a tab closed under it (its renderer crashed or was stopped), ends the wait. */
-    private fun Session.waitingCheck(tab: Tab) {
+    /**
+     * While a call waits: a dialog that blocks the page, a tab closed under it (its renderer crashed or was
+     * stopped), or the tab reloaded in a fresh WebView ([reload]) ends the wait.
+     */
+    private fun Session.waitingCheck(tab: Tab, view: WebView) {
         if (dialog != null) throw DialogOpen()
-        if (tab !in tabs) throw ToolException(TAB_GONE)
+        val gone = when {
+            tab !in tabs -> TAB_GONE
+            tab.view !== view || tab.dead === view -> TAB_RELOADED
+            else -> null
+        }
+        if (gone != null) throw ToolException(gone)
     }
 
     /** Whether the agent profile has a renderer of its own that Locus can stop ([RendererHang.stopAfterTimeout]). */
@@ -1888,8 +1977,8 @@ class AgentBrowser @Inject constructor(
 
     /**
      * After a call got no answer: a page stuck in a loop blocks the one renderer every chat's tabs share
-     * (#568), so when even a trivial probe goes unanswered the renderer is stopped and the crashed-renderer
-     * cleanup closes the tabs. Returns whether it was stopped.
+     * (#568), so when even a trivial probe goes unanswered the renderer is stopped: [view]'s tab closes and
+     * every other tab reloads ([rendererGone]). Returns whether it was stopped.
      */
     private suspend fun stopIfHung(view: WebView): Boolean {
         val probe = CompletableDeferred<String?>()
@@ -1897,12 +1986,21 @@ class AgentBrowser @Inject constructor(
         val answered = withTimeoutOrNull(PROBE_TIMEOUT_MS) { probe.await() } != null
         val stop = RendererHang.stopAfterTimeout(answered, anyDialogOpen(), ownRenderer()) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
-        return stop && stopRenderer(WebViewCompat.getWebViewRenderProcess(view))
+        return stop && stopRenderer(WebViewCompat.getWebViewRenderProcess(view), view)
     }
 
-    private fun stopRenderer(renderer: WebViewRenderProcess?): Boolean {
-        val stopped = renderer != null && runCatching { renderer.terminate() }.getOrDefault(false)
-        if (stopped) rendererStoppedAt = SystemClock.uptimeMillis()
+    /** Stops [renderer] because [hung]'s page hung; only that tab will close ([rendererGone]). */
+    private fun stopRenderer(renderer: WebViewRenderProcess?, hung: WebView): Boolean {
+        if (renderer == null) return false
+        // Set first: terminate() may report the loss to the tabs before it returns.
+        val before = rendererStoppedAt to hungView
+        rendererStoppedAt = SystemClock.uptimeMillis()
+        hungView = hung
+        val stopped = runCatching { renderer.terminate() }.getOrDefault(false)
+        if (!stopped) {
+            rendererStoppedAt = before.first
+            hungView = before.second
+        }
         return stopped
     }
 
@@ -1915,7 +2013,7 @@ class AgentBrowser @Inject constructor(
             view,
             object : WebViewRenderProcessClient() {
                 override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) {
-                    if (hang.unresponsive(paused = anyDialogOpen()) && ownRenderer()) stopRenderer(renderer)
+                    if (hang.unresponsive(paused = anyDialogOpen()) && ownRenderer()) stopRenderer(renderer, view)
                 }
 
                 override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) = hang.responsive()
@@ -1960,6 +2058,8 @@ class AgentBrowser @Inject constructor(
         /** After a call timed out, how long a trivial probe may take before the page counts as hung. */
         const val PROBE_TIMEOUT_MS = 10_000L
         const val TAB_GONE = "The tab closed while Locus waited for the page (its page process stopped). Open the page again with browser_open."
+        const val TAB_RELOADED_LOAD = "A page in another tab stopped responding, so Locus restarted the browser's page process and reloaded this tab before the page loaded. Open it again with browser_open."
+        const val TAB_RELOADED = "A page in another tab stopped responding, so Locus restarted the browser's page process and reloaded this tab while waiting for it. Take a new snapshot."
 
         /** Closed tabs within this long of Locus stopping a hung renderer are explained as that, not as a crash. */
         const val RENDERER_STOP_NOTE_MS = 10_000L

@@ -54,6 +54,19 @@ class ChatTreeDeleteTest {
     }
 
     @Test
+    fun `a helper's write that comes after its chat was deleted is dropped, not a foreign-key failure`() = runTest {
+        val g = graph()
+        g.row("chat")
+        g.row("helper", parent = "chat")
+        g.conversations.delete("chat")
+        // The helper was stopped in a call and stores that call's "cancelled" answer only now.
+        val late = dev.locus.core.model.Message("m1", "helper", dev.locus.core.model.Role.TOOL, listOf(dev.locus.core.model.Part.Text("cancelled")), 2)
+        g.conversations.append(late)
+        assertTrue(g.database.conversationDao.observeAll().first().isEmpty())
+        assertNull(g.database.messageDao.leaf("helper"))
+    }
+
+    @Test
     fun `deleting a chat forgets the approvals its helpers were allowed`() = runTest {
         val g = graph()
         g.row("chat")

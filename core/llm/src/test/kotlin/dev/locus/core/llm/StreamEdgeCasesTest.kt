@@ -193,12 +193,21 @@ class StreamEdgeCasesTest {
     fun `anthropic maps every stop reason, and a stream without one was cut off`() = runTest {
         val expected = mapOf(
             "end_turn" to StopReason.END_TURN, "stop_sequence" to StopReason.END_TURN, "tool_use" to StopReason.TOOL_USE,
-            "max_tokens" to StopReason.MAX_TOKENS, "model_context_window_exceeded" to StopReason.MAX_TOKENS,
+            "max_tokens" to StopReason.MAX_TOKENS,
             "refusal" to StopReason.REFUSAL, "pause_turn" to StopReason.PAUSE_TURN, "something_new" to StopReason.OTHER,
         )
         expected.forEach { (wire, reason) -> assertEquals(reason, completed(anthropic(sse(start, textStart, text("x"), stop(wire)))).stopReason, wire) }
         // A stream without a stop reason or message_stop was cut off: retried, never kept as a reply.
         assertTrue(assertFailsWith<LlmException> { anthropic(sse(start, textStart, text("x"))) }.retryable)
+    }
+
+    @Test
+    fun `anthropic's context-window stop is an overflow, not a reply cut off by the output limit`() = runTest {
+        val e = assertFailsWith<LlmException> { anthropic(sse(start, textStart, text("half an ans"), stop("model_context_window_exceeded"))) }
+        assertEquals(LlmFailure.CONTEXT_OVERFLOW, e.kind)
+        assertEquals("model_context_window_exceeded", e.errorCode)
+        assertFalse(e.retryable)
+        assertTrue(ContextOverflow.isOverflow(e))
     }
 
     @Test
