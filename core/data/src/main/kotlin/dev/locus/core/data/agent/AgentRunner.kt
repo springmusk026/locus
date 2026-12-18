@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -1088,7 +1087,9 @@ class AgentRunner @Inject constructor(
     /** "Finished" for a run the user started ([task]: not a summary they asked for, nor a scheduled task's). */
     private suspend fun notifyRunEnded(conversationId: String, end: TaskEnd, task: Boolean, scheduled: Boolean) {
         // Parked: its approval's own notification says it waits; a second "finished" would say the wrong thing.
-        if (!task || scheduled || end.outcome in SILENT_ENDS) return
+        // A reply still cut off at the output limit (#524) ends STOPPED, but nobody stopped it: it's announced like a failure.
+        val silent = end.outcome in SILENT_ENDS && end.detail !in CUT_OFF_DETAILS
+        if (!task || scheduled || silent) return
         val history = conversations.history(conversationId)
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val done = end.outcome == dev.locus.core.model.TaskOutcome.DONE
@@ -1731,10 +1732,14 @@ class AgentRunner @Inject constructor(
             if (!subagents.engine.isChild(helperChat.id)) recoverHelper(helperChat.id)
         }
         // allOnce() lists the user's chats only; hidden helper chats were handled above.
+        // A chat whose last message is a finished reply has nothing to recover: it isn't read in full. Should that
+        // read fail, every chat is read, as before.
+        val settled = runCatching { conversations.settledChats() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptySet())
         for (conversation in conversations.allOnce()) {
             // Imported archives never ran here, so there's nothing to recover (and thousands of them shouldn't slow startup).
             // A chat whose run is waiting for this ([recovered]) is recovered too, before that run touches it.
-            if (!dev.locus.core.model.ImportedChats.isImported(conversation.id) && conversation.id !in parkedChats) recoverChat(conversation.id)
+            if (dev.locus.core.model.ImportedChats.isImported(conversation.id) || conversation.id in parkedChats || conversation.id in settled) continue
+            recoverChat(conversation.id)
         }
     }
 
@@ -1874,9 +1879,11 @@ class AgentRunner @Inject constructor(
         // An external agent's chat is the agent's (docs/design/unified-agent-chats.md): Locus's loop never runs in it.
         val conversation = conversations.get(conversationId)?.takeUnless { it.external || parkedSteps.containsKey(conversationId) } ?: return
         val turn = prepareTurn(conversationId, conversation, background, compare) ?: return
-        val loop = turnLoop(conversationId, turn)
+        // Read once for the turn: the workflow, the reviewer and the model's context all come from the same transcript.
+        val history = conversations.history(conversationId)
+        val loop = turnLoop(conversationId, turn, history)
         val events = TurnEvents(conversationId, turn.provider)
-        streamTurn(conversationId, conversation, loop, events, resume)
+        streamTurn(conversation, loop, events, modelContext(history), resume)
 
         // Side jobs aren't urgent: while the phone is hot or in battery saver they wait (DeferredWork).
         if (events.completed && !turn.readOnly && compare == null) afterTurn.schedule(conversation, turn.provider, turn.current, events.toolsUsed)
@@ -1978,17 +1985,17 @@ class AgentRunner @Inject constructor(
     )
 
     /** The agent loop for [turn]: the chat's project, workflow, reviewer, model and backups, and its [AgentConfig]. */
-    private suspend fun turnLoop(conversationId: String, turn: Turn): AgentLoop {
+    private suspend fun turnLoop(conversationId: String, turn: Turn, history: List<Message>): AgentLoop {
         val conversation = turn.conversation
         val provider = turn.provider
         val gate = ChatGate(conversationId, park = !turn.background)
         val chatScope = projects.scopeOf(conversation)
         // A saved workflow's run: its declared tools and approval points add approvals (docs/design/workflows.md).
-        val workflowPlan = dev.locus.core.agent.workflow.WorkflowRender.active(conversations.history(conversationId))
+        val workflowPlan = dev.locus.core.agent.workflow.WorkflowRender.active(history)
         folders[conversationId] = chatScope?.folder.orEmpty()
         // A new turn: the per-turn helper limits start over.
         subagents.engine.beginTurn(conversationId)
-        val reviewer = turnReviewer(conversationId, turn)
+        val reviewer = turnReviewer(conversationId, turn, history)
         val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider)
         val served = Served(model, provider)
         val fallbacks = turnFallbacks(turn, served)
@@ -2005,18 +2012,21 @@ class AgentRunner @Inject constructor(
         )
     }
 
-    /** The safety reviewer: never for read-only background runs, and only with a usable model. */
-    private suspend fun turnReviewer(conversationId: String, turn: Turn): dev.locus.core.agent.ReviewerSetup? =
+    /**
+     * The safety reviewer: never for read-only background runs. Without a model it may use (an on-device chat, or none
+     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     */
+    private suspend fun turnReviewer(conversationId: String, turn: Turn, history: List<Message>): dev.locus.core.agent.ReviewerSetup? =
         if (turn.readOnly || turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
             null
         } else {
-            reviewerModel.reviewerFor(turn.provider, conversationId)?.let {
+            reviewerModel.reviewerOrAsk(turn.provider, conversationId).let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
                     mode = turn.current.reviewerMode,
                     allowOutward = turn.current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(conversations.history(conversationId)),
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history),
                 )
             }
         }
@@ -2132,23 +2142,19 @@ class AgentRunner @Inject constructor(
     private fun turnReadOnly(conversationId: String, compare: dev.locus.core.model.ModelRef?): suspend () -> Boolean =
         { compare != null || ChatMode.of(conversations.get(conversationId)?.disabledTools.orEmpty()) == ChatMode.READ_ONLY }
 
-    /** Runs [loop] on [conversation]'s context, its events reaching the chat through [events]. */
+    /** Runs [loop] on [conversation]'s [context], its events reaching the chat through [events]. */
     private suspend fun streamTurn(
-        conversationId: String,
         conversation: dev.locus.core.model.Conversation,
         loop: AgentLoop,
         events: TurnEvents,
+        context: List<Message>,
         resume: dev.locus.core.agent.ParkedAnswer? = null,
     ) = coroutineScope {
         // Publishes the tail of a burst that's followed by a pause, so the last tokens never wait for the next one.
-        val ticker = launch {
-            while (true) {
-                delay(StreamCoalescer.DEFAULT_INTERVAL_MS)
-                events.publish(events.stream::flush)
-            }
-        }
+        // It sleeps until there is text held back: a tool run or an approval wait doesn't wake it.
+        val ticker = launch { flushHeld(events.held) { events.publish(events.stream::flush) } }
         try {
-            loop.run(conversation, modelContext(conversations.history(conversationId)), resume).collect { event -> events.on(event) }
+            loop.run(conversation, context, resume).collect { event -> events.on(event) }
         } finally {
             ticker.cancel()
         }
@@ -2177,11 +2183,17 @@ class AgentRunner @Inject constructor(
         private var thoughtDone = false
 
         // Taking a snapshot and applying it happen under one lock, so the ticker can never apply stale
-        // text after the collector has cleared it.
+        // text after the collector has cleared it. Text held back for the next interval wakes the ticker ([held]).
         fun publish(take: () -> StreamCoalescer.Snapshot?) = synchronized(stream) {
-            val snapshot = take() ?: return@synchronized
+            val snapshot = take() ?: run {
+                if (stream.pending) held.trySend(Unit)
+                return@synchronized
+            }
             update(conversationId) { it.copy(streamingText = snapshot.text ?: it.streamingText, reasoning = snapshot.reasoning ?: it.reasoning) }
         }
+
+        /** Signalled when streamed text or reasoning waits to be published; the stream ticker flushes it an interval later. */
+        val held = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
         private fun endThinking() {
             val since = thinkingSince ?: return
@@ -2326,7 +2338,8 @@ class AgentRunner @Inject constructor(
                 ?.let { r -> state.withNotice(RunNote.BudgetStopped(r)) }
                 ?: state.copy(notice = "${outcome.message} Send a message to go on.")
             is Outcome.ToolLoopStopped -> state.withNotice(RunNote.ToolLoopStopped(outcome.loop))
-            is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused))
+            // Its reply stays in the chat: the title and the other after-turn jobs run for it, as for a finished one.
+            is Outcome.CutOff -> state.withNotice(RunNote.CutOff(outcome.paused)).also { completed = true }
             Outcome.Interrupted -> state.withProgress(null).withNotice(RunNote.TookOver(message = queue.has(conversationId)))
             is Outcome.Parked -> state.withProgress(null)
         }
@@ -2359,6 +2372,9 @@ class AgentRunner @Inject constructor(
 
         /** Ends that post no "finished" notification: Stop (the user is there), and a park (its card's notification says it waits). */
         private val SILENT_ENDS = setOf(dev.locus.core.model.TaskOutcome.STOPPED, dev.locus.core.model.TaskOutcome.PARKED)
+
+        /** The [TaskEnd.detail]s of a run whose reply stayed cut off ([Outcome.CutOff]). */
+        private val CUT_OFF_DETAILS = setOf(RunNote.CutOff(paused = false).detail, RunNote.CutOff(paused = true).detail)
 
         /** A parked call whose run was stopped or whose chat went before it was answered. */
         const val STOPPED_WHILE_PARKED = "Not run: the task stopped before this approval was answered."

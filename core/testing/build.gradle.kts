@@ -13,6 +13,11 @@ android {
  */
 dependencies {
     api(projects.core.data)
+    // TestGraph hands out the engines themselves (the agent's tools, Linux, the browser, on-device models).
+    api(projects.core.agent)
+    api(projects.core.browser)
+    api(projects.core.linux)
+    api(projects.core.ondevice)
     api(projects.core.database)
     api(projects.core.datastore)
     api(libs.junit)

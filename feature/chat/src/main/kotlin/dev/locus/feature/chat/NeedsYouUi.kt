@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -128,7 +129,7 @@ private fun LiveApprovalCard(w: Waiting.Approval, actions: NeedsYouActions, modi
         modifier = modifier,
         // A parked one says its task stopped for it (docs/design/approvals-waiting.md, "Parked approvals").
         title = if (w.parked) stringResource(R.string.chat_parked_title) else null,
-        byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, it) },
+        byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) },
         bringIntoView = false,
         diffHighlighter = ChatDiffHighlighter,
     )
@@ -159,18 +160,18 @@ private fun WaitingRow(w: Waiting, actions: NeedsYouActions) {
             leading = { IconTile(LocusIcons.Chats, size = IconSize.tile) },
             meta = {
                 StatusLine(stringResource(R.string.chat_needs_you_question), Tone.Caution)
-                if (w.chatTitle.isNotBlank()) SupportingText(w.chatTitle, maxLines = 1)
+                if (w.chatTitle.isNotBlank()) SupportingText(shownChatTitle(w.chatTitle), maxLines = 1)
             },
         )
         is Waiting.Budget -> ListRow(
-            title = w.chatTitle.ifBlank { stringResource(R.string.chat_needs_you_untitled) },
+            title = shownChatTitle(w.chatTitle).ifBlank { stringResource(R.string.chat_needs_you_untitled) },
             onClick = { actions.onOpenChat(w.chatId) },
             leading = { IconTile(LocusIcons.Gauge, size = IconSize.tile) },
             meta = { StatusLine(stringResource(R.string.chat_needs_you_budget), Tone.Caution) },
         )
         // A live approval from a chat this session has opened shows as its card, above.
         is Waiting.Approval -> ListRow(
-            title = w.chatTitle,
+            title = shownChatTitle(w.chatTitle),
             onClick = { actions.onOpenChat(w.chatId) },
             meta = { StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution) },
         )
@@ -189,10 +190,10 @@ private fun AgentAskRow(w: Waiting.Agent, actions: NeedsYouActions) {
         )
         is dev.locus.core.data.attention.Attention.AgentQuestion -> ask.question.request.message to stringResource(R.string.chat_needs_you_agent_question, ask.agent)
         is dev.locus.core.data.attention.Attention.AgentSignIn -> stringResource(R.string.chat_needs_you_agent_sign_in_title, ask.agent) to stringResource(R.string.chat_needs_you_agent_sign_in)
-        else -> w.chatTitle to stringResource(R.string.chat_home_needs_your_approval)
+        else -> shownChatTitle(w.chatTitle) to stringResource(R.string.chat_home_needs_your_approval)
     }
     ListRow(
-        title = title.ifBlank { w.chatTitle.ifBlank { stringResource(R.string.chat_needs_you_untitled) } },
+        title = title.ifBlank { shownChatTitle(w.chatTitle).ifBlank { stringResource(R.string.chat_needs_you_untitled) } },
         titleMaxLines = 2,
         onClick = { actions.onOpenChat(w.chatId) },
         leading = {
@@ -207,7 +208,7 @@ private fun AgentAskRow(w: Waiting.Agent, actions: NeedsYouActions) {
         },
         meta = {
             StatusLine(status, Tone.Caution)
-            if (w.chatTitle.isNotBlank()) SupportingText(w.chatTitle, maxLines = 1)
+            if (w.chatTitle.isNotBlank()) SupportingText(shownChatTitle(w.chatTitle), maxLines = 1)
         },
     )
 }

@@ -26,6 +26,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.locus.core.data.repository.AttachmentFiles
+import dev.locus.core.data.images.SampleRounding
+import dev.locus.core.data.images.decodeSampled
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.Tone
@@ -187,9 +189,6 @@ private fun share(context: Context, info: SentFileInfo, feedback: LocusFeedback)
 
 /** A small decode: bounds first, then a power-of-two sample down to roughly [target] px on the long side. */
 internal fun decodeThumb(path: String, target: Int): ImageBitmap? = runCatching {
-    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeFile(path, bounds)
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2
-    android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    // One whose size can't be read is still decoded whole, as before.
+    decodeSampled(path, target, SampleRounding.KEEP_DETAIL, fallbackSample = 1)?.asImageBitmap()
 }.getOrNull()

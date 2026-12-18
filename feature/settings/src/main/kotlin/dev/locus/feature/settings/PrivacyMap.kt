@@ -5,6 +5,7 @@ import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateInfo
+import dev.locus.core.designsystem.sortedForDisplay
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
@@ -187,7 +188,7 @@ private fun serviceDestinations(keyed: (Integration) -> Boolean, connectors: Lis
     val elsewhere = (CHANNELS + Integrations.searchOrder).map { it.id }.toSet()
     val builtIns = Integrations.all.filter { it.id !in elsewhere && keyed(it) }
         .map { ServiceDestination(it.id, it.name, it.host, ServiceDestination.Kind.Integration) }
-    return builtIns + connectors.sortedBy { it.name.lowercase() }.map { c ->
+    return builtIns + connectors.sortedForDisplay { it.name }.map { c ->
         if (c.local != null) ServiceDestination(c.id, c.name, null, ServiceDestination.Kind.LocalConnector)
         else ServiceDestination(c.id, c.name, hostOf(c.baseUrl), ServiceDestination.Kind.Connector)
     }

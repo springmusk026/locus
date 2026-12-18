@@ -34,7 +34,8 @@ class ListedChatsSqlTest {
         "INSERT INTO external_agent_chats VALUES ('$id', 'codex-acp', NULL, '/workspace', NULL, ${literal(transcript)}, 1, $updatedAt);",
     )
 
-    private fun ids(sql: String) = db.rows(sql.replace("SELECT *", "SELECT id").let { if (it.trimEnd().endsWith(";")) it else "$it;" })
+    private fun ids(sql: String) =
+        db.rows(sql.replace("SELECT $LIST_COLUMNS", "SELECT id").replace("SELECT *", "SELECT id").let { if (it.trimEnd().endsWith(";")) it else "$it;" })
 
     @Test
     fun `listed has the visible chats and agent chats, pinned first, never helpers or temporary chats`() {
@@ -47,6 +48,20 @@ class ListedChatsSqlTest {
         // Marked as an agent chat but without its row (half-written, or its row gone): not listed.
         chat("orphan", hidden = 1, updatedAt = 20, type = "external-agent")
         assertEquals(listOf("pinned", "agent", "own"), ids(OBSERVE_LISTED))
+    }
+
+    @Test
+    fun `lists read every column but the system prompt, which comes back empty`() {
+        chat("own", hidden = 0, updatedAt = 10)
+        db.run("UPDATE conversations SET systemPrompt = 'You are Locus. A long frozen prompt.', modelOverride = 'm', projectId = 'p' WHERE id = 'own';")
+        val columns = db.rows("SELECT name FROM pragma_table_info('conversations');")
+        assertEquals(columns, LIST_COLUMNS.split(",").map { it.trim().substringAfter(" AS ") })
+        val full = db.run("SELECT * FROM conversations WHERE id = 'own';").split("|")
+        val listed = db.run("${OBSERVE_LISTED.substringBefore(" WHERE")} WHERE id = 'own';").split("|")
+        val prompt = columns.indexOf("systemPrompt")
+        assertEquals("You are Locus. A long frozen prompt.", full[prompt])
+        assertEquals("", listed[prompt])
+        assertEquals(full.filterIndexed { i, _ -> i != prompt }, listed.filterIndexed { i, _ -> i != prompt })
     }
 
     @Test

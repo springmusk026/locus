@@ -280,5 +280,53 @@
     <string name="tasks_test_matched">测试已匹配：“%1$s”正在开始。</string>
     <string name="tasks_test_matched_failed">测试已匹配，但 Locus 无法启动运行。</string>
     <string name="tasks_test_recorded">测试已记录：%1$s。</string>
+    <string name="tasks_conditions_any">随时</string>
+    <string name="tasks_conditions_only">仅%1$s</string>
+    <string name="tasks_conditions_join">%1$s、%2$s</string>
+    <string name="tasks_condition_charging">充电时</string>
+    <string name="tasks_condition_wifi">使用 Wi-Fi 时</string>
+    <string name="tasks_condition_battery">电量充足时</string>
+    <string name="tasks_trigger_summary_calendar_starts">日历条目开始时</string>
+    <plurals name="tasks_trigger_summary_calendar_before">
+        <item quantity="other">日历条目开始前 %d 分钟</item>
+    </plurals>
+    <string name="tasks_trigger_summary_ntfy">收到 ntfy 消息时</string>
+    <string name="tasks_trigger_summary_mail">收到邮件时</string>
+    <string name="tasks_trigger_summary_app_event">其他应用发送“%1$s”时</string>
+    <string name="tasks_trigger_summary_app_any">其他应用发送事件时</string>
+    <string name="tasks_trigger_summary_with">%1$s，包含“%2$s”</string>
+    <string name="tasks_trigger_summary_in_calendar">%1$s，位于 %2$s</string>
+    <string name="tasks_trigger_summary_on_topic">%1$s，主题 %2$s</string>
+    <string name="tasks_trigger_summary_from">%1$s，来自“%2$s”</string>
+    <string name="tasks_trigger_summary_about">%1$s，主题含“%2$s”</string>
+    <string name="tasks_trigger_gap_hour">1 小时</string>
+    <string name="tasks_trigger_gap_minute">1 分钟</string>
+    <plurals name="tasks_trigger_gap_hours">
+        <item quantity="other">%d 小时</item>
+    </plurals>
+    <plurals name="tasks_trigger_gap_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+    <string name="tasks_mismatch_word">未提到“%1$s”</string>
+    <string name="tasks_mismatch_calendar">它在另一个日历中</string>
+    <string name="tasks_mismatch_priority">优先级为 %1$d，低于 %2$d</string>
+    <string name="tasks_mismatch_sender">发件人是其他人</string>
+    <string name="tasks_mismatch_event">是另一个事件（“%1$s”）</string>
+    <string name="tasks_mismatch_app">该应用未获允许</string>
+    <plurals name="tasks_history_group_calendar">
+        <item quantity="other">%d 个日历条目</item>
+    </plurals>
+    <plurals name="tasks_history_group_ntfy">
+        <item quantity="other">%d 条 ntfy 消息</item>
+    </plurals>
+    <plurals name="tasks_history_group_mail">
+        <item quantity="other">%d 封邮件</item>
+    </plurals>
+    <plurals name="tasks_history_group_app">
+        <item quantity="other">%d 个来自其他应用的事件</item>
+    </plurals>
+    <plurals name="tasks_history_more">
+        <item quantity="other">%1$s（另有 %2$d 个）</item>
+    </plurals>
     <string name="tasks_reminder_number_field">%1$s…%2$s</string>
 </resources>

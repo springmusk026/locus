@@ -541,9 +541,16 @@
     <string name="designsystem_tool_activity_files">Working with files</string>
 
     <!-- Shared words: buttons, labels and descriptions several modules need. -->
+    <!-- Titles Locus stores on a chat (StoredChatTitles), shown in the app's language. %1$s: the task's title and the run's date. -->
+    <string name="common_chat_title_new">New chat</string>
+    <string name="common_chat_title_untitled">Untitled chat</string>
+    <string name="common_chat_title_scheduled">Scheduled: %1$s</string>
+    <string name="common_chat_title_event">Event: %1$s</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_ok">OK</string>
     <string name="common_retry">Retry</string>
+    <!-- Two sentences one after the other (joinSentences): %1$s, then %2$s. Chinese sentences end in 。 and take no space. -->
+    <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Try again</string>
     <string name="common_back">Back</string>
     <string name="common_close">Close</string>
@@ -817,6 +824,10 @@
     <string name="designsystem_approval_reason_taint_page_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This acts on a page on %2$s, which you haven\'t named.</string>
     <string name="designsystem_approval_reason_taint_outward">Tainted run: it has read outside content (from %1$s), which could be steering it. This sends or changes something outside the phone.</string>
     <string name="designsystem_approval_reason_taint_off_phone">Tainted run: it has read outside content (from %1$s), which could be steering it. This runs on %2$s and copies the project\'s files there first.</string>
+    <string name="designsystem_approval_reason_taint_network_command">Tainted run: it has read outside content (from %1$s), which could be steering it. This command looks like it reaches the network (%2$s), which can carry data out.</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">Tainted run: it has read outside content (from %1$s), which could be steering it. Locus can\'t read this command well enough to tell whether it reaches the network, which can carry data out.</string>
+    <string name="designsystem_approval_reason_network_url">a URL</string>
+    <string name="designsystem_approval_reason_network_inline">inline %1$s code that mentions the network</string>
     <string name="designsystem_approval_reason_typing_private">This task has read your private data (with %1$s). This types text it chose into a page on %2$s, which could post or send it on.</string>
     <string name="designsystem_approval_reason_connector_destructive">This deletes or irreversibly changes data in %1$s.</string>
     <string name="designsystem_approval_reason_connector_outward">This publishes or sends something from your %1$s account that other people can see.</string>

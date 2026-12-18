@@ -105,8 +105,27 @@ class DesignGuardRulesTest {
             SupportingText(t)
         """.trimIndent()
         val counts = DesignGuard.countText(code)
-        assertEquals(1, counts["material-type"])
+        // bodySmall and headlineSmall: every Material slot is a role now (#550).
+        assertEquals(2, counts["material-type"])
         assertEquals(2, counts["muted-text"])
+    }
+
+    @Test
+    fun `labelSmall, headline and display slots are counted as Material type (#550)`() {
+        val code = """
+            Text(t, style = MaterialTheme.typography.labelSmall)
+            Text(t, style = MaterialTheme.typography.headlineLarge)
+            Text(t, style = MaterialTheme.typography.headlineMedium)
+            Text(t, style = MaterialTheme.typography.headlineSmall)
+            Text(t, style = MaterialTheme.typography.displayLarge)
+            Text(t, style = MaterialTheme.typography.displayMedium)
+            Text(t, style = MaterialTheme.typography.displaySmall)
+            Text(t, style = LocusType.figure)
+            Text(t, style = LocusType.heroFigure)
+        """.trimIndent()
+        assertEquals(7, DesignGuard.countText(code)["material-type"])
+        val hints = DesignGuard.hints(listOf("feature/x/A.kt: material-type 7 (baseline 0)"))
+        assertTrue("figure" in hints && "heroFigure" in hints, hints)
     }
 
     @Test

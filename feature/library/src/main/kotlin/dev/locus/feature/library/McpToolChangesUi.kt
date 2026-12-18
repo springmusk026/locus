@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +43,7 @@ internal fun toolChangesSummary(pending: List<PendingTool>): String {
     val rest = pending.filter { it.change != PendingTool.Change.DUPLICATE }
     val duplicates = if (twice > 0) pluralStringResource(R.plurals.library_toolchanges_summary_duplicate, twice, twice) else null
     if (rest.isEmpty()) return duplicates.orEmpty()
-    return listOfNotNull(approvableSummary(rest), duplicates).joinToString(" ")
+    return joinSentences(listOfNotNull(approvableSummary(rest), duplicates))
 }
 
 @Composable

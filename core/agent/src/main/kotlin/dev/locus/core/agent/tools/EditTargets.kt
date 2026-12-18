@@ -10,6 +10,9 @@ internal sealed interface EditTarget {
     /** Its path as the agent sees it. */
     val display: String
 
+    /** The key [FileReads] knows it by, and locks it by ([FileReads.locked]). */
+    val key: String
+
     /** Its path as change records keep it (the whole workspace's, or `folders/<name>/…`). */
     val stored: String
 
@@ -26,6 +29,7 @@ internal sealed interface EditTarget {
 
 internal class FileEdit(private val ws: Workspace, private val reads: FileReads, val file: File) : EditTarget {
     override val display get() = ws.relative(file)
+    override val key: String get() = file.canonicalPath
     override val stored get() = ws.stored(file)
     override fun state(chat: String) = reads.state(chat, file)
     override fun record(chat: String) = reads.record(chat, file)
@@ -39,6 +43,7 @@ internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: F
     private var last: ByteArray? = null
 
     override val display get() = target.path
+    override val key get() = target.readKey
     override val stored get() = target.path
     override fun state(chat: String) = c.readState(reads, chat, target)
     override fun record(chat: String) = c.recordRead(reads, chat, target, last ?: c.readBytes(target))

@@ -84,7 +84,9 @@ data class ProjectEntity(
 @Entity(
     tableName = "messages",
     foreignKeys = [ForeignKey(ConversationEntity::class, ["id"], ["conversationId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("conversationId"), Index("id", unique = true)],
+    // createdAt (v24): the usage widget and Insights read a window of recent messages (MESSAGE_STATS) on every
+    // write; without it each read scanned the whole table, past every rawPayload.
+    indices = [Index("conversationId"), Index("id", unique = true), Index("createdAt")],
 )
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val seq: Long = 0,

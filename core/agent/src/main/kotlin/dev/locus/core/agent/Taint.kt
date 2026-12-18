@@ -62,17 +62,22 @@ object Taint {
 
     /**
      * Whether the result of [toolName] called with [args] is the workspace's own output rather than
-     * outside content, for remembered approvals only (docs/design/remembered-approvals.md, "Taint"): a
-     * run_command that ran one plain local command which fetches nothing ([CommandSafety.mayFetch]),
-     * such as `npm test` or `ls`, and git_inspect, which only ever runs git on the workspace's own repository
-     * (what `git log` through run_command would print). Its output is what the workspace's own files and
-     * programs printed, as a read_file of them is. It still counts for every other taint gate ([isSource]).
+     * outside content, for the two gates that read `RunTaint.outside`: remembered approvals
+     * (docs/design/remembered-approvals.md, "Taint") and the gate on commands that reach the network
+     * ([reasonText]'s `outside`, docs/design/taint.md, "Commands that reach the network"). That is a
+     * run_command that ran one plain local command which fetches nothing ([CommandSafety.mayFetch]) and
+     * doesn't look like it reaches the network ([NetworkCommand.reach], which also knows `w3m`, `dig`,
+     * `whois`, `hg pull` and the like, and counts a command it can't read), such as `npm test` or `ls`, and
+     * git_inspect, which only ever runs git on the workspace's own repository (what `git log` through
+     * run_command would print). Its output is what the workspace's own files and programs printed, as a
+     * read_file of them is. It still counts for every other taint gate ([isSource]): outward calls, URL
+     * observations, memory saves.
      */
     fun isLocalOutput(toolName: String, args: JsonObject?): Boolean {
         if (toolName == "git_inspect") return true
         if (toolName != "run_command" || args == null) return false
         val call = ApprovalScopes.commandCall(args) ?: return false
-        return !CommandSafety.mayFetch(call.command)
+        return !CommandSafety.mayFetch(call.command) && NetworkCommand.reach(call.command) == null
     }
 
     /**
@@ -139,13 +144,21 @@ object Taint {
 
     /**
      * Why this call must be confirmed because the run is tainted ([sources] non-empty), or null when it
-     * may go ahead as usual. [trustedHosts] are the hosts the user named or set up in Locus.
+     * may go ahead as usual. [trustedHosts] are the hosts the user named or set up in Locus. [outside]: the
+     * sources that aren't a plain local command's own output ([isLocalOutput]); only these make a shell
+     * command that reaches the network ask, so `ls` then `npm install` in a coding chat runs as before.
      */
     suspend fun reason(tool: Tool, args: JsonObject, sources: Set<String>, trustedHosts: Set<String>): String? =
         reasonText(tool, args, sources, trustedHosts)?.english
 
     /** [reason] as data, for the approval card to word in the user's language; its English is [reason]'s. */
-    suspend fun reasonText(tool: Tool, args: JsonObject, sources: Set<String>, trustedHosts: Set<String>): ApprovalLineText? {
+    suspend fun reasonText(
+        tool: Tool,
+        args: JsonObject,
+        sources: Set<String>,
+        trustedHosts: Set<String>,
+        outside: Set<String> = sources,
+    ): ApprovalLineText? {
         if (sources.isEmpty()) return null
         val name = tool.spec.name
         val from = sourcesText(sources)
@@ -156,6 +169,24 @@ object Taint {
             !observation && ToolCapability.of(name) == ToolCapability.OUTWARD -> outwardReason(tool, args, from, trustedHosts)
             // A project linked to an SSH machine: the call copies the project's files there first.
             else -> tool.sendsOffPhone(args)?.let { host -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_OFF_PHONE, from, host) }
+                ?: outside.takeIf { it.isNotEmpty() }?.let { commandReason(name, args, sourcesText(it)) }
+        }
+    }
+
+    /** Local tools that run a shell command in the Linux workspace, which has the app's own network access. */
+    private val COMMAND_TOOLS = setOf("run_command", "linux_service_start")
+
+    /**
+     * A shell command in a tainted run that looks like it reaches the network ([NetworkCommand]), or that
+     * can't be read well enough to tell. Local commands (`ls`, `npm test`) run as before. A heuristic:
+     * docs/design/taint.md, "Commands that reach the network".
+     */
+    private fun commandReason(name: String, args: JsonObject, from: Any): ApprovalLineText? {
+        val reach = if (name in COMMAND_TOOLS) args.str("command")?.let(NetworkCommand::reach) else null
+        return when {
+            reach == null -> null
+            reach.label == null -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_UNREADABLE_COMMAND, from)
+            else -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_NETWORK_COMMAND, from, reach.label)
         }
     }
 

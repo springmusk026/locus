@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.joinSentences
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -223,8 +224,8 @@ internal fun RemoteBackendSheet(
                 )
                 // What went wrong, then what to do about it.
                 step.error?.let { error ->
-                    val fix = if (step.notWritable) " " + stringResource(R.string.chat_remote_folder_fix, step.alias) else ""
-                    Banner(error.asString() + fix, Tone.Critical)
+                    val fix = if (step.notWritable) stringResource(R.string.chat_remote_folder_fix, step.alias) else null
+                    Banner(joinSentences(listOfNotNull(error.asString(), fix)), Tone.Critical)
                 }
                 if (step.loading) Meter(null, contentDescription = stringResource(R.string.chat_remote_checking))
                 OutlinedTextField(

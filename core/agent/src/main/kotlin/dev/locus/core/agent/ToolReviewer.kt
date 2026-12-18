@@ -42,6 +42,23 @@ data class ReviewVerdict(
 /** The reviewer couldn't give a verdict (network, refusal, malformed reply); the user is asked instead. */
 class ReviewerUnavailable(message: String, val refused: Boolean = false) : Exception(message)
 
+/**
+ * The chat has no reviewer it may use, though review is on: a chat on the on-device model ([onDevice]), whose actions
+ * mustn't leave the phone (#573), or no usable model set up. What the reviewer would have checked comes to the user,
+ * never runs unchecked (ReviewerModel.reviewerOrAsk).
+ */
+class ReviewerNotRunning(val onDevice: Boolean) :
+    Exception(if (onDevice) "the reviewer doesn't run in on-device chats" else "no reviewer model is available")
+
+/**
+ * The stand-in reviewer of a chat with none it may use ([ReviewerNotRunning]). It covers only what review adds to
+ * the user's settings, allowed changes under "All changes", and those come to the user; an Ask call asks as it does
+ * with review off, so it stays answerable from a notification, Telegram or voice.
+ */
+class NoReviewer(val onDevice: Boolean) : ToolReviewer {
+    override suspend fun review(ctx: ReviewContext): ReviewVerdict? = throw ReviewerNotRunning(onDevice)
+}
+
 /** A Settings page that would stop the reviewer failing, shown under its note on the approval card: [hint], then a link. */
 data class ReviewerFix(val hint: String, val destination: SettingsDestination)
 
@@ -58,6 +75,7 @@ object ReviewerTrouble {
     private val FASTER_MODEL = ReviewerFix("A fast model that doesn't think first keeps reviews quick. Choose one in", SettingsDestination.Extras)
     private val OTHER_MODEL = ReviewerFix("Choose another helper model for reviews in", SettingsDestination.Extras)
     private val CHECK_KEY = ReviewerFix("Check the key of the reviewer's provider in", SettingsDestination.Models)
+    private val CHOOSE_MODEL = ReviewerFix("Choose a helper model for reviews in", SettingsDestination.Extras)
 
     /** The note and fix when the reviewer didn't answer within [timeoutMs]. */
     fun timedOut(timeoutMs: Long): Pair<String, ReviewerFix?> =
@@ -68,6 +86,9 @@ object ReviewerTrouble {
 
     /** The note and fix for [e], thrown while reviewing. */
     fun of(e: Throwable): Pair<String, ReviewerFix?> = when (e) {
+        is ReviewerNotRunning ->
+            if (e.onDevice) "The safety reviewer doesn't run in on-device chats, so nothing leaves the phone: you decide." to null
+            else "No model is available for the safety reviewer, so you decide." to CHOOSE_MODEL
         is ReviewerUnavailable ->
             if (e.refused) "Reviewer's model declined to check this, so you decide." to OTHER_MODEL
             else "Reviewer's reply wasn't a verdict Locus could read, so you decide." to OTHER_MODEL

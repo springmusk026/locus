@@ -15,6 +15,9 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.Part
 import androidx.core.graphics.scale
 import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.images.SampleRounding
+import dev.locus.core.data.images.decodeSampled
+import dev.locus.core.data.images.sampleSize
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -64,10 +67,8 @@ class WorkspaceRepository @Inject constructor(
             .onEnter { dir -> dir == workspace.resolve(".") || (!dir.name.startsWith(".") && dir.name !in skip && !FileTrees.isLink(dir)) }
             .filter { !FileTrees.isLink(it) }
             .filter { it.isFile && !it.name.startsWith(".") }
-            .sortedByDescending { it.lastModified() }
-            .take(limit)
+            .let { files -> newest(files, limit) { it.lastModified() } }
             .map { it.toEntry() }
-            .toList()
     }
 
     suspend fun preview(path: String, maxChars: Int = 200_000): String? = withContext(io) {
@@ -104,7 +105,7 @@ class WorkspaceRepository @Inject constructor(
         val name = displayName(uri) ?: "shared-${System.currentTimeMillis()}"
         val target = uniqueFile(workspace.resolve(intoFolder), name)
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException("it couldn't be read")
+            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException(SharedImport.UNREADABLE)
             input.use { source ->
                 workspace.write(target) { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -121,7 +122,7 @@ class WorkspaceRepository @Inject constructor(
         } catch (e: Exception) {
             target.delete()
             if (e is SharedImportException || e is kotlinx.coroutines.CancellationException) throw e
-            throw SharedImportException(e.message ?: "it couldn't be read")
+            throw SharedImportException(e.message ?: SharedImport.UNREADABLE)
         }
         workspace.relative(target)
     }
@@ -203,14 +204,11 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * The picture at [uri], decoded already subsampled toward [PHOTO_EDGE] ([photoSampleSize]): its size is
-     * read first, so a huge one (a pasted 50 MP photo) never has to fit in memory at full size. Null when it
-     * can't be decoded.
+     * read first, so a huge one (a pasted 50 MP photo) never has to fit in memory at full size. One whose size
+     * can't be read is decoded whole, as it was before the size check. Null when it can't be decoded.
      */
-    private fun decodePhoto(uri: Uri): android.graphics.Bitmap? {
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-        val sampled = android.graphics.BitmapFactory.Options().apply { inSampleSize = photoSampleSize(bounds.outWidth, bounds.outHeight) }
-        return context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, sampled) }
+    private fun decodePhoto(uri: Uri): android.graphics.Bitmap? = decodeSampled(PHOTO_EDGE, SampleRounding.KEEP_DETAIL, fallbackSample = 1) { options ->
+        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
     }
 
     /**
@@ -349,12 +347,7 @@ internal const val PHOTO_EDGE = 1568
  * on its long edge, so the decode is small and the final downscale keeps full quality; 1 for a small
  * picture or an unknown size.
  */
-internal fun photoSampleSize(width: Int, height: Int): Int {
-    val edge = maxOf(width, height)
-    var sample = 1
-    while (edge / (sample * 2) >= PHOTO_EDGE) sample *= 2
-    return sample
-}
+internal fun photoSampleSize(width: Int, height: Int): Int = sampleSize(width, height, PHOTO_EDGE, SampleRounding.KEEP_DETAIL)
 
 /** What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): at most [maxBytes], no name [refuseName] refuses. */
 class ImportLimit(val maxBytes: Long, val refuseName: (String) -> Boolean)

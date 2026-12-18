@@ -89,7 +89,7 @@ internal fun ProviderCard(
             // The row says Show or Hide models to TalkBack (onClickLabel); the chevron shows which way it goes.
             if (canCollapse) {
                 Icon(
-                    LocusIcons.ChevronRight,
+                    LocusIcons.Disclosure,
                     contentDescription = null,
                     modifier = Modifier.padding(start = Spacing.sm).rotate(if (open) CHEVRON_UP else CHEVRON_DOWN),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

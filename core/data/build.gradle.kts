@@ -13,10 +13,12 @@ android {
 }
 
 dependencies {
-    api(projects.core.agent)
-    api(projects.core.browser)
-    api(projects.core.linux)
-    api(projects.core.ondevice)
+    // implementation, not api: a module that uses these declares them itself, so a change in one of
+    // them recompiles only the modules that use it.
+    implementation(projects.core.agent)
+    implementation(projects.core.browser)
+    implementation(projects.core.linux)
+    implementation(projects.core.ondevice)
     api(projects.core.model)
     implementation(projects.core.database)
     // The memory search index's SQLite (the same bundled build Room uses).

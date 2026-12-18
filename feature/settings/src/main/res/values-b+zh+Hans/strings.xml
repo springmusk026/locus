@@ -79,7 +79,7 @@
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">权限</string>
     <string name="settings_permissions_reviewer_section">安全审查器</string>
-    <string name="settings_permissions_reviewer_note">第二个 AI 模型会在操作运行前，对照你的请求进行检查。它能看到你最近的消息和该操作，但看不到智能体读取过的网页、邮件或文件。拿不准的操作会交给你决定，且下方的“拒绝”始终优先。使用设备端模型的对话不会被审查，因此其任何内容都不会离开手机。</string>
+    <string name="settings_permissions_reviewer_note">第二个 AI 模型会在操作运行前，对照你的请求进行检查。它能看到你最近的消息和该操作，但看不到智能体读取过的网页、邮件或文件。拿不准的操作会交给你决定，且下方的“拒绝”始终优先。使用设备端模型的对话不会送去审查，因此其任何内容都不会离开手机：审查器本应检查的操作会改为询问你。</string>
     <string name="settings_permissions_tools_section">工具</string>
     <string name="settings_permissions_tools_note">“允许”直接运行，无需询问。“询问”会先向你展示每个操作。“拒绝”会阻止该工具。</string>
     <string name="settings_permissions_always_ask_note">部分操作（例如浏览器中的敏感点击）无论如何设置都会询问你。</string>
@@ -184,7 +184,7 @@
     <string name="settings_privacy_helper_automatic">标题、后续建议、摘要和辅助任务发送至每个对话所用提供商的更便宜模型。使用设备端模型的对话不使用辅助模型。</string>
     <string name="settings_privacy_helper_chat">标题、后续建议、摘要和辅助任务发送至每个对话自己的模型。使用设备端模型的对话不使用辅助模型。</string>
     <string name="settings_privacy_reviewer_title">AI 安全审查</string>
-    <string name="settings_privacy_reviewer_body">已开启：它审查的操作会发送至你选择的辅助模型，或每个对话自己的模型。使用设备端模型的对话不会被审查：否则它们的操作会离开手机。</string>
+    <string name="settings_privacy_reviewer_body">已开启：它审查的操作会发送至你选择的辅助模型，或每个对话自己的模型。使用设备端模型的对话不会送去审查，否则它们的操作会离开手机：它本应检查的操作会改为询问你。</string>
     <string name="settings_privacy_catalog_title">模型详情</string>
     <string name="settings_privacy_catalog_body">Locus 会从 models.dev 下载公开列表，不发送任何与你有关的信息。</string>
     <string name="settings_privacy_models_sent">要查看某条回复具体发送了什么，请打开它的 ⋯ 菜单 → 已发送的内容。</string>
@@ -1523,4 +1523,16 @@
     <string name="settings_ondevice_gpu_retry">再次尝试 GPU</string>
     <string name="settings_ondevice_notice_gpu_retry">Locus 下次加载此模型时会尝试 GPU。</string>
     <string name="settings_ondevice_engine_running_gpu_off">正在 %1$s 上运行（GPU 曾导致 Locus 关闭，已关闭）</string>
+    <string name="settings_ondevice_hub_rate_limited">Hugging Face 正在限制来自此网络的请求。请过几分钟再试。</string>
+    <string name="settings_ondevice_hub_rate_limited_wait">Hugging Face 正在限制来自此网络的请求。请在 %1$s后再试。</string>
+    <plurals name="settings_ondevice_hub_wait_seconds">
+        <item quantity="other">%d 秒</item>
+    </plurals>
+    <plurals name="settings_ondevice_hub_wait_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+    <string name="settings_ondevice_hub_gated">%1$s 需要授权：Hugging Face 只允许接受了其条款的账号下载，而 Locus 不使用账号下载。请搜索同一模型的其他上传版本。</string>
+    <string name="settings_ondevice_hub_not_found">在 Hugging Face 上找不到 %1$s。它可能是私有的、已改名或已删除。</string>
+    <string name="settings_ondevice_hub_http">Hugging Face 返回了 HTTP %1$d。</string>
+    <string name="settings_ondevice_hub_malformed">无法理解 Hugging Face 的回答：%1$s</string>
 </resources>

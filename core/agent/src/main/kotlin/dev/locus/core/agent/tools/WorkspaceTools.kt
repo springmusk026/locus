@@ -175,9 +175,10 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
     /**
      * Applies [edits] to [file] in order, all or nothing, for [chat]. The chat must have read the file;
      * if it changed on disk since then, only exact matches are trusted (as Claude Code does) and the
-     * result says so. Returns the result's text, or throws with what to fix.
+     * result says so. Returns the result's text, or throws with what to fix. The file's lock is held from
+     * the check to the new stamp, so a run writing it at the same time can't slip in between.
      */
-    protected fun applyEdits(file: EditTarget, chat: String?, edits: List<Replacement>, multi: Boolean, changes: MutableList<Touched>): String {
+    protected fun applyEdits(file: EditTarget, chat: String?, edits: List<Replacement>, multi: Boolean, changes: MutableList<Touched>): String = reads.locked(file.key) {
         val state = chat?.let { file.state(it) }
         if (chat != null && (state == FileReads.State.NOT_READ || state == FileReads.State.REVERTED)) throw ToolException(readProblem(chat, file).orEmpty())
         val stale = state == FileReads.State.CHANGED
@@ -200,7 +201,7 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
             else -> ""
         }
         if (stale) notes += "The file had other changes since this chat read it; read it again before edits that depend on the lines around this one."
-        return "Edited ${file.display}$what." + notes.joinToString("") { "\n$it" } + (if (notes.isEmpty()) " " else "\n") +
+        "Edited ${file.display}$what." + notes.joinToString("") { "\n$it" } + (if (notes.isEmpty()) " " else "\n") +
             "It now reads:\n${changedLines(original, content)}"
     }
 
@@ -448,6 +449,12 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
         connectedTarget(args)?.let { t -> return readConnected(t, args, chat) }
         val file = ws.existing(arg(args, "path"))
         if (file.isDirectory) throw ToolException("'${ws.relative(file)}' is a folder; use list_files or find_files.")
+        // Locked like the writes: record hashes the file on disk, so a write between showing it and
+        // recording it would count as read a version this chat never saw.
+        return reads.locked(file.canonicalPath) { readText(file, args, chat) }
+    }
+
+    private fun readText(file: File, args: JsonObject, chat: String?): ToolResult {
         if (!CodeFiles.isText(file)) {
             // Seeing that it's binary is all there is to read; write_file may then replace it.
             if (chat != null) reads.record(chat, file)
@@ -798,15 +805,19 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         connectedTarget(args)?.let { t -> return writeConnected(t, args, chat, changes) }
         val file = ws.resolve(arg(args, "path"))
         if (file.isDirectory) throw ToolException("'${ws.relative(file)}' is a folder.")
-        val existed = file.exists()
-        if (existed && chat != null) readProblem(chat, FileEdit(ws, reads, file))?.let { throw ToolException(it) }
         val content = arg(args, "content")
-        val before = if (existed) ws.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
-        // Folders are created and the file opened without following a link (Workspace.writeText).
-        ws.writeText(file, content)
-        changes += Touched(ws.stored(file), existedBefore = existed, beforeTrashId = before?.id)
-        if (chat != null) reads.record(chat, file)
-        return ToolResult("${if (existed) "Replaced" else "Created"} ${ws.relative(file)} (${file.length()} ${if (file.length() == 1L) "byte" else "bytes"}).")
+        // Locked from the check to the new stamp: of two runs replacing (or creating) it at once, the second is refused.
+        val (existed, length) = reads.locked(file.canonicalPath) {
+            val existed = file.exists()
+            if (existed && chat != null) readProblem(chat, FileEdit(ws, reads, file))?.let { throw ToolException(it) }
+            val before = if (existed) ws.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
+            // Folders are created and the file opened without following a link (Workspace.writeText).
+            ws.writeText(file, content)
+            changes += Touched(ws.stored(file), existedBefore = existed, beforeTrashId = before?.id)
+            if (chat != null) reads.record(chat, file)
+            existed to file.length()
+        }
+        return ToolResult("${if (existed) "Replaced" else "Created"} ${ws.relative(file)} ($length ${if (length == 1L) "byte" else "bytes"}).")
     }
 
     override fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff? {
@@ -841,16 +852,20 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
     private fun writeConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val c = ws.connected!!
         c.requireWritable(t)
-        val e = c.stat(t, fresh = true)
-        if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
-        if (e != null && chat != null) readProblem(chat, ConnectedEdit(c, reads, t))?.let { throw ToolException(it) }
         val bytes = arg(args, "content").toByteArray()
         if (bytes.size > ConnectedFiles.MAX_FILE_BYTES) throw ToolException("That's over ${ConnectedFiles.MAX_FILE_BYTES / 1024 / 1024} MB, too large to write to a connected folder.")
-        val before = if (e != null) c.backup(t, TrashEntry.Reason.OVERWRITTEN) else null
-        c.writeFile(t, bytes)
-        changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id)
-        if (chat != null) c.recordRead(reads, chat, t, bytes)
-        return ToolResult("${if (e != null) "Replaced" else "Created"} ${t.path} (${bytes.size} ${if (bytes.size == 1) "byte" else "bytes"}).")
+        // As in run: one step from the check to the new stamp.
+        val existed = reads.locked(t.readKey) {
+            val e = c.stat(t, fresh = true)
+            if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
+            if (e != null && chat != null) readProblem(chat, ConnectedEdit(c, reads, t))?.let { throw ToolException(it) }
+            val before = if (e != null) c.backup(t, TrashEntry.Reason.OVERWRITTEN) else null
+            c.writeFile(t, bytes)
+            changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id)
+            if (chat != null) c.recordRead(reads, chat, t, bytes)
+            e != null
+        }
+        return ToolResult("${if (existed) "Replaced" else "Created"} ${t.path} (${bytes.size} ${if (bytes.size == 1) "byte" else "bytes"}).")
     }
 }
 

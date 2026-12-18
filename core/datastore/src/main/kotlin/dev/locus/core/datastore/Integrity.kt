@@ -39,11 +39,19 @@ import javax.inject.Singleton
  * reported as [IntegrityKeyUnavailableException], keeping the key: replacing it would break every seal it made and
  * reset what they protect. The vault's keys make the same distinction (VaultKeys).
  */
-open class KeystoreHmacKey internal constructor(private val alias: String, private val keystore: HmacKeystore) : IntegrityKey {
+open class KeystoreHmacKey internal constructor(
+    private val alias: String,
+    private val keystore: HmacKeystore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : IntegrityKey {
     constructor(alias: String) : this(alias, AndroidHmacKeystore)
 
     @Volatile private var key: SecretKey? = null
     @Volatile private var created = false
+
+    /** Since when, and how many times in a row, the key has failed in a way that doesn't say why ([KeyFailure.UNKNOWN]). */
+    @Volatile private var unknownSince: Long? = null
+    @Volatile private var unknownFailures = 0
 
     private fun key(): SecretKey = key ?: synchronized(this) {
         key ?: retrying { load() }.also { key = it }
@@ -63,6 +71,7 @@ open class KeystoreHmacKey internal constructor(private val alias: String, priva
         // Gone for good (a lock-screen change, an OS update): replaced. That isn't a first use: what it sealed no
         // longer checks out and falls back to the safe settings once. Not there at all: a first use, unless an
         // entry by that name exists but isn't a usable key.
+        if (existing != null) answered()
         return existing ?: available { generate(replacing = gone || keystore.contains(alias)) }
     }
 
@@ -74,7 +83,7 @@ open class KeystoreHmacKey internal constructor(private val alias: String, priva
     override fun mac(data: ByteArray): ByteArray = retrying {
         val k = key()
         val mac = try {
-            keystore.mac(k, data)
+            keystore.mac(k, data).also { answered() }
         } catch (e: GeneralSecurityException) {
             permanent(e)
             null
@@ -86,9 +95,31 @@ open class KeystoreHmacKey internal constructor(private val alias: String, priva
         mac ?: available { keystore.mac(synchronized(this) { generate(replacing = true).also { key = it } }, data) }
     }
 
-    /** True when [e] means the key is gone for good; any other Keystore failure is thrown as [IntegrityKeyUnavailableException]. */
-    private fun permanent(e: Exception): Boolean =
-        if (classifyKeyFailure(e) == KeyFailure.PERMANENT) true else throw IntegrityKeyUnavailableException(e)
+    /**
+     * True when [e] means the key is gone for good; any other Keystore failure is thrown as [IntegrityKeyUnavailableException].
+     * A failure that doesn't say why ([KeyFailure.UNKNOWN]: below Android 13 that's every failure but an invalidated
+     * key, a corrupted entry included) counts as gone once it has gone on for [GIVE_UP_AFTER_MS] over at least
+     * [GIVE_UP_AFTER_FAILURES] tries with no answer between: a key that never answers again was replaced once before
+     * #535, and without this it would keep permissions restricted, and connectors, skills and helpers unused, for good.
+     */
+    private fun permanent(e: Exception): Boolean {
+        when (classifyKeyFailure(e)) {
+            KeyFailure.PERMANENT -> return true
+            KeyFailure.UNKNOWN -> {
+                val now = clock()
+                val since = unknownSince ?: now.also { unknownSince = it }
+                if (++unknownFailures >= GIVE_UP_AFTER_FAILURES && now - since >= GIVE_UP_AFTER_MS) return true
+            }
+            KeyFailure.TEMPORARY -> Unit
+        }
+        throw IntegrityKeyUnavailableException(e)
+    }
+
+    /** The key answered: an earlier run of failures is over. */
+    private fun answered() {
+        unknownSince = null
+        unknownFailures = 0
+    }
 
     /** [block], with a Keystore failure (which can't mean the old key is gone: none is in use here) as [IntegrityKeyUnavailableException]. */
     private inline fun <T> available(block: () -> T): T = try {
@@ -102,6 +133,14 @@ open class KeystoreHmacKey internal constructor(private val alias: String, priva
     override fun createdThisRun(): Boolean {
         key()
         return created
+    }
+
+    private companion object {
+        /** How long a key may fail without saying why before it counts as gone ([permanent]). */
+        const val GIVE_UP_AFTER_MS = 60_000L
+
+        /** How many such failures in a row that takes, at least. */
+        const val GIVE_UP_AFTER_FAILURES = 5
     }
 
     /** [block], and once more after a pause if the Keystore didn't answer: keystore2 can fail for a moment. */
@@ -324,18 +363,21 @@ class SealedSettingsStore(
 
     /**
      * An update while the Keystore can't be used ([SealCheck.UNAVAILABLE]): [next] is written with [stored]'s seals,
-     * never new ones, so nothing unchecked is ever sealed, and nothing is reset. That holds only while the sealed
-     * parts are unchanged: an update that changes permissions or endpoints is refused until the key answers.
+     * never new ones, so nothing unchecked is ever sealed, and nothing is reset, while the sealed parts are unchanged.
+     * An update that changes permissions or endpoints can't be sealed: it is saved with that part restricted and the
+     * user is told, as when sealing fails ([sealPolicies]). It isn't refused: an exception here reached callers that
+     * don't expect one (the settings screens and the Telegram remote service crashed, Telegram's start stopped).
      */
     private fun keepSeals(next: AppSettings, stored: AppSettings): AppSettings {
         val policiesSame = PolicySeal.isDefault(next) || PolicySeal.payload(next).contentEquals(PolicySeal.payload(stored))
         val endpointsSame = endpointKey == null || EndpointSeal.isDefault(next) ||
             EndpointSeal.payload(next).contentEquals(EndpointSeal.payload(stored))
-        if (!policiesSame || !endpointsSame) throw IntegrityKeyUnavailableException()
-        return next.copy(
-            policySeal = if (PolicySeal.isDefault(next)) "" else stored.policySeal,
-            endpointSeal = if (endpointKey == null) next.endpointSeal else if (EndpointSeal.isDefault(next)) "" else stored.endpointSeal,
-        )
+        val policies = if (policiesSame) next.copy(policySeal = if (PolicySeal.isDefault(next)) "" else stored.policySeal) else restrictedPolicies(next)
+        return when {
+            endpointKey == null -> policies
+            endpointsSame -> policies.copy(endpointSeal = if (EndpointSeal.isDefault(policies)) "" else stored.endpointSeal)
+            else -> restrictedEndpoints(policies)
+        }
     }
 
     private fun seal(s: AppSettings): AppSettings = sealEndpoints(sealPolicies(s)).also { lastTrusted = it }
@@ -349,10 +391,21 @@ class SealedSettingsStore(
             throw e
         } catch (_: Exception) {
             // The Keystore can't be used: other settings still save, permissions stay restricted.
-            alerts.report(IntegrityAlert.ToolPermissions)
-            if (s.projectRules.values.any { it.isNotEmpty() }) alerts.report(IntegrityAlert.Rules)
-            PolicySeal.restricted(s)
+            restrictedPolicies(s)
         }
+    }
+
+    /** [s] with its permissions restricted, and the user told: what can't be sealed is never used as it is. */
+    private fun restrictedPolicies(s: AppSettings): AppSettings {
+        alerts.report(IntegrityAlert.ToolPermissions)
+        if (s.projectRules.values.any { it.isNotEmpty() }) alerts.report(IntegrityAlert.Rules)
+        return PolicySeal.restricted(s)
+    }
+
+    /** [s] with its endpoints restricted, and the user told. */
+    private fun restrictedEndpoints(s: AppSettings): AppSettings {
+        alerts.report(IntegrityAlert.Endpoints)
+        return EndpointSeal.restricted(s)
     }
 
     private fun sealEndpoints(s: AppSettings): AppSettings {
@@ -362,8 +415,7 @@ class SealedSettingsStore(
         } catch (e: IntegrityKeyUnavailableException) {
             throw e
         } catch (_: Exception) {
-            alerts.report(IntegrityAlert.Endpoints)
-            EndpointSeal.restricted(s)
+            restrictedEndpoints(s)
         }
     }
 

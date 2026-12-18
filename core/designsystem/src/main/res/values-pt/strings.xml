@@ -551,9 +551,14 @@
     <string name="designsystem_tool_activity_helpers">Trabalhando com ajudantes</string>
     <string name="designsystem_tool_activity_files">Trabalhando com arquivos</string>
 
+    <string name="common_chat_title_new">Novo chat</string>
+    <string name="common_chat_title_untitled">Chat sem título</string>
+    <string name="common_chat_title_scheduled">Agendada: %1$s</string>
+    <string name="common_chat_title_event">Evento: %1$s</string>
     <string name="common_cancel">Cancelar</string>
     <string name="common_ok">OK</string>
     <string name="common_retry">Tentar de novo</string>
+    <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Tentar de novo</string>
     <string name="common_back">Voltar</string>
     <string name="common_close">Fechar</string>
@@ -784,6 +789,10 @@
     <string name="designsystem_approval_reason_taint_page_host">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto age em uma página de %2$s, que você não mencionou.</string>
     <string name="designsystem_approval_reason_taint_outward">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto envia ou altera algo fora do telefone.</string>
     <string name="designsystem_approval_reason_taint_off_phone">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto roda em %2$s e antes copia para lá os arquivos do projeto.</string>
+    <string name="designsystem_approval_reason_taint_network_command">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Este comando parece acessar a rede (%2$s), o que pode levar dados para fora.</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. O Locus não consegue ler este comando bem o bastante para saber se ele acessa a rede, o que pode levar dados para fora.</string>
+    <string name="designsystem_approval_reason_network_url">uma URL</string>
+    <string name="designsystem_approval_reason_network_inline">código %1$s embutido que menciona a rede</string>
     <string name="designsystem_approval_reason_typing_private">Esta tarefa leu seus dados privados (com %1$s). Isto digita um texto que ela escolheu em uma página de %2$s, que pode publicá-lo ou enviá-lo adiante.</string>
     <string name="designsystem_approval_reason_connector_destructive">Isto exclui ou altera de forma irreversível dados em %1$s.</string>
     <string name="designsystem_approval_reason_connector_outward">Isto publica ou envia algo da sua conta de %1$s que outras pessoas podem ver.</string>

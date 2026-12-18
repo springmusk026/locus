@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -13,10 +13,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,9 @@ import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.container
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** The outline around the element picked last, for tests. */
+internal const val PICK_HIGHLIGHT_TAG = "browser-pick-highlight"
 
 /**
  * Pick mode over the page: a tap reports where it landed as fractions of the page's size ([onTap]), a drag
@@ -84,12 +89,16 @@ internal fun PickOverlay(pick: PickMode, onTap: (fx: Float, fy: Float) -> Unit, 
         val selection = pick.selection
         if (selection != null && !pick.stale && selection.width > 0f && selection.height > 0f) {
             val outline = Tone.Brand.color()
+            // The page helper measures from the page's top left, and a WebView's page doesn't mirror in a
+            // right-to-left layout: placed from the left whatever the layout direction.
             Box(
                 Modifier
-                    .offset(x = maxWidth * selection.left, y = maxHeight * selection.top)
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset(x = maxWidth * selection.left, y = maxHeight * selection.top)
                     .size(width = maxWidth * selection.width, height = maxHeight * selection.height)
                     .background(Tone.Brand.container(), MaterialTheme.shapes.small)
-                    .border(Stroke.bold, outline, MaterialTheme.shapes.small),
+                    .border(Stroke.bold, outline, MaterialTheme.shapes.small)
+                    .testTag(PICK_HIGHLIGHT_TAG),
             )
         }
     }

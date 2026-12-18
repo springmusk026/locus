@@ -47,6 +47,11 @@
     <string name="browser_tabs_close">Fechar aba</string>
     <string name="browser_dialog_title">%1$s diz</string>
     <string name="browser_dialog_this_page">Esta página</string>
+    <string name="browser_dialog_title_embedded">Uma página incorporada em %1$s diz</string>
+    <string name="browser_dialog_title_embedded_unknown">Uma página incorporada diz</string>
+    <string name="browser_download_refused_no_write">%1$s não foi salvo. O navegador de um chat só salva downloads enquanto o agente pode alterar arquivos. Para baixar você mesmo, abra Espaço de trabalho e depois Navegador.</string>
+    <string name="browser_download_refused_too_big">%1$s não foi salvo. Downloads acima de %2$s não são salvos.</string>
+    <string name="browser_download_refused_limit">%1$s não foi salvo. Este navegador iniciou downloads demais; tente de novo em alguns minutos.</string>
     <string name="browser_dialog_ok">OK</string>
     <string name="browser_dialog_answer">Responder</string>
     <string name="browser_clear_title">Limpar os dados de navegação?</string>
@@ -85,4 +90,5 @@
     <string name="browser_pick_attached">Anexado à sua próxima mensagem</string>
     <string name="browser_pick_overlay">Página. Toque em um elemento para escolhê-lo.</string>
     <string name="browser_clip_link">Link</string>
+    <string name="browser_address_only_web">Aqui só abrem endereços da web (http ou https).</string>
 </resources>

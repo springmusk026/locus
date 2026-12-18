@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.ui.providerName
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.Emphasis
@@ -91,7 +92,11 @@ fun OnboardingRoute(
                     stringResource(step.titleRes),
                     onBack = { if (!viewModel.back()) onExit() },
                     status = { SupportingText(stringResource(R.string.onboarding_screen_step_counter, step.ordinal + 1, Step.entries.size), style = LocusType.mono) },
-                    actions = { if (step.skippable) TextButton(onClick = viewModel::next) { Text(stringResource(R.string.onboarding_screen_skip)) } },
+                    // The model step can be left and a model added later (Done and Home say where): "Skip for now".
+                    actions = {
+                        val skip = if (step == Step.Provider) R.string.onboarding_screen_skip_for_now else R.string.onboarding_screen_skip
+                        if (step.skippable) TextButton(onClick = viewModel::next) { Text(stringResource(skip)) }
+                    },
                 )
                 StepProgress(step)
             }
@@ -152,7 +157,7 @@ private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: Onboar
             Button(
                 onClick = { viewModel.quickStart(state, onFinish) },
                 enabled = !viewModel.finishing,
-                modifier = Modifier.fillMaxWidth().height(Sizes.touchTarget),
+                modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
             ) { Text(stringResource(R.string.onboarding_action_quick_start)) }
             TextButton(
                 onClick = viewModel::next,
@@ -171,7 +176,7 @@ private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: Onboar
                 }
             },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(Sizes.touchTarget),
+            modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
         ) { Text(label) }
     }
 }
@@ -256,7 +261,7 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
     CardGroup {
         Summary(
             LocusIcons.Sparkle, stringResource(R.string.onboarding_done_model),
-            state.defaultProvider?.let { stringResource(R.string.onboarding_done_model_value, it.name, dev.locus.core.model.ModelNames.short(it.model)) },
+            state.defaultProvider?.let { stringResource(R.string.onboarding_done_model_value, providerName(it.name), dev.locus.core.model.ModelNames.short(it.model)) },
             stringResource(R.string.onboarding_done_model_missing), link = SettingsDestination.Models,
         )
         GroupDivider(Insets.iconRow)
@@ -280,11 +285,13 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
         Summary(
             LocusIcons.Server, stringResource(R.string.onboarding_done_machines),
             state.sshHosts.takeIf { it.isNotEmpty() }?.joinToString { it.alias }, stringResource(R.string.onboarding_done_none),
+            link = SettingsDestination.Ssh,
         )
         GroupDivider(Insets.iconRow)
         Summary(
             LocusIcons.Plug, stringResource(R.string.onboarding_done_integrations),
             state.integrations.filter { it.second }.takeIf { it.isNotEmpty() }?.joinToString { it.first.name }, stringResource(R.string.onboarding_done_none),
+            link = SettingsDestination.Integrations,
         )
     }
     // Coming from ChatGPT or Claude: the import is one tap away (docs/design/import-chats.md). It opens
@@ -309,7 +316,7 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
 @Composable
 internal fun StepHeading(title: String, body: String, modifier: Modifier = Modifier) {
     Column(modifier.padding(top = Spacing.sm, bottom = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = LocusType.screenTitle)
         SupportingText(body, style = LocusType.rowTitle)
     }
 }

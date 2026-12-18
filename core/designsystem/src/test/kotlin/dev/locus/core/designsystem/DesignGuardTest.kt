@@ -112,8 +112,14 @@ internal object DesignGuard {
         ),
         Rule(
             "material-type",
-            Regex("""MaterialTheme\.typography\.(titleLarge|titleMedium|titleSmall|bodyLarge|bodyMedium|bodySmall|labelLarge|labelMedium)\b"""),
-            "use the LocusType role (screenTitle, stateTitle, cardTitle, rowTitle, rowSupporting, supporting, label, chip)",
+            // Every Material slot: labelSmall (11sp) is a size the type scale doesn't have, and headline and display
+            // sizes are figures or titles that have a role (#550).
+            Regex(
+                """MaterialTheme\.typography\.(titleLarge|titleMedium|titleSmall|bodyLarge|bodyMedium|bodySmall|labelLarge|labelMedium|labelSmall""" +
+                    """|headlineLarge|headlineMedium|headlineSmall|displayLarge|displayMedium|displaySmall)\b""",
+            ),
+            "use the LocusType role (screenTitle, stateTitle, cardTitle, rowTitle, rowSupporting, supporting, label, chip; " +
+                "figure or heroFigure for a number, chip or supporting for labelSmall)",
         ),
         Rule(
             "muted-text",

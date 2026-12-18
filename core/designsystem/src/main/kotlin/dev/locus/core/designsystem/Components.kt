@@ -692,11 +692,12 @@ fun LocusSheet(
 ) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
     val secrets = androidx.compose.runtime.remember { SecureWindow() }
-    val closing = SheetClosing(
-        androidx.compose.runtime.rememberUpdatedState(dismissible),
-        androidx.compose.runtime.rememberUpdatedState(unsavedChanges),
-        androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) },
-    )
+    // One for the sheet's life: Material keys the sheet's saved state on confirmValueChange, and a new one starts
+    // hidden and slides the sheet in again.
+    val dismissibleNow = androidx.compose.runtime.rememberUpdatedState(dismissible)
+    val unsavedNow = androidx.compose.runtime.rememberUpdatedState(unsavedChanges)
+    val asking = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val closing = androidx.compose.runtime.remember { SheetClosing(dismissibleNow, unsavedNow, asking) }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = { closing.request(onDismiss) },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = closing::mayChangeTo),

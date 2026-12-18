@@ -47,6 +47,14 @@ Two things depend on the machine, not the code:
   `-Drobolectric.dependency.dir=<folder with the android-all jars>` the same way. (Not tried on a
   read-only host; the property names are Robolectric's and the JDK's.)
 
+### Database schema
+
+Room writes the current version's schema into `core/database/schemas` while compiling. After an entity
+change: bump `version` in `LocusDatabase`, add the migration, commit the new `<version>.json` and add its
+identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest committed file and
+`SchemaIdentityTest` fails (its pinned hash no longer matches); CI's unit-tests job also fails when
+`core/database/schemas` differs from the commit. Never edit an existing file or pin.
+
 ## Coverage
 
 Coverage comes from [Kover](https://kotlin.github.io/kotlinx-kover/gradle-plugin/) 0.9.11, applied
@@ -64,8 +72,9 @@ Use the `Unit` tasks: plain `koverHtmlReport` also runs the release unit tests. 
 and Compose classes are left out (`build-logic/.../Kover.kt`). The HTML report shows lines; branch
 coverage is in the XML and the summary. CI builds the report from its test run and uploads it as
 the `coverage` artifact, then runs `./gradlew :koverVerifyUnit`, which fails when the merged line
-coverage is under `KOVER_MIN_LINE_COVERAGE` in `Kover.kt` (59%; it was 59.6% on 2026-11-27). Raise
-the bound as coverage grows; docs/design/ci.md, "Coverage bound".
+coverage is under `KOVER_MIN_LINE_COVERAGE` in `Kover.kt` (59%; it was 59.6% on 2026-11-27), or
+when core/agent, core/data or core/linux falls under its own floor (`KOVER_MODULE_MIN_LINE_COVERAGE`:
+93%, 76% and 53%). Raise the bounds as coverage grows; docs/design/ci.md, "Coverage bound".
 
 ### Numbers
 
@@ -313,5 +322,5 @@ the alternative; it needs the same KVM setup on GitHub's runners and adds AVD ma
   Workspace and Analytics ViewModels.
 - **Trash ids** in `Workspace.restore`/`purgeTrash` aren't validated; they only ever come from the
   trash listing (the UI), never from the agent.
-- The coverage bound (59% of lines, merged) only stops coverage falling; it says nothing about
-  which code is covered.
+- The coverage bounds (59% of lines merged, plus floors for core/agent, core/data and core/linux)
+  only stop coverage falling; they say nothing about which code is covered.

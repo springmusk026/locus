@@ -453,7 +453,8 @@ private fun ShareFailures(share: ShareViewModel) {
     if (failures.isEmpty()) return
     val title = pluralStringResource(R.plurals.app_share_failures_title, failures.size, failures.size)
     LocusSheet(title = title, onDismiss = share::dismissFailures, action = stringResource(DesignR.string.common_ok), onAction = share::dismissFailures) {
-        Text(failures.joinToString("\n"), style = LocusType.rowSupporting)
+        val res = LocalResources.current
+        Text(failures.joinToString("\n") { it.asString(res) }, style = LocusType.rowSupporting)
     }
 }
 

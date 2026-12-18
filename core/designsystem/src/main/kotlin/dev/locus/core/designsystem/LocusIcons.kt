@@ -9,10 +9,14 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** A small stroke icon set, drawn on a 24-unit grid with 1.8 strokes. Tinted by `Icon`. */
+/**
+ * A small stroke icon set, drawn on a 24-unit grid with 1.8 strokes. Tinted by `Icon`. An icon that points
+ * along the reading direction (back, forward, a chevron, undo) is `autoMirror`: `Icon` flips it in a
+ * right-to-left layout.
+ */
 object LocusIcons {
-    private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
+    private fun icon(name: String, autoMirror: Boolean = false, block: PathBuilder.() -> Unit): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = autoMirror).path(
             stroke = SolidColor(Color.Black), // design-exception: vector mask, Icon tints it
             strokeLineWidth = 1.8f,
             strokeLineCap = StrokeCap.Round,
@@ -23,11 +27,16 @@ object LocusIcons {
     val Send = icon("send") { moveTo(12f, 19f); lineTo(12f, 5f); moveTo(6f, 11f); lineTo(12f, 5f); lineTo(18f, 11f) }
     val Stop = icon("stop") { moveTo(7f, 7f); lineTo(17f, 7f); lineTo(17f, 17f); lineTo(7f, 17f); close() }
     val Add = icon("add") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
-    val Back = icon("back") { moveTo(19f, 12f); lineTo(5f, 12f); moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f) }
+    val Back = icon("back", autoMirror = true) { moveTo(19f, 12f); lineTo(5f, 12f); moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f) }
     val Close = icon("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
     val Check = icon("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
-    val ChevronRight = icon("chevron") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
-    val ChevronLeft = icon("chevron_left") { moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f) }
+    val ChevronRight = icon("chevron", autoMirror = true) { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
+    val ChevronLeft = icon("chevron_left", autoMirror = true) { moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f) }
+    /**
+     * [ChevronRight] that never mirrors, for turning to point down or up (a section that opens, move up):
+     * a mirrored chevron turned 90° would point the other way in a right-to-left layout.
+     */
+    val Disclosure = icon("disclosure") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
     /** Run again: a circular arrow. */
     val Regenerate = icon("regenerate") {
         moveTo(19.5f, 12f); arcTo(7.5f, 7.5f, 0f, true, true, 17.3f, 6.7f)
@@ -61,7 +70,7 @@ object LocusIcons {
         moveTo(4.5f, 7f); lineTo(19.5f, 7f); moveTo(9.5f, 7f); lineTo(9.5f, 4.5f); lineTo(14.5f, 4.5f); lineTo(14.5f, 7f)
         moveTo(6.5f, 7f); lineTo(7.5f, 20f); lineTo(16.5f, 20f); lineTo(17.5f, 7f)
     }
-    val Restore = icon("restore") { moveTo(4f, 9f); lineTo(15f, 9f); arcTo(5f, 5f, 0f, false, true, 15f, 19f); lineTo(9f, 19f); moveTo(8f, 5f); lineTo(4f, 9f); lineTo(8f, 13f) }
+    val Restore = icon("restore", autoMirror = true) { moveTo(4f, 9f); lineTo(15f, 9f); arcTo(5f, 5f, 0f, false, true, 15f, 19f); lineTo(9f, 19f); moveTo(8f, 5f); lineTo(4f, 9f); lineTo(8f, 13f) }
     /** Summarise (compact) a conversation: two lines with arrows pressing in from above and below. */
     val Compact = icon("compact") {
         moveTo(5f, 10.5f); lineTo(19f, 10.5f); moveTo(5f, 13.5f); lineTo(19f, 13.5f)
@@ -192,7 +201,7 @@ object LocusIcons {
     }
 
     /** Not starred. */
-    val Star = icon("star", starPath)
+    val Star = icon("star", block = starPath)
 
     /** Starred: the same star, filled. */
     val StarFilled: ImageVector = ImageVector.Builder("star-filled", 24.dp, 24.dp, 24f, 24f).path(
@@ -281,7 +290,7 @@ object LocusIcons {
         moveTo(5f, 9.5f); lineTo(7f, 11.5f); moveTo(19f, 9.5f); lineTo(17f, 11.5f)
     }
     /** Two chevrons and a bar: passed over on purpose, not a failure. */
-    val Skip = icon("skip") {
+    val Skip = icon("skip", autoMirror = true) {
         moveTo(5f, 7f); lineTo(10f, 12f); lineTo(5f, 17f)
         moveTo(11f, 7f); lineTo(16f, 12f); lineTo(11f, 17f)
         moveTo(19f, 7f); lineTo(19f, 17f)

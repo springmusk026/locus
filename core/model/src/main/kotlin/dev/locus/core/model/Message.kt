@@ -454,6 +454,11 @@ data class Conversation(
      * empty and fixed once its first message is sent, like the rest of its tool list.
      */
     val chatOnly: Boolean = false,
+    /**
+     * The shown branch's last message as stored (null: the newest message); it may name a message that's gone, so
+     * reading the branch goes through the message tree. Lists watch it: a rewind or branch switch moves only this.
+     */
+    val activeLeafId: String? = null,
 ) {
     /**
      * A temporary chat (docs/design/temporary-chats.md): kept out of the chat list, search and history

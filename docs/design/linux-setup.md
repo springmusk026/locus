@@ -94,12 +94,12 @@ A running operation takes precedence over the status, so a reinstall that passes
 
 **Paths to the card.**
 
-- `LINUX_INSTALL_PATH` is now "Home → Files → Linux", and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
+- `LINUX_INSTALL_PATH` is now "Home → Workspace → Linux" (Home's tile is named Workspace, like the screen it opens, #556), and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
 - The terminal's empty state offers "Set up Linux", which goes back to the Workspace instead of opening onboarding.
 
 ### Updates keep your home
 
-Code: `SystemCarry` (core/linux: the swap and the journal), `CarryFiles` (no-follow file work), `ApkWorld` (the world diff), `SystemFiles` (markers, base world, trash), `SystemReplace` (the replace and its recovery), `LinuxEnvironment.planUpdate` and `replaceSystem`, `LinuxUpdater` and `LinuxUpdateReport` (core/data `LinuxUpdate.kt`), `CatalogAgentRecipes` (core/data acp), and `LinuxUpdateViews.kt` (feature/workspace). Tests: `SystemCarryTest`, `LinuxSetupTest`, `LinuxUpdateViewsScreenshots`.
+Code: `SystemCarry` (core/linux: the swap and the journal), `CarryFiles` (no-follow file work), `ApkWorld` (the world diff), `SystemFiles` (markers, base world, trash), `SystemReplace` (the replace and its recovery), `LinuxEnvironment.planUpdate` and `replaceSystem`, `LinuxUpdater` and `LinuxUpdateReport` (core/data `LinuxUpdate.kt`), `CatalogAgentRecipes` (core/data acp), and `LinuxUpdateViews.kt` (feature/workspace). Tests: `SystemCarryTest`, `SystemReplaceTest` (the whole replace with the download, the unpack and what runs in Linux faked: a failure or a cancel before the swap keeps the old system, one after it started finishes the swap, a home with no marker is carried over), `AlpineFetchTest` (only an image with the pinned SHA-256 is kept), `LinuxSetupTest`, `LinuxUpdateViewsScreenshots`. core/linux has its own coverage floor (docs/design/ci.md, "Coverage bound").
 
 **What happened before.** Reinstall ran `uninstall()`, which deleted all of `files/linux`. That included `/root` and `/home` (files, shell settings, git config, coding agents' sign-ins and their downloaded builds in `~/.locus-agents`), every package added with apk, pip or npm globals in `/usr` and `/usr/local`, and any change to `/etc`. Only the offered tools (Python, Git, Node.js, curl) came back. The install marker named the Alpine release (`.installed-3.24.3`), so a Locus release with a newer Alpine would have shown Linux as not installed. Its Install would then have unpacked over the old system, with the same loss. Only Repair kept everything.
 

@@ -372,4 +372,9 @@
     <string name="data_fix_packages">Instalando</string>
     <string name="data_fix_ask">Descubra por que falhou e corrija. Diga o que vai mudar antes de mudar, e pergunte antes de apagar ou reinstalar qualquer coisa.</string>
     <string name="data_fix_withheld">A saída foi omitida: as chaves salvas do Locus não puderam ser lidas, então os segredos nela não puderam ser removidos.</string>
+    <string name="data_share_only_other_apps">só é possível importar arquivos compartilhados de outro app</string>
+    <string name="data_share_no_source">o link não tem um app de origem</string>
+    <string name="data_share_into_locus">ele aponta para dentro do próprio Locus</string>
+    <string name="data_share_unreadable">não foi possível lê-lo</string>
+    <string name="data_share_too_large">ele tem mais de %1$d MB</string>
 </resources>

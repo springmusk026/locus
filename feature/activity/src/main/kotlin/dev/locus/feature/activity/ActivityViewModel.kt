@@ -1,5 +1,6 @@
 package dev.locus.feature.activity
 
+import dev.locus.core.designsystem.chatTitleText
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -157,7 +158,7 @@ class ActivityViewModel @Inject constructor(
             val parent = c.parentConversationId
             c.id to RunChat(
                 // A helper's run is named after its job and the chat it worked for.
-                title = if (parent == null) UiText.Plain(c.title) else helperTitle(c.agentType, titles[parent]),
+                title = if (parent == null) chatTitleText(c.title) else helperTitle(c.agentType, titles[parent]),
                 exists = parent == null || parent in titles,
                 openId = parent ?: c.id,
                 provider = p?.let { RunProvider(it.name, it.baseUrl, it.format == ApiFormat.ON_DEVICE, c.modelOverride ?: it.model) },

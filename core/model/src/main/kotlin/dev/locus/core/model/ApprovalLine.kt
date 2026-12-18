@@ -137,6 +137,11 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_TAINT_PAGE_HOST("Tainted run: it has read outside content (from %1\$s), which could be steering it. This acts on a page on %2\$s, which you haven't named."),
     REASON_TAINT_OUTWARD("Tainted run: it has read outside content (from %1\$s), which could be steering it. This sends or changes something outside the phone."),
     REASON_TAINT_OFF_PHONE("Tainted run: it has read outside content (from %1\$s), which could be steering it. This runs on %2\$s and copies the project's files there first."),
+    // A shell command in a tainted run (core/agent NetworkCommand): %2$s is a program ("curl", "git push"), a path, or one of the two below.
+    REASON_TAINT_NETWORK_COMMAND("Tainted run: it has read outside content (from %1\$s), which could be steering it. This command looks like it reaches the network (%2\$s), which can carry data out."),
+    REASON_TAINT_UNREADABLE_COMMAND("Tainted run: it has read outside content (from %1\$s), which could be steering it. Locus can't read this command well enough to tell whether it reaches the network, which can carry data out."),
+    REASON_NETWORK_URL("a URL"),
+    REASON_NETWORK_INLINE("inline %1\$s code that mentions the network"),
     REASON_TYPING_PRIVATE("This task has read your private data (with %1\$s). This types text it chose into a page on %2\$s, which could post or send it on."),
 
     // A tool's own reason to always ask (Tool.mustConfirm).

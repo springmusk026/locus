@@ -72,14 +72,14 @@ internal fun QueuedBubble(
             }
         }
         if (actionsBelow) {
-            SupportingText(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+            SupportingText(label, style = LocusType.supporting, textAlign = TextAlign.End)
             FlowRow(horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
                 actions.forEach { a -> TextButton(onClick = a.onClick) { Text(a.label) } }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The label wraps; the buttons keep their natural width.
-                SupportingText(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall)
+                SupportingText(label, Modifier.weight(1f, fill = false), style = LocusType.supporting)
                 actions.forEach { a -> TextButton(onClick = a.onClick) { Text(a.label) } }
             }
         }

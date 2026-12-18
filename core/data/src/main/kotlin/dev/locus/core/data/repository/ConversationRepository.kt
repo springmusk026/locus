@@ -626,14 +626,34 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun auditedDangling(conversationId: String, history: List<Message>): Map<String, ApprovalDecision> {
         // Paired by message: a call id an earlier step used and answered doesn't answer a later call with it (#521).
-        val dangling = dev.locus.core.model.ToolPairs.unanswered(history).map { it.second.id }.distinct()
+        val unanswered = dev.locus.core.model.ToolPairs.unanswered(history)
+        val dangling = unanswered.map { it.second.id }.distinct()
         if (dangling.isEmpty()) return emptyMap()
+        // The audit log is keyed by call id alone. An id that more than one step used (chats saved before ids were
+        // unique) has entries from each: only those from the unanswered call's own step on count, never an
+        // earlier step's, which would say a call that never started had run.
+        val reused = history.flatMap { m -> m.toolCalls.map { it.id } }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        val since = unanswered.filter { it.second.id in reused }.groupBy({ it.second.id }, { it.first.createdAt }).mapValues { (_, at) -> at.min() }
         return dangling.chunked(500).flatMap { ids -> audit.forCalls(conversationId, ids) }
+            .filter { e -> since[e.callId]?.let { e.startedAt >= it } ?: true }
             .mapNotNull { e -> ApprovalDecision.entries.firstOrNull { it.name == e.decision }?.let { e.callId to it } }
             .toMap()
     }
 
     fun observeAudit(limit: Int = 500): Flow<List<AuditEntry>> = audit.observeRecent(limit).map { list -> list.map { it.toModel() } }
+
+    /**
+     * The user's own chats ([all]'s, imported archives left out) whose shown branch ends on a finished reply: an assistant message with no tool
+     * calls and no compaction checkpoint. Startup recovery has nothing to do in them, so it skips reading their
+     * whole tree; it reads only the last message of each chat here. A chat whose last message can't be decoded
+     * isn't in the set, so it's read in full as before.
+     */
+    suspend fun settledChats(): Set<String> = messages.activeLeaves().mapNotNullTo(HashSet()) { leaf ->
+        leaf.conversationId.takeIf {
+            leaf.role == Role.ASSISTANT.name && runCatching { json.decodeFromString(partsSerializer, leaf.partsJson) }.getOrNull()
+                ?.none { it is Part.ToolCall || it is Part.Checkpoint } == true
+        }
+    }
 
     internal companion object {
         val json = Json { ignoreUnknownKeys = true; classDiscriminator = "kind" }
@@ -655,6 +675,7 @@ class ConversationRepository @Inject constructor(
             projectId = projectId,
             projectMemory = dev.locus.core.model.MemoryScope.parse(projectMemory),
             chatOnly = chatOnly,
+            activeLeafId = activeLeafId,
         )
 
         fun MessageEntity.toModel() = Message(

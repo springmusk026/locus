@@ -65,13 +65,16 @@ jobs:
           filter: blob:none
           sparse-checkout: tools
 
-      - name: Check the key and the branch
+      # The tag (the input of a run by hand, or the pushed tag): when it already exists it must point at
+      # the commit being built, since `gh release create --target` is ignored for an existing tag.
+      - name: Check the key, the branch and the tag
         env:
           DRY_RUN: ${{ inputs.dry-run == true }}
           HAS_KEY: ${{ secrets.LOCUS_KEYSTORE_B64 != '' }}
+          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name || '') }}
         run: |
           python3 tools/release_guard.py --dry-run "$DRY_RUN" --repository "$GITHUB_REPOSITORY" \
-            --has-key "$HAS_KEY" --commit "$GITHUB_SHA" --main origin/main
+            --has-key "$HAS_KEY" --commit "$GITHUB_SHA" --main origin/main --tag "$TAG"
 
   build:
     name: Unsigned build
@@ -95,7 +98,23 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # No Gradle cache at all, and --no-build-cache below: Gradle User Home also holds transform outputs
+      # (dexed and desugared dependency jars) that go straight into the APK, so a restored home would put
+      # another workflow's outputs in a release. Dependencies are downloaded fresh and checked against
+      # gradle/verification-metadata.xml, as in the setup F-Droid's reproducibility was checked with
+      # (docs/FDROID.md). Releases are rare; the minutes are worth it.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+
+      # Robolectric's android-all jars, as in CI: fetched from Maven Central at test time, so a Maven
+      # hiccup would otherwise fail the release. Test-only; nothing from them reaches the APKs.
+      - name: Robolectric jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
 
       # core:terminal builds libtermux.so with this NDK (ndkVersion there; docs/design/terminal.md), read
       # from its one definition in gradle/libs.versions.toml.
@@ -144,7 +163,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           # Every module's JVM unit tests (the convention plugins register unitTests in each).
-          ./gradlew unitTests
+          ./gradlew --no-build-cache unitTests
           mkdir -p dist
           # One APK per ABI, published as locus-<tag>-<abi>.apk once signed. F-Droid's recipe
           # downloads these names to verify its builds (docs/FDROID.md), so don't rename them.
@@ -152,7 +171,7 @@ jobs:
           # (-Plocus.abi): a build of both ABIs at once orders the merged manifest differently, so its
           # APKs wouldn't match F-Droid's rebuild byte for byte.
           for ABI in arm64-v8a x86_64; do
-            ./gradlew :app:clean :app:assembleRelease -Plocus.abi="$ABI" -Plocus.unsigned=true
+            ./gradlew --no-build-cache :app:clean :app:assembleRelease -Plocus.abi="$ABI" -Plocus.unsigned=true
             cp "app/build/outputs/apk/release/app-${ABI}-release-unsigned.apk" "dist/locus-${TAG}-${ABI}.apk"
             cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping-${ABI}.txt"
           done

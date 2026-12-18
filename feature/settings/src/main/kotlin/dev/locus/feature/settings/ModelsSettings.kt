@@ -1,5 +1,8 @@
 package dev.locus.feature.settings
 
+import android.content.res.Resources
+import dev.locus.core.ui.descriptionText
+import dev.locus.core.ui.text
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -295,7 +298,7 @@ internal fun ModelsSettings(
             onDeviceModels = state.onDeviceModels,
             ggufModels = state.ggufModels,
             pausedBytes = state.pausedBytes,
-            ramWarnings = state.onDeviceModels.associate { (m, _) -> m.id to state.ramWarning(m) },
+            ramWarnings = state.onDeviceModels.associate { (m, _) -> m.id to state.ramWarning(LocalResources.current, m) },
             onModelAction = onModelAction,
             onListModels = onListModels,
             pickerModels = pickerModels,
@@ -362,9 +365,9 @@ private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>,
                     if (i > 0) {
                         androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
                             androidx.compose.material3.Icon(
-                                LocusIcons.ChevronLeft,
+                                LocusIcons.Disclosure,
                                 contentDescription = stringResource(R.string.settings_models_backup_earlier, model),
-                                modifier = Modifier.rotate(90f),
+                                modifier = Modifier.rotate(DISCLOSURE_UP),
                             )
                         }
                     }
@@ -482,6 +485,8 @@ private fun ProviderEditor(
     var backupKeys by rememberTypedSecret("provider-backup-keys:${initial.id}")
     var clearBackupKeys by rememberSaveable { mutableStateOf(false) }
     var effort by rememberSaveable { mutableStateOf(initial.effort) }
+    // What's stored: "Use model effort" saves at once, so the cleared field isn't an unsaved change.
+    var storedEffort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
     val network = remember(initial.id) { NetworkDraft(initial.network) }
@@ -510,7 +515,7 @@ private fun ProviderEditor(
     }
 
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
-    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != initial.effort ||
+    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != storedEffort ||
         key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
         network.dirty
     LocusSheet(
@@ -611,6 +616,7 @@ private fun ProviderEditor(
                     modelEffort = effortOffer,
                     onUse = {
                         effort = ""
+                        storedEffort = ""
                         onUseModelEffort()
                     },
                     onKeep = onKeepEffort,
@@ -791,7 +797,7 @@ private fun OnDeviceModelPicker(
                 RowRadio(selected == m.id)
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.settings_models_on_device_size, m.name, gb(m.sizeBytes)), style = LocusType.rowSupporting)
-                    SupportingText(m.description)
+                    SupportingText(m.descriptionText())
                     ramWarnings[m.id]?.let { Text(it, style = LocusType.supporting, color = Locus.colors.caution) }
                 }
             }
@@ -820,8 +826,9 @@ private fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (S
     }
 }
 
-/** The warning to show before downloading or loading [m] on this phone, if any. */
-private fun SettingsUiState.ramWarning(m: OnDeviceModel): String? = ramChecks[m.id]?.let { MemoryGate.warning(m.name, it) }
+/** The warning to show before downloading or loading [m] on this phone, if any, in the app's language. */
+private fun SettingsUiState.ramWarning(res: Resources, m: OnDeviceModel): String? =
+    ramChecks[m.id]?.let(MemoryGate::warningOf)?.text(res, m.name)
 
 /**
  * Download progress and the action that fits the model's state (download, pause, resume, delete, retry).
@@ -913,3 +920,6 @@ internal fun insecureUrlWarning(url: String): UiText? {
     return dev.locus.core.model.LocalNetwork.cleartextWarning(url)
         ?.let { UiText.Res(R.string.settings_models_unencrypted) }
 }
+
+/** [LocusIcons.Disclosure] turned to point up ("earlier"); it never mirrors, so up stays up right to left. */
+private const val DISCLOSURE_UP = 270f

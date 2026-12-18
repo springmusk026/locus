@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.ondevice.RamWarning
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import dev.locus.core.designsystem.UiText
@@ -101,8 +102,10 @@ data class DiscoverItem(
     val license: String,
     val quant: String?,
     val params: String?,
-    /** The sentence shown before a download that doesn't fit well, or null. */
+    /** The sentence shown before a download that doesn't fit well, or null: a GGUF file's, in core's English. */
     val warning: String?,
+    /** A catalogue model's memory warning as data, which the screen words ([warning] is its English). */
+    val ramWarning: RamWarning? = null,
 ) {
     val small: Boolean get() = sizeBytes < SMALL_BYTES
 
@@ -123,6 +126,7 @@ data class DiscoverItem(
             quant = null,
             params = null,
             warning = MemoryGate.warning(m.name, check),
+            ramWarning = MemoryGate.warningOf(check),
         )
 
         fun of(e: GgufCatalogEntry, memory: DeviceMemory): DiscoverItem {
@@ -295,13 +299,28 @@ data class Problem(val message: UiText, val kind: Kind) {
     companion object {
         fun of(e: Throwable): Problem = when (e) {
             is HfError.Offline -> Problem(UiText.Plain(e.message.orEmpty()), Kind.Offline)
-            is HfError.RateLimited -> Problem(UiText.Plain(e.message.orEmpty()), Kind.RateLimited)
-            is HfError.Gated -> Problem(UiText.Plain(e.message.orEmpty()), Kind.Gated)
+            is HfError.RateLimited -> Problem(rateLimitedText(e.retryAfterSeconds), Kind.RateLimited)
+            is HfError.Gated -> Problem(UiText.Res(R.string.settings_ondevice_hub_gated, e.repo), Kind.Gated)
             // The download's message is core's English: "No connection…" means offline.
             is DownloadException -> Problem(UiText.Plain(e.message.orEmpty()), if (e.retryable && e.message?.startsWith("No connection") == true) Kind.Offline else Kind.Other)
-            is HfError -> Problem(UiText.Plain(e.message.orEmpty()), Kind.Other)
+            is HfError.NotFound -> Problem(UiText.Res(R.string.settings_ondevice_hub_not_found, e.what), Kind.Other)
+            is HfError.Http -> Problem(UiText.Res(R.string.settings_ondevice_hub_http, e.code), Kind.Other)
+            is HfError.Malformed -> Problem(UiText.Res(R.string.settings_ondevice_hub_malformed, e.detail), Kind.Other)
             else -> Problem(UiText.Res(R.string.settings_ondevice_problem_other, e.message ?: e::class.simpleName.toString()), Kind.Other)
         }
+
+        /** [HfError.RateLimited]'s message in the app's language, with how long to wait ([HfHub.waitLabel]'s split). */
+        private fun rateLimitedText(seconds: Long?): UiText = when {
+            seconds == null -> UiText.Res(R.string.settings_ondevice_hub_rate_limited)
+            seconds < SECONDS_SHOWN_UNDER -> UiText.Res(R.string.settings_ondevice_hub_rate_limited_wait, UiText.Plural(R.plurals.settings_ondevice_hub_wait_seconds, seconds.toInt()))
+            else -> ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).toInt().let {
+                UiText.Res(R.string.settings_ondevice_hub_rate_limited_wait, UiText.Plural(R.plurals.settings_ondevice_hub_wait_minutes, it))
+            }
+        }
+
+        /** Below this a wait is said in seconds, as [dev.locus.core.ondevice.gguf.HfHub.waitLabel] does. */
+        private const val SECONDS_SHOWN_UNDER = 90L
+        private const val SECONDS_PER_MINUTE = 60L
     }
 }
 
