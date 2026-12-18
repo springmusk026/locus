@@ -49,8 +49,12 @@ class VoiceTileLockTest {
     fun stop() = scope.cancel()
 
     /** Runs what the main looper has, across enough frames (on Robolectric's paused clock) for Compose to recompose. */
-    private fun settle() {
-        repeat(FRAMES) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS)) }
+    private fun settle(until: () -> Boolean = { false }) {
+        var frames = 0
+        while (frames < FRAMES || (!until() && frames < MAX_FRAMES)) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
+            frames++
+        }
     }
 
     /** What the tile hands Android when tapped. */
@@ -82,7 +86,7 @@ class VoiceTileLockTest {
                 }
             }
         }
-        settle()
+        settle { lock.status.value != null }
         assertTrue(assertNotNull(lock.status.value).appLocked)
 
         intents.tryEmit(tileIntent())
@@ -90,12 +94,15 @@ class VoiceTileLockTest {
         assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList(), "nothing opens behind the lock screen")
 
         lock.unlocked()
-        settle()
+        settle { backStack.size > 1 }
         assertEquals(listOf(ConversationsRoute, ChatRoute("c1", voice = true)), backStack.toList())
     }
 
     private companion object {
         const val FRAMES = 10
         const val FRAME_MS = 16L
+
+        /** Bound for waiting on an event: frames on the paused clock, not real time. */
+        const val MAX_FRAMES = 600
     }
 }
