@@ -67,8 +67,12 @@ internal fun BackupRoute(
     onSuggestMemories: () -> Unit = {},
     viewModel: BackupViewModel = hiltViewModel(),
     imports: ImportChatsViewModel = hiltViewModel(),
+    auto: AutoBackupViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val autoState by auto.state.collectAsStateWithLifecycle()
+    val autoController = rememberAutoBackupController(auto)
+    val notificationsOff = rememberNotificationsOff()
     val importState by imports.state.collectAsStateWithLifecycle()
     val pickExport = rememberImportChatsFlow(imports)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { viewModel.backup(it) }
@@ -89,7 +93,10 @@ internal fun BackupRoute(
         onImportChats = pickExport,
         onDismissImport = imports::dismissOutcome,
         onSuggestMemories = onSuggestMemories,
+        autoBackup = autoState.copy(notificationsOff = notificationsOff),
+        autoBackupActions = autoController.actions,
     )
+    AutoBackupSheets(autoController)
 
     if (askPassword) {
         NewPasswordSheet(
@@ -130,6 +137,9 @@ internal fun BackupSettings(
     onDismissImport: () -> Unit = {},
     /** After an import: Library → Memory's "Suggest memories from imported chats". */
     onSuggestMemories: () -> Unit = {},
+    /** Automatic backups (docs/design/backup.md); null leaves the section out. */
+    autoBackup: AutoBackupUiState? = null,
+    autoBackupActions: AutoBackupActions = AutoBackupActions.None,
 ) {
     val estimate = state.estimate
     val busy = state.backupProgress != null
@@ -215,6 +225,7 @@ internal fun BackupSettings(
                 NotePadding,
             )
         }
+        autoBackup?.let { autoBackupSection(it, autoBackupActions, enabled = !busy) }
 
         item { SectionLabel(stringResource(R.string.settings_backup_restore_section), SectionPadding) }
         item {

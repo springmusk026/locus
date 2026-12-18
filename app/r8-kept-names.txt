@@ -47,4 +47,5 @@ dev.locus.MainActivity
 # session worker, which WorkManager creates by name (WorkManager's ListenableWorker keep rule).
 dev.locus.widget.LocusWidgetReceiver
 dev.locus.widget.LocusUsageWidgetReceiver
+dev.locus.widget.LocusNeedsYouWidgetReceiver
 androidx.glance.session.SessionWorker

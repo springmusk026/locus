@@ -1,0 +1,2 @@
+### Added
+- **Automatic backups.** Settings → Backup & restore can now back up on its own, every day or every week, while the phone charges and is idle. Pick a folder and a password once; Locus writes the same password-encrypted file as Back up now (without the workspace and saved keys), keeps the copies you choose (5 by default) and deletes only its own older ones. The password is kept on this phone under its own key and never goes into a backup. You get a notification only if a backup fails. (#328)

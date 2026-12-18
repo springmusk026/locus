@@ -89,6 +89,31 @@ class WaysInTest {
     }
 
     @Test
+    fun `each widget's receiver takes widget updates and names its provider info`() {
+        val receivers = pm.queryBroadcastReceivers(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE).setPackage(app.packageName), 0)
+            .map { it.activityInfo.name }.toSet()
+        val widgets = mapOf(
+            dev.locus.widget.LocusWidgetReceiver::class.java to R.xml.locus_widget_info,
+            dev.locus.widget.LocusUsageWidgetReceiver::class.java to R.xml.locus_usage_widget_info,
+            dev.locus.widget.LocusNeedsYouWidgetReceiver::class.java to R.xml.locus_needs_you_widget_info,
+        )
+        assertEquals(widgets.keys.map { it.name }.toSet(), receivers)
+        val ns = "http://schemas.android.com/apk/res/android"
+        for ((receiver, xmlId) in widgets) {
+            val info = pm.getReceiverInfo(ComponentName(app, receiver), PackageManager.GET_META_DATA)
+            // Exported so the launcher can reach it (without a permission, as every widget provider).
+            assertTrue(info.exported, receiver.name)
+            assertEquals(xmlId, info.metaData.getInt(android.appwidget.AppWidgetManager.META_DATA_APPWIDGET_PROVIDER), receiver.name)
+            val xml: XmlResourceParser = app.resources.getXml(xmlId)
+            while (xml.next() != XmlResourceParser.START_TAG) Unit
+            assertEquals("appwidget-provider", xml.name)
+            // Pushed by LocusWidgetUpdater, never polled; home screen only, not the lock screen.
+            assertEquals(0, xml.getAttributeIntValue(ns, "updatePeriodMillis", -1), receiver.name)
+            assertEquals(android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, xml.getAttributeIntValue(ns, "widgetCategory", -1), receiver.name)
+        }
+    }
+
+    @Test
     fun `static shortcuts open MainActivity with actions it takes`() {
         val shortcuts = mutableMapOf<String, String>()
         var id: String? = null

@@ -76,10 +76,31 @@ behaves like this:
 - If the master key "exists but is unusable", it throws a `KeyStoreException`, and does not make a new
   key, "because there might be existing encrypted data under the unusable key".
 - If getting the master key fails, it tries to read the keyset as cleartext and rethrows when the
-  keyset is encrypted. If the master key doesn't exist yet and can't be made, it quietly turns
-  Keystore off and stores a new keyset in cleartext. That is Tink's choice for unreliable Keystores;
-  Locus doesn't change it.
+  keyset is encrypted, but returns it when it parses as cleartext. If decrypting fails it also falls back
+  to reading the keyset as cleartext, and then still reports `isUsingKeystore()` as true. If the master
+  key doesn't exist yet and can't be made (or can't be used right after), it quietly turns Keystore off
+  and stores a new keyset in cleartext. That is Tink's choice for unreliable Keystores; Locus refuses
+  it (below).
 - The class itself warns that "Android Keystore is unreliable" on some devices.
+
+**Locus never accepts Tink's cleartext fallback.** Every `AndroidKeysetManager` goes through
+`openKeystoreKeyset` (core/datastore, `KeystoreKeyset.kt`):
+- Before building, the stored entry is read. If it parses as a cleartext keyset (hex, then
+  `TinkProtoKeysetFormat.parseKeyset` with `InsecureSecretKeyAccess`), it throws
+  `CleartextKeysetException` and Tink never runs. The stored value is checked because
+  `isUsingKeystore()` can be true for a keyset Tink read as cleartext. The entry is left as it is.
+- After building, a manager that isn't using the Keystore throws `KeystoreUnavailableException`, and
+  if there was no entry before, the cleartext keyset Tink just wrote is removed. No AEAD from such a
+  manager is ever used.
+
+So a Keystore that can't make the key leaves the vault closed, and it is tried again like any other
+Keystore failure. On a phone whose Keystore never works the vault never opens, and a reset doesn't
+help (its new key fails the same way); before, Tink quietly kept such a phone's keys unencrypted. A keyset an older version stored in cleartext is treated as lost: the vault asks for
+a reset (`NeedsReset`, permanent), and the user enters their keys again. Its set-aside copy is never
+kept: the reset drops the cleartext entry instead of setting it aside, so nothing unencrypted stays
+behind and nothing is "recovered" from it. The saved automatic-backup password works the same way
+(docs/design/backup.md). The vault and that password are the only stores built on
+`AndroidKeysetManager`; sealed settings use a raw Keystore HMAC key, so nothing else is affected and nothing is re-wrapped.
 
 Keys are known to be invalidated after some OS updates and on some OEM builds. The Keystore can also
 fail for a while and then work again: before the first unlock after a restart, during a keystore
@@ -118,6 +139,8 @@ A first version (#77) retried once after 200 ms and then deleted the keyset, the
 | `android.security.KeyStoreException` (API 33+) with `isTransientFailure()` or `requiresUserAuthentication()` | "Performing the same operation again at a later time is likely to succeed", or "the device being locked". **Temporary** |
 | The same with `ERROR_KEY_DOES_NOT_EXIST` or `ERROR_KEY_CORRUPTED` ("could not be recovered") | **Permanent** |
 | `UserNotAuthenticatedException` | **Temporary** |
+| `CleartextKeysetException`: the stored keyset is cleartext (Tink's fallback, maybe from an older version) | **Permanent** |
+| `KeystoreUnavailableException`: Tink couldn't use the Keystore and would have kept the keyset in cleartext | **Unknown** |
 | Anything else: Tink's "the master key … exists but is unusable" `KeyStoreException`, a `ProviderException`, a vendor error | **Unknown** |
 
 Exceptions that aren't `GeneralSecurityException`, `ProviderException` or `IOException` (programming

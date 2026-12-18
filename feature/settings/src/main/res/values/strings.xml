@@ -1612,6 +1612,39 @@
     <string name="settings_ondevice_hub_not_found">%1$s wasn\'t found on Hugging Face. It may be private, renamed or deleted.</string>
     <string name="settings_ondevice_hub_http">Hugging Face answered HTTP %1$d.</string>
     <string name="settings_ondevice_hub_malformed">Hugging Face\'s answer wasn\'t understood: %1$s</string>
+    <!-- Settings → Backup & restore → Automatic backups (AutoBackupSettings.kt, docs/design/backup.md) -->
+    <string name="settings_auto_backup_section">Automatic backups</string>
+    <string name="settings_auto_backup_switch">Back up automatically</string>
+    <string name="settings_auto_backup_switch_on">While the phone charges and is idle</string>
+    <string name="settings_auto_backup_switch_off">Asks for a backup password and a folder first</string>
+    <string name="settings_auto_backup_frequency">How often</string>
+    <string name="settings_auto_backup_daily">Daily</string>
+    <string name="settings_auto_backup_weekly">Weekly</string>
+    <string name="settings_auto_backup_folder">Backup folder</string>
+    <string name="settings_auto_backup_folder_none">No folder chosen</string>
+    <string name="settings_auto_backup_keep">Copies to keep</string>
+    <string name="settings_auto_backup_keep_note">Older automatic backups are deleted. Manual backups and other files in the folder are never touched.</string>
+    <string name="settings_auto_backup_password">Change password</string>
+    <string name="settings_auto_backup_password_subtitle">Used for automatic backups from now on. Older backups keep their old password.</string>
+    <string name="settings_auto_backup_last">Last automatic backup</string>
+    <string name="settings_auto_backup_never">Not run yet</string>
+    <string name="settings_auto_backup_last_ok">Backed up %1$s</string>
+    <string name="settings_auto_backup_last_failed">Didn\'t back up (%1$s)</string>
+    <string name="settings_auto_backup_now">Back up now</string>
+    <string name="settings_auto_backup_now_subtitle">Doesn\'t wait for the phone to charge</string>
+    <string name="settings_auto_backup_running">Backing up…</string>
+    <string name="settings_auto_backup_folder_lost">Locus can\'t open the backup folder any more. Pick it again.</string>
+    <string name="settings_auto_backup_pick_again">Pick folder</string>
+    <string name="settings_auto_backup_key_lost">The saved backup password can\'t be read any more, so automatic backups stopped. Enter it again.</string>
+    <string name="settings_auto_backup_password_needed">No backup password is saved, so automatic backups stopped. Enter it again.</string>
+    <string name="settings_auto_backup_reenter_title">Re-enter the backup password</string>
+    <string name="settings_auto_backup_enter_password">Enter password</string>
+    <string name="settings_auto_backup_failed">The last automatic backup couldn\'t be written.</string>
+    <string name="settings_auto_backup_key_unavailable">The phone\'s key store wasn\'t ready, so the last automatic backup didn\'t run. Locus tries again at the next backup.</string>
+    <string name="settings_auto_backup_save_failed">Couldn\'t save the automatic backup settings. Try again.</string>
+    <string name="settings_auto_backup_notifications_off">Notifications are off for Locus, so a failed backup shows only here.</string>
+    <string name="settings_auto_backup_folder_refused">Locus couldn\'t keep access to that folder. Pick another one.</string>
+    <string name="settings_auto_backup_note">Automatic backups run while the phone charges and is idle. They use the same password-encrypted file as Back up now, and leave out the workspace and saved keys. The password is kept on this phone only, under its own key, and never goes into a backup.</string>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Appearance</string>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,7 @@ import dev.locus.core.designsystem.FloatingLayer
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -55,7 +57,8 @@ internal fun ImportedMarker(source: ChatImportSource, modifier: Modifier = Modif
 internal fun ImportedDock(source: ChatImportSource, startedAt: Long, onContinue: () -> Unit) {
     FloatingLayer {
         BottomDock {
-            Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+            // As wide as the transcript at most, in the middle of a wide pane, like a chat's dock (docs/design/adaptive-layout.md).
+            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
                 Banner(
                     text = stringResource(
                         R.string.chat_imported_body,

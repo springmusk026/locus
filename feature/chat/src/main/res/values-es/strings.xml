@@ -516,6 +516,8 @@
     <string name="chat_screen_running">…ejecutando</string>
     <string name="chat_screen_not_run_paren">(no ejecutado)</string>
     <string name="chat_home_search">Buscar chats</string>
+    <string name="chat_pane_empty_title">Elige un chat o empieza uno nuevo</string>
+    <string name="chat_pane_empty_body">El chat que abras aparece aquí, junto a la lista.</string>
     <string name="chat_home_settings">Ajustes</string>
     <string name="chat_home_connect_title">Conecta un modelo</string>
     <string name="chat_home_connect_body">Locus funciona en tu teléfono y habla con el modelo que elijas: tu propia clave de API, un servidor de modelos de tu red o un modelo que se ejecuta sin conexión en este teléfono.</string>

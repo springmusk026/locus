@@ -147,6 +147,10 @@ fun ConversationsRoute(
     askFocusKey: Int = 0,
     /** Each new value starts dictation into the ask bar (the Voice shortcut). */
     askListenKey: Int = 0,
+    /** Each new value opens the chat search: Ctrl+K pressed beside home, in the chat pane (docs/design/adaptive-layout.md). */
+    searchKey: Int = 0,
+    /** Chats the user is deleting here: the app closes one that's open beside home. */
+    onCloseChats: (Set<String>) -> Unit = {},
     /** Settings → Agent identity, where the persona questionnaire lives (a Quick start setup card). */
     onOpenAgentIdentity: () -> Unit = {},
     /** Coding agents (docs/design/external-agents.md): Claude, Codex, Gemini and others in a chat. */
@@ -219,6 +223,7 @@ fun ConversationsRoute(
         projects = projects,
         askFocusKey = askFocusKey,
         askListenKey = askListenKey,
+        searchKey = searchKey,
         remoteModeUntil = remoteModeUntil,
         needsYou = needsYou,
         needsYouActions = needsYouActions,
@@ -238,7 +243,8 @@ fun ConversationsRoute(
             onOpenMessage = onOpenMessage,
             onDelete = viewModel::delete,
             onPin = viewModel::setPinned,
-            onDeleteChats = viewModel::deleteAll,
+            // One chat or a selection; a chat open beside home closes as it goes.
+            onDeleteChats = { ids -> onCloseChats(ids.toSet()); viewModel.deleteAll(ids) },
             onPinChats = viewModel::setPinned,
             exportChats = viewModel::exportChats,
             exportable = viewModel::exportable,
@@ -365,6 +371,8 @@ internal fun ConversationsScreen(
     projects: List<HomeProject> = emptyList(),
     askFocusKey: Int = 0,
     askListenKey: Int = 0,
+    /** Each new value opens the chat search ([SearchOnKey]). */
+    searchKey: Int = 0,
     /** When Telegram remote mode switches off; null while it's off. */
     remoteModeUntil: Long? = null,
     /** Saved prompts in the ask bar (docs/design/saved-prompts.md); null where they aren't offered. */
@@ -406,6 +414,8 @@ internal fun ConversationsScreen(
         homeShortcut = actions.homeShortcut,
     )
     val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
+    val openSearch = { allChats = true; focusSearch = true; actions.onSearch("") }
+    SearchOnKey(searchKey) { if (ready != null && ready.rows.isNotEmpty()) openSearch() }
 
     // Chats, Needs you and coding-agent chats need no model provider, so Home shows them without one (#551).
     if (allChats && ready != null) {
@@ -427,6 +437,8 @@ internal fun ConversationsScreen(
         AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project }, selection = selection)
     } else {
         Scaffold(
+            // A hardware keyboard's Ctrl+K is the search button (docs/design/adaptive-layout.md).
+            modifier = Modifier.searchOnCtrlK(available = { ready != null && ready.rows.isNotEmpty() }, onSearch = openSearch),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 LocusTopBar(
@@ -434,7 +446,7 @@ internal fun ConversationsScreen(
                     status = if (ready != null) ({ HomeStatus(ready, needsYou.count) }) else null,
                     actions = {
                         if (ready != null && ready.rows.isNotEmpty()) {
-                            IconButton(onClick = { allChats = true; focusSearch = true; actions.onSearch("") }) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
+                            IconButton(onClick = openSearch) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
                         }
                         IconButton(onClick = actions.onOpenAgents) { Icon(LocusIcons.Code, contentDescription = stringResource(R.string.chat_home_agents)) }
                         IconButton(onClick = actions.onOpenSettings) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.chat_home_settings)) }

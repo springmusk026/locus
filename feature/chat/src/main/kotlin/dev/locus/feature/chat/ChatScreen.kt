@@ -759,6 +759,8 @@ internal fun ChatScreen(
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
+            // A hardware keyboard's Esc is the stop button while the task runs (docs/design/adaptive-layout.md).
+            modifier = Modifier.stopOnEscape(running = { state.run.running }, onStop = onStop),
         ) { padding ->
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)

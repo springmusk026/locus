@@ -23,6 +23,30 @@ internal object AppNavigation {
         if (backStack.lastOrNull() != route) backStack.add(route)
     }
 
+    /**
+     * A chat picked on home. Beside home's list at expanded width ([twoPane]) it takes the place of the chat open
+     * there, so picking one chat after another doesn't pile them up behind back; elsewhere it opens on top
+     * (docs/design/adaptive-layout.md).
+     */
+    fun openFromHome(backStack: MutableList<NavKey>, chat: ChatRoute, twoPane: Boolean) {
+        val besideHome = backStack.lastOrNull() is ChatRoute && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute
+        when {
+            !twoPane || !besideHome -> backStack.add(chat)
+            backStack.last() != chat -> backStack[backStack.lastIndex] = chat
+        }
+    }
+
+    /**
+     * Chats deleted on home: the one open beside home, if it's one of them, closes, so the chat pane goes back to
+     * "Pick a chat" rather than saying the chat is gone (docs/design/adaptive-layout.md). Nothing else moves.
+     */
+    fun closeDeleted(backStack: MutableList<NavKey>, ids: Set<String>) {
+        val open = backStack.lastOrNull() as? ChatRoute
+        if (open != null && open.conversationId in ids && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    }
+
     /** A notification's chat, unless that chat is already on screen. */
     fun openChat(backStack: MutableList<NavKey>, conversationId: String) {
         if ((backStack.lastOrNull() as? ChatRoute)?.conversationId != conversationId) backStack.add(ChatRoute(conversationId))
@@ -59,6 +83,8 @@ internal object AppNavigation {
                 home(backStack)
                 focusAsk()
             }
+            // Needs you is on home: back to it, without the ask bar's keyboard.
+            LaunchActions.NEEDS_YOU -> home(backStack)
             LaunchActions.WORKSPACE -> openOnce(backStack, WorkspaceRoute())
             LaunchActions.INSIGHTS -> openOnce(backStack, AnalyticsRoute)
             LaunchActions.USAGE_LIMITS -> openOnce(backStack, UsageLimitsRoute)

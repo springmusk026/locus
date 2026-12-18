@@ -494,6 +494,9 @@
     <!-- ConversationsScreen -->
     <string name="chat_brand" translatable="false">Locus</string>
     <string name="chat_home_search">Search chats</string>
+    <!-- Beside home's list at expanded width, before a chat is opened (docs/design/adaptive-layout.md). -->
+    <string name="chat_pane_empty_title">Pick a chat, or start a new one</string>
+    <string name="chat_pane_empty_body">The chat you open shows here, beside the list.</string>
     <string name="chat_home_settings">Settings</string>
     <string name="chat_home_connect_title">Connect a model</string>
     <string name="chat_home_connect_body">Locus runs on your phone and talks to the model you choose: your own API key, a model server on your network, or a model that runs fully offline on this phone.</string>

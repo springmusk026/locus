@@ -384,4 +384,13 @@
     <!-- A chat on the home screen (ChatShortcuts): the label of a locked chat, or any chat while Lock Locus is on, and what a deleted chat's greyed shortcut says when tapped. -->
     <string name="data_shortcut_chat_generic">Locus chat</string>
     <string name="data_shortcut_chat_deleted">This chat was deleted</string>
+    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
+    <string name="data_notif_channel_backups">Backups</string>
+    <string name="data_notif_channel_backups_description">When an automatic backup fails</string>
+    <string name="data_auto_backup_failed_title">Automatic backup failed</string>
+    <string name="data_auto_backup_folder_lost">Locus can\'t open the backup folder any more. Pick it again in Settings → Backup &amp; restore.</string>
+    <string name="data_auto_backup_key_lost">The saved backup password can\'t be read any more, so automatic backups stopped. Enter it again in Settings → Backup &amp; restore.</string>
+    <string name="data_auto_backup_password_needed">No backup password is saved. Enter it in Settings → Backup &amp; restore.</string>
+    <string name="data_auto_backup_failed_text">The last automatic backup couldn\'t be written.</string>
+    <string name="data_auto_backup_key_unavailable">The phone\'s key store wasn\'t ready, so the automatic backup didn\'t run. Locus tries again at the next backup.</string>
 </resources>
