@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -52,6 +51,8 @@ import dev.locus.core.model.Workflow
 import dev.locus.core.model.WorkflowCheck
 import dev.locus.core.model.WorkflowParam
 import dev.locus.core.model.WorkflowParamType
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.RowCheckbox
 
 /** Where the workflow editor is: drafting (the helper model is working), or ready to edit. */
 sealed interface WorkflowDraftState {
@@ -147,8 +148,11 @@ fun WorkflowEditorSheet(
                                 Text(workflowToolName(key).replaceFirstChar { it.uppercase() }, style = LocusType.rowSupporting)
                                 SupportingText(key, style = LocusType.code)
                             }
-                            SupportingText(stringResource(R.string.ui_workflow_ask), style = LocusType.chip)
-                            Checkbox(checked = asks[key] == true, onCheckedChange = { asks[key] = it })
+                            // "Ask" and its box are one control, so TalkBack names the box.
+                            Row(Modifier.checkChoice(asks[key] == true) { asks[key] = it }, verticalAlignment = Alignment.CenterVertically) {
+                                SupportingText(stringResource(R.string.ui_workflow_ask), style = LocusType.chip)
+                                RowCheckbox(asks[key] == true)
+                            }
                             IconButton(onClick = { tools.removeAt(i); asks.remove(key) }) {
                                 Icon(LocusIcons.Close, contentDescription = stringResource(R.string.ui_workflow_remove_tool, workflowToolName(key)), Modifier.size(IconSize.small))
                             }
@@ -231,8 +235,10 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
             }
         }
         val required = @Composable {
-            Checkbox(checked = p.required, onCheckedChange = { onChange(p.copy(required = it)) })
-            Text(stringResource(R.string.ui_workflow_required), style = LocusType.supporting)
+            Row(Modifier.checkChoice(p.required) { onChange(p.copy(required = it)) }, verticalAlignment = Alignment.CenterVertically) {
+                RowCheckbox(p.required)
+                Text(stringResource(R.string.ui_workflow_required), style = LocusType.supporting)
+            }
         }
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
             typeField(Modifier.fillMaxWidth())

@@ -75,6 +75,16 @@ class GgufTransferTest {
     }
 
     @Test
+    fun aServerThatIgnoresTheRangeCountsTheOldPartAsFree() = runTest {
+        // #588: 2.5 MB of 3 MB on disk, room for the rest but not for the whole file again. The old part is
+        // written over from its start, so its space is free for the fresh copy.
+        val part = part().apply { writeBytes(content.copyOfRange(0, 2_500_000)) }
+        val free = { GgufTransfer.STORAGE_MARGIN + content.size - 2_500_000L }
+        assertEquals(sha, transfer { FakeResponse(200, content, mapOf("Content-Length" to "${content.size}")) }.download(target, part, free) { _, _ -> })
+        assertTrue(content.contentEquals(part.readBytes()))
+    }
+
+    @Test
     fun aResumeAtTheWrongOffsetIsNotSpliced() = runTest {
         val part = part().apply { writeBytes(content.copyOfRange(0, 1000)) }
         assertFailsWith<DownloadException> {

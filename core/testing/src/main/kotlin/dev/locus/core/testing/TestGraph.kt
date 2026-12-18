@@ -144,7 +144,7 @@ class TestGraph(
     var stdioLauncher: StdioLauncher = StdioLauncher { linux.startPiped(it.command, it.env); error("unreachable") }
     val localMcp = LocalMcpServers({ stdioLauncher.launch(it) }, secretResolver, scope, linux.redactor)
     /** Which address each connector key was saved for, in the vault. */
-    val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home)
+    val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home, io)
     /** The approved MCP tool definitions, in [settingsStore]. */
     val mcpPins = dev.locus.core.data.mcp.McpToolPinStore(settingsStore, database.conversationDao)
     val mcp = McpClients(home, secretResolver, mcpSignIn, localMcp, okhttp3.OkHttpClient(), keyOrigins, mcpPins)
@@ -155,6 +155,8 @@ class TestGraph(
      * [directory] knows of the model. Tests set their own to start chats on a model that can't use tools.
      */
     var chatOnlyRule: dev.locus.core.data.repository.ChatOnlyRule? = null
+    /** The window a new chat's prompt is sized for. Null (the default): the app's own rule, from what [directory] knows. */
+    var chatWindowRule: dev.locus.core.data.repository.ChatWindowRule? = null
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"), shared by the browser and the chats. */
     val browserPages = dev.locus.core.browser.BrowserPages(context)
     val conversations = ConversationRepository(
@@ -163,6 +165,7 @@ class TestGraph(
         chatOnlyRule = { p, m -> (chatOnlyRule ?: dev.locus.core.data.repository.ModelChatOnlyRule(settingsRepository, directory)).startsChatOnly(p, m) },
         browserPages = browserPages,
         externalChats = database.externalAgentChatDao,
+        windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, database.conversationDao, database.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)
@@ -256,7 +259,7 @@ class TestGraph(
     /** Deletes temporary chats when they're left (docs/design/temporary-chats.md). */
     val temporaryChats: dev.locus.core.data.repository.TemporaryChats by lazy {
         dev.locus.core.data.repository.TemporaryChats(
-            database.conversationDao, database.messageDao, database.usageEventDao, database.auditDao, conversations, runner, workspace, scope,
+            database.conversationDao, database.messageDao, conversations, runner, workspace, scope,
         )
     }
 

@@ -328,4 +328,5 @@
     <plurals name="tasks_history_more">
         <item quantity="other">%1$s（另有 %2$d 个）</item>
     </plurals>
+    <string name="tasks_reminder_number_field">%1$s…%2$s</string>
 </resources>

@@ -256,9 +256,9 @@ class SettingsViewModel @Inject constructor(
     fun downloadModelOverAnyNetwork(id: String) = models.downloadOverAnyNetwork(id)
     fun cancelModel(id: String) = models.cancel(id)
     fun deleteModel(id: String) = viewModelScope.launch {
-        // A model that is loaded must be freed before its file goes; not while it is replying.
-        if (engines.status.value.modelId == id && !engines.unload()) return@launch
-        models.delete(id)
+        // A model that is loaded must be freed before its file goes; not while it is replying. Under the engine's
+        // guard, so a step can't load it again in between (#588).
+        if (!engines.deleteModel(id) { models.delete(id) }) return@launch
         settings.forgetOnDeviceModel(id)
     }
 

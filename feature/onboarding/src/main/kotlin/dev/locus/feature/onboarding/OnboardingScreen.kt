@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -62,6 +61,12 @@ import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.entrance
+import dev.locus.core.designsystem.RowCheckbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 /**
  * First-run setup, also re-runnable from Settings. [onFinish] gets the id of a first chat when one
@@ -87,7 +92,11 @@ fun OnboardingRoute(
                     stringResource(step.titleRes),
                     onBack = { if (!viewModel.back()) onExit() },
                     status = { SupportingText(stringResource(R.string.onboarding_screen_step_counter, step.ordinal + 1, Step.entries.size), style = LocusType.mono) },
-                    actions = { if (step.skippable) TextButton(onClick = viewModel::next) { Text(stringResource(R.string.onboarding_screen_skip)) } },
+                    // The model step can be left and a model added later (Done and Home say where): "Skip for now".
+                    actions = {
+                        val skip = if (step == Step.Provider) R.string.onboarding_screen_skip_for_now else R.string.onboarding_screen_skip
+                        if (step.skippable) TextButton(onClick = viewModel::next) { Text(stringResource(skip)) }
+                    },
                 )
                 StepProgress(step)
             }
@@ -148,7 +157,7 @@ private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: Onboar
             Button(
                 onClick = { viewModel.quickStart(state, onFinish) },
                 enabled = !viewModel.finishing,
-                modifier = Modifier.fillMaxWidth().height(Sizes.touchTarget),
+                modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
             ) { Text(stringResource(R.string.onboarding_action_quick_start)) }
             TextButton(
                 onClick = viewModel::next,
@@ -167,7 +176,7 @@ private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: Onboar
                 }
             },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(Sizes.touchTarget),
+            modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
         ) { Text(label) }
     }
 }
@@ -242,16 +251,7 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         dev.locus.core.designsystem.WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), dev.locus.core.designsystem.Tone.Caution, maxLines = 4)
     }
     SupportingText(stringResource(R.string.onboarding_privacy_profile_note))
-    LocusCard(outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null, onClick = { viewModel.agree(!viewModel.consent) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = viewModel.consent, onCheckedChange = viewModel::agree)
-            Text(
-                stringResource(R.string.onboarding_privacy_consent),
-                Modifier.padding(start = Spacing.xs),
-                style = LocusType.rowSupporting,
-            )
-        }
-    }
+    ConsentCard(viewModel.consent, viewModel::agree)
 }
 
 @Composable
@@ -285,11 +285,13 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
         Summary(
             LocusIcons.Server, stringResource(R.string.onboarding_done_machines),
             state.sshHosts.takeIf { it.isNotEmpty() }?.joinToString { it.alias }, stringResource(R.string.onboarding_done_none),
+            link = SettingsDestination.Ssh,
         )
         GroupDivider(Insets.iconRow)
         Summary(
             LocusIcons.Plug, stringResource(R.string.onboarding_done_integrations),
             state.integrations.filter { it.second }.takeIf { it.isNotEmpty() }?.joinToString { it.first.name }, stringResource(R.string.onboarding_done_none),
+            link = SettingsDestination.Integrations,
         )
     }
     // Coming from ChatGPT or Claude: the import is one tap away (docs/design/import-chats.md). It opens
@@ -314,7 +316,7 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
 @Composable
 internal fun StepHeading(title: String, body: String, modifier: Modifier = Modifier) {
     Column(modifier.padding(top = Spacing.sm, bottom = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = LocusType.screenTitle)
         SupportingText(body, style = LocusType.rowTitle)
     }
 }

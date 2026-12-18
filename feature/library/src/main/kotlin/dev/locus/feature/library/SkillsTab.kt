@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +69,8 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.RowCheckbox
 
 /**
  * Library → Skills: active skills, drafts waiting for review, and Import (a GitHub link or a zip).
@@ -420,8 +421,8 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
             )
             val grown = diff?.grown == true
             if (grown) {
-                Row(Modifier.fillMaxWidth().clickable { accepted = !accepted }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = accepted, onCheckedChange = { accepted = it })
+                Row(Modifier.fillMaxWidth().checkChoice(accepted) { accepted = it }, verticalAlignment = Alignment.CenterVertically) {
+                    RowCheckbox(accepted)
                     Text(stringResource(R.string.library_skills_review_accept), style = LocusType.rowSupporting)
                 }
             }

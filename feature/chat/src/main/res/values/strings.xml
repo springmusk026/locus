@@ -544,8 +544,8 @@
         <item quantity="one">Tasks, %1$d scheduled</item>
         <item quantity="other">Tasks, %1$d scheduled</item>
     </plurals>
-    <string name="chat_home_files">Files</string>
-    <string name="chat_home_files_description">Workspace files and Linux</string>
+    <string name="chat_home_files">Workspace</string>
+    <string name="chat_home_files_description">Workspace, files and Linux</string>
     <string name="chat_home_activity">Activity</string>
     <string name="chat_home_activity_description">Activity, everything it did</string>
     <string name="chat_home_insights">Insights</string>
@@ -1702,7 +1702,7 @@
     <string name="chat_rules_suspended_banner">Suspended rules do nothing. Open each one, read it, and resume it if it\'s yours.</string>
     <string name="chat_rules_no_linux">Linux isn\'t installed, so rules that run commands are inactive. Block rules still apply.</string>
     <string name="chat_rules_no_linux_short">Linux isn\'t installed: this rule won\'t run until it is.</string>
-    <string name="chat_rules_open_linux">Open Files</string>
+    <string name="chat_rules_open_linux">Open Workspace</string>
     <string name="chat_rules_empty_title">No rules yet</string>
     <string name="chat_rules_empty_body">Run a check after the agent edits files or before it finishes, or block commands it must never run. Commands run only in this project\'s Linux, never over the network.</string>
     <string name="chat_rules_trigger_after_edit">After an edit</string>
@@ -2066,7 +2066,7 @@
     <string name="agents_where_this_phone">This phone</string>
     <string name="agents_where_on_machine">On %1$s</string>
     <string name="agents_linux_missing_title">Set up Linux first</string>
-    <string name="agents_linux_missing_body">Agents on the phone run in Locus\'s Linux. Set it up in Files, then install an agent here.</string>
+    <string name="agents_linux_missing_body">Agents on the phone run in Locus\'s Linux. Set it up in Workspace, then install an agent here.</string>
     <string name="agents_set_up_linux">Set up Linux</string>
     <string name="agents_start_chat">Start chat</string>
     <string name="agents_about">%1$s works on its own in a chat here: it reads your code, runs commands and edits files with its own tools, and you answer its questions.</string>

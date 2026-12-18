@@ -368,4 +368,5 @@
         <item quantity="many">%1$s (e mais %2$d)</item>
         <item quantity="other">%1$s (e mais %2$d)</item>
     </plurals>
+    <string name="tasks_reminder_number_field">%1$s … %2$s</string>
 </resources>

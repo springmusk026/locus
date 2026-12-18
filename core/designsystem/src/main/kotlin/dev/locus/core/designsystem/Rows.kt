@@ -1,7 +1,12 @@
 package dev.locus.core.designsystem
 
-import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,11 +97,23 @@ fun ExpandableRow(
 ) {
     var expanded by rememberSaveable(title, expandKey) { mutableStateOf(startExpanded) }
     val large = isLargeFont()
-    Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val turn by animateFloatAsState(if (expanded) CHEVRON_OPEN else 0f)
+    val toggleLabel = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand)
+    val state = stringResource(if (expanded) R.string.common_expanded else R.string.common_collapsed)
+    Column(Modifier.fillMaxWidth()) {
+        // Only the header toggles: the opened content keeps its own buttons and selectable text, and
+        // TalkBack reads it apart from the header instead of as one long button.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = toggleLabel) { expanded = !expanded }
+                .semantics { stateDescription = state }
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             leading()
             Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.rowTitle(), style = LocusType.rowTitle, maxLines = if (large) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis)
                 if (large) {
                     when {
@@ -119,12 +136,23 @@ fun ExpandableRow(
                     textAlign = TextAlign.End,
                 )
             }
+            Icon(
+                LocusIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Spacing.xs).size(IconSize.medium).rotate(turn),
+            )
         }
         AnimatedVisibility(expanded) {
             // Under the title, past the tile: one text edge in the card. At a large font the content
             // takes the full width instead, so it isn't squeezed.
-            val start = if (large) 0.dp else Insets.iconRow - Spacing.lg
-            Column(Modifier.padding(start = start, top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) { content() }
+            val start = if (large) Spacing.lg else Insets.iconRow
+            Column(
+                Modifier.padding(start = start, end = Spacing.lg, bottom = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) { content() }
         }
     }
 }
+
+private const val CHEVRON_OPEN = 90f

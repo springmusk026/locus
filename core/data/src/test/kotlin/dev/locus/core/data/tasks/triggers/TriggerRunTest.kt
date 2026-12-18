@@ -114,6 +114,45 @@ class TriggerRunTest {
     }
 
     @Test
+    fun `a fired event waiting for its conditions isn't pruned by later events, and still runs`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me what failed and why.", 60, trigger = trigger)
+        val fired = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed")))
+        assertEquals(TriggerDecision.FIRED, fired.decision)
+        // The run waits for a charger meanwhile; later, a pushed batch of non-matches fills the history past its size.
+        f.now += 60_000
+        g.tasks.triggers.deliver(id, (1..TriggerEngine.KEEP + 5).map { ntfy("n$it", "all good $it") }, pushed = true)
+        assertTrue(g.database.triggerEventRows.any { it.id == fired.eventId }, "the waiting event is kept")
+        assertEquals(ScheduledRun.Result.DONE, f.go(id, fired.eventId!!))
+        assertEquals(TaskRunOutcome.DONE.name, g.database.triggerEventRows.single { it.id == fired.eventId }.outcome)
+        // Once its run ended it ages out like any other event.
+        f.now += 60_000
+        g.tasks.triggers.deliver(id, listOf(ntfy("last", "all good")), pushed = true)
+        assertFalse(g.database.triggerEventRows.any { it.id == fired.eventId })
+        assertEquals(TriggerEngine.KEEP, g.database.triggerEventRows.size)
+    }
+
+    @Test
+    fun `an event run Locus was closed in gets its outcome when the retry finds it, worded for an event`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me what failed and why.", 60, trigger = trigger)
+        val eventId = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"))).eventId!!
+        // As the process left it when it died mid-run: the prompt sent, the event's run started, no outcome.
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        g.tasks.recordEventRun(eventId, chat, null, null)
+        g.database.scheduledTaskDao.upsert(g.tasks.get(id)!!.copy(runWorkId = "w-$eventId", runConversationId = chat, runStartedAt = f.now))
+
+        assertEquals(ScheduledRun.Result.SKIPPED, f.go(id, eventId))
+        val row = g.database.triggerEventRows.single { it.id == eventId }
+        assertEquals(TaskRunOutcome.STOPPED.name, row.outcome)
+        assertEquals(ScheduledRun.INTERRUPTED_EVENT_SUMMARY, row.detail)
+        assertEquals(ScheduledRun.INTERRUPTED_EVENT_SUMMARY, g.tasks.get(id)!!.lastSummary)
+        assertFalse("next time" in g.tasks.get(id)!!.lastSummary.orEmpty())
+    }
+
+    @Test
     fun `an event that can't be prepared fails the run and frees the task at once`() = runTest {
         val f = fixture()
         val g = f.graph

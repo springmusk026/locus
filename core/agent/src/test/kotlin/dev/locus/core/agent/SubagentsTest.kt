@@ -442,6 +442,18 @@ class SubagentsTest {
     }
 
     @Test
+    fun `the active count ticks when a background helper's result is in, after its last state change`() = runTest {
+        val backend = Backend({ Scripted(listOf(Turn("## Result\nDone."))) })
+        val engine = engine(work(), backend)
+        assertFalse(engine.spawn(ctx, "researcher", task, background = true).isError)
+        assertEquals(1, engine.active.value)
+        advanceUntilIdle()
+        // The helper's states said it finished before its result was in; the count says so once it is.
+        assertEquals(0, engine.activeCount)
+        assertEquals(0, engine.active.value)
+    }
+
+    @Test
     fun `a helper compacts its own transcript when its window fills, and the summary counts toward its tokens`() = runTest {
         val model = Scripted(
             listOf(

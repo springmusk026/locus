@@ -377,4 +377,5 @@
         <item quantity="one">%1$s (+%2$d more)</item>
         <item quantity="other">%1$s (+%2$d more)</item>
     </plurals>
+    <string name="tasks_reminder_number_field">%1$s … %2$s</string>
 </resources>

@@ -51,6 +51,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 
 /** The repeat choices the reminder sheet offers, in order. */
 internal enum class RepeatKind { ONCE, DAILY, WEEKDAYS, WEEKLY, MONTHLY, HOURLY }
@@ -285,8 +288,9 @@ private fun EveryLine(draft: RepeatDraft, onChange: (RepeatDraft) -> Unit) {
         else -> R.plurals.tasks_reminder_unit_days
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        NumberLine(stringResource(R.string.tasks_reminder_every), draft.every, pluralStringResource(unitWords, draft.everyNumber ?: 2)) { onChange(draft.copy(every = it)) }
-        if (draft.everyNumber?.let { it in 1..draft.maxEvery } != true) Problem(stringResource(R.string.tasks_reminder_every_invalid, draft.maxEvery))
+        val everyProblem = stringResource(R.string.tasks_reminder_every_invalid, draft.maxEvery).takeIf { draft.everyNumber?.let { it in 1..draft.maxEvery } != true }
+        NumberLine(stringResource(R.string.tasks_reminder_every), draft.every, pluralStringResource(unitWords, draft.everyNumber ?: 2), everyProblem) { onChange(draft.copy(every = it)) }
+        everyProblem?.let { Problem(it) }
     }
 }
 
@@ -325,8 +329,9 @@ private fun EndFields(draft: RepeatDraft, zone: ZoneId, onPickDate: () -> Unit, 
             RepeatEnd.NEVER -> Unit
             RepeatEnd.AFTER -> {
                 val times = draft.count.trim().toIntOrNull()
-                NumberLine(stringResource(R.string.tasks_reminder_after), draft.count, pluralStringResource(R.plurals.tasks_reminder_unit_times, times ?: 2)) { onChange(draft.copy(count = it)) }
-                if (times?.let { it in 1..ReminderRepeat.MAX_COUNT } != true) Problem(stringResource(R.string.tasks_reminder_count_invalid, ReminderRepeat.MAX_COUNT))
+                val countProblem = stringResource(R.string.tasks_reminder_count_invalid, ReminderRepeat.MAX_COUNT).takeIf { times?.let { it in 1..ReminderRepeat.MAX_COUNT } != true }
+                NumberLine(stringResource(R.string.tasks_reminder_after), draft.count, pluralStringResource(R.plurals.tasks_reminder_unit_times, times ?: 2), countProblem) { onChange(draft.copy(count = it)) }
+                countProblem?.let { Problem(it) }
             }
             RepeatEnd.ON_DATE -> CardGroup {
                 ListRow(
@@ -359,12 +364,14 @@ private fun RepeatPreview(reminder: Reminder, draft: RepeatDraft, zone: ZoneId, 
     }
 }
 
-/** "Every [2] weeks", "After [10] times". */
+/** "Every [2] weeks", "After [10] times"; [problem] is why the number can't be saved, shown under it by the caller. */
 @Composable
-private fun NumberLine(before: String, value: String, after: String, onChange: (String) -> Unit) {
+private fun NumberLine(before: String, value: String, after: String, problem: String?, onChange: (String) -> Unit) {
+    // TalkBack names the box from the words around it ("Every … weeks, 2") and reads the problem with it.
+    val label = stringResource(R.string.tasks_reminder_number_field, before, after)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(before, style = LocusType.rowTitle)
-        NumberBox(value, onChange)
+        NumberBox(value, label, problem, onChange)
         Text(after, style = LocusType.rowTitle)
     }
 }
@@ -377,12 +384,16 @@ private fun Problem(text: String) {
 
 /** A small number box ("every [2] days"), digits only. */
 @Composable
-private fun NumberBox(value: String, onChange: (String) -> Unit) {
+private fun NumberBox(value: String, label: String, problem: String?, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter(Char::isDigit).take(RepeatDraft.MAX_DIGITS)) },
         singleLine = true,
+        isError = problem != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(Sizes.numberBox),
+        modifier = Modifier.width(Sizes.numberBox).semantics {
+            contentDescription = label
+            if (problem != null) error(problem)
+        },
     )
 }

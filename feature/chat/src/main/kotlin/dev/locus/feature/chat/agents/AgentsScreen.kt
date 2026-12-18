@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusListScreen
@@ -153,6 +154,11 @@ internal fun AgentsScreen(
         onBack = actions.onBack,
         subtitle = project?.name,
     ) {
+        // Until the first state, not a card with only Add a custom agent that the agents then push down.
+        if (!state.loaded) {
+            item(key = "loading") { LoadingState(Modifier.fillParentMaxHeight(LOADING_HEIGHT)) }
+            return@LocusListScreen
+        }
         item(key = "intro") { SectionNote(stringResource(R.string.agents_intro), Modifier.padding(top = Spacing.xs)) }
         if (state.agents.any { it.status == AgentPhoneStatus.LINUX_MISSING }) {
             item(key = "linux") {
@@ -337,3 +343,6 @@ private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: ()
         trailing = { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) },
     )
 }
+
+/** The share of the screen the loading state takes, so its spinner sits in the middle. */
+private const val LOADING_HEIGHT = 0.6f
