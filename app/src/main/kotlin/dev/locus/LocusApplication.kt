@@ -33,6 +33,7 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var autoBackups: dagger.Lazy<dev.locus.core.data.backup.AutoBackups>
     @Inject lateinit var linuxAutostart: dagger.Lazy<dev.locus.core.data.linux.LinuxAutostart>
     @Inject lateinit var temporaryChats: dagger.Lazy<dev.locus.core.data.repository.TemporaryChats>
+    @Inject lateinit var runRetention: dagger.Lazy<dev.locus.core.data.tasks.RunRetention>
     @Inject lateinit var reminders: dagger.Lazy<dev.locus.core.data.device.Reminders>
     @Inject lateinit var appLock: dev.locus.core.data.lock.AppLock
     @Inject lateinit var attention: dagger.Lazy<dev.locus.core.data.attention.AttentionNotifier>
@@ -95,6 +96,8 @@ class LocusApplication : Application(), Configuration.Provider {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(TEMPORARY_SWEEP_DELAY_MS)
             runCatching { temporaryChats.get().sweep() }
+            // Each task's old run chats past its "Keep task run chats" go too (docs/design/scheduled-runs.md, "Run chats").
+            runCatching { runRetention.get().pruneAll() }
         }
     }
 

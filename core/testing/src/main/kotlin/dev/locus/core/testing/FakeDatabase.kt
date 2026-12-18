@@ -23,6 +23,7 @@ import dev.locus.core.database.ProjectDao
 import dev.locus.core.database.ProjectEntity
 import dev.locus.core.database.ProposalDao
 import dev.locus.core.database.ProposalEntity
+import dev.locus.core.database.RunChatRow
 import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.database.TriggerEventDao
@@ -222,6 +223,26 @@ class FakeDatabase {
         }
         override suspend fun setActiveLeaf(id: String, leafId: String?) = updateConversation(id) { it.copy(activeLeafId = leafId) }
         override suspend fun rename(id: String, title: String) = updateConversation(id) { it.copy(title = title) }
+        override suspend fun nameRunChat(id: String, title: String, taskId: String) = updateConversation(id) { it.copy(title = title, runOfTaskId = taskId) }
+        override suspend fun detachRun(id: String): Int = synchronized(this@FakeDatabase) {
+            if (tables.value.conversations[id]?.runOfTaskId == null) return 0
+            updateConversation(id) { it.copy(runOfTaskId = null) }
+            1
+        }
+        // Following RUN_CHATS, whose SQL the sqlite3 tests run for real.
+        override suspend fun runChats(taskId: String) = tables.value.let { t ->
+            t.conversations.values.filter { it.runOfTaskId == taskId && it.parentConversationId == null }
+                .sortedWith(compareByDescending<ConversationEntity> { it.createdAt }.thenByDescending { it.id })
+                .map { c ->
+                    RunChatRow(
+                        id = c.id,
+                        pinned = c.pinned,
+                        userMessages = t.messages.count { it.conversationId == c.id && it.role == "USER" && it.searchText != null },
+                        waiting = t.proposals.values.any { it.conversationId == c.id && it.status in setOf("PENDING", "RUNNING") && !it.dismissed },
+                        inFlight = t.tasks.values.any { it.runConversationId == c.id } || t.taskRuns.any { it.conversationId == c.id && it.endedAt == null },
+                    )
+                }
+        }
         override suspend fun renameIf(id: String, expected: String, title: String): Int = synchronized(this@FakeDatabase) {
             if (tables.value.conversations[id]?.title != expected) return 0
             updateConversation(id) { it.copy(title = title) }
@@ -468,6 +489,8 @@ class FakeDatabase {
         }
 
         override suspend fun setEnabled(id: String, enabled: Boolean) = update(id) { it.copy(enabled = enabled) }
+
+        override suspend fun setKeepRuns(id: String, keepRuns: Int) = update(id) { it.copy(keepRuns = keepRuns) }
 
         override suspend fun setTrigger(id: String, triggerJson: String?) = update(id) { it.copy(triggerJson = triggerJson, triggerStateJson = null) }
 

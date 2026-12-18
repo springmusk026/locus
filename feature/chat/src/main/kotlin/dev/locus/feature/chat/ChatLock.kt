@@ -22,11 +22,18 @@ import javax.inject.Inject
 
 /** Locking and unlocking chats, for home's menu and the chat's top bar (docs/design/app-lock.md). */
 @HiltViewModel
-class ChatLockViewModel @Inject constructor(val appLock: AppLock) : ViewModel() {
+class ChatLockViewModel @Inject constructor(
+    val appLock: AppLock,
+    private val conversations: dev.locus.core.data.repository.ConversationRepository,
+) : ViewModel() {
     val status = appLock.status
 
+    /** Locking a task's run chat makes it the user's: its task's retention never deletes it (docs/design/scheduled-runs.md). */
     fun setLocked(conversationId: String, locked: Boolean) {
-        viewModelScope.launch { appLock.setChatLocked(conversationId, locked) }
+        viewModelScope.launch {
+            appLock.setChatLocked(conversationId, locked)
+            if (locked) conversations.detachRun(conversationId)
+        }
     }
 }
 

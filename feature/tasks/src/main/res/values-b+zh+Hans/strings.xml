@@ -63,6 +63,13 @@
     <string name="tasks_sheet_wifi_subtitle">不使用移动数据或其他按流量计费的网络。</string>
     <string name="tasks_sheet_battery_title">电量充足时</string>
     <string name="tasks_sheet_battery_subtitle">Android 显示低电量警告期间不运行。</string>
+    <string name="tasks_sheet_keep_runs">保留任务运行对话</string>
+    <string name="tasks_sheet_keep_runs_last">最近 %1$d 个</string>
+    <string name="tasks_sheet_keep_runs_all">全部</string>
+    <plurals name="tasks_sheet_keep_runs_note">
+        <item quantity="other">保留最近 %1$d 个运行对话。你回复过的对话会一直保留。</item>
+    </plurals>
+    <string name="tasks_sheet_keep_runs_note_all">保留所有运行对话。</string>
     <string name="tasks_trigger_source_calendar">日历</string>
     <string name="tasks_trigger_source_mail">邮件</string>
     <string name="tasks_trigger_source_app">应用</string>

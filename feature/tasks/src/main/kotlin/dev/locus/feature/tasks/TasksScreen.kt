@@ -607,6 +607,7 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
         }
         Text(stringResource(R.string.tasks_sheet_only_run), style = LocusType.cardTitle)
         CardGroup { ConditionSwitches(draft.conditions) { update(current().copy(conditions = it)) } }
+        KeepRunsChoice(draft.keepRuns, onChange = { update(current().copy(keepRuns = it)) })
     }
     if (pickingStart) {
         TimeSheet(

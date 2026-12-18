@@ -799,6 +799,8 @@ class AgentRunner @Inject constructor(
     private suspend fun appendQueued(conversationId: String): Boolean {
         val taken = queue.take(conversationId)
         if (taken.isEmpty()) return false
+        // The user's messages (a takeover of a scheduled run among them): a task's run chat is theirs now.
+        conversations.detachRun(conversationId)
         val planMode = conversations.get(conversationId)?.planMode == true
         taken.forEach { q ->
             conversations.append(q.toChatMessage(conversationId, planMode))
@@ -817,6 +819,7 @@ class AgentRunner @Inject constructor(
         val taken = queue.take(conversationId)
         val undone = rewinds.takeUndoNote(conversationId)
         if (taken.isEmpty() && undone == null) return ran
+        if (taken.isNotEmpty()) conversations.detachRun(conversationId)
         val planMode = conversations.get(conversationId)?.planMode == true
         // Marked as mid-task: the agent reads it now and carries on, rather than taking it as a new task.
         val messages = taken.map { it.toChatMessage(conversationId, planMode, midTask = true) }
@@ -838,6 +841,8 @@ class AgentRunner @Inject constructor(
         if (busy(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         return start(conversationId) {
+            // Asked again by the user: a task's run chat is theirs now.
+            conversations.detachRun(conversationId)
             val previous = conversations.activeLeaf(conversationId)
             conversations.setActiveLeaf(conversationId, fromMessageId)
             try {
@@ -1857,7 +1862,7 @@ class AgentRunner @Inject constructor(
             val taskId = receipts.begin(conversationId)
             var failure: Throwable? = null
             // A scheduled workflow's plan rides on the message as a note, as in a chat (docs/design/workflows.md).
-            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes)
+            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes, ownRun = true)
             // A scheduled run has the chat's budget too (or its workflow's own); with nobody to ask, reaching it stops the run.
             val planBudget = notes.firstNotNullOfOrNull { dev.locus.core.agent.workflow.WorkflowRender.planInNote(it) }?.budget
             budgets.start(conversationId, planBudget)

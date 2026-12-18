@@ -99,6 +99,8 @@ class TriggerRunTest {
         assertEquals("Backup failed on homelab: disk full.", row.detail)
         val chat = row.conversationId!!
         assertTrue(g.conversations.get(chat)!!.title.startsWith("Event: Backups"))
+        // An event's run chat is its task's too, for the task's retention (docs/design/scheduled-runs.md, "Run chats").
+        assertEquals(id, g.database.conversationRows.single { it.id == chat }.runOfTaskId)
         assertEquals(listOf("Backups"), f.notified)
 
         // The first message: the user's saved prompt as their words, the event as a marked note.

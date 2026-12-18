@@ -669,19 +669,10 @@ class ConversationsViewModel @Inject constructor(
         return gone.size
     }
 
-    private suspend fun deleteOne(chat: Conversation) {
-        val id = chat.id
-        // An agent chat goes through ExternalAgents, which stops its agent first (docs/design/unified-agent-chats.md).
-        if (external != null && chat.external) {
-            external.delete(id)
-        } else {
-            runner.forget(id)
-            browser?.forget(id)
-            conversations.delete(id)
-        }
-        drafts?.clear(id)
-        appLock?.forgetChat(id)
-    }
+    /** How a chat is deleted: shared with a task's run-chat retention, so both leave nothing of it behind. */
+    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock)
+
+    private suspend fun deleteOne(chat: Conversation) = deleter.delete(chat.id, chat.external)
 
     /** Pins (or unpins) every chat in [ids]: All chats' selection. */
     fun setPinned(ids: Collection<String>, pinned: Boolean) {

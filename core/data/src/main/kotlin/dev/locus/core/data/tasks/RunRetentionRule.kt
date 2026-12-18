@@ -1,0 +1,35 @@
+package dev.locus.core.data.tasks
+
+/**
+ * One run chat of a task as the retention rule sees it. [touched]: the user made it theirs (pinned, locked, replied in
+ * it) or it waits for them (an approval, a question, a proposal in Needs you): never deleted and not counted.
+ * [inFlight]: a run is writing to it now: never deleted, but counted, since it is one of the newest runs.
+ */
+data class RunChat(val id: String, val touched: Boolean, val inFlight: Boolean)
+
+/**
+ * What a task's retention deletes (docs/design/scheduled-runs.md, "Run chats"): of its run chats [newestFirst], the
+ * untouched ones past the newest [keep] untouched ones. [keep] 0 (or less) keeps every run chat.
+ */
+fun runChatsToDelete(newestFirst: List<RunChat>, keep: Int): List<String> {
+    if (keep <= 0) return emptyList()
+    var kept = 0
+    val out = ArrayList<String>()
+    for (chat in newestFirst) {
+        when {
+            chat.touched -> Unit
+            kept < keep -> kept++
+            !chat.inFlight -> out += chat.id
+        }
+    }
+    return out
+}
+
+/** The choices the task sheet offers for [dev.locus.core.model.ScheduledTask.keepRuns]: the last 10, 50 or 200, or all (0). */
+object KeepRuns {
+    const val FEW = 10
+    const val DEFAULT = dev.locus.core.model.ScheduledTask.KEEP_RUNS_DEFAULT
+    const val MANY = 200
+    const val ALL = 0
+    val CHOICES = listOf(FEW, DEFAULT, MANY, ALL)
+}

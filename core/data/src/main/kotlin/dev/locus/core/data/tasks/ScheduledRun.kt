@@ -100,6 +100,8 @@ class ScheduledRun @Inject constructor(
     private val http: HttpClient,
     /** The vault, whose values are taken out of an event's text before the model sees it. */
     private val vault: SecretStore,
+    /** The task's run-chat retention, applied after each run (docs/design/scheduled-runs.md, "Run chats"); null in tests without it. */
+    private val retention: RunRetention? = null,
 ) {
     /** How long a run may take; tests shorten it. */
     internal var budget: Duration = RUN_BUDGET
@@ -176,7 +178,9 @@ class ScheduledRun @Inject constructor(
         val conversation = try {
             val chat = project?.let { id -> runCatching { conversations.create(settings.current().defaultProviderId, id) }.getOrNull() }
                 ?: conversations.create(settings.current().defaultProviderId)
-            conversations.rename(chat.id, (if (event != null) "Event: " else "Scheduled: ") + "${task.title} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(clock()))}")
+            // Marked as the task's run chat with its name, so the task's retention can delete it while the user never touches it.
+            val name = (if (event != null) "Event: " else "Scheduled: ") + "${task.title} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(clock()))}"
+            conversations.nameRunChat(chat.id, name, taskId)
             chat
         } catch (e: Throwable) {
             // Nothing went out: free the task so the next run isn't held off by this claim.
@@ -228,6 +232,7 @@ class ScheduledRun @Inject constructor(
             if (!takenOver) reachMe(title(task.title, outcome), summary)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
             withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
+            prune(taskId)
             return if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
@@ -262,7 +267,22 @@ class ScheduledRun @Inject constructor(
             eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.FAILED, summary) }
             notify(titleText(task.title, TaskRunOutcome.FAILED), withReceipt(summary, conversation.id), conversation.id)
             tasks.clearMarker(taskId, workId)
+            prune(taskId)
             return Result.FAILED
+        }
+    }
+
+    /**
+     * The task's run-chat retention, once the run is recorded and its claim released. Its failure is left there (the
+     * next run or start-up tries again): it never fails the run. A stop is not swallowed.
+     */
+    private suspend fun prune(taskId: String) {
+        try {
+            retention?.prune(taskId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Tried again after the next run and at start-up.
         }
     }
 

@@ -224,6 +224,19 @@ A new scheduled task's sheet has a **Starting at** row (an edited one has **Time
 
 A task can also start when an event arrives ([event triggers](event-triggers.md)). Such a run is a one-time `TaskWorker` carrying the event's id. It goes through the same marker, claim, budget, receipt, notification and hot-phone hold described here. The event's history row records whether the claim was taken ("Already running") and how the run ended.
 
+## Run chats
+
+Every run makes a chat ("Scheduled: <task> · <date>" or "Event: <task> · <date>"), so a task every 15 minutes would leave thousands. Each task has **Keep task run chats** on its sheet: Last 10, Last 50 (the default, also for tasks from before), Last 200 or All.
+
+- **The link.** `conversations.runOfTaskId` (v25, indexed, a plain column, not a foreign key) names the task whose run made the chat. `ScheduledRun` sets it with the chat's name in one statement (`nameRunChat`), for scheduled and event runs, in a project's chat too. `scheduled_tasks.keepRuns` holds the choice (0 = All).
+- **Touched chats are the user's.** A run chat becomes a normal chat, never deleted automatically, once the user sends a message in it (`appendUserMessage` other than the run's own prompt, queued messages and takeovers in `AgentRunner.appendQueued` and `boundaryMessages`, Regenerate; this covers the composer, voice, Telegram and other apps), pins or unpins it (`ConversationRepository.setPinned`), renames it (`ConversationRepository.rename`; automatic titles use `renameIf` and don't count) or locks it (`ChatLockViewModel`). Each sets `runOfTaskId` to NULL.
+- **The rule.** `runChatsToDelete` (pure): of the task's run chats, newest first, keep the newest N untouched ones and delete the other untouched ones. Touched chats aren't deleted and don't count. A chat a run writes to now is never deleted (it counts, as one of the newest).
+- **What the query checks again.** `RUN_CHATS` reads flags only, through indexes: pinned, the user-role messages with words or files in them (`searchText`; a run writes one, its prompt; Locus's notes and checkpoints have none), a proposal PENDING or RUNNING and not dismissed, and whether a task's marker names the chat or a `task_runs` row in it is open. `RunRetention` adds what lives outside the database: the locked chats, and the runner's state (a turn running, an approval, a question, a queued message, a budget pause or a parked approval). Any of these keeps the chat. Each chat is read again just before it goes.
+- **When.** After each run, once it is recorded and its marker released (`ScheduledRun`; an error there never fails the run), and once at start-up, off the main thread with the temporary chats' sweep. A changed choice applies from the next run or start-up.
+- **How.** The chat list's delete (`ChatDeleter`, which `ConversationsViewModel` uses too): its run stopped, its rows, helper chats, approvals and browser pages, its draft and locked entry, and its notifications. Launcher shortcuts follow the chat list.
+- **Migration 24 → 25** (`RunRetentionMigration`, manual: Room's AutoMigration rebuilds `conversations` for a new index). Two ALTER TABLEs, the index, and a backfill: a chat whose title still starts with `'Scheduled: ' || title || ' · '` or `'Event: ' || title || ' · '` of a task, not pinned, not a helper or hidden chat, becomes that task's (the longest matching title wins, then the oldest task). Chats the user renamed don't match and stay theirs.
+- **A deleted task's run chats stay.** With no task there is no retention, and its chats aren't touched.
+
 ## Tests
 
 - `TaskTimingTest`: the next run across the spring and autumn changes (New York and Lisbon), a time inside the skipped hour and one inside the repeated hour, a run held for a day, a weekly task through the change, and a later extra trigger check not replacing a nearer one.
@@ -239,6 +252,7 @@ A task can also start when an event arrives ([event triggers](event-triggers.md)
   message once as a normal turn whose memory write isn't refused; Stop alone sends nothing more and
   notifies when Locus isn't on screen; a reply that arrives after the takeover has its calls answered,
   not run; without a send the run carries on.
+- Run chats: `RunRetentionRuleTest` (the rule), `RunRetentionTest` (a run marks and prunes; touched chats kept and not counted; pin, rename, send and Telegram detach; All; a chat in flight; start-up; a failing prune doesn't fail the run; the choice saved), `TriggerRunTest` (an event's chat is its task's), `RunRetentionMigrationTest` (sqlite3: schema equals a fresh v25, the backfill, `RUN_CHATS` and its index), and the `task-sheet-keep-runs*` renders.
 
 ## Not covered
 
