@@ -145,6 +145,10 @@ internal object DataModule {
     @Provides
     fun chatOnlyRule(rule: dev.locus.core.data.repository.ModelChatOnlyRule): dev.locus.core.data.repository.ChatOnlyRule = rule
 
+    /** New chats ask it which context window their prompt is sized for (#586). */
+    @Provides
+    fun chatWindowRule(rule: dev.locus.core.data.repository.ModelChatWindowRule): dev.locus.core.data.repository.ChatWindowRule = rule
+
     /** What each chat has read, shared by the file tools and undo (which makes chats read an undone file again). */
     @Provides
     @Singleton

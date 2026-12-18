@@ -98,8 +98,9 @@ class OnDeviceActions @Inject constructor(
 
     /** Deletes a model's file, unloading it first; false when it's replying and can't be unloaded. */
     suspend fun delete(modelId: String): Boolean {
-        if (engines.status.value.modelId == modelId && !engines.unload()) return false
-        if (isGgufModel(modelId)) gguf.delete(modelId) else liteRt.delete(modelId)
+        // Under the engine's guard, so a running agent step can't load it again between the unload and the delete (#588).
+        val deleted = engines.deleteModel(modelId) { if (isGgufModel(modelId)) gguf.delete(modelId) else liteRt.delete(modelId) }
+        if (!deleted) return false
         // Not offered under Recent in the model sheet any more (docs/design/model-picker.md).
         settings.forgetOnDeviceModel(modelId)
         return true

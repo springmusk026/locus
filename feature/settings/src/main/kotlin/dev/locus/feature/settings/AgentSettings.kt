@@ -45,7 +45,10 @@ internal fun AgentSettings(
     onSetColdClearing: (Boolean) -> Unit = {},
     onSetMemoryApproval: (MemoryApproval) -> Unit = {},
 ) {
-    SettingsPageScaffold(stringResource(R.string.settings_agent_title), onBack) {
+    // Everything else here saves as it changes; the instructions wait for Save, so leaving with them unsaved asks (#554).
+    var instructions by rememberSaveable(state.customInstructions) { mutableStateOf(state.customInstructions) }
+    val back = dev.locus.core.designsystem.rememberUnsavedChangesGuard(instructions != state.customInstructions, onBack)
+    SettingsPageScaffold(stringResource(R.string.settings_agent_title), back) {
         item { SectionLabel(stringResource(R.string.settings_agent_identity_section), SectionPadding) }
         item {
             CardGroup {
@@ -60,7 +63,7 @@ internal fun AgentSettings(
             }
         }
         item { SectionLabel(stringResource(R.string.settings_agent_instructions_section), SectionPadding) }
-        item { InstructionsEditor(state.customInstructions, onSaveInstructions) }
+        item { InstructionsEditor(state.customInstructions, instructions, { instructions = it }, onSaveInstructions) }
         item { SectionNote(stringResource(R.string.settings_agent_instructions_note), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_agent_budget_section), SectionPadding) }
         item {
@@ -146,12 +149,11 @@ internal fun AgentSettings(
 }
 
 @Composable
-private fun InstructionsEditor(saved: String, onSave: (String) -> Unit) {
-    var text by rememberSaveable(saved) { mutableStateOf(saved) }
+private fun InstructionsEditor(saved: String, text: String, onText: (String) -> Unit, onSave: (String) -> Unit) {
     LocusCard {
         TextArea(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = onText,
             placeholder = stringResource(R.string.settings_agent_instructions_placeholder),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {

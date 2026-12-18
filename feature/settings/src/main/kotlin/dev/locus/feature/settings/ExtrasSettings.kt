@@ -1,6 +1,5 @@
 package dev.locus.feature.settings
 
-import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,7 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.ui.providerName
+import dev.locus.core.designsystem.RadioRow
 
 /** The helper model and the small chat extras: titles, follow-ups, lessons after tasks, and their prompts. */
 @Composable
@@ -201,13 +201,13 @@ private fun HelperSheet(
 
 @Composable
 private fun HelperOption(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit, leading: @Composable () -> Unit) {
-    ListRow(
+    RadioRow(
         title = title,
+        selected = selected,
+        onSelect = onClick,
         subtitle = subtitle,
         titleMaxLines = 2,
         subtitleMaxLines = 6,
-        onClick = onClick,
         leading = leading,
-        trailing = { RadioButton(selected = selected, onClick = onClick) },
     )
 }

@@ -119,6 +119,38 @@ class TasksViewModelTest {
     }
 
     @Test
+    fun `cancelling a one-off reminder offers Undo, which puts it back with its alarm (#555)`() = runTest {
+        try {
+            val g = graph()
+            val one = g.reminders.add("Call the dentist", System.currentTimeMillis() + 3_600_000)
+            val series = g.reminders.add("Water the plants", System.currentTimeMillis() + 7_200_000, repeat = dev.locus.core.model.ReminderRepeat(dev.locus.core.model.RepeatUnit.DAYS))
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+
+            vm.cancelReminder(one.id)
+            advanceUntilIdle()
+            assertTrue(g.reminders.current().none { it.id == one.id })
+            assertFalse(one.id in g.reminderAlarms.scheduled)
+            val cancelled = assertIs<TaskEvent.ReminderCancelled>(events.single())
+            assertEquals(one, cancelled.reminder)
+
+            vm.restoreReminder(cancelled.reminder)
+            advanceUntilIdle()
+            assertEquals(one, g.reminders.current().single { it.id == one.id })
+            assertEquals(one.at, g.reminderAlarms.scheduled[one.id])
+
+            // A series is cancelled only after the screen asked; no Undo offer for it.
+            events.clear()
+            vm.cancelReminder(series.id)
+            advanceUntilIdle()
+            assertEquals(emptyList(), events)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
     fun `an old finished run isn't reported as the new one`() = runTest {
         try {
             val g = graph()

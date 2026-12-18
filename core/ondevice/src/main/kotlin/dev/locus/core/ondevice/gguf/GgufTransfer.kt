@@ -112,8 +112,10 @@ class GgufTransfer(private val http: ModelHttp) {
             }
             val limit = expected ?: total
             val need = (limit ?: 0) - have + STORAGE_MARGIN
-            if (freeBytes() < need) {
-                throw DownloadException("Not enough free storage: the download needs ${gb(need)} GB more and ${gb(freeBytes())} GB is free.", retryable = false)
+            // On a 200 the old .part is written over from its start: its bytes count as free (#588).
+            val free = freeBytes() + (start - have)
+            if (free < need) {
+                throw DownloadException("Not enough free storage: the download needs ${gb(need)} GB more and ${gb(free)} GB is free.", retryable = false)
             }
             val input = r.body
             openPart(part, have).use { out ->

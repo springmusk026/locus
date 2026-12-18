@@ -67,6 +67,8 @@ Locus already uses NDK r29 (`29.0.14206865`) for `tools/build-proot.sh`. proot i
   - Paste uses bracketed paste when the program asks for it, and strips escape characters.
 - **Ask Locus about this.** Select text, then More… → "Ask Locus about this", or the screen menu's "Ask Locus about the selection". This opens a new chat with the selected text in a code block in its composer. Up to 8,000 characters are kept, from the end. Nothing is sent until the user taps Send.
 
+- **Closing asks while the shell runs (#555).** The tab's close button and the menu's "Close this terminal" ask first ("Close Shell 2?") while the tab's shell is running, since closing stops everything in it (a build, a server, a coding agent's sign-in). A tab whose shell has ended closes at once. Locus can't tell an idle shell from one with background jobs from outside proot, so every live shell asks. `closeAsks` decides; `TerminalCloseTest`.
+
 ## Security
 
 - **The terminal is the user, not the agent.** Agent tools keep their own `run_command` path through `LinuxEnvironment.run`. Nothing typed in or printed by the terminal reaches the model, Activity, the database or logcat. The session clients drop Termux's log calls, apart from native errors without terminal text. The only way terminal text reaches a chat is "Ask Locus about this", and that is only a draft.
