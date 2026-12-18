@@ -126,7 +126,9 @@ internal fun refusesReasoningField(body: String): Boolean {
     }
     val text = error?.string("message") ?: body
     if (REASONING_ITEM.containsMatchIn(text)) return false
-    return REASONING_FIELD.containsMatchIn(text)
+    // Named as refused, not merely mentioned (FieldRefusal); a refused value ("Input should be 'low', 'medium' or
+    // 'high'" for xhigh) counts too, so that level is left out and remembered.
+    return FieldRefusal.refuses(body, values = true) { REASONING_FIELD.containsMatchIn(it) }
 }
 
 /** A reasoning item's id (`rs_…`): an error naming one is about the history, not the request's settings. */

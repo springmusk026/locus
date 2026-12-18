@@ -50,11 +50,21 @@ and a reply the user stopped aren't counted yet.
 
 ### Refused optional fields (#528)
 
-`stream_options`, the effort field, cache hints and reasoning sent back are each dropped after a server refuses them
-(HTTP 400 or 422 naming the field), and the request goes once more. That refusal is now remembered per provider,
-address and model until the app restarts (`RejectedFields`; the effort per level), so a server that never takes
-`stream_options` costs one failed round trip per app run instead of one per request. The Responses adapter's
-`reasoning` and `prompt_cache_key` work the same way.
+`stream_options`, the effort field, cache hints and reasoning sent back are each dropped after a server refuses them,
+and the request goes once more. Only an HTTP 400 or 422 whose error names the field as refused counts (`FieldRefusal`):
+the field and a word such as unknown, unrecognized, unsupported, not allowed or extra in the same sentence of the
+error's message, or the field as the error's `param` with such a word in its message or code. The error is read where
+servers put it: OpenAI's `error`, FastAPI's `detail` list, Mistral's `message` object holding that list, OpenRouter's
+`error.metadata.raw` (the upstream provider's error, JSON or text), and a printed pydantic `ValidationError` (older vLLM,
+SGLang), whose field is on one line and "Extra inputs are not permitted" indented on the next. For the effort and
+reasoning settings, which are left out per level, a refused value counts too ("Input should be 'low', 'medium' or
+'high'", vLLM's `literal_error`, "must be one of", "Invalid value"), so vLLM refusing `xhigh` drops that level once
+and remembers it. An empty or generic body never counts, and neither does the request echoed back (FastAPI's `input`,
+pydantic's printed `input_value`, in an error about something else): before, any body that contained the field's name
+dropped it. That refusal is remembered per provider, address and model for 30 minutes
+(`RejectedFields.TTL_MS`; the effort per level), so a server that never takes `stream_options` costs one failed round
+trip per half hour instead of one per request, and a misread error or an updated server loses the field (prompt
+caching, usage) for half an hour at most. The Responses adapter's `reasoning` and `prompt_cache_key` work the same way.
 
 ### Cache writes on OpenAI
 

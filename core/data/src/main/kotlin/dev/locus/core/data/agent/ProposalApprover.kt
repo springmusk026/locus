@@ -159,6 +159,7 @@ internal class ProposalApprover(
             rules = call.scope?.let { ProjectRuleRunner(it.projectId, settings::current, tools.linux) },
         ),
         ids = { UUID.randomUUID().toString() },
+        denialFor = { tool -> tools.routedDenial(tool, call.current, call.conversation.projectId) },
     )
 
     /** Records how the call went and tells its chat. */

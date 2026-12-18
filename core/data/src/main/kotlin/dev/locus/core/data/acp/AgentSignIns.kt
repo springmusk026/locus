@@ -160,7 +160,9 @@ class AgentSignIns internal constructor(
         val previous = job
         previous?.cancel()
         val mine = Login(spec.id)
+        val replaced: Login?
         synchronized(this) {
+            replaced = this.login
             this.login = mine
             _current.value = AgentSignIn(spec.id)
         }
@@ -169,7 +171,7 @@ class AgentSignIns internal constructor(
             runs(key, true)
             try {
                 // The sign-in this one replaces ends first, its login stopped and its output read to the end (#567).
-                previous?.join()
+                previous?.let { awaitEnd(it) { replaced?.process } }
                 run(spec, login, mine, this)
             } catch (e: CancellationException) {
                 updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Cancelled) }
@@ -299,6 +301,9 @@ class AgentSignIns internal constructor(
         private const val CHECK_TIMEOUT_MS = 15_000L
         private const val SIGN_OUT_TIMEOUT_MS = 60_000L
         private const val READ_GRACE_MS = 1_000L
+
+        /** How long a sign-in waits for the one it replaces to end ([awaitEnd]). */
+        internal const val PREVIOUS_WAIT_MS = 3_000L
         private const val POLL_EXIT_MS = 100L
         private const val BUFFER = 4_096
         private const val KEEP_CHARS = 16_000
@@ -307,6 +312,17 @@ class AgentSignIns internal constructor(
         /** Device codes expire in 15 minutes; a sign-in can't outlast them. */
         private const val LIMIT_MS = 15 * 60_000L
     }
+}
+
+/**
+ * Waits for a replaced sign-in's [previous] job, at most [AgentSignIns.PREVIOUS_WAIT_MS]. Its login is stopped at once
+ * (its `finally`), but its output reader, a child of the job, ends only at the end of the output, and a helper the
+ * login started can outlive it with the output still open. Then that output (of the login [replaced] gives) is closed, which ends a
+ * read blocked on it, and the next sign-in starts anyway: the old reader can't change it (`updateFor`).
+ */
+private suspend fun awaitEnd(previous: Job, replaced: () -> LoginProcess?) {
+    if (withTimeoutOrNull(AgentSignIns.PREVIOUS_WAIT_MS) { previous.join() } != null) return
+    replaced()?.let { p -> withContext(Dispatchers.IO) { runCatching { p.output.close() } } }
 }
 
 /** Output still matters: it's [agentId]'s sign-in, running, and not already being checked. */

@@ -60,6 +60,11 @@ data class WorkspaceUiState(
             ?.let { parts -> connected.firstOrNull { it.folder.name == parts[1] }?.folder }
 }
 
+/** A password given for the open PDF [file] ([WorkspaceViewModel.pdfPassword]); never printed. */
+class PdfPassword(val file: OpenFile, val value: String) {
+    override fun toString() = "PdfPassword(${file.path})"
+}
+
 /** A file in a connected folder about to be deleted: its [path], its [name] and where the [folder] is on the phone. */
 data class PendingDelete(val path: String, val name: String, val folder: String)
 
@@ -97,6 +102,15 @@ class WorkspaceViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(WorkspaceUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
 
+    /**
+     * The password given for the PDF on screen, with the very file it was given for: kept while that file stays open,
+     * so leaving the screen and coming back (another screen on top) doesn't ask again, as a rotation never did. In
+     * memory only, never in saved state (#595): a process death asks again. A file opened anew, even the same one,
+     * starts without it.
+     */
+    private val _pdfPassword = MutableStateFlow<PdfPassword?>(null)
+    val pdfPassword: StateFlow<PdfPassword?> = _pdfPassword.asStateFlow()
+
     init {
         refresh()
         folders?.let { repo ->
@@ -108,6 +122,17 @@ class WorkspaceViewModel @Inject constructor(
             }
         }
         projects?.let { repo -> viewModelScope.launch { repo.all.collect { list -> _uiState.update { it.copy(projects = list) } } } }
+        // A closed or replaced file's password goes with it ([pdfPasswordFor] already ignores it).
+        viewModelScope.launch { _uiState.collect { s -> _pdfPassword.update { p -> p?.takeIf { it.file === s.openFile } } } }
+    }
+
+    /** The password given for [file] while it's still the open file; null otherwise. */
+    fun pdfPasswordFor(file: OpenFile, given: PdfPassword? = _pdfPassword.value): String? =
+        given?.takeIf { it.file === file && _uiState.value.openFile === file }?.value
+
+    /** The user gave [password] for [file], the open PDF. */
+    fun givePdfPassword(file: OpenFile, password: String) {
+        if (_uiState.value.openFile === file) _pdfPassword.value = PdfPassword(file, password)
     }
 
     /** Asks each connected folder's provider how it's doing (one query each). */
