@@ -25,7 +25,10 @@ object LaunchActions {
     /** Settings → Models, from the text-selection sheet when no model is set up (docs/design/everyday-tools.md). */
     const val MODELS = "dev.locus.action.MODELS"
 
-    val ALL = setOf(NEW_CHAT, VOICE, WORKSPACE, ASK, UPDATES, INSIGHTS, USAGE_LIMITS, MODELS)
+    /** Home, where Needs you is, from the Needs you widget's header (docs/design/needs-you.md, "The widget"). */
+    const val NEEDS_YOU = "dev.locus.action.NEEDS_YOU"
+
+    val ALL = setOf(NEW_CHAT, VOICE, WORKSPACE, ASK, UPDATES, INSIGHTS, USAGE_LIMITS, MODELS, NEEDS_YOU)
 
     /**
      * The action to take for an intent's [action]: Android's assist gesture (Locus as the default digital

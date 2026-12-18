@@ -26,6 +26,14 @@ class AppNavigationTest {
     }
 
     @Test
+    fun `the Needs you widget's header goes home, where Needs you is, without the ask bar`() {
+        val backStack = stack(ConversationsRoute, ChatRoute("a"), SettingsRoute())
+        assertEquals(0, launch(backStack, LaunchActions.NEEDS_YOU))
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack)
+        assertEquals(LaunchActions.NEEDS_YOU, LaunchActions.resolve(LaunchActions.NEEDS_YOU))
+    }
+
+    @Test
     fun `home replaces a bottom entry that isn't home`() {
         // A back stack that started on another screen (setup re-run, a restored stack) still ends on home alone.
         val backStack = stack(PersonaRoute, SettingsRoute())
