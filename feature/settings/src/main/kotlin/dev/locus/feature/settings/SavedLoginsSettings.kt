@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -104,7 +105,16 @@ internal fun SavedLoginsSettings(
     initialEditing: SiteLogin? = null,
 ) {
     SecretContent()
-    var editing by remember { mutableStateOf(initialEditing) }
+    // By id, so the open editor comes back after a rotation (#554); its password stays in memory only.
+    var editingId by rememberSaveable { mutableStateOf(initialEditing?.id) }
+    var newLogin by rememberSaveable { mutableStateOf(initialEditing?.takeIf { l -> state.logins.none { it.id == l.id } }?.id) }
+    val editing: SiteLogin? = editingId?.let { id ->
+        initialEditing?.takeIf { it.id == id } ?: state.logins.firstOrNull { it.id == id } ?: SiteLogin(id, "", "", "").takeIf { id == newLogin }
+    }
+    val edit: (SiteLogin?) -> Unit = { login ->
+        editingId = login?.id
+        newLogin = login?.id?.takeIf { id -> state.logins.none { it.id == id } }
+    }
 
     SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
         state.problem?.let { problem -> item { Banner(problem.asString(), Tone.Critical, NotePadding) } }
@@ -117,13 +127,13 @@ internal fun SavedLoginsSettings(
                         ListRow(
                             title = login.title,
                             subtitle = loginSubtitle(login),
-                            onClick = { editing = login },
+                            onClick = { edit(login) },
                             leading = { IconTile(LocusIcons.Key) },
                             trailing = { RowChevron() },
                         )
                     }
                     if (state.logins.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                    AddRow(stringResource(R.string.settings_logins_add)) { editing = SiteLogin(UUID.randomUUID().toString(), "", "", "") }
+                    AddRow(stringResource(R.string.settings_logins_add)) { edit(SiteLogin(UUID.randomUUID().toString(), "", "", "")) }
                 }
             }
             item {
@@ -140,8 +150,8 @@ internal fun SavedLoginsSettings(
             initial = login,
             isNew = state.logins.none { it.id == login.id },
             onSave = onSave,
-            onDelete = { onDelete(login.id); editing = null },
-            onDone = { editing = null },
+            onDelete = { onDelete(login.id); edit(null) },
+            onDone = { edit(null) },
         )
     }
 }
@@ -165,8 +175,8 @@ private fun LoginEditor(
     var site by rememberSaveable { mutableStateOf(initial.origin) }
     var username by rememberSaveable { mutableStateOf(initial.username) }
     // Blank while editing a saved one: the saved password stays unless something is typed.
-    var password by rememberSaveable { mutableStateOf("") }
-    var totp by rememberSaveable { mutableStateOf("") }
+    var password by rememberTypedSecret("login-password:${initial.id}")
+    var totp by rememberTypedSecret("login-totp:${initial.id}")
     var removeTotp by rememberSaveable { mutableStateOf(false) }
     var label by rememberSaveable { mutableStateOf(initial.label) }
     var error by remember { mutableStateOf<UiText?>(null) }

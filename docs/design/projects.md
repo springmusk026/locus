@@ -205,6 +205,8 @@ A chat's prompt, memory scope and folder are fixed when it starts. Moving a chat
 - **A chat with no messages yet** can be moved freely. Its prompt is rebuilt for the new project, which costs nothing because nothing has been cached.
 - **A chat with messages** isn't moved. "Continue in a project…" starts a new chat in the chosen project with a draft pointing at the old one ("Continue from our chat “…” (id …)"). The agent reads it with `chat_history_read`. The menu explains why.
 
+Leaving the project editor with edits Save hasn't stored (name, folder, instructions, memory, models) asks "Discard your changes?" first, and says permissions and where commands run were already saved, since those save as they change (#554, `ProjectEditorState.unsaved`).
+
 ## Backups
 
 The database (with `projects` and the new columns), the sealed settings (with `projectPolicies`) and agent-home (with `projects/<id>/`) were already in every backup. The workspace, with project folders, stays optional.

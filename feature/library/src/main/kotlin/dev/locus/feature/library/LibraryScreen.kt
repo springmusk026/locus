@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.SettingsDestination
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalResources
@@ -401,8 +402,11 @@ private fun ConnectorsTab(
     onAddingMcp: (String?) -> Unit,
 ) {
     val ui = ConnectorsTabState(
-        // The connector and the vault secret name being set.
-        secretForState = remember { mutableStateOf<Pair<ConnectorEntry, String>?>(null) },
+        // The connector and the vault secret name being set: by id, so the sheet comes back after a rotation with
+        // the key typed so far (kept in memory only), and a sheet closed by one never leaves a key behind (#554).
+        secretForState = rememberSaveable { mutableStateOf<List<String>?>(null) }.let { ids ->
+            remember(ids, library.connectors) { SecretForState(ids) { id -> library.connectors.firstOrNull { it.connector.id == id } } }
+        },
         removingState = remember { mutableStateOf<ConnectorEntry?>(null) },
         // The connector whose tool changes are being reviewed.
         reviewingToolsState = rememberSaveable { mutableStateOf<String?>(null) },
@@ -439,13 +443,14 @@ private fun ConnectorsTab(
             // Saved across rotation, like the Remote/Local choice.
             nameState = rememberSaveable { mutableStateOf("") },
             urlState = rememberSaveable { mutableStateOf("https://") },
-            tokenState = rememberSaveable { mutableStateOf("") },
+            // A token stays in memory only, never in saved state (#554).
+            tokenState = rememberTypedSecret("custom-mcp-token"),
             local = rememberSaveable(saver = LocalMcpForm.Saver) { LocalMcpForm() },
         )
         CustomMcpSheet(form, library.linuxInstalled, localNetwork, onAddingMcp, actions)
     }
     ui.secretFor?.let { (entry, secretName) ->
-        var value by rememberSaveable { mutableStateOf("") }
+        var value by rememberTypedSecret("connector-secret:${entry.connector.id}:$secretName")
         KeySheet(entry to secretName, value, { value = it }, ui, actions)
     }
     ToolReviewHost(library, toolChanges, ui, actions)
@@ -499,4 +504,17 @@ internal object McpStep {
     fun template(id: String) = TEMPLATE + id
 
     fun templateId(step: String?): String? = step?.takeIf { it.startsWith(TEMPLATE) }?.removePrefix(TEMPLATE)
+}
+
+/** Which connector's key sheet is open, kept as its id and secret name ([ConnectorsTabState.secretFor]). */
+private class SecretForState(
+    private val ids: androidx.compose.runtime.MutableState<List<String>?>,
+    private val entry: (String) -> ConnectorEntry?,
+) : androidx.compose.runtime.MutableState<Pair<ConnectorEntry, String>?> {
+    override var value: Pair<ConnectorEntry, String>?
+        get() = ids.value?.let { (id, secret) -> entry(id)?.let { it to secret } }
+        set(v) { ids.value = v?.let { (e, secret) -> listOf(e.connector.id, secret) } }
+
+    override fun component1() = value
+    override fun component2(): (Pair<ConnectorEntry, String>?) -> Unit = { value = it }
 }

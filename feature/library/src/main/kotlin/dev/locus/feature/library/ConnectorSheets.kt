@@ -148,6 +148,8 @@ internal fun CustomMcpSheet(
         title = stringResource(R.string.library_connectors_add_mcp),
         subtitle = stringResource(if (custom.mode == 0) R.string.library_connectors_custom_subtitle_remote else R.string.library_connectors_custom_subtitle_local),
         onDismiss = { onAddingMcp(null) },
+        // A half-filled server isn't lost to a stray tap outside (#554).
+        unsavedChanges = custom.name.isNotBlank() || (custom.url.isNotBlank() && custom.url != "https://") || custom.token.isNotBlank() || form.touched,
         action = stringResource(R.string.library_action_add),
         actionEnabled = custom.name.isNotBlank() && if (custom.mode == 0) (custom.url.startsWith("https://") || custom.url.startsWith("http://")) && custom.url.length > 10 else form.isValid,
         onAction = {

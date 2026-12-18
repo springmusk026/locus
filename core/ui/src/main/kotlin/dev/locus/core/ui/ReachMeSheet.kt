@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -129,7 +130,7 @@ fun ReachMeSheet(
     val res = LocalResources.current
     val uriHandler = LocalUriHandler.current
     var url by rememberSaveable { mutableStateOf(initial?.url.orEmpty()) }
-    var secret by rememberSaveable { mutableStateOf(initial?.secret.orEmpty()) }
+    var secret by rememberTypedSecret("reach-me-secret:${integration.id}", initial?.secret.orEmpty())
     // A webhook signs by default; a saved one without a secret starts unsigned.
     var sign by rememberSaveable { mutableStateOf(initial?.sign ?: true) }
     var savedSecret by remember { mutableStateOf(initial?.savedSecret ?: false) }

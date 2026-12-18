@@ -28,6 +28,7 @@ import dev.locus.feature.workspace.linux.health.LinuxPackagesUiState
 import dev.locus.feature.workspace.linux.health.LinuxPackagesViewModel
 import dev.locus.feature.workspace.preview.FileInfoCard
 import dev.locus.feature.workspace.preview.OpenFile
+import dev.locus.feature.workspace.terminal.CloseTerminalSheet
 import dev.locus.feature.workspace.terminal.TerminalRoute
 import dev.locus.feature.workspace.terminal.TerminalViewModel
 import java.io.File
@@ -310,6 +311,10 @@ class WorkspaceScreenshots : ScreenshotTest() {
         val vm = TerminalViewModel(TerminalSessions(androidx.test.core.app.ApplicationProvider.getApplicationContext(), g.linux))
         snap("terminal-no-linux") { TerminalRoute(onBack = {}, onAsk = {}, onInstallLinux = {}, viewModel = vm) }
     }
+
+    /** Closing a terminal whose shell still runs asks first (#555). */
+    @Test
+    fun terminalCloseAsk() = snap("terminal-close-ask", heightDp = 500) { CloseTerminalSheet("Shell 2", onClose = {}, onDismiss = {}) }
 
     // ---- Linux health
 
