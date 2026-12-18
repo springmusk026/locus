@@ -34,13 +34,19 @@ class RunRetentionTest {
         autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false,
     )
 
-    private class Fixture(val graph: TestGraph, chats: ConversationDao) {
-        val cleared = mutableListOf<String>()
+    private class Fixture(val graph: TestGraph, chats: ConversationDao, scope: kotlinx.coroutines.CoroutineScope) {
+        val cleared: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        val drafts = dev.locus.core.data.repository.ChatDrafts(null)
         val retention = RunRetention(
             chats, graph.database.scheduledTaskDao, graph.settingsRepository, graph.runner,
-            ChatDeleter(graph.conversations, graph.runner, browser = null, drafts = null, external = null, appLock = null),
+            ChatDeleter(graph.conversations, graph.runner, browser = null, drafts = drafts, external = null, appLock = null),
             ChatNotices { cleared += it },
-        )
+            drafts,
+            scope,
+        ).also { it.onScreen = { shown } }
+
+        /** The chats "on screen". */
+        @Volatile var shown: Set<String> = emptySet()
         val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secretResolver, graph.httpClient, graph.secrets, retention)
 
         private var stamp = 0L
@@ -50,8 +56,10 @@ class RunRetentionTest {
          * time: a fast test makes several in the same millisecond, and the next run's chat (made on the clock) is
          * newer than all of them, so the chats are ordered as runs are.
          */
-        suspend fun go(task: String = TASK): String {
+        suspend fun go(task: String = TASK, settle: Boolean = true): String {
             assertEquals(ScheduledRun.Result.DONE, run.run(task, "w-$task", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> }))
+            // The prune runs on the app's scope, after the worker returned.
+            if (settle) withContext(Dispatchers.Default) { withTimeout(10_000) { retention.settle() } }
             val id = graph.database.scheduledTaskDao.get(task)!!.lastConversationId!!
             graph.database.conversationDao.get(id)?.let { graph.database.conversationDao.upsert(it.copy(createdAt = ++stamp)) }
             return id
@@ -72,7 +80,7 @@ class RunRetentionTest {
                 respond("", HttpStatusCode.NotFound)
             }
         }
-        return Fixture(g, chats?.invoke(g.database.conversationDao) ?: g.database.conversationDao)
+        return Fixture(g, chats?.invoke(g.database.conversationDao) ?: g.database.conversationDao, backgroundScope)
     }
 
     @Test
@@ -185,6 +193,67 @@ class RunRetentionTest {
         // An edit that doesn't say leaves it.
         assertTrue(f.graph.tasks.update(id, "News", "Any news today?", 60, dev.locus.core.model.TaskConditions()))
         assertEquals(0, f.graph.database.scheduledTaskDao.get(id)!!.keepRuns)
+    }
+
+    @Test
+    fun `a chat with an unsent draft or on screen is kept`() = runTest {
+        val f = fixture(keep = 1)
+        val drafted = f.go().also { f.drafts.set(it, "Ask about the weekend too") }
+        val open = f.go().also { f.shown = setOf(it) }
+        val chats = List(2) { f.go() }
+        // The draft makes it the user's: kept and not counted. The open one isn't deleted under the user, but counts.
+        assertTrue(f.exists(drafted) && f.exists(open))
+        assertEquals(listOf(false, true), chats.map(f::exists))
+        // Closed again (and a blank draft is none): they go at the next run.
+        f.drafts.set(drafted, " ")
+        f.shown = emptySet()
+        val last = f.go()
+        assertEquals(listOf(false, false, true), listOf(drafted, open, last).map(f::exists))
+    }
+
+    @Test
+    fun `the prune runs after the worker returned, never inside it`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val reading = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val f = fixture(keep = 1) { dao ->
+            object : ConversationDao by dao {
+                override suspend fun runChats(taskId: String): List<dev.locus.core.database.RunChatRow> {
+                    reading.complete(Unit)
+                    gate.await()
+                    return dao.runChats(taskId)
+                }
+            }
+        }
+        val first = f.go(settle = false)
+        // The worker is done with its prune still waiting: a stop of the worker can't land in it.
+        withContext(Dispatchers.Default) { withTimeout(10_000) { reading.await() } }
+        val task = f.graph.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(dev.locus.core.model.TaskRunOutcome.DONE.name, task.lastOutcome)
+        assertNull(task.runWorkId)
+        // A second run while the first prune waits: prunes go one at a time, and neither run waits for them.
+        val second = f.go(settle = false)
+        gate.complete(Unit)
+        withContext(Dispatchers.Default) { withTimeout(10_000) { f.retention.settle() } }
+        assertEquals(listOf(false, true), listOf(first, second).map(f::exists))
+    }
+
+    @Test
+    fun `a chat touched between the list and the delete stays`() = runTest {
+        lateinit var g: TestGraph
+        val f = fixture(keep = 0) { dao ->
+            object : ConversationDao by dao {
+                override suspend fun runChats(taskId: String) = dao.runChats(taskId).also { rows ->
+                    // The user replies in the oldest one right after retention read the list.
+                    rows.lastOrNull()?.let { g.conversations.appendUserMessage(it.id, "Thanks, and tomorrow?", ownRun = true) }
+                }
+            }
+        }
+        g = f.graph
+        val chats = List(3) { f.go() }
+        g.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        assertEquals(1, f.retention.prune(TASK))
+        // The oldest has the user's reply now (counted in the delete's own check): it stays; the middle one goes.
+        assertEquals(listOf(true, false, true), chats.map(f::exists))
     }
 
     private fun proposal(chat: String) = ProposalEntity(

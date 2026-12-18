@@ -49,6 +49,8 @@ class RunRetentionRuleTest {
     @Test
     fun `the sheet offers the last 10, 50 and 200, and all, with 50 for a new task`() {
         assertEquals(listOf(10, 50, 200, 0), KeepRuns.CHOICES)
+        // A value the sheet doesn't offer shows as the default.
+        assertEquals(listOf(10, 50, 200, 0, 50, 50), listOf(10, 50, 200, 0, 30, -5).map(KeepRuns::offered))
         assertEquals(50, dev.locus.core.model.ScheduledTask("t", "T", "p", 60, true, null, null).keepRuns)
         assertEquals(50, dev.locus.core.database.ScheduledTaskEntity("t", "T", "p", 60, true, 0, null, null, null).keepRuns)
     }

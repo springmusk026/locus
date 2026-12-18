@@ -71,12 +71,14 @@ class RunRetentionMigrationTest {
                 chat("pinned", "Scheduled: Inbox · 12/2/26, 9:00 AM", pinned = 1) +
                 chat("helper", "Scheduled: Inbox · 12/2/26, 9:00 AM", parent = "s1", hidden = 1) +
                 chat("gone", "Scheduled: Deleted task · 12/1/26, 9:00 AM") +
-                chat("nodate", "Scheduled: Inbox"),
+                chat("nodate", "Scheduled: Inbox") +
+                // Forked from a run chat: the user's own (ConversationRepository.forkTitle adds " (fork)").
+                chat("fork", "Scheduled: Inbox · 12/1/26, 9:00 AM (fork)"),
         )
         migrate()
         assertEquals(
             listOf(
-                "e1|inbox", "gone|", "helper|", "like|", "nodate|", "p1|sale", "pinned|", "renamed|", "s1|inbox", "w1|inbox-work",
+                "e1|inbox", "fork|", "gone|", "helper|", "like|", "nodate|", "p1|sale", "pinned|", "renamed|", "s1|inbox", "w1|inbox-work",
             ),
             db.rows("SELECT id, runOfTaskId FROM conversations ORDER BY id;"),
         )
@@ -120,6 +122,23 @@ class RunRetentionMigrationTest {
         assertEquals(emptyList(), runChats("missing"))
         val plan = db.run("EXPLAIN QUERY PLAN " + RUN_CHATS.replace(":taskId", "'t'") + ";")
         kotlin.test.assertTrue("index_conversations_runOfTaskId" in plan, plan)
+    }
+
+    @Test
+    fun `RUN_CHATS_STILL_PRUNABLE keeps out what was touched since the list was read`() {
+        migrate()
+        fun run(id: String) = chat(id, "Scheduled: Inbox · $id") + "UPDATE conversations SET runOfTaskId = 't' WHERE id = '$id';"
+        db.run(
+            task("t", "Inbox") + run("plain") + run("pinned") + run("detached") + run("replied") + run("other") +
+                "UPDATE conversations SET pinned = 1 WHERE id = 'pinned';" +
+                "UPDATE conversations SET runOfTaskId = NULL WHERE id = 'detached';" +
+                "UPDATE conversations SET runOfTaskId = 'x' WHERE id = 'other';" +
+                "INSERT INTO messages (id, conversationId, role, partsJson, createdAt, format, rawPayload, searchText) VALUES " +
+                "('u1', 'replied', 'USER', '[]', 1, NULL, NULL, 'prompt'), ('u2', 'replied', 'USER', '[]', 2, NULL, NULL, 'thanks'), " +
+                "('u3', 'plain', 'USER', '[]', 1, NULL, NULL, 'prompt');",
+        )
+        val ids = listOf("plain", "pinned", "detached", "replied", "other", "missing").joinToString(", ") { "'$it'" }
+        assertEquals(listOf("plain"), db.rows(RUN_CHATS_STILL_PRUNABLE.replace(":taskId", "'t'").replace(":ids", ids) + ";"))
     }
 
     companion object {

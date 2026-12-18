@@ -35,4 +35,24 @@ class ChatDeleter @Inject constructor(
         drafts?.clear(id)
         appLock?.forgetChat(id)
     }
+
+    /**
+     * Run-chat retention's delete (docs/design/scheduled-runs.md, "Run chats"): those of [ids] that are still task
+     * [taskId]'s untouched run chats when their rows go (checked in the delete's own transaction), in one transaction,
+     * with what [delete] cleans. The runner and the browser are asked to forget only the chats they hold anything of:
+     * most old run chats have nothing there, and a thousand of them then cost one statement, not a thousand stops and
+     * main-thread hops. Forgotten after the rows go, so a chat that turned out not to go is never stopped. Returns
+     * the chats deleted, helpers included.
+     */
+    suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> {
+        if (ids.isEmpty()) return emptyList()
+        val gone = conversations.deleteRunChats(taskId, ids)
+        for (id in gone) {
+            if (runner.knows(id)) runner.forget(id)
+            if (browser?.knows(id) == true) browser.forget(id)
+            if (drafts?.get(id) != null) drafts.clear(id)
+            appLock?.forgetChat(id)
+        }
+        return gone
+    }
 }

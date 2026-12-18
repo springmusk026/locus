@@ -471,6 +471,17 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
+     * Deletes those of [ids] that are still task [taskId]'s untouched run chats, checked in the same transaction, with
+     * their helper chats, approvals and kept browser pages (as [delete] does, but in one transaction for all of them).
+     * Returns the chats deleted, helpers included. Only through [ChatDeleter.deleteRunChats].
+     */
+    internal suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> {
+        val gone = conversations.deleteRunChats(taskId, ids)
+        if (gone.isNotEmpty()) forgetDeleted(gone)
+        return gone
+    }
+
+    /**
      * Deletes helper chats whose parent chat is gone (deleted before its helpers went with it, #532), with their pages.
      * Returns how many. At start-up, with the temporary chats' sweep.
      */

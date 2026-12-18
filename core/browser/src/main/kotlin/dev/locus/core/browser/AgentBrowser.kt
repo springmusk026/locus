@@ -1649,6 +1649,14 @@ class AgentBrowser @Inject constructor(
     }
 
     /**
+     * Whether anything of chat [conversationId] is here (tabs, state, a takeover, typed hosts, a picked element): what
+     * [forget] would clear. A chat the browser never saw needs no [forget] (and no hop to the main thread) when deleted.
+     */
+    fun knows(conversationId: String): Boolean =
+        sessions.containsKey(conversationId) || states.containsKey(conversationId) || typedHosts.containsKey(conversationId) ||
+            conversationId in picks.value || focused.value == conversationId || control.knows(conversationId) || sessionsBook.knows(conversationId)
+
+    /**
      * Chat [conversationId] was deleted (#338): its tabs close, a takeover or handoff of it ends, and nothing about
      * it stays here (its tabs, state, typed hosts, picked element). Its run has been stopped first.
      */

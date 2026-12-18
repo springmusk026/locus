@@ -86,7 +86,9 @@ object RunRetentionMigration : Migration(RUN_RETENTION_FROM, RUN_RETENTION_TO) {
         "WHERE substr(conversations.title, 1, length('Scheduled: ' || t.title || ' · ')) = 'Scheduled: ' || t.title || ' · ' " +
         "OR substr(conversations.title, 1, length('Event: ' || t.title || ' · ')) = 'Event: ' || t.title || ' · ' " +
         "ORDER BY length(t.title) DESC, t.createdAt, t.id LIMIT 1) " +
-        "WHERE parentConversationId IS NULL AND hidden = 0 AND pinned = 0 AND (title LIKE 'Scheduled: %' OR title LIKE 'Event: %')"
+        "WHERE parentConversationId IS NULL AND hidden = 0 AND pinned = 0 AND (title LIKE 'Scheduled: %' OR title LIKE 'Event: %') " +
+        // A fork of a run chat ("… (fork)", ConversationRepository.forkTitle) is the user's own chat.
+        "AND title NOT LIKE '% (fork)'"
 
     /** What the migration runs, in order; the tests run the same statements. */
     val STATEMENTS = listOf(

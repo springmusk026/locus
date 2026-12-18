@@ -32,4 +32,7 @@ object KeepRuns {
     const val MANY = 200
     const val ALL = 0
     val CHOICES = listOf(FEW, DEFAULT, MANY, ALL)
+
+    /** The choice the sheet shows for [keepRuns]: itself, or [DEFAULT] for a value it doesn't offer (a newer version's, say). */
+    fun offered(keepRuns: Int): Int = keepRuns.takeIf { it in CHOICES } ?: DEFAULT
 }

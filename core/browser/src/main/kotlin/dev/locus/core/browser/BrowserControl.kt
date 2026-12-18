@@ -85,6 +85,9 @@ class BrowserControl(
         }
     }
 
+    /** Whether anything is kept for [key]: a takeover or a hand-back's note. */
+    @Synchronized fun knows(key: String): Boolean = key in holds || key in notices
+
     /** The note about the last hand-back for [key]'s next browser result, once. */
     @Synchronized fun takeNotice(key: String): String? = notices.remove(key)
 

@@ -20,21 +20,23 @@ import dev.locus.core.designsystem.SupportingText
  */
 @Composable
 internal fun KeepRunsChoice(keepRuns: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    // A value the sheet doesn't offer (written by a newer version, say) shows as the default until another is picked.
+    val shown = KeepRuns.offered(keepRuns)
     // The sheet's own spacing between its rows, so it sits as if laid out in the sheet directly.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text(stringResource(R.string.tasks_sheet_keep_runs), style = LocusType.cardTitle)
         Segmented(
             KeepRuns.CHOICES.map { if (it == KeepRuns.ALL) stringResource(R.string.tasks_sheet_keep_runs_all) else stringResource(R.string.tasks_sheet_keep_runs_last, it) },
-            selected = KeepRuns.CHOICES.indexOf(keepRuns),
+            selected = KeepRuns.CHOICES.indexOf(shown),
             onSelect = { onChange(KeepRuns.CHOICES[it]) },
             modifier = Modifier.fillMaxWidth(),
             compact = true,
         )
         SupportingText(
-            if (keepRuns == KeepRuns.ALL) {
+            if (shown == KeepRuns.ALL) {
                 stringResource(R.string.tasks_sheet_keep_runs_note_all)
             } else {
-                pluralStringResource(R.plurals.tasks_sheet_keep_runs_note, keepRuns, keepRuns)
+                pluralStringResource(R.plurals.tasks_sheet_keep_runs_note, shown, shown)
             },
         )
     }

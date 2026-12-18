@@ -273,17 +273,12 @@ class ScheduledRun @Inject constructor(
     }
 
     /**
-     * The task's run-chat retention, once the run is recorded and its claim released. Its failure is left there (the
-     * next run or start-up tries again): it never fails the run. A stop is not swallowed.
+     * The task's run-chat retention, once the run is recorded and its claim released: started on the app's scope
+     * ([RunRetention.pruneSoon]) and not waited for, so nothing of it runs in this worker. A stop of the worker from
+     * here on finds the run recorded and the marker as it left it, and the prune's failure never fails the run.
      */
-    private suspend fun prune(taskId: String) {
-        try {
-            retention?.prune(taskId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Tried again after the next run and at start-up.
-        }
+    private fun prune(taskId: String) {
+        retention?.pruneSoon(taskId)
     }
 
     /**

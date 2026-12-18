@@ -1406,6 +1406,17 @@ class AgentRunner @Inject constructor(
      * helpers have ended (each at most [FORGET_WAIT_MS]), so the caller deletes the rows after the last write. A scheduled run's worker owns its job:
      * it is taken over and stops at its next step boundary, with nothing queued to continue.
      */
+    /**
+     * Whether anything of chat [conversationId] is held here now: a run or hold on its slot, its state, queued
+     * messages, a takeover, a scheduled run, or a leftover of its last run. What [forget] clears: a chat with none of
+     * it needs no [forget] when it's deleted (run-chat retention deletes many such at once).
+     */
+    fun knows(conversationId: String): Boolean =
+        jobs.containsKey(conversationId) || _states.value.containsKey(conversationId) || queue.has(conversationId) ||
+            takeovers.containsKey(conversationId) || scheduledRuns.containsKey(conversationId) || holds.containsKey(conversationId) ||
+            folders.containsKey(conversationId) || taskEnds.containsKey(conversationId) || lastFailures.containsKey(conversationId) ||
+            runRecords.containsKey(conversationId)
+
     suspend fun forget(conversationId: String) {
         // A run stopped before it started keeps nothing in a chat that's going.
         runRecords[conversationId]?.keep = null
