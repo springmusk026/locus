@@ -56,6 +56,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.UserBubbleShape
+import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.designsystem.container
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
@@ -2197,7 +2198,8 @@ internal fun UserBubble(
                             }
                             .semantics { onLongClick(actionsLabel) { menu = true; true } }
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
-                        style = if (midTask) LocusType.rowSupporting else LocusType.rowTitle,
+                        // The transcript's text size (Settings → Appearance), as the replies are.
+                        style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),
                     )
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(

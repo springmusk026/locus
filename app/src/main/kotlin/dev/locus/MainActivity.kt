@@ -69,7 +69,6 @@ import dev.locus.core.designsystem.ProvideSettingsLinks
 import dev.locus.core.designsystem.SettingsLinks
 import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.runtime.remember
-import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.PageMotion
 import dev.locus.core.designsystem.ProvideSecureWindow
 import dev.locus.core.designsystem.SecretContent
@@ -86,7 +85,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            LocusTheme {
+            AppTheme(settings.appearance, edgeToEdge = true) {
                 ProvideSecureWindow(window) {
                     LockedRecents()
                     // Shares, notification taps, shortcuts, the tile and the widget all land here, so all of
@@ -135,6 +134,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var terminals: TerminalSessions
 
     @Inject lateinit var appLock: AppLock
+
+    @Inject lateinit var settings: dev.locus.core.data.repository.SettingsRepository
 
     @Inject lateinit var externalAgents: dev.locus.core.data.acp.ExternalAgents
 

@@ -1647,4 +1647,27 @@
     <string name="settings_ondevice_hub_not_found">%1$s não foi encontrado no Hugging Face. Ele pode ser privado, ter sido renomeado ou excluído.</string>
     <string name="settings_ondevice_hub_http">O Hugging Face respondeu HTTP %1$d.</string>
     <string name="settings_ondevice_hub_malformed">A resposta do Hugging Face não foi entendida: %1$s</string>
+
+    <!-- Settings → Appearance -->
+    <string name="settings_hub_appearance_title">Aparência</string>
+    <string name="settings_hub_appearance_summary">Tema, cores e tamanho do texto do chat</string>
+    <string name="settings_appearance_title">Aparência</string>
+    <string name="settings_appearance_theme_section">Tema</string>
+    <string name="settings_appearance_theme_system">Padrão do sistema</string>
+    <string name="settings_appearance_theme_system_subtitle">Claro ou escuro, como está o seu telefone</string>
+    <string name="settings_appearance_theme_light">Claro</string>
+    <string name="settings_appearance_theme_dark">Escuro</string>
+    <string name="settings_appearance_colours_section">Cores</string>
+    <string name="settings_appearance_pure_black_title">Preto puro</string>
+    <string name="settings_appearance_pure_black_subtitle">Fundo preto com cartões mais escuros. Só afeta o tema escuro.</string>
+    <string name="settings_appearance_dynamic_title">Cores do seu papel de parede</string>
+    <string name="settings_appearance_dynamic_subtitle">Material You: os fundos e a cor de destaque seguem o seu papel de parede. Avisos, erros e aprovações mantêm as suas cores.</string>
+    <string name="settings_appearance_dynamic_unavailable">As cores do Material You precisam do Android 12 ou posterior.</string>
+    <string name="settings_appearance_text_section">Tamanho do texto do chat</string>
+    <string name="settings_appearance_text_small">Pequeno</string>
+    <string name="settings_appearance_text_default">Padrão</string>
+    <string name="settings_appearance_text_large">Grande</string>
+    <string name="settings_appearance_text_larger">Maior</string>
+    <string name="settings_appearance_text_preview">As mensagens dos seus chats ficam assim.</string>
+    <string name="settings_appearance_text_note">Só as mensagens dos chats mudam de tamanho, além do tamanho da fonte do telefone. O resto do Locus segue o telefone.</string>
 </resources>

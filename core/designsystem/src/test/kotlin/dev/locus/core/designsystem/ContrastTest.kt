@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * WCAG AA for the theme's text roles (docs/design/design-system.md, "Review gate"): every colour that
- * text is drawn in, on every surface it's drawn on, reaches 4.5:1 in both themes. Text that keeps to
+ * text is drawn in, on every surface it's drawn on, reaches 4.5:1 in both themes, and in the dark theme on pure black. Text that keeps to
  * these roles (and to a Surface, so it inherits one) can't be unreadable; a new role or surface goes
  * in [pairs] with its use.
  */
@@ -55,13 +55,35 @@ class ContrastTest {
 
     @Test
     fun textRolesMeetAaInBothThemes() {
-        val failures = listOf("light" to (LocusLightColors to LightStatus), "dark" to (LocusDarkColors to DarkStatus))
+        val failures = listOf(
+            "light" to (LocusLightColors to LightStatus),
+            "dark" to (LocusDarkColors to DarkStatus),
+            // Settings → Appearance → Pure black: the same checks on black and its darker cards.
+            "pure black" to (LocusSchemes.colors(dark = true, pureBlack = true, dynamic = null) to LocusSchemes.status(dark = true, pureBlack = true)),
+        )
             .flatMap { (theme, schemes) ->
                 pairs(schemes.first, schemes.second).mapNotNull { p ->
                     val ratio = contrast(p.text, p.background)
                     if (ratio < AA) "$theme: ${p.use} is ${"%.2f".format(ratio)}:1" else null
                 }
             }
+        assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n"))
+    }
+
+    @Test
+    fun pureBlackContainersKeepTextReadable() {
+        val s = LocusSchemes.colors(dark = true, pureBlack = true, dynamic = null)
+        val containers = mapOf(
+            "surfaceContainerLowest" to s.surfaceContainerLowest, "surfaceContainerLow" to s.surfaceContainerLow,
+            "surfaceContainer" to s.surfaceContainer, "surfaceContainerHigh" to s.surfaceContainerHigh,
+            "surfaceContainerHighest" to s.surfaceContainerHighest, "surfaceVariant" to s.surfaceVariant,
+        )
+        val failures = listOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant).flatMap { (t, tc) ->
+            containers.mapNotNull { (c, cc) ->
+                val ratio = contrast(tc, cc)
+                if (ratio < AA) "pure black: $t on $c is ${"%.2f".format(ratio)}:1" else null
+            }
+        }
         assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n"))
     }
 

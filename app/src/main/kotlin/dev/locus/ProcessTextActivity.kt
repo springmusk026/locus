@@ -15,7 +15,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.agent.TextAction
 import dev.locus.core.data.lock.AppLock
-import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.ProvideSecureWindow
 import dev.locus.core.designsystem.toastFeedback
 import dev.locus.core.ui.AppLockGate
@@ -38,6 +37,8 @@ import dev.locus.core.ui.R as UiR
 class ProcessTextActivity : ComponentActivity() {
     @Inject lateinit var appLock: AppLock
 
+    @Inject lateinit var settings: dev.locus.core.data.repository.SettingsRepository
+
     private val model: ProcessTextViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +51,7 @@ class ProcessTextActivity : ComponentActivity() {
         }
         val callbacks = Callbacks()
         setContent {
-            LocusTheme {
+            AppTheme(settings.appearance, edgeToEdge = false) {
                 ProvideSecureWindow(window) {
                     AppLockGate(appLock, onBack = ::finish) {
                         val ui by model.ui.collectAsStateWithLifecycle()

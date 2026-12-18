@@ -133,7 +133,7 @@ fun SettingsRoute(
 }
 
 /** The pages inside Settings. Every [SettingsDestination] is one of them, by the same name. */
-internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Privacy, Diagnostics, SelfTest, Storage }
+internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Privacy, Diagnostics, SelfTest, Storage, Appearance }
 
 /**
  * The page a link to [destination] opens; the hub for none. On-device models is a screen of its own
@@ -318,6 +318,7 @@ internal fun SettingsScreen(
             SettingsPage.Network -> NetworkRoute(onBack = back)
             SettingsPage.Battery -> BatteryRoute(onBack = back)
             SettingsPage.Voice -> VoiceRoute(onBack = back)
+            SettingsPage.Appearance -> AppearanceRoute(onBack = back)
             SettingsPage.Automation -> AutomationRoute(onBack = back)
             SettingsPage.Phone -> PhoneRoute(onBack = back)
             SettingsPage.Backup -> BackupRoute(onBack = back, onSuggestMemories = onSuggestMemories)
