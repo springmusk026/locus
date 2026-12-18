@@ -277,6 +277,9 @@ class TaskRepository(
         eventDao.setRun(eventId, conversationId, outcome?.name, summary?.take(300))
     }
 
+    /** The event whose run is in chat [conversationId], while that run has no outcome recorded; null otherwise. */
+    suspend fun openEventRun(conversationId: String): TriggerEventEntity? = eventDao.openRun(conversationId)
+
     /** Whether [id]'s ntfy trigger has an access token saved (the token itself is never shown again). */
     suspend fun hasToken(id: String): Boolean = vault.get(SecretStore.triggerToken(id)) != null
 

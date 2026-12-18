@@ -149,7 +149,7 @@ This source is instant, because the app sends it. Tasker and Automate can turn a
 
 Events found in one check count as one. A check that finds three messages starts one run with all three, cut to 6,000 characters. That is the debounce: a burst between checks is one run. Another app's events arrive one at a time, so for them the rate limit does that job.
 
-Every event is recorded in `trigger_events`: its title, the decision and the reason, the run's chat and how it ended. A task keeps its latest 50 events, and they are deleted with it.
+Every event is recorded in `trigger_events`: its title, the decision and the reason, the run's chat and how it ended. A task keeps its latest 50 events, and they are deleted with it. A fired event whose run hasn't ended (waiting for the task's conditions, or running) is kept past the 50 until it has (#564); one whose run Locus was closed during is marked stopped when the run is found.
 - Skipped events keep only their title, never their text.
 - A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history. When nothing matched, that line also says how many new mails weren't checked.
 

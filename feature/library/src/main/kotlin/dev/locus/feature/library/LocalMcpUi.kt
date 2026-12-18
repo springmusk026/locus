@@ -77,6 +77,10 @@ internal class LocalMcpForm {
     fun argList() = args.lines().map { it.trim() }.filter { it.isNotEmpty() }
     fun envPairs() = env.filter { it.first.isNotBlank() }.map { it.first.trim() to it.second }
 
+    /** Anything typed in it yet, for the sheet's "Discard your changes?" (#554). */
+    val touched: Boolean
+        get() = command.isNotBlank() || args.isNotBlank() || env.any { (k, v) -> k.isNotBlank() || v.isNotBlank() }
+
     val isValid: Boolean
         get() = command.isNotBlank() && '\n' !in command &&
             env.all { (k, v) -> k.isBlank() || (ENV_NAME.matches(k.trim()) && v.isNotBlank()) } &&

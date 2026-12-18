@@ -5,8 +5,10 @@ import dev.locus.core.data.acp.FakeAcpAgent.Companion.text
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -36,7 +38,7 @@ class ExternalAgentSessionTest {
 
     private fun TestScope.session(
         agents: MutableList<FakeAcpAgent>,
-        store: Store = Store(),
+        store: ExternalChatStore = Store(),
         previous: String? = null,
         initial: ExternalTranscript = ExternalTranscript(),
         configure: (FakeAcpAgent) -> Unit = {},
@@ -91,6 +93,34 @@ class ExternalAgentSessionTest {
         assertEquals("s1", store.session)
         assertEquals(items, store.transcript?.items)
         assertEquals(listOf(true, false), busy)
+    }
+
+    @Test
+    fun `two saves at once land in order, so the transcript stored is the latest`() = runTest {
+        // The first save is slow (the database is busy); a second starts while it waits.
+        val entered = CompletableDeferred<Unit>()
+        val slow = CompletableDeferred<Unit>()
+        val store = object : ExternalChatStore {
+            val saved = mutableListOf<ExternalTranscript>()
+            var calls = 0
+            override suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript) {
+                if (calls++ == 0) {
+                    entered.complete(Unit)
+                    slow.await()
+                }
+                saved += transcript
+            }
+            override suspend fun saveSession(chatId: String, sessionId: String?) = Unit
+        }
+        val s = session(mutableListOf(), store)
+        s.noteTitle("First", fromAgent = false)
+        entered.await()
+        s.noteTitle("Second", fromAgent = false)
+        val closing = launch { s.close() }
+        runCurrent()
+        slow.complete(Unit)
+        closing.join()
+        assertEquals(listOf("First", "Second"), store.saved.map { it.titles.auto })
     }
 
     @Test

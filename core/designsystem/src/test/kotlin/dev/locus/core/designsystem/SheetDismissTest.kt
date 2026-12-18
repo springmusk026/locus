@@ -7,6 +7,7 @@ import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -79,6 +80,40 @@ class SheetDismissTest {
         assertEquals(0, dismissed, "the caller keeps it open, so it isn't told to close")
         assertTrue(dialog.isShowing, "and it is still on screen, not hidden over the app")
         compose.onNodeWithTextShown("Waiting")
+    }
+
+    private fun showForm(onDismiss: () -> Unit): ComponentDialog {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    LocusSheet(title = "New task", onDismiss = onDismiss, unsavedChanges = true) { Text("Every morning, summarise my inbox") }
+                }
+            }
+        }
+        compose.waitForIdle()
+        return ShadowDialog.getLatestDialog() as ComponentDialog
+    }
+
+    @Test
+    fun `back on a form with unsaved text asks before discarding it (#554)`() {
+        var dismissed = 0
+        val form = showForm { dismissed++ }
+        pressBack(form)
+        assertEquals(0, dismissed, "nothing is thrown away yet")
+        assertTrue(form.isShowing)
+        compose.onNodeWithTextShown("Discard your changes?")
+
+        // Keep editing: the form stays as it was.
+        compose.onNode(androidx.compose.ui.test.hasText("Keep editing"), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(0, dismissed)
+        compose.onNodeWithTextShown("Every morning, summarise my inbox")
+
+        // Back again, then Discard: now it closes.
+        pressBack(form)
+        compose.onNode(androidx.compose.ui.test.hasText("Discard"), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onNodeWithTextShown(text: String) {

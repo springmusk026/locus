@@ -75,7 +75,7 @@ is recorded on the task (`lastOutcome`: done, failed or stopped, plus the summar
 | An error (no provider, a refused request, an exception) | Failed: the error | "Title: failed" |
 | Past the 8-minute budget | Stopped: took longer than 8 minutes | "Title: stopped" |
 | Stopped by Android | Stopped by Android (network lost / background work quota used up / ...) | "Title: stopped" |
-| The process died mid-run | Stopped: Locus was closed before the run finished (found by the retry) | "Title: stopped" |
+| The process died mid-run | Stopped: Locus was closed before the run finished (found by the retry); for an event's run, the event is marked stopped too, without "It runs again at its next time" (#564) | "Title: stopped" |
 | The user turned the task off or deleted it | Stopped: the task was turned off | No |
 
 A stop is recorded under `NonCancellable` in the cancelled worker, then the cancellation is rethrown.

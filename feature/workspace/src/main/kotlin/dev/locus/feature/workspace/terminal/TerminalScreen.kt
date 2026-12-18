@@ -136,6 +136,9 @@ fun TerminalRoute(
     }
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTab = tabs.firstOrNull { it.id == selected }
+    // A live shell asks first: closing it stops whatever runs in it (#555). An ended one closes at once.
+    var askClose by rememberSaveable { mutableStateOf<Int?>(null) }
+    val close: (Int) -> Unit = { id -> if (closeAsks(tabs, id)) askClose = id else viewModel.close(id) }
     // "Fix with …" on the selected output (docs/design/fix-with-agent.md): a new chat with a scrubbed draft, never sent.
     val fix = rememberFixWithAgent(dev.locus.core.model.FixRequest.Kind.TERMINAL)
     val fixWhat = stringResource(R.string.workspace_terminal_fix_what)
@@ -191,7 +194,7 @@ fun TerminalRoute(
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (selectedTab.running) R.string.workspace_terminal_close else R.string.workspace_terminal_close_tab), color = Locus.colors.critical) },
                                     leadingIcon = { Icon(LocusIcons.Close, contentDescription = null, tint = Locus.colors.critical) },
-                                    onClick = { menuOpen = false; viewModel.close(selectedTab.id) },
+                                    onClick = { menuOpen = false; close(selectedTab.id) },
                                 )
                             }
                         }
@@ -224,7 +227,7 @@ fun TerminalRoute(
                     action = { Button(onClick = viewModel::open) { Text(stringResource(R.string.workspace_terminal_open)) } },
                 )
                 else -> {
-                    if (tabs.size > 1) TabStrip(tabs, selected, viewModel::select, viewModel::close)
+                    if (tabs.size > 1) TabStrip(tabs, selected, viewModel::select, close)
                     TerminalPane(
                         viewModel = viewModel,
                         sessionId = selected,
@@ -238,7 +241,32 @@ fun TerminalRoute(
             }
         }
     }
+    askClose?.let { id ->
+        val tab = tabs.firstOrNull { it.id == id }
+        // Gone or ended meanwhile: nothing left to ask about. An ended tab stays, so its last output can be read.
+        if (tab == null || !tab.running) {
+            LaunchedEffect(id) { askClose = null }
+        } else {
+            CloseTerminalSheet(tabLabel(tab), onClose = { askClose = null; viewModel.close(id) }, onDismiss = { askClose = null })
+        }
+    }
     } // ProvideLocusFeedback
+}
+
+/** Closing tab [id] asks first while its shell still runs (#555). Pure. */
+internal fun closeAsks(tabs: List<TerminalTab>, id: Int): Boolean = tabs.firstOrNull { it.id == id }?.running == true
+
+/** "Close Shell 2?": what stops with it, and the critical Close. */
+@Composable
+internal fun CloseTerminalSheet(label: String, onClose: () -> Unit, onDismiss: () -> Unit) {
+    dev.locus.core.designsystem.ConfirmSheet(
+        title = stringResource(R.string.workspace_terminal_close_ask_title, label),
+        message = stringResource(R.string.workspace_terminal_close_ask_body),
+        confirmLabel = stringResource(R.string.workspace_terminal_close_ask_confirm),
+        tone = dev.locus.core.designsystem.Tone.Critical,
+        onConfirm = onClose,
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

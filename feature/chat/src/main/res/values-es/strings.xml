@@ -522,6 +522,8 @@
     <string name="chat_home_choose_model">Elegir un modelo</string>
     <string name="chat_home_delete_title">¿Eliminar este chat?</string>
     <string name="chat_home_delete_body">“%1$s” y su historial se eliminarán. Los archivos del espacio de trabajo no se ven afectados.</string>
+    <string name="chat_home_delete_working">Está trabajando ahora. Se detiene primero.</string>
+    <string name="chat_home_delete_agent">Es un chat de agente de código. Se cierra la sesión de su agente.</string>
     <string name="chat_home_delete">Eliminar</string>
     <string name="chat_home_rename_title">Renombrar chat</string>
     <string name="chat_home_rename_save">Guardar</string>
@@ -537,6 +539,7 @@
     </plurals>
     <string name="chat_home_ready_model">Listo · %1$s</string>
     <string name="chat_home_ready">Listo</string>
+    <string name="chat_home_no_model">Ningún modelo conectado</string>
     <string name="chat_home_pinned">Fijados</string>
     <string name="chat_home_recent">Recientes</string>
     <string name="chat_home_recent_files">Archivos recientes</string>
@@ -605,6 +608,7 @@
     <string name="chat_home_previous_7">Últimos 7 días</string>
     <string name="chat_home_previous_30">Últimos 30 días</string>
     <string name="chat_home_ask_temporary">Pregunta en un chat temporal</string>
+    <string name="chat_home_ask_agent">Pregunta a un agente de código</string>
     <string name="chat_home_ask">Pregúntale lo que quieras a Locus</string>
     <string name="chat_home_setup_identity_title">Ponle nombre a tu agente</string>
     <string name="chat_home_setup_identity_body">Dale un nombre, un tono y algunos datos sobre ti para que sus respuestas se ajusten a ti.</string>
@@ -884,6 +888,7 @@
     <string name="chat_projecteditor_instructions">Instrucciones</string>
     <string name="chat_projecteditor_instructions_hint">Cómo trabajar en este proyecto: objetivos, convenciones, qué evitar. Como un archivo AGENTS.md.</string>
     <string name="chat_projecteditor_new_chats_note">Las instrucciones y la memoria se aplican a los chats nuevos; los chats existentes conservan sus ajustes.</string>
+    <string name="chat_projecteditor_discard_body">Tus cambios en el nombre, las instrucciones, la memoria o los modelos no se han guardado. Los permisos y dónde se ejecutan los comandos se guardaron al cambiarlos.</string>
     <string name="chat_projecteditor_repo_note">Los chats nuevos también leen AGENTS.md (o, si no está, CLAUDE.md) en la raíz de la carpeta del proyecto, como guía del propio repositorio para compilar, probar y dar estilo al código. Tus instrucciones de aquí tienen prioridad.</string>
     <string name="chat_projecteditor_memory">Memoria</string>
     <string name="chat_projecteditor_memory_both">Los chats leen primero la memoria de este proyecto y luego tu memoria general. Lo que aprenden se guarda en el proyecto.</string>
