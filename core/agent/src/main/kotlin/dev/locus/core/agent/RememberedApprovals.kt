@@ -189,6 +189,9 @@ object ApprovalScopes {
      * [path] as a folder relative to the workspace (or the project's folder, which Linux sees as
      * /workspace): "" for the top. Null when it isn't plainly inside.
      */
+    /** Whether [path] is the workspace or a folder in it, as a call's `cwd` ([workspaceFolder]). */
+    internal fun inWorkspace(path: String): Boolean = workspaceFolder(path) != null
+
     private fun workspaceFolder(path: String): String? {
         // "/" itself stays "/", outside; "/workspace/" and "app/" lose their slash.
         val p = path.trim().let { if (it.length > 1) it.trimEnd('/') else it }

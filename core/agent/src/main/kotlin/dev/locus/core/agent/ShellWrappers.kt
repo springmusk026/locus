@@ -75,61 +75,98 @@ internal object ShellWrappers {
         put("setsid", Wrapper("cfw", "", "--ctty --fork --wait"))
         put("time", Wrapper("pavq", "of", "--portability --append --verbose --quiet --output= --format="))
         put("command", Wrapper("pvV"))
-        listOf("nohup", "builtin", "busybox", "toybox").forEach { put(it, Wrapper()) }
+        listOf("nohup", "builtin", "busybox", "toybox", "tsocks", "graftcp").forEach { put(it, Wrapper()) }
     }
+
+    /**
+     * `$HOME/bin/tool`, `${JAVA_HOME}/bin/java`, `$ANDROID_HOME/platform-tools/adb`: the path after a folder
+     * where tools are installed, so the program is read by its name. Any other variable stays as written.
+     */
+    fun programWord(first: String): String {
+        val plain = ShellText.plain(first)
+        return KNOWN_DIR.find(plain)?.let { plain.substring(it.range.last + 1) }?.takeUnless { NetworkCommand.UNWRITTEN.containsMatchIn(it) } ?: first
+    }
+
+    /** Folders whose variables name where tools are installed. */
+    private val KNOWN_DIR = Regex("^\\$(?:\\{(?:HOME|JAVA_HOME|ANDROID_HOME|ANDROID_SDK_ROOT|PWD)\\}|(?:HOME|JAVA_HOME|ANDROID_HOME|ANDROID_SDK_ROOT|PWD)(?![A-Za-z0-9_]))/")
 
     private val KEYWORDS = setOf("!", "{", "}", "if", "then", "else", "elif", "while", "until", "do")
 
     private val ASSIGNMENT = Regex("([A-Za-z_][A-Za-z0-9_]*)\\+?=.*", RegexOption.DOT_MATCHES_ALL)
 
-    /**
-     * Variables that name a program something else runs, or code a shell or loader reads: setting one
-     * (`GIT_SSH_COMMAND='nc h 1' git status`) runs what it says where the command doesn't show it.
-     */
-    private val RUNNING_VARS = setOf(
-        "GIT_SSH_COMMAND", "GIT_SSH", "GIT_PROXY_COMMAND", "GIT_EXTERNAL_DIFF", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER",
-        "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "EDITOR", "VISUAL", "PAGER", "MANPAGER", "BROWSER",
-        "BASH_ENV", "ENV", "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "PROMPT_COMMAND", "NODE_OPTIONS", "PERL5OPT", "RUBYOPT",
-        "PYTHONSTARTUP", "LESSOPEN",
-    )
-
-    /** Whether [word] is `VAR=value` for a variable in [RUNNING_VARS], or one of git's config variables (`GIT_CONFIG_*`). */
+    /** Whether [word] is `VAR=value` setting a variable that runs a program or sends traffic elsewhere ([RunnerVars.runs]). */
     fun setsRunner(word: String): Boolean =
-        ASSIGNMENT.matchEntire(word)?.groupValues?.get(1)?.let { it in RUNNING_VARS || it.startsWith("GIT_CONFIG") } == true
+        ASSIGNMENT.matchEntire(word)?.groupValues?.let { RunnerVars.runs(it[1], word.substringAfter('=')) } == true
+
+    /**
+     * For `export`, `declare` and the like: [word] sets a variable that runs a program ([setsRunner]), or is a
+     * substitution's output (`export $(cat .env)`), which can set any variable.
+     */
+    fun declaresRunner(word: String): Boolean = setsRunner(word) || ShellText.MARK in word && !ASSIGNMENT.matches(word)
 
     /**
      * [words] without their leading assignments, keywords and wrappers: the program and its arguments,
      * empty when nothing runs (`command -v curl` only prints where curl is). Null when what runs can't be
      * told: an option a wrapper has that Locus doesn't know, `env -S`, a program word that is xargs's
-     * replace string, a shell started with no command, or a variable that runs a program ([setsRunner]).
+     * replace string, a shell started with no command, a variable that runs a program ([setsRunner]), or a
+     * substitution among a wrapper's words (`timeout $(…) x`), whose output may be more words.
      */
-    fun strip(words: List<String>): List<String>? {
+    fun strip(words: List<String>): List<String>? = read(words).argv
+
+    /**
+     * [strip]'s program and arguments ([Stripped.argv]), and whether every wrapper stripped is one that
+     * runs the program as it is ([Stripped.direct]): `timeout`, `nice`, `time`, `env`, `nohup`, `stdbuf`
+     * and the like. `proxychains`, `torsocks`, `sudo`, `xargs` or `busybox` may send its traffic elsewhere
+     * or run something else, so a loopback request through them isn't taken as local ([NetworkClients]).
+     */
+    fun read(words: List<String>): Stripped {
+        // Views, not copies (subList), so a long run of keywords or assignments is read in linear time.
         var rest: List<String>? = words
         var program = false
+        var direct = true
+        var remote = false
+        var runner = false
         val replaces = mutableSetOf<String>()
         while (!program && !rest.isNullOrEmpty()) {
             val first = rest.first()
             val name = first.substringAfterLast('/')
             val wrapper = WRAPPERS[name]
             when {
-                ASSIGNMENT.matches(first) -> rest = if (setsRunner(first)) null else rest.drop(1)
-                first in KEYWORDS -> rest = rest.drop(1)
+                ASSIGNMENT.matches(first) -> {
+                    remote = remote || Loopback.remoteUrl(first.substringAfter('='))
+                    runner = runner || setsRunner(first)
+                    rest = rest.subList(1, rest.size)
+                }
+                first in KEYWORDS -> rest = rest.subList(1, rest.size)
                 wrapper == null -> program = true
-                else -> rest = unwrap(name, rest.drop(1), wrapper, replaces)
+                else -> rest = unwrap(name, rest.subList(1, rest.size), wrapper, replaces).also { if (name !in DIRECT) direct = false }
             }
         }
-        return rest?.takeUnless { it.firstOrNull() in replaces }
+        val argv = rest?.takeUnless { it.firstOrNull() in replaces }
+        return Stripped(argv.takeUnless { runner }, direct, remote, if (runner) argv else null)
     }
+
+    /**
+     * A simple command without its wrappers: [argv] as [strip] gives it, whether all of them were [DIRECT], and
+     * whether a leading assignment's value holds a URL that isn't loopback ([remoteAssignment]: `U=https://… x`).
+     * [pastRunner]: when only a variable that runs a program made [argv] null ([setsRunner]), the program and
+     * arguments after it, so a fetching subcommand still counts (`HOME=/tmp npm install`).
+     */
+    class Stripped(val argv: List<String>?, val direct: Boolean, val remoteAssignment: Boolean = false, val pastRunner: List<String>? = null)
+
+    /** Wrappers that run the program as it is, with the same network. */
+    private val DIRECT = setOf("timeout", "nice", "time", "env", "nohup", "stdbuf", "ionice", "command", "builtin", "exec", "setsid")
 
     /** The words after [name]'s own options, or null when one of them isn't one Locus knows. */
     private fun unwrap(name: String, args: List<String>, wrapper: Wrapper, replaces: MutableSet<String>): List<String>? {
         val reader = OptionReader(wrapper)
         val read = reader.options(args)
         replaces += reader.replaces
-        val rest = read?.let { args.drop(it + wrapper.positional) }
+        val used = read?.plus(wrapper.positional)
+        val rest = used?.let { args.subList(it.coerceAtMost(args.size), args.size) }
         return when {
-            rest == null -> null
-            name == "command" && args.take(read).any { 'v' in it || 'V' in it } -> emptyList()
+            rest == null || args.subList(0, used.coerceAtMost(args.size)).any { ShellText.MARK in it } -> null
+            name == "command" && args.subList(0, read).any { 'v' in it || 'V' in it } -> emptyList()
             reader.shell && rest.isEmpty() -> null
             else -> rest
         }
@@ -177,9 +214,11 @@ internal object ShellWrappers {
         private fun short(a: String, next: String?): Int? {
             var used: Int? = 1
             var j = 1
+            // Index-based: the rest of the word is copied only for the letter that takes it, so a long bundle is linear.
             while (j < a.length) {
                 val c = a[j]
-                val rest = a.substring(j + 1)
+                val at = j
+                val rest by lazy { a.substring(at + 1) }
                 j = if (c in w.flags) j + 1 else a.length
                 when (c) {
                     in w.flags -> if (c in w.shell) shell = true

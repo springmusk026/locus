@@ -39,6 +39,8 @@ class GeminiChatModel(
     private val apiKey: String?,
     /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
     private val observer: ResponseObserver? = null,
+    /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) : ChatModel {
 
     override val format = ApiFormat.GEMINI
@@ -130,7 +132,7 @@ class GeminiChatModel(
      * the function-calling guide warns that recursive `$ref`s can make a declaration too complex to compile.
      */
     internal fun buildBody(request: ChatRequest, options: Options = initialOptions()): JsonObject = buildJsonObject {
-        put("contents", GeminiContents.of(request.messages))
+        put("contents", GeminiContents.of(request.messages, attachments))
         if (request.system.isNotBlank()) {
             putJsonObject("systemInstruction") { putJsonArray("parts") { add(buildJsonObject { put("text", request.system) }) } }
         }

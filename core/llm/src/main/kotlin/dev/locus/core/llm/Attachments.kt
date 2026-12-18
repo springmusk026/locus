@@ -1,7 +1,9 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.NoFollowFiles
 import dev.locus.core.model.Part
 import java.io.File
+import java.io.InputStream
 import java.util.Base64
 
 /** How an attachment is sent: inline image, inline PDF document, or a note pointing at the workspace file. */
@@ -29,12 +31,50 @@ fun toolImagesNotShown(images: List<Part.Attachment>): String? =
     if (images.isEmpty()) null
     else "[Not shown: ${images.joinToString("; ") { toolImageLabel(it) }}. This model can't see images in tool results.]"
 
-internal fun payload(a: Part.Attachment, allowPdf: Boolean): AttachmentPayload {
+/**
+ * Reads an attachment's bytes for a request. The app reads a file in the workspace through the workspace,
+ * so a link a Linux program put at its name, or a folder it swapped for one, is refused (#597;
+ * docs/design/linux-isolation.md, "Closing the read race"); without it, [NoFollow] still refuses a link at
+ * the file's own name.
+ */
+fun interface AttachmentReader {
+    /** [file]'s bytes, or null when it is over [max] bytes, gone, or mustn't be read; the attachment then goes as a note. */
+    fun read(file: File, max: Long): ByteArray?
+
+    companion object {
+        /** Opens the file with `O_NOFOLLOW` ([NoFollowFiles.opener]): a link at its own name is refused, folders on the way aren't checked. */
+        val NoFollow = AttachmentReader { file, max ->
+            runCatching { NoFollowFiles.opener.openRead(file.toPath()).use { readAtMost(it.input, max) } }.getOrNull()
+        }
+
+        /** At most [max] bytes from [input], or null when there are more. */
+        fun readAtMost(input: InputStream, max: Long): ByteArray? {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(BUFFER)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return out.toByteArray()
+                total += n
+                if (total > max) return null
+                out.write(buf, 0, n)
+            }
+        }
+
+        private const val BUFFER = 64 * 1024
+    }
+}
+
+internal fun payload(a: Part.Attachment, allowPdf: Boolean, reader: AttachmentReader): AttachmentPayload {
+    val image = a.mimeType in IMAGE_TYPES
+    val inlines = image || (allowPdf && a.mimeType == "application/pdf")
     val file = File(a.path)
-    val inline = file.isFile && file.length() <= MAX_INLINE_BYTES
+    // Read once, through [reader], capped: the size seen here may not be the size of what is opened.
+    val bytes = if (inlines && file.isFile && file.length() <= MAX_INLINE_BYTES) reader.read(file, MAX_INLINE_BYTES) else null
+    val base64 = bytes?.let { Base64.getEncoder().encodeToString(it) }
     return when {
-        inline && a.mimeType in IMAGE_TYPES -> AttachmentPayload.Image(a.mimeType, Base64.getEncoder().encodeToString(file.readBytes()))
-        inline && allowPdf && a.mimeType == "application/pdf" -> AttachmentPayload.Pdf(Base64.getEncoder().encodeToString(file.readBytes()))
-        else -> AttachmentPayload.Note(note(a))
+        base64 == null -> AttachmentPayload.Note(note(a))
+        image -> AttachmentPayload.Image(a.mimeType, base64)
+        else -> AttachmentPayload.Pdf(base64)
     }
 }

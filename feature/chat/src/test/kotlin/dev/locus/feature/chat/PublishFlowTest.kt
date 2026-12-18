@@ -42,6 +42,7 @@ class PublishFlowTest {
             keys,
             { vault },
         ),
+        dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
     )
 
     private val chat = PublishSource.Chat("c1", "Fix tests", "23 November 2026", listOf(ChatItem.User("u", "hello"), ChatItem.Assistant("a", "hi")))

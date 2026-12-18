@@ -32,7 +32,7 @@ internal object GeminiContents {
     /** The guide's dummy signature for calls the API didn't write. */
     const val SKIP_SIGNATURE = "skip_thought_signature_validator"
 
-    fun of(messages: List<Message>): JsonArray {
+    fun of(messages: List<Message>, reader: AttachmentReader = AttachmentReader.NoFollow): JsonArray {
         val apiIds = apiCallIds(messages)
         val wire = mutableListOf<Pair<String, MutableList<JsonElement>>>()
         fun append(role: String, parts: List<JsonElement>) {
@@ -42,8 +42,8 @@ internal object GeminiContents {
         }
         for (message in EmptyContent.sendable(messages)) {
             when (message.role) {
-                Role.USER -> append(USER, message.attachments.map(::attachmentPart) + message.parts.filterIsInstance<Part.Text>().filter { it.text.isNotBlank() }.map { textPart(it.text) })
-                Role.TOOL -> append(USER, toolParts(message.toolResults, apiIds))
+                Role.USER -> append(USER, message.attachments.map { attachmentPart(it, reader) } + message.parts.filterIsInstance<Part.Text>().filter { it.text.isNotBlank() }.map { textPart(it.text) })
+                Role.TOOL -> append(USER, toolParts(message.toolResults, apiIds, reader))
                 Role.ASSISTANT -> append(MODEL, rawParts(message) ?: rebuilt(message))
             }
         }
@@ -103,7 +103,7 @@ internal object GeminiContents {
         }
     }
 
-    private fun toolParts(results: List<Part.ToolResult>, apiIds: Map<String, String?>): List<JsonElement> {
+    private fun toolParts(results: List<Part.ToolResult>, apiIds: Map<String, String?>, reader: AttachmentReader): List<JsonElement> {
         val responses = results.map { result ->
             buildJsonObject {
                 putJsonObject("functionResponse") {
@@ -116,13 +116,13 @@ internal object GeminiContents {
         // view_image: a label naming the call, then its images (docs/design/view-image.md).
         val images = results.filter { it.images.isNotEmpty() }.flatMap { result ->
             listOf(textPart("Images from ${result.toolName} (call ${result.callId}): ${result.images.joinToString("; ") { toolImageLabel(it) }}")) +
-                result.images.map(::attachmentPart)
+                result.images.map { attachmentPart(it, reader) }
         }
         return responses + images
     }
 
-    /** An image or PDF inline (`inlineData`), else a note that names the workspace file. */
-    private fun attachmentPart(a: Part.Attachment): JsonObject = when (val p = payload(a, allowPdf = true)) {
+    /** An image or PDF inline (`inlineData`), read through [reader] (#597), else a note that names the workspace file. */
+    private fun attachmentPart(a: Part.Attachment, reader: AttachmentReader): JsonObject = when (val p = payload(a, allowPdf = true, reader)) {
         is AttachmentPayload.Image -> inline(p.mimeType, p.base64)
         is AttachmentPayload.Pdf -> inline("application/pdf", p.base64)
         is AttachmentPayload.Note -> textPart(p.text)

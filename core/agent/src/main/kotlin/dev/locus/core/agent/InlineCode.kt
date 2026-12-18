@@ -9,8 +9,9 @@ package dev.locus.core.agent
 internal object InlineCode {
     fun reach(name: String, args: List<String>): NetworkCommand.Reach? = NetworkCommand.UNREADABLE.takeIf {
         when (name) {
-            in AWKS -> args.joinToString(" ").let { text -> AWK_RUNS.any { it.containsMatchIn(text) } }
-            "sed", "gsed" -> sedScripts(args).any(SedScript::runsProgram)
+            in AWKS -> awk(args)
+            // `sed "$S"`: a variable's script isn't written down.
+            "sed", "gsed" -> sedScripts(args).any { ShellText.VAR in it || ShellText.MARK in it || SedScript.runsProgram(it) }
             "sqlite3", "sqlite" -> sqlite(args)
             in VIMS -> vim(name, args)
             else -> false
@@ -19,10 +20,86 @@ internal object InlineCode {
 
     private val AWKS = setOf("awk", "gawk", "mawk", "nawk")
 
-    /** awk text that runs a program: `system()`, a pipe to or from a string or command (`print | "sh"`, `"date" | getline`), loading an extension. */
-    private val AWK_RUNS = listOf(
-        Regex("system\\s*\\("), Regex("\\|&"), Regex("\\|\\s*getline"), Regex("\"\\s*\\|"), Regex("\\|\\s*\""),
-        Regex("printf?\\b[^;}\\n|]*+\\|(?!\\|)"), Regex("@load"), Regex("(^|\\s)(-l|--load)"),
+    /** The tools whose arguments are an inline program, read here. */
+    val NAMES: Set<String> get() = AWKS + VIMS + setOf("sed", "gsed", "sqlite3", "sqlite")
+
+    /**
+     * awk runs a program with `system()`, a pipe to or from a command (`print | "sh"`, `"date" | getline`,
+     * `|&`), or an extension it loads (`@load`), read by [AwkProgram]. An option Locus doesn't
+     * know (`-W…`, `-l`, a long option's abbreviation such as `--sourc`) or a program file (`-f`, `-E`,
+     * `-i` other than `inplace`) makes it a command Locus can't read.
+     */
+    private fun awk(args: List<String>): Boolean = awkPrograms(args)?.any(AwkProgram::runs) ?: true
+
+    /**
+     * awk's inline programs: each `-e` or `--source` value (attached or in the next word), or else its first
+     * plain word, after the options and their values (`-F'|'`, `-v x=1`, `-i inplace`). Null when an option
+     * isn't one Locus knows or a program comes from a file.
+     */
+    private fun awkPrograms(args: List<String>): List<String>? {
+        val reader = AwkReader(args)
+        while (reader.more()) reader.step()
+        return reader.programs.takeUnless { reader.unreadable }
+    }
+
+    /** Reads awk's arguments one option at a time. */
+    private class AwkReader(private val args: List<String>) {
+        val programs = mutableListOf<String>()
+        var unreadable = false
+        private var i = 0
+        private var plain = false
+
+        fun more() = !unreadable && !plain && i < args.size
+
+        fun step() {
+            val a = args[i]
+            when {
+                a == "--" -> program(args.getOrNull(i + 1)).also { plain = true }
+                !a.startsWith("-") || a == "-" -> program(a).also { plain = true }
+                a.startsWith("--") -> long(a)
+                else -> short(a)
+            }
+        }
+
+        /** The first plain word is the program unless `-e` or `--source` gave one. */
+        private fun program(a: String?) {
+            if (programs.isEmpty()) programs += a.orEmpty()
+        }
+
+        private fun long(a: String) {
+            val name = a.substringBefore('=')
+            val value = if ('=' in a) a.substringAfter('=') else args.getOrNull(i + 1)
+            i += if ('=' in a || name in AWK_LONG_FLAGS) 1 else 2
+            when (name) {
+                "--source" -> programs += value.orEmpty()
+                "--include" -> unreadable = value != "inplace"
+                in AWK_LONG_VALUED, in AWK_LONG_FLAGS -> Unit
+                else -> unreadable = true
+            }
+        }
+
+        /** A bundle of short options: flags, then at most one letter whose value is the rest of the word or the next one. */
+        private fun short(a: String) {
+            val at = a.drop(1).indexOfFirst { it !in AWK_FLAGS } + 1
+            val letter = a.getOrNull(at).takeIf { at > 0 }
+            val rest = a.substring((at + 1).coerceAtMost(a.length))
+            val value = rest.ifEmpty { args.getOrNull(i + 1) }
+            i += if (letter != null && rest.isEmpty()) 2 else 1
+            when (letter) {
+                null, 'F', 'v' -> Unit
+                'e' -> programs += value.orEmpty()
+                'i' -> unreadable = value != "inplace"
+                else -> unreadable = true
+            }
+        }
+    }
+
+    /** gawk's short options without a value. */
+    private const val AWK_FLAGS = "bcCgnNOPrsStVMh"
+    private val AWK_LONG_VALUED = setOf("--field-separator", "--assign")
+    private val AWK_LONG_FLAGS = setOf(
+        "--posix", "--traditional", "--compat", "--re-interval", "--characters-as-bytes", "--sandbox", "--use-lc-numeric", "--version", "--help",
+        "--copyright", "--non-decimal-data", "--bignum", "--optimize", "--no-optimize", "--lint-old", "--gen-pot",
     )
 
     /**
