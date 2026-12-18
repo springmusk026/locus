@@ -345,11 +345,7 @@ private fun FullScreenArtifact(
     onPublish: (() -> Unit)? = null,
 ) {
     val slot = ArtifactPreviews.slot
-    var claimed by remember { mutableStateOf(false) }
-    LaunchedEffect(ownerId) {
-        slot.claim(ownerId) { }
-        claimed = true
-    }
+    val claimed = holdLiveSlot(slot, ownerId)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -384,6 +380,22 @@ private fun FullScreenArtifact(
             }
         }
     }
+}
+
+/**
+ * Takes [slot] for [ownerId] while this is in composition and gives it up when it leaves (#572), also
+ * when that isn't through a dismiss: a rotation recreates the card with a new instance, and a slot left
+ * to the old owner kept every new card from drawing itself on arrival. Returns whether it was taken.
+ */
+@Composable
+internal fun holdLiveSlot(slot: ArtifactLiveSlot, ownerId: String): Boolean {
+    var claimed by remember { mutableStateOf(false) }
+    DisposableEffect(slot, ownerId) {
+        slot.claim(ownerId) { }
+        claimed = true
+        onDispose { slot.release(ownerId) }
+    }
+    return claimed
 }
 
 @Composable

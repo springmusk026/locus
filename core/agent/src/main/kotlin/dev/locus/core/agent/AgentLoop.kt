@@ -946,7 +946,7 @@ class AgentLoop(
     /** A reply without calls: the before-finishing rules or the completion check may send the agent back (null), else the run ends. */
     private suspend fun FlowCollector<AgentEvent>.answered(s: StepRun, turn: AssistantTurn, replied: Boolean): Outcome? = with(s) {
         // Not finished ([OutputLimit]): a paused turn goes back as it is; a cut-off answer is asked to go on.
-        if (turn.stopReason == StopReason.PAUSE_TURN || turn.stopReason == StopReason.MAX_TOKENS) return unfinished(s, turn)
+        if (OutputLimit.unfinished(turn)) return unfinished(s, turn)
         // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
         if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
             if (runBeforeFinish(conversation.id, transcript, taint)) return null
@@ -2779,8 +2779,11 @@ class AgentLoop(
 
         suspend fun covers(policy: ToolPolicy, tool: Tool, args: JsonObject): Boolean = when (setup.mode) {
             ReviewerMode.OFF -> false
-            ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK
-            ReviewerMode.REVIEW_ALL_BUT_READS -> policy == ToolPolicy.ASK || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
+            // No reviewer to ask: an Ask call asks as with review off; only what review would have let run unasked
+            // comes to the user ([NoReviewer]).
+            ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer
+            ReviewerMode.REVIEW_ALL_BUT_READS ->
+                (policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer) || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
         }
 
         suspend fun check(

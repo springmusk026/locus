@@ -195,7 +195,11 @@ class ScheduledRun @Inject constructor(
             // The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
             val eventNote = event?.let { e ->
                 val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
-                EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()))
+                // A row that runs has a detail only when Locus wrote what its check left out (TriggerEngine); it goes outside the markers.
+                // Only before any run was recorded on it: setRun puts the run's own summary there, which isn't Locus's text.
+                val ran = e.decision == TriggerDecision.FIRED.name || e.decision == TriggerDecision.TEST.name
+                val locusNote = e.detail.takeIf { ran && e.conversationId == null && e.outcome == null }
+                EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()), locusNote)
             }
             val notes = listOfNotNull(note, fromApp?.let { ModeNote.external(it, textFromApp = false) }, eventNote)
             // Its outward calls (an email, a calendar event, a new file) wait in Needs you under this task (docs/design/needs-you.md).

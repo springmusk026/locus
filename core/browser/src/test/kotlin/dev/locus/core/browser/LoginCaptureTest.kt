@@ -104,4 +104,29 @@ class LoginCaptureTest {
         val s = LoginScrubber(listOf("abc", "pass-1234", "pass-1234-long"))
         assertEquals("abc ${LoginScrubber.HIDDEN} ${LoginScrubber.HIDDEN}", s.scrub("abc pass-1234-long pass-1234"))
     }
+
+    // #571: JSON.parse(__locus.seal(0)).k gave any page script the secret the login report was checked against.
+    @Test
+    fun theLoginReportUsesASecretNothingOnTheHelperReturns() {
+        val source = java.io.File("src/main/assets/locus-agent.js").readText()
+        assertTrue("'${LoginCapture.SECRET_PLACEHOLDER}'" in source)
+        val seal = source.lines().single { "L.seal = function" in it }
+        assertFalse("LOGIN_SECRET" in seal)
+        val report = source.lines().single { "nativePrompt.call(window, '${LoginCapture.MARK}'" in it }
+        assertTrue("+ LOGIN_SECRET," in report)
+        // Only the report and the declaration name it: no function on __locus hands it out.
+        assertEquals(2, Regex("\\bLOGIN_SECRET\\b").findAll(source.substringAfter("var LOGIN_SECRET")).count())
+        // The sealed answers' secret doesn't pass the login check.
+        assertNull(LoginCapture.read(LoginCapture.MARK + secret, """{"u":"x","p":"y"}""", "https://shop.example/", "https://shop.example/", tabSecret = "f".repeat(32)))
+    }
+
+    // #571: uploaded bytes sat in __locus.jobs, which the page can read.
+    @Test
+    fun uploadBytesStayPrivateToTheHelper() {
+        val source = java.io.File("src/main/assets/locus-agent.js").readText()
+        val upload = source.substringAfter("L.fileStart = function").substringBefore("// Whether `text` is visible")
+        assertFalse("L.jobs" in upload)
+        assertTrue("uploads[" in upload)
+        assertTrue("L.fileDrop = function" in source)
+    }
 }
