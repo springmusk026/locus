@@ -304,4 +304,5 @@
     <string name="tasks_test_matched">La prueba coincidió: “%1$s” está empezando.</string>
     <string name="tasks_test_matched_failed">La prueba coincidió, pero Locus no pudo iniciar la ejecución.</string>
     <string name="tasks_test_recorded">La prueba se registró: %1$s.</string>
+    <string name="tasks_reminder_number_field">%1$s … %2$s</string>
 </resources>

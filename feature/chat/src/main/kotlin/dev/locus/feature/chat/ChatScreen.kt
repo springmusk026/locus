@@ -59,7 +59,9 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -149,6 +151,7 @@ import dev.locus.core.designsystem.hasSettingsAction
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.levelColor
+import dev.locus.feature.chat.voice.hiddenUnderVoice
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -312,6 +315,7 @@ fun ChatRoute(
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // "Continue in Locus" on an imported archive: a new chat whose first message (a draft the user sends) names this one.
     val continueDraft = state.importedFrom?.let { stringResource(R.string.chat_imported_continue_draft, state.title, it.displayName, conversationId) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hiddenUnderVoice(voiceOpen)) {
     ChatScreen(
         waiting = waiting,
         onOpenWaiting = { id -> onOpenChat(id, null) },
@@ -387,6 +391,7 @@ fun ChatRoute(
         draftEvent = draftEvent,
         onDraftEvent = rememberDraftEvents(viewModel, onOpenMovedDraft),
     )
+    }
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
             state = state,
@@ -2113,7 +2118,7 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
         modifier.fillMaxSize().padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
     ) {
-        Text(stringResource(if (temporary) R.string.chat_screen_temporary_title else R.string.chat_screen_welcome), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.entrance(0))
+        Text(stringResource(if (temporary) R.string.chat_screen_temporary_title else R.string.chat_screen_welcome), style = LocusType.screenTitle, modifier = Modifier.entrance(0))
         SupportingText(
             stringResource(if (temporary) R.string.chat_screen_temporary_body else R.string.chat_screen_welcome_body),
             Modifier.padding(bottom = Spacing.md).entrance(1),
@@ -2164,8 +2169,8 @@ internal fun UserBubble(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SentAttachments(attachments)
         picked?.let { PickedElementChip(it) }
-        if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
+        if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (text.isNotBlank()) {
             Surface(
                 color = if (midTask) MaterialTheme.colorScheme.primaryContainer.copy(alpha = Emphasis.muted) else MaterialTheme.colorScheme.primaryContainer,
@@ -2175,9 +2180,20 @@ internal fun UserBubble(
             ) {
                 // Long-press for actions; history is append-only, so "edit" adds a branch beside this message.
                 Box {
+                    // Long-press only: a tap does nothing, so TalkBack isn't offered one ("double-tap to
+                    // activate" on a message that then ignores it); its long-press action opens the menu.
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    val actionsLabel = stringResource(R.string.chat_screen_message_actions)
                     Text(
                         text,
-                        Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = stringResource(R.string.chat_screen_message_actions))
+                        Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures(onLongPress = {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    menu = true
+                                })
+                            }
+                            .semantics { onLongClick(actionsLabel) { menu = true; true } }
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
                         style = if (midTask) LocusType.rowSupporting else LocusType.rowTitle,
                     )
@@ -2721,7 +2737,7 @@ private fun TokensSheet(tokens: ChatTokens, provider: ChatProvider?, canCompact:
         val fraction = tokens.fraction
         SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(compactCount(tokens.context.toLong()), style = MaterialTheme.typography.headlineMedium)
+            Text(compactCount(tokens.context.toLong()), style = LocusType.figure)
             SupportingText(
                 tokens.window?.let { stringResource(R.string.chat_tokens_of_window, compactCount(it.toLong())) } ?: stringResource(R.string.chat_tokens_unit),
                 Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),

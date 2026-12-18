@@ -17,7 +17,9 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 
 ## Design
 
-**The model step.** Once a model is saved, the bottom bar offers **Quick start** (filled, the primary action) and **Continue full setup** (text button). A line under "Your models" says what Quick start skips and where it goes. Without a model, the step looks as before ("Set up a model to continue").
+**The model step.** Once a model is saved, the bottom bar offers **Quick start** (filled, the primary action) and **Continue full setup** (text button). A line under "Your models" says what Quick start skips and where it goes. Without a model, the bottom button reads "Set up a model to continue" and stays off, and the top bar's skip action says **Skip for now** (the other optional steps say Skip): the step can be left, and the Done step and Home's "Connect a model" card say where to add one later (#556).
+
+**The Done step's rows.** A row for something not set up opens the place that sets it up, and back returns to Done: Model opens Settings → Models, Linux the Workspace, Machines Settings → SSH machines, and Integrations Settings → Integrations (#556).
 
 **Quick start** stores the skipped steps that aren't already done in `AppSettings.setupLater` (identity unless persona files exist, Linux unless it's installed or can't run on this phone, SSH unless a machine is saved, connectors unless a key or connector is), then marks onboarding done and opens Home. Home, not a new chat: the first setup card is in view next to the ask bar, so the user sees at once where the rest went.
 

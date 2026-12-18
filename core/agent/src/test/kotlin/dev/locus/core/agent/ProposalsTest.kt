@@ -153,6 +153,20 @@ class ProposalsTest {
     }
 
     @Test
+    fun `a call the on-device adapter rebuilt becomes a proposal that says so, never a run`() = runTest {
+        // docs/design/taint.md, "Repaired on-device tool calls" (#441): the user still decides, with the reason shown.
+        val send = Fake("email_send")
+        val sink = Sink()
+        val turn = calls("email_send" to args).let { it.copy(repairedCallIds = setOf(it.toolCalls.single().id)) }
+        val store = run(turn, listOf(send), sink, policy = ToolPolicy.ALLOW)
+        assertEquals(0, send.runs)
+        val draft = sink.drafts.single()
+        assertTrue(ApprovalFlag.MUST_CONFIRM in draft.flags)
+        assertTrue("Rebuilt call" in draft.reason.orEmpty(), draft.reason)
+        assertEquals(ApprovalDecision.PROPOSED, store.audit.single().decision)
+    }
+
+    @Test
     fun `tools that aren't proposable are still refused, and nothing is recorded`() = runTest {
         val deploy = Fake("netlify_deploy")
         val sink = Sink()

@@ -77,9 +77,12 @@ class ProjectRepository @Inject constructor(
         return entity.toModel()
     }
 
-    /** Marks the project as just used, so it sorts first. */
+    /**
+     * Marks the project as just used, so it sorts first. One update of its time (#567): an edit saved meanwhile isn't
+     * reverted, and a project deleted meanwhile isn't brought back.
+     */
     suspend fun touch(id: String) {
-        projects.get(id)?.let { projects.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
+        projects.touch(id, System.currentTimeMillis())
     }
 
     /** Saves everything but the folder, which is fixed. Takes effect for new chats. */
