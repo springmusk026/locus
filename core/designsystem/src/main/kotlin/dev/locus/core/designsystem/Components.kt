@@ -226,6 +226,9 @@ fun GroupDivider(inset: Dp = Spacing.lg) {
  *
  * With [enabled] false the row can't be tapped, TalkBack says it's disabled, and its content fades
  * to [Emphasis.disabled].
+ *
+ * With [selected] the row's item is the one open beside the list ([ListDetailPanes]): the row sits on the
+ * scheme's secondary container, clipped by the card it's in, and TalkBack says it's selected.
  */
 @Composable
 fun ListRow(
@@ -239,7 +242,8 @@ fun ListRow(
     meta: (@Composable () -> Unit)? = null,
     titleMaxLines: Int = 1,
     enabled: Boolean = true,
-) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled)
+    selected: Boolean = false,
+) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled, selected)
 
 /** [ListRow] with a styled title: a command in [InlineCode] ([codeSpans]). */
 @Composable
@@ -254,11 +258,14 @@ fun ListRow(
     meta: (@Composable () -> Unit)? = null,
     titleMaxLines: Int = 1,
     enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = Sizes.row)
+            // The row's item is open beside the list: washed, and TalkBack says "selected". Other rows say nothing.
+            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer).semantics { this.selected = true } else Modifier)
             .then(
                 when {
                     onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)

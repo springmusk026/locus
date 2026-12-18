@@ -17,6 +17,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.model.Conversation
@@ -160,10 +161,13 @@ fun UnifiedChatRoute(
     }
 }
 
-/** The gate's own states: a spinner while the chat is looked up, or that it's gone with Back. */
+/**
+ * The gate's own states: a spinner while the chat is looked up, or that it's gone with Back. Beside home's list
+ * ([LocalDetailPane]) there is no back arrow, as in a chat's header; the gone chat's Back closes it there.
+ */
 @Composable
 internal fun ChatGateState(kind: ChatKind, onBack: () -> Unit) {
-    LocusScreen(title = "", onBack = onBack) { padding ->
+    LocusScreen(title = "", onBack = if (LocalDetailPane.current) null else onBack) { padding ->
         if (kind == ChatKind.MISSING) {
             ErrorState(
                 stringResource(R.string.external_gone_title),

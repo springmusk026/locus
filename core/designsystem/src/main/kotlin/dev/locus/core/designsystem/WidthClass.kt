@@ -3,13 +3,21 @@ package dev.locus.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -63,17 +71,34 @@ fun centringInset(available: Dp, max: Dp = Sizes.contentMax): Dp = ((available -
 @Suppress("CompositionLocalAllowlist") // Set by one layout, read by the chat's header; a parameter would cross every chat screen.
 val LocalDetailPane = staticCompositionLocalOf { false }
 
+/** One of [ListDetailPanes]' two panes. */
+enum class ListDetailPane { List, Detail }
+
 /**
  * A list and the item open from it side by side, where [windowTwoPane]: [list] at [Sizes.listPane] on the start
  * side, a hairline, then [detail] in the rest, with [LocalDetailPane] set.
+ *
+ * The soft keyboard lifts only the pane being typed in, the one that holds focus: the other pane's IME inset is
+ * consumed, so its `imePadding` (home's ask bar, a chat's dock) stays at the bottom. With focus in neither, neither
+ * is lifted. [typingIn] stands in for where focus is (screenshots, which have no keyboard); null in the app.
  */
 @Composable
-fun ListDetailPanes(list: @Composable () -> Unit, detail: @Composable () -> Unit, modifier: Modifier = Modifier) {
+fun ListDetailPanes(list: @Composable () -> Unit, detail: @Composable () -> Unit, modifier: Modifier = Modifier, typingIn: ListDetailPane? = null) {
+    var focused by remember { mutableStateOf<ListDetailPane?>(null) }
+    val typing = typingIn ?: focused
+    // Focus moving between panes may tell the one it left after the one it reached: only that pane's own loss clears it.
+    val onFocus = { pane: ListDetailPane, has: Boolean -> focused = if (has) pane else focused.takeUnless { it == pane } }
+    val ime = WindowInsets.ime
     Row(modifier.fillMaxSize()) {
-        Box(Modifier.width(Sizes.listPane).fillMaxHeight()) { list() }
+        Box(Modifier.width(Sizes.listPane).fillMaxHeight().keyboardPane(ListDetailPane.List, typing, ime, onFocus)) { list() }
         Box(Modifier.width(Stroke.hairline).fillMaxHeight().background(Locus.colors.hairline))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().keyboardPane(ListDetailPane.Detail, typing, ime, onFocus)) {
             CompositionLocalProvider(LocalDetailPane provides true) { detail() }
         }
     }
 }
+
+/** Tells [onFocus] when focus enters or leaves [pane], and keeps the keyboard's inset ([ime]) from it unless it's [typing]. */
+private fun Modifier.keyboardPane(pane: ListDetailPane, typing: ListDetailPane?, ime: WindowInsets, onFocus: (ListDetailPane, Boolean) -> Unit): Modifier =
+    onFocusChanged { onFocus(pane, it.hasFocus) }
+        .then(if (typing == pane) Modifier else Modifier.consumeWindowInsets(ime))

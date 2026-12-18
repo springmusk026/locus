@@ -155,4 +155,68 @@ class ListDetailScenesTest {
         assertFalse(sameScreen(scene(true, *stack), scene(true, ConversationsRoute, ChatRoute("a"), SettingsRoute())))
         assertFalse(sameScreen(scene(false, ConversationsRoute), scene(false, ConversationsRoute, ChatRoute("a"))))
     }
+
+    @Test
+    fun `home marks the chat open beside it, only while the two panes show`() {
+        assertEquals("a", ListDetail.openChatId(listOf(ConversationsRoute, ChatRoute("a")), twoPane = true))
+        assertEquals("a", ListDetail.openChatId(listOf(SettingsRoute(), ConversationsRoute, ChatRoute("a", focusMessageId = "m1")), twoPane = true))
+        // One screen at a time (a phone, a foldable, a phone in landscape): no row is marked.
+        assertNull(ListDetail.openChatId(listOf(ConversationsRoute, ChatRoute("a")), twoPane = false))
+        // Home alone, or a chat that isn't beside home (opened from Tasks, over another chat, under another screen).
+        assertNull(ListDetail.openChatId(listOf(ConversationsRoute), twoPane = true))
+        assertNull(ListDetail.openChatId(listOf(ConversationsRoute, TasksRoute, ChatRoute("a")), twoPane = true))
+        assertNull(ListDetail.openChatId(listOf(ConversationsRoute, ChatRoute("a"), ChatRoute("b")), twoPane = true))
+        assertNull(ListDetail.openChatId(listOf(ConversationsRoute, ChatRoute("a"), SettingsRoute()), twoPane = true))
+        assertNull(ListDetail.openChatId(emptyList(), twoPane = true))
+    }
+
+    @Test
+    fun `closing a chat from inside it pops it while it's on top`() {
+        var finished = 0
+        val backStack = mutableListOf<NavKey>(ConversationsRoute, ChatRoute("a", focusMessageId = "m1"))
+        AppNavigation.closeChat(backStack, "a") { finished++ }
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack)
+        assertEquals(0, finished)
+        // The legacy route of an agent chat closes the same way.
+        val legacy = mutableListOf<NavKey>(ConversationsRoute, ExternalChatRoute("x"))
+        AppNavigation.closeChat(legacy, "x") { finished++ }
+        assertEquals(listOf<NavKey>(ConversationsRoute), legacy)
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun `closing a chat that another chat replaced beside home changes nothing`() {
+        // An agent chat's delete ends after the user picked another chat on home (openFromHome replaced it).
+        val backStack = mutableListOf<NavKey>(ConversationsRoute, ChatRoute("a"))
+        AppNavigation.openFromHome(backStack, ChatRoute("b"), twoPane = true)
+        var finished = 0
+        AppNavigation.closeChat(backStack, "a") { finished++ }
+        assertEquals(listOf(ConversationsRoute, ChatRoute("b")), backStack)
+        // Another screen on top of it: that screen stays too.
+        val covered = mutableListOf(ConversationsRoute, ChatRoute("a"), SettingsRoute())
+        AppNavigation.closeChat(covered, "a") { finished++ }
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), SettingsRoute()), covered)
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun `closing a chat that's already closed never leaves the app`() {
+        // Deleted on home first (closeDeleted), then the chat's own delete ends: home alone stays.
+        val backStack = mutableListOf<NavKey>(ConversationsRoute, ChatRoute("a"))
+        AppNavigation.closeDeleted(backStack, setOf("a"))
+        var finished = 0
+        AppNavigation.closeChat(backStack, "a") { finished++ }
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack)
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun `closing the only screen's chat leaves the app, as back does`() {
+        // A chat opened with nothing under it: back from it closes the app, and so does closing it.
+        var finished = 0
+        val backStack = mutableListOf<NavKey>(ChatRoute("a"))
+        AppNavigation.closeChat(backStack, "a") { finished++ }
+        assertEquals(listOf<NavKey>(ChatRoute("a")), backStack)
+        assertEquals(1, finished)
+    }
 }

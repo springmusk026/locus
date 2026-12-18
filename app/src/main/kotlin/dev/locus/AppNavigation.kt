@@ -47,6 +47,17 @@ internal object AppNavigation {
         }
     }
 
+    /**
+     * What closes [conversationId]'s chat from inside it: its delete, the Back of a chat that's gone, declining its
+     * unlock beside home. It goes as back does only while it's the top entry; once another chat took its place
+     * beside home, another screen opened over it or it closed already, nothing moves, and the app never closes.
+     */
+    fun closeChat(backStack: MutableList<NavKey>, conversationId: String, finish: () -> Unit) {
+        val top = backStack.lastOrNull()
+        val open = (top as? ChatRoute)?.conversationId ?: (top as? ExternalChatRoute)?.chatId
+        if (open == conversationId) back(backStack, finish)
+    }
+
     /** A notification's chat, unless that chat is already on screen. */
     fun openChat(backStack: MutableList<NavKey>, conversationId: String) {
         if ((backStack.lastOrNull() as? ChatRoute)?.conversationId != conversationId) backStack.add(ChatRoute(conversationId))

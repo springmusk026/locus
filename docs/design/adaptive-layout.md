@@ -1,6 +1,6 @@
 # Adaptive layout: tablets, foldables and Chromebooks
 
-Status: built 2026-12-18 (#322). Not yet tried on a tablet, a foldable or a Chromebook. Code: `WidthClass.kt` and `Sizes` in `Tokens.kt` (core/designsystem), `ListDetailScenes.kt`, `PaneKeys.kt`, `AppNavigation.openFromHome` and `closeDeleted`, and `MainActivity` (app), `ChatPane.kt`, `ChatShortcut.kt` and `ChatFrame.kt` (feature/chat).
+Status: built 2026-12-18 (#322). Not yet tried on a tablet, a foldable or a Chromebook. Code: `WidthClass.kt` and `Sizes` in `Tokens.kt` (core/designsystem), `ListDetailScenes.kt`, `PaneKeys.kt`, `AppNavigation.openFromHome`, `closeDeleted` and `closeChat`, and `MainActivity` (app), `ChatLockGate` (core/ui), `ChatPane.kt`, `ChatShortcut.kt` and `ChatFrame.kt` (feature/chat).
 
 Before this, every screen was a phone column at most 840dp wide in the middle of the window, and home and a chat were never on screen together.
 
@@ -29,6 +29,10 @@ The layout is Nav3's own scene API, with no extra library: `ListDetailSceneStrat
 
 **Picking a chat on home** (a row, a search result, a Needs-you card, Start) goes through `AppNavigation.openFromHome`. Beside home at expanded width it replaces the chat that's open there, so picking chat after chat doesn't pile them up behind back. Picking the chat that's already open changes nothing. Everywhere else it opens on top, as before. Every other way into a chat (a notification, a shortcut, "Fix with …", Tasks, Library, Projects, a moved draft) still opens on top.
 
+**The open chat's row** on home, in All chats and in search results shows as selected: `ListRow(selected = true)`, on the scheme's secondary container inside its card, and TalkBack says "selected". `ListDetail.openChatId` picks it from the back stack: the top chat while it sits right above home and the two panes show. One screen at a time no row is marked and no row has a selected state, as before. While All chats is selecting chats, the checks show instead.
+
+**The soft keyboard lifts only the pane being typed in.** `ListDetailPanes` follows which pane holds focus and consumes the IME inset in the other (`consumeWindowInsets`), so typing in the chat lifts its composer while home's ask bar stays at the bottom, and the other way round. With focus in neither pane, neither is lifted. The dock's cap on its cards' height (`dockCardsMax`) still reads the keyboard's full height in both panes.
+
 **Deleting on home the chat open beside it** (its row menu, or a selection in All chats) closes it too (`AppNavigation.closeDeleted`), so the chat pane goes back to "Pick a chat" rather than saying the chat is gone. Home has no archive.
 
 **Rotation, folding and process death** keep the open chat: it's the top of the saved back stack. Going from two panes to one with `[Home, Chat]` on the stack shows the chat full screen; going back shows both again. Only the layout changes there, not the screen, so no page slides in (`sameScreen`, `pageMotionUnlessRelayout` in `MainActivity`'s transitions): the new layout shows at once.
@@ -37,7 +41,9 @@ The layout is Nav3's own scene API, with no extra library: `ListDetailSceneStrat
 
 - **System back and the predictive back gesture** leave the pair for the screen under home. The two-pane scene's previous entries are those under home, so the gesture previews that screen, and `NavDisplay` pops once for each of the two entries. With home at the bottom of the stack there's nothing to preview, and back leaves the app as it does from home alone. Back never leaves home with an empty chat pane.
 - **The chat pane has no back arrow** (`LocalDetailPane`, read by `ChatHeader`): the list it would return to is already on screen.
-- **What closes a chat from inside it** (a deleted agent chat, the Back button of a chat that's gone, declining a locked chat's unlock) still pops only the chat, and the empty pane shows beside home.
+- **What closes a chat from inside it** (a deleted agent chat, the Back button of a chat that's gone, declining a locked chat's unlock beside home) goes through `AppNavigation.closeChat`: it pops that chat only while it's the top entry, and the empty pane shows beside home. An agent chat's delete ends after the delete itself, so by then another chat may have taken its place beside home, or the chat closed already (deleted on home too); then nothing moves, and the app never closes. One screen at a time, with the chat on top, it is back as before, which leaves the app when the chat is the only screen.
+- **A chat that's gone** (deleted before it opened) has no back arrow beside home, as a chat's header has none; its Back button closes it.
+- **A locked chat beside home** asks to unlock as anywhere else. Cancelling the prompt closes the chat, so the pane goes back to "Pick a chat"; a failed attempt or a lockout keeps the lock screen with its Unlock button, home beside it. Its lock screen has no back arrow there. One screen at a time, a cancel keeps the lock screen and its back arrow, as before. A cancel here is Android's: the user backing out, and also the prompt timing out or being dismissed by the system.
 - Back inside either pane goes first to what that pane has open: All chats on home, an edit or the Aside switch in a chat.
 
 ## Width caps
@@ -65,11 +71,10 @@ Compose delivers keys to what has focus. With nothing focused (a row was just ta
 
 ## Screenshots
 
-`AdaptiveScreenshots` (feature/chat) renders the two panes with a chat and with the empty pane at 1280×800 (light and dark), a chat and home at 700dp, a chat pane at 1280dp showing the centred transcript, and the chat at 360dp. `ComponentScreenshots` renders `ListDetailPanes`. The wide sizes are `Variant.wide` in core/screenshot; `snap` still renders `Variant.phone` by default.
+`AdaptiveScreenshots` (feature/chat) renders the two panes with a chat, with the chat's row marked on home and with the empty pane at 1280×800 (light and dark), the two panes with the keyboard open in the chat (`FakeKeyboard` in core/screenshot hands the window an IME inset; `ListDetailPanes(typingIn = …)` stands in for focus), a chat and home at 700dp, a chat pane at 1280dp showing the centred transcript, and the chat at 360dp. `ComponentScreenshots` renders `ListDetailPanes` and a selected `ListRow` (`list-row-selected`). `ListDetailPanesTest` (core/designsystem) checks that the keyboard lifts only the focused pane and that only the open row is selected for TalkBack. The wide sizes are `Variant.wide` in core/screenshot; `snap` still renders `Variant.phone` by default.
 
 ## Not done
 
-- Home's list doesn't mark which chat is open beside it.
 - The navigation rail, and two panes for other lists (Projects, Tasks, Library, Settings).
 
 ## Try it on a tablet or Chromebook
@@ -80,4 +85,8 @@ Compose delivers keys to what has focus. With nothing focused (a row was just ta
 - [ ] Chromebook: resize the window across 840dp; the layout follows.
 - [ ] Ctrl+Enter sends once even when held, Enter makes a new line, Esc stops a running turn; beside home, Esc otherwise does nothing and Ctrl+K in the composer opens home's search.
 - [ ] Delete the open chat from home's row menu and from a selection: the empty pane shows.
-- [ ] Delete an agent chat from its menu while it's beside home: the empty pane shows, the app stays open.
+- [ ] Delete an agent chat from its menu while it's beside home: the empty pane shows, the app stays open. Pick another chat before the delete ends: that chat stays open.
+- [ ] The open chat's row on home and in All chats is highlighted, and TalkBack says "selected"; on a phone no row is.
+- [ ] Type in the chat: its composer rises with the keyboard, home's ask bar stays at the bottom; type in home's ask bar: only it rises.
+- [ ] Open a locked chat beside home and cancel the prompt: "Pick a chat" shows. On a phone, cancelling keeps the lock screen.
+- [ ] Open a deleted chat's link beside home: no back arrow, and Back shows "Pick a chat".
