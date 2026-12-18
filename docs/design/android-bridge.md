@@ -3,7 +3,7 @@
 Status: shipped in 0.1.5, *not yet tried on the phone*. Roadmap: [Recommended next #7](../ROADMAP.md#recommended-next-nov-2026) and "Ways in"; research: [product P1, P2, P4, P5, P8](../research/product-platform-2026.md#p-android-platform).
 
 Code:
-- Ways in: `app/src/main/res/xml/shortcuts.xml`, `app/.../LaunchActions.kt`, `AskTileService.kt`, `ProcessTextActivity` (Locus in the text-selection menu, [everyday tools](everyday-tools.md)), `ShareViewModel.kt`, `MainActivity.kt` and `AppIntents.kt` (handling, in that order: a notification's chat, a share, a launch action; the back-stack moves are in `AppNavigation.kt`, the screens' routes in `AppEntries.kt`); JVM tests in `app/src/test` (`WaysInTest`, `AskTileServiceTest`, `ShareViewModelTest`, `AppIntentsTest`, `AppNavigationTest`, `ScreenMovesTest`); `core/data/.../shortcuts/ChatShortcuts.kt` (dynamic and sharing shortcuts).
+- Ways in: `app/src/main/res/xml/shortcuts.xml`, `app/.../LaunchActions.kt`, `AskTileService.kt`, `VoiceTileService.kt`, `ProcessTextActivity` (Locus in the text-selection menu, [everyday tools](everyday-tools.md)), `ShareViewModel.kt`, `MainActivity.kt` and `AppIntents.kt` (handling, in that order: a notification's chat, a share, a launch action; the back-stack moves are in `AppNavigation.kt`, the screens' routes in `AppEntries.kt`); JVM tests in `app/src/test` (`WaysInTest`, `AskTileServiceTest`, `VoiceTileServiceTest`, `VoiceTileLockTest`, `ShareViewModelTest`, `AppIntentsTest`, `AppNavigationTest`, `ScreenMovesTest`); `core/data/.../shortcuts/ChatShortcuts.kt` (dynamic and sharing shortcuts).
 - Widget: `app/.../widget/LocusWidget.kt` (Glance UI and receiver), `LocusWidgetUpdater.kt`, `res/xml/locus_widget_info.xml`; `core/data/.../widget/WidgetFeed.kt` (state mapping and cleaning, tested in `WidgetFeedTest`).
 - Default assistant: the `AssistLocus` alias in the app manifest, `LaunchActions.resolve`; `DefaultAssistant` in `feature/settings/.../AutomationSettings.kt`.
 - Intent API: `app/.../AutomationActivity.kt`; `core/data/.../automation/` (`AutomationContract`, `AutomationRequest`, `AutomationAccess`, `AutomationBridge`); `ModeNote.external` (core/model); `Taint.sourcesIn` and `trustedUserMessages` (core/agent).
@@ -30,6 +30,8 @@ Locus: three static shortcuts (New chat, Voice, Workspace); pinned chats first, 
 - [Android 14 behaviour changes](https://developer.android.com/about/versions/14/behavior-changes-14): "`TileService#startActivityAndCollapse(Intent)` is deprecated and now throws an exception when called … use `startActivityAndCollapse(PendingIntent)`."
 
 Locus: `AskTileService`, an active tile that opens home with the ask bar focused, through an immutable `PendingIntent` on Android 14+, after `unlockAndRun` on a locked phone.
+
+`VoiceTileService` (**Talk to Locus**) is built the same way and sends the Voice shortcut's `LaunchActions.VOICE`, so it opens a new chat in voice mode through the same path, with no extras and no entry point of its own. It is always `STATE_INACTIVE`: it's a button, `STATE_ACTIVE` would read as "the microphone is on", and an unavailable tile can't be tapped, while a tap is how voice mode shows what's missing. The subtitle (Android 10+) is "Voice mode", or "Needs microphone" while `RECORD_AUDIO` isn't granted; voice mode asks for it when it opens, and MainActivity's `onResume` asks Android to redraw the tile (`requestListeningState`) so the line follows. With no model set up yet, the tap opens setup and the voice chat opens once setup is done (`AppIntents` waits, as for every launch action). With Lock Locus on, MainActivity's lock screen comes first. The icon is the Voice shortcut's microphone glyph without its green disc, since tile icons are tinted white.
 
 ### Text selection and share
 
@@ -93,6 +95,7 @@ Locus: an exported `AssistLocus` alias of MainActivity with the `ACTION_ASSIST` 
 | Add to home screen | A chat's menu (long-press or ⋮ on home and All chats; a coding agent's chat's top-bar ⋮) asks the launcher to pin that chat's shortcut; the launcher's own dialog confirms. Tap opens the chat. | `HomeShortcut.kt` (feature/chat), `ChatShortcuts.requestPin`, `PinnedChatSync` |
 | Direct Share | Each chat shortcut is a sharing shortcut (`dev.locus.category.SHARE_TO_CHAT`): sharing to it puts the text and files in that chat's composer. A chat that's gone, or one the share sheet doesn't offer now, falls back to a new chat. | `ShareViewModel`, `ChatShortcutPlan.shareTarget` |
 | Quick settings tile **Ask Locus** | Home with the ask bar focused and the keyboard up. | `AskTileService`, `LaunchActions.ASK` |
+| Quick settings tile **Talk to Locus** | A new chat with voice mode open, as the Voice shortcut. Subtitle "Needs microphone" until the microphone is allowed. | `VoiceTileService`, `LaunchActions.VOICE` |
 | Text selection **Locus** | A sheet: Rewrite, Fix grammar, Shorter, Translate (result replaced, copied or shared), or Ask in a new chat (the selection as a new chat's draft). | `ProcessTextActivity`, `ShareViewModel` |
 | Home-screen **widget** | The status line, the next scheduled run while idle, the latest scheduled run (title, time and as much of its answer as fits) and an **Ask Locus** button (home with the ask bar focused). Tapping the status opens the waiting or working chat, otherwise Locus. | `LocusWidget`, `WidgetFeed` |
 | **Usage widget** | Today's spend or tokens, then today's tokens and requests, the last seven days and the running task's budget as it grows; a tap opens Insights. | `LocusUsageWidget`, `WidgetFeed.usage` |
@@ -284,6 +287,6 @@ Pictures also come in without the + sheet: pasted from the clipboard (long-press
 - A full `VoiceInteractionService` assistant (session over the current app, hotword); the assist gesture opening voice mode once that exists.
 - Widget: a lock-screen variant and generated previews (Android 15's `setWidgetPreview`).
 - A Tasker/Locale plugin (needs a token per configuration, see above).
-- `requestAddTileService` to offer the tile from inside Locus.
+- `requestAddTileService` to offer the tiles from inside Locus.
 - "Add to home screen" from a Locus chat's own top bar (it has no menu; see [Chats on the home screen](#chats-on-the-home-screen)).
 - AppFunctions, until callers outside Google's preview can use it.

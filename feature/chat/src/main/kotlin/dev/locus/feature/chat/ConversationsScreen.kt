@@ -151,6 +151,8 @@ fun ConversationsRoute(
     searchKey: Int = 0,
     /** Chats the user is deleting here: the app closes one that's open beside home. */
     onCloseChats: (Set<String>) -> Unit = {},
+    /** The chat open beside home in two panes, whose row is marked; null one screen at a time (docs/design/adaptive-layout.md). */
+    openChatId: String? = null,
     /** Settings → Agent identity, where the persona questionnaire lives (a Quick start setup card). */
     onOpenAgentIdentity: () -> Unit = {},
     /** Coding agents (docs/design/external-agents.md): Claude, Codex, Gemini and others in a chat. */
@@ -224,6 +226,7 @@ fun ConversationsRoute(
         askFocusKey = askFocusKey,
         askListenKey = askListenKey,
         searchKey = searchKey,
+        openChatId = openChatId,
         remoteModeUntil = remoteModeUntil,
         needsYou = needsYou,
         needsYouActions = needsYouActions,
@@ -373,6 +376,8 @@ internal fun ConversationsScreen(
     askListenKey: Int = 0,
     /** Each new value opens the chat search ([SearchOnKey]). */
     searchKey: Int = 0,
+    /** The chat open beside home in two panes: its row, on home and in All chats, is marked as selected. */
+    openChatId: String? = null,
     /** When Telegram remote mode switches off; null while it's off. */
     remoteModeUntil: Long? = null,
     /** Saved prompts in the ask bar (docs/design/saved-prompts.md); null where they aren't offered. */
@@ -412,6 +417,7 @@ internal fun ConversationsScreen(
         // Home's menu: All chats opens with this chat selected.
         select = { row -> selected = setOf(row.conversation.id); focusSearch = false; allChats = true },
         homeShortcut = actions.homeShortcut,
+        openId = openChatId,
     )
     val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
     val openSearch = { allChats = true; focusSearch = true; actions.onSearch("") }
@@ -922,6 +928,8 @@ private fun ConversationRowItem(
                     )
                     .semantics { onLongClick(label = longPressLabel) { longPress(); true } }
             },
+            // Beside home, the chat open in the other pane; while chats are being selected, their checks say what's what.
+            selected = active == null && actions.openId == row.conversation.id,
             leading = { if (selection?.selected == true) SelectedMark() else ChatLeading(row) },
             meta = {
                 val match = hit?.message

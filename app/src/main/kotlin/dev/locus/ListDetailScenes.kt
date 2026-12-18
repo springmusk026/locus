@@ -53,6 +53,15 @@ internal object ListDetail {
         roles.size >= 2 && roles.last() == PaneRole.Detail && roles[roles.lastIndex - 1] == PaneRole.List -> 2
         else -> null
     }
+
+    /**
+     * The chat open beside home in [backStack], for home to mark its row: the top chat while it sits right above
+     * home and the two panes show ([twoPane]); null otherwise, and always one screen at a time.
+     */
+    fun openChatId(backStack: List<NavKey>, twoPane: Boolean): String? {
+        val chat = backStack.lastOrNull() as? ChatRoute
+        return chat?.conversationId?.takeIf { twoPane && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute }
+    }
 }
 
 /**

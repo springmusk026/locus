@@ -1,9 +1,12 @@
 package dev.locus.feature.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import dev.locus.core.data.agent.RunState
+import dev.locus.core.designsystem.ListDetailPane
 import dev.locus.core.designsystem.ListDetailPanes
 import dev.locus.core.model.Conversation
+import dev.locus.core.screenshot.FakeKeyboard
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Variant
 import org.junit.Test
@@ -11,7 +14,8 @@ import org.junit.Test
 /**
  * Home and a chat on a foldable, a tablet and a Chromebook (docs/design/adaptive-layout.md): the list and the chat
  * side by side at expanded width, the empty chat pane before one is open, a chat at medium width, a chat pane wider
- * than the transcript's cap, and the same chat on a phone, which is as before.
+ * than the transcript's cap, and the same chat on a phone, which is as before. Beside home, the open chat's row is
+ * marked, and the keyboard lifts only the pane typed in.
  */
 class AdaptiveScreenshots : ScreenshotTest() {
 
@@ -42,7 +46,7 @@ class AdaptiveScreenshots : ScreenshotTest() {
     )
 
     @Composable
-    private fun Home() = ConversationsScreen(home, actions, composer = HomeComposer(Fx.settings), now = now)
+    private fun Home(openChatId: String? = null) = ConversationsScreen(home, actions, composer = HomeComposer(Fx.settings), now = now, openChatId = openChatId)
 
     @Composable
     private fun Chat() = ChatScreen(
@@ -64,6 +68,19 @@ class AdaptiveScreenshots : ScreenshotTest() {
     @Test
     fun listAndChat() = snap("adaptive-list-chat", variants = expanded) {
         ListDetailPanes(list = { Home() }, detail = { Chat() })
+    }
+
+    /** The chat open beside home: its row on home is marked as selected. */
+    @Test
+    fun listAndChatMarked() = snap("adaptive-list-chat-marked", variants = expanded) {
+        ListDetailPanes(list = { Home(openChatId = "c4") }, detail = { Chat() })
+    }
+
+    /** Typing in the chat: the keyboard lifts the chat's composer, and home's ask bar stays at the bottom. */
+    @Test
+    fun keyboardInChat() = snap("adaptive-keyboard-chat", variants = listOf(Variant.Light1280)) {
+        FakeKeyboard(300.dp)
+        ListDetailPanes(list = { Home(openChatId = "c4") }, detail = { Chat() }, typingIn = ListDetailPane.Detail)
     }
 
     /** Home alone at expanded width: the chat pane says what goes there. */

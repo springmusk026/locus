@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.lock.AppLock
+import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.model.DeviceAuthOutcome
 import kotlinx.coroutines.flow.first
 
@@ -31,10 +32,12 @@ class UnlockState internal constructor(val launcher: DeviceAuthLauncher, private
 
 /**
  * Asks for authentication on behalf of [appLock]: a success unlocks the session (Locus and every
- * locked chat) and then runs [onSucceeded]. The trip to Android's prompt doesn't count as leaving Locus.
+ * locked chat) and then runs [onSucceeded]; the user backing out of the prompt
+ * ([DeviceAuthOutcome.DECLINED]) runs [onCancel]. The trip to Android's prompt
+ * doesn't count as leaving Locus.
  */
 @Composable
-fun rememberUnlock(appLock: AppLock, prompt: String, onSucceeded: () -> Unit = {}): UnlockState {
+fun rememberUnlock(appLock: AppLock, prompt: String, onSucceeded: () -> Unit = {}, onCancel: () -> Unit = {}): UnlockState {
     val last = remember { mutableStateOf<DeviceAuthOutcome?>(null) }
     val launcher = rememberDeviceAuth(prompt, beforeLaunch = appLock::expectReturn) { result ->
         last.value = result
@@ -47,6 +50,10 @@ fun rememberUnlock(appLock: AppLock, prompt: String, onSucceeded: () -> Unit = {
             DeviceAuthOutcome.NO_CREDENTIAL -> {
                 appLock.returned()
                 appLock.refreshDeviceSecure()
+            }
+            DeviceAuthOutcome.DECLINED -> {
+                appLock.returned()
+                onCancel()
             }
             else -> appLock.returned()
         }
@@ -83,6 +90,11 @@ fun AppLockGate(appLock: AppLock, onBack: (() -> Unit)? = null, content: @Compos
  * A locked chat's screen, or the lock screen in front of it while this session hasn't been unlocked.
  * A chat that was open when the user locked it stays open until the session locks: the screen
  * remembers the session it was let into ([dev.locus.core.model.AppLockStatus.sessionKey]).
+ *
+ * Beside home's list ([LocalDetailPane]) the lock screen has no back arrow, as a chat's header has none
+ * there: the user cancelling the prompt closes the chat ([onBack]), so the pane goes back to "Pick a chat". A
+ * failed attempt or a lockout keeps the lock screen and its Unlock button, with the list beside it. One
+ * screen at a time, a cancel keeps the lock screen, and its back arrow is [onBack].
  */
 @Composable
 fun ChatLockGate(appLock: AppLock, conversationId: String, onBack: () -> Unit, content: @Composable () -> Unit) {
@@ -93,9 +105,16 @@ fun ChatLockGate(appLock: AppLock, conversationId: String, onBack: () -> Unit, c
         SideEffect { letIn = status.sessionKey }
         content()
     } else {
-        val unlock = rememberUnlock(appLock, stringResource(R.string.ui_lock_prompt_chat))
+        val besideList = LocalDetailPane.current
+        val unlock = rememberUnlock(appLock, stringResource(R.string.ui_lock_prompt_chat), onCancel = { if (besideList) onBack() })
         AutoPrompt(status.sessionKey + ":" + conversationId, unlock)
-        LockScreen(LockScreenKind.Chat, onUnlock = unlock.launcher::launch, busy = unlock.launcher.busy, outcome = unlock.outcome, onBack = onBack)
+        LockScreen(
+            LockScreenKind.Chat,
+            onUnlock = unlock.launcher::launch,
+            busy = unlock.launcher.busy,
+            outcome = unlock.outcome,
+            onBack = if (besideList) null else onBack,
+        )
     }
 }
 

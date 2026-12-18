@@ -2,7 +2,8 @@ package dev.locus.core.ondevice.gguf
 
 /**
  * The JNI side of llama.cpp (core/ondevice/src/main/cpp/locus_llama.cpp, built by tools/build-llama.sh).
- * Only [LlamaSession] calls these; one session's calls never overlap except [nativeCancel].
+ * Only [LlamaSession] calls these; one session's calls never overlap except [nativeCancel]. The state calls run
+ * under the same engine lock as generate (OnDeviceEngines.kvBegin and kvEnd).
  */
 internal object LlamaNative {
     @Volatile private var systemInfo: String? = null
@@ -32,6 +33,13 @@ internal object LlamaNative {
     @JvmStatic external fun nativeLoad(path: String, contextTokens: Int, threads: Int, batch: Int): Long
     @JvmStatic external fun nativeInfo(handle: Long): ByteArray
     @JvmStatic external fun nativeGenerate(handle: Long, request: ByteArray, maxTokens: Int, threads: Int, sink: Sink): ByteArray
+    /** Writes the KV cache (sequence 0) and the tokens it holds to [path]: the bytes written, 0 on failure. */
+    @JvmStatic external fun nativeSaveState(handle: Long, path: String): Long
+    /**
+     * Replaces the KV cache with the state in [path] (at most [maxTokens] tokens). False on any failure, with the
+     * cache then empty, so the next generate reads the whole prompt.
+     */
+    @JvmStatic external fun nativeLoadState(handle: Long, path: String, maxTokens: Int): Boolean
     @JvmStatic external fun nativeCancel(handle: Long)
     @JvmStatic external fun nativeFree(handle: Long)
 }

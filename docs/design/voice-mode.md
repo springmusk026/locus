@@ -12,9 +12,9 @@ Code:
 - `SpeechText.forVoice` (feature/chat): the reply as voice mode says it.
 - `ApprovalFlag` and `ApprovalRequest.flags` (core/agent `AgentLoop.kt`): why a call asks, set where approvals are made.
 - `VoiceSettings` (core/model), Settings → Voice (`feature/settings/.../VoiceSettingsPage.kt`).
-- Ways in: the mic's long-press and "Voice mode" in the composer's + sheet (`LocusComposer.kt`); the Voice launcher shortcut opens a new chat with `ChatRoute(voice = true)` (`MainActivity.kt`).
+- Ways in: the mic's long-press and "Voice mode" in the composer's + sheet (`LocusComposer.kt`); the Voice launcher shortcut and the **Talk to Locus** quick settings tile (`VoiceTileService`, the same `LaunchActions.VOICE`) open a new chat with `ChatRoute(voice = true)` (`MainActivity.kt`; [ways in](android-bridge.md#ways-in)).
 
-Tests: `VoiceSessionTest`, `VoiceApprovalsTest`, `VoiceViewTest`, `SpeechTextTest` (feature/chat); `AgentLoopTest` and `TaintTest` check the flags (core/agent).
+Tests: `VoiceSessionTest`, `VoiceApprovalsTest`, `VoiceViewTest`, `SpeechTextTest` (feature/chat); `VoiceTileServiceTest`, `VoiceTileLockTest` (app); `AgentLoopTest` and `TaintTest` check the flags (core/agent).
 
 ## Research (read 2026-11-02)
 
@@ -148,7 +148,7 @@ Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming A
 
 ## Phone checklist
 
-- [ ] Long-press the mic in a chat and use + → Voice mode: both open voice mode. The Voice launcher shortcut opens a new chat in voice mode.
+- [ ] Long-press the mic in a chat and use + → Voice mode: both open voice mode. The Voice launcher shortcut and the Talk to Locus tile open a new chat in voice mode.
 - [ ] First open asks for the microphone; "Not now" closes; refusing then shows "Allow in settings".
 - [ ] The engine line names on-device recognition on the S25 (Android 17).
 - [ ] Ask a question: partial text appears, the circle follows your voice, the reply is spoken without code or tables, and it listens again.

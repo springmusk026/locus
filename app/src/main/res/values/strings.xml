@@ -12,6 +12,10 @@
     <string name="shortcut_workspace">Workspace</string>
     <!-- Quick settings tile: at most 18 characters. -->
     <string name="tile_ask">Ask Locus</string>
+    <string name="tile_voice">Talk to Locus</string>
+    <!-- The voice tile's second line: ready, or the microphone isn't allowed yet (voice mode asks for it). -->
+    <string name="tile_voice_ready">Voice mode</string>
+    <string name="tile_voice_needs_mic">Needs microphone</string>
     <!-- The entry in other apps' text selection menu (ACTION_PROCESS_TEXT). -->
     <string name="process_text_label">Locus</string>
     <string name="automation_label">Locus automation</string>

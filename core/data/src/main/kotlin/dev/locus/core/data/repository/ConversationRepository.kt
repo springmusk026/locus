@@ -62,6 +62,8 @@ class ConversationRepository @Inject constructor(
     private val externalChats: dev.locus.core.database.ExternalAgentChatDao? = null,
     /** The window a new chat's prompt is sized for, from the model it starts on (see [ChatWindowRule]). */
     private val windowRule: ChatWindowRule = ChatWindowRule.Saved,
+    /** On-device KV caches saved per chat (docs/design/llamacpp.md): deleted with the chat, an edit or a rewind. Null in tests. */
+    private val kvCache: dev.locus.core.ondevice.OnDeviceKvCache? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -259,6 +261,8 @@ class ConversationRepository @Inject constructor(
             if (!appendLocus(message)) return message
         } else {
             writes.withLock { messages.insertAsLeaf(message.toEntity(parentId = messages.parentOf(replacing)), message.createdAt) }
+            // An edit: the saved on-device state covers the old message and what followed it.
+            forgetOnDeviceState(conversationId)
         }
         val conversation = conversations.get(conversationId)
         if (conversation != null && conversation.title == "New chat") {
@@ -460,6 +464,15 @@ class ConversationRepository @Inject constructor(
     suspend fun forgetDeleted(ids: Collection<String>) {
         settings.forgetChatApprovals(ids)
         forgetBrowserPages(ids)
+        kvCache?.forget(ids)
+    }
+
+    /**
+     * Deletes the on-device KV cache saved for [conversationId] (an edit or a rewind changed what it covers). Only
+     * time is at stake: llama.cpp keeps only the part of a saved cache that matches the new prompt.
+     */
+    suspend fun forgetOnDeviceState(conversationId: String) {
+        kvCache?.invalidate(conversationId)
     }
 
     /**

@@ -108,7 +108,7 @@ private fun LocusMark(modifier: Modifier = Modifier) {
 /** What the lock screen says after an attempt: nothing after a success or a cancel. */
 @StringRes
 fun lockMessage(outcome: DeviceAuthOutcome?): Int? = when (outcome) {
-    null, DeviceAuthOutcome.SUCCEEDED, DeviceAuthOutcome.CANCELLED -> null
+    null, DeviceAuthOutcome.SUCCEEDED, DeviceAuthOutcome.DECLINED, DeviceAuthOutcome.CANCELLED -> null
     DeviceAuthOutcome.LOCKOUT -> R.string.ui_lock_lockout
     DeviceAuthOutcome.LOCKOUT_PERMANENT -> R.string.ui_lock_lockout_permanent
     DeviceAuthOutcome.NO_CREDENTIAL -> R.string.ui_lock_no_credential

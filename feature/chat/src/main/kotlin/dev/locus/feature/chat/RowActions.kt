@@ -23,6 +23,8 @@ internal class RowActions(
     val select: ((ConversationRow) -> Unit)? = null,
     /** "Add to home screen" (docs/design/android-bridge.md); null where it isn't offered. */
     val homeShortcut: HomeShortcut? = null,
+    /** The chat open beside home in two panes, whose row shows as selected; null one screen at a time. */
+    val openId: String? = null,
 )
 
 /** A chat row's menu (long-press, or its ⋮): pin, add to the home screen, rename, lock, select and delete. [close] closes it. */
