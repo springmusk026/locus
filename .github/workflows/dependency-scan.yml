@@ -13,9 +13,8 @@ name: Dependency scan
 #   from a pull request, every existing finding would show as new there.
 # - `dependency-graph` submits the shipped runtime dependencies to GitHub's dependency graph each week.
 #   GitHub can't read Gradle builds statically, so without it Dependabot alerts and security updates
-#   see none of the Gradle dependencies. On pull requests the `lockfile` job generates the same graph
-#   from its own Gradle run (setup-gradle's dependency-graph mode), to check that it still works, rather
-#   than a third runner configuring the build again.
+#   see none of the Gradle dependencies. Pull requests only generate it, to check that it still works
+#   (`dependency-graph-check`, only when the gate below scans).
 #
 # On a pull request whose only build change is a *.gradle.kts line that can't change what ships (a test
 # dependency, a setting), tools/dependency_scan_gate.py skips the Gradle run and the scan: any new
@@ -75,16 +74,8 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # On a pull request this run also generates the dependency graph (what dependency-graph submits
-      # weekly) and fails if that breaks.
       - if: steps.gate.outputs.scan == 'true'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          dependency-graph: ${{ github.event_name == 'pull_request' && 'generate-and-upload' || 'disabled' }}
-          dependency-graph-continue-on-failure: false
-          dependency-graph-include-projects: '^:app$'
-          dependency-graph-include-configurations: '^releaseRuntimeClasspath$'
-          artifact-retention-days: 5
 
       - name: Write the release runtime lockfile
         if: steps.gate.outputs.scan == 'true'
@@ -115,8 +106,32 @@ jobs:
       fail-on-vuln: false
       upload-sarif: ${{ github.event_name != 'pull_request' }}
 
-  # Only the scheduled or manual run on main may write (permissions can't depend on the event); pull
-  # requests generate the same graph in the lockfile job.
+  # Two jobs because permissions can't depend on the event: only the scheduled or manual run on main
+  # may write. A pull request generates the graph with read-only access, to check that it still works;
+  # only when the gate says the PR can change what ships. (Generating it inside the lockfile job would
+  # put the graph plugin on the build classpath, which dependency verification rejects.)
+  dependency-graph-check:
+    needs: lockfile
+    if: github.event_name == 'pull_request' && needs.lockfile.outputs.scan == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          dependency-graph: generate-and-upload
+          dependency-graph-include-projects: '^:app$'
+          dependency-graph-include-configurations: '^releaseRuntimeClasspath$'
+          artifact-retention-days: 5
+
   dependency-graph:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

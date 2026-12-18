@@ -286,11 +286,10 @@ or a 3000-file PR. Any new artifact is also a change to
 | `lockfile` | `./gradlew -I gradle/osv/runtime-lockfile.init.gradle :app:writeOsvLockfile` writes `:app`'s `releaseRuntimeClasspath` (what the APK ships, every module resolved) as a Gradle lockfile |
 | `osv-scanner` | Google's reusable workflow scans that lockfile and `gradle/verification-metadata.xml`; the log has the table, the run has a SARIF artifact, and runs on main upload it to Security → Code scanning |
 | `dependency-graph` | Scheduled and manual runs submit the shipped runtime dependencies to GitHub's dependency graph (`gradle/actions/dependency-submission`) |
+| `dependency-graph-check` | PRs only, and only when the gate scans: generates that graph without submitting it, to check that it still works |
 
-On PRs the `lockfile` job's own Gradle run also generates that graph (setup-gradle's
-`dependency-graph: generate-and-upload`, failing if it breaks), to check that it still works. It used
-to be a third job, `dependency-graph-check`, that configured the whole build and resolved the same
-classpath again.
+(Generating the graph inside the `lockfile` job's own Gradle run was tried: setup-gradle's
+dependency-graph mode puts its plugin on the build classpath, and dependency verification rejects it.)
 
 Choices:
 
