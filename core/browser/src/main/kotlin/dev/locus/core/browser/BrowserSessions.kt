@@ -153,6 +153,9 @@ class BrowserSessions(
         entries[key]?.apply { tabs = 0; scope = null }
     }
 
+    /** Whether anything is kept for [key]. */
+    @Synchronized fun knows(key: String): Boolean = key in entries
+
     /** [key]'s conversation was deleted: nothing about it is kept, its download policy included (#338). */
     @Synchronized fun forget(key: String) {
         entries.remove(key)

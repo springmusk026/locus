@@ -147,12 +147,22 @@ data class ScheduledTask(
     val triggerCheckedAt: Long? = null,
     /** The [lastRunAt] the user has seen in Needs you; a later run's result is unread (docs/design/needs-you.md). */
     val lastSeenRunAt: Long? = null,
+    /**
+     * How many of its run chats it keeps: the newest ones the user never touched; 0 keeps all
+     * (docs/design/scheduled-runs.md, "Run chats").
+     */
+    val keepRuns: Int = KEEP_RUNS_DEFAULT,
 ) {
     /** Whether events start it, rather than a schedule. */
     val eventTriggered: Boolean get() = trigger != null
 
     /** Its latest run's result hasn't been opened or dismissed in Needs you yet. */
     val resultUnread: Boolean get() = lastRunAt != null && lastConversationId != null && (lastSeenRunAt == null || lastSeenRunAt < lastRunAt)
+
+    companion object {
+        /** [keepRuns] for a new task. */
+        const val KEEP_RUNS_DEFAULT = 50
+    }
 }
 
 /** How a scheduled task's run ended, shown in Tasks ("Last run failed"). Stored by name. */

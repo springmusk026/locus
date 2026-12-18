@@ -141,6 +141,38 @@ interface ConversationDao {
     @Query("UPDATE conversations SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String)
 
+    /**
+     * Names a scheduled or event-triggered run's new chat and marks it as task [taskId]'s run chat
+     * ([ConversationEntity.runOfTaskId]), in one statement.
+     */
+    @Query("UPDATE conversations SET title = :title, runOfTaskId = :taskId WHERE id = :id")
+    suspend fun nameRunChat(id: String, title: String, taskId: String)
+
+    /** The user touched run chat [id]: it is theirs now, never deleted by its task's retention. Returns the rows changed. */
+    @Query("UPDATE conversations SET runOfTaskId = NULL WHERE id = :id AND runOfTaskId IS NOT NULL")
+    suspend fun detachRun(id: String): Int
+
+    /** Task [taskId]'s run chats, newest first, with what retention decides on ([RUN_CHATS]). Read-only. */
+    @Query(RUN_CHATS)
+    suspend fun runChats(taskId: String): List<RunChatRow>
+
+    /** See [RUN_CHATS_STILL_PRUNABLE]. Read-only. */
+    @Query(RUN_CHATS_STILL_PRUNABLE)
+    suspend fun stillPrunable(taskId: String, ids: List<String>): List<String>
+
+    /**
+     * Deletes those of [ids] that are still task [taskId]'s untouched run chats ([stillPrunable]) with their helper
+     * chats, in one transaction: one change for every list watching `conversations`, however many go. Returns the
+     * chats deleted, helpers included.
+     */
+    @Transaction
+    suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> {
+        val roots = ids.distinct().chunked(RUN_CHAT_BATCH).flatMap { stillPrunable(taskId, it) }
+        val all = roots.flatMap { tree(it) }.distinct()
+        all.chunked(RUN_CHAT_BATCH).forEach { deleteAll(it) }
+        return all
+    }
+
     /** Renames the chat only while its title is still [expected]; returns the rows changed (0 or 1). */
     @Query("UPDATE conversations SET title = :title WHERE id = :id AND title = :expected")
     suspend fun renameIf(id: String, expected: String, title: String): Int
@@ -385,6 +417,10 @@ interface ScheduledTaskDao {
     @Query("UPDATE scheduled_tasks SET enabled = :enabled WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean): Int
 
+    /** How many run chats the task keeps ([ScheduledTaskEntity.keepRuns]; 0 keeps all). */
+    @Query("UPDATE scheduled_tasks SET keepRuns = :keepRuns WHERE id = :id")
+    suspend fun setKeepRuns(id: String, keepRuns: Int): Int
+
     /** Sets what starts the task (null: its schedule), leaving its run columns alone. A new trigger starts with no state. */
     @Query("UPDATE scheduled_tasks SET triggerJson = :triggerJson, triggerStateJson = NULL WHERE id = :id")
     suspend fun setTrigger(id: String, triggerJson: String?): Int
@@ -443,7 +479,44 @@ interface ScheduledTaskDao {
  */
 const val LIST_COLUMNS = "id, title, providerId, '' AS systemPrompt, createdAt, updatedAt, pinned, modelOverride, effort, planMode, " +
     "disabledTools, parentConversationId, parentCallId, agentType, agentStatus, hidden, activeLeafId, mcpFirst, projectId, " +
-    "projectMemory, toolDiscovery, chatOnly"
+    "projectMemory, toolDiscovery, chatOnly, runOfTaskId"
+
+/**
+ * One run chat of a task as retention sees it ([ConversationDao.runChats]): flags only, no message read.
+ * [userMessages] counts the user-role messages with words or files in them ([MessageEntity.searchText]), on every
+ * branch: a run writes one, its prompt; Locus's own notes (a completion check, a rule's result, an approved
+ * proposal's outcome) and compaction checkpoints have none. [waiting]: a proposal of it waits in Needs you (or is
+ * running). [inFlight]: a run writes to it now (a task's marker names it, or a turn in it hasn't ended).
+ */
+data class RunChatRow(val id: String, val pinned: Boolean, val userMessages: Int, val waiting: Boolean, val inFlight: Boolean)
+
+/** User-role messages with words or files in them that a run writes itself: its prompt ([RunChatRow.userMessages]). */
+const val RUN_OWN_USER_MESSAGES = 1
+
+private const val RUN_USER_MESSAGES = "(SELECT COUNT(*) FROM messages m WHERE m.conversationId = c.id AND m.role = 'USER' AND m.searchText IS NOT NULL)"
+private const val RUN_WAITING = "EXISTS (SELECT 1 FROM proposals p WHERE p.conversationId = c.id AND p.status IN ('PENDING', 'RUNNING') AND p.dismissed = 0)"
+private const val RUN_IN_FLIGHT = "(EXISTS (SELECT 1 FROM scheduled_tasks t WHERE t.runConversationId = c.id) " +
+    "OR EXISTS (SELECT 1 FROM task_runs r WHERE r.conversationId = c.id AND r.endedAt IS NULL))"
+
+/**
+ * Behind [ConversationDao.runChats]: task :taskId's run chats, newest first. Each flag is an indexed lookup
+ * (messages, proposals and task_runs by conversationId); no transcript is read.
+ */
+const val RUN_CHATS = "SELECT c.id AS id, c.pinned AS pinned, $RUN_USER_MESSAGES AS userMessages, $RUN_WAITING AS waiting, " +
+    "$RUN_IN_FLIGHT AS inFlight FROM conversations c WHERE c.runOfTaskId = :taskId AND c.parentConversationId IS NULL " +
+    "ORDER BY c.createdAt DESC, c.id DESC"
+
+/**
+ * Behind [ConversationDao.stillPrunable]: of [ids], the chats that are still task :taskId's untouched run chats, checked
+ * in the statement that comes right before their delete ([ConversationDao.deleteRunChats]): not pinned, not detached
+ * (sent in, renamed, locked), no reply of the user's stored, nothing waiting in Needs you, no run writing to them.
+ */
+const val RUN_CHATS_STILL_PRUNABLE = "SELECT c.id FROM conversations c WHERE c.id IN (:ids) AND c.runOfTaskId = :taskId " +
+    "AND c.parentConversationId IS NULL AND c.pinned = 0 AND $RUN_USER_MESSAGES <= $RUN_OWN_USER_MESSAGES " +
+    "AND NOT $RUN_WAITING AND NOT $RUN_IN_FLIGHT"
+
+/** How many ids one statement of [ConversationDao.deleteRunChats] takes, well under SQLite's bound-variable limit. */
+const val RUN_CHAT_BATCH = 500
 
 /** [ConversationDao.observeListed]; a constant so its SQL is tested on a real SQLite. */
 const val OBSERVE_LISTED = "SELECT $LIST_COLUMNS FROM conversations WHERE hidden = 0 OR (agentType = 'external-agent' " +

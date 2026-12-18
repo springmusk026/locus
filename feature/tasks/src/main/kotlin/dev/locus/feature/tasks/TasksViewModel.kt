@@ -11,6 +11,7 @@ import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.mailboxReadable
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.tasks.KeepRuns
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.triggers.CalendarReader
@@ -125,6 +126,8 @@ data class TaskDraft(
     val firstRunAt: Int? = null,
     /** A template that reads today's calendar (the morning digest), so the sheet asks for calendar access. */
     val readsCalendar: Boolean = false,
+    /** How many run chats the task keeps ([ScheduledTask.keepRuns]): one of [KeepRuns.CHOICES], 0 for all. */
+    val keepRuns: Int = KeepRuns.DEFAULT,
 ) {
     /** The quiet hours as typed, or null when they're off or not times. */
     val quietHours: QuietHours? get() = if (!quietOn) null else QuietHours.parse(quietFrom)?.let { from -> QuietHours.parse(quietTo)?.let { QuietHours(from, it) } }
@@ -173,6 +176,7 @@ data class TaskDraft(
                 quietTo = trigger?.quietHours?.let { QuietHours.clock(it.endMinute) } ?: "07:00",
                 hasToken = hasToken,
                 firstRunAt = timeOfDay,
+                keepRuns = task.keepRuns,
             )
         }
 
@@ -220,13 +224,13 @@ data class TaskDraft(
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
-    const val SIZE = 17
+    const val SIZE = 18
 
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
-        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar,
+        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -245,6 +249,7 @@ internal object TaskDraftState {
         clearToken = v[14] as Boolean,
         firstRunAt = (v[15] as Int).takeIf { it >= 0 },
         readsCalendar = v[16] as Boolean,
+        keepRuns = v[17] as Int,
     )
 }
 
@@ -396,12 +401,12 @@ class TasksViewModel @Inject constructor(
     fun create(draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
         val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, ZonedDateTime.now(zone())) } ?: 0 else 0
-        repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null })
+        repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns)
     }
 
     fun update(id: String, draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_save)) {
         // The time of day as the sheet has it: the repository moves the task only when it differs from the one it runs at.
-        check(repository.update(id, draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, draft.toTrigger, draft.tokenToSave, draft.firstRunAt)) { "gone" }
+        check(repository.update(id, draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, draft.toTrigger, draft.tokenToSave, draft.firstRunAt, draft.keepRuns)) { "gone" }
     }
 
     fun setEnabled(id: String, enabled: Boolean) = mutate(UiText.Res(if (enabled) R.string.tasks_failure_turn_on else R.string.tasks_failure_pause)) {

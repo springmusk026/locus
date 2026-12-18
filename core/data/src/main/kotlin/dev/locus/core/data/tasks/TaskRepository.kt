@@ -79,6 +79,8 @@ class TaskRepository(
         token: String? = null,
         firstRunDelayMillis: Long = 0,
         firstRunMinuteOfDay: Int? = null,
+        /** How many run chats it keeps ([ScheduledTask.keepRuns]; 0 keeps all). */
+        keepRuns: Int = ScheduledTask.KEEP_RUNS_DEFAULT,
     ): String {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val task = ScheduledTaskEntity(
@@ -97,6 +99,7 @@ class TaskRepository(
             batteryNotLow = conditions.batteryNotLow,
             triggerJson = trigger?.toJson(),
             triggerStateJson = trigger?.let(::initialState),
+            keepRuns = keepRuns.coerceAtLeast(KeepRuns.ALL),
         )
         if (trigger != null) setToken(task.id, token)
         dao.upsert(task)
@@ -123,6 +126,8 @@ class TaskRepository(
         trigger: TaskTrigger? = null,
         token: String? = null,
         timeOfDay: Int? = null,
+        /** How many run chats it keeps ([ScheduledTask.keepRuns]; 0 keeps all); null leaves it as it is. */
+        keepRuns: Int? = null,
     ): Boolean {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val old = dao.get(id) ?: return false
@@ -137,6 +142,8 @@ class TaskRepository(
         )
         // Column updates, not an upsert of the row read above: a run claiming the task meanwhile keeps its marker.
         if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return false
+        // Applied after the task's next run, and at the next start-up (RunRetention).
+        keepRuns?.let { dao.setKeepRuns(id, it.coerceAtLeast(KeepRuns.ALL)) }
         // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
         val json = trigger?.toJson()
         val changed = json != old.triggerJson
@@ -411,6 +418,7 @@ internal fun ScheduledTaskEntity.toModel(): ScheduledTask {
         lastConversationId = lastConversationId,
         trigger = TaskTrigger.fromJson(triggerJson),
         lastSeenRunAt = lastSeenRunAt,
+        keepRuns = keepRuns,
     )
     if (task.trigger == null) return task
     val state = TriggerState.fromJson(triggerStateJson)

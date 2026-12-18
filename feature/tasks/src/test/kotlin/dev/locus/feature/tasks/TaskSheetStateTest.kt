@@ -23,7 +23,7 @@ class TaskSheetStateTest {
                 title = "Backup alerts", prompt = "Say what failed.\nAnd why.", intervalMinutes = 90, mode = StartMode.EVENT,
                 trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab", contains = "backup", minPriority = 4),
                 apps = "com.example.a, com.example.b", quietOn = true, quietFrom = "23:00", quietTo = "06:30",
-                token = "tk_secret", hasToken = true, clearToken = false, firstRunAt = 7 * 60 + 30,
+                token = "tk_secret", hasToken = true, clearToken = false, firstRunAt = 7 * 60 + 30, keepRuns = 200,
             ),
         )
         drafts.forEach { draft ->

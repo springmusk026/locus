@@ -69,6 +69,14 @@
     <string name="tasks_sheet_wifi_subtitle">Not on mobile data or another metered network.</string>
     <string name="tasks_sheet_battery_title">When the battery isn\'t low</string>
     <string name="tasks_sheet_battery_subtitle">Skips the time Android shows its low-battery warning.</string>
+    <string name="tasks_sheet_keep_runs">Keep task run chats</string>
+    <string name="tasks_sheet_keep_runs_last">Last %1$d</string>
+    <string name="tasks_sheet_keep_runs_all">All</string>
+    <plurals name="tasks_sheet_keep_runs_note">
+        <item quantity="one">Keeps the last %1$d run chat. Chats you reply to are kept.</item>
+        <item quantity="other">Keeps the last %1$d run chats. Chats you reply to are kept.</item>
+    </plurals>
+    <string name="tasks_sheet_keep_runs_note_all">Keeps every run chat.</string>
 
     <!-- Event triggers -->
     <string name="tasks_trigger_source_calendar">Calendar</string>
