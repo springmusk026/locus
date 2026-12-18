@@ -29,6 +29,13 @@ import dev.locus.core.llm.DeviceConditions
 import dev.locus.core.model.PowerPolicy
 import dev.locus.core.model.isGgufModel
 import dev.locus.core.ondevice.gguf.GgufChatModel
+import dev.locus.core.ondevice.gguf.GgufKvTurns
+import dev.locus.core.ondevice.gguf.KvKey
+import dev.locus.core.ondevice.gguf.KvOwner
+import dev.locus.core.ondevice.gguf.KvPrefix
+import dev.locus.core.ondevice.gguf.KvTurn
+import dev.locus.core.ondevice.gguf.KvTurnEnd
+import dev.locus.core.ondevice.gguf.NativeLlamaState
 import dev.locus.core.ondevice.gguf.GgufModel
 import dev.locus.core.ondevice.gguf.GgufModels
 import dev.locus.core.ondevice.gguf.GgufWire
@@ -91,6 +98,8 @@ class OnDeviceEngines @Inject constructor(
     val crashGuard: NativeCrashGuard,
     /** Reads attached photos for a request; the app's reads the workspace through the workspace, never through a link (#597). */
     internal val attachments: dev.locus.core.llm.AttachmentReader,
+    /** llama.cpp KV caches saved per chat, so a reopened GGUF chat doesn't read its whole transcript again. */
+    private val kvCache: OnDeviceKvCache = OnDeviceKvCache(context),
 ) {
     private val lock = Mutex()
     private var loaded: LoadedEngine? = null
@@ -103,7 +112,12 @@ class OnDeviceEngines @Inject constructor(
 
     /** A GGUF model loaded in llama.cpp: [handle] is the native session (locus_llama.cpp). */
     /** [parallelCalls]: whether its template can show a reply with several calls ([GgufWire.Info.supportsParallelToolCalls]). */
-    private class LoadedLlama(val modelId: String, val handle: Long, val parallelCalls: Boolean = true)
+    private class LoadedLlama(val modelId: String, val handle: Long, val parallelCalls: Boolean = true) {
+        /** Which chat its KV cache holds ([GgufKvTurns]). */
+        val kv = KvOwner()
+    }
+
+    private val kvTurns = GgufKvTurns(kvCache::storeOrNull, NativeLlamaState)
 
     private var llama: LoadedLlama? = null
 
@@ -192,6 +206,40 @@ class OnDeviceEngines @Inject constructor(
             block(gguf.model(modelId) ?: model, current.handle)
         } finally {
             tracker.busy(false)
+        }
+    }
+
+    /**
+     * Before a GGUF turn, with [lock] held: restores the chat's saved KV cache when the session holds another's
+     * (docs/design/llamacpp.md, "KV cache across reopen"). Null when [handle] isn't the loaded session.
+     */
+    internal fun kvBegin(model: GgufModel, handle: Long, request: ChatRequest, withTools: Boolean): KvTurn? {
+        val owner = llama?.takeIf { it.handle == handle }?.kv ?: return null
+        return runCatching { kvBeginFor(owner, model, handle, request, withTools) }
+            .onFailure { android.util.Log.w(TAG, "KV cache restore failed", it) }.getOrNull()
+    }
+
+    private fun kvBeginFor(owner: KvOwner, model: GgufModel, handle: Long, request: ChatRequest, withTools: Boolean): KvTurn {
+        val key = request.chatId?.let { id ->
+            val file = gguf.file(model)
+            KvKey(id, file.absolutePath, file.length(), file.lastModified(), model.contextTokens, LLAMA_BATCH)
+        }
+        val prefix = if (key == null) emptyList() else KvPrefix.of(request, withTools)
+        return kvTurns.begin(owner, handle, key, prefix, GgufKvTurns.backOff(conditions.state.value))
+    }
+
+    /**
+     * After a finished GGUF turn: saves its KV cache when it's worth it, in the background once the reply is out.
+     * The save takes [lock], so it never overlaps a generate, and is dropped if the model was unloaded meanwhile.
+     */
+    internal fun kvEnd(turn: KvTurn?, end: KvTurnEnd) {
+        if (turn == null || !kvTurns.end(turn, end, GgufKvTurns.backOff(conditions.state.value))) return
+        background.launch(Dispatchers.IO) {
+            lock.withLock {
+                // Memory or heat may have turned while the reply finished or another turn held the lock.
+                if (llama?.kv !== turn.owner || GgufKvTurns.backOff(conditions.state.value)) return@withLock
+                runCatching { kvTurns.save(turn, end.cachedTokens) }.onFailure { android.util.Log.w(TAG, "KV cache save failed", it) }
+            }
         }
     }
 

@@ -232,6 +232,43 @@ Two cases fall back to a full prefill:
   llama-server.
 - **A cancelled prefill.**
 
+### KV cache across reopen (#327)
+
+The KV cache lives in the loaded session, so a chat opened again after the model was unloaded (idle,
+another model, a restart) used to read its whole transcript before the first token: tens of seconds
+on a long chat. Now each chat's cache is saved to disk after a turn and loaded back on its next turn.
+
+- **Bridge**: `nativeSaveState` writes sequence 0 with `Session::cached` as its tokens
+  (`llama_state_seq_save_file`). `nativeLoadState` replaces sequence 0 with a saved state
+  (`llama_state_seq_load_file`) and makes its tokens `Session::cached`. A load that fails, or whose
+  positions don't match its token count, leaves the cache empty. Both run under the engine lock, like
+  generate.
+- **Correctness**: generate's prefix check is unchanged. After a load it keeps the tokens that match
+  the new prompt and reads only the rest. A state that holds some other transcript can only cost time.
+- **Which chat**: `ChatRequest.chatId`, set by the agent loop for the chat's own run (not helpers,
+  summaries or one-off prompts). Each loaded session tracks which chat its cache holds
+  (`KvOwner`). A turn loads from disk only when the session holds another chat, a helper prompt, or a
+  cache an unfinished turn may have cleared.
+- **Files** (`GgufKvCache`): `noBackupFilesDir/gguf-kv/`, one state and one sidecar per chat, named
+  by a hash of the chat id. The sidecar holds the key and fingerprints of the request's tools and
+  messages (`KvPrefix`). The key is the chat, the model file (path, size, modification time), the
+  context and batch size, and a format version that names the llama.cpp release. A state is loaded only
+  on an exact key match whose tools and system prompt also match, and whose file is the size that was
+  written. Any mismatch deletes it.
+- **When it's saved**: after a reply that ended on its own or at the output cap, has no tool calls
+  (the next step would wait for the save; the step that ends the run is saved), and holds at least
+  256 tokens. It runs in the background once the reply is out, and is skipped if another turn ran in
+  the meantime. Nothing is saved or loaded while memory is short or the phone is at critical heat,
+  and nothing is saved with less than the cap plus 256 MB free.
+- **Cap**: 512 MB for all states together. The least recently used (saved or loaded) are deleted
+  first, and a state over the cap on its own isn't kept.
+- **Invalidation**: a chat's state is deleted when the chat is deleted (with its helpers and temporary
+  chats, `ConversationRepository.forgetDeleted`), when a message is edited, and when the chat is
+  rewound. A save already under way for a deleted chat is dropped. At start only states of another
+  format version, half-written pairs and scratch files are removed. States of a deleted model age out.
+- **Fallback**: a missing or damaged file, a key mismatch, a failed load, or a library built without
+  these calls all mean the turn reads the transcript in full, as before.
+
 ## Memory and thermal limits
 
 ### Memory
