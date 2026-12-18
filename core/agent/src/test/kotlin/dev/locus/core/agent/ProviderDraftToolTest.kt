@@ -77,6 +77,17 @@ class ProviderDraftToolTest {
     }
 
     @Test
+    fun `gemini_native drafts Gemini's own API at its default address, and gemini keeps the compatible one`() = runTest {
+        val store = Store()
+        val tool = ProviderDraftTool(store)
+        tool.execute(args(name = "Gemini", api = "gemini_native", url = null))
+        tool.execute(args(name = "Gemini compat", api = "gemini", url = null))
+        assertEquals(listOf(ProviderDraftApi.GEMINI_NATIVE, ProviderDraftApi.GEMINI), store.saved.map { it.api })
+        assertEquals("https://generativelanguage.googleapis.com/v1beta", store.saved[0].baseUrl)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/openai", store.saved[1].baseUrl)
+    }
+
+    @Test
     fun `a key argument is refused with the reason, and nothing is saved`() = runTest {
         val store = Store()
         val tool = ProviderDraftTool(store)

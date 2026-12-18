@@ -20,7 +20,9 @@ enum class ProviderDraftApi(
     OPENAI_RESPONSES("openai_responses", "OpenAI Responses", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1"),
     OPENAI_CHAT("openai_chat", "OpenAI-compatible (Chat Completions)", ApiFormat.OPENAI_CHAT, null),
     OPENROUTER("openrouter", "OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1"),
+    /** Kept as it was, so drafts saved with it (by name) and models that pass `gemini` still mean the compatible endpoint. */
     GEMINI("gemini", "Gemini (OpenAI-compatible)", ApiFormat.OPENAI_CHAT, "https://generativelanguage.googleapis.com/v1beta/openai"),
+    GEMINI_NATIVE("gemini_native", "Gemini API (generateContent)", ApiFormat.GEMINI, GEMINI_BASE_URL),
     ;
 
     companion object {

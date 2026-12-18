@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * What Locus sent for one model request, scrubbed ([SecretScrubber]) and split into the sections the
  * viewer shows. Built from the request body the adapter produces, so it reads like the wire format
- * (Anthropic content blocks, Chat Completions messages, Responses input items) rather than Locus's own
+ * (Anthropic content blocks, Chat Completions messages, Responses input items, Gemini contents) rather than Locus's own
  * model. Credentials never appear: they travel in headers, which are not part of the body at all.
  */
 data class SentView(
@@ -123,30 +123,8 @@ data class SentView(
             reportedUsage: dev.locus.core.model.TokenUsage? = null,
         ): SentView {
             val clean = scrubber.scrub(body) as JsonObject
-            val system: String
-            val messages: List<SentMessage>
-            var leadChars = 0
-            when (format) {
-                ApiFormat.ANTHROPIC_MESSAGES -> {
-                    system = anthropicSystem(clean["system"])
-                    messages = clean.array("messages").map(::anthropicMessage)
-                }
-                ApiFormat.OPENAI_CHAT -> {
-                    val all = clean.array("messages")
-                    system = all.filter { it.str("role") == "system" }.joinToString("\n\n") { contentText(it["content"]) }
-                    messages = all.filter { it.str("role") != "system" }.map(::chatMessage)
-                }
-                else -> {
-                    // On GPT-6.2 and later the system prompt is the first input item, a developer message, instead
-                    // of `instructions` (SystemPlacement in core/llm): shown as the system prompt all the same.
-                    val input = clean.array("input")
-                    val lead = input.firstOrNull()?.takeIf { clean["instructions"] == null && it.str("role") == "developer" }
-                    system = clean.str("instructions") ?: lead?.let { contentText(it["content"]) }.orEmpty()
-                    messages = responsesMessages(if (lead != null) input.drop(1) else input)
-                    if (lead != null) leadChars = lead.toString().length
-                }
-            }
-            val tools = flattenTools(clean.array("tools"))
+            val (system, messages, leadChars) = sections(format, clean)
+            val tools = if (format == ApiFormat.GEMINI) GeminiSentView.tools(clean) else flattenTools(clean.array("tools"))
             val params = clean.filterKeys { it !in CONTENT_KEYS }.map { (k, v) -> k to (if (v is JsonPrimitive) v.content else v.toString()) }
             return SentView(
                 format = format,
@@ -160,13 +138,38 @@ data class SentView(
                 estimate = Estimate(
                     system = estimateTokens(system.length),
                     tools = estimateTokens(upFront(clean["tools"])?.toString()?.length ?: 0),
-                    messages = estimateTokens((((clean["messages"] ?: clean["input"])?.toString()?.length ?: 0) - leadChars).coerceAtLeast(0)),
+                    messages = estimateTokens((((clean["messages"] ?: clean["input"] ?: clean["contents"])?.toString()?.length ?: 0) - leadChars).coerceAtLeast(0)),
                 ),
                 reportedInputTokens = reportedInputTokens ?: reportedUsage?.input,
                 reportedUsage = reportedUsage,
                 cacheLifetime = cacheLifetimes(clean),
                 json = capped(pretty.encodeToString(JsonObject.serializer(), clean), MAX_COPY_CHARS, "cut for the clipboard"),
             )
+        }
+
+        /** The body's system prompt, its turns, and the length of an input item shown as the system prompt instead. */
+        private fun sections(format: ApiFormat, clean: JsonObject): Triple<String, List<SentMessage>, Int> = when (format) {
+            ApiFormat.ANTHROPIC_MESSAGES -> Triple(anthropicSystem(clean["system"]), clean.array("messages").map(::anthropicMessage), 0)
+            ApiFormat.GEMINI -> Triple(GeminiSentView.system(clean), GeminiSentView.messages(clean), 0)
+            ApiFormat.OPENAI_CHAT -> {
+                val all = clean.array("messages")
+                Triple(
+                    all.filter { it.str("role") == "system" }.joinToString("\n\n") { contentText(it["content"]) },
+                    all.filter { it.str("role") != "system" }.map(::chatMessage),
+                    0,
+                )
+            }
+            else -> {
+                // On GPT-6.2 and later the system prompt is the first input item, a developer message, instead
+                // of `instructions` (SystemPlacement in core/llm): shown as the system prompt all the same.
+                val input = clean.array("input")
+                val lead = input.firstOrNull()?.takeIf { clean["instructions"] == null && it.str("role") == "developer" }
+                Triple(
+                    clean.str("instructions") ?: lead?.let { contentText(it["content"]) }.orEmpty(),
+                    responsesMessages(if (lead != null) input.drop(1) else input),
+                    lead?.toString()?.length ?: 0,
+                )
+            }
         }
 
         /**
@@ -208,7 +211,7 @@ data class SentView(
             )
         }
 
-        private val CONTENT_KEYS = setOf("system", "messages", "input", "instructions", "tools")
+        private val CONTENT_KEYS = setOf("system", "messages", "input", "instructions", "tools", "systemInstruction", "contents")
 
         /** The lifetimes of [body]'s `cache_control` markers, in request order and without repeats; null when it has none. */
         internal fun cacheLifetimes(body: JsonElement): String? {

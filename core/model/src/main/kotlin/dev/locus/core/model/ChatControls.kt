@@ -29,6 +29,8 @@ enum class Effort(val label: String, val description: String) {
      * - Chat Completions `reasoning_effort` (OpenAI, Gemini's OpenAI-compatible endpoint) and OpenRouter's
      *   `reasoning.effort`: minimal / low / medium / high / xhigh here; the adapter fits it to what each host
      *   documents (Gemini tops out at `high`) and only sends it to [CHAT_EFFORT_HOSTS].
+     * - Gemini's own API: `thinkingConfig.thinkingLevel` (minimal / low / medium / high / xhigh) on Gemini 3 and 4,
+     *   a `thinkingBudget` on 2.5; the adapter fits the level to what each model takes (core/llm `GeminiThinking`).
      */
     fun wireValue(format: ApiFormat): String? = when (format) {
         ApiFormat.ANTHROPIC_MESSAGES -> when (this) {
@@ -44,7 +46,7 @@ enum class Effort(val label: String, val description: String) {
             HIGH -> "high"
             MAX -> "xhigh"
         }
-        ApiFormat.OPENAI_CHAT -> when (this) {
+        ApiFormat.OPENAI_CHAT, ApiFormat.GEMINI -> when (this) {
             OFF -> "minimal"
             LOW -> "low"
             MEDIUM -> "medium"
@@ -89,11 +91,31 @@ enum class Effort(val label: String, val description: String) {
                 ApiFormat.ANTHROPIC_MESSAGES -> if (MEDIUM_DEFAULT_CLAUDE.any { id == it || id.startsWith("$it-") }) MEDIUM else HIGH
                 ApiFormat.OPENAI_RESPONSES, ApiFormat.CHATGPT -> MEDIUM
                 ApiFormat.OPENAI_CHAT -> if (chatEffortHost(baseUrl) == "api.openai.com") MEDIUM else null
+                ApiFormat.GEMINI -> GEMINI_DEFAULTS.entries.firstOrNull { (prefix, _) -> id == prefix || id.startsWith("$prefix-") }?.value
                 ApiFormat.ON_DEVICE -> null
             }
         }
 
         private val MEDIUM_DEFAULT_CLAUDE = listOf("claude-opus-5-5", "claude-haiku-5-5")
+
+        /**
+         * Gemini's default thinking level per model, from the thinking guide's table
+         * (https://aistudio.google.com/docs/thinking.md?generate-content=true, "Controlling thinking"), read by
+         * prefix in this order, so `gemini-3.1-flash-lite-image` comes before `gemini-3.1-flash-lite`. Other models: unknown.
+         */
+        private val GEMINI_DEFAULTS: Map<String, Effort> = linkedMapOf(
+            "gemini-3.1-flash-lite-image" to OFF,
+            "gemini-3.5-flash-lite" to OFF,
+            "gemini-3.1-flash-lite" to OFF,
+            "gemini-3.1-pro-preview" to HIGH,
+            "gemini-3-flash-preview" to HIGH,
+            "gemini-3-pro-preview" to HIGH,
+            "gemini-4-hydrogen" to HIGH,
+            "gemini-3.8-flash" to MEDIUM,
+            "gemini-3.6-flash" to MEDIUM,
+            "gemini-4-carbon" to MEDIUM,
+            "gemini-4-neon" to HIGH,
+        )
 
         /** The level a provider's saved effort means: [fromWire] when set, else [modelDefault] (high when unknown). */
         fun ofProvider(value: String?, format: ApiFormat, baseUrl: String, model: String): Effort =

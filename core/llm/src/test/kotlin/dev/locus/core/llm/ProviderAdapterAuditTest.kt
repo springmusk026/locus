@@ -77,6 +77,19 @@ class ProviderAdapterAuditTest {
     }
 
     @Test
+    fun `a Kimi call replayed to Gemini keeps its id on the call and the result, with the dummy signature`() {
+        val gemini = GeminiChatModel(RecordingEngine(body = "").client, ProviderConfig("g", "Gemini", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "gemini-4-neon"), "k")
+        val contents = gemini.buildBody(ChatRequest("", kimiHistory, emptyList()))["contents"]!!.jsonArray
+        val call = contents[1].jsonObject["parts"]!!.jsonArray.single().jsonObject
+        assertEquals(kimiCall.id, call["functionCall"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals(GeminiContents.SKIP_SIGNATURE, call["thoughtSignature"]!!.jsonPrimitive.content)
+        val result = contents[2].jsonObject["parts"]!!.jsonArray.first().jsonObject["functionResponse"]!!.jsonObject
+        assertEquals(kimiCall.id, result["id"]!!.jsonPrimitive.content)
+        // The user's next words join the results' turn: roles alternate as Gemini expects.
+        assertEquals(listOf("user", "model", "user"), contents.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+    }
+
+    @Test
     fun `ids that already fit go as they are, and a replayed native turn with a foreign id is fitted the same way`() {
         val own = Part.ToolCall("toolu_01ABC", "read_file", "{}")
         val history = listOf(

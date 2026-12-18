@@ -46,12 +46,13 @@ class SecretScrubber(
     }
 
     private fun scrubObject(obj: JsonObject): JsonObject {
-        // Anthropic: {"type":"base64","media_type":"image/png","data":"…"}.
-        val base64Source = (obj["type"] as? JsonPrimitive)?.contentOrNull == "base64" && obj["data"] is JsonPrimitive
+        // Anthropic: {"type":"base64","media_type":"image/png","data":"…"}; Gemini's inlineData: {"mimeType":"image/png","data":"…"}.
+        val gemini = obj["mimeType"] is JsonPrimitive && obj["data"] is JsonPrimitive
+        val base64Source = gemini || ((obj["type"] as? JsonPrimitive)?.contentOrNull == "base64" && obj["data"] is JsonPrimitive)
         return JsonObject(
             obj.mapValues { (key, value) ->
                 if (base64Source && key == "data") {
-                    val media = (obj["media_type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val media = (obj[if (gemini) "mimeType" else "media_type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                     JsonPrimitive(label(kindOf(media), decodedSize((value as JsonPrimitive).content)))
                 } else {
                     scrub(value)

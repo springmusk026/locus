@@ -301,7 +301,8 @@ object CapabilityRules {
     fun cachingOf(format: ApiFormat, baseUrl: String): CacheStyle {
         when (format) {
             ApiFormat.ANTHROPIC_MESSAGES -> return CacheStyle.EXPLICIT
-            ApiFormat.CHATGPT, ApiFormat.OPENAI_RESPONSES -> return CacheStyle.AUTOMATIC
+            // Gemini's implicit caching is on for 2.5 and later (docs/caching.md?generate-content=true).
+            ApiFormat.CHATGPT, ApiFormat.OPENAI_RESPONSES, ApiFormat.GEMINI -> return CacheStyle.AUTOMATIC
             ApiFormat.ON_DEVICE -> return CacheStyle.NONE
             ApiFormat.OPENAI_CHAT -> Unit
         }
