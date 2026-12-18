@@ -384,6 +384,6 @@
     <string name="data_auto_backup_folder_lost">Locus ya no puede abrir la carpeta de copias. Vuelve a elegirla en Ajustes → Copia de seguridad y restauración.</string>
     <string name="data_auto_backup_key_lost">La contraseña de copia guardada ya no se puede leer, así que las copias automáticas se detuvieron. Vuelve a escribirla en Ajustes → Copia de seguridad y restauración.</string>
     <string name="data_auto_backup_password_needed">No hay ninguna contraseña de copia guardada. Escríbela en Ajustes → Copia de seguridad y restauración.</string>
-    <string name="data_auto_backup_failed_text">No se pudo escribir la copia: %1$s</string>
-    <string name="data_auto_backup_failed_unknown">error desconocido</string>
+    <string name="data_auto_backup_failed_text">No se pudo escribir la última copia automática.</string>
+    <string name="data_auto_backup_key_unavailable">El almacén de claves del teléfono no estaba listo, así que la copia automática no se hizo. Locus lo intentará en la próxima copia.</string>
 </resources>

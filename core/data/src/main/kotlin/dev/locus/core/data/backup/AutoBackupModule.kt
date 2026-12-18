@@ -2,6 +2,7 @@ package dev.locus.core.data.backup
 
 import android.content.Context
 import android.net.Uri
+import androidx.work.WorkManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,7 +24,9 @@ internal object AutoBackupModule {
     @Singleton
     fun work(@ApplicationContext context: Context): AutoBackupWork = WorkManagerAutoBackupWork(context)
 
+    /** One runner, so its lock keeps the periodic job and Back up now from running at once. */
     @Provides
+    @Singleton
     fun runner(
         @ApplicationContext context: Context,
         store: AutoBackupStore,
@@ -36,8 +39,10 @@ internal object AutoBackupModule {
         // The manual backup's own code and format; base data only (no workspace, no saved keys).
         writer = { open, pw -> manager.get().backup(open, pw, BackupOptions()) { _, _ -> } },
         folders = { uri -> SafBackupFolder(context, Uri.parse(uri)) },
-        busy = { manager.get().let { it.busy() || it.runActive() } },
+        // A manual backup or a restore; agent runs don't stop it (the snapshot is VACUUM INTO, as for a manual backup).
+        busy = { manager.get().busy() },
         alerts = alerts,
+        stopSchedule = { WorkManager.getInstance(context).cancelUniqueWork(AutoBackupSchedule.WORK_NAME) },
     )
 
     @Provides

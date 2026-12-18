@@ -1639,7 +1639,10 @@
     <string name="settings_auto_backup_password_needed">No backup password is saved, so automatic backups stopped. Enter it again.</string>
     <string name="settings_auto_backup_reenter_title">Re-enter the backup password</string>
     <string name="settings_auto_backup_enter_password">Enter password</string>
-    <string name="settings_auto_backup_failed">The last automatic backup failed: %1$s</string>
+    <string name="settings_auto_backup_failed">The last automatic backup couldn\'t be written.</string>
+    <string name="settings_auto_backup_key_unavailable">The phone\'s key store wasn\'t ready, so the last automatic backup didn\'t run. Locus tries again at the next backup.</string>
+    <string name="settings_auto_backup_save_failed">Couldn\'t save the automatic backup settings. Try again.</string>
+    <string name="settings_auto_backup_notifications_off">Notifications are off for Locus, so a failed backup shows only here.</string>
     <string name="settings_auto_backup_folder_refused">Locus couldn\'t keep access to that folder. Pick another one.</string>
     <string name="settings_auto_backup_note">Automatic backups run while the phone charges and is idle. They use the same password-encrypted file as Back up now, and leave out the workspace and saved keys. The password is kept on this phone only, under its own key, and never goes into a backup.</string>
 </resources>

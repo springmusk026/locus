@@ -15,14 +15,14 @@ import dev.locus.core.model.AutoBackupOutcome
  */
 internal class AutoBackupNotifier(private val context: Context) : AutoBackupAlerts {
     override fun failed(outcome: AutoBackupOutcome, message: String?) {
-        runCatching { post(outcome, message) }
+        runCatching { post(outcome) }
     }
 
     override fun clear() {
         runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID) }
     }
 
-    private fun post(outcome: AutoBackupOutcome, message: String?) {
+    private fun post(outcome: AutoBackupOutcome) {
         val manager = NotificationManagerCompat.from(context)
         // False without POST_NOTIFICATIONS (Android 13+) or with Locus's notifications turned off.
         if (!manager.areNotificationsEnabled()) return
@@ -35,8 +35,9 @@ internal class AutoBackupNotifier(private val context: Context) : AutoBackupAler
             AutoBackupOutcome.FolderLost -> context.getString(R.string.data_auto_backup_folder_lost)
             AutoBackupOutcome.KeyLost -> context.getString(R.string.data_auto_backup_key_lost)
             AutoBackupOutcome.PasswordNeeded -> context.getString(R.string.data_auto_backup_password_needed)
-            AutoBackupOutcome.Failed, AutoBackupOutcome.Success ->
-                context.getString(R.string.data_auto_backup_failed_text, message ?: context.getString(R.string.data_auto_backup_failed_unknown))
+            AutoBackupOutcome.KeyUnavailable -> context.getString(R.string.data_auto_backup_key_unavailable)
+            // Only localized text here; the system's own detail (often English) is in Settings.
+            AutoBackupOutcome.Failed, AutoBackupOutcome.Success -> context.getString(R.string.data_auto_backup_failed_text)
         }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

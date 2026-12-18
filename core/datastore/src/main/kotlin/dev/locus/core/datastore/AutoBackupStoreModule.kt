@@ -38,6 +38,8 @@ internal class KeystoreAutoBackupKey(private val context: Context) : AutoBackupK
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS) }
     }
 
+    override fun exists(): Boolean? = runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(ALIAS) }.getOrNull()
+
     companion object {
         const val PREFS = "locus_auto_backup_tink"
         const val KEYSET_NAME = "locus_auto_backup_keyset"

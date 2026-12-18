@@ -30,6 +30,9 @@ interface AutoBackupPassword {
 
         /** A password is saved but can't be decrypted any more (the Keystore key or keyset is gone or changed). */
         data object KeyLost : Loaded
+
+        /** The key store failed for what looks like a passing reason (locked, busy); nothing is lost, try later. */
+        data object Unavailable : Loaded
     }
 }
 
@@ -40,10 +43,20 @@ interface AutoBackupKey {
 
     /** Throws the keyset and its Keystore key away, so [aead] makes a new one. */
     fun reset()
+
+    /** Whether the Keystore key still exists, or null when the Keystore couldn't answer. */
+    fun exists(): Boolean? = null
 }
 
 /** [AutoBackupPassword] in [file], encrypted with [key] and [AD] as associated data. */
-class StoredAutoBackupPassword(private val file: File, private val key: AutoBackupKey) : AutoBackupPassword {
+class StoredAutoBackupPassword internal constructor(
+    private val file: File,
+    private val key: AutoBackupKey,
+    /** What a failure to open the key means ([classifyKeyFailure]); tests pass their own. */
+    private val classify: (Throwable) -> KeyFailure,
+) : AutoBackupPassword {
+    constructor(file: File, key: AutoBackupKey) : this(file, key, ::classifyKeyFailure)
+
     @Synchronized
     override fun save(password: CharArray) {
         val plain = utf8(password)
@@ -60,20 +73,30 @@ class StoredAutoBackupPassword(private val file: File, private val key: AutoBack
     }
 
     /**
-     * Any failure to open the key or decrypt (GeneralSecurityException, KeyStoreException, ProviderException,
-     * IOException) or a plaintext that isn't UTF-8 is [AutoBackupPassword.Loaded.KeyLost], never a password.
+     * The saved password. A key that won't open is [AutoBackupPassword.Loaded.Unavailable] when the failure looks
+     * passing ([KeyFailure.TEMPORARY], or unknown while the Keystore key still exists), else
+     * [AutoBackupPassword.Loaded.KeyLost]. A key that opens but doesn't decrypt the file, or a plaintext that isn't
+     * UTF-8, is KeyLost: never a wrong password.
      */
     @Synchronized
     override fun load(): AutoBackupPassword.Loaded {
         if (!file.isFile) return AutoBackupPassword.Loaded.Missing
-        val plain = runCatching { key.aead().decrypt(file.readBytes(), AD) }.getOrNull()
-        return plain?.let { bytes ->
-            try {
-                runCatching<AutoBackupPassword.Loaded> { AutoBackupPassword.Loaded.Present(chars(bytes)) }.getOrDefault(AutoBackupPassword.Loaded.KeyLost)
-            } finally {
-                bytes.fill(0)
-            }
-        } ?: AutoBackupPassword.Loaded.KeyLost
+        return runCatching { key.aead() }.fold(onSuccess = ::decrypt, onFailure = ::openFailure)
+    }
+
+    private fun decrypt(aead: Aead): AutoBackupPassword.Loaded {
+        val plain = runCatching { aead.decrypt(file.readBytes(), AD) }.getOrNull() ?: return AutoBackupPassword.Loaded.KeyLost
+        try {
+            return runCatching<AutoBackupPassword.Loaded> { AutoBackupPassword.Loaded.Present(chars(plain)) }.getOrDefault(AutoBackupPassword.Loaded.KeyLost)
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    private fun openFailure(e: Throwable): AutoBackupPassword.Loaded = when (classify(e)) {
+        KeyFailure.TEMPORARY -> AutoBackupPassword.Loaded.Unavailable
+        KeyFailure.PERMANENT -> AutoBackupPassword.Loaded.KeyLost
+        KeyFailure.UNKNOWN -> if (runCatching { key.exists() }.getOrNull() == false) AutoBackupPassword.Loaded.KeyLost else AutoBackupPassword.Loaded.Unavailable
     }
 
     @Synchronized

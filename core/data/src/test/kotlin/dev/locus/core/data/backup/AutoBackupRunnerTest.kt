@@ -3,7 +3,9 @@ package dev.locus.core.data.backup
 import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -100,7 +102,9 @@ class AutoBackupRunnerTest {
         }
     }
 
-    private class Setup(val runner: AutoBackupRunner, val store: AutoBackupStore, val folder: DirFolder, val alerts: Alerts, val password: FakePassword)
+    private class Setup(val runner: AutoBackupRunner, val store: AutoBackupStore, val folder: DirFolder, val alerts: Alerts, val password: FakePassword) {
+        var stopped = 0
+    }
 
     private suspend fun setup(
         writer: BackupWriter? = null,
@@ -114,8 +118,9 @@ class AutoBackupRunnerTest {
         val folder = DirFolder(tmp.newFolder("backups"))
         val alerts = Alerts()
         val pw = FakePassword(password)
-        val runner = AutoBackupRunner(store, pw, writer ?: writer(sources()), { folder }, { busy }, alerts, clock)
-        return Setup(runner, store, folder, alerts, pw)
+        var setup: Setup? = null
+        val runner = AutoBackupRunner(store, pw, writer ?: writer(sources()), { folder }, { busy }, alerts, clock, stopSchedule = { setup!!.stopped++ })
+        return Setup(runner, store, folder, alerts, pw).also { setup = it }
     }
 
     @Test fun `writes a backup the restore code opens with the same password`() = runTest {
@@ -159,6 +164,8 @@ class AutoBackupRunnerTest {
         assertEquals(emptyList(), s.folder.dir.list()!!.toList())
         assertEquals(AutoBackupOutcome.KeyLost, s.store.current().lastOutcome)
         assertEquals(listOf(AutoBackupOutcome.KeyLost), s.alerts.failures)
+        // Stopped until the password is entered again: no daily re-notifying.
+        assertEquals(1, s.stopped)
     }
 
     @Test fun `no saved password writes nothing`() = runTest {
@@ -166,6 +173,64 @@ class AutoBackupRunnerTest {
         assertEquals(AutoBackupRun.Done, s.runner.run())
         assertEquals(emptyList(), s.folder.dir.list()!!.toList())
         assertEquals(AutoBackupOutcome.PasswordNeeded, s.store.current().lastOutcome)
+        assertEquals(1, s.stopped)
+    }
+
+    @Test fun `a key store that isn't ready is retried, then reported, never as a lost key`() = runTest {
+        val s = setup(password = { AutoBackupPassword.Loaded.Unavailable })
+        assertEquals(AutoBackupRun.Retry, s.runner.run(attempt = 0))
+        assertNull(s.store.current().lastOutcome)
+        assertEquals(AutoBackupRun.Done, s.runner.run(attempt = AutoBackupRunner.MAX_ATTEMPTS - 1))
+        assertEquals(AutoBackupOutcome.KeyUnavailable, s.store.current().lastOutcome)
+        assertEquals(listOf(AutoBackupOutcome.KeyUnavailable), s.alerts.failures)
+        assertEquals(0, s.stopped)
+        assertEquals(emptyList(), s.folder.dir.list()!!.toList())
+    }
+
+    @Test fun `the file being written is named in the store first, and a leftover from a dead process is deleted`() = runTest {
+        var seen: String? = null
+        var ref: Setup? = null
+        val base = writer(sources())
+        val s = setup(writer = { open, pw -> seen = ref!!.store.current().writing; base.write(open, pw) }).also { ref = it }
+        // A process died writing this one; a near-miss name in `writing` is never deleted.
+        File(s.folder.dir, "locus-auto-20251231-000000.locusbackup").writeText("half")
+        File(s.folder.dir, "locus-2025-12-31.locusbackup").writeText("manual")
+        s.store.update { it.copy(writing = "locus-auto-20251231-000000.locusbackup") }
+        s.runner.run()
+        assertEquals("locus-auto-20260101-000000.locusbackup", seen)
+        assertNull(s.store.current().writing)
+        assertEquals(listOf("locus-2025-12-31.locusbackup", "locus-auto-20260101-000000.locusbackup"), s.folder.dir.list()!!.sorted())
+        s.store.update { it.copy(writing = "locus-2025-12-31.locusbackup") }
+        s.runner.run()
+        assertTrue(File(s.folder.dir, "locus-2025-12-31.locusbackup").isFile)
+        assertNull(s.store.current().writing)
+    }
+
+    @Test fun `a failed write clears the name once its file is deleted`() = runTest {
+        val s = setup(writer = writer(sources(), fail = IOException("disk went away")))
+        s.runner.run(attempt = AutoBackupRunner.MAX_ATTEMPTS - 1)
+        assertNull(s.store.current().writing)
+        assertEquals(emptyList(), s.folder.dir.list()!!.toList())
+    }
+
+    @Test fun `the backup just written is kept even when a wrong clock dated another one later`() = runTest {
+        val s = setup(keep = 1)
+        File(s.folder.dir, "locus-auto-20990101-000000.locusbackup").writeText("from a wrong clock")
+        s.runner.run()
+        assertEquals(listOf("locus-auto-20260101-000000.locusbackup"), s.folder.dir.list()!!.toList())
+    }
+
+    @Test fun `a second run while one is writing returns Retry and writes nothing`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val base = writer(sources())
+        val s = setup(writer = { open, pw -> started.complete(Unit); gate.await(); base.write(open, pw) })
+        val first = async(Dispatchers.Default) { s.runner.run() }
+        started.await()
+        assertEquals(AutoBackupRun.Retry, s.runner.run())
+        gate.complete(Unit)
+        assertEquals(AutoBackupRun.Done, first.await())
+        assertEquals(listOf("locus-auto-20260101-000000.locusbackup"), s.folder.dir.list()!!.toList())
     }
 
     @Test fun `a folder Locus can't open any more is FolderLost, without retrying`() = runTest {

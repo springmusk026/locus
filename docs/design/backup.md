@@ -63,34 +63,47 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   `ExistingPeriodicWorkPolicy.UPDATE` when the interval changes and at every start (`LocusApplication`), and cancelled
   when turned off. Constraints: charging, device idle and storage not low. Back up now enqueues one `auto-backup-now`
   run of the same worker without the charging and idle conditions; the screen shows it running from WorkManager's
-  work info.
+  work info. Both run through one `AutoBackupRunner` (a singleton) whose lock lets only one run write at a time; a
+  second run returns "retry" to WorkManager.
 - **What's in it.** `BackupManager.backup` with the default options: base data only, no workspace and no saved keys,
   encrypted with the saved password. The manual flow is unchanged; both go through the same code, which now takes
-  either the chosen `Uri` or a stream. While a manual backup or a restore is under way, or a run a restore would wait
-  for (`BackupManager.busy()`, `runActive()`), the job asks WorkManager to try again later.
+  either the chosen `Uri` or a stream. While a manual backup or a restore is under way (`BackupManager.busy()`), the
+  job asks WorkManager to try again later. Agent runs don't hold it back: the snapshot is `VACUUM INTO`, as for a
+  manual backup.
 - **Folder.** Picked with `OpenDocumentTree`; Locus keeps a persisted read and write grant and releases the old one when
   another folder is picked. The file is created with `DocumentsContract.createDocument` in the tree's document as
   `locus-auto-YYYYMMDD-HHmmss.locusbackup` (UTC, so names sort in the order they were made), MIME
-  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. A missing persisted grant,
+  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. The name is stored
+  (`writing`) before the file is made and cleared once it's finished or deleted, so a file left by a process that
+  died mid-write (a restore's restart, a force stop) is deleted at the start of the next run, by that exact name and
+  only if it matches the pattern below. A missing persisted grant,
   or a `SecurityException`, `FileNotFoundException` or `IllegalArgumentException` from the provider, is "folder lost".
 - **Retention.** After a backup, only files whose whole name matches `locus-auto-\d{8}-\d{6}\.locusbackup` are
   counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by default) are deleted (`retentionVictims`).
-  Manual backups, renamed copies and every other file are never touched.
+  Manual backups, renamed copies and every other file are never touched. The backup just written is never deleted
+  and counts among the kept ones, even if a wrong clock dated another automatic backup later.
 - **Settings and status.** In their own DataStore file, `datastore/auto_backup.json`, not in `settings.json`: a backup
   carries only `settings.json`, so a restore never brings another phone's folder or status. The last run's time and
   outcome (success, folder lost, password needed, key lost, failed with a message) show in Settings.
-- **Notifications.** Only on failure, one notification on the "Backups" channel, posted only when notifications are
+- **Notifications.** Only on failure, one notification on the "Backups" channel, in localized words only (the
+  system's own detail, often English, shows under the localized line in Settings), posted only when notifications are
   allowed (`areNotificationsEnabled`, which is false without `POST_NOTIFICATIONS`). A tap opens Locus. The next
-  successful backup takes it back.
+  successful backup takes it back. With Locus's notifications off, the section says that a failure shows only there.
 - **Retries.** Problems only the user can fix (folder lost, password missing, key lost) are recorded, notified and end
-  the run as a success, so WorkManager doesn't keep trying. A write error (`IOException`) is retried up to three
-  attempts, then recorded as failed.
+  the run as a success, so WorkManager doesn't keep trying. A missing or lost password also cancels the periodic
+  schedule, and it isn't scheduled again at start until a new password is saved, so nothing re-notifies daily. A write
+  error (`IOException`) or a key store that isn't ready is retried up to three attempts, then recorded as failed.
+- **Errors in Settings.** A change that can't be saved (a broken Keystore, a full disk) shows "Couldn't save the
+  automatic backup settings" instead of crashing; nothing is left half-enabled.
 
 ### The saved password
 
 The job needs the password without asking, so turning automatic backups on asks for it once (the same new-password
 sheet as a manual backup, the same strength rules, autofill off), then for the folder; both are needed before
-anything is scheduled. "Change password" replaces it; older backups keep the password they were made with.
+anything is scheduled. The password is saved (encrypted) as soon as it's entered and the setup marked pending in the
+store, so the folder picker's answer finishes turning on even if Locus was killed while the picker was open;
+cancelling the picker forgets the password. The old folder's grant is released only once the new folder is stored.
+"Change password" replaces it, and starts the schedule again if it had stopped; older backups keep the password they were made with.
 
 - It's encrypted with a Tink AEAD (AES-256-GCM, associated data `locus auto backup password v1`) whose keyset is in its
   own SharedPreferences file (`locus_auto_backup_tink`), wrapped by its own Android Keystore key
@@ -101,7 +114,10 @@ anything is scheduled. "Change password" replaces it; older backups keep the pas
 - The same rules as [the password in memory](#the-password-in-memory): the sheet's text is in a view model's
   `BackupPasswordFields`, never in saved state; between the sheet and the folder picker it's a `CharArray`; every
   `CharArray` and byte array is wiped after use. Turning automatic backups off deletes it.
-- **Key lost.** If the ciphertext is there but the keyset or Keystore key can't open or decrypt it, nothing is written
+- **Key not ready.** A Keystore failure that looks passing (`classifyKeyFailure` says temporary, or unknown while the
+  Keystore key still exists) is "key store wasn't ready": retried, then reported, and the schedule stays on.
+- **Key lost.** If the ciphertext is there but the Keystore key is gone or permanently invalid, or the keyset can't
+  decrypt it, nothing is written
   (there is no unencrypted path), the status is "key lost", the user is notified, and Settings asks to re-enter the
   password. Saving a new one makes a new keyset and clears the error.
 

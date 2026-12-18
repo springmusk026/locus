@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +60,7 @@ internal class AutoBackupActions(
     val onPickFolder: () -> Unit = {},
     val onChangePassword: () -> Unit = {},
     val onBackUpNow: () -> Unit = {},
-    val onDismissFolderRefused: () -> Unit = {},
+    val onDismissNotice: () -> Unit = {},
 ) {
     companion object {
         val None = AutoBackupActions()
@@ -86,7 +89,7 @@ internal class AutoBackupController(
         onPickFolder = { folderPicker.launch(null) },
         onChangePassword = { sheet = AutoPasswordSheet.Change },
         onBackUpNow = viewModel::backUpNow,
-        onDismissFolderRefused = viewModel::dismissFolderRefused,
+        onDismissNotice = viewModel::dismissNotices,
     )
 
     fun passwordDone(password: String) {
@@ -118,6 +121,18 @@ internal fun rememberAutoBackupController(viewModel: AutoBackupViewModel): AutoB
 private fun autoBackupController(viewModel: AutoBackupViewModel, sheet: MutableState<AutoPasswordSheet>, picker: ManagedActivityResultLauncher<Uri?, Uri?>) =
     AutoBackupController(viewModel, sheet, picker)
 
+/** Whether Locus may post notifications, checked again each time the screen comes back (the user may change it). */
+@Composable
+internal fun rememberNotificationsOff(): Boolean {
+    val context = LocalContext.current
+    var off by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        off = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    return off
+}
+
 /** The same new-password sheet as a manual backup: the same strength rules, autofill off. */
 @Composable
 internal fun AutoBackupSheets(controller: AutoBackupController) {
@@ -134,8 +149,16 @@ internal fun AutoBackupSheets(controller: AutoBackupController) {
 internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean) {
     item { SectionLabel(stringResource(R.string.settings_auto_backup_section), SectionPadding) }
     item { AutoBackupCard(state, actions) }
+    if (state.saveFailed) {
+        item {
+            Banner(text = stringResource(R.string.settings_auto_backup_save_failed), tone = Tone.Critical, modifier = NotePadding, onDismiss = actions.onDismissNotice)
+        }
+    }
     if (state.enabled) {
         item { AutoBackupProblem(state, actions) }
+        if (state.notificationsOff) {
+            item { Banner(text = stringResource(R.string.settings_auto_backup_notifications_off), tone = Tone.Caution, modifier = NotePadding) }
+        }
         item { AutoBackupRun(state, actions, enabled) }
     }
     if (state.folderRefused) {
@@ -144,7 +167,7 @@ internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: 
                 text = stringResource(R.string.settings_auto_backup_folder_refused),
                 tone = Tone.Caution,
                 modifier = NotePadding,
-                onDismiss = actions.onDismissFolderRefused,
+                onDismiss = actions.onDismissNotice,
             )
         }
     }
@@ -221,7 +244,10 @@ private fun AutoBackupProblem(state: AutoBackupUiState, actions: AutoBackupActio
             (stringResource(R.string.settings_auto_backup_enter_password) to actions.onChangePassword)
         AutoBackupOutcome.PasswordNeeded -> stringResource(R.string.settings_auto_backup_password_needed) to
             (stringResource(R.string.settings_auto_backup_enter_password) to actions.onChangePassword)
-        AutoBackupOutcome.Failed -> stringResource(R.string.settings_auto_backup_failed, state.lastMessage ?: stringResource(R.string.settings_backup_error_unknown)) to
+        // The localized line, then the system's own detail (often English) on a line of its own.
+        AutoBackupOutcome.Failed -> listOfNotNull(stringResource(R.string.settings_auto_backup_failed), state.lastMessage).joinToString("\n") to
+            (stringResource(R.string.settings_backup_try_again) to actions.onBackUpNow)
+        AutoBackupOutcome.KeyUnavailable -> stringResource(R.string.settings_auto_backup_key_unavailable) to
             (stringResource(R.string.settings_backup_try_again) to actions.onBackUpNow)
         AutoBackupOutcome.Success, null -> return
     }

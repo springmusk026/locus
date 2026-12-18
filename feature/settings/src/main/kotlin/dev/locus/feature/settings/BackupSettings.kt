@@ -72,6 +72,7 @@ internal fun BackupRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val autoState by auto.state.collectAsStateWithLifecycle()
     val autoController = rememberAutoBackupController(auto)
+    val notificationsOff = rememberNotificationsOff()
     val importState by imports.state.collectAsStateWithLifecycle()
     val pickExport = rememberImportChatsFlow(imports)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { viewModel.backup(it) }
@@ -92,7 +93,7 @@ internal fun BackupRoute(
         onImportChats = pickExport,
         onDismissImport = imports::dismissOutcome,
         onSuggestMemories = onSuggestMemories,
-        autoBackup = autoState,
+        autoBackup = autoState.copy(notificationsOff = notificationsOff),
         autoBackupActions = autoController.actions,
     )
     AutoBackupSheets(autoController)

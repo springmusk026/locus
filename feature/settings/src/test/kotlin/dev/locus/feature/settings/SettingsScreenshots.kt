@@ -455,6 +455,9 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun autoBackupFolderLost() = snap("settings-backup-auto-folder-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.FolderLost)))
     @Test fun autoBackupKeyLost() = snap("settings-backup-auto-key-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.KeyLost)))
 
+    @Test fun autoBackupNotificationsOff() = snap("settings-backup-auto-notifications-off", heightDp = 2600, content = autoBackup(autoOn.copy(notificationsOff = true, saveFailed = true)))
+    @Test fun autoBackupKeyUnavailable() = snap("settings-backup-auto-key-unavailable", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.KeyUnavailable)))
+
     @Test
     fun autoBackupFailed() = snap(
         "settings-backup-auto-failed",

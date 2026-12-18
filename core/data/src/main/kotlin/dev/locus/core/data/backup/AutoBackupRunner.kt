@@ -4,6 +4,9 @@ import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.OutputStream
 import java.time.Instant
@@ -58,21 +61,31 @@ class AutoBackupRunner(
     private val password: AutoBackupPassword,
     private val writer: BackupWriter,
     private val folders: (uri: String) -> BackupFolder,
-    /** A manual backup or a restore is under way, or a run that a restore would wait for. */
+    /** A manual backup is being written or a restore is under way ([BackupManager.busy]); agent runs don't count. */
     private val busy: () -> Boolean,
     private val alerts: AutoBackupAlerts,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Cancels the periodic schedule: the password has to be entered again first. */
+    private val stopSchedule: () -> Unit = {},
 ) {
     private class Step(val outcome: AutoBackupOutcome, val message: String? = null, val transient: Boolean = false)
 
-    /** [attempt] counts from 0, as WorkManager's `runAttemptCount` does. */
+    /** One run at a time in the process: the periodic job and Back up now never write at once. */
+    private val lock = Mutex()
+
+    /** [attempt] counts from 0, as WorkManager's `runAttemptCount` does. Another run under way: [AutoBackupRun.Retry]. */
     suspend fun run(attempt: Int = 0): AutoBackupRun {
-        val settings = store.current()
-        val uri = settings.folderUri
-        return when {
-            !settings.enabled || uri == null -> AutoBackupRun.Done
-            busy() -> AutoBackupRun.Retry
-            else -> attemptBackup(uri, settings.keep, attempt)
+        if (!lock.tryLock()) return AutoBackupRun.Retry
+        try {
+            val settings = store.current()
+            val uri = settings.folderUri
+            return when {
+                !settings.enabled || uri == null -> AutoBackupRun.Done
+                busy() -> AutoBackupRun.Retry
+                else -> attemptBackup(uri, settings.keep, attempt)
+            }
+        } finally {
+            lock.unlock()
         }
     }
 
@@ -80,13 +93,14 @@ class AutoBackupRunner(
         val step = when (val loaded = password.load()) {
             AutoBackupPassword.Loaded.Missing -> Step(AutoBackupOutcome.PasswordNeeded)
             AutoBackupPassword.Loaded.KeyLost -> Step(AutoBackupOutcome.KeyLost)
+            AutoBackupPassword.Loaded.Unavailable -> Step(AutoBackupOutcome.KeyUnavailable, transient = true)
             is AutoBackupPassword.Loaded.Present -> try {
                 backUp(folders(uri), loaded.password, keep)
             } finally {
                 loaded.password.fill('\u0000')
             }
         }
-        // A passing write error is tried again later; the status shows only what finally happened.
+        // A passing error is tried again later; the status shows only what finally happened.
         if (step.transient && attempt + 1 < MAX_ATTEMPTS) return AutoBackupRun.Retry
         record(step)
         return AutoBackupRun.Done
@@ -98,24 +112,41 @@ class AutoBackupRunner(
         return try {
             // Lists first, so a folder Locus can't open any more is found before anything is made.
             folder.names()
-            val created = folder.create(autoBackupName(clock())).also { file = it }
+            deleteLeftover(folder)
+            val name = autoBackupName(clock())
+            // Named before the file exists: if the process dies mid-write, the next run deletes it.
+            store.update { it.copy(writing = name) }
+            val created = folder.create(name).also { file = it }
             writer.write(created::output, password)
             file = null
-            prune(folder, keep)
+            store.update { it.copy(writing = null) }
+            prune(folder, keep, name)
             Step(AutoBackupOutcome.Success)
         } catch (e: CancellationException) {
             // WorkManager stopped the job (the phone was unplugged or woke up): no half-written file is left.
-            file?.let { runCatching { it.discard() } }
+            withContext(NonCancellable) { file?.let { discard(it) } }
             throw e
         } catch (e: Exception) {
-            file?.let { runCatching { it.discard() } }
+            file?.let { discard(it) }
             failure(e)
         }
     }
 
-    private fun prune(folder: BackupFolder, keep: Int) {
+    private suspend fun discard(file: NewBackupFile) {
+        // Still named in the store if it couldn't be deleted now: the next run tries again.
+        if (runCatching { file.discard() }.isSuccess) store.update { it.copy(writing = null) }
+    }
+
+    /** A file an earlier process was writing when it died: deleted by its exact name, and only if it's one of ours. */
+    private suspend fun deleteLeftover(folder: BackupFolder) {
+        val left = store.current().writing ?: return
+        if (AUTO_BACKUP_NAME.matches(left)) folder.delete(left)
+        store.update { it.copy(writing = null) }
+    }
+
+    private fun prune(folder: BackupFolder, keep: Int, written: String) {
         val names = runCatching { folder.names() }.getOrNull() ?: return
-        retentionVictims(names, keep).forEach { runCatching { folder.delete(it) } }
+        retentionVictims(names, keep, written).forEach { runCatching { folder.delete(it) } }
     }
 
     private fun failure(e: Exception): Step = when (e) {
@@ -135,6 +166,8 @@ class AutoBackupRunner(
             )
         }
         if (step.outcome == AutoBackupOutcome.Success) alerts.clear() else alerts.failed(step.outcome, step.message)
+        // Without a readable password every run would fail and notify again: stop until it's entered again.
+        if (step.outcome == AutoBackupOutcome.KeyLost || step.outcome == AutoBackupOutcome.PasswordNeeded) stopSchedule()
     }
 
     companion object {
@@ -155,7 +188,12 @@ fun autoBackupName(at: Long): String = "locus-auto-${NAME_TIME.format(Instant.of
 /**
  * Which of [names] to delete so that [keep] automatic backups remain: only names that match
  * [AUTO_BACKUP_NAME] exactly count, oldest first (the time in the name sorts). Manual backups and
- * every other file are never chosen.
+ * every other file are never chosen. [written], the backup just made, is never chosen either, and
+ * counts among the kept ones even when other names sort after it (a file dated in the future by a
+ * wrong clock).
  */
-fun retentionVictims(names: List<String>, keep: Int): List<String> =
-    names.filter { AUTO_BACKUP_NAME.matches(it) }.distinct().sortedDescending().drop(keep.coerceAtLeast(1))
+fun retentionVictims(names: List<String>, keep: Int, written: String? = null): List<String> {
+    val ours = names.filter { AUTO_BACKUP_NAME.matches(it) }.distinct().sortedDescending()
+    if (written == null || written !in ours) return ours.drop(keep.coerceAtLeast(1))
+    return (ours - written).drop(keep.coerceAtLeast(1) - 1)
+}

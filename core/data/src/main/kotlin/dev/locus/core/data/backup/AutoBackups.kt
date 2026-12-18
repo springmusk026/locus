@@ -30,40 +30,75 @@ class AutoBackups(
     val settings: Flow<AutoBackupSettings> get() = store.settings
     val running: Flow<Boolean> get() = work.running
 
-    /** At start: the schedule follows the setting. */
+    /** At start: the schedule follows the setting, and stays off while the password has to be entered again. */
     suspend fun start() {
         val s = store.current()
-        if (s.configured) work.schedule(s.everyDays) else work.cancel()
+        if (s.configured && !s.needsPassword) work.schedule(s.everyDays) else work.cancel()
     }
 
     /**
-     * Turns automatic backups on with [newPassword] (wiped here) and the folder [uri] the user just
-     * picked. False, and still off, if the folder's access can't be kept.
+     * Turning on, step one: [newPassword] (wiped here) is saved encrypted straight away and the setup marked
+     * pending, so the folder picker's answer finishes turning on even if Locus was killed while it was open.
+     * Throws if the password can't be saved; nothing is left saved then.
      */
-    suspend fun turnOn(newPassword: CharArray, uri: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun beginSetup(newPassword: CharArray) = withContext(Dispatchers.IO) {
         try {
-            val name = takeFolder(uri) ?: return@withContext false
-            password.save(newPassword)
-            val s = store.update { it.copy(enabled = true, folderUri = uri, folderName = name, lastOutcome = null, lastMessage = null) }
-            alerts.clear()
-            work.schedule(s.everyDays)
-            true
+            runCatching {
+                password.save(newPassword)
+                store.update { it.copy(setupPending = true) }
+            }.onFailure { runCatching { password.clear() } }.getOrThrow()
         } finally {
             newPassword.fill('\u0000')
         }
+    }
+
+    /**
+     * The folder picker answered. During setup: [uri] finishes turning on, null (cancelled) forgets the saved
+     * password. Otherwise [uri] is a new folder. False if the folder's access can't be kept (setup stays pending,
+     * so the user can pick another).
+     */
+    suspend fun pickedFolder(uri: String?): Boolean = withContext(Dispatchers.IO) {
+        val setup = store.current().setupPending
+        when {
+            uri == null -> {
+                if (setup) {
+                    password.clear()
+                    store.update { it.copy(setupPending = false) }
+                }
+                true
+            }
+            setup -> finishSetup(uri)
+            else -> changeFolder(uri)
+        }
+    }
+
+    private suspend fun finishSetup(uri: String): Boolean {
+        val name = access.take(uri) ?: return false
+        val old = store.current().folderUri
+        val s = runCatching {
+            store.update { it.copy(enabled = true, setupPending = false, folderUri = uri, folderName = name, lastOutcome = null, lastMessage = null) }
+        }.onFailure {
+            // Nothing half-enabled: the new grant goes, the old settings stay.
+            if (uri != old) access.release(uri)
+        }.getOrThrow()
+        // The old folder's grant only once the new one is stored.
+        if (old != null && old != uri) access.release(old)
+        alerts.clear()
+        work.schedule(s.everyDays)
+        return true
     }
 
     /** Off: the schedule is cancelled and the saved password forgotten. The folder is remembered for next time. */
     suspend fun turnOff() = withContext(Dispatchers.IO) {
         work.cancel()
         password.clear()
-        store.update { it.copy(enabled = false, lastOutcome = null, lastMessage = null) }
+        store.update { it.copy(enabled = false, setupPending = false, lastOutcome = null, lastMessage = null) }
         alerts.clear()
     }
 
     suspend fun setEveryDays(days: Int) {
         val s = store.update { it.copy(everyDays = if (days >= AutoBackupSettings.WEEKLY) AutoBackupSettings.WEEKLY else AutoBackupSettings.DAILY) }
-        if (s.configured) work.schedule(s.everyDays)
+        if (s.configured && !s.needsPassword) work.schedule(s.everyDays)
     }
 
     suspend fun setKeep(keep: Int) {
@@ -71,34 +106,35 @@ class AutoBackups(
     }
 
     /** A new folder (or the same one picked again after access was lost). False if its access can't be kept. */
-    suspend fun changeFolder(uri: String): Boolean = withContext(Dispatchers.IO) {
-        val name = takeFolder(uri) ?: return@withContext false
-        store.update { it.copy(folderUri = uri, folderName = name, lastOutcome = it.lastOutcome.clearedBy(AutoBackupOutcome.FolderLost)) }
+    private suspend fun changeFolder(uri: String): Boolean {
+        val name = access.take(uri) ?: return false
+        val old = store.current().folderUri
+        runCatching {
+            store.update { it.copy(folderUri = uri, folderName = name, lastOutcome = it.lastOutcome.clearedBy(AutoBackupOutcome.FolderLost)) }
+        }.onFailure { if (uri != old) access.release(uri) }.getOrThrow()
+        if (old != null && old != uri) access.release(old)
         alerts.clear()
-        true
+        return true
     }
 
-    /** A new password (changed, or entered again after the old one couldn't be read). [newPassword] is wiped here. */
+    /**
+     * A new password (changed, or entered again after the old one couldn't be read). [newPassword] is wiped here.
+     * Clears a lost-key error and starts the schedule again.
+     */
     suspend fun changePassword(newPassword: CharArray) = withContext(Dispatchers.IO) {
         try {
             password.save(newPassword)
         } finally {
             newPassword.fill('\u0000')
         }
-        store.update {
+        val s = store.update {
             it.copy(lastOutcome = it.lastOutcome.clearedBy(AutoBackupOutcome.KeyLost).clearedBy(AutoBackupOutcome.PasswordNeeded))
         }
         alerts.clear()
+        if (s.configured) work.schedule(s.everyDays)
     }
 
     fun runNow() = work.runNow()
-
-    private suspend fun takeFolder(uri: String): String? {
-        val name = access.take(uri) ?: return null
-        val old = store.current().folderUri
-        if (old != null && old != uri) access.release(old)
-        return name
-    }
 
     private fun AutoBackupOutcome?.clearedBy(fixed: AutoBackupOutcome) = if (this == fixed) null else this
 }

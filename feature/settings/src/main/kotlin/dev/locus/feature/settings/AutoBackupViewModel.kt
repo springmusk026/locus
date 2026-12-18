@@ -7,6 +7,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.backup.AutoBackups
 import dev.locus.core.model.AutoBackupOutcome
 import dev.locus.core.model.AutoBackupSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,18 +29,23 @@ data class AutoBackupUiState(
     val running: Boolean = false,
     /** The folder just picked couldn't be kept (the provider refused a lasting grant). */
     val folderRefused: Boolean = false,
+    /** A change couldn't be saved (the Keystore or the disk failed); nothing was half-applied. */
+    val saveFailed: Boolean = false,
+    /** Locus's notifications are off, so a failure shows only here. Set by the screen. */
+    val notificationsOff: Boolean = false,
 )
 
 /**
- * Automatic backups' settings. The password typed in the sheet is held here as a [CharArray] only
- * between the sheet and the folder picker, never in saved state, and wiped once it's saved or the
- * setup is abandoned (docs/design/backup.md, "The password in memory").
+ * Automatic backups' settings. The password typed in the sheet goes straight to [AutoBackups], which saves
+ * it encrypted; it's never in saved state, and its CharArray is wiped once saved (docs/design/backup.md,
+ * "The password in memory").
  */
 @HiltViewModel
 class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBackups) : ViewModel() {
     private val folderRefused = MutableStateFlow(false)
+    private val saveFailed = MutableStateFlow(false)
 
-    val state: StateFlow<AutoBackupUiState> = combine(autoBackups.settings, autoBackups.running, folderRefused) { s, running, refused ->
+    val state: StateFlow<AutoBackupUiState> = combine(autoBackups.settings, autoBackups.running, folderRefused, saveFailed) { s, running, refused, failed ->
         AutoBackupUiState(
             enabled = s.enabled,
             everyDays = s.everyDays,
@@ -49,33 +56,42 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
             lastMessage = s.lastMessage,
             running = running,
             folderRefused = refused,
+            saveFailed = failed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AutoBackupUiState())
 
     /** The password sheet's fields, kept out of saved state ([BackupPasswordFields]). */
     val passwords = BackupPasswordFields()
 
-    /** Turning on: the password from the sheet, waiting for the folder picker. */
-    private var pendingPassword: CharArray? = null
+    /** Turning on: saving the sheet's password, which the folder picker's answer waits for. */
+    private var setupJob: Job? = null
 
-    /** The sheet's password while turning on; the screen opens the folder picker next. */
+    /** The setup password couldn't be saved: the folder picker's answer is ignored. */
+    private var setupFailed = false
+
+    /**
+     * The sheet's password while turning on, saved encrypted right away ([AutoBackups.beginSetup]) so the folder
+     * picker's answer finishes turning on even if Locus is killed meanwhile. The screen opens the picker next.
+     */
     fun setupPassword(password: String) {
-        pendingPassword?.fill('\u0000')
-        pendingPassword = password.toCharArray()
+        val chars = password.toCharArray()
         passwords.clear()
+        setupFailed = false
+        setupJob = safely {
+            runCatching { autoBackups.beginSetup(chars) }.onFailure { setupFailed = true }.getOrThrow()
+        }
     }
 
-    /** The folder picker's answer: finishes turning on if a password waits, else changes the folder. */
+    /** The folder picker's answer: finishes (or, cancelled, abandons) turning on, else changes the folder. */
     fun pickedFolder(uri: Uri?) {
-        val password = pendingPassword
-        pendingPassword = null
-        if (uri == null) {
-            password?.fill('\u0000')
-            return
-        }
-        viewModelScope.launch {
-            val kept = if (password != null) autoBackups.turnOn(password, uri.toString()) else autoBackups.changeFolder(uri.toString())
-            folderRefused.value = !kept
+        val waitFor = setupJob
+        safely {
+            waitFor?.join()
+            if (setupFailed) {
+                setupFailed = false
+                return@safely
+            }
+            folderRefused.value = !autoBackups.pickedFolder(uri?.toString())
         }
     }
 
@@ -83,27 +99,33 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
     fun changePassword(password: String) {
         val chars = password.toCharArray()
         passwords.clear()
-        viewModelScope.launch { autoBackups.changePassword(chars) }
+        safely { autoBackups.changePassword(chars) }
     }
 
     fun turnOff() {
-        pendingPassword?.fill('\u0000')
-        pendingPassword = null
-        viewModelScope.launch { autoBackups.turnOff() }
+        safely { autoBackups.turnOff() }
     }
 
     fun setEveryDays(days: Int) {
-        viewModelScope.launch { autoBackups.setEveryDays(days) }
+        safely { autoBackups.setEveryDays(days) }
     }
 
     fun setKeep(keep: Int) {
-        viewModelScope.launch { autoBackups.setKeep(keep) }
+        safely { autoBackups.setKeep(keep) }
+    }
+
+    /** Runs [block]; a failure (a broken Keystore, a full disk) shows the error banner instead of crashing. */
+    private fun safely(block: suspend () -> Unit): Job = viewModelScope.launch {
+        saveFailed.value = false
+        runCatching { block() }.onFailure { if (it is CancellationException) throw it else saveFailed.value = true }
     }
 
     fun backUpNow() = autoBackups.runNow()
 
-    fun dismissFolderRefused() {
+    /** Closes the folder-refused and couldn't-save banners. */
+    fun dismissNotices() {
         folderRefused.value = false
+        saveFailed.value = false
     }
 
     /** The sheet was closed without a password. */
@@ -113,7 +135,6 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
 
     override fun onCleared() {
         passwords.clear()
-        pendingPassword?.fill('\u0000')
     }
 
     private companion object {

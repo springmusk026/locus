@@ -1674,7 +1674,10 @@
     <string name="settings_auto_backup_password_needed">Nenhuma senha de backup está salva, então os backups automáticos pararam. Digite-a de novo.</string>
     <string name="settings_auto_backup_reenter_title">Digite de novo a senha de backup</string>
     <string name="settings_auto_backup_enter_password">Digitar senha</string>
-    <string name="settings_auto_backup_failed">O último backup automático falhou: %1$s</string>
+    <string name="settings_auto_backup_failed">Não foi possível gravar o último backup automático.</string>
+    <string name="settings_auto_backup_key_unavailable">O armazenamento de chaves do celular não estava pronto, então o último backup automático não foi feito. O Locus tenta de novo no próximo backup.</string>
+    <string name="settings_auto_backup_save_failed">Não foi possível salvar as configurações de backup automático. Tente de novo.</string>
+    <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
     <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>
     <string name="settings_auto_backup_note">Os backups automáticos são feitos enquanto o celular carrega e está em repouso. Eles usam o mesmo arquivo criptografado com senha do Fazer backup agora, sem o espaço de trabalho e as chaves salvas. A senha fica só neste celular, com uma chave própria, e nunca entra em um backup.</string>
 </resources>

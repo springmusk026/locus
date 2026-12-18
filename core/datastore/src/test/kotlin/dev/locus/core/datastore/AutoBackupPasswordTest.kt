@@ -36,9 +36,13 @@ class AutoBackupPasswordTest {
             return aead
         }
 
+        var exists: Boolean? = true
+        override fun exists(): Boolean? = exists
+
         override fun reset() {
             resets++
             broken = false
+            exists = true
             aead = fresh()
         }
     }
@@ -80,6 +84,7 @@ class AutoBackupPasswordTest {
         val store = StoredAutoBackupPassword(file, key)
         store.save("correct horse battery staple".toCharArray())
         key.broken = true
+        key.exists = false // The Keystore key is gone, not just slow to answer.
         assertEquals(AutoBackupPassword.Loaded.KeyLost, store.load())
         store.save("a new long password".toCharArray())
         assertEquals(1, key.resets)
@@ -92,5 +97,29 @@ class AutoBackupPasswordTest {
         store.clear()
         assertTrue(!file.exists())
         assertEquals(AutoBackupPassword.Loaded.Missing, store.load())
+    }
+
+    @Test fun `a passing Keystore failure is Unavailable, not KeyLost, and the password is still there after`() {
+        val key = TestKey(newAead())
+        StoredAutoBackupPassword(file, key).save("correct horse battery staple".toCharArray())
+        key.broken = true
+        // As classifyKeyFailure says for a locked device or a transient KeyStoreException.
+        val store = StoredAutoBackupPassword(file, key) { KeyFailure.TEMPORARY }
+        assertEquals(AutoBackupPassword.Loaded.Unavailable, store.load())
+        key.broken = false
+        assertIs<AutoBackupPassword.Loaded.Present>(store.load())
+    }
+
+    @Test fun `an unknown failure is Unavailable while the key exists, KeyLost once it's gone, KeyLost when permanent`() {
+        val key = TestKey(newAead())
+        StoredAutoBackupPassword(file, key).save("correct horse battery staple".toCharArray())
+        key.broken = true
+        assertEquals(AutoBackupPassword.Loaded.Unavailable, StoredAutoBackupPassword(file, key) { KeyFailure.UNKNOWN }.load())
+        key.exists = null
+        assertEquals(AutoBackupPassword.Loaded.Unavailable, StoredAutoBackupPassword(file, key) { KeyFailure.UNKNOWN }.load())
+        key.exists = false
+        assertEquals(AutoBackupPassword.Loaded.KeyLost, StoredAutoBackupPassword(file, key) { KeyFailure.UNKNOWN }.load())
+        key.exists = true
+        assertEquals(AutoBackupPassword.Loaded.KeyLost, StoredAutoBackupPassword(file, key) { KeyFailure.PERMANENT }.load())
     }
 }

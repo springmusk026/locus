@@ -52,4 +52,12 @@ class AutoBackupRetentionTest {
         assertTrue(AUTO_BACKUP_NAME.matches(a) && AUTO_BACKUP_NAME.matches(b))
         assertEquals(listOf(a), retentionVictims(listOf(a, b), keep = 1))
     }
+
+    @Test fun `the backup just written is never chosen and counts among the kept`() {
+        val future = "locus-auto-20990101-000000.locusbackup"
+        val now = auto(5)
+        assertEquals(listOf(future, auto(1)), retentionVictims(listOf(auto(1), now, future), keep = 1, written = now))
+        assertEquals(listOf(auto(1)), retentionVictims(listOf(auto(1), now, future), keep = 2, written = now))
+        assertEquals(emptyList(), retentionVictims(listOf(now), keep = 1, written = now))
+    }
 }

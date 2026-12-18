@@ -16,6 +16,9 @@ enum class AutoBackupOutcome {
     /** A password is saved but its key can't open it any more; nothing was written. */
     KeyLost,
 
+    /** The phone's key store wasn't ready (a passing Keystore error); tried again at the next backup. */
+    KeyUnavailable,
+
     /** Anything else, with [AutoBackupSettings.lastMessage] saying what. */
     Failed,
 }
@@ -40,8 +43,18 @@ data class AutoBackupSettings(
     /** For [AutoBackupOutcome.Failed]: what went wrong. */
     val lastMessage: String? = null,
     val lastSuccessAt: Long? = null,
+    /**
+     * The automatic backup being written, named before the file is made and cleared once it's finished or
+     * deleted. Still set at the next run means the process died mid-write: that file is deleted then.
+     */
+    val writing: String? = null,
+    /** Turning on: the password is saved and the folder picker is open (it survives the process dying). */
+    val setupPending: Boolean = false,
 ) {
     val configured: Boolean get() = enabled && folderUri != null
+
+    /** Stopped until the user enters the password again: the schedule stays off so nothing re-notifies daily. */
+    val needsPassword: Boolean get() = lastOutcome == AutoBackupOutcome.KeyLost || lastOutcome == AutoBackupOutcome.PasswordNeeded
 
     companion object {
         const val DAILY = 1
