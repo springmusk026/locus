@@ -850,6 +850,8 @@ class AgentLoop(
                 ChatRequest(
                     conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), specsFor(conversation.id), cacheKey,
                     taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
+                    // A helper's run is its own short transcript: only the chat's own run keeps on-device state.
+                    chatId = conversation.id.takeIf { config.depth == 0 },
                 ).also { request = it }
             }
             val e = attempt(s, build) { request } ?: break

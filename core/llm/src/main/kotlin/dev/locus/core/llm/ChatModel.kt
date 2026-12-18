@@ -40,6 +40,12 @@ data class ChatRequest(
      * while the user reads, approves or answers; helpers and one-off requests leave it off. Fixed per run.
      */
     val longCache: Boolean = false,
+    /**
+     * The chat whose own transcript this is, for on-device runtimes that keep a chat's state on the phone between
+     * sessions (llama.cpp's saved KV cache, docs/design/llamacpp.md). Null for helpers, summaries and one-off
+     * prompts, which keep nothing. Never sent to a provider.
+     */
+    val chatId: String? = null,
 )
 
 /** The names of the client-side discovery tools, which adapters with native search defer too. */

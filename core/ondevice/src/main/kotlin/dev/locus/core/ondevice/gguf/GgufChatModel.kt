@@ -61,6 +61,8 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
             // Ids made up for this reply: nine letters or digits, seven random then the call's number, never the same in
             // two replies or two chats (#521), and in the form every bundled template accepts (#587).
             val idPrefix = dev.locus.core.llm.CallIds.alnumReplyPrefix()
+            // A chat opened again after its model was unloaded: its saved KV cache, so only the new message is read.
+            val kv = engines.kvBegin(model, handle, request, withTools = model.callsTools)
 
             val reply = coroutineScope {
                 val deltas = Channel<Pair<Int, String>>(Channel.UNLIMITED)
@@ -169,6 +171,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                     ),
                 ),
             )
+            engines.kvEnd(kv, KvTurnEnd(reply.stop, stoppedHot = hot, hasCalls = calls.isNotEmpty(), cachedTokens = reply.promptTokens + reply.generatedTokens))
         }
     }.flowOn(engines.dispatcher)
 

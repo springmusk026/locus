@@ -94,6 +94,7 @@ internal class ChatRewind(
         val outcome = changes.rewind(conversationId, cut.laterTurns)
         val effects = effectsAfter(conversationId, cut.later)
         conversations.setActiveLeaf(conversationId, cut.leaf)
+        conversations.forgetOnDeviceState(conversationId)
         // Back to a point mid-call (a turn cut off there): its calls get their "not run" results, as a branch switch does.
         val recovery = recoverTranscript(conversations.history(conversationId))
         if (recovery.missingResults.isNotEmpty()) {
