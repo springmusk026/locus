@@ -14,6 +14,7 @@ dependencies {
     implementation(projects.core.agent)
     implementation(projects.core.linux)
     implementation(projects.core.llm)
+    implementation(projects.core.ondevice)
     implementation(projects.core.data)
     implementation(projects.core.designsystem)
     // The credential prompt below Android 9 is an activity started for a result (DeviceAuth.kt).
