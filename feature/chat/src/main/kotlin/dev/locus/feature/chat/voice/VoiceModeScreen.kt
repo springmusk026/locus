@@ -14,8 +14,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -161,11 +160,7 @@ internal fun VoiceMode(
         onDispose { owner.removeObserver(observer) }
     }
 
-    Surface(
-        // Swallow touches so the chat underneath can't be tapped through.
-        Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
-        color = MaterialTheme.colorScheme.background,
-    ) {
+    VoiceSurface {
         if (!granted) {
             MicPermission(denied = denied, onAsk = { permission.launch(Manifest.permission.RECORD_AUDIO) }, onExit = onExit)
         } else {
@@ -173,6 +168,21 @@ internal fun VoiceMode(
         }
     }
 }
+
+/**
+ * Voice mode's full-screen layer over the chat. A plain Surface already takes every touch, so the chat
+ * underneath can't be tapped through, and it adds no click action: TalkBack reads the status, the
+ * transcript and the buttons one by one instead of as one silent screen-sized button. The chat itself is
+ * hidden from TalkBack while this is open ([hiddenUnderVoice]).
+ */
+@Composable
+internal fun VoiceSurface(content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+}
+
+/** The chat under voice mode: out of TalkBack's reach while [voiceOpen], so swiping can't land on it. */
+internal fun Modifier.hiddenUnderVoice(voiceOpen: Boolean): Modifier =
+    if (voiceOpen) clearAndSetSemantics {} else this
 
 /** The loop itself, once the microphone is allowed. */
 @Composable

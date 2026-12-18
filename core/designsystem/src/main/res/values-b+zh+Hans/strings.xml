@@ -819,4 +819,12 @@
     <string name="designsystem_linux_consent_not_now">暂不</string>
     <string name="designsystem_fix_with_agent">用 %1$s 修复</string>
     <string name="designsystem_fix_with_locus">让 Locus 修复</string>
+    <string name="common_expand">展开</string>
+    <string name="common_collapse">收起</string>
+    <string name="common_expanded">已展开</string>
+    <string name="common_collapsed">已收起</string>
+    <string name="designsystem_chart_previous">上一根柱</string>
+    <string name="designsystem_chart_next">下一根柱</string>
+    <string name="designsystem_chart_clear">取消选择</string>
+    <string name="designsystem_chart_bar_of">第 %1$d 根柱，共 %2$d 根</string>
 </resources>

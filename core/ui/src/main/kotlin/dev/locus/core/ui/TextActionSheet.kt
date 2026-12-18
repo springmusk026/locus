@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import java.text.NumberFormat
 import java.util.Locale
+import dev.locus.core.designsystem.RadioRow
 
 /** A language Translate writes, by BCP 47 [tag]. [englishName] is what the request says; the sheet names it in the app's language. */
 data class TranslateLanguage(val tag: String) {
@@ -201,11 +201,11 @@ private fun LanguageSheet(ui: TextActionUi, locale: Locale, on: TextActionCallba
         CardGroup {
             ui.languages.forEachIndexed { i, language ->
                 if (i > 0) GroupDivider()
-                ListRow(
+                RadioRow(
                     title = language.shownIn(locale),
+                    selected = language == ui.language,
+                    onSelect = { on.chooseLanguage(language) },
                     subtitle = stringResource(R.string.ui_text_action_app_language).takeIf { i == 0 },
-                    onClick = { on.chooseLanguage(language) },
-                    trailing = { RadioButton(selected = language == ui.language, onClick = { on.chooseLanguage(language) }) },
                 )
             }
         }

@@ -481,9 +481,9 @@ private class SftpUpload(private val ssh: SshService, private val workspace: Wor
         )
     }
 
-    /** Opens [file] without following a link put in its place since the walk. */
-    private fun open(file: java.io.File) = java.io.BufferedInputStream(
-        java.nio.file.Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS),
-        256 * 1024,
-    )
+    /**
+     * Opens [file] without following a link put in its place, or a folder on the way swapped for one, since
+     * the walk (#592; [dev.locus.core.agent.tools.Workspace.open]).
+     */
+    private fun open(file: java.io.File) = java.io.BufferedInputStream(workspace.open(file), 256 * 1024)
 }
