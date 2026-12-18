@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -123,15 +124,23 @@ class ExternalTerminals(
     private val onChange: (ExternalTerminalView) -> Unit = {},
     val maxRuntime: Duration = 10.minutes,
     private val maxBytes: Int = MAX_BYTES,
+    /** How often at most the chat gets a running terminal's output ([VIEW_INTERVAL_MS]). */
+    private val viewIntervalMs: Long = VIEW_INTERVAL_MS,
 ) {
     private class Running(val view: ExternalTerminalView, val process: TerminalProcess, val limit: Int) {
-        val out = StringBuilder()
-        var bytes = 0
-        var truncated = false
+        val out = TerminalOutput(limit)
         val exit = CompletableDeferred<AcpTerminalExit>()
 
         @Volatile var killed = false
         var job: Job? = null
+
+        /** The chat's next view, waiting out [VIEW_INTERVAL_MS] ([append]); null when none is due. */
+        var shown: Job? = null
+
+        /** The terminal as it stands. */
+        fun snapshot(): ExternalTerminalView = synchronized(this) {
+            view.copy(output = out.text(), truncated = out.truncated, exit = exit.takeIf { it.isCompleted }?.getCompleted(), stoppedByLocus = killed)
+        }
     }
 
     private val terminals = ConcurrentHashMap<String, Running>()
@@ -149,7 +158,7 @@ class ExternalTerminals(
         val limit = request.outputByteLimit?.coerceAtMost(maxBytes.toLong())?.toInt() ?: maxBytes
         val t = Running(ExternalTerminalView(id, line, "", truncated = false, exit = null), process, limit)
         terminals[id] = t
-        onChange(view(t))
+        onChange(t.snapshot())
         t.job = scope.launch { run(t) }
         return id
     }
@@ -168,48 +177,54 @@ class ExternalTerminals(
             // What it printed last, before its end is reported.
             withTimeoutOrNull(OUTPUT_GRACE) { reader.join() }
             reader.cancel()
-            t.exit.complete(if (t.killed) AcpTerminalExit(null, KILLED) else AcpTerminalExit(code, null))
+            ended(t, if (t.killed) AcpTerminalExit(null, KILLED) else AcpTerminalExit(code, null))
         } catch (e: CancellationException) {
             withContext(NonCancellable) { t.process.kill() }
-            t.exit.complete(AcpTerminalExit(null, KILLED))
+            ended(t, AcpTerminalExit(null, KILLED))
             throw e
         } finally {
-            onChange(view(t))
+            // Normally shown by [ended] already; this covers a failure that never got there.
+            synchronized(t) { if (!t.exit.isCompleted) onChange(t.snapshot()) }
         }
     }
 
+    /**
+     * [t] ended with [exit], shown at once. Under [t]'s lock with the live view's check ([append]), so a live view built
+     * before the end can't be handed over after it and leave the chat showing a running command.
+     */
+    private fun ended(t: Running, exit: AcpTerminalExit) {
+        synchronized(t) {
+            t.exit.complete(exit)
+            onChange(t.snapshot())
+        }
+    }
+
+    /**
+     * [text] kept as [t]'s output. The chat sees the output at most every [VIEW_INTERVAL_MS]: each view copies all of it
+     * (up to [maxBytes]), and a build prints many times a second. Its end is shown at once ([run]).
+     */
     private fun append(t: Running, text: String) {
         synchronized(t) {
             t.out.append(text)
-            t.bytes += utf8Bytes(text)
-            if (t.bytes > t.limit) {
-                // Cut from the start, whole characters only (a surrogate pair goes as one).
-                var cut = 0
-                while (t.bytes > t.limit && cut < t.out.length) {
-                    val step = if (Character.isHighSurrogate(t.out[cut]) && cut + 1 < t.out.length) 2 else 1
-                    t.bytes -= utf8Bytes(t.out.substring(cut, cut + step))
-                    cut += step
-                }
-                t.out.delete(0, cut)
-                t.truncated = true
+            if (t.shown?.isActive == true) return
+            t.shown = scope.launch {
+                delay(viewIntervalMs)
+                // Not once it has ended (its end was shown) or been released (it's no longer the chat's). Checked and
+                // handed over under the lock [ended] takes, so the end always comes last.
+                synchronized(t) { if (!t.exit.isCompleted && terminals[t.view.id] === t) onChange(t.snapshot()) }
             }
         }
-        onChange(view(t))
-    }
-
-    private fun view(t: Running): ExternalTerminalView = synchronized(t) {
-        t.view.copy(output = t.out.toString(), truncated = t.truncated, exit = t.exit.takeIf { it.isCompleted }?.getCompleted(), stoppedByLocus = t.killed)
     }
 
     private fun get(id: String) = terminals[id] ?: throw AcpException(AcpException.RESOURCE_NOT_FOUND, "No terminal $id")
 
     fun output(id: String): AcpTerminalOutput {
-        val v = view(get(id))
+        val v = get(id).snapshot()
         return AcpTerminalOutput(v.output, v.truncated, v.exit)
     }
 
     /** The terminal as it stands, for the chat; null once released or unknown. */
-    fun peek(id: String): ExternalTerminalView? = terminals[id]?.let { view(it) }
+    fun peek(id: String): ExternalTerminalView? = terminals[id]?.snapshot()
 
     suspend fun waitForExit(id: String): AcpTerminalExit = get(id).exit.await()
 
@@ -227,7 +242,7 @@ class ExternalTerminals(
         val t = terminals[id] ?: return null
         if (!t.exit.isCompleted) kill(id)
         terminals.remove(id)
-        return view(t)
+        return t.snapshot()
     }
 
     /** Stops every command (the session ends); returns how each ended. */
@@ -241,8 +256,11 @@ class ExternalTerminals(
         const val KILLED = "SIGKILL"
         private val OUTPUT_GRACE = 2.seconds
 
+        /** How often at most the chat gets a running terminal's output. */
+        const val VIEW_INTERVAL_MS = 100L
+
         /** How many bytes [s] takes in UTF-8, the unit of the agent's `outputByteLimit`. */
-        internal fun utf8Bytes(s: String): Int = s.encodeToByteArray().size
+        internal fun utf8Bytes(s: String): Int = TerminalOutput.utf8Bytes(s, 0, s.length)
     }
 }
 

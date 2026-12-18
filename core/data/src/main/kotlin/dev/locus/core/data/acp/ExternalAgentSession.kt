@@ -153,6 +153,9 @@ class ExternalAgentSession(
     private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
 
+    /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
+    private val chunks = ExternalChunks(_state, scope)
+
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
     @Volatile private var outgoing: ExternalUnsent? = null
 
@@ -630,9 +633,7 @@ class ExternalAgentSession(
     }
 
     /** Closes the error banner ([ExternalChatState.failed]); the notice stays in the transcript. */
-    fun dismissFailure() {
-        _state.update { it.copy(failed = null) }
-    }
+    fun dismissFailure() = _state.update { it.copy(failed = null) }
 
     /**
      * Shows the sign-in. [stop]: the agent's program is stopped first (it was waiting for a sign-in rather
@@ -673,8 +674,8 @@ class ExternalAgentSession(
         // How the turn ended, for its receipt: cut off (the session was disposed) unless something below says otherwise.
         var outcome: Pair<dev.locus.core.model.TaskOutcome, String?> = dev.locus.core.model.TaskOutcome.INTERRUPTED to null
         try {
-            // Text first (every agent takes it), then files and pictures.
-            val stop = c.prompt(id, listOfNotNull(message.wire.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + message.blocks)
+            // Text first (every agent takes it), then files and pictures. The turn's last chunks show before it ends.
+            val stop = c.prompt(id, listOfNotNull(message.wire.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + message.blocks).also { chunks.flush() }
             outcome = ExternalTurnLog.outcomeOf(stop) to null
             // Settled, with its notice; the queue goes next ([ExternalOutbox.turnEnded]), or null.
             outgoing = null
@@ -831,7 +832,8 @@ class ExternalAgentSession(
     }
 
     private suspend fun persistNow() {
-        runCatching { store.saveTranscript(chatId, _state.value.transcript) }
+        // With the chunks still held: what's saved is everything the agent sent.
+        runCatching { store.saveTranscript(chatId, chunks.flushed()) }
     }
 
     /** Asks the user; returns the chosen option id, or null when cancelled. */
@@ -886,6 +888,8 @@ class ExternalAgentSession(
                 replay.add(update)
                 return
             }
+            // More of the message being written waits to be joined: not a transcript copy and a state change per chunk.
+            if (chunks.held(update)) return
             _state.update { s ->
                 when (update) {
                     is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))

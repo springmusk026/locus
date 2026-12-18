@@ -321,8 +321,8 @@ fun ChatRoute(
         voiceActive = voiceOpen,
         state = state,
         sent = sent,
-        onShowSent = viewModel::showSent,
-        sentKept = viewModel::sentKept,
+        onShowSent = remember(viewModel) { viewModel::showSent },
+        sentKept = remember(viewModel) { viewModel::sentKept },
         noted = noted,
         onHideSent = viewModel::hideSent,
         streamingText = streamingText,
@@ -345,13 +345,17 @@ fun ChatRoute(
         projectHeader = projectHeader,
         feedbackState = feedbackState,
         reasoningText = reasoningText,
-        controls = viewModel.controlActions(),
-        branches = viewModel.branchActions(onOpenChat),
-        queue = QueueActions(
-            edit = viewModel::editQueued,
-            cancel = viewModel::cancelQueued,
-            discard = viewModel::discardQueued,
-        ),
+        // Remembered like the bundles below: the transcript's rows get them, and a new instance per state emission
+        // would recompose every row on screen (docs/design/transcript-reads.md).
+        controls = remember(viewModel) { viewModel.controlActions() },
+        branches = remember(viewModel, onOpenChat) { viewModel.branchActions(onOpenChat) },
+        queue = remember(viewModel) {
+            QueueActions(
+                edit = viewModel::editQueued,
+                cancel = viewModel::cancelQueued,
+                discard = viewModel::discardQueued,
+            )
+        },
         browserView = { modifier -> ChatBrowserView(viewModel.browser, conversationId, modifier) },
         aside = aside,
         asideActions = remember(viewModel) { AsideActions(ask = viewModel::askAside, dismiss = viewModel::dismissAside, clear = viewModel::clearAside) },
@@ -750,7 +754,8 @@ internal fun ChatScreen(
         ) { padding ->
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
-            val actions = TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted)
+            // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
+            val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) }
             ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
     }
 }
@@ -1403,6 +1408,7 @@ private fun Transcript(
 ) {
     // A plan's Edit starts the reply that changes it (#319).
     val planChangePrefix = stringResource(R.string.chat_screen_plan_change_prefix)
+    val rowState = rememberRowState(state)
     // Links in the transcript ask first when they could carry data out (LinkGuard); a reply sets its own taint.
     androidx.compose.runtime.CompositionLocalProvider(LocalLinkContext provides state.links) {
         ChatTranscriptList(
@@ -1442,7 +1448,12 @@ private fun Transcript(
             },
         ) { row ->
             when (row) {
-                is TranscriptRow.Single -> TranscriptItem(row.item, state, ui, content.index, actions, planChangePrefix)
+                is TranscriptRow.Single -> {
+                    val item = row.item
+                    // Each row's own part of the chat's state: one message's menu doesn't recompose the others.
+                    val own = RowOwn(state.messageActions[item.key] ?: NO_MESSAGE_ACTIONS, content.index.taskByReply[item.key], state.run.activeTool.takeIf { item.showsSteps })
+                    TranscriptItem(item, rowState, own, ui, actions, planChangePrefix)
+                }
                 is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool)
                 is TranscriptRow.Files -> ChatFilesGroup(remember(row.files) { distinctFiles(row.files.map { it.asChatFile() }) }, row.key)
             }
@@ -1450,32 +1461,74 @@ private fun Transcript(
     }
 }
 
+/** Told each row's key whenever its row is composed, for tests that count recompositions; null in the app. */
+internal val LocalTranscriptRowProbe = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/**
+ * What every transcript row reads of the chat's state, and nothing else. [rememberRowState] makes a new one only when
+ * one of these changes, so a state emission none of them shows (the meters, the tool running, the streamed text's
+ * neighbours) passes every row the same instance and unchanged rows skip (docs/design/transcript-reads.md).
+ */
+@androidx.compose.runtime.Immutable
+private class RowState(
+    val running: Boolean,
+    val importedFrom: dev.locus.core.model.ChatImportSource?,
+    val editableCheckpoint: String?,
+    val links: LinkContext,
+    /** An approval waits: a plan's buttons wait for it. */
+    val approvalWaiting: Boolean,
+    val chatModel: String,
+    val planRun: CompareChoice?,
+    /** The chat's items as they are when read: only a reply's report reads them, on tap. */
+    val items: () -> List<ChatItem>,
+)
+
+/** One row's own part of the chat's state: its message's history menu, its task (a reply's), the tool running (a step's). */
+@androidx.compose.runtime.Immutable
+private data class RowOwn(val messageActions: MessageActions, val taskId: String?, val activeTool: String?)
+
+private val NO_MESSAGE_ACTIONS = MessageActions()
+
+/** A step shown as a card of its own, which marks the tool running. */
+private val ChatItem.showsSteps: Boolean
+    get() = this is ChatItem.ToolCall || this is ChatItem.Note || this is ChatItem.Verification || (this is ChatItem.Thought && inSteps)
+
+@Composable
+private fun rememberRowState(state: ChatUiState): RowState {
+    val items = androidx.compose.runtime.rememberUpdatedState(state.items)
+    val c = state.controls
+    return remember(state.run.running, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) {
+        RowState(state.run.running, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) { items.value }
+    }
+}
+
 /** One message's row: the ones with actions here, the rest as cards. */
 @Composable
 private fun TranscriptItem(
     item: ChatItem,
-    state: ChatUiState,
+    state: RowState,
+    own: RowOwn,
     ui: ChatScreenState,
-    index: TranscriptIndex,
     actions: TranscriptActions,
     planChangePrefix: String,
 ) {
+    LocalTranscriptRowProbe.current?.invoke(item.key)
     when (item) {
-        is ChatItem.User -> UserRow(item, state, ui, actions)
-        is ChatItem.Assistant -> AssistantRow(item, state, ui, index, actions)
-        is ChatItem.TurnEnd -> if (!state.run.running && state.importedFrom == null) TurnEndRow(item.turn, onRegenerate = actions.branches.regenerate, onSwitch = actions.branches.switchTo)
+        is ChatItem.User -> UserRow(item, state, own.messageActions, ui, actions)
+        is ChatItem.Assistant -> AssistantRow(item, state, own, ui, actions)
+        is ChatItem.TurnEnd -> if (!state.running && state.importedFrom == null) TurnEndRow(item.turn, onRegenerate = actions.branches.regenerate, onSwitch = actions.branches.switchTo)
         is ChatItem.Checkpoint -> CheckpointCard(
             item,
-            onEdit = { ui.editingSummary = item.key }.takeIf { state.editableCheckpoint == item.key && !state.run.running },
+            onEdit = { ui.editingSummary = item.key }.takeIf { state.editableCheckpoint == item.key && !state.running },
         )
         is ChatItem.Plan -> PlanRow(item, state, ui, actions.controls, planChangePrefix)
-        else -> TranscriptCard(item, state.run.activeTool, actions)
+        else -> TranscriptCard(item, own.activeTool, actions)
     }
 }
 
 /** A user message, with Edit, its branches and its history menu. */
 @Composable
-private fun UserRow(item: ChatItem.User, state: ChatUiState, ui: ChatScreenState, actions: TranscriptActions) {
+private fun UserRow(item: ChatItem.User, state: RowState, messageActions: MessageActions, ui: ChatScreenState, actions: TranscriptActions) {
     UserBubble(
         item.text, item.attachments,
         picked = item.picked,
@@ -1484,13 +1537,13 @@ private fun UserRow(item: ChatItem.User, state: ChatUiState, ui: ChatScreenState
         midTask = item.midTask,
         branch = item.branch,
         // Branch actions wait while the agent works: a run continues the branch it started on.
-        branchEnabled = !state.run.running,
+        branchEnabled = !state.running,
         onSwitch = actions.branches.switchTo,
         onFork = { actions.branches.fork(item.key, true) },
         historyMenu = { close ->
             HistoryMenuItems(
-                state.messageActions[item.key] ?: MessageActions(),
-                running = state.run.running,
+                messageActions,
+                running = state.running,
                 onRewind = { close(); actions.history.prepareRewind(item.key) },
                 onSummarise = { close(); ui.summariseFrom = item.key },
             )
@@ -1501,7 +1554,7 @@ private fun UserRow(item: ChatItem.User, state: ChatUiState, ui: ChatScreenState
 
 /** A reply with text: its usage, receipt, branches, history menu, Read aloud and "What was sent". */
 @Composable
-private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatScreenState, index: TranscriptIndex, actions: TranscriptActions) {
+private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn, ui: ChatScreenState, actions: TranscriptActions) {
     if (item.text.isBlank()) return
     androidx.compose.runtime.CompositionLocalProvider(
         LocalLinkContext provides state.links.copy(outsideContent = item.outsideContent),
@@ -1516,14 +1569,14 @@ private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatS
             speed = item.speed,
             fallbackNote = item.fallbackNote,
             turn = item.turn,
-            branchEnabled = !state.run.running,
+            branchEnabled = !state.running,
             onRegenerate = actions.branches.regenerate,
             onSwitch = actions.branches.switchTo,
             onFork = { actions.branches.fork(item.key, false) },
             historyMenu = { close ->
                 HistoryMenuItems(
-                    state.messageActions[item.key] ?: MessageActions(),
-                    running = state.run.running,
+                    own.messageActions,
+                    running = state.running,
                     onRewind = { close(); actions.history.prepareRewind(item.key) },
                     onSummarise = { close(); ui.summariseFrom = item.key },
                 )
@@ -1535,13 +1588,13 @@ private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatS
             onReadAloud = { actions.readAloud.toggle(item.key, item.text) },
             // The task this reply belongs to: the first receipt after it (a finished task has one).
             onSaveWorkflow = actions.workflows.saveFromTask?.let { save ->
-                index.taskByReply[item.key]?.let { id -> { save(id) } }
+                own.taskId?.let { id -> { save(id) } }
             },
             // Not in an imported archive: those replies weren't written through Locus.
             report = if (state.importedFrom != null) null else ReplyRef(
                 replyId = item.key,
                 model = reportedModel(item.replyModel),
-                prompt = { promptBefore(state.items, item.key) },
+                prompt = { promptBefore(state.items(), item.key) },
             ),
         )
     }
@@ -1549,17 +1602,17 @@ private fun AssistantRow(item: ChatItem.Assistant, state: ChatUiState, ui: ChatS
 
 /** A plan and its Approve, Edit, Cancel and Run with. */
 @Composable
-private fun PlanRow(item: ChatItem.Plan, state: ChatUiState, ui: ChatScreenState, controls: ChatControlActions, planChangePrefix: String) {
+private fun PlanRow(item: ChatItem.Plan, state: RowState, ui: ChatScreenState, controls: ChatControlActions, planChangePrefix: String) {
     PlanCard(
         item,
-        actionable = item.status == PlanStatus.Waiting && item.key !in ui.cancelledPlans && state.pendingApproval == null,
+        actionable = item.status == PlanStatus.Waiting && item.key !in ui.cancelledPlans && !state.approvalWaiting,
         onApprove = controls.approvePlan,
         // Only into an empty composer: a draft is never replaced (#319).
         onEdit = { if (ui.text.isBlank()) ui.text = "$planChangePrefix " },
         onCancel = { ui.cancelledPlans = ui.cancelledPlans + item.key; controls.cancelPlan() },
         // Plan mode's "Run with" (docs/design/plan-run.md): an imported archive runs nothing.
-        chatModel = state.controls.model,
-        runWith = state.controls.planRun,
+        chatModel = state.chatModel,
+        runWith = state.planRun,
         onRunWith = { ui.sheet = ControlSheet.PlanRun }.takeIf { state.importedFrom == null },
     )
 }
