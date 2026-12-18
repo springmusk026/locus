@@ -255,7 +255,13 @@ Two cases fall back to a full prefill:
 
 **When Android kills Locus mid-load** (the low-memory killer can't be caught): a marker file written
 around `nativeLoad` survives. On the next start the model shows "Ran out of memory", with what to do
-about it.
+about it. Any load that fails without killing Locus (llama.cpp's init or the model's load, whatever it
+throws) clears the marker, puts the status back from "Loading" and reaches the chat as an error.
+
+**The index** (`files/gguf/models.json`, `GgufIndexFile`) is written to a temporary file that is synced
+before it replaces the index; the index it replaces is kept as `models.json.bak`, and only an index that
+reads becomes the backup. A damaged index (power lost mid-write) reads as the backup, not as "no models",
+so the models keep their source, tools finding and crash flag.
 
 ### Lifecycle and heat
 
@@ -268,7 +274,11 @@ GGUF models use the same lifecycle as LiteRT-LM (docs/design/battery-thermal.md)
 - **Light mode**: 2 threads and at most 512 output tokens. Threads are set per reply
   (`llama_set_n_threads`), so no reload is needed.
 - **Critical heat**: llama.cpp's abort flag stops decoding. The reply keeps its text and ends with
-  `HeatStop.note`, and any tool call cut off this way isn't run.
+  `HeatStop.note`, and any tool call cut off this way isn't run. A reply isn't started when the phone is
+  already at critical heat (the chat says why). `generate()` clears the flag as it starts, so a stop
+  that lands just before is raised again on the next token. Heat counts only when it is what ended the
+  native loop (`GgufHeat`): a reply that finished on its own while the phone crossed critical stays
+  finished, tool calls and all.
 - **Stop**: the same flag stops decoding. It is checked between tokens and inside `llama_decode`
   through the abort callback, so a long prefill stops too.
 
@@ -286,8 +296,8 @@ slowest thread, so on big.LITTLE phones the fast cores are the useful ones.
 | Out of memory during load (allocation failure, or Locus killed) | Error in chat, "Ran out of memory" pill and banner |
 | Damaged file found at load, unsupported architecture, template failure | Error in chat (`GgufErrors`) |
 | Chat only | Pill, sheet text, model picker ("Can't use here: no tool calling"), send warning |
-| Context full | `CONTEXT_OVERFLOW`, so the agent compacts and retries |
-| Deleted while a chat uses it | "This imported model was deleted. Pick another model for this chat." |
+| Context full | `CONTEXT_OVERFLOW`, so the agent compacts and retries. On-device chats never compact at a threshold (a summary on the phone takes minutes); an overflow is summarised (oldest turns dropped until the summary request fits) and the step sent again |
+| Deleted while a chat uses it | "This imported model was deleted. Pick another model for this chat." Delete runs under the engine's guard: a step can't load the model between its unload and the file's deletion, and a step that tries meanwhile is told it's being deleted |
 | Search: searching, no results, offline, too many requests (429), needs login (gated) | The search screen and a repo's detail, with Try again (and, for gated repos, what to do instead) |
 | Checking a file (header), refused (split, projector, not GGUF, private address, http), too large, short on memory, unverified source | The confirm sheet before a download |
 | Waiting for Wi-Fi, downloading (speed, time left), paused, checking the SHA-256, failed with Resume or Retry, installed with Use | The download's row and notification |
@@ -367,7 +377,9 @@ labelled "Vision projector", `mtp-…` files "Draft head" and importance matrice
 `GgufDownloads` runs each download as a WorkManager job in the foreground, with the LiteRT-LM
 downloads' "Model downloads" notification channel, so it carries on in the background. It:
 
-- checks free storage before starting and while writing (200 MB is left free);
+- checks free storage before starting and while writing (200 MB is left free); when the server ignores
+  `Range` and sends the whole file again, the old `.part` file's space counts as free, since it is
+  written over;
 - shows progress, speed and time left in Settings and the notification;
 - pauses (the job is cancelled, the `.part` file kept), resumes with `Range: bytes=N-` (a `200` starts
   over; a `206` at another offset is never spliced in), and cancels (the `.part` file is deleted);
@@ -494,5 +506,8 @@ Considered and left out:
 - A benchmark for GGUF models (the LiteRT-LM benchmark is unchanged).
 - A Hugging Face token for gated repos ([Getting models](#getting-models)).
 - Split models (`-00001-of-0000N`): refused, as for imports.
-- A chat started on a 16K model and switched to a GGUF model with a smaller context keeps the system
-  prompt it was created with. Compaction handles the overflow.
+- A chat that already has messages and is switched to a GGUF model with a smaller context keeps the
+  system prompt it was created with (it's the cached prefix). Overflow compaction handles it. A chat
+  with nothing sent yet gets its prompt built again for the new model's window, and a new chat's prompt
+  is sized for the model it starts on (`ChatWindowRule`), not the provider's saved window, which is its
+  default model's.

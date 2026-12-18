@@ -9,12 +9,13 @@ that run side by side, plus two small jobs around them. Instrumentation tests
 
 | Job | What it runs | NDK |
 |---|---|---|
-| `changes` | Lists the PR's files; says whether anything besides docs changed | – |
-| `unit-tests` | `unitTests` (every module's JVM unit tests), then the Kover reports (artifact `coverage`) and `:koverVerifyUnit` (the coverage bound) | no |
+| `changes` | The Python checks (below), then lists the PR's files and says whether anything besides docs changed | – |
+| `unit-tests` | `unitTests` (every module's JVM unit tests), then the Kover reports (artifact `coverage`) and `:koverVerifyUnit` (the coverage bound), then the committed Room schemas must match the build ([below](#room-schemas)) | no |
+| `screenshots` | `recordRoborazziDebug`: only the screenshot tests (the `ScreenshotCategory` JUnit category), drawn and checked by the render guard ([below](#screenshots-run-only-screenshot-tests)) | no |
 | `lint` | `lintDebug detekt --continue` (Android lint, then detekt in every module) | no |
 | `debug-apk` | `:app:assembleDebug` (artifact `locus-debug-apk`) | yes |
 | `release-r8` | `:app:assembleRelease -Plocus.abi=arm64-v8a`: R8 plus `verifyReleaseR8KeptNames`, then `tools/check_no_play_services.py` on the APK (no Google Play or Play services classes) | yes |
-| `play` | `-Plocus.store=play :store:play:testDebugUnitTest :app:bundleRelease`, then the bundle must hold Play's update library (`--expect-present`); only when the Play code or the build changes ([updates](updates.md#play-build)) | yes |
+| `play` | `-Plocus.store=play :store:play:testDebugUnitTest :app:bundleRelease`, then the bundle must hold Play's update library (`--expect-present`); on PRs only when the Play code, a manifest or the build changes, and in every nightly and manual run ([updates](updates.md#play-build)) | yes |
 | `build` | Needs all of the above; the one required check | – |
 
 The four Gradle jobs are a [matrix](https://docs.github.com/en/actions/using-jobs/using-a-matrix-for-your-jobs)
@@ -43,6 +44,44 @@ runs the task of that name in every module, so a module that applies a `locus.*`
 as soon as it exists. Every module does: the root's Kover aggregation already needs each one to
 apply Kover through those plugins. The Kover report tasks (`:koverHtmlReportUnit`,
 `:koverXmlReportUnit`) are unchanged and read the same test runs.
+
+## Screenshots run only screenshot tests
+
+`recordRoborazziDebug` is Roborazzi's wrapper around the module's whole `testDebugUnitTest`, with
+recording on. The screenshots plugin (`AndroidScreenshotsConventionPlugin`) applies to every feature
+module and to `core/ui`, `core/designsystem` and `core/markdown`, so every view-model and logic test in
+those modules ran a second time on every UI PR, and the record property made that run miss the build
+cache. Now `ScreenshotTest` carries the JUnit category `ScreenshotCategory` (inherited by every
+subclass), and when a record run is asked for (every task asked for is a `recordRoborazzi…` task, or
+`-Proborazzi.test.record=true`) the plugin limits the module's test task to that category. Nothing is
+lost: the other tests run in `unit-tests`, and the screenshot tests themselves run there too (without
+drawing). Measured on `feature:settings`: see the PR (#581).
+
+## Room schemas
+
+Room writes the current version's schema into `core/database/schemas` while compiling, over the
+committed file. An entity change without a version bump used to rewrite the newest file in CI's
+working copy, the migration tests read that rewritten file and passed, and the committed file never
+changed: users on that version would then fail Room's integrity check. Two checks now catch it:
+`SchemaIdentityTest` pins each committed version's identity hash (locally too), and after the unit
+tests CI fails when `git status` shows any change or untracked file under `core/database/schemas`
+(docs/TESTING.md, "Database schema").
+
+## Test timeout
+
+Every unit-test task (`test…`; not `:bench:bench`, whose real runs take longer by design) has a 20-minute timeout (`TEST_TIMEOUT_MINUTES` in `build-logic/.../UnitTests.kt`;
+`-Plocus.testTimeoutMinutes=N` overrides it). The slowest module's tests take a few minutes on a
+runner; a deadlocked test (a latch, a socket, a process that never exits) used to hold the runner to
+the job's 45-minute limit, and a killed job uploads no report. Gradle now stops the task and the job
+uploads its reports.
+
+## Python checks
+
+The `changes` job checks the repository out and runs, in a few seconds on a runner that is already up:
+the tools' unit tests (`python3 -m unittest discover -s tools -p 'test_*.py'`: the release guard and
+the dependency-scan gate), `tools/changelog.py --check` (a malformed fragment used to show up only when
+a release folded them) and `tools/i18n_check.py --strict` (CONTRIBUTING.md). They ran in no workflow
+before.
 
 ## Coverage bound
 
@@ -125,6 +164,10 @@ llama.cpp), so after changing the NDK, run it by hand.
   `.git/config` for the build and its plugins to read.
 - The native-libs workflow refreshes the runner's package lists (`apt-get update`) before installing
   gawk, CMake and Ninja, and has a concurrency group: a new push to the PR cancels the old rebuild.
+  Its `changes` job rebuilds only the library whose files changed (proot: `tools/build-proot.sh`,
+  `core/linux/src/main/jniLibs`; llama.cpp: `tools/build-llama.sh`, `core/ondevice`'s `cpp` and
+  `jniLibs`, `GgufArchitectures.kt`; the workflow itself: both), and nothing runs while the PR is a
+  draft; marking it ready starts the check. A run by hand rebuilds both.
 - The instrumentation workflow's AVD snapshot cache key includes the system image's revision, read
   from `sdkmanager --list`. A new image revision makes a new snapshot instead of restoring one taken
   on an older image.
@@ -181,10 +224,15 @@ does not enforce this for this repository, because there is no branch protection
 requires up-to-date branches. A merge made by hand from a stale branch, or with a merge or rebase
 commit, gives main a tree no run has seen. Two runs on main cover that:
 
-- **Nightly** (`schedule`, 02:00 UTC): the full suite on main, but only when main changed in the last
-  25 hours (the `changes` job asks the commits API); a night without a merge would repeat the previous
-  night's run on the same tree. It also refreshes the Gradle caches that PRs read. The emulator
-  workflow (`instrumentation.yml`, 03:30 UTC) has the same gate, since its minutes cost the most. GitHub turns off scheduled workflows in a public repository after 60 days without
+- **Nightly** (`schedule`, 02:00 UTC): the full suite on main, the Play build included, but only when
+  main's head differs from the commit the last successful nightly run checked (the
+  `changes` job asks the workflow-runs API); a night without a merge would repeat that run on the same
+  tree. It used to ask whether any commit was newer than 25 hours, and scheduled runs are often
+  delayed, so a merge landing just after one night's run could fall outside the next night's window
+  and never get a nightly run. Only a successful night counts, so a failed one (or one that never
+  reached Gradle) is tried again the next night. The emulator workflow counts any finished night except
+  cancelled runs and startup failures, since its minutes cost the most. It also refreshes the Gradle caches that PRs read. The emulator workflow
+  (`instrumentation.yml`, 03:30 UTC) has the same gate, since its minutes cost the most. GitHub turns off scheduled workflows in a public repository after 60 days without
   activity.
 - **On demand**: Actions → CI → Run workflow (`workflow_dispatch`), on main or any branch.
 
@@ -203,12 +251,12 @@ Gradle jobs its files can affect. The `changes` job lists the PR's files and bui
 | unit-tests, lint, debug-apk | any code (everything but docs) |
 | screenshots | feature screens, the design system, shared UI, markdown, the app module, any `src/main/res`, a screenshot test, or build setup |
 | release-r8 | the app module, keep rules (`*.pro`, `r8`), or build setup |
-| play | `store/`, `core/data`'s `updates` package, `tools/check_no_play_services.py`, or build setup |
+| play | `store/`, `core/data`'s `updates` package, `tools/check_no_play_services.py`, `app/src/play/`, any `AndroidManifest.xml`, or build setup |
 
 Build setup is `gradle/`, any `*.gradle.kts`, `build-logic/`, `gradle.properties` and `ci.yml`; it
 runs everything. Logic in core modules can't change what a screen draws, and a missing keep rule in
 other modules is still caught by R8 in the nightly run and in every release build (`release.yml`).
-Nightly and manual runs run all five. A matrix job skipped with `if:` would still start a runner and
+Nightly and manual runs run all six. A matrix job skipped with `if:` would still start a runner and
 bill a minute, which is why the matrix itself is filtered.
 
 Robolectric (unit-tests and screenshots) fetches its `android-all` jars from Maven Central into
@@ -232,14 +280,21 @@ merge.
 
 **`.github/workflows/dependency-scan.yml`** runs on PRs that touch the Gradle build (`gradle/**`,
 `*.gradle.kts`, `build-logic/**`, `gradle.properties`), every Monday at 05:00 UTC, and on demand. It
-isn't part of CI's `build` check.
+isn't part of CI's `build` check. On a PR, `tools/dependency_scan_gate.py` reads the changed lines first
+and skips the Gradle run and the scan only when every changed `*.gradle.kts` line is plainly test-only (a
+test configuration's call, a blank line or a comment); anything else scans, and so does unreadable input
+or a 3000-file PR. Any new artifact is also a change to
+`gradle/verification-metadata.xml`, which always scans, and the weekly run reads everything.
 
 | Job | What it does |
 |---|---|
 | `lockfile` | `./gradlew -I gradle/osv/runtime-lockfile.init.gradle :app:writeOsvLockfile` writes `:app`'s `releaseRuntimeClasspath` (what the APK ships, every module resolved) as a Gradle lockfile |
 | `osv-scanner` | Google's reusable workflow scans that lockfile and `gradle/verification-metadata.xml`; the log has the table, the run has a SARIF artifact, and runs on main upload it to Security → Code scanning |
 | `dependency-graph` | Scheduled and manual runs submit the shipped runtime dependencies to GitHub's dependency graph (`gradle/actions/dependency-submission`) |
-| `dependency-graph-check` | PRs only: generates that graph without submitting it, to check that it still works |
+| `dependency-graph-check` | PRs only, and only when the gate scans: generates that graph without submitting it, to check that it still works |
+
+(Generating the graph inside the `lockfile` job's own Gradle run was tried: setup-gradle's
+dependency-graph mode puts its plugin on the build classpath, and dependency verification rejects it.)
 
 Choices:
 

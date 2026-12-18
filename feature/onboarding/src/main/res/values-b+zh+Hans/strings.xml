@@ -9,7 +9,7 @@
     <string name="onboarding_step_identity">你的智能体</string>
     <string name="onboarding_step_linux">工作区</string>
     <string name="onboarding_step_ssh">主机</string>
-    <string name="onboarding_step_connectors">连接器</string>
+    <string name="onboarding_step_connectors">集成</string>
     <string name="onboarding_step_test">检查</string>
     <string name="onboarding_step_done">就绪</string>
     <string name="onboarding_screen_step_counter">第 %1$d 步，共 %2$d 步</string>
@@ -205,7 +205,7 @@
     <string name="onboarding_ssh_fingerprint_label">主机密钥指纹</string>
     <string name="onboarding_ssh_fingerprint_note">请核对它与服务器一致，例如在服务器上运行 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub。Locus 会拒绝任何其他密钥。</string>
     <string name="onboarding_ssh_trust_add">信任并添加</string>
-    <string name="onboarding_connectors_title">连接器</string>
+    <string name="onboarding_connectors_title">集成</string>
     <string name="onboarding_connectors_body">用你自己的密钥为智能体提供网页搜索和其他服务，或连接 MCP 服务器。全部可选。</string>
     <string name="onboarding_connectors_integrations_label">集成</string>
     <string name="onboarding_connectors_connected">已连接</string>
@@ -281,4 +281,5 @@
     <string name="onboarding_test_linux_exited">退出代码 %1$s</string>
     <string name="onboarding_connectors_ntfy_problem">这不是主题 URL，例如 https://ntfy.sh/your-topic（后面可以跟一个 tk_ 令牌）。</string>
     <string name="onboarding_connectors_email_problem">这不是 Locus 能读取的邮件服务器设置。</string>
+    <string name="onboarding_screen_skip_for_now">暂时跳过</string>
 </resources>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +55,7 @@ import dev.locus.core.ui.sentAsText
 import dev.locus.core.ui.sentenceLabel
 import dev.locus.core.ui.usernameLabelText
 import dev.locus.core.ui.whereText
+import dev.locus.core.designsystem.CheckRow
 
 /** Templates grouped for the picker, in [McpTemplate.Category] order. */
 internal fun templateGroups(templates: List<McpTemplate> = McpTemplates.all): List<Pair<McpTemplate.Category, List<McpTemplate>>> =
@@ -206,11 +206,11 @@ internal fun McpTemplateSheet(
 @Composable
 private fun SavedKeyChoice(integration: Integration, template: McpTemplate, form: TemplateForm) {
     CardGroup {
-        ListRow(
+        CheckRow(
             title = stringResource(R.string.library_mcp_saved_key_title, integration.displayName(LocalResources.current)),
+            checked = form.useSavedKey,
+            onCheckedChange = { form.useSavedKey = it },
             subtitle = stringResource(R.string.library_mcp_saved_key_subtitle),
-            onClick = { form.useSavedKey = !form.useSavedKey },
-            trailing = { Checkbox(checked = form.useSavedKey, onCheckedChange = { form.useSavedKey = it }) },
             subtitleMaxLines = 2,
         )
     }

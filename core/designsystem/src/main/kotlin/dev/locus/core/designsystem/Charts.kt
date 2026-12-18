@@ -29,7 +29,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -66,14 +71,23 @@ fun BarChart(
     val track = Locus.colors.track
     val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
     val max = values.maxOfOrNull { it.sum() }?.takeIf { it > 0f } ?: 1f
+    val select by rememberUpdatedState(onSelect)
+    // TalkBack can't tap a bar, so it steps through them: Previous starts from the latest bar, Next from
+    // the first. The caller shows what the selected bar holds (and announces it).
+    val actions = barActions(values.size, selected) { select(it) }
+    val state = selected?.let { stringResource(R.string.designsystem_chart_bar_of, it + 1, values.size) }
     Canvas(
         modifier.fillMaxWidth().height(size.height)
-            .semantics { contentDescription = description }
+            .semantics {
+                contentDescription = description
+                if (state != null) stateDescription = state
+                if (actions.isNotEmpty()) customActions = actions
+            }
             .pointerInput(values.size, selected) {
                 detectTapGestures { offset ->
                     if (values.isEmpty()) return@detectTapGestures
                     val i = (offset.x / (this.size.width.toFloat() / values.size)).toInt().coerceIn(0, values.lastIndex)
-                    onSelect(if (i == selected) null else i)
+                    select(if (i == selected) null else i)
                 }
             },
     ) {
@@ -107,6 +121,20 @@ fun BarChart(
             }
         }
     }
+}
+
+/** Previous and next bar for TalkBack, and clearing the selection; none for an empty chart. */
+@Composable
+private fun barActions(count: Int, selected: Int?, onSelect: (Int?) -> Unit): List<CustomAccessibilityAction> {
+    if (count == 0) return emptyList()
+    val previous = stringResource(R.string.designsystem_chart_previous)
+    val next = stringResource(R.string.designsystem_chart_next)
+    val clear = stringResource(R.string.designsystem_chart_clear)
+    return listOfNotNull(
+        CustomAccessibilityAction(previous) { onSelect(((selected ?: count) - 1).coerceAtLeast(0)); true },
+        CustomAccessibilityAction(next) { onSelect(((selected ?: -1) + 1).coerceAtMost(count - 1)); true },
+        selected?.let { CustomAccessibilityAction(clear) { onSelect(null); true } },
+    )
 }
 
 /** The share of a bar's slot left as a gap, between [Stroke.regular] and [BarMaxGap]. */

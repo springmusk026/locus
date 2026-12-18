@@ -58,7 +58,7 @@ data class RepoInstructions(
             // resolve refuses a link that leads out of the folder.
             val file = ws.resolve(name).takeIf { it.isFile } ?: return null
             val length = file.length()
-            val bytes = with(CodeFiles) { file.readHead(MAX_BYTES) }
+            val bytes = ws.read(file) { with(CodeFiles) { it.readHead(MAX_BYTES) } }
             val text = bytes.takeIf { b -> b.none { it == 0.toByte() } }?.decodeToString()?.removePrefix("\uFEFF")?.takeIf { it.isNotBlank() }
             return text?.let { RepoInstructions(name, it.take(MAX_CHARS), truncated = length > bytes.size || it.length > MAX_CHARS) }
         }

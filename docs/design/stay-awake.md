@@ -36,7 +36,7 @@ A run cut off mid-step does, so:
   cap, as it would without the lock; the stretch starts again the next time the run waits on the user and
   resumes.
 - **Always released:** when the run stops needing it, in a `finally` when the service's scope is cancelled
-  (the service stops when the last run ends), and when the state flow fails. A process that dies takes its
+  (the service stops when the last run ends: with `stopSelfResult` and the newest start id, so a run that started that moment keeps it, and only once background helpers, counted as `SubagentEngine.active`, and coding-agent turns, counted per chat in `ExternalRuns`, are done too; #534), and when the state flow fails. A process that dies takes its
   wake locks with it. A `release` that throws is swallowed so it can't crash the service.
 - **Scheduled runs** run inside a WorkManager job, which holds its own wake lock for the job
   (the "Actions that keep the device awake" list). They take a quiet slot, so they don't count in the

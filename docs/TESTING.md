@@ -47,6 +47,14 @@ Two things depend on the machine, not the code:
   `-Drobolectric.dependency.dir=<folder with the android-all jars>` the same way. (Not tried on a
   read-only host; the property names are Robolectric's and the JDK's.)
 
+### Database schema
+
+Room writes the current version's schema into `core/database/schemas` while compiling. After an entity
+change: bump `version` in `LocusDatabase`, add the migration, commit the new `<version>.json` and add its
+identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest committed file and
+`SchemaIdentityTest` fails (its pinned hash no longer matches); CI's unit-tests job also fails when
+`core/database/schemas` differs from the commit. Never edit an existing file or pin.
+
 ## Coverage
 
 Coverage comes from [Kover](https://kotlin.github.io/kotlinx-kover/gradle-plugin/) 0.9.11, applied
