@@ -64,6 +64,23 @@ object OnDeviceText {
     internal fun splitImages(message: Message, withImages: Boolean): Pair<List<Part.Attachment>, List<Part.Attachment>> =
         message.attachments.partition { withImages && it.mimeType.startsWith("image/") && java.io.File(it.path).isFile }
 
+    /**
+     * [splitImages] with each photo read through [reader], capped at [MAX_IMAGE_BYTES] (#597): one that can't be read
+     * (gone, too large, or only through a link a Linux program put in its place) is named with the other files instead.
+     */
+    internal fun readImages(
+        message: Message,
+        withImages: Boolean,
+        reader: dev.locus.core.llm.AttachmentReader,
+    ): Pair<List<Pair<Part.Attachment, ByteArray>>, List<Part.Attachment>> {
+        val (images, others) = splitImages(message, withImages)
+        val read = images.map { it to reader.read(java.io.File(it.path), MAX_IMAGE_BYTES) }
+        return read.mapNotNull { (a, bytes) -> bytes?.let { a to it } } to others + read.filter { it.second == null }.map { it.first }
+    }
+
+    /** The largest photo sent to an on-device model as pixels. */
+    internal const val MAX_IMAGE_BYTES = 20L * 1024 * 1024
+
     internal fun userNote(message: Message, images: List<Part.Attachment>, others: List<Part.Attachment>): String =
         (others.map { "[Attached file: ${it.workspacePath} (${it.mimeType}). It is in the workspace.]" } +
             images.map { "[Photo ${it.workspacePath} is shown above.]" } + message.text).joinToString("\n")

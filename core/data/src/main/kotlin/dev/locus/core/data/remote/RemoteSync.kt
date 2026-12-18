@@ -2,6 +2,7 @@ package dev.locus.core.data.remote
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import dev.locus.core.model.NoFollowFiles
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -77,6 +78,8 @@ data class SyncReport(
     val skippedSecrets: Int = 0,
     val conflicts: List<String> = emptyList(),
     val refused: List<String> = emptyList(),
+    /** Of [refused], files whose folder was replaced with a link while Locus read them (a program in Linux racing it). */
+    val swapped: List<String> = emptyList(),
 )
 
 /**
@@ -103,9 +106,18 @@ class RemoteSync(
      * to wait in before they're checked and put in place.
      */
     private val tmpParent: File,
+    /**
+     * The folder reads are checked from: the workspace, whose parent Linux can't name. Each file is opened
+     * without following a link at its name or on the way, and must really be where it was named
+     * ([NoFollowFiles.openRead]; docs/design/linux-isolation.md, "Closing the read race"). A file whose folder
+     * was swapped for a link at the open is left out of the sync ([SyncReport.swapped]); the rest go on.
+     */
+    anchor: File,
 ) {
     /** The project folder, links resolved: what every file must stay inside. */
     private val root: File = localRoot.canonicalFile
+
+    private val anchor: File = anchor.canonicalFile
 
     /**
      * [path] (relative, `/`-separated) in the project folder on the phone, or null when it isn't safe to
@@ -129,8 +141,55 @@ class RemoteSync(
         return file
     }
 
-    /** Opens [file] for reading without following a link in its place (O_NOFOLLOW). */
-    private fun open(file: File): InputStream = Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+    /**
+     * Opens [file] for reading without following a link in its place (O_NOFOLLOW) or a folder on the way
+     * swapped for one since [local] checked it (#597).
+     */
+    private fun open(file: File): InputStream = NoFollowFiles.openRead(anchor, file)
+
+    /**
+     * Uploads [sends] (of [total] changed files), several at once over the one connection: a project of small files
+     * is bound by round trips (open, write, close, setstat, rename, stat each), not by bandwidth. A file whose folder
+     * was swapped for a link at the open goes in [swapped] instead. Returns what each upload agreed on.
+     */
+    private suspend fun upload(
+        sends: List<Upload>,
+        total: Int,
+        swapped: MutableCollection<String>,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): Map<String, SyncState.Synced> {
+        val folders = sends.map { "$remoteRoot/${it.path}".substringBeforeLast('/') }.distinct()
+        SftpTransfer.forEachConcurrent(folders, SftpTransfer.PARALLEL_REQUESTS) { fs.mkdirs(it) }
+        val done = java.util.concurrent.ConcurrentHashMap<String, SyncState.Synced>()
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        onProgress(0, total)
+        SftpTransfer.forEachConcurrent(sends, PARALLEL_FILES) { u ->
+            val stat = try {
+                fs.upload("$remoteRoot/${u.path}", { open(u.file) }, u.file.canExecute())
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // The SFTP client may wrap what its source threw; only Locus's refusal is caught here.
+                if (!isLink(e)) throw e
+                swapped += u.path
+                return@forEachConcurrent
+            }
+            done[u.path] = SyncState.Synced(u.hash, u.local.size, u.local.mtime, stat.size, stat.mtime)
+            onProgress(count.incrementAndGet(), total)
+        }
+        return done
+    }
+
+    /** [read]'s result, or null when the file at [path] was refused as read through a link; [path] then goes in [swapped]. */
+    private inline fun <T> checked(path: String, swapped: MutableCollection<String>, read: () -> T): T? =
+        try {
+            read()
+        } catch (e: java.io.IOException) {
+            if (!isLink(e)) throw e
+            swapped += path
+            null
+        }
+
+    /** Whether [e], or what caused it (an upload wraps its source's failure), is [NoFollowFiles]'s refusal. */
+    private fun isLink(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is NoFollowFiles.LinkException }
 
     fun scanLocal(): LocalScan {
         val files = linkedMapOf<String, LocalFile>()
@@ -203,13 +262,15 @@ class RemoteSync(
     suspend fun up(state: SyncState, scan: LocalScan = scanLocal(), onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Pair<SyncState, SyncReport> {
         val files = state.files.toMutableMap()
         val refused = mutableListOf<String>()
+        val swapped = java.util.Collections.synchronizedList(mutableListOf<String>())
         val pending = scan.files.mapNotNull { (path, local) ->
             val known = files[path]
             if (local(path) == null) {
                 refused += path
                 return@mapNotNull null
             }
-            val hash = if (known != null && known.size == local.size && known.mtime == local.mtime) known.hash else open(local.file).use(::sha256)
+            val hash = if (known != null && known.size == local.size && known.mtime == local.mtime) known.hash
+            else checked(path, swapped) { open(local.file).use(::sha256) } ?: return@mapNotNull null
             if (known != null && known.hash == hash) {
                 // Same content, only touched: remember the new stamp so it isn't hashed again.
                 if (known.mtime != local.mtime) files[path] = known.copy(mtime = local.mtime, size = local.size)
@@ -222,24 +283,15 @@ class RemoteSync(
         // Checked again right before it's read: a file swapped for a link since the scan isn't followed.
         val sends = pending.mapNotNull { (path, local, hash) ->
             val file = local(path)
+            val secret = file?.let { f -> checked(path, swapped) { open(f).use { SyncRules.containsSecret(it, secrets) } } }
             when {
                 file == null -> { refused += path; null }
-                open(file).use { SyncRules.containsSecret(it, secrets) } -> { skipped++; null }
+                secret == null -> null
+                secret -> { skipped++; null }
                 else -> Upload(path, local, hash, file)
             }
         }
-        val folders = sends.map { "$remoteRoot/${it.path}".substringBeforeLast('/') }.distinct()
-        SftpTransfer.forEachConcurrent(folders, SftpTransfer.PARALLEL_REQUESTS) { fs.mkdirs(it) }
-        // Several files at once over the one connection: a project of small files is bound by round
-        // trips (open, write, close, setstat, rename, stat each), not by bandwidth.
-        val done = java.util.concurrent.ConcurrentHashMap<String, SyncState.Synced>()
-        val count = java.util.concurrent.atomic.AtomicInteger()
-        onProgress(0, pending.size)
-        SftpTransfer.forEachConcurrent(sends, PARALLEL_FILES) { u ->
-            val stat = fs.upload("$remoteRoot/${u.path}", { open(u.file) }, u.file.canExecute())
-            done[u.path] = SyncState.Synced(u.hash, u.local.size, u.local.mtime, stat.size, stat.mtime)
-            onProgress(count.incrementAndGet(), pending.size)
-        }
+        val done = upload(sends, pending.size, swapped, onProgress)
         files.putAll(done)
         val uploaded = done.size
         onProgress(pending.size, pending.size)
@@ -261,7 +313,10 @@ class RemoteSync(
                 removed++
             }
         }
-        return state.copy(files = files) to SyncReport(uploaded = uploaded, removedRemote = removed, skippedSecrets = skipped + scan.secrets.size, refused = refused)
+        return state.copy(files = files) to SyncReport(
+            uploaded = uploaded, removedRemote = removed, skippedSecrets = skipped + scan.secrets.size,
+            refused = (refused + swapped).distinct(), swapped = swapped.distinct(),
+        )
     }
 
     /**
@@ -278,6 +333,7 @@ class RemoteSync(
         val pulled = mutableListOf<PulledChange>()
         val conflicts = mutableListOf<String>()
         val refused = scan.refused.toMutableList()
+        val swapped = mutableListOf<String>()
         // This sync's own folder: another project syncing at the same time has its own.
         val session = newSession()
         try {
@@ -313,7 +369,12 @@ class RemoteSync(
                     tmp.delete()
                     continue
                 }
-                val localHash = if (local.isFile) open(local).use(::sha256) else null
+                val localHash = if (local.isFile) checked(path, swapped) { open(local).use(::sha256) } else null
+                if (local.isFile && localHash == null) {
+                    // Read through a folder swapped for a link: neither compared nor replaced.
+                    tmp.delete()
+                    continue
+                }
                 if (localHash == hash) {
                     files[path] = SyncState.Synced(hash, local.length(), local.lastModified(), stat.size, stat.mtime)
                     tmp.delete()
@@ -333,7 +394,7 @@ class RemoteSync(
                 val local = local(path)
                 if (local == null) {
                     refused += path
-                } else if (local.isFile && open(local).use(::sha256) == known.hash) {
+                } else if (local.isFile && checked(path, swapped) { open(local).use(::sha256) } == known.hash) {
                     apply(path, local, null, PulledChange.Kind.DELETED)
                     pulled += PulledChange(path, PulledChange.Kind.DELETED)
                 }
@@ -342,7 +403,7 @@ class RemoteSync(
         } finally {
             session.deleteRecursively()
         }
-        return state.copy(files = files) to SyncReport(pulled = pulled, conflicts = conflicts, refused = refused.distinct())
+        return state.copy(files = files) to SyncReport(pulled = pulled, conflicts = conflicts, refused = (refused + swapped).distinct(), swapped = swapped.distinct())
     }
 
     /**

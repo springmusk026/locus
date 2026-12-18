@@ -6,6 +6,7 @@ import dev.locus.core.data.remote.SyncRules
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.FileTrees
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -107,6 +108,9 @@ class AgentAttachments(
     /** The vault's values, kept out of anything sent. */
     private val vaultValues: suspend () -> Collection<String>,
 ) {
+    /** Locus's copies, read without following a link Linux put at the name or swapped in on the way (#597). */
+    private val files = dev.locus.core.data.repository.AttachmentFiles(workspace)
+
     @Inject constructor(workspace: Workspace, ssh: SshService, vault: SecretStore) : this(
         workspace,
         remote = { host, block -> ssh.withSftp(host) { block(it) } },
@@ -115,11 +119,18 @@ class AgentAttachments(
 
     /**
      * Whether [file] (Locus's copy, just attached) may go at all: not too big, not a credential's name, and none of the
-     * vault's values in it as written. Read once, here; [blocks] only checks size and name again. The scan catches a
-     * value pasted as is, not one shortened, encoded or compressed: a guard, not a guarantee.
+     * vault's values in it as written. [blocks] checks size and name again, and scans the bytes it sends once more,
+     * since the file may have changed in between. The scan catches a value pasted as is, not one shortened, encoded or
+     * compressed: a guard, not a guarantee. A file that can't be read without following a link can't go at all.
      */
     suspend fun check(file: File, name: String): AttachRefusal? = withContext(Dispatchers.IO) {
-        named(file, name) ?: AttachRefusal.SECRET.takeIf { holdsVaultValue(file) }
+        named(file, name) ?: try {
+            AttachRefusal.SECRET.takeIf { holdsVaultValue(file) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            AttachRefusal.NO_ROUTE
+        }
     }
 
     /** Too big, or a credential's name: what's checked again as a file goes. */
@@ -132,21 +143,45 @@ class AgentAttachments(
     /** [files] (Locus's copies, with name and type) as blocks for an agent with [caps] running at [where]. */
     suspend fun blocks(where: ExternalWhere, caps: AttachCaps, files: List<Pending>, day: LocalDate = LocalDate.now()): List<AttachResult> =
         withContext(Dispatchers.IO) {
-            files.map { p -> runCatching { send(where, caps, p, day) }.getOrElse { AttachResult.Failed(p.name, AttachRefusal.NO_ROUTE) } }
+            val values = vault()
+            files.map { p ->
+                try {
+                    send(where, caps, p, day, values)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    AttachResult.Failed(p.name, AttachRefusal.NO_ROUTE)
+                }
+            }
         }
 
     /** One attached file waiting to go: Locus's copy at [path]. */
     data class Pending(val name: String, val path: String, val mimeType: String, val size: Long)
 
-    private suspend fun send(where: ExternalWhere, caps: AttachCaps, p: Pending, day: LocalDate): AttachResult {
+    /**
+     * [p] checked again and read once, without following a link (#597): the bytes are scanned for the vault's [values],
+     * and the type is probed, the text embedded and the copy made from the same bytes, so what is sent is what was checked.
+     */
+    private suspend fun send(where: ExternalWhere, caps: AttachCaps, p: Pending, day: LocalDate, values: Collection<String>): AttachResult {
         val source = File(p.path)
         val refused = named(source, p.name)
-        return if (refused != null) AttachResult.Failed(p.name, refused) else route(where, caps, p, source, day)
+        val bytes = if (refused == null) files.readBytes(source, MAX_BYTES) else null
+        return when {
+            refused != null -> AttachResult.Failed(p.name, refused)
+            // Grew past the cap since it was measured.
+            bytes == null -> AttachResult.Failed(p.name, AttachRefusal.TOO_BIG)
+            values.isNotEmpty() && SyncRules.containsSecret(bytes, values) -> AttachResult.Failed(p.name, AttachRefusal.SECRET)
+            else -> route(where, caps, p, Read(source, bytes), day)
+        }
     }
 
+    /** Locus's copy at [file], and what was read of it. */
+    private class Read(val file: File, val bytes: ByteArray)
+
     /** [p], allowed to go: as its own block, a copy in the session's folder, inline text, or not at all. */
-    private suspend fun route(where: ExternalWhere, caps: AttachCaps, p: Pending, source: File, day: LocalDate): AttachResult {
-        val file = AttachFile(p.name, p.mimeType, source.length(), text = p.mimeType.startsWith("text/") || looksLikeText(source))
+    private suspend fun route(where: ExternalWhere, caps: AttachCaps, p: Pending, source: Read, day: LocalDate): AttachResult {
+        val bytes = source.bytes
+        val file = AttachFile(p.name, p.mimeType, bytes.size.toLong(), text = p.mimeType.startsWith("text/") || looksLikeText(bytes))
         val shown = { path: String -> ExternalAttachment(p.name, path, p.mimeType, image = p.mimeType.startsWith("image/"), size = file.size) }
         var plan = AttachPlanner.plan(file, caps, canCopy = true)
         if (plan == AttachPlan.Link) {
@@ -156,35 +191,35 @@ class AgentAttachments(
                 // The bubble's chip opens the copy the phone has: the one in the session's folder on the phone (Locus's
                 // inbox copy then goes, it's served its turn), Locus's own over SSH.
                 val chip = phoneCopy?.path ?: p.path
-                if (phoneCopy != null) runCatching { FileTrees.delete(source) }
+                if (phoneCopy != null) runCatching { FileTrees.delete(source.file) }
                 return AttachResult.Sent(AcpPromptBlock.Link("file://$agentPath", agentPath.substringAfterLast('/'), p.mimeType, file.size), shown(chip))
             }
             // The folder couldn't be written (the computer refused the upload): inline, or not at all.
             plan = AttachPlanner.plan(file, caps, canCopy = false)
         }
         return when (plan) {
-            AttachPlan.Image -> AttachResult.Sent(AcpPromptBlock.Image(base64(source), p.mimeType), shown(p.path))
-            AttachPlan.Audio -> AttachResult.Sent(AcpPromptBlock.Audio(base64(source), p.mimeType), shown(p.path))
-            AttachPlan.Embed -> AttachResult.Sent(AcpPromptBlock.Resource("file:///${p.name}", source.readText(), p.mimeType), shown(p.path))
+            AttachPlan.Image -> AttachResult.Sent(AcpPromptBlock.Image(base64(bytes), p.mimeType), shown(p.path))
+            AttachPlan.Audio -> AttachResult.Sent(AcpPromptBlock.Audio(base64(bytes), p.mimeType), shown(p.path))
+            AttachPlan.Embed -> AttachResult.Sent(AcpPromptBlock.Resource("file:///${p.name}", bytes.decodeToString(), p.mimeType), shown(p.path))
             is AttachPlan.Refuse -> AttachResult.Failed(p.name, plan.why)
             AttachPlan.Link -> AttachResult.Failed(p.name, AttachRefusal.NO_ROUTE)
         }
     }
 
     /**
-     * Copies [source] into the session's dated attachments folder; returns the path the agent sees and, on the phone,
+     * Copies what was read of [source] into the session's dated attachments folder; returns the path the agent sees and, on the phone,
      * the copy. On the phone it's written as every write into the workspace is ([Workspace.write]): no folder on the
      * way may be a link, and the file is opened without following one, so a link Linux left at the name or a folder
      * swapped for one is refused rather than written through; a name taken by anything, a dangling link too, is skipped.
      */
-    private suspend fun copy(where: ExternalWhere, source: File, p: Pending, day: LocalDate): Pair<String, File?> = when (where) {
+    private suspend fun copy(where: ExternalWhere, source: Read, p: Pending, day: LocalDate): Pair<String, File?> = when (where) {
         is ExternalWhere.Phone -> {
             val rel = listOf(where.folder, AttachPlanner.folderFor(day)).filter { it.isNotEmpty() }.joinToString("/")
             require(rel.split('/').none { it == ".." }) { "$rel climbs out of the workspace" }
             // Not canonicalised: a folder on the way that is a link must be seen as one by the write, not resolved away.
             val dir = File(workspace.base, rel)
             val target = File(dir, AttachPlanner.freeName(safeName(p.name)) { FileTrees.exists(File(dir, it)) })
-            workspace.write(target) { out -> source.inputStream().use { it.copyTo(out) } }
+            workspace.write(target) { out -> out.write(source.bytes) }
             "${ProjectFiles.GUEST_ROOT}/${workspace.stored(target)}" to target
         }
         is ExternalWhere.Ssh -> remote(where.hostId) { fs ->
@@ -192,14 +227,23 @@ class AgentAttachments(
             fs.mkdirs(dir)
             val there = fs.list(dir).orEmpty().map { it.name }.toSet()
             val name = AttachPlanner.freeName(safeName(p.name)) { it in there }
-            fs.upload("$dir/$name", { source.inputStream() }, executable = false)
+            fs.upload("$dir/$name", { source.bytes.inputStream() }, executable = false)
             "$dir/$name"
         } to null
     }
 
     private suspend fun holdsVaultValue(file: File): Boolean {
-        val values = runCatching { vaultValues() }.getOrDefault(emptyList())
-        return values.isNotEmpty() && file.inputStream().use { SyncRules.containsSecret(it, values) }
+        val values = vault()
+        return values.isNotEmpty() && files.read(file) { SyncRules.containsSecret(it, values) }
+    }
+
+    /** The vault's values; none when they can't be read (a locked vault holds nothing to find). */
+    private suspend fun vault(): Collection<String> = try {
+        vaultValues()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     companion object {
@@ -213,21 +257,11 @@ class AgentAttachments(
         fun safeName(name: String): String =
             name.substringAfterLast('/').substringAfterLast('\\').trim().trimStart('.').ifEmpty { "file" }
 
-        private fun base64(file: File): String = java.util.Base64.getEncoder().encodeToString(file.readBytes())
+        private fun base64(bytes: ByteArray): String = java.util.Base64.getEncoder().encodeToString(bytes)
 
         /** No NUL byte in its first 8 KB and valid UTF-8 there: text, whatever its type says. */
-        private fun looksLikeText(file: File): Boolean {
-            // read() until full or the end: readNBytes is API 33.
-            val head = file.inputStream().use { input ->
-                val buf = ByteArray(TEXT_PROBE)
-                var n = 0
-                while (n < buf.size) {
-                    val r = input.read(buf, n, buf.size - n)
-                    if (r < 0) break
-                    n += r
-                }
-                buf.copyOf(n)
-            }
+        private fun looksLikeText(bytes: ByteArray): Boolean {
+            val head = bytes.copyOf(minOf(bytes.size, TEXT_PROBE))
             if (head.any { it == 0.toByte() }) return false
             return runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(head)) }.isSuccess
         }

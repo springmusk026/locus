@@ -81,7 +81,11 @@ internal object PublishPolicy {
 
 /** Publish to your own host: the steps of the sheet, from a destination to a URL. */
 @HiltViewModel
-class PublishViewModel @Inject constructor(private val service: PublishService) : ViewModel() {
+class PublishViewModel @Inject constructor(
+    private val service: PublishService,
+    /** Reads the chat's pictures without following a link a Linux program put in their place (#597). */
+    private val attachments: dev.locus.core.data.repository.AttachmentFiles,
+) : ViewModel() {
     private val _ui = MutableStateFlow(PublishUi())
     internal val ui: StateFlow<PublishUi> = _ui.asStateFlow()
 
@@ -200,7 +204,7 @@ class PublishViewModel @Inject constructor(private val service: PublishService) 
             is PublishSource.Chat -> {
                 val page = ChatPage.build(
                     source.title, source.date, source.items, labels, includeToolResults, scrubber,
-                    image = ::dataUrl, lang = java.util.Locale.getDefault().toLanguageTag(),
+                    image = { dataUrl(it, attachments) }, lang = java.util.Locale.getDefault().toLanguageTag(),
                 )
                 Triple(page.html, page.removed, page.images)
             }
@@ -214,12 +218,16 @@ class PublishViewModel @Inject constructor(private val service: PublishService) 
     }
 
     internal companion object {
-        /** A picture on the page: at most 3 MB each, as a `data:` URL, so the page loads nothing from elsewhere. */
-        fun dataUrl(a: Part.Attachment): String? {
+        /**
+         * A picture on the page: at most 3 MB each, as a `data:` URL, so the page loads nothing from elsewhere. Read
+         * through [reader], capped, so a link a Linux program put at the picture's name, or a folder it swapped for
+         * one, never publishes the file it leads to (#597); such a picture is left out like a missing one.
+         */
+        fun dataUrl(a: Part.Attachment, reader: dev.locus.core.llm.AttachmentReader): String? {
             val file = File(a.path)
-            if (!file.isFile || file.length() > MAX_IMAGE_BYTES) return null
-            val type = a.mimeType.lowercase().takeIf { it in IMAGE_TYPES } ?: return null
-            return "data:$type;base64," + Base64.getEncoder().encodeToString(file.readBytes())
+            val type = a.mimeType.lowercase().takeIf { it in IMAGE_TYPES }
+            val bytes = if (type != null && file.isFile && file.length() <= MAX_IMAGE_BYTES) reader.read(file, MAX_IMAGE_BYTES) else null
+            return bytes?.let { "data:$type;base64," + Base64.getEncoder().encodeToString(it) }
         }
 
         private const val MAX_IMAGE_BYTES = 3L * 1024 * 1024
