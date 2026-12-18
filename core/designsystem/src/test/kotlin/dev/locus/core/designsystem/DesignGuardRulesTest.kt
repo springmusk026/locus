@@ -33,6 +33,18 @@ class DesignGuardRulesTest {
     }
 
     @Test
+    fun `a radio button or checkbox with a handler of its own is counted`() {
+        val code = """
+            trailing = { RadioButton(selected = selected, onClick = onClick) },
+            Checkbox(checked = consent, onCheckedChange = viewModel::agree)
+            RadioButton(selected = chosen, onClick = null, enabled = usable)
+            Checkbox(checked = checked, onCheckedChange = null)
+            RadioRow(title, selected, onSelect = { pick() })
+        """.trimIndent()
+        assertEquals(2, DesignGuard.countText(code)["control-own-handler"])
+    }
+
+    @Test
     fun `a masked field outside PasswordField is counted`() {
         val code = """
             OutlinedTextField(token, { token = it }, visualTransformation = PasswordVisualTransformation())

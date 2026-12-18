@@ -87,6 +87,13 @@ internal object DesignGuard {
         Rule("raw-shape", Regex("""\bRoundedCornerShape\("""), "use MaterialTheme.shapes or Radius.pill"),
         Rule("material-dialog", Regex("""\b(Basic)?AlertDialog\s*\("""), "use ConfirmSheet, or LocusSheet for anything bigger"),
         Rule("material-switch", Regex("""\bSwitch\s*\("""), "use SwitchRow"),
+        Rule(
+            "control-own-handler",
+            // A radio button or checkbox with its own handler inside a tappable row is a second TalkBack stop,
+            // read with no name; the row should be the control.
+            Regex("""\bRadioButton\([^\n]*\bonClick\s*=\s*+(?!null\b)|\bCheckbox\([^\n]*\bonCheckedChange\s*=\s*+(?!null\b)"""),
+            "use RadioRow / CheckRow, or radioChoice / checkChoice on the row with RowRadio / RowCheckbox in it",
+        ),
         Rule("material-top-bar", Regex("""\b(CenterAligned|Medium|Large)?TopAppBar\s*\("""), "use LocusTopBar"),
         Rule(
             "material-feedback",

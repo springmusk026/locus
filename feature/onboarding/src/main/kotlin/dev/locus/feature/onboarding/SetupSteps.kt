@@ -8,7 +8,6 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.UiText
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +80,8 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.LINUX_INSTALL_ACTION
 import dev.locus.core.ui.summaryText
 import dev.locus.core.ui.toUiText
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.RowCheckbox
 
 // ---- Workspace & Linux ---------------------------------------------------------------------------
 
@@ -123,10 +123,11 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
             val installed = pkg == PackageState.Installed
             val selectable = !installed && !setup.running
             Row(
-                Modifier.fillMaxWidth().clickable(enabled = selectable) { viewModel.togglePackage(p) }.padding(start = Spacing.sm, end = Spacing.lg),
+                Modifier.fillMaxWidth().checkChoice(installed || p in viewModel.packages, enabled = selectable) { viewModel.togglePackage(p) }
+                    .padding(start = Spacing.sm, end = Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = installed || p in viewModel.packages, onCheckedChange = { viewModel.togglePackage(p) }, enabled = selectable)
+                RowCheckbox(installed || p in viewModel.packages, enabled = selectable)
                 Column(Modifier.weight(1f).padding(vertical = Spacing.sm)) {
                     Text(p.label, style = LocusType.rowTitle)
                     SupportingText(stringResource(p.noteRes), style = LocusType.rowSupporting)

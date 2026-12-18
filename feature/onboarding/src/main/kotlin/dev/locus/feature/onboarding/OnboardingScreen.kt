@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -61,6 +60,12 @@ import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.entrance
+import dev.locus.core.designsystem.RowCheckbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 /**
  * First-run setup, also re-runnable from Settings. [onFinish] gets the id of a first chat when one
@@ -245,16 +250,7 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         dev.locus.core.designsystem.WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), dev.locus.core.designsystem.Tone.Caution, maxLines = 4)
     }
     SupportingText(stringResource(R.string.onboarding_privacy_profile_note))
-    LocusCard(outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null, onClick = { viewModel.agree(!viewModel.consent) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = viewModel.consent, onCheckedChange = viewModel::agree)
-            Text(
-                stringResource(R.string.onboarding_privacy_consent),
-                Modifier.padding(start = Spacing.xs),
-                style = LocusType.rowSupporting,
-            )
-        }
-    }
+    ConsentCard(viewModel.consent, viewModel::agree)
 }
 
 @Composable

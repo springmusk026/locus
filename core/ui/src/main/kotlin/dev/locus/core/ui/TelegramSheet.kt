@@ -1,7 +1,6 @@
 package dev.locus.core.ui
 
 import dev.locus.core.designsystem.rememberTypedSecret
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.Flow
 import java.util.Date
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +61,8 @@ import dev.locus.core.designsystem.rememberBefore
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.radioChoice
+import dev.locus.core.designsystem.RowRadio
 
 /** What the Telegram sheet can do. A blank token means the one already saved. */
 class TelegramActions(
@@ -163,10 +163,10 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             Column {
                 chats.forEach { chat ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { chatText = chat.id.toString() }.padding(vertical = Spacing.xs),
+                        Modifier.fillMaxWidth().radioChoice(chatId == chat.id) { chatText = chat.id.toString() }.padding(vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = chatId == chat.id, onClick = { chatText = chat.id.toString() })
+                        RowRadio(chatId == chat.id)
                         Text(
                             stringResource(R.string.ui_telegram_chat_line, chat.name, if (chat.type == "private") stringResource(R.string.ui_telegram_chat_private) else chat.type),
                             style = LocusType.rowSupporting,
