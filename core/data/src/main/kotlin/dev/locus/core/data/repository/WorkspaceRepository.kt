@@ -64,10 +64,8 @@ class WorkspaceRepository @Inject constructor(
             .onEnter { dir -> dir == workspace.resolve(".") || (!dir.name.startsWith(".") && dir.name !in skip && !FileTrees.isLink(dir)) }
             .filter { !FileTrees.isLink(it) }
             .filter { it.isFile && !it.name.startsWith(".") }
-            .sortedByDescending { it.lastModified() }
-            .take(limit)
+            .let { files -> newest(files, limit) { it.lastModified() } }
             .map { it.toEntry() }
-            .toList()
     }
 
     suspend fun preview(path: String, maxChars: Int = 200_000): String? = withContext(io) {

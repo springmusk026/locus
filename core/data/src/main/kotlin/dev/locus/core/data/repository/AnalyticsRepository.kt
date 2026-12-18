@@ -247,7 +247,7 @@ class AnalyticsRepository @Inject constructor(
         // Requests are read back at least 30 days, for the spend's month window; everything else uses [since].
         val requestsSince = minOf(since, LocalDate.now(zone).minusDays(COST_DAYS - 1L).atStartOfDay(zone).toInstant().toEpochMilli())
         return combine(
-            combine(messages.observeStats(requestsSince), usageEvents.observeSince(requestsSince), directory.catalog, ::Triple),
+            combine(messageStats(requestsSince), usageEvents.observeSince(requestsSince), directory.catalog, ::Triple),
             audit.observeStats(since),
             conversations.observeAll(),
             settings.settings,
@@ -259,6 +259,9 @@ class AnalyticsRepository @Inject constructor(
             .map { i -> buildReport(period, since, maxOf(now, System.currentTimeMillis()), i.messages, i.audit, i.conversations, i.settings, i.tasks, zone, i.events, priceLookup(i.settings, i.catalog), i.settings.modelCatalog) }
             .flowOn(Dispatchers.Default)
     }
+
+    /** Message stats since [since]: All time (0) reads the whole table in order, a window goes through the createdAt index. */
+    private fun messageStats(since: Long): Flow<List<MessageStatRow>> = if (since <= 0L) messages.observeAllStats() else messages.observeStats(since)
 
     /** What a report is built from; equal inputs build the same report, so a repeated database emission is skipped. */
     private data class ReportInputs(
