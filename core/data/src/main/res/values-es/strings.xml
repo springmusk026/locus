@@ -377,4 +377,13 @@
     <string name="data_share_into_locus">apunta dentro del propio Locus</string>
     <string name="data_share_unreadable">no se pudo leer</string>
     <string name="data_share_too_large">pesa más de %1$d MB</string>
+    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
+    <string name="data_notif_channel_backups">Copias de seguridad</string>
+    <string name="data_notif_channel_backups_description">Cuando falla una copia de seguridad automática</string>
+    <string name="data_auto_backup_failed_title">La copia de seguridad automática falló</string>
+    <string name="data_auto_backup_folder_lost">Locus ya no puede abrir la carpeta de copias. Vuelve a elegirla en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="data_auto_backup_key_lost">La contraseña de copia guardada ya no se puede leer, así que las copias automáticas se detuvieron. Vuelve a escribirla en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="data_auto_backup_password_needed">No hay ninguna contraseña de copia guardada. Escríbela en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="data_auto_backup_failed_text">No se pudo escribir la última copia automática.</string>
+    <string name="data_auto_backup_key_unavailable">El almacén de claves del teléfono no estaba listo, así que la copia automática no se hizo. Locus lo intentará en la próxima copia.</string>
 </resources>

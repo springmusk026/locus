@@ -1647,6 +1647,39 @@
     <string name="settings_ondevice_hub_not_found">%1$s não foi encontrado no Hugging Face. Ele pode ser privado, ter sido renomeado ou excluído.</string>
     <string name="settings_ondevice_hub_http">O Hugging Face respondeu HTTP %1$d.</string>
     <string name="settings_ondevice_hub_malformed">A resposta do Hugging Face não foi entendida: %1$s</string>
+    <!-- Settings → Backup & restore → Automatic backups (AutoBackupSettings.kt, docs/design/backup.md) -->
+    <string name="settings_auto_backup_section">Backups automáticos</string>
+    <string name="settings_auto_backup_switch">Fazer backup automaticamente</string>
+    <string name="settings_auto_backup_switch_on">Enquanto o celular carrega e está em repouso</string>
+    <string name="settings_auto_backup_switch_off">Primeiro pede uma senha e uma pasta</string>
+    <string name="settings_auto_backup_frequency">Frequência</string>
+    <string name="settings_auto_backup_daily">Todo dia</string>
+    <string name="settings_auto_backup_weekly">Toda semana</string>
+    <string name="settings_auto_backup_folder">Pasta de backup</string>
+    <string name="settings_auto_backup_folder_none">Nenhuma pasta escolhida</string>
+    <string name="settings_auto_backup_keep">Cópias a manter</string>
+    <string name="settings_auto_backup_keep_note">Os backups automáticos mais antigos são excluídos. Backups manuais e outros arquivos da pasta nunca são tocados.</string>
+    <string name="settings_auto_backup_password">Alterar senha</string>
+    <string name="settings_auto_backup_password_subtitle">Usada nos backups automáticos daqui em diante. Backups anteriores mantêm a senha antiga.</string>
+    <string name="settings_auto_backup_last">Último backup automático</string>
+    <string name="settings_auto_backup_never">Ainda não foi feito</string>
+    <string name="settings_auto_backup_last_ok">Backup feito em %1$s</string>
+    <string name="settings_auto_backup_last_failed">Backup não feito (%1$s)</string>
+    <string name="settings_auto_backup_now">Fazer backup agora</string>
+    <string name="settings_auto_backup_now_subtitle">Não espera o celular carregar</string>
+    <string name="settings_auto_backup_running">Fazendo backup…</string>
+    <string name="settings_auto_backup_folder_lost">O Locus não consegue mais abrir a pasta de backup. Escolha-a de novo.</string>
+    <string name="settings_auto_backup_pick_again">Escolher pasta</string>
+    <string name="settings_auto_backup_key_lost">A senha de backup salva não pode mais ser lida, então os backups automáticos pararam. Digite-a de novo.</string>
+    <string name="settings_auto_backup_password_needed">Nenhuma senha de backup está salva, então os backups automáticos pararam. Digite-a de novo.</string>
+    <string name="settings_auto_backup_reenter_title">Digite de novo a senha de backup</string>
+    <string name="settings_auto_backup_enter_password">Digitar senha</string>
+    <string name="settings_auto_backup_failed">Não foi possível gravar o último backup automático.</string>
+    <string name="settings_auto_backup_key_unavailable">O armazenamento de chaves do celular não estava pronto, então o último backup automático não foi feito. O Locus tenta de novo no próximo backup.</string>
+    <string name="settings_auto_backup_save_failed">Não foi possível salvar as configurações de backup automático. Tente de novo.</string>
+    <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
+    <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>
+    <string name="settings_auto_backup_note">Os backups automáticos são feitos enquanto o celular carrega e está em repouso. Eles usam o mesmo arquivo criptografado com senha do Fazer backup agora, sem o espaço de trabalho e as chaves salvas. A senha fica só neste celular, com uma chave própria, e nunca entra em um backup.</string>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Aparência</string>
