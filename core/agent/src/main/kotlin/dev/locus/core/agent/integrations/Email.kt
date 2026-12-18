@@ -684,16 +684,24 @@ internal object MessageText {
 /** A new mail as an event trigger sees it: headers only (docs/design/event-triggers.md). */
 data class NewMail(val id: String, val uid: Long, val from: String, val subject: String, val date: Long?)
 
-/** What a check of the inbox found: its UIDVALIDITY, the highest UID seen, and mail after the previous one. */
-data class MailCheck(val uidValidity: Long, val lastUid: Long, val mail: List<NewMail>)
+/**
+ * What a check of the inbox found: its UIDVALIDITY, the highest UID seen, the headers of the newest new
+ * mail after the previous check (at most the scan limit), and how many older new mails were [unchecked].
+ */
+data class MailCheck(val uidValidity: Long, val lastUid: Long, val mail: List<NewMail>, val unchecked: Int = 0)
+
+/** How many new mails one check reads headers for, newest first (docs/design/event-triggers.md). */
+const val MAIL_SCAN_PER_CHECK = 200
 
 /**
  * Checks the agent's INBOX for mail that arrived after [afterUid] (event triggers, docs/design/event-triggers.md):
  * one short IMAP session, read-only, headers only, never setting \Seen. With no cursor yet, or after the
  * server renumbered the mailbox (a new UIDVALIDITY, RFC 9051 §2.3.1.1), it only records where the inbox
- * stands, so old mail never starts runs. Throws [ToolException] with a message safe to show (no password).
+ * stands, so old mail never starts runs. Only UIDs are fetched for the whole backlog; envelopes for the
+ * newest [scan] of them. The cursor moves past all of it, and the rest is counted in [MailCheck.unchecked].
+ * Throws [ToolException] with a message safe to show (no password).
  */
-suspend fun checkNewMail(secrets: SecretResolver, uidValidity: Long?, afterUid: Long?, max: Int = 20): MailCheck =
+suspend fun checkNewMail(secrets: SecretResolver, uidValidity: Long?, afterUid: Long?, scan: Int = MAIL_SCAN_PER_CHECK): MailCheck =
     MailClient(secrets).imap { store, _ ->
         val folder = store.getFolder("INBOX")
         folder.open(Folder.READ_ONLY)
@@ -707,14 +715,17 @@ suspend fun checkNewMail(secrets: SecretResolver, uidValidity: Long?, afterUid: 
             if (last <= afterUid) return@imap MailCheck(validity, afterUid, emptyList())
             // A UID range past the newest message returns the newest one ("*"), so filter by UID again.
             val found = uids.getMessagesByUID(afterUid + 1, UIDFolder.LASTUID).filterNotNull()
-            folder.fetch(found.toTypedArray(), FetchProfile().apply { add(FetchProfile.Item.ENVELOPE); add(UIDFolder.FetchProfileItem.UID) })
+            folder.fetch(found.toTypedArray(), FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
             val fresh = found.map { it to uids.getUID(it) }.filter { it.second > afterUid }.sortedBy { it.second }
+            val read = fresh.takeLast(scan.coerceAtLeast(0))
+            if (read.isNotEmpty()) folder.fetch(read.map { it.first }.toTypedArray(), FetchProfile().apply { add(FetchProfile.Item.ENVELOPE) })
             MailCheck(
                 validity,
                 maxOf(last, fresh.maxOfOrNull { it.second } ?: afterUid),
-                fresh.takeLast(max).map { (m, uid) ->
+                read.map { (m, uid) ->
                     NewMail(MailId.of(folder.fullName, uid), uid, EmailFormat.address(m.from?.firstOrNull()), EmailFormat.subject(m.subject), (m.receivedDate ?: m.sentDate)?.time)
                 },
+                unchecked = fresh.size - read.size,
             )
         } finally {
             runCatching { folder.close(false) }

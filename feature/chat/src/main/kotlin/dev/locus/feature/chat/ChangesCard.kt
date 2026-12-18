@@ -533,7 +533,7 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
                             }
                             if (canOpen) {
                                 Icon(
-                                    LocusIcons.ChevronRight,
+                                    LocusIcons.Disclosure,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.outline,
                                     modifier = Modifier.size(IconSize.small).rotate(if (open) 270f else 90f),

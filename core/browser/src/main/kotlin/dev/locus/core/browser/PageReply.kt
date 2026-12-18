@@ -40,6 +40,24 @@ data class PageReply(val value: JsonElement, val verified: Boolean, val doc: Str
             "(function(){var r=(function(){ return $expression; })();var L=window.__locus;" +
                 "return (L&&typeof L.seal==='function')?L.seal(r):JSON.stringify({r:r});})()"
 
+        /** The helper's version (`v` in locus-agent.js): a page with it needs no fallback copy sent along. */
+        const val HELPER_VERSION = 2
+
+        /**
+         * What `evaluateJavascript` returns for a [guarded] call on a page without the helper: `false`,
+         * which no [wrap]ped call returns (those return a string, or null when they throw).
+         */
+        const val HELPER_MISSING = "false"
+
+        /**
+         * [wrap], run only when the page already has the helper; otherwise it returns `false`
+         * ([HELPER_MISSING]) without running [expression], and the caller sends it again with the 80 KB
+         * fallback copy in front (#572). The document-start copy is there on almost every page, so most
+         * calls, including the settle polls every 250 ms, no longer re-send and re-parse the whole file.
+         */
+        fun guarded(expression: String): String =
+            "((window.__locus&&window.__locus.v===$HELPER_VERSION)?${wrap(expression)}:false)"
+
         /**
          * Reads what `evaluateJavascript` returned for a [wrap]ped script: the JSON encoding of the
          * envelope string. A reply that isn't an envelope is kept, unverified, as plain JSON or text.

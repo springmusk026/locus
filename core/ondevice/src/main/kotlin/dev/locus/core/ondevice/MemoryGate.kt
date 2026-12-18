@@ -24,6 +24,23 @@ data class RamCheck(
     val warn: Boolean get() = belowMinimum || lowNow
 }
 
+/** Why a model may not fit this phone ([MemoryGate.warningOf]). [english] is the sentence for logs and load errors. */
+sealed interface RamWarning {
+    fun english(modelName: String): String
+
+    /** The phone has [deviceGb] of memory; the model is meant for [minimumGb] or more. */
+    data class BelowMinimum(val deviceGb: Double, val minimumGb: Int) : RamWarning {
+        override fun english(modelName: String) =
+            "This phone has ${MemoryGate.gb(deviceGb)} GB of memory; $modelName is meant for $minimumGb GB or more. It may be slow or fail on this phone."
+    }
+
+    /** Android says memory is low right now. */
+    data object LowNow : RamWarning {
+        override fun english(modelName: String) =
+            "Android reports this phone is low on memory right now. Close other apps first, or $modelName may be slow or fail to load."
+    }
+}
+
 /**
  * Minimum-RAM gating, by total memory only (never by device name).
  *
@@ -51,12 +68,13 @@ object MemoryGate {
         return RamCheck(belowMinimum = memory.totalBytes > 0 && below, lowNow = memory.lowMemory, deviceGb = shown, minimumGb = minimumGb)
     }
 
-    /** The sentence shown before download and load, or null when the model fits. */
-    fun warning(modelName: String, check: RamCheck): String? = when {
-        check.belowMinimum ->
-            "This phone has ${gb(check.deviceGb)} GB of memory; $modelName is meant for ${check.minimumGb} GB or more. It may be slow or fail on this phone."
-        check.lowNow ->
-            "Android reports this phone is low on memory right now. Close other apps first, or $modelName may be slow or fail to load."
+    /** The sentence shown before download and load, or null when the model fits: [warningOf] in English, for logs and errors. */
+    fun warning(modelName: String, check: RamCheck): String? = warningOf(check)?.english(modelName)
+
+    /** Why [check] warns, as data the screens word in the app's language; null when the model fits. */
+    fun warningOf(check: RamCheck): RamWarning? = when {
+        check.belowMinimum -> RamWarning.BelowMinimum(check.deviceGb, check.minimumGb)
+        check.lowNow -> RamWarning.LowNow
         else -> null
     }
 

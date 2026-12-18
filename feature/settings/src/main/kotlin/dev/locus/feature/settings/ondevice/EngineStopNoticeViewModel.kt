@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.designsystem.joinSentences
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.material3.Text
@@ -84,7 +85,7 @@ internal fun engineStopMessage(resources: Resources, stop: EngineStop): String {
         stop.cause == ExitCause.MEMORY -> null
         else -> resources.getString(R.string.settings_engine_stop_again)
     }
-    return listOfNotNull(what, next).joinToString(" ")
+    return resources.joinSentences(listOfNotNull(what, next))
 }
 
 @StringRes

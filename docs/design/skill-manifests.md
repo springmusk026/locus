@@ -102,7 +102,7 @@ Like taint (docs/design/taint.md), this is a policy decision only. The tool list
 
 - Every import records its `version` and a content hash of everything imported (SKILL.md included) in `.locus-source.json`, next to the existing source, ref and commit.
 - The import sheet runs before anything is saved. It shows:
-  - capabilities and hosts in plain words ("Can run Linux commands", "Can contact api.example.com"), or "This skill doesn't declare what it needs; it gets your normal permissions.";
+  - capabilities and hosts in plain words, in the app's language ("Can run Linux commands", "Can contact api.example.com"), or "This skill doesn't declare what it needs; it gets your normal permissions.";
   - dependencies, with unpinned ones marked;
   - where Locus got it and where the author publishes it;
   - the version and the hash.

@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.ui.providerName
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -35,7 +36,7 @@ internal fun ProviderDestinationRow(p: ModelDestination, onClick: () -> Unit) {
         if (p.fallback) add(stringResource(R.string.settings_privacy_chip_backup) to Tone.Neutral)
     }
     ListRow(
-        title = p.config.name,
+        title = providerName(p.config.name),
         subtitle = listOfNotNull(
             p.proxy?.let { summaryJoin(where, stringResource(R.string.settings_privacy_models_proxy, it)) } ?: where,
             stringResource(R.string.settings_privacy_models_balance).takeIf { p.balance },
@@ -73,9 +74,9 @@ internal fun HelpersCard(map: PrivacyMap, nav: PrivacyNavigation) {
 @Composable
 internal fun helperText(helper: HelperDestination): String = when (helper) {
     is HelperDestination.Provider -> if (helper.host == null) {
-        stringResource(R.string.settings_privacy_helper_phone, helper.name)
+        stringResource(R.string.settings_privacy_helper_phone, providerName(helper.name))
     } else {
-        stringResource(R.string.settings_privacy_helper_provider, helper.name, helper.host)
+        stringResource(R.string.settings_privacy_helper_provider, providerName(helper.name), helper.host)
     }
     HelperDestination.Automatic -> stringResource(R.string.settings_privacy_helper_automatic)
     HelperDestination.ChatModel -> stringResource(R.string.settings_privacy_helper_chat)

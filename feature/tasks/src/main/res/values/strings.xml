@@ -314,5 +314,68 @@
     <string name="tasks_test_matched">The test matched: “%1$s” is starting.</string>
     <string name="tasks_test_matched_failed">The test matched, but Locus couldn\'t start the run.</string>
     <string name="tasks_test_recorded">The test was recorded: %1$s.</string>
+    <!-- A task's run conditions on its opened row ("Only when charging, on Wi-Fi"). -->
+    <string name="tasks_conditions_any">Any time</string>
+    <string name="tasks_conditions_only">Only %1$s</string>
+    <!-- Two run conditions in a list: %1$s, then %2$s. -->
+    <string name="tasks_conditions_join">%1$s, %2$s</string>
+    <string name="tasks_condition_charging">when charging</string>
+    <string name="tasks_condition_wifi">on Wi-Fi</string>
+    <string name="tasks_condition_battery">battery not low</string>
+    <!-- What an event trigger waits for; the filters wrap it: "%1$s with “%2$s”". -->
+    <string name="tasks_trigger_summary_calendar_starts">When a calendar entry starts</string>
+    <plurals name="tasks_trigger_summary_calendar_before">
+        <item quantity="one">%d min before a calendar entry</item>
+        <item quantity="other">%d min before a calendar entry</item>
+    </plurals>
+    <string name="tasks_trigger_summary_ntfy">When an ntfy message arrives</string>
+    <string name="tasks_trigger_summary_mail">When mail arrives</string>
+    <string name="tasks_trigger_summary_app_event">When another app sends “%1$s”</string>
+    <string name="tasks_trigger_summary_app_any">When another app sends an event</string>
+    <string name="tasks_trigger_summary_with">%1$s with “%2$s”</string>
+    <string name="tasks_trigger_summary_in_calendar">%1$s in %2$s</string>
+    <string name="tasks_trigger_summary_on_topic">%1$s on %2$s</string>
+    <string name="tasks_trigger_summary_from">%1$s from “%2$s”</string>
+    <string name="tasks_trigger_summary_about">%1$s about “%2$s”</string>
+    <!-- The rate limit, after "At most one run every" (tasks_trigger_details). -->
+    <string name="tasks_trigger_gap_hour">hour</string>
+    <string name="tasks_trigger_gap_minute">minute</string>
+    <plurals name="tasks_trigger_gap_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="tasks_trigger_gap_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <!-- Why a test event didn't match, after "The test didn't match “…”:" (tasks_test_unmatched_reason). -->
+    <string name="tasks_mismatch_word">it doesn\'t mention “%1$s”</string>
+    <string name="tasks_mismatch_calendar">it\'s in another calendar</string>
+    <string name="tasks_mismatch_priority">its priority is %1$d, below %2$d</string>
+    <string name="tasks_mismatch_sender">it\'s from someone else</string>
+    <string name="tasks_mismatch_event">it\'s another event (“%1$s”)</string>
+    <string name="tasks_mismatch_app">the app isn\'t allowed</string>
+    <!-- A history row for several events that didn't match. -->
+    <plurals name="tasks_history_group_calendar">
+        <item quantity="one">%d calendar entry</item>
+        <item quantity="other">%d calendar entries</item>
+    </plurals>
+    <plurals name="tasks_history_group_ntfy">
+        <item quantity="one">%d ntfy message</item>
+        <item quantity="other">%d ntfy messages</item>
+    </plurals>
+    <plurals name="tasks_history_group_mail">
+        <item quantity="one">%d email</item>
+        <item quantity="other">%d emails</item>
+    </plurals>
+    <plurals name="tasks_history_group_app">
+        <item quantity="one">%d event from another app</item>
+        <item quantity="other">%d events from other apps</item>
+    </plurals>
+    <!-- A history row for several events that started one run: the first one's title (%1$s) and how many more. -->
+    <plurals name="tasks_history_more">
+        <item quantity="one">%1$s (+%2$d more)</item>
+        <item quantity="other">%1$s (+%2$d more)</item>
+    </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
 </resources>

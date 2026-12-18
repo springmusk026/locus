@@ -18,6 +18,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.QuietHours
 import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.ScheduledTask
+import dev.locus.core.data.tasks.triggers.TriggerMismatch
 import dev.locus.core.model.TaskConditions
 import androidx.compose.runtime.saveable.listSaver
 import dev.locus.core.model.TaskTrigger
@@ -75,8 +76,11 @@ sealed interface TaskEvent {
     /** A Run now started from this screen ended: [status] is DONE, SKIPPED or FAILED. [chatId] is the run's chat. */
     data class RunFinished(val title: String, val status: RunNowStatus, val chatId: String?) : TaskEvent
 
-    /** A test event went through the trigger: what happened ([decision] null: it didn't match, for [reason]). */
-    data class TestSent(val title: String, val decision: TriggerDecision?, val reason: String?) : TaskEvent
+    /**
+     * A test event went through the trigger: what happened ([decision] null: it didn't match). [mismatch] says
+     * why, as data the screen words; [reason] is core's English for it.
+     */
+    data class TestSent(val title: String, val decision: TriggerDecision?, val reason: String?, val mismatch: TriggerMismatch? = null) : TaskEvent
 
     /** A change didn't save. */
     data class Failed(val message: UiText) : TaskEvent
@@ -209,8 +213,10 @@ data class TaskDraft(
 
 /**
  * [TaskDraft] as values a saved-state Bundle holds, so a half-written task survives a rotation, a theme
- * change or the process being stopped in the background ([TaskDraftSaver]). The access token is a secret
- * typed into the form and is kept like the rest (docs/design/design-system.md, "Secrets").
+ * change or the process being stopped in the background ([TaskDraftSaver]). The access token being typed is
+ * left out (saved as ""): the Bundle outlives the process, so a secret stays in memory only and the sheet
+ * keeps it across a rotation with `rememberTypedSecret` (docs/design/design-system.md, "Secrets in a form
+ * stay in memory"; #595). Whether one is saved already ([TaskDraft.hasToken]) is kept.
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
@@ -220,7 +226,7 @@ internal object TaskDraftState {
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
-        d.token, d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar,
+        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -410,7 +416,7 @@ class TasksViewModel @Inject constructor(
     /** "Send a test event": [text] through [id]'s trigger; [eventFlow] says what happened. */
     fun sendTestEvent(id: String, title: String, text: String) = mutate(UiText.Res(R.string.tasks_failure_test_event)) {
         val outcome = repository.sendTestEvent(id, text)
-        events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull()))
+        events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull(), outcome.mismatches.firstOrNull()))
     }
 
     /** Checks [id]'s trigger source now (after allowing calendar access, say). */

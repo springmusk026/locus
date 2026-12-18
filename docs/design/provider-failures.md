@@ -181,6 +181,12 @@ The adapters map these to `StopReason.MAX_TOKENS` and `StopReason.PAUSE_TURN` (c
   finished. Send “continue” for the rest.", the receipt says "Stopped: the reply reached the model's output limit",
   and a helper's report is `PARTIAL` ("its report was cut off at the model's output limit"), never `COMPLETED`.
   The before-finishing rules and the completion check don't run on a cut-off reply.
+  A run that ends this way still gets its title and after-turn jobs (its reply stays in the chat), and a run the
+  user started posts its "couldn't finish" notification.
+- **On-device cut-offs aren't continued.** The on-device engines report `MAX_TOKENS` when they stop decoding for
+  critical heat (the reply ends with a note to wait for the phone to cool), at Light mode's length cap, or with the
+  context full. Asking the model to go on would start it again on a hot phone or undo the cap, so these replies
+  end as they are, as before #524 (`OutputLimit.unfinished`).
 - **Paused (Anthropic).** The paused reply is stored as it came (its raw blocks, `server_tool_use` included, are
   what the adapter sends back) and the next request goes with nothing after it, as the docs say. Anthropic
   combines the two assistant turns. Up to 3 rounds in a row (`OutputLimit.PAUSE_ROUNDS`), then `Outcome.CutOff`

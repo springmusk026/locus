@@ -1,5 +1,6 @@
 package dev.locus.feature.browser
 
+import dev.locus.core.browser.AddressRefusal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -223,8 +224,8 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
         if (key == tookOver) tookOver = null
     }
 
-    /** Opens what the user typed in the address bar; [onError] gets a message when it can't. */
-    fun go(input: String, onError: (String) -> Unit) = viewModelScope.launch {
+    /** Opens what the user typed in the address bar; [onError] gets why when it can't ([addressRefusalText] words it). */
+    fun go(input: String, onError: (AddressRefusal) -> Unit) = viewModelScope.launch {
         browser.userOpen(input)?.let(onError)
     }
 
@@ -250,6 +251,8 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
     fun answerDialog(accept: Boolean, text: String?) = viewModelScope.launch {
         browser.answerDialog(accept, text)
     }
+
+    fun dismissRefusedDownload(id: Long) = browser.dismissRefusedDownload(id)
 
     override fun onCleared() {
         // Leaving the browser gives it back: nobody is left to tap Hand back, and the agent shouldn't wait out the timeout.

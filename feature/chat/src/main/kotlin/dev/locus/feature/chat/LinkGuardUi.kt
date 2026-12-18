@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,7 +98,7 @@ internal fun LinkConfirmSheet(confirm: LinkGuard.Confirm, onOpen: () -> Unit, on
     var copied by remember { mutableStateOf(false) }
     ConfirmSheet(
         title = stringResource(R.string.chat_link_title),
-        message = linkWhy(confirm).map { it.asString() }.joinToString(" "),
+        message = joinSentences(linkWhy(confirm).map { it.asString() }),
         confirmLabel = stringResource(R.string.chat_link_open),
         onConfirm = onOpen,
         onDismiss = onDismiss,

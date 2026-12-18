@@ -172,6 +172,30 @@ class ToolReviewerTest {
     }
 
     @Test
+    fun `with no reviewer it may use, a call the reviewer would check comes to the user`() = runTest {
+        // #573 took the reviewer from on-device chats; under "All changes" their allowed changes then ran unchecked.
+        val tool = FakeTool(ToolRisk.WRITE)
+        val gate = Gate(false)
+        val (store, _) = run(tool, ToolPolicy.ALLOW, NoReviewer(onDevice = true), gate, mode = ReviewerMode.REVIEW_ALL_BUT_READS)
+        assertEquals(0, tool.runs)
+        val asked = gate.requests.single()
+        assertTrue("on-device" in asked.reviewerNote.orEmpty(), asked.reviewerNote)
+        assertEquals(ApprovalDecision.USER_DENIED, store.audit.single().decision)
+        // A read still runs without asking: "All changes" never covered reads.
+        val read = FakeTool(ToolRisk.READ)
+        val quiet = Gate(false)
+        run(read, ToolPolicy.ALLOW, NoReviewer(onDevice = true), quiet, mode = ReviewerMode.REVIEW_ALL_BUT_READS)
+        assertEquals(1, read.runs)
+        assertTrue(quiet.requests.isEmpty())
+        // An Ask call asks as with review off: no reviewer note, so a notification, Telegram or voice can answer it.
+        val asking = FakeTool(ToolRisk.WRITE)
+        val plain = Gate(true)
+        run(asking, ToolPolicy.ASK, NoReviewer(onDevice = true), plain, mode = ReviewerMode.REVIEW_ALL_BUT_READS)
+        assertEquals(1, asking.runs)
+        assertNull(plain.requests.single().reviewerNote)
+    }
+
+    @Test
     fun `a connected-folder style write is the reviewer's only with the outward opt-in`() = runTest {
         val off = FakeTool(ToolRisk.WRITE, clearance = ReviewerClearance.REVIEWER_IF_OUTWARD_ALLOWED)
         val gate = Gate(true)

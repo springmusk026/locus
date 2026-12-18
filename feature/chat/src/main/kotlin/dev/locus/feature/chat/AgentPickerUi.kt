@@ -110,7 +110,7 @@ private fun MoreAgents(rows: List<AgentPickRow>, open: Boolean, row: @Composable
             trailing = {
                 if (!open) {
                     Icon(
-                        LocusIcons.ChevronRight,
+                        LocusIcons.Disclosure,
                         contentDescription = null,
                         modifier = Modifier.rotate(if (shown) CHEVRON_UP else CHEVRON_DOWN),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,

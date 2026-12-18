@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.ZoneId
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.formatDateTime
+import dev.locus.core.designsystem.joinSentences
 import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.usdText
 
@@ -75,7 +76,7 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.DAILY_QUOTA_NO_DETAIL -> s(R.string.chat_error_daily_quota, v[0], s(R.string.chat_error_daily_quota_reached))
         LlmErrorText.Kind.CHATGPT_LIMIT -> {
             val limit = s(R.string.chat_error_chatgpt_limit, ChatGptErrors.USAGE_URL)
-            resetTime(resources, text.resetsAt)?.let { limit + " " + s(R.string.chat_error_chatgpt_resets, it) } ?: limit
+            resetTime(resources, text.resetsAt)?.let { resources.joinSentences(listOf(limit, s(R.string.chat_error_chatgpt_resets, it))) } ?: limit
         }
         LlmErrorText.Kind.CHATGPT_NOT_INCLUDED -> s(R.string.chat_error_chatgpt_not_included)
         LlmErrorText.Kind.CHATGPT_OUT_OF_CREDIT -> s(R.string.chat_error_chatgpt_out_of_credit)
@@ -119,7 +120,7 @@ internal fun resetTime(resources: Resources, resetsAt: Long?, zone: ZoneId = Zon
 /** The run's message when the chat no longer fit the model, in the user's language. */
 internal fun overflowInWords(resources: Resources, o: ContextOverflowText): String {
     val what = resources.getString(if (o.summarised) R.string.chat_error_overflow_after_summary else R.string.chat_error_overflow, o.model)
-    return what + " " + resources.getString(R.string.chat_error_overflow_next) + "\n\n" + resources.getString(R.string.chat_error_overflow_provider_said, o.providerSaid)
+    return resources.joinSentences(listOf(what, resources.getString(R.string.chat_error_overflow_next))) + "\n\n" + resources.getString(R.string.chat_error_overflow_provider_said, o.providerSaid)
 }
 
 /**
@@ -178,7 +179,7 @@ internal fun failureAdviceInWords(resources: Resources, f: RunFailure): String? 
                 else -> R.string.chat_failure_advice_details
             },
         )
-        "$first $next"
+        resources.joinSentences(listOf(first, next))
     }
     f.cause == LikelyCause.USAGE_LIMIT -> resources.getString(R.string.chat_failure_advice_usage_limit)
     f.repeated && f.cause == LikelyCause.TRANSIENT -> resources.getString(R.string.chat_failure_advice_transient_repeat)
@@ -208,12 +209,12 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
         } else {
             resources.getString(R.string.chat_run_fell_back_skipped, note.from, note.to, skippedModelsInWords(resources, note.skipped))
         }
-        note.unconfirmed?.let { switching + " " + resources.getString(R.string.chat_run_not_confirmed, it) } ?: switching
+        note.unconfirmed?.let { resources.joinSentences(listOf(switching, resources.getString(R.string.chat_run_not_confirmed, it))) } ?: switching
     }
     is RunNote.Refused -> note.detail?.let { resources.getString(R.string.chat_run_refused_detail, it) } ?: resources.getString(R.string.chat_run_refused)
     is RunNote.StepLimit -> resources.getQuantityString(R.plurals.chat_run_step_limit, note.steps, note.steps)
     is RunNote.ToolLoopStopped -> toolLoopInWords(resources, note.loop)
-    is RunNote.BudgetStopped -> budgetReachedInWords(resources, note.reached) + " " + resources.getString(R.string.chat_run_budget_go_on)
+    is RunNote.BudgetStopped -> resources.joinSentences(listOf(budgetReachedInWords(resources, note.reached), resources.getString(R.string.chat_run_budget_go_on)))
     RunNote.BranchUnfinished -> resources.getString(R.string.chat_run_branch_unfinished)
     RunNote.ClosedMidTask -> resources.getString(R.string.chat_run_closed_mid_task)
     is RunNote.BackgroundRefused -> resources.getString(if (note.helper) R.string.chat_run_background_helper else R.string.chat_run_background_queued)
@@ -237,11 +238,13 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
     RunNote.SummarySaved -> resources.getString(R.string.chat_run_summary_saved)
     RunNote.TakingOver -> resources.getString(R.string.chat_run_taking_over)
     is RunNote.TookOver -> resources.getString(if (note.message) R.string.chat_run_took_over_message else R.string.chat_run_took_over)
-    is RunNote.Rewound -> listOfNotNull(
-        resources.getString(R.string.chat_run_rewound),
-        note.restored.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_restored, it, it) },
-        note.skipped.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_skipped, it, it) },
-    ).joinToString(" ")
+    is RunNote.Rewound -> resources.joinSentences(
+        listOfNotNull(
+            resources.getString(R.string.chat_run_rewound),
+            note.restored.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_restored, it, it) },
+            note.skipped.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_skipped, it, it) },
+        ),
+    )
 }
 
 /** Why the run stopped a looping model ([ToolLoop.message]) in the user's language. */

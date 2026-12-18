@@ -185,14 +185,10 @@ class SealedSettingsStoreTest {
         advanceUntilIdle()
         assertEquals(sealed, disk.state.value)
         assertTrue(alerts.alerts.value.isEmpty())
-        // Other settings still save, under the seal they had; changing a permission waits for the key.
+        // Other settings still save, under the seal they had.
         fresh.updateData { it.copy(autoTitle = false) }
         assertEquals(false, disk.state.value.autoTitle)
         assertEquals(sealed.policySeal, disk.state.value.policySeal)
-        kotlin.test.assertFailsWith<dev.locus.core.model.IntegrityKeyUnavailableException> {
-            fresh.updateData { it.copy(toolPolicies = mapOf("shell" to ToolPolicy.ALLOW, "send_email" to ToolPolicy.ALLOW)) }
-        }
-        assertEquals(mapOf("shell" to ToolPolicy.ALLOW), disk.state.value.toolPolicies)
 
         // The key answers again: everything checks out as it was.
         flaky.down = false
@@ -202,17 +198,29 @@ class SealedSettingsStoreTest {
     }
 
     @Test
+    fun `a permission changed while the Keystore doesn't answer is saved restricted, never thrown at the caller`() = runTest {
+        // Refusing it threw IntegrityKeyUnavailableException out of updateData: settings screens and the Telegram
+        // remote service launch their updates with no handler, so the app crashed. It's saved restricted and reported,
+        // as a seal that can't be made always was; nothing unchecked is sealed.
+        val flaky = FlakyKey()
+        val disk = Disk(AppSettings())
+        store(disk, flaky).updateData { it.copy(toolPolicies = mapOf("shell" to ToolPolicy.ALLOW)) }
+        flaky.down = true
+        val fresh = store(disk, flaky)
+        fresh.updateData { it.copy(toolPolicies = mapOf("shell" to ToolPolicy.ALLOW, "send_email" to ToolPolicy.ALLOW)) }
+        assertEquals(emptyMap(), disk.state.value.toolPolicies)
+        assertEquals(listOf<IntegrityAlert>(IntegrityAlert.ToolPermissions), alerts.alerts.value)
+        flaky.down = false
+        assertEquals(emptyMap(), fresh.data.first().toolPolicies)
+    }
+
+    @Test
     fun `a Keystore that stops answering between the check and the seal resets nothing either`() = runTest {
         val flaky = FlakyKey()
         val disk = Disk(AppSettings())
         store(disk, flaky).updateData { it.copy(toolPolicies = mapOf("shell" to ToolPolicy.ALLOW)) }
         val sealed = disk.state.value
         val store = store(disk, flaky)
-        kotlin.test.assertFailsWith<dev.locus.core.model.IntegrityKeyUnavailableException> {
-            store.updateData { flaky.down = true; it.copy(toolPolicies = mapOf("shell" to ToolPolicy.DENY)) }
-        }
-        assertEquals(sealed, disk.state.value)
-        flaky.down = false
         store.updateData { flaky.down = true; it.copy(autoTitle = false) }
         assertEquals(sealed.policySeal, disk.state.value.policySeal)
         flaky.down = false

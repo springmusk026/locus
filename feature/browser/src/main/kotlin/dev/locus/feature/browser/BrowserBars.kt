@@ -1,5 +1,6 @@
 package dev.locus.feature.browser
 
+import androidx.compose.ui.platform.LocalResources
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -149,6 +150,7 @@ private fun RowScope.ToolbarActions(
 @Composable
 private fun BrowserAddress(ui: BrowserUi, actions: BrowserActions, bar: BrowserBarState, feedback: LocusFeedback) {
     val state = ui.page
+    val resources = LocalResources.current
     val canDrive = ui.userDriving && state.hasPage
     AddressField(
         address = displayHost(state.url),
@@ -159,7 +161,7 @@ private fun BrowserAddress(ui: BrowserUi, actions: BrowserActions, bar: BrowserB
         onGo = {
             val typed = bar.query
             bar.editing = false
-            if (typed.isNotBlank()) actions.go(typed) { message -> feedback.show(message, Tone.Critical) }
+            if (typed.isNotBlank()) actions.go(typed) { refusal -> feedback.show(addressRefusalText(resources, refusal), Tone.Critical) }
         },
         enabled = ui.userDriving,
         security = siteSecurityOf(state.url),

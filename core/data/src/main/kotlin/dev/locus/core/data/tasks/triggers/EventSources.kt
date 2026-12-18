@@ -3,6 +3,7 @@ package dev.locus.core.data.tasks.triggers
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.agent.integrations.MailCheck
 import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.checkNewMail
 import dev.locus.core.agent.integrations.mailboxReadable
@@ -28,8 +29,18 @@ import java.util.Date
 
 /** What one check of a source found. */
 sealed interface Poll {
-    /** New events (maybe none), and where the source now stands. [checkAgainAt] asks for an extra check then (a calendar entry due before the next periodic one). */
-    data class Events(val events: List<IncomingEvent>, val state: TriggerState, val checkAgainAt: Long? = null) : Poll
+    /**
+     * New events (maybe none), and where the source now stands. [checkAgainAt] asks for an extra check then
+     * (a calendar entry due before the next periodic one). [leftOut] counts matches dropped by the per-check
+     * cap, [unchecked] new items the source couldn't look at (mail past the header limit); both go in the history.
+     */
+    data class Events(
+        val events: List<IncomingEvent>,
+        val state: TriggerState,
+        val checkAgainAt: Long? = null,
+        val leftOut: Int = 0,
+        val unchecked: Int = 0,
+    ) : Poll
 
     /** The source couldn't be checked; the task shows [health] and [message]. */
     data class Problem(val health: TriggerHealth, val message: String) : Poll
@@ -190,10 +201,12 @@ class NtfyEvents(
         }
         val messages = parse(body)
         val cursor = messages.lastOrNull()?.key ?: since
-        return Poll.Events(messages.takeLast(MAX_PER_CHECK), state.copy(cursor = cursor))
+        val (events, leftOut) = capMatches(trigger, messages, MAX_PER_CHECK)
+        return Poll.Events(events, state.copy(cursor = cursor), leftOut = leftOut)
     }
 
     companion object {
+        /** At most this many matching messages start one run; older matches in the same check are counted, not run. */
         const val MAX_PER_CHECK = 20
 
         private val json = Json { ignoreUnknownKeys = true }
@@ -234,17 +247,21 @@ class NtfyEvents(
 
 /**
  * New mail in the agent's own mailbox (Settings → Integrations → Email), by IMAP UID: one short session
- * per check, read-only, headers only ([checkNewMail]). IMAP IDLE would be quicker but needs a connection
- * kept open, which means a foreground service; see docs/design/event-triggers.md.
+ * per check, read-only, headers only ([checkNewMail], newest first, up to its scan limit). IMAP IDLE would be quicker but needs a connection
+ * kept open, which means a foreground service; see docs/design/event-triggers.md. [checkMail] is that check, given
+ * the cursor's UIDVALIDITY and last UID; tests pass their own.
  */
-class MailEvents(private val secrets: SecretResolver) : EventSource {
+class MailEvents(
+    private val secrets: SecretResolver,
+    private val checkMail: suspend (uidValidity: Long?, afterUid: Long?) -> MailCheck = { validity, after -> checkNewMail(secrets, validity, after) },
+) : EventSource {
     override suspend fun poll(taskId: String, trigger: TaskTrigger, state: TriggerState, now: Long): Poll {
         if (!mailboxReadable(secrets)) {
             return Poll.Problem(TriggerHealth.NOT_SET_UP, "Set up the agent's mailbox with an IMAP server in Settings → Integrations → Email.")
         }
         val (validity, after) = state.cursor?.split(':')?.takeIf { it.size == 2 }?.let { it[0].toLongOrNull() to it[1].toLongOrNull() } ?: (null to null)
         val check = try {
-            checkNewMail(secrets, validity, after)
+            checkMail(validity, after)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ToolException) {
@@ -269,6 +286,23 @@ class MailEvents(private val secrets: SecretResolver) : EventSource {
                 from = m.from,
             )
         }
-        return Poll.Events(events, state.copy(cursor = "${check.uidValidity}:${check.lastUid}"))
+        val (kept, leftOut) = capMatches(trigger, events, MAX_PER_CHECK)
+        return Poll.Events(kept, state.copy(cursor = "${check.uidValidity}:${check.lastUid}"), leftOut = leftOut, unchecked = check.unchecked)
     }
+
+    companion object {
+        /** At most this many matching mails start one run, as for ntfy. */
+        const val MAX_PER_CHECK = NtfyEvents.MAX_PER_CHECK
+    }
+}
+
+/**
+ * The trigger's filter first, then the cap: every match is a candidate however many non-matches arrived
+ * with it, and only the newest [max] matches are kept (the count of the others is returned). Non-matches
+ * are all kept, in order, so the engine's one history line counts them; they carry no run.
+ */
+internal fun capMatches(trigger: TaskTrigger, events: List<IncomingEvent>, max: Int): Pair<List<IncomingEvent>, Int> {
+    val matches = events.indices.filter { TriggerRules.mismatch(trigger, events[it]) == null }
+    val dropped = matches.dropLast(max.coerceAtLeast(0)).toSet()
+    return events.filterIndexed { i, _ -> i !in dropped } to dropped.size
 }

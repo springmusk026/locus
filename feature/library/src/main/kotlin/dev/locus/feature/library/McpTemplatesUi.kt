@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,7 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.ui.authSummaryText
 import dev.locus.core.ui.bylineText
 import dev.locus.core.ui.descriptionText
@@ -100,10 +102,18 @@ private fun TemplateRow(title: String, subtitle: String, leading: @Composable ()
 }
 
 /** What the user fills in for a template: the URL (with options), a key, or a local server's variables. */
-internal class TemplateForm(val template: McpTemplate) {
+internal class TemplateForm(
+    val template: McpTemplate,
+    /** The key's text, held by the caller: in memory only, never in saved state (#595). */
+    private val keyState: MutableState<String> = mutableStateOf(""),
+    /** Each variable's text by name, held the same way. */
+    private val envStates: Map<String, MutableState<String>> = template.local?.env.orEmpty().associateWith { mutableStateOf("") },
+) {
     var url by mutableStateOf(template.url)
-    var key by mutableStateOf("")
-    var env by mutableStateOf(template.local?.env.orEmpty().associateWith { "" })
+    var key by keyState
+    var env: Map<String, String>
+        get() = envStates.mapValues { it.value.value }
+        set(value) = value.forEach { (name, v) -> envStates[name]?.value = v }
 
     /**
      * The user tapped "Use the key saved for …": Locus copies the built-in's key inside the vault. Only
@@ -124,6 +134,15 @@ internal class TemplateForm(val template: McpTemplate) {
         }
 
     fun envPairs(): List<Pair<String, String>> = env.entries.map { it.key to it.value }
+
+    companion object {
+        /** Keeps the URL and the saved-key choice across rotation; the key and variables come back from [key] and [env]. */
+        fun saver(template: McpTemplate, key: MutableState<String>, env: Map<String, MutableState<String>>) =
+            androidx.compose.runtime.saveable.listSaver<TemplateForm, String>(
+                save = { f -> listOf(f.url, f.useSavedKey.toString()) },
+                restore = { s -> TemplateForm(template, key, env).apply { url = s[0]; useSavedKey = s[1].toBoolean() } },
+            )
+    }
 }
 
 /** Step two: what this server is, how it signs in, and the key if it needs one. */
@@ -136,14 +155,10 @@ internal fun McpTemplateSheet(
     /** The built-in integration whose saved key this server can take ([SavedKeys.source]), when one is saved. */
     savedKeyFrom: Integration? = null,
 ) {
-    val form = rememberSaveable(template.id, saver = androidx.compose.runtime.saveable.listSaver(
-        save = { f -> listOf(f.url, f.key, f.useSavedKey.toString()) + f.env.flatMap { listOf(it.key, it.value) } },
-        restore = { s ->
-            TemplateForm(template).apply {
-                url = s[0]; key = s[1]; useSavedKey = s[2].toBoolean(); env = s.drop(3).chunked(2).associate { (k, v) -> k to v }
-            }
-        },
-    )) { TemplateForm(template) }
+    // The key and the variables stay in memory only (#595); the saved state keeps the URL and the saved-key choice.
+    val keyState = rememberTypedSecret("mcp-template-key:${template.id}")
+    val envStates = template.local?.env.orEmpty().associateWith { name -> rememberTypedSecret("mcp-template-env:${template.id}:$name") }
+    val form = rememberSaveable(template.id, saver = TemplateForm.saver(template, keyState, envStates)) { TemplateForm(template, keyState, envStates) }
     if (savedKeyFrom == null && form.useSavedKey) form.useSavedKey = false
     val uriHandler = LocalUriHandler.current
     val res = LocalResources.current

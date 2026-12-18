@@ -2,6 +2,8 @@ package dev.locus.core.data.tasks.triggers
 
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.agent.integrations.MailCheck
+import dev.locus.core.agent.integrations.NewMail
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerHealth
 import dev.locus.core.model.TriggerSource
@@ -63,6 +65,70 @@ class EventSourcesTest {
         // A message without a title uses its first line; one without priority gets ntfy's default.
         assertEquals("all good", poll.events.last().title)
         assertEquals(3, poll.events.last().priority)
+    }
+
+    private fun messages(texts: List<String>) = texts.withIndex().joinToString("\n") { (i, t) ->
+        """{"id":"m$i","time":${1762300000 + i},"event":"message","topic":"backups_4f9a","message":"$t"}"""
+    }
+
+    @Test
+    fun `ntfy - the filter runs before the cap, so a match among many new messages is kept`() = runTest {
+        // 30 new messages; the one that matters is the 5th, far outside the newest 20.
+        val texts = List(30) { i -> if (i == 4) "backup failed on homelab" else "deploy $i done" }
+        val source = ntfy { respond(messages(texts), HttpStatusCode.OK) }
+        val poll = assertIs<Poll.Events>(source.poll("t", topic.copy(contains = "backup failed"), TriggerState(cursor = "1"), now = 0))
+        assertTrue(poll.events.any { it.key == "m4" }, poll.events.map { it.key }.toString())
+        // Every non-match is still handed over, so the history's one line counts them all.
+        assertEquals(30, poll.events.size)
+        assertEquals("m29", poll.state.cursor)
+        assertEquals(0, poll.leftOut)
+    }
+
+    @Test
+    fun `ntfy - more matches than the cap keeps the newest and counts the rest`() = runTest {
+        val texts = List(25) { i -> "backup failed $i" } + List(3) { i -> "deploy $i" }
+        val source = ntfy { respond(messages(texts), HttpStatusCode.OK) }
+        val poll = assertIs<Poll.Events>(source.poll("t", topic.copy(contains = "backup failed"), TriggerState(cursor = "1"), now = 0))
+        val matched = poll.events.filter { TriggerRules.mismatch(topic.copy(contains = "backup failed"), it) == null }
+        assertEquals(NtfyEvents.MAX_PER_CHECK, matched.size)
+        assertEquals((5 until 25).map { "m$it" }, matched.map { it.key })
+        assertEquals(5, poll.leftOut)
+        assertEquals("m27", poll.state.cursor)
+    }
+
+    private val mailbox = SecretResolver { name -> if (name == Integrations.email.secret) "smtp+insecure://agent@locus.test:pw@127.0.0.1:1 imap+insecure://127.0.0.1:2" else null }
+
+    @Test
+    fun `mail - the filter runs before the cap, so the newest matches are kept and the rest counted`() = runTest {
+        // 40 new mails, 25 of them from the bank, mixed in with others.
+        val mails = List(40) { i ->
+            val bank = i % 8 < 5
+            NewMail("INBOX:${100 + i}", 100L + i, if (bank) "no-reply@bank.example" else "news@shop.example", "mail $i", null)
+        }
+        val asked = mutableListOf<Pair<Long?, Long?>>()
+        val source = MailEvents(mailbox) { validity, after -> asked += validity to after; MailCheck(7, 139, mails, unchecked = 12) }
+        val trigger = TaskTrigger(TriggerSource.MAIL, from = "bank.example")
+        val poll = assertIs<Poll.Events>(source.poll("t", trigger, TriggerState(cursor = "7:99"), now = 0))
+        assertEquals(listOf<Pair<Long?, Long?>>(7L to 99L), asked)
+        val matched = poll.events.filter { TriggerRules.mismatch(trigger, it) == null }
+        val bankKeys = mails.filter { "bank" in it.from }.map { it.id }
+        assertEquals(MailEvents.MAX_PER_CHECK, matched.size)
+        assertEquals(bankKeys.takeLast(MailEvents.MAX_PER_CHECK), matched.map { it.key })
+        assertEquals(5, poll.leftOut)
+        assertEquals(12, poll.unchecked)
+        // Every non-match is still handed over, in order, for the history's one line.
+        assertEquals(15, poll.events.size - matched.size)
+        assertEquals(poll.events.sortedBy { it.key }.map { it.key }, poll.events.map { it.key })
+        assertEquals("7:139", poll.state.cursor)
+    }
+
+    @Test
+    fun `capMatches drops by position, so identical events are counted right`() {
+        val same = IncomingEvent(TriggerSource.NTFY, "k", 0, "backup failed", "backup failed", "d")
+        val trigger = topic.copy(contains = "backup")
+        val (kept, leftOut) = capMatches(trigger, List(5) { same }, 3)
+        assertEquals(3, kept.size)
+        assertEquals(2, leftOut)
     }
 
     @Test

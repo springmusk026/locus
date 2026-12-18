@@ -63,18 +63,29 @@ data class TaskConditions(
     /** Not while Android says the battery is low (`setRequiresBatteryNotLow`). */
     val batteryNotLow: Boolean = true,
 ) {
-    /** "Only when charging, on Wi-Fi", "Battery not low", or "Any time" when none is set. */
-    val summary: String
+    /** The conditions set, in the order [summary] names them; charging makes "battery not low" go without saying. */
+    val parts: List<TaskCondition>
         get() = listOfNotNull(
-            "when charging".takeIf { requiresCharging },
-            "on Wi-Fi".takeIf { unmeteredOnly },
-            "battery not low".takeIf { batteryNotLow && !requiresCharging },
-        ).let { parts -> if (parts.isEmpty()) "Any time" else "Only " + parts.joinToString(", ") }
+            TaskCondition.CHARGING.takeIf { requiresCharging },
+            TaskCondition.UNMETERED.takeIf { unmeteredOnly },
+            TaskCondition.BATTERY_NOT_LOW.takeIf { batteryNotLow && !requiresCharging },
+        )
+
+    /** "Only when charging, on Wi-Fi", "Only battery not low", or "Any time" when none is set: [parts] in English. */
+    val summary: String
+        get() = parts.let { parts -> if (parts.isEmpty()) "Any time" else "Only " + parts.joinToString(", ") { it.english } }
 
     companion object {
         /** What tasks scheduled before these options existed have: just a network connection. */
         val LEGACY = TaskConditions(requiresCharging = false, unmeteredOnly = false, batteryNotLow = false)
     }
+}
+
+/** One of a task's run conditions ([TaskConditions.parts]); the Tasks screen words it, [english] is for logs. */
+enum class TaskCondition(val english: String) {
+    CHARGING("when charging"),
+    UNMETERED("on Wi-Fi"),
+    BATTERY_NOT_LOW("battery not low"),
 }
 
 /** Settings → Battery & heat. */
