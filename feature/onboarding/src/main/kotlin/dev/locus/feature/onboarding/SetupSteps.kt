@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.ui.SshAddressFields
@@ -7,7 +8,6 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.UiText
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +80,8 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.LINUX_INSTALL_ACTION
 import dev.locus.core.ui.summaryText
 import dev.locus.core.ui.toUiText
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.RowCheckbox
 
 // ---- Workspace & Linux ---------------------------------------------------------------------------
 
@@ -122,10 +123,11 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
             val installed = pkg == PackageState.Installed
             val selectable = !installed && !setup.running
             Row(
-                Modifier.fillMaxWidth().clickable(enabled = selectable) { viewModel.togglePackage(p) }.padding(start = Spacing.sm, end = Spacing.lg),
+                Modifier.fillMaxWidth().checkChoice(installed || p in viewModel.packages, enabled = selectable) { viewModel.togglePackage(p) }
+                    .padding(start = Spacing.sm, end = Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = installed || p in viewModel.packages, onCheckedChange = { viewModel.togglePackage(p) }, enabled = selectable)
+                RowCheckbox(installed || p in viewModel.packages, enabled = selectable)
                 Column(Modifier.weight(1f).padding(vertical = Spacing.sm)) {
                     Text(p.label, style = LocusType.rowTitle)
                     SupportingText(stringResource(p.noteRes), style = LocusType.rowSupporting)
@@ -295,7 +297,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
     SectionLabel(stringResource(R.string.onboarding_connectors_mcp_label))
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
-    var token by rememberSaveable { mutableStateOf("") }
+    var token by rememberTypedSecret("setup-custom-mcp-token")
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -333,7 +335,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
 
 @Composable
 private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
-    var key by rememberSaveable { mutableStateOf("") }
+    var key by rememberTypedSecret("integration-key:${integration.id}")
     // Removing a saved key can't be undone (it isn't kept anywhere), so it asks first, as Settings does.
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     val problem = keyProblem(integration, key)

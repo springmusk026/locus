@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +55,8 @@ import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.RowCheckbox
 
 /** One extra header in the editor: its name, and a new value when the user typed one. */
 internal data class HeaderDraft(val name: String, val newValue: String? = null)
@@ -76,6 +77,15 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     var proxyUser by mutableStateOf("")
     var proxyPassword by mutableStateOf("")
     val certificateIds = mutableStateListOf<String>().apply { addAll(initial.certificateIds) }
+    private val start = initial
+
+    /** Anything changed from what the provider has saved, for the editor's "Discard your changes?" (#554). */
+    val dirty: Boolean
+        get() = headers.map { it.name } != start.headerNames || headers.any { it.newValue != null } ||
+            allowAuthOverride != start.allowAuthOverride || proxyMode != start.proxyMode ||
+            proxyType != (start.proxy?.type ?: ProxyType.HTTP) || proxyHost != start.proxy?.host.orEmpty() ||
+            proxyPort != start.proxy?.port?.toString().orEmpty() || proxyAuth != (start.proxy?.hasCredentials == true) ||
+            proxyUser.isNotBlank() || proxyPassword.isNotBlank() || certificateIds.toList() != start.certificateIds
 
     val customProxy: ProxyConfig?
         get() = ProxyConfig(proxyType, proxyHost.trim(), proxyPort.toIntOrNull() ?: 0, hasCredentials = proxyAuth).takeIf { it.isValid }
@@ -247,16 +257,13 @@ internal fun ProviderNetworkSheet(
                     val checked = cert.allProviders || cert.id in draft.certificateIds
                     ListRow(
                         title = cert.subject,
+                        // The row is the checkbox; one trusted by every provider stays ticked and can't be changed here.
+                        modifier = Modifier.checkChoice(checked, enabled = !cert.allProviders) { on ->
+                            if (on) draft.certificateIds.add(cert.id) else draft.certificateIds.remove(cert.id)
+                        },
                         // Who trusts it, or when it runs out; the fingerprint is in the certificate's own sheet.
                         subtitle = if (cert.allProviders) stringResource(R.string.settings_pnet_certs_all) else certificateExpiry(cert.notAfter, System.currentTimeMillis()),
-                        onClick = if (cert.allProviders) null else ({ if (checked) draft.certificateIds.remove(cert.id) else draft.certificateIds.add(cert.id) }),
-                        trailing = {
-                            Checkbox(
-                                checked = checked,
-                                enabled = !cert.allProviders,
-                                onCheckedChange = { on -> if (on) draft.certificateIds.add(cert.id) else draft.certificateIds.remove(cert.id) },
-                            )
-                        },
+                        trailing = { RowCheckbox(checked, enabled = !cert.allProviders) },
                     )
                 }
             }
@@ -281,7 +288,8 @@ internal fun ProviderNetworkSheet(
 @Composable
 private fun AddHeaderSheet(existing: Set<String>, onAdd: (String, String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    var value by rememberSaveable { mutableStateOf("") }
+    // A header value is often a credential: in memory only, never in saved state (#554).
+    var value by dev.locus.core.designsystem.rememberTypedSecret("provider-header-value")
     val verdict = HeaderRules.check(name)
     val nameError = when {
         name.isBlank() -> null

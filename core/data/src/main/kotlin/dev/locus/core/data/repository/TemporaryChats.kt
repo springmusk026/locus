@@ -4,10 +4,8 @@ import dev.locus.core.agent.SavedOutput
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.di.ApplicationScope
-import dev.locus.core.database.AuditDao
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.MessageDao
-import dev.locus.core.database.UsageEventDao
 import dev.locus.core.database.UsageEventEntity
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.UsageSource
@@ -40,8 +38,6 @@ import javax.inject.Singleton
 class TemporaryChats @Inject constructor(
     private val chats: ConversationDao,
     private val messages: MessageDao,
-    private val usageEvents: UsageEventDao,
-    private val audit: AuditDao,
     private val conversations: ConversationRepository,
     private val runner: AgentRunner,
     private val workspace: Workspace,
@@ -77,6 +73,14 @@ class TemporaryChats @Inject constructor(
      * shown again after Android restored the app keeps its own until the user leaves it). Returns how many.
      */
     suspend fun sweep(): Int {
+        // Helpers a delete before #532 left without their chat go too; never the reason the sweep stops.
+        try {
+            conversations.deleteOrphanHelpers()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Tried again at the next start-up.
+        }
         var deleted = 0
         for (chat in chats.temporaryChats()) {
             if (open.containsKey(chat.id) || waiting.containsKey(chat.id)) continue
@@ -102,25 +106,24 @@ class TemporaryChats @Inject constructor(
 
     /**
      * Deletes temporary chat [id] now, with its helpers, keeping only what it cost. Returns false when
-     * there's no such chat, or it isn't temporary (a normal chat is never deleted here).
+     * there's no such chat, it isn't temporary (a normal chat is never deleted here), or the delete failed
+     * (nothing of it is gone then; the next start-up's sweep tries again).
+     *
+     * The rows go in one transaction ([ConversationDao.deleteTemporary], #532): usage copied, side requests
+     * unlinked, Activity entries and chats deleted together, so a process that dies midway leaves the whole
+     * chat for the sweep rather than usage counted twice or a helper whose parent is gone. Its files and
+     * browser pages go only after that commits.
      */
     suspend fun delete(id: String): Boolean {
         val root = chats.get(id)?.takeIf { it.hidden && it.parentConversationId == null && it.agentType != dev.locus.core.model.Conversation.EXTERNAL_AGENT } ?: return false
-        val all = buildList {
-            val queue = ArrayDeque(listOf(root.id))
-            while (queue.isNotEmpty()) {
-                val next = queue.removeFirst()
-                if (next in this) continue
-                add(next)
-                chats.children(next).forEach { queue.add(it.id) }
-            }
-        }
         val spilled = HashSet<String>()
-        for (chatId in all) {
-            try {
+        return try {
+            val all = chats.tree(root.id)
+            val kept = all.flatMap { chatId ->
                 val rows = messages.tree(chatId).map { it.message }
+                rows.forEach { m -> SPILL.findAll(m.partsJson).forEach { spilled += it.groupValues[1] } }
                 // A forked copy's usage was counted on its source already (MessageEntity.copiedFrom).
-                val kept = rows.filter { it.role == "ASSISTANT" && it.copiedFrom == null && (it.usageJson != null || it.providerId != null) }.map { m ->
+                rows.filter { it.role == "ASSISTANT" && it.copiedFrom == null && (it.usageJson != null || it.providerId != null) }.map { m ->
                     UsageEventEntity(
                         conversationId = null,
                         source = (if (chatId == root.id) UsageSource.CHAT else UsageSource.HELPER).wire,
@@ -131,20 +134,17 @@ class TemporaryChats @Inject constructor(
                         totalMs = m.totalMs,
                     )
                 }
-                if (kept.isNotEmpty()) usageEvents.insertAll(kept)
-                usageEvents.detach(chatId)
-                rows.forEach { m -> SPILL.findAll(m.partsJson).forEach { spilled += it.groupValues[1] } }
-                audit.deleteForConversation(chatId)
-                conversations.delete(chatId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The next start-up's sweep tries again.
             }
+            chats.deleteTemporary(all, kept)
+            spilled.forEach(::deleteSpill)
+            conversations.forgetDeleted(all)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Nothing was deleted: the next start-up's sweep tries again.
+            false
         }
-        spilled.forEach(::deleteSpill)
-        conversations.forgetBrowserPages(all)
-        return true
     }
 
     /** One saved long output (`.locus/out/<name>`), only if it's a plain file of Locus's own naming. */

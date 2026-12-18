@@ -57,8 +57,13 @@ class AgentSignInsTest {
             synchronized(typed) { typed.append(text) }
         }
         override fun exitCode(): Int? = code
+
+        /** When set, stopping waits for it, as stopping a login in Linux can take seconds. */
+        @Volatile var stopGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
         override suspend fun stop() {
             stopped = true
+            stopGate?.await()
             chunks.put(ByteArray(0))
         }
     }
@@ -180,6 +185,32 @@ class AgentSignInsTest {
         s.cancel()
         s.until { it.phase == AgentSignIn.Phase.Cancelled }
         waitFor { launcher.logins.single().stopped }
+    }
+
+    @Test
+    fun `starting another agent's sign-in while the first one's login is still stopping leaves the new login alone`() = test {
+        val launcher = Launcher()
+        val s = signIns(launcher)
+        s.start(codex)
+        waitFor { launcher.logins.isNotEmpty() }
+        val first = launcher.logins.single()
+        val stopping = kotlinx.coroutines.CompletableDeferred<Unit>()
+        first.stopGate = stopping
+        s.start(gemini)
+        waitFor { first.stopped }
+        // The first login takes its time to stop; a sign-in that didn't wait for it would start its own login meanwhile.
+        delay(200)
+        stopping.complete(Unit)
+        waitFor { launcher.logins.size == 2 }
+        val second = launcher.logins[1]
+        second.print("Please visit the following URL to authorize the application:\n\nhttps://accounts.google.com/o/oauth2/v2/auth?x=1\n\nEnter the authorization code: ")
+        s.until { it.agentId == gemini.id && it.prompt.flow == LoginPrompt.Flow.PASTE_CODE }
+        s.submit("4/0AbCdEf")
+        // The code reaches the new login, which the first one's cleanup neither stopped nor forgot.
+        waitFor { synchronized(second.typed) { second.typed.toString() } == "4/0AbCdEf\r" }
+        assertTrue(!second.stopped)
+        s.cancel()
+        waitFor { second.stopped }
     }
 
     @Test

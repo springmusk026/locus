@@ -18,6 +18,7 @@ import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -169,6 +170,19 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `saving checks the key with the free model list, so a typo shows before Quick start finishes (#553)`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.http = { respond("""{"type":"error","error":{"type":"authentication_error"}}""", HttpStatusCode.Unauthorized) }
+        val vm = vm(g)
+        vm.pickPreset(anthropic)
+        vm.editProvider { it.copy(key = "sk-ant-typo", model = "claude-x") }
+        vm.saveProvider()
+        settle { vm.providerSave.result != null || vm.providerSave.error != null }
+        assertEquals(UiText.Res(R.string.onboarding_provider_saved_rejected, "Anthropic"), vm.providerSave.error)
+        assertEquals("/v1/models", g.requests.single().url.encodedPath)
+    }
+
+    @Test
     fun `picking the on-device preset picks the first on-device model`() = runTest {
         val vm = vm(TestGraph(backgroundScope))
         vm.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.ON_DEVICE })
@@ -222,6 +236,47 @@ class OnboardingViewModelTest {
         // Worded from resources in the app's language (in English: "Anthropic has no API key. Add it in Settings → Models.").
         assertEquals(UiText.Res(dev.locus.core.data.R.string.data_provider_no_key, "Anthropic"), noKey.modelTest.error, noKey.modelTest.toString())
         assertTrue(keyed.requests.isEmpty())
+    }
+
+    @Test
+    fun `running setup again keeps hand-tuned permissions unless a profile is picked over them (#552)`() = runTest {
+        val custom = mapOf("browser_open" to ToolPolicy.ALLOW, "run_command" to ToolPolicy.ALLOW, "memory_save" to ToolPolicy.ASK)
+        val g = TestGraph(backgroundScope, AppSettings(toolPolicies = custom))
+        val vm = vm(g)
+        settle { vm.permissionsLoaded }
+        // Matches no profile: nothing is shown as picked, and leaving the step changes nothing.
+        assertTrue(vm.customPermissions)
+        assertNull(vm.shownProfile)
+        assertFalse(vm.replacesCustom)
+        vm.applyProfile()
+        runCurrent()
+        assertEquals(custom, g.settingsRepository.current().toolPolicies)
+
+        // Picking one says it replaces them; going back to "keep" undoes the pick.
+        vm.pickProfile(PermissionProfile.Balanced)
+        assertEquals(PermissionProfile.Balanced, vm.shownProfile)
+        assertTrue(vm.replacesCustom)
+        vm.keepCurrentPermissions()
+        assertNull(vm.shownProfile)
+        assertFalse(vm.replacesCustom)
+        vm.applyProfile()
+        runCurrent()
+        assertEquals(custom, g.settingsRepository.current().toolPolicies)
+    }
+
+    @Test
+    fun `running setup again shows the profile the permissions already match`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.settingsRepository.setToolPolicies(PermissionProfile.Careful.overrides(g.tools.registry.all))
+        val vm = vm(g)
+        settle { vm.permissionsLoaded }
+        assertFalse(vm.customPermissions)
+        assertEquals(PermissionProfile.Careful, vm.shownProfile)
+        // A first run: no overrides, which is Balanced.
+        val fresh = vm(TestGraph(backgroundScope))
+        settle { fresh.permissionsLoaded }
+        assertEquals(PermissionProfile.Balanced, fresh.shownProfile)
+        assertFalse(fresh.customPermissions)
     }
 
     @Test

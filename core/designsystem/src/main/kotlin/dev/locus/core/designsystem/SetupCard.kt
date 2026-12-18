@@ -33,7 +33,8 @@ fun SetupCard(
     icon: ImageVector,
     action: String,
     onAction: () -> Unit,
-    onDismiss: () -> Unit,
+    /** The close button; null for a card that stays until its step is done (no close button). */
+    onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
     eyebrow: String? = null,
 ) {
@@ -44,8 +45,10 @@ fun SetupCard(
                 if (eyebrow != null) SupportingText(eyebrow, style = LocusType.chip)
                 Text(title, style = LocusType.cardTitle)
             }
-            IconButton(onClick = onDismiss) {
-                Icon(LocusIcons.Close, contentDescription = stringResource(R.string.designsystem_setup_card_dismiss, title), modifier = Modifier.size(IconSize.medium))
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss) {
+                    Icon(LocusIcons.Close, contentDescription = stringResource(R.string.designsystem_setup_card_dismiss, title), modifier = Modifier.size(IconSize.medium))
+                }
             }
         }
         SupportingText(body, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting)

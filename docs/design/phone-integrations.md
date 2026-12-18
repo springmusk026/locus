@@ -61,6 +61,8 @@ Couldn't verify in official docs: the recipe for editing or cancelling one occur
 - **Where they show.** Scheduled tasks lists reminders above the tasks: each one to come with Cancel ("Today 17:00 · in 2 h", "snoozed"), and ones shown in the last day with Clear. With reminders but no tasks, the list replaces the empty state.
 - **Notifications off.** remind_me's result says the reminder won't show and points to Settings → Phone, which shows "Reminders won't show" with Turn on.
 
+- **Undo (#555).** Cancelling a one-off reminder still to come from Scheduled tasks shows "Reminder cancelled: …" with Undo, which puts the same reminder back (id, text, time) with its alarm (`Reminders.restore`; a time that passed meanwhile fires at once). A repeating one still asks first, since every time to come goes; clearing one already shown needs neither. `TasksViewModelTest`.
+
 ## Repeating reminders
 
 Status: built 2026-12-08. Roadmap: "Repeating reminders" under "From the coding and everyday-use research". Code: `core/model/ReminderRepeat.kt` (`ReminderRepeat`, `Recurrence`), `Reminders` (`fire`, `skipNext`, `setRepeat`, `stopSeries`), `AndroidReminders.kt` (Stop repeating), `feature/tasks/ReminderRepeatUi.kt` (`ReminderSheet`, `RepeatDraft`, `repeatSummary`). Tests: `RecurrenceTest` (core/model), `RepeatingRemindersTest` (core/data), `ReminderRepeatUiTest` and `TasksScreenshots.repeatingReminders` (feature/tasks).

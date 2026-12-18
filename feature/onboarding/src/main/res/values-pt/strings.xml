@@ -51,6 +51,9 @@
     <string name="onboarding_privacy_deny_title">Negar</string>
     <string name="onboarding_privacy_deny_body">Nunca roda.</string>
     <string name="onboarding_privacy_profile_label">Ponto de partida</string>
+    <string name="onboarding_profile_keep_title">Manter minhas permissões atuais</string>
+    <string name="onboarding_profile_keep_summary">Suas permissões não correspondem a nenhum destes perfis. Nada muda.</string>
+    <string name="onboarding_profile_replaces">Isso substitui as permissões que você definiu para cada ferramenta.</string>
     <string name="onboarding_privacy_profile_note">Você pode alterar qualquer ferramenta depois em Configurações → Permissões.</string>
     <string name="onboarding_privacy_consent">Entendo que o que peço ao Locus é enviado ao provedor de IA que escolho, e que o agente age dentro das aprovações acima.</string>
     <string name="onboarding_profile_careful_title">Cuidadoso</string>
@@ -267,6 +270,8 @@
     <string name="onboarding_provider_signed_in_as">Conectado como %1$s</string>
     <string name="onboarding_provider_signed_in">Conectado</string>
     <string name="onboarding_provider_saved_default">Salvo como seu modelo padrão</string>
+    <string name="onboarding_provider_saved_rejected">Salvo, mas %1$s recusou a chave. Confira a chave e salve de novo.</string>
+    <string name="onboarding_provider_saved_unchecked">Salvo como seu modelo padrão. O Locus não conseguiu contatar %1$s para verificá-lo; confira sua conexão.</string>
     <string name="onboarding_identity_change_kept">%1$s mantido. Os novos chats o usam.</string>
     <string name="onboarding_identity_change_discarded">A alteração em %1$s foi descartada. Os novos chats continuam usando a versão que você salvou.</string>
     <string name="onboarding_identity_polish_no_model">Configure um modelo primeiro.</string>

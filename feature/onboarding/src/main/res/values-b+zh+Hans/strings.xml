@@ -51,6 +51,9 @@
     <string name="onboarding_privacy_deny_title">拒绝</string>
     <string name="onboarding_privacy_deny_body">从不运行。</string>
     <string name="onboarding_privacy_profile_label">初始设置</string>
+    <string name="onboarding_profile_keep_title">保留我当前的权限</string>
+    <string name="onboarding_profile_keep_summary">你的权限与这些配置都不一致。不会有任何变化。</string>
+    <string name="onboarding_profile_replaces">这会替换你为每个工具设置的权限。</string>
     <string name="onboarding_privacy_profile_note">之后可在“设置 → 权限”中单独更改任何工具。</string>
     <string name="onboarding_privacy_consent">我了解：我让 Locus 处理的内容会发送给我选择的 AI 提供商，且智能体会在上述批准规则范围内行动。</string>
     <string name="onboarding_profile_careful_title">谨慎</string>
@@ -259,6 +262,8 @@
     <string name="onboarding_provider_signed_in_as">已登录为 %1$s</string>
     <string name="onboarding_provider_signed_in">已登录</string>
     <string name="onboarding_provider_saved_default">已保存为默认模型</string>
+    <string name="onboarding_provider_saved_rejected">已保存，但 %1$s 拒绝了这个密钥。请检查密钥后再保存。</string>
+    <string name="onboarding_provider_saved_unchecked">已保存为你的默认模型。Locus 无法连接 %1$s 进行检查，请检查网络连接。</string>
     <string name="onboarding_identity_change_kept">已保留 %1$s。新对话会使用它。</string>
     <string name="onboarding_identity_change_discarded">已舍弃对 %1$s 的更改。新对话继续使用你保存的版本。</string>
     <string name="onboarding_identity_polish_no_model">请先设置一个模型。</string>

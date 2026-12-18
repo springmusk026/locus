@@ -152,6 +152,7 @@
     <string name="tasks_history_mark_failed">失败</string>
     <string name="tasks_reminders_title">提醒</string>
     <string name="tasks_reminders_cancel">取消提醒：%1$s</string>
+    <string name="tasks_reminders_cancelled">已取消提醒：%1$s</string>
     <string name="tasks_reminders_clear">清除提醒：%1$s</string>
     <string name="tasks_reminders_note">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。</string>
     <string name="tasks_reminders_note_inexact">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。未开启精确定时（设置 → 手机）时，提醒最多可能延迟 10 分钟。</string>
@@ -164,6 +165,7 @@
     <string name="tasks_reminders_snoozed">已延后</string>
     <string name="tasks_failure_list">无法读取任务列表。</string>
     <string name="tasks_failure_cancel_reminder">无法取消提醒。</string>
+    <string name="tasks_failure_restore_reminder">无法恢复这个提醒。</string>
     <string name="tasks_failure_reminder_repeat">无法更改提醒。</string>
     <string name="tasks_reminder_sheet_next">下次：%1$s</string>
     <string name="tasks_reminder_sheet_save">保存</string>
@@ -278,4 +280,5 @@
     <string name="tasks_test_matched">测试已匹配：“%1$s”正在开始。</string>
     <string name="tasks_test_matched_failed">测试已匹配，但 Locus 无法启动运行。</string>
     <string name="tasks_test_recorded">测试已记录：%1$s。</string>
+    <string name="tasks_reminder_number_field">%1$s…%2$s</string>
 </resources>

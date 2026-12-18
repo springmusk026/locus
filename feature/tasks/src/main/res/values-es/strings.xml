@@ -156,6 +156,7 @@
     <string name="tasks_history_mark_failed">Con error</string>
     <string name="tasks_reminders_title">Recordatorios</string>
     <string name="tasks_reminders_cancel">Cancelar recordatorio: %1$s</string>
+    <string name="tasks_reminders_cancelled">Recordatorio cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Borrar recordatorio: %1$s</string>
     <string name="tasks_reminders_note">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada.</string>
     <string name="tasks_reminders_note_inexact">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada. Sin precisión exacta (Ajustes → Teléfono) puede aparecer hasta 10 minutos tarde.</string>
@@ -168,6 +169,7 @@
     <string name="tasks_reminders_snoozed">pospuesto</string>
     <string name="tasks_failure_list">No se pudo leer la lista de tareas.</string>
     <string name="tasks_failure_cancel_reminder">No se pudo cancelar el recordatorio.</string>
+    <string name="tasks_failure_restore_reminder">No se pudo recuperar el recordatorio.</string>
     <string name="tasks_failure_reminder_repeat">No se pudo cambiar el recordatorio.</string>
     <string name="tasks_reminder_sheet_next">Siguiente: %1$s</string>
     <string name="tasks_reminder_sheet_save">Guardar</string>
@@ -302,4 +304,5 @@
     <string name="tasks_test_matched">La prueba coincidió: “%1$s” está empezando.</string>
     <string name="tasks_test_matched_failed">La prueba coincidió, pero Locus no pudo iniciar la ejecución.</string>
     <string name="tasks_test_recorded">La prueba se registró: %1$s.</string>
+    <string name="tasks_reminder_number_field">%1$s … %2$s</string>
 </resources>
