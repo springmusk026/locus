@@ -1,0 +1,91 @@
+package dev.locus.feature.chat
+
+import androidx.compose.runtime.Composable
+import dev.locus.core.data.agent.RunState
+import dev.locus.core.designsystem.ListDetailPanes
+import dev.locus.core.model.Conversation
+import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
+import org.junit.Test
+
+/**
+ * Home and a chat on a foldable, a tablet and a Chromebook (docs/design/adaptive-layout.md): the list and the chat
+ * side by side at expanded width, the empty chat pane before one is open, a chat at medium width, a chat pane wider
+ * than the transcript's cap, and the same chat on a phone, which is as before.
+ */
+class AdaptiveScreenshots : ScreenshotTest() {
+
+    private val now = System.currentTimeMillis()
+    private val min = 60_000L
+    private val hour = 60 * min
+
+    private val actions = HomeActions(
+        onStart = {}, onNewChat = {}, onOpenConversation = {}, onOpenMessage = { _, _ -> }, onDelete = {}, onPin = { _, _ -> },
+        onRename = { _, _ -> }, onSearch = {}, onOpenSettings = {}, onOpenLibrary = {}, onOpenTasks = {}, onOpenWorkspace = {},
+        onOpenActivity = {}, onOpenAnalytics = {},
+    )
+
+    private fun row(id: String, title: String, ago: Long, running: Boolean = false) = ConversationRow(
+        Conversation(id, title, "a", "", now - ago - hour, now - ago),
+        running = running, needsApproval = false, providerName = "Anthropic", providerUrl = "https://api.anthropic.com", model = "claude-opus-5-5",
+    )
+
+    private val home = ConversationsUiState.Ready(
+        rows = listOf(
+            row("c1", "Fix checkout tests", 2 * min, running = true),
+            row("c4", "Debounce a search field", 5 * hour),
+            row("c3", "Plan a 3-day trip to Lisbon", 7 * hour),
+            row("c6", "Rename photos by date", 30 * hour),
+        ),
+        hasProvider = true,
+        defaultModel = DefaultModel("Anthropic", "https://api.anthropic.com", "claude-opus-5-5", onDevice = false),
+    )
+
+    @Composable
+    private fun Home() = ConversationsScreen(home, actions, composer = HomeComposer(Fx.settings), now = now)
+
+    @Composable
+    private fun Chat() = ChatScreen(
+        state = Fx.state(
+            Fx.conversation,
+            title = "Debounce a search field",
+            run = RunState(suggestions = listOf("Show it with a TextField", "How do I test the debounce?")),
+        ),
+        onBack = {},
+        onOpenBrowser = {},
+        onSend = {},
+        onStop = {},
+        onAnswer = { _, _ -> },
+        onDismissMessages = {},
+        onResume = {},
+    )
+
+    /** A landscape tablet or a Chromebook: the list, and the chat beside it with no back arrow. */
+    @Test
+    fun listAndChat() = snap("adaptive-list-chat", variants = expanded) {
+        ListDetailPanes(list = { Home() }, detail = { Chat() })
+    }
+
+    /** Home alone at expanded width: the chat pane says what goes there. */
+    @Test
+    fun listAndNoChat() = snap("adaptive-list-no-chat", variants = expanded) {
+        ListDetailPanes(list = { Home() }, detail = { NoChatOpen() })
+    }
+
+    /** A foldable or a small tablet: one screen at a time, as on a phone, with more room. */
+    @Test
+    fun chatMedium() = snap("adaptive-chat-medium", variants = listOf(Variant.Light700)) { Chat() }
+
+    @Test
+    fun homeMedium() = snap("adaptive-home-medium", variants = listOf(Variant.Light700)) { Home() }
+
+    /** A chat pane wider than the transcript's cap (a wide Chromebook window): the transcript and composer stay in the middle. */
+    @Test
+    fun chatWidePane() = snap("adaptive-chat-wide-pane", variants = listOf(Variant.Light1280)) { Chat() }
+
+    /** A phone: the same chat as always, edge to edge. */
+    @Test
+    fun chatCompact() = snap("adaptive-chat-compact", variants = listOf(Variant.Light360)) { Chat() }
+
+    private val expanded = listOf(Variant.Light1280, Variant.Dark1280)
+}

@@ -516,6 +516,8 @@
     <string name="chat_screen_running">…executando</string>
     <string name="chat_screen_not_run_paren">(não executado)</string>
     <string name="chat_home_search">Pesquisar chats</string>
+    <string name="chat_pane_empty_title">Escolha um chat ou comece um novo</string>
+    <string name="chat_pane_empty_body">O chat que você abrir aparece aqui, ao lado da lista.</string>
     <string name="chat_home_settings">Configurações</string>
     <string name="chat_home_connect_title">Conecte um modelo</string>
     <string name="chat_home_connect_body">O Locus roda no seu telefone e conversa com o modelo que você escolher: sua própria chave de API, um servidor de modelos na sua rede ou um modelo que roda totalmente offline neste telefone.</string>

@@ -51,6 +51,7 @@ import dev.locus.feature.chat.rememberComposerMentions
 import dev.locus.feature.chat.rememberReadAloud
 import dev.locus.feature.chat.rememberTranscriptFollower
 import dev.locus.feature.chat.rememberWaitingChats
+import dev.locus.feature.chat.stopOnEscape
 import kotlinx.coroutines.launch
 
 /** A chat with an external agent (docs/design/external-agents.md, "The chat"), in the frame every chat shares. */
@@ -317,6 +318,8 @@ internal fun ExternalChatScreen(
                 }
             }
         },
+        // A hardware keyboard's Esc is the stop button while the agent works (docs/design/adaptive-layout.md).
+        modifier = Modifier.stopOnEscape(running = { shown.busy }, onStop = actions.onStop),
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)

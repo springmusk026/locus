@@ -332,6 +332,27 @@ class ComponentScreenshots : ScreenshotTest() {
         }
     }
 
+    /** The list and the open item side by side at expanded width (docs/design/adaptive-layout.md). */
+    @Test
+    fun listDetailPanes() = snap("list-detail-panes", variants = dev.locus.core.screenshot.Variant.wide.drop(1)) {
+        ListDetailPanes(
+            list = {
+                Page {
+                    CardGroup {
+                        ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago")
+                        GroupDivider()
+                        ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago")
+                    }
+                }
+            },
+            detail = {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    EmptyState("Pick a chat, or start a new one", "The chat you open shows here, beside the list.", icon = LocusIcons.Chats)
+                }
+            },
+        )
+    }
+
     /** A page of components on the background, at the screen inset. */
     @Composable
     private fun Page(content: @Composable ColumnScope.() -> Unit) {

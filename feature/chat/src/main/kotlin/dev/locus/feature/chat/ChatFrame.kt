@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,10 +52,13 @@ import dev.locus.core.designsystem.FloatingLayer
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusFeedbackState
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.ProvideLocusFeedback
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.centringInset
 import dev.locus.core.designsystem.container
 import dev.locus.core.ui.largeFont
 import kotlinx.coroutines.delay
@@ -73,10 +78,12 @@ internal fun ChatFrame(
     feedbackState: LocusFeedbackState,
     topBar: @Composable () -> Unit,
     dock: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     ProvideLocusFeedback(feedbackState) {
         Scaffold(
+            modifier = modifier,
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { LocusFeedbackHost(feedbackState) },
             topBar = topBar,
@@ -89,7 +96,8 @@ internal fun ChatFrame(
 /**
  * A chat's header: the title, [status] under it (a project chip, where the chat runs), then [meters] and
  * [actions]. At a large font the meters move under the status line, so the title keeps the width. [below] sits
- * under the bar on its background (other chats waiting), so the transcript doesn't show through.
+ * under the bar on its background (other chats waiting), so the transcript doesn't show through. Beside home's
+ * list ([LocalDetailPane]) there is no back arrow: the list is already on screen (docs/design/adaptive-layout.md).
  */
 @Composable
 internal fun ChatHeader(
@@ -105,7 +113,7 @@ internal fun ChatHeader(
         Column {
             LocusTopBar(
                 title,
-                onBack = onBack,
+                onBack = if (LocalDetailPane.current) null else onBack,
                 status = if (metersBelow) {
                     {
                         Column {
@@ -143,17 +151,20 @@ internal fun ChatDockFrame(
 ) {
     FloatingLayer {
         BottomDock {
-            AnimatedVisibility(
-                visible = follower != null && follower.hasUnseen && !follower.following,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.End) {
-                    JumpToLatest(onClick = onJumpToLatest)
+            // As wide as the transcript at most, in the middle of a wide pane (docs/design/adaptive-layout.md).
+            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally)) {
+                AnimatedVisibility(
+                    visible = follower != null && follower.hasUnseen && !follower.following,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.End) {
+                        JumpToLatest(onClick = onJumpToLatest)
+                    }
                 }
+                Column(Modifier.heightIn(max = dockCardsMax(waiting)).verticalScroll(rememberScrollState()), content = cards)
+                composer()
             }
-            Column(Modifier.heightIn(max = dockCardsMax(waiting)).verticalScroll(rememberScrollState()), content = cards)
-            composer()
         }
     }
 }
@@ -196,11 +207,13 @@ internal fun <T> ChatTranscriptList(
     trailing: LazyListScope.() -> Unit = {},
     row: @Composable (T) -> Unit,
 ) {
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
+        // The list scrolls from anywhere in a wide pane; its rows keep to a readable column in the middle.
+        val side = Spacing.lg + centringInset(maxWidth)
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = top + Spacing.sm, bottom = bottom),
+            contentPadding = PaddingValues(start = side, end = side, top = top + Spacing.sm, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             items(rows, key = key, contentType = contentType) { item ->
