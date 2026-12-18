@@ -482,6 +482,8 @@ private fun ProviderEditor(
     var backupKeys by rememberTypedSecret("provider-backup-keys:${initial.id}")
     var clearBackupKeys by rememberSaveable { mutableStateOf(false) }
     var effort by rememberSaveable { mutableStateOf(initial.effort) }
+    // What's stored: "Use model effort" saves at once, so the cleared field isn't an unsaved change.
+    var storedEffort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
     val network = remember(initial.id) { NetworkDraft(initial.network) }
@@ -510,7 +512,7 @@ private fun ProviderEditor(
     }
 
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
-    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != initial.effort ||
+    val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != storedEffort ||
         key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
         network.dirty
     LocusSheet(
@@ -611,6 +613,7 @@ private fun ProviderEditor(
                     modelEffort = effortOffer,
                     onUse = {
                         effort = ""
+                        storedEffort = ""
                         onUseModelEffort()
                     },
                     onKeep = onKeepEffort,

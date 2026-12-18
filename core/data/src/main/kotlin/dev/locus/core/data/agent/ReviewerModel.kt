@@ -56,6 +56,17 @@ class ReviewerModel @Inject constructor(
         }
     }
 
+    /**
+     * The reviewer for a chat on [chatProvider] where review is on: [reviewerFor], or, when the chat may use none (an
+     * on-device chat, #573) or no usable model is set up, [NoReviewer]: what review would have let run unasked comes to
+     * the user instead (ReviewerTrouble), so review being on never lets a call run unchecked. It sends nothing anywhere.
+     */
+    suspend fun reviewerOrAsk(chatProvider: ProviderConfig?, conversationId: String? = null): ToolReviewer =
+        reviewerFor(chatProvider, conversationId) ?: run {
+            val onDevice = chatProvider?.format == dev.locus.core.model.ApiFormat.ON_DEVICE
+            dev.locus.core.agent.NoReviewer(onDevice)
+        }
+
     private companion object {
         const val MAX_OUTPUT_TOKENS = 1_024
     }

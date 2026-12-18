@@ -65,6 +65,9 @@ fun rememberUnlock(appLock: AppLock, prompt: String, onSucceeded: () -> Unit = {
 fun AppLockGate(appLock: AppLock, onBack: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val status = appLock.status.collectAsStateWithLifecycle().value
     val holder = rememberSaveableStateHolder()
+    // Read when the content leaves: set aside by the lock (it comes back on unlock), so typed secrets are kept.
+    val locked = androidx.compose.runtime.rememberUpdatedState(status?.appLocked == true)
+    val parked = remember { { locked.value } }
     when {
         status == null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
         status.appLocked -> {
@@ -72,7 +75,7 @@ fun AppLockGate(appLock: AppLock, onBack: (() -> Unit)? = null, content: @Compos
             AutoPrompt(status.sessionKey, unlock)
             LockScreen(LockScreenKind.App, onUnlock = unlock.launcher::launch, busy = unlock.launcher.busy, outcome = unlock.outcome, onBack = onBack)
         }
-        else -> holder.SaveableStateProvider("locus") { content() }
+        else -> holder.SaveableStateProvider("locus") { dev.locus.core.designsystem.ParkableContent(parked, content) }
     }
 }
 
