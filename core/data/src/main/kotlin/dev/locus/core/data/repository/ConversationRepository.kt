@@ -398,12 +398,28 @@ class ConversationRepository @Inject constructor(
 
     suspend fun setDisabledTools(id: String, keys: Set<String>) = conversations.setDisabledTools(id, keys.sorted().joinToString("\n"))
 
-    /** Deletes the chat, the "Allow for this chat" approvals that went with it, and the browser pages it kept. */
+    /**
+     * Deletes the chat with its helper chats at any depth (their transcripts, usage and runs go with them, #532) in one
+     * transaction, then the "Allow for this chat" approvals that went with them and the browser pages they kept.
+     */
     suspend fun delete(id: String) {
-        val helpers = runCatching { conversations.children(id).map { it.id } }.getOrDefault(emptyList())
-        conversations.delete(id)
-        settings.forgetRememberedApprovals(conversationId = id)
-        forgetBrowserPages(listOf(id) + helpers)
+        forgetDeleted(conversations.deleteTree(id).ifEmpty { listOf(id) })
+    }
+
+    /**
+     * Deletes helper chats whose parent chat is gone (deleted before its helpers went with it, #532), with their pages.
+     * Returns how many. At start-up, with the temporary chats' sweep.
+     */
+    suspend fun deleteOrphanHelpers(): Int {
+        val gone = conversations.deleteOrphanHelpers()
+        if (gone.isNotEmpty()) forgetDeleted(gone)
+        return gone.size
+    }
+
+    /** What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals and kept browser pages. */
+    suspend fun forgetDeleted(ids: Collection<String>) {
+        settings.forgetChatApprovals(ids)
+        forgetBrowserPages(ids)
     }
 
     /**
