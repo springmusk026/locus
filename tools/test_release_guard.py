@@ -34,16 +34,19 @@ class ReleaseGuardTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_guard(self, dry_run, has_key, commit, repository=OFFICIAL):
+    def run_guard(self, dry_run, has_key, commit, repository=OFFICIAL, tag=None):
         cwd = os.getcwd()
         out = io.StringIO()
+        args = [
+            "--dry-run", str(dry_run).lower(), "--repository", repository,
+            "--has-key", str(has_key).lower(), "--commit", commit, "--main", "main",
+        ]
+        if tag is not None:
+            args += ["--tag", tag]
         try:
             os.chdir(self.repo)
             with contextlib.redirect_stdout(out):
-                code = release_guard.main([
-                    "--dry-run", str(dry_run).lower(), "--repository", repository,
-                    "--has-key", str(has_key).lower(), "--commit", commit, "--main", "main",
-                ])
+                code = release_guard.main(args)
         finally:
             os.chdir(cwd)
         return code, out.getvalue()
@@ -83,6 +86,34 @@ class ReleaseGuardTest(unittest.TestCase):
         errors, _ = release_guard.problems(False, OFFICIAL, True, self.on_main, "origin/main", cwd=self.repo)
         self.assertEqual(1, len(errors))
         self.assertIn("Couldn't check", errors[0])
+
+    # A hand run for a tag that already exists must build the tag's commit: gh release create ignores
+    # --target for an existing tag, so main's newer build would be published under the old tag.
+    def test_an_existing_tag_on_another_commit_fails(self):
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "tag", "-a", "v1.0.0", "-m", "v1.0.0")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "fix after the tag")
+        head = git(self.repo, "rev-parse", "HEAD")
+        code, out = self.run_guard(dry_run=False, has_key=True, commit=head, tag="v1.0.0")
+        self.assertEqual(1, code)
+        self.assertIn("::error::Tag v1.0.0 points at", out)
+
+    def test_an_existing_tag_on_the_released_commit_passes(self):
+        git(self.repo, "tag", "-a", "v1.0.0", "-m", "v1.0.0", self.on_main)
+        code, out = self.run_guard(dry_run=False, has_key=True, commit=self.on_main, tag="v1.0.0")
+        self.assertEqual(0, code, out)
+
+    def test_a_lightweight_tag_on_the_released_commit_passes(self):
+        git(self.repo, "tag", "v1.0.0", self.on_main)
+        self.assertEqual(0, self.run_guard(dry_run=False, has_key=True, commit=self.on_main, tag="v1.0.0")[0])
+
+    def test_a_new_tag_passes(self):
+        code, out = self.run_guard(dry_run=False, has_key=True, commit=self.on_main, tag="v9.9.9")
+        self.assertEqual(0, code, out)
+
+    def test_a_dry_run_ignores_the_tag(self):
+        git(self.repo, "tag", "v1.0.0", self.off_main)
+        self.assertEqual(0, self.run_guard(dry_run=True, has_key=False, commit=self.on_main, tag="v1.0.0")[0])
 
 
 if __name__ == "__main__":

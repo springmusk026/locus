@@ -855,4 +855,12 @@
     <string name="designsystem_linux_consent_not_now">Agora não</string>
     <string name="designsystem_fix_with_agent">Corrigir com %1$s</string>
     <string name="designsystem_fix_with_locus">Pedir ao Locus para corrigir</string>
+    <string name="common_expand">Expandir</string>
+    <string name="common_collapse">Recolher</string>
+    <string name="common_expanded">Expandido</string>
+    <string name="common_collapsed">Recolhido</string>
+    <string name="designsystem_chart_previous">Barra anterior</string>
+    <string name="designsystem_chart_next">Próxima barra</string>
+    <string name="designsystem_chart_clear">Limpar seleção</string>
+    <string name="designsystem_chart_bar_of">Barra %1$d de %2$d</string>
 </resources>

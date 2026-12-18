@@ -90,7 +90,7 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
         dev.locus.feature.chat.ProjectRulesRoute(
             projectId = key.projectId,
             onBack = pop,
-            // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
+            // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
             onOpenLinux = { backStack.add(WorkspaceRoute()) },
         )
     }
@@ -239,7 +239,7 @@ private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = Ch
     onOpenBrowser = { backStack.add(BrowserRoute()) },
     onOpenTerminal = { backStack.add(TerminalRoute) },
     onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
-    // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
+    // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
     onOpenLinux = { backStack.add(WorkspaceRoute()) },
     onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
     onOpenMovedDraft = { AppNavigation.returnToChat(backStack, it) },
@@ -262,7 +262,7 @@ internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavK
             // An agent chat opens like any chat: through the gate and the lock (docs/design/unified-agent-chats.md).
             onOpenChat = { backStack.add(ChatRoute(it)) },
             onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
-            // Linux is installed from Files → Linux (LINUX_INSTALL_PATH).
+            // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
             onOpenLinux = { backStack.add(WorkspaceRoute()) },
         )
     }

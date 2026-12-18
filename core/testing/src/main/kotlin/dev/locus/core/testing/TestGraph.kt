@@ -155,6 +155,8 @@ class TestGraph(
      * [directory] knows of the model. Tests set their own to start chats on a model that can't use tools.
      */
     var chatOnlyRule: dev.locus.core.data.repository.ChatOnlyRule? = null
+    /** The window a new chat's prompt is sized for. Null (the default): the app's own rule, from what [directory] knows. */
+    var chatWindowRule: dev.locus.core.data.repository.ChatWindowRule? = null
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"), shared by the browser and the chats. */
     val browserPages = dev.locus.core.browser.BrowserPages(context)
     val conversations = ConversationRepository(
@@ -163,6 +165,7 @@ class TestGraph(
         chatOnlyRule = { p, m -> (chatOnlyRule ?: dev.locus.core.data.repository.ModelChatOnlyRule(settingsRepository, directory)).startsChatOnly(p, m) },
         browserPages = browserPages,
         externalChats = database.externalAgentChatDao,
+        windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, database.conversationDao, database.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)

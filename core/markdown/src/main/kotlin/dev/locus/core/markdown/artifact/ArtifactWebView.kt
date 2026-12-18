@@ -80,13 +80,14 @@ fun createArtifactWebView(context: Context, artifact: Artifact, background: Int,
     // content-height mode, where the host page's `height:100%` resolves to 0: the frame was 0px tall
     // and the card showed only the background, black in dark mode.
     view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+    val ownProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
         // Must come before the WebView loads anything.
         runCatching {
             WebViewCompat.setProfile(view, PROFILE)
             ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager.setAcceptCookie(false)
-        }
-    }
+        }.isSuccess
+    // A page that hangs is stopped like a crashed one (onRenderProcessGone below), not left frozen (#568).
+    stopHungArtifacts(view, ownProfile)
     CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
     view.setBackgroundColor(background)
     // Off screen (a dialog over it, the app in the background) the renderer may be killed first.
