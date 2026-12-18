@@ -2730,7 +2730,7 @@ class AgentLoop(
 
         suspend fun reasonText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? {
             if (sources.isEmpty()) return null
-            return Taint.reasonText(tool, args, sources, userHosts + limits.trustedHosts?.invoke().orEmpty())
+            return Taint.reasonText(tool, args, sources, userHosts + limits.trustedHosts?.invoke().orEmpty(), outside)
         }
 
         /**

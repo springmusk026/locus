@@ -789,6 +789,10 @@
     <string name="designsystem_approval_reason_taint_page_host">Ejecución contaminada: ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto actúa en una página de %2$s, que no has nombrado.</string>
     <string name="designsystem_approval_reason_taint_outward">Ejecución contaminada: ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto envía o cambia algo fuera del teléfono.</string>
     <string name="designsystem_approval_reason_taint_off_phone">Ejecución contaminada: ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto se ejecuta en %2$s y antes copia allí los archivos del proyecto.</string>
+    <string name="designsystem_approval_reason_taint_network_command">Ejecución contaminada: ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Este comando parece conectarse a la red (%2$s), lo que puede sacar datos.</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">Ejecución contaminada: ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Locus no puede leer este comando lo bastante bien para saber si se conecta a la red, lo que puede sacar datos.</string>
+    <string name="designsystem_approval_reason_network_url">una URL</string>
+    <string name="designsystem_approval_reason_network_inline">código %1$s en línea que menciona la red</string>
     <string name="designsystem_approval_reason_typing_private">Esta tarea ha leído tus datos privados (con %1$s). Esto escribe un texto que eligió ella en una página de %2$s, que podría publicarlo o enviarlo.</string>
     <string name="designsystem_approval_reason_connector_destructive">Esto elimina o cambia de forma irreversible datos en %1$s.</string>
     <string name="designsystem_approval_reason_connector_outward">Esto publica o envía algo desde tu cuenta de %1$s que otras personas pueden ver.</string>

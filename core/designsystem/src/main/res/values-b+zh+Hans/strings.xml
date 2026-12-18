@@ -753,6 +753,10 @@
     <string name="designsystem_approval_reason_taint_page_host">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作作用于 %2$s 上的页面，而你没有提到过该网站。</string>
     <string name="designsystem_approval_reason_taint_outward">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会发送或更改手机之外的内容。</string>
     <string name="designsystem_approval_reason_taint_off_phone">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作在 %2$s 上运行，并会先把项目文件复制过去。</string>
+    <string name="designsystem_approval_reason_taint_network_command">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此命令看起来会访问网络（%2$s），可能把数据带出去。</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。Locus 无法充分读懂此命令，无法判断它是否会访问网络，而访问网络可能把数据带出去。</string>
+    <string name="designsystem_approval_reason_network_url">一个 URL</string>
+    <string name="designsystem_approval_reason_network_inline">提到网络的 %1$s 内联代码</string>
     <string name="designsystem_approval_reason_typing_private">此任务读取了你的私人数据（通过 %1$s）。此操作会把它选的文字输入到 %2$s 上的页面，该页面可能会发布或转发这些文字。</string>
     <string name="designsystem_approval_reason_connector_destructive">此操作会删除或不可逆地更改 %1$s 中的数据。</string>
     <string name="designsystem_approval_reason_connector_outward">此操作会从你的 %1$s 账户发布或发送他人可见的内容。</string>
