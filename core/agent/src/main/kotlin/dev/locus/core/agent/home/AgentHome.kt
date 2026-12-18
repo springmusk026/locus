@@ -1222,9 +1222,19 @@ class MemoryStore internal constructor(
 ) {
     private val index = File(dir, "MEMORY.md")
 
+    /**
+     * One lock per memory folder, whichever store object reaches it (a project's store is made anew on each use): every
+     * read-modify-write of the index, the provenance and the undo list holds it, so two saves never drop each other's
+     * index line or provenance entry (#566). Reentrant: an undo saves through [saveMemory].
+     */
+    private val lock: Any = LOCKS.computeIfAbsent(dir.absoluteFile.normalize().path) { Any() }
+
     init {
         dir.mkdirs()
     }
+
+    /** Runs [block] holding this memory's lock: a check and the change it decides on, with no save landing between. */
+    fun <T> atomically(block: () -> T): T = synchronized(lock, block)
 
     fun memoryIndex(): String = if (index.exists()) index.readText().trim() else ""
 
@@ -1288,30 +1298,29 @@ class MemoryStore internal constructor(
         mergedFrom: Collection<String> = emptyList(),
         /** The chat and call that saved it, so the chat's "Noted" row can undo it ([undo]); null: no undo. */
         undoKey: String? = null,
-    ): Boolean {
+    ): Boolean = atomically {
         val file = memoryFile(topic)
         val key = file.nameWithoutExtension
         val existed = file.exists()
         val before = if (undoKey != null && existed) SavedNote(indexEntries()[key].orEmpty(), file.readText(), provenance()[key]) else null
         if (existed) archive(file, archiveKind)
-        file.writeText(content.trim() + "\n")
+        writeAtomically(file, content.trim() + "\n")
         val entries = indexEntries() + (key to summary.lineSequence().first().take(150))
         writeIndex(entries)
         recordProvenance(key, by?.let { MemoryProvenance(it, clock(), chatId, taintedBy.sorted().distinct(), mergedFrom.distinct()) })
         searchIndex?.put(doc(file, entries[key].orEmpty()))
         if (undoKey != null) recordUndo(NoteUndo(undoKey, key, noteFingerprint(entries[key].orEmpty(), file.readText()), before))
-        return existed
+        existed
     }
 
     /**
      * Undoes the save [undoKey] made (the chat's "Noted" row): the note it replaced comes back with its
      * provenance, or a new note is forgotten. Only while the note is still as that save left it.
      */
-    @Synchronized
-    fun undo(undoKey: String): UndoOutcome {
+    fun undo(undoKey: String): UndoOutcome = atomically {
         val entry = undoEntries().firstOrNull { it.key == undoKey }
         val file = entry?.let { File(dir, "${it.slug}.md") }
-        return when {
+        when {
             entry == null || file == null -> UndoOutcome.GONE
             !file.exists() -> UndoOutcome.GONE.also { dropUndo(undoKey) }
             noteFingerprint(indexEntries()[entry.slug].orEmpty(), file.readText()) != entry.after -> UndoOutcome.CHANGED
@@ -1335,10 +1344,9 @@ class MemoryStore internal constructor(
     }
 
     /** Which of [keys] could be undone now: the note is still as their save left it. */
-    @Synchronized
-    fun undoable(keys: Collection<String>): Set<String> {
+    fun undoable(keys: Collection<String>): Set<String> = atomically {
         val summaries = indexEntries()
-        return undoEntries().filter { e ->
+        undoEntries().filter { e ->
             e.key in keys && File(dir, "${e.slug}.md").takeIf { it.exists() }?.let { noteFingerprint(summaries[e.slug].orEmpty(), it.readText()) } == e.after
         }.map { it.key }.toSet()
     }
@@ -1350,30 +1358,30 @@ class MemoryStore internal constructor(
         if (!undoFile.exists()) emptyList() else provenanceJson.decodeFromString<List<NoteUndo>>(undoFile.readText())
     }.getOrDefault(emptyList())
 
-    @Synchronized
-    private fun recordUndo(entry: NoteUndo) {
+    private fun recordUndo(entry: NoteUndo): Unit = atomically {
         val all = (undoEntries().filter { it.key != entry.key } + entry).takeLast(MAX_UNDO)
-        undoFile.writeText(provenanceJson.encodeToString(all))
+        writeAtomically(undoFile, provenanceJson.encodeToString(all))
     }
 
-    private fun dropUndo(key: String) {
+    private fun dropUndo(key: String): Unit = atomically {
         val all = undoEntries().filter { it.key != key }
-        if (all.isEmpty()) undoFile.delete() else undoFile.writeText(provenanceJson.encodeToString(all))
+        if (all.isEmpty()) undoFile.delete() else writeAtomically(undoFile, provenanceJson.encodeToString(all))
+        Unit
     }
 
     private fun noteFingerprint(summary: String, content: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest("$summary\n$content".toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun forgetMemory(topic: String): Boolean {
+    fun forgetMemory(topic: String): Boolean = atomically {
         val file = memoryFile(topic)
-        if (!file.exists()) return false
+        if (!file.exists()) return@atomically false
         val key = file.nameWithoutExtension
         archive(file, archiveKind)
         file.delete()
         writeIndex(indexEntries() - key)
         recordProvenance(key, null)
         searchIndex?.remove(key)
-        return true
+        true
     }
 
     /** Where each topic's current version came from, by topic slug. Kept beside the notes, never shown to the model. */
@@ -1383,11 +1391,26 @@ class MemoryStore internal constructor(
         if (!provenanceFile.exists()) emptyMap() else provenanceJson.decodeFromString<Map<String, MemoryProvenance>>(provenanceFile.readText())
     }.getOrDefault(emptyMap())
 
-    @Synchronized
-    private fun recordProvenance(slug: String, entry: MemoryProvenance?) {
-        val all = provenance().toMutableMap()
+    private fun recordProvenance(slug: String, entry: MemoryProvenance?): Unit = atomically {
+        val all = provenanceForWrite().toMutableMap()
         if (entry == null) all.remove(slug) else all[slug] = entry
-        if (all.isEmpty()) provenanceFile.delete() else provenanceFile.writeText(provenanceJson.encodeToString(all))
+        if (all.isEmpty()) provenanceFile.delete() else writeAtomically(provenanceFile, provenanceJson.encodeToString(all))
+        Unit
+    }
+
+    /**
+     * The provenance as it stands, to change and write back. A file that can't be read (damaged outside Locus: Locus's
+     * own writes are whole, [writeAtomically]) is never taken for "no provenance" and overwritten, which would drop every
+     * other note's outside-content flag (#566): it's kept beside the notes as `.provenance.json.unreadable`.
+     */
+    private fun provenanceForWrite(): Map<String, MemoryProvenance> {
+        if (!provenanceFile.exists()) return emptyMap()
+        return try {
+            provenanceJson.decodeFromString<Map<String, MemoryProvenance>>(provenanceFile.readText())
+        } catch (_: Exception) {
+            provenanceFile.renameTo(File(dir, "${provenanceFile.name}.unreadable"))
+            emptyMap()
+        }
     }
 
     /** Brings the search index up to date with the notes (a no-op without one); true when the index is usable. */
@@ -1443,6 +1466,9 @@ class MemoryStore internal constructor(
         .associate { it.groupValues[1] to it.groupValues[2] }
 
     private companion object {
+        /** [lock]s by memory folder. */
+        val LOCKS = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
         /** An index line: the topic, and what comes before its summary ("- [coffee](coffee.md) — "). */
         val INDEX_LINE = Regex("""^- \[([^\]]+)]\([^)]*\)(\s*[—-]\s*)""")
 
@@ -1451,7 +1477,18 @@ class MemoryStore internal constructor(
     }
 
     private fun writeIndex(entries: Map<String, String>) {
-        index.writeText(entries.toSortedMap().entries.joinToString("\n") { (k, v) -> "- [$k]($k.md) — $v" } + "\n")
+        writeAtomically(index, entries.toSortedMap().entries.joinToString("\n") { (k, v) -> "- [$k]($k.md) — $v" } + "\n")
+    }
+
+    /**
+     * Writes [text] to [file] whole or not at all: a temporary file beside it, then renamed over it, so a reader (a new
+     * chat's prompt, another save) never sees half of it (#566). The temporary name doesn't end in `.md`, so it's never
+     * taken for a note.
+     */
+    private fun writeAtomically(file: File, text: String) {
+        val tmp = File(dir, ".${file.name}.tmp")
+        tmp.writeText(text)
+        java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 }
 

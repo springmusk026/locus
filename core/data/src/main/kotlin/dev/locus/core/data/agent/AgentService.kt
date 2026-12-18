@@ -64,17 +64,12 @@ class AgentService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            statusNotification(appVisible()),
-            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
-        )
+        goForeground()
         lifecycleScope.launch {
             // Redraw only when what the notifications show changes (not on every streamed token: each
             // notify() is a binder call on the main thread, and the system drops bursts anyway), and when
             // the app moves between foreground and background.
-            combine(runner.states, ProcessLifecycleOwner.get().lifecycle.currentStateFlow, appLock.status, external.active) { states, process, lockStatus, externalActive ->
+            combine(runner.states, ProcessLifecycleOwner.get().lifecycle.currentStateFlow, appLock.status, external.active, runner.helpersActive) { states, process, lockStatus, externalActive, _ ->
                 val lock = lockStatus?.settings ?: AppLockSettings()
                 NotificationModel(
                     active = runner.activeCount + externalActive.size,
@@ -89,17 +84,33 @@ class AgentService : LifecycleService() {
         // the service, which releases the lock; a process that dies takes its wake locks with it.
         lifecycleScope.launch {
             RunWakeLock(AndroidWakeLock(this@AgentService)).holdWhile(
-                combine(runner.states, external.active) { states, active -> runNeedsCpu(runner.activeCount, active.size, states.values) },
+                combine(runner.states, external.active, runner.helpersActive) { states, active, _ -> runNeedsCpu(runner.activeCount, active.size, states.values) },
                 // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
                 stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values) },
             )
         }
     }
 
+    /** The newest start request this service has seen; it stops only if no newer one came in since ([stopIfIdle]). */
+    private var lastStartId = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        lastStartId = startId
+        // Every startForegroundService call needs its startForeground, also when this service was already running and
+        // had left the foreground (#534): Android otherwise ends the app ("did not then call startForeground()").
+        goForeground()
         refreshNotifications(appVisible())
         return START_NOT_STICKY
+    }
+
+    private fun goForeground() {
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            statusNotification(appVisible()),
+            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+        )
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -116,15 +127,24 @@ class AgentService : LifecycleService() {
      */
     private fun refreshNotifications(appVisible: Boolean) {
         if (runner.activeCount == 0 && external.active.value.isEmpty()) {
-            attention.cover(null)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopIfIdle()
             return
         }
         val manager = NotificationManagerCompat.from(this)
         if (!manager.areNotificationsEnabled()) return
         @Suppress("MissingPermission")
         manager.notify(NOTIFICATION_ID, statusNotification(appVisible))
+    }
+
+    /**
+     * Nothing runs: the service stops, unless a run started since the last start request this service saw (#534). Such a
+     * run asked Android to start it again (its start id is newer), so [stopSelfResult] refuses and the service stays in
+     * the foreground for it; the notification goes only once the stop is certain.
+     */
+    private fun stopIfIdle() {
+        if (!stopSelfResult(lastStartId)) return
+        attention.cover(null)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
     override fun onDestroy() {

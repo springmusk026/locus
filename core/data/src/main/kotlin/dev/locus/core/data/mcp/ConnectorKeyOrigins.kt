@@ -3,7 +3,9 @@ package dev.locus.core.data.mcp
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.ConnectorKeys
 import dev.locus.core.agent.home.KeyOrigins
+import dev.locus.core.data.di.IoDispatcher
 import dev.locus.core.datastore.SecretStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +28,8 @@ import javax.inject.Singleton
 class ConnectorKeyOrigins @Inject constructor(
     private val secrets: SecretStore,
     private val home: AgentHome,
+    /** The app's IO threads; a test's dispatcher in tests, so the library's first emission stays on its clock. */
+    @param:IoDispatcher private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : KeyOrigins {
     private val lock = Mutex()
 
@@ -56,7 +60,7 @@ class ConnectorKeyOrigins @Inject constructor(
     /** Ties the keys saved before origins were recorded, once. Safe to call any number of times. */
     suspend fun migrate() = lock.withLock {
         if (secrets.get(SecretStore.CONNECTOR_ORIGINS_MIGRATED) != null) return@withLock
-        val connectors = withContext(Dispatchers.IO) { home.connectors() }
+        val connectors = withContext(io) { home.connectors() }
             .filter { it.local == null && it.auth.type in ConnectorKeys.KEY_TYPES }
         connectors.groupBy { it.auth.secret }.forEach { (name, users) ->
             if (ConnectorKeys.reserved(name) || secrets.get(SecretStore.connectorSecret(name)) == null || read(name).isNotEmpty()) return@forEach
