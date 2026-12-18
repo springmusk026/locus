@@ -22,10 +22,13 @@ internal object InlineCode {
     /** awk text that runs a program: `system()`, a pipe to or from a string or command (`print | "sh"`, `"date" | getline`), loading an extension. */
     private val AWK_RUNS = listOf(
         Regex("system\\s*\\("), Regex("\\|&"), Regex("\\|\\s*getline"), Regex("\"\\s*\\|"), Regex("\\|\\s*\""),
-        Regex("printf?\\b[^;}\\n]*(?<!\\|)\\|(?!\\|)"), Regex("@load"), Regex("(^|\\s)(-l|--load)"),
+        Regex("printf?\\b[^;}\\n|]*+\\|(?!\\|)"), Regex("@load"), Regex("(^|\\s)(-l|--load)"),
     )
 
-    /** sed's scripts: each `-e` value (`-e x`, `-ex`, `-ne x`, `--expression=x`), or else its first plain word. */
+    /**
+     * sed's inline scripts: each `-e` value (`-e x`, `-ex`, `-ne x`, `--expression=x`), or else its first plain
+     * word. A script file (`-f x.sed`, `--file=x.sed`) isn't read, and with one the first plain word is input.
+     */
     private fun sedScripts(args: List<String>): List<String> {
         val scripts = mutableListOf<String>()
         var plain: String? = null
@@ -37,26 +40,40 @@ internal object InlineCode {
             if (plain == null && !a.startsWith("-")) plain = a
             i += used
         }
-        return scripts.ifEmpty { listOfNotNull(plain) }
+        return when {
+            SCRIPT_FILE in scripts -> scripts.filter { it != SCRIPT_FILE }
+            else -> scripts.ifEmpty { listOfNotNull(plain) }
+        }
     }
+
+    /** Stands for a script read from a file in [sedScripts]. */
+    private const val SCRIPT_FILE = "\u0000file"
+
 
     /** The script sed option [a] (followed by [next]) gives, if any, and how many words it takes. */
     private fun sedOption(a: String, next: String?): Pair<String?, Int> = when {
         a == "--expression" || a == "-e" -> next to 2
         a.startsWith("--expression=") -> a.substringAfter('=') to 1
+        a == "--file" -> SCRIPT_FILE to 2
+        a.startsWith("--file=") -> SCRIPT_FILE to 1
         a == "-l" -> null to 2
         a.startsWith("-") && !a.startsWith("--") -> sedBundle(a, next)
         else -> null to 1
     }
 
-    /** `-ne x`, `-nex`: an `e` in a bundle; after `i` the rest is in-place's suffix, so an `e` there isn't the script option. */
+    /**
+     * `-ne x`, `-nex`, `-nf x.sed`: an `e` or `f` in a bundle takes the rest of the word or the next one; after
+     * `i` the rest is in-place's suffix, so an `e` or `f` there isn't an option.
+     */
     private fun sedBundle(a: String, next: String?): Pair<String?, Int> {
-        val e = a.drop(1).takeWhile { it != 'i' }.indexOf('e')
-        val attached = a.drop(e + 2)
+        val letters = a.drop(1).takeWhile { it != 'i' }
+        val at = letters.indexOfFirst { it == 'e' || it == 'f' }
+        val attached = a.drop(at + 2)
+        val used = if (at >= 0 && attached.isEmpty()) 2 else 1
         return when {
-            e < 0 -> null to 1
-            attached.isEmpty() -> next to 2
-            else -> attached to 1
+            at < 0 -> null to 1
+            letters[at] == 'f' -> SCRIPT_FILE to used
+            else -> (attached.ifEmpty { next }) to used
         }
     }
 

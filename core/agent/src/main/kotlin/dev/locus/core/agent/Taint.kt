@@ -62,12 +62,16 @@ object Taint {
 
     /**
      * Whether the result of [toolName] called with [args] is the workspace's own output rather than
-     * outside content, for remembered approvals only (docs/design/remembered-approvals.md, "Taint"): a
+     * outside content, for the two gates that read `RunTaint.outside`: remembered approvals
+     * (docs/design/remembered-approvals.md, "Taint") and the gate on commands that reach the network
+     * ([reasonText]'s `outside`, docs/design/taint.md, "Commands that reach the network"). That is a
      * run_command that ran one plain local command which fetches nothing ([CommandSafety.mayFetch]) and
      * doesn't look like it reaches the network ([NetworkCommand.reach], which also knows `w3m`, `dig`,
-     * `whois`, `hg pull` and the like, and counts a command it can't read), such as `npm test` or `ls`, and git_inspect, which only ever runs git on the workspace's own repository
-     * (what `git log` through run_command would print). Its output is what the workspace's own files and
-     * programs printed, as a read_file of them is. It still counts for every other taint gate ([isSource]).
+     * `whois`, `hg pull` and the like, and counts a command it can't read), such as `npm test` or `ls`, and
+     * git_inspect, which only ever runs git on the workspace's own repository (what `git log` through
+     * run_command would print). Its output is what the workspace's own files and programs printed, as a
+     * read_file of them is. It still counts for every other taint gate ([isSource]): outward calls, URL
+     * observations, memory saves.
      */
     fun isLocalOutput(toolName: String, args: JsonObject?): Boolean {
         if (toolName == "git_inspect") return true

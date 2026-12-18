@@ -23,8 +23,8 @@ internal object Interpreters {
         val scan = scan(family, args)
         val module = scan.module
         return when {
-            module != null -> if (mentionsNetwork(module)) NetworkCommand.Reach("$label -m $module") else NetworkCommand.program(listOf(module) + scan.rest, depth)
-            scan.inline -> NetworkCommand.Reach(ApprovalLineText(ApprovalPhrase.REASON_NETWORK_INLINE, label)).takeIf { mentionsNetwork(args.joinToString(" ")) }
+            module != null -> if (mentionsNetwork(module)) NetworkCommand.Reach("$label -m $module") else NetworkCommand.program(listOf(module) + scan.rest, depth + 1)
+            scan.inline -> NetworkCommand.Reach(ApprovalLineText(ApprovalPhrase.REASON_NETWORK_INLINE, label)).takeIf { mentionsNetwork(codeText(family, args)) }
             scan.stdin -> NetworkCommand.UNREADABLE
             else -> null
         }
@@ -73,7 +73,8 @@ internal object Interpreters {
 
     /** Per family: options that run nothing from the input (`-v` is a version everywhere but python, where it's verbose). */
     private val NO_INPUT = mapOf(
-        "node" to setOf("-v"), "nodejs" to setOf("-v"), "bun" to setOf("-v"), "perl" to setOf("-v"), "ruby" to setOf("-v"),
+        // `node --test` and `--run` run test files and package.json scripts from disk.
+        "node" to setOf("-v", "--test", "--run"), "nodejs" to setOf("-v", "--test", "--run"), "bun" to setOf("-v"), "perl" to setOf("-v"), "ruby" to setOf("-v"),
         "php" to setOf("-v", "-S", "-i", "-m", "-l"), "lua" to setOf("-v"), "luajit" to setOf("-v"),
     )
 
@@ -99,11 +100,57 @@ internal object Interpreters {
         Regex("-e.*", RegexOption.DOT_MATCHES_ALL).let { put("lua", it); put("luajit", it) }
     }
 
-    private fun mentionsNetwork(code: String): Boolean = code.lowercase().let { c -> NETWORK_MARKERS.any { it in c } }
+    /**
+     * The inline code in [args] and the modules it loads (`perl -MIO::Socket`, `ruby -rsocket`, `node -r`,
+     * `lua -l socket`), read from the options before the first plain word; what follows (the code's own
+     * arguments, file names) isn't code.
+     */
+    private fun codeText(family: String, args: List<String>): String {
+        val text = StringBuilder()
+        var i = 0
+        while (i < args.size && isOption(args[i])) {
+            val (value, used) = optionValue(family, args[i], args.getOrNull(i + 1))
+            value?.let { text.append(it).append('\n') }
+            i += used
+        }
+        return text.toString()
+    }
+
+    private fun isOption(a: String) = a.startsWith("-") && a != "-" && a != "--"
+
+    /** The code or module option [a] (followed by [next]) gives, if any, and how many words it takes. */
+    private fun optionValue(family: String, a: String, next: String?): Pair<String?, Int> = when {
+        INLINE[family]?.matches(a) == true -> attachedCode(family, a)?.let { it to 1 } ?: (next to 2)
+        a in LOADS[family].orEmpty() -> next to 2
+        LOAD_PREFIXES[family].orEmpty().any { a.startsWith(it) && a.length > it.length } -> a.drop(2) to 1
+        a in VALUED[family].orEmpty() -> null to 2
+        else -> null to 1
+    }
+
+    /** `--eval=code`, lua's `-ecode`: the code in the option's own word. */
+    private fun attachedCode(family: String, a: String): String? = when {
+        a.startsWith("--") && '=' in a -> a.substringAfter('=')
+        (family == "lua" || family == "luajit") && a.length > 2 -> a.drop(2)
+        else -> null
+    }
+
+    /** Per family: options whose next word is a module the code loads. */
+    private val LOADS = mapOf(
+        "node" to setOf("-r", "--require", "--import"), "nodejs" to setOf("-r", "--require", "--import"), "bun" to setOf("-r", "--preload"),
+        "ruby" to setOf("-r"), "lua" to setOf("-l"), "luajit" to setOf("-l"),
+    )
+
+    /** Per family: options with the module in the same word (`-MIO::Socket`, `-rsocket`). */
+    private val LOAD_PREFIXES = mapOf("perl" to listOf("-M", "-m"), "ruby" to listOf("-r"), "lua" to listOf("-l"), "luajit" to listOf("-l"))
+
+    private fun mentionsNetwork(code: String): Boolean = code.lowercase().let { c -> NETWORK_MARKERS.any { it in c } || NET_MODULE.containsMatchIn(c) }
+
+    /** `net.connect`, `Net::HTTP`, `net/http`, as a word: not "planet.". */
+    private val NET_MODULE = Regex("\\bnet(\\.|::|/)")
 
     /** Words in inline code that open a connection, name an address, or run another program (which could). */
     private val NETWORK_MARKERS = listOf(
-        "socket", "http", "urllib", "urlopen", "requests", "fetch(", "net.", "net::", "net/", "'net'", "\"net\"", "node:net", "dgram",
+        "socket", "http", "urllib", "urlopen", "requests", "fetch(", "'net'", "\"net\"", "node:net", "dgram",
         "xmlhttprequest", "lwp", "fsockopen", "curl", "smtp", "ftp", "://", "/dev/tcp", "/dev/udp",
         "subprocess", "system(", "popen", "child_process", "exec(", "execsync", "spawn", "eval(", "`",
     )

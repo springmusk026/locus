@@ -33,8 +33,24 @@ object NetworkCommand {
         val english: String? get() = (label as? ApprovalLineText)?.english ?: label?.toString()
     }
 
-    /** Why [command] looks like it reaches the network, or null when it reads as a local command. */
-    fun reach(command: String): Reach? = reach(command, 0)
+    /**
+     * Why [command] looks like it reaches the network, or null when it reads as a local command. Safe on
+     * any input: a command over [MAX_LENGTH], nested deeper than [MAX_DEPTH] (`sh -c`, `python3 -m`,
+     * `find -exec`), or one that makes the reading fail counts as one Locus can't read.
+     */
+    // Nothing here should throw, but a crash would fail the call's whole authorization: unreadable asks instead.
+    @Suppress("TooGenericExceptionCaught")
+    fun reach(command: String): Reach? = if (command.length > MAX_LENGTH) {
+        UNREADABLE
+    } else {
+        try {
+            reach(command, 0)
+        } catch (_: RuntimeException) {
+            UNREADABLE
+        } catch (_: StackOverflowError) {
+            UNREADABLE
+        }
+    }
 
     private fun reach(command: String, depth: Int): Reach? {
         val commands = ShellLexer(command).commands()
@@ -50,7 +66,7 @@ object NetworkCommand {
 
     /** What the program of one simple command's [words] reaches, after its assignments and wrappers. */
     internal fun program(words: List<String>, depth: Int): Reach? {
-        val argv = ShellWrappers.strip(words)
+        val argv = if (depth > MAX_DEPTH) null else ShellWrappers.strip(words)
         return if (argv == null) UNREADABLE else argv.firstOrNull()?.let { run(it, argv.drop(1), depth) }
     }
 
@@ -87,7 +103,7 @@ object NetworkCommand {
         val at = args.indexOfFirst { it in FIND_EXEC }
         if (at < 0) return null
         val rest = args.drop(at + 1)
-        return program(rest.takeWhile { it != ";" && it != "+" }, depth) ?: find(rest, depth)
+        return program(rest.takeWhile { it != ";" && it != "+" }, depth + 1) ?: find(rest, depth + 1)
     }
 
     /** A network client, or a subcommand of [name] (called as [label]) that fetches or publishes. */
@@ -119,6 +135,9 @@ object NetworkCommand {
     }
 
     private const val MAX_DEPTH = 8
+
+    /** Longer than any command a person would read on a card (64 KB). */
+    private const val MAX_LENGTH = 64 * 1024
 
     internal val UNREADABLE = Reach(null)
     private val URL = Reach(ApprovalLineText(ApprovalPhrase.REASON_NETWORK_URL))

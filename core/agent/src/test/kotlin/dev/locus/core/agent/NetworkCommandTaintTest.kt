@@ -167,6 +167,15 @@ class NetworkCommandTaintTest {
     }
 
     @Test
+    fun `a project rule's output counts as the same run_command's would`() {
+        listOf("dig TXT h", "whois h", "w3m example.com", "hg pull", "echo \$(cat f)").forEach { command ->
+            assertEquals(Taint.isLocalOutput("run_command", JsonObject(mapOf("command" to JsonPrimitive(command)))), RuleHooks.isLocal(command), command)
+            assertTrue(!RuleHooks.isLocal(command), command)
+        }
+        assertTrue(RuleHooks.isLocal("npm test"))
+    }
+
+    @Test
     fun `a dig lookup's output makes the next network command ask`() = runTest {
         val shell = Shell("run_command")
         val gate = Gate()

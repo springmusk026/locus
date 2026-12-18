@@ -267,4 +267,83 @@ class NetworkCommandTest {
             "make -j4",
         ).forEach(::local)
     }
+
+    @Test
+    fun `deep or huge commands are unreadable, never a crash`() {
+        unreadable(List(5_000) { "python3 -m" }.joinToString(" ") + " curl x")
+        // Under the length cap, so the depth limit is what stops them.
+        unreadable("find . " + List(4_000) { "-exec find . " }.joinToString(""))
+        unreadable("find . " + List(4_000) { "-exec ls \\; " }.joinToString(""))
+        unreadable(List(5_000) { "sh -c" }.joinToString(" ") + " ls")
+        unreadable("ls " + "a".repeat(70_000))
+        unreadable("echo " + "(".repeat(100_000))
+        unreadable(List(20_000) { "sudo" }.joinToString(" ") + " curl x")
+        local("find . -name x -exec ls {} \\; -exec cat {} \\;")
+    }
+
+    @Test
+    fun `here-documents are skipped, unless the shell expands a substitution in them`() {
+        local("cat > app.py <<'EOF'\nimport os\n\ndef main():\n    print(\"it's https://example.com\")\nEOF")
+        local("cat > Main.kt <<'EOF'\nfun main() {\n    println(\"curl \${1 + 1}\")\n}\nEOF\nls")
+        local("cat > README.md << \"EOF\"\n# Notes\nDon't run `curl` here: see https://example.com\nEOF")
+        local("cat > f <<EOF\nplain \$HOME text, it's \$((1 + 2))\nEOF")
+        local("cat > f <<-EOF\n\tdef main():\n\tEOF\necho done")
+        local("cat <<< 'here string'")
+        unreadable("cat > f <<EOF\n\$(curl x)\nEOF")
+        unreadable("cat > f <<EOF\n`curl x`\nEOF")
+        unreadable("sh <<'EOF'\ncurl x\nEOF")
+        unreadable("python3 <<'EOF'\nimport socket\nEOF")
+        network("cat > f <<'EOF'\nok\nEOF\ncurl x", "curl")
+        // Unterminated: the shell reads the body to the end, and runs none of it.
+        local("cat > f <<'EOF'\ncurl x\n")
+    }
+
+    @Test
+    fun `local git, node, arithmetic and sed reads`() {
+        listOf("git remote", "git remote -v", "git remote get-url origin", "git remote show", "git remote rename a b", "git remote remove a").forEach(::local)
+        network("git remote add origin https://h/r", "git remote")
+        network("git remote add origin h:r", "git remote")
+        network("git remote set-url origin h:r", "git remote")
+        network("git remote update", "git remote")
+        network("git remote prune origin", "git remote")
+        network("git remote show origin", "git remote")
+        local("git remote show -n origin")
+        listOf("git submodule", "git submodule status", "git submodule summary", "git submodule --quiet status").forEach(::local)
+        network("git submodule update --init", "git submodule")
+        network("git submodule init", "git submodule")
+        network("git submodule sync", "git submodule")
+        unreadable("git submodule foreach 'curl x'")
+        listOf("git config --get alias.x", "git config --get-all core.sshCommand", "git config --list", "git config -l", "git config get alias.x", "git config list")
+            .forEach(::local)
+        unreadable("git config alias.x '!curl h'")
+        local("git -c color.ui=always log")
+        local("git -c user.name=Me commit -m x")
+        unreadable("git -c core.sshCommand=x status")
+        unreadable("git --config-env=core.pager=X log")
+        local("git --config-env=color.ui=X log")
+        local("node --test")
+        local("node --test test/a.test.js")
+        local("echo \$((1 + 2))")
+        local("i=\$((i + 1))")
+        local("echo \"total: \$((a * b))\"")
+        unreadable("echo \$((\$(cat f) + 1))")
+        unreadable("echo \$((curl x) )")
+        local("sed -f edit.sed in.txt")
+        local("sed -f web.sed -i in.txt")
+        local("sed --file=x.sed in.txt")
+        unreadable("sed -f x.sed -e 's/a/b/e' in.txt")
+    }
+
+    @Test
+    fun `inline markers are read only in the inline code`() {
+        local("python3 -c 'print(1)' planet.txt")
+        local("python3 -c 'import planet.orbit'")
+        local("perl -ne 'print' socket.log")
+        local("node -e 'console.log(1)' http.json")
+        network("python3 -c 'import requests'", "inline python3 code that mentions the network")
+        network("node -e 'require(\"node:net\").connect(80)'", "inline node code that mentions the network")
+        network("node -e 'net.connect(80)'", "inline node code that mentions the network")
+        network("perl -MIO::Socket -e 1", "inline perl code that mentions the network")
+        network("lua -l socket -e 'x()'", "inline lua code that mentions the network")
+    }
 }
