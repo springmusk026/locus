@@ -315,10 +315,10 @@ object CommandSafety {
     }
 
     /** Programs that fetch from the network whatever their arguments (package runners download what they run). */
-    private val FETCHING = setOf("gh", "npx", "pnpx", "bunx", "uvx", "pipx", "deno", "brew", "flatpak", "snap", "ollama", "huggingface-cli", "hf")
+    internal val FETCHING = setOf("gh", "npx", "pnpx", "bunx", "uvx", "pipx", "deno", "brew", "flatpak", "snap", "ollama", "huggingface-cli", "hf")
 
     /** Subcommands that download or reach a remote, per program. */
-    private val FETCHING_SUBCOMMANDS = mapOf(
+    internal val FETCHING_SUBCOMMANDS = mapOf(
         "git" to setOf("clone", "fetch", "pull", "ls-remote", "submodule", "remote", "push"),
         "npm" to setOf("install", "i", "ci", "add", "update", "upgrade", "outdated", "view", "info", "show", "audit", "search", "create", "init", "exec", "x"),
         "pnpm" to setOf("install", "i", "add", "update", "up", "outdated", "dlx", "create", "audit"),
