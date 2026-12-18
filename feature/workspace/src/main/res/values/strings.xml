@@ -322,6 +322,9 @@
     <string name="workspace_terminal_smaller_text">Smaller text</string>
     <string name="workspace_terminal_close">Close this terminal</string>
     <string name="workspace_terminal_close_tab">Close tab</string>
+    <string name="workspace_terminal_close_ask_title">Close %1$s?</string>
+    <string name="workspace_terminal_close_ask_body">Its shell stops, and so does anything still running in it, like a build, a server or a sign-in.</string>
+    <string name="workspace_terminal_close_ask_confirm">Close terminal</string>
     <string name="workspace_terminal_installing_title">Linux is installing</string>
     <string name="workspace_terminal_not_installed_title">Linux isn\'t installed</string>
     <string name="workspace_terminal_installing_body">The terminal opens when the install finishes: %1$s</string>

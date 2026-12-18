@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.ui.SshAddressFields
@@ -295,7 +296,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
     SectionLabel(stringResource(R.string.onboarding_connectors_mcp_label))
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
-    var token by rememberSaveable { mutableStateOf("") }
+    var token by rememberTypedSecret("setup-custom-mcp-token")
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -333,7 +334,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
 
 @Composable
 private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
-    var key by rememberSaveable { mutableStateOf("") }
+    var key by rememberTypedSecret("integration-key:${integration.id}")
     // Removing a saved key can't be undone (it isn't kept anywhere), so it asks first, as Settings does.
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     val problem = keyProblem(integration, key)

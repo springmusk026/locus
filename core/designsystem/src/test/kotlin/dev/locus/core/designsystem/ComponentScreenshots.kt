@@ -30,6 +30,14 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test fun meters() = snap("meters", heightDp = 200) { MetersPreview() }
     @Test fun errorState() = snap("error-state", heightDp = 360) { ErrorStatePreview() }
     @Test fun errorStateRetrying() = snap("error-state-retrying", heightDp = 360) { ErrorStateRetryingPreview() }
+    /** "Discard your changes?" over a form with unsaved text (#554). */
+    @Test fun discardChangesSheet() = snap("discard-changes-sheet", heightDp = 400) { DiscardChangesSheet(onDiscard = {}, onKeepEditing = {}) }
+
+    /** A page with a Save button and edits it hasn't stored: Back asks first (#554). */
+    @Test fun unsavedChangesGuard() = snapAfter("unsaved-changes-guard", listOf(dev.locus.core.screenshot.Step.Tap("Back")), heightDp = 500) {
+        val back = rememberUnsavedChangesGuard(dirty = true, onBack = {})
+        LocusTopBar("Website redesign", onBack = back)
+    }
     @Test fun confirmSheetBody() = snap("confirm-sheet-body", heightDp = 400) { ConfirmSheetPreview() }
     @Test fun timeSheet() = snap("time-sheet", heightDp = 900) {
         val title = "Starting at"
