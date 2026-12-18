@@ -925,4 +925,15 @@
     <string name="ui_ondevice_desc_gemma_4_e4b">Mais inteligente, porém mais lento. Funciona melhor em celulares com 12 GB de memória ou mais.</string>
     <string name="ui_ondevice_ram_below">Este celular tem %1$s GB de memória; %2$s foi feito para %3$d GB ou mais. Ele pode ficar lento ou falhar neste celular.</string>
     <string name="ui_ondevice_ram_low">O Android informa que este celular está com pouca memória agora. Feche outros apps antes, ou %1$s pode ficar lento ou não carregar.</string>
+    <string name="ui_catalog_preset_azure_note">Seu recurso do Azure OpenAI ou Foundry. Insira o nome do recurso (ou o endpoint) e o nome da implantação.</string>
+    <string name="ui_azure_endpoint">Nome do recurso ou URL do endpoint</string>
+    <string name="ui_azure_endpoint_hint">Como my-resource ou https://my-resource.openai.azure.com. Colar a URL de uma implantação do Azure preenche os dois campos.</string>
+    <string name="ui_azure_endpoint_sends_to">As solicitações vão para %1$s</string>
+    <string name="ui_azure_endpoint_empty">Insira o nome do seu recurso do Azure ou a URL do endpoint.</string>
+    <string name="ui_azure_endpoint_http">Use https. O Azure não aceita http sem criptografia.</string>
+    <string name="ui_azure_endpoint_invalid">Este não é um endereço do Azure OpenAI. Insira o nome do recurso ou um endereço terminado em .openai.azure.com, .services.ai.azure.com ou .cognitiveservices.azure.com.</string>
+    <string name="ui_azure_deployment">Nome da implantação</string>
+    <string name="ui_azure_deployment_hint">O nome que você deu à implantação no Azure, que pode ser diferente do nome do modelo.</string>
+    <string name="ui_azure_deployment_empty">Insira o nome da implantação.</string>
+    <string name="ui_azure_deployment_invalid">O nome de uma implantação só tem letras, dígitos, hífens, sublinhados e pontos, até 64.</string>
 </resources>

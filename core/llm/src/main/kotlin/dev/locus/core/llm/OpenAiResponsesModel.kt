@@ -66,12 +66,13 @@ class OpenAiResponsesModel(
         var loose = false
         while (true) {
             var retryWithout = false
-            val token = bearer?.token() ?: apiKey
+            // A sign-in's token is always Bearer; an API key goes the way its host takes it (ProviderAuth: Azure's `api-key`).
+            val token = bearer?.token()
             val sentPlan = plan?.takeIf { withReasoning }
             val wire = buildBody(sending, withReasoning, withCacheKey, sentPlan, systemInInput)
             val strictSent = !loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/responses") {
-                if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
+                if (bearer == null) ProviderAuth.apply(this, config.baseUrl, apiKey) else if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->

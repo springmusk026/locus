@@ -92,18 +92,33 @@ data class ProviderPreset(
 )
 
 object ProviderPresets {
+    /**
+     * The Azure OpenAI preset's name: Chat Completions on the resource's v1 API, its address and deployment entered in
+     * their own fields ([AzureEndpoint], [AzureForm]), the key sent as `api-key`.
+     */
+    const val AZURE = "Azure OpenAI"
+
     val all = listOf(
         ProviderPreset("On this phone (Gemma 4, offline)", ApiFormat.ON_DEVICE, "", "gemma-4-e2b", false, "Runs fully on the phone, no internet or key needed. Downloads a 2.6 GB model once."),
         ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5", true, "Claude models with your Anthropic API key."),
         ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, "https://api.openai.com/v1", "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),
         ProviderPreset("OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "", true, "OpenAI models with your API key, over the Responses API (keeps reasoning between steps)."),
         ProviderPreset("Google Gemini", ApiFormat.GEMINI, GEMINI_BASE_URL, "", true, "Gemini models with a Google AI Studio key. Enter the model ID from ai.google.dev."),
+        ProviderPreset(AZURE, ApiFormat.OPENAI_CHAT, "", "", true, "Your Azure OpenAI or Foundry resource. Enter the resource name (or endpoint) and the deployment name."),
         ProviderPreset("OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "", true, "Hundreds of models behind one key."),
         ProviderPreset("Groq", ApiFormat.OPENAI_CHAT, "https://api.groq.com/openai/v1", "", true, "Fast hosted open models."),
         ProviderPreset("Ollama (your network)", ApiFormat.OPENAI_CHAT, "http://192.168.1.10:11434/v1", "", false, "Replace the address with your computer's LAN IP."),
         ProviderPreset("LM Studio / llama.cpp (your network)", ApiFormat.OPENAI_CHAT, "http://192.168.1.10:1234/v1", "", false, "Any OpenAI-compatible server on your network."),
         ProviderPreset("Custom", ApiFormat.OPENAI_CHAT, "", "", true, "Any OpenAI-compatible endpoint."),
     )
+
+    /**
+     * Whether a provider is edited with the Azure fields (resource and deployment) instead of an address and a model:
+     * one added from the Azure preset ([isNew], named as it), or one whose address is an Azure resource's.
+     */
+    fun editsAsAzure(config: ProviderConfig, isNew: Boolean): Boolean =
+        (config.format == ApiFormat.OPENAI_CHAT || config.format == ApiFormat.OPENAI_RESPONSES) &&
+            (AzureEndpoint.isAzure(config.baseUrl) || (isNew && config.name == AZURE))
 
     /** The presets to offer when adding a provider: without "ChatGPT (your plan)" when [chatGptPlan] is false (the Play build). */
     fun offered(chatGptPlan: Boolean): List<ProviderPreset> = if (chatGptPlan) all else all.filterNot { it.format == ApiFormat.CHATGPT }

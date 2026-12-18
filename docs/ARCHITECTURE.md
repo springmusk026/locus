@@ -125,6 +125,7 @@ Each provider is a small adapter over raw HTTP + SSE, with one HTTP stack (Ktor 
 | `OpenAiChatModel` | OpenAI Chat Completions: OpenAI, OpenRouter, Groq, Ollama, LM Studio, llama.cpp server, vLLM |
 | `AnthropicChatModel` | Anthropic Messages API, `anthropic-version: 2026-10-21` |
 | `OpenAiResponsesModel` | OpenAI Responses API (stateless, encrypted reasoning replayed), also for a ChatGPT plan |
+| `OpenAiChatModel` on Azure OpenAI | The "Azure OpenAI" preset: the resource's v1 API (`https://{resource}.openai.azure.com/openai/v1`, also `*.services.ai.azure.com` and `*.cognitiveservices.azure.com`), no `api-version`, the key in the `api-key` header (`ProviderAuth`), the deployment name as `model`. A pasted legacy `…/openai/deployments/{deployment}/…?api-version=` URL is converted (`AzureEndpoint`, [design/test-connection.md](design/test-connection.md)) |
 | `GeminiChatModel` | Google's Gemini API in its own format (`streamGenerateContent?alt=sse`, thought signatures replayed); the "Google Gemini" preset. Gemini's OpenAI-compatible endpoint stays on `OpenAiChatModel` |
 | `OnDeviceChatModel` (`core/ondevice`) | Gemma 4 through LiteRT-LM |
 | `GgufChatModel` (`core/ondevice`) | Imported GGUF models through llama.cpp (JNI bridge in `core/ondevice/src/main/cpp`) |
@@ -135,6 +136,8 @@ Each provider is a small adapter over raw HTTP + SSE, with one HTTP stack (Ktor 
 - openai-java throws at runtime when it finds an incompatible Jackson version ([README](https://github.com/openai/openai-java)).
 - Shipping several Jackson/Guava-based SDKs together invites version conflicts.
 - The closest open-source app, [Agora](https://github.com/newo-ether/Agora), uses raw adapters too.
+
+Every HTTP adapter can be checked from Settings → Models → a provider → **Test connection**: one small streaming request with the saved key that asks the model to call a `ping` tool, read into four checks (address and key, streaming, usage, tool calls) by `ConnectionTest` in `core/llm` ([design/test-connection.md](design/test-connection.md)).
 
 The trade-off is that we maintain the wire formats ourselves. Request shapes are pinned by tests (`AnthropicChatModelTest`, `OpenAiChatModelTest`, `GeminiChatModelTest`).
 

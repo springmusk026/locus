@@ -53,6 +53,8 @@ fun SettingsRoute(
     /** Opens Library → Memory's "Suggest memories from imported chats" (from an import's outcome). */
     onSuggestMemories: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
+    /** Settings → Models → a provider → Test connection. */
+    connectionTestModel: ConnectionTestViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val feedback = dev.locus.core.designsystem.Locus.feedback
@@ -64,10 +66,13 @@ fun SettingsRoute(
     }
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
+    val connectionTests by connectionTestModel.state.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
         pickerModels = pickerModels,
         pickerActions = viewModel.pickerActions,
+        connectionTests = connectionTests,
+        connectionTestActions = connectionTestModel.actions,
         openDraft = requestedDraft,
         onDraftOpened = viewModel::draftOpened,
         onApproveDraft = { viewModel.approveDraft(it) },
@@ -237,6 +242,8 @@ internal fun SettingsScreen(
     onDiscardDraft: (String) -> Unit = {},
     pickerModels: PickerModelsState = PickerModelsState(),
     pickerActions: PickerModelsActions = PickerModelsActions.None,
+    connectionTests: ConnectionTests = ConnectionTests(),
+    connectionTestActions: ConnectionTestActions = ConnectionTestActions.None,
 ) {
     val start = settingsPageFor(initialPage)
     var saved by rememberSaveable { mutableStateOf(SettingsTrail.save(listOf(start))) }
@@ -295,6 +302,8 @@ internal fun SettingsScreen(
                 pickerModels = pickerModels,
                 pickerActions = pickerActions,
                 onOpenAgents = onOpenAgents,
+                connectionTests = connectionTests,
+                connectionTestActions = connectionTestActions,
             )
             SettingsPage.Extras -> ExtrasSettings(
                 state, onBack = back,

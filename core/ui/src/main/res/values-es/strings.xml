@@ -925,4 +925,15 @@
     <string name="ui_ondevice_desc_gemma_4_e4b">Más listo, pero más lento. Funciona mejor en teléfonos con 12 GB de memoria o más.</string>
     <string name="ui_ondevice_ram_below">Este teléfono tiene %1$s GB de memoria; %2$s está pensado para %3$d GB o más. Puede ir lento o fallar en este teléfono.</string>
     <string name="ui_ondevice_ram_low">Android indica que este teléfono tiene poca memoria ahora mismo. Cierra otras apps primero, o %1$s puede ir lento o no cargar.</string>
+    <string name="ui_catalog_preset_azure_note">Tu recurso de Azure OpenAI o Foundry. Introduce el nombre del recurso (o el endpoint) y el nombre de la implementación.</string>
+    <string name="ui_azure_endpoint">Nombre del recurso o URL del endpoint</string>
+    <string name="ui_azure_endpoint_hint">Como my-resource o https://my-resource.openai.azure.com. Si pegas la URL de una implementación de Azure, se rellenan los dos campos.</string>
+    <string name="ui_azure_endpoint_sends_to">Las solicitudes van a %1$s</string>
+    <string name="ui_azure_endpoint_empty">Introduce el nombre de tu recurso de Azure o la URL de su endpoint.</string>
+    <string name="ui_azure_endpoint_http">Usa https. Azure no acepta http sin cifrar.</string>
+    <string name="ui_azure_endpoint_invalid">No es una dirección de Azure OpenAI. Introduce el nombre del recurso o una dirección que termine en .openai.azure.com, .services.ai.azure.com o .cognitiveservices.azure.com.</string>
+    <string name="ui_azure_deployment">Nombre de la implementación</string>
+    <string name="ui_azure_deployment_hint">El nombre que diste a la implementación en Azure, que puede ser distinto del nombre del modelo.</string>
+    <string name="ui_azure_deployment_empty">Introduce el nombre de la implementación.</string>
+    <string name="ui_azure_deployment_invalid">El nombre de una implementación solo tiene letras, dígitos, guiones, guiones bajos y puntos, hasta 64.</string>
 </resources>
