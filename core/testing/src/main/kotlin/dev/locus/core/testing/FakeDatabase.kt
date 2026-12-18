@@ -73,6 +73,36 @@ class FakeDatabase {
 
     private fun write(change: (Tables) -> Tables) = synchronized(this) { tables.value = change(tables.value) }
 
+    /** When set, [ConversationDao.deleteTemporary] fails with it before writing anything (a transaction that rolled back). */
+    @Volatile var failTemporaryDelete: Exception? = null
+
+    /** Rows [ids] gone, with what ON DELETE CASCADE takes with them. */
+    private fun Tables.without(ids: Set<String>) = copy(
+        conversations = conversations - ids,
+        messages = messages.filterNot { it.conversationId in ids },
+        fileChanges = fileChanges.filterNot { it.conversationId in ids },
+        taskRuns = taskRuns.filterNot { it.conversationId in ids },
+        usageEvents = usageEvents.filterNot { it.conversationId in ids },
+        proposals = proposals.filterValues { it.conversationId !in ids },
+        externalChats = externalChats - ids,
+    )
+
+    /** [ConversationDao.tree]: [id] and the helpers under it, level by level. */
+    private fun Tables.chatTree(id: String): List<String> {
+        if (id !in conversations) return emptyList()
+        val out = linkedSetOf(id)
+        var level = setOf(id)
+        while (level.isNotEmpty()) {
+            level = conversations.values.filter { it.parentConversationId in level && it.id !in out }.map { it.id }.toSet()
+            out += level
+        }
+        return out.toList()
+    }
+
+    /** [ConversationDao.orphanHelpers]. */
+    private fun Tables.orphanHelpers(): List<String> =
+        conversations.values.filter { it.parentConversationId != null && it.parentConversationId !in conversations }.flatMap { chatTree(it.id) }.distinct()
+
     /** When true, reading the task list fails (as a broken database would) from the next collection on. */
     @Volatile var failTaskReads = false
 
@@ -121,6 +151,10 @@ class FakeDatabase {
         override fun observe(id: String) = select { t -> t.projects[id] }
         override suspend fun get(id: String) = tables.value.projects[id]
         override suspend fun upsert(project: ProjectEntity) = write { t -> t.copy(projects = t.projects + (project.id to project)) }
+        override suspend fun touch(id: String, updatedAt: Long) = write { t ->
+            val p = t.projects[id] ?: return@write t
+            t.copy(projects = t.projects + (id to p.copy(updatedAt = updatedAt)))
+        }
         override suspend fun delete(id: String) = write { t -> t.copy(projects = t.projects - id) }
     }
 
@@ -183,17 +217,32 @@ class FakeDatabase {
             updateConversation(id) { it.copy(title = title) }
             1
         }
-        override suspend fun delete(id: String) = write { t ->
-            // ON DELETE CASCADE for messages and tracked changes.
-            t.copy(
-                conversations = t.conversations - id,
-                messages = t.messages.filterNot { it.conversationId == id },
-                fileChanges = t.fileChanges.filterNot { it.conversationId == id },
-                taskRuns = t.taskRuns.filterNot { it.conversationId == id },
-                usageEvents = t.usageEvents.filterNot { it.conversationId == id },
-                proposals = t.proposals.filterValues { it.conversationId != id },
-                externalChats = t.externalChats - id,
-            )
+        override suspend fun delete(id: String) = write { t -> t.without(setOf(id)) }
+        override suspend fun tree(id: String) = tables.value.chatTree(id)
+        override suspend fun orphanHelpers() = tables.value.orphanHelpers()
+        override suspend fun deleteAll(ids: List<String>) = write { t -> t.without(ids.toSet()) }
+        // One write each, as Room's @Transaction commits them.
+        override suspend fun deleteTree(id: String): List<String> = synchronized(this@FakeDatabase) {
+            tables.value.chatTree(id).also { ids -> tables.value = tables.value.without(ids.toSet()) }
+        }
+        override suspend fun deleteOrphanHelpers(): List<String> = synchronized(this@FakeDatabase) {
+            tables.value.orphanHelpers().also { ids -> tables.value = tables.value.without(ids.toSet()) }
+        }
+        override suspend fun keepUsage(events: List<UsageEventEntity>) = usageEventDao.insertAll(events)
+        override suspend fun detachUsage(ids: List<String>) = write { t ->
+            t.copy(usageEvents = t.usageEvents.map { if (it.conversationId in ids) it.copy(conversationId = null) else it })
+        }
+        override suspend fun forgetAudit(ids: List<String>) = write { t -> t.copy(audit = t.audit.filterNot { it.conversationId in ids }) }
+        override suspend fun deleteTemporary(ids: List<String>, kept: List<UsageEventEntity>) {
+            failTemporaryDelete?.let { throw it }
+            write { t ->
+                val gone = ids.toSet()
+                t.copy(
+                    usageEvents = t.usageEvents.map { if (it.conversationId in gone) it.copy(conversationId = null) else it } +
+                        kept.mapIndexed { i, e -> e.copy(seq = t.usageEvents.size + i + 1L) },
+                    audit = t.audit.filterNot { it.conversationId in gone },
+                ).without(gone)
+            }
         }
         override suspend fun importedStamps() = tables.value.conversations.values.filter { it.id.startsWith("imported-") }
             .map { ImportedStamp(it.id, it.updatedAt, it.pinned) }
@@ -508,9 +557,11 @@ class FakeDatabase {
             tables.value = tables.value.copy(triggerEvents = tables.value.triggerEvents.map { if (waiting(it)) it.copy(decision = decision, detail = detail) else it })
             count
         }
+        override suspend fun openRun(conversationId: String) = tables.value.triggerEvents.firstOrNull { it.conversationId == conversationId && it.outcome == null }
         override suspend fun prune(taskId: String, keep: Int) = write { t ->
             val kept = newestFirst(t.triggerEvents.filter { it.taskId == taskId }).take(keep).map { it.id }.toSet()
-            t.copy(triggerEvents = t.triggerEvents.filter { it.taskId != taskId || it.id in kept })
+            val waiting = { e: TriggerEventEntity -> e.decision in setOf("FIRED", "TEST") && e.outcome == null }
+            t.copy(triggerEvents = t.triggerEvents.filter { it.taskId != taskId || it.id in kept || waiting(it) })
         }
     }
 

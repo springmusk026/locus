@@ -15,11 +15,13 @@ import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxNotInstalledException
 import dev.locus.core.linux.LinuxStatus
+import dev.locus.core.linux.PipedLife
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -436,9 +438,18 @@ class ExternalAgents @Inject constructor(
         // Kept alive by the foreground service like a turn or a sign-in: an install takes minutes, and Locus may go
         // to the background meanwhile ("finished" then says when it's done, RunFinishedWatch).
         val busyKey = INSTALL_KEY + agentId
-        runs.busy(busyKey, true)
+        // A cancelled install may still be stopping its script: this one starts once it has, so two never write to the same
+        // prefix at once (#533).
+        val previous = installJob
         installJob = scope.launch {
+            runs.busy(busyKey, true)
             try {
+                if (previous != null) {
+                    previous.join()
+                    // Its last words (Cancelled, its log) landed on this install's sheet while it stopped; a sheet closed
+                    // meanwhile stays closed.
+                    _install.update { shown -> shown?.let { AgentInstall(agentId, 1, total, "") } }
+                }
                 installAndCheck(agentId, spec, script, total)
             } finally {
                 runs.busy(busyKey, false)
@@ -488,7 +499,8 @@ class ExternalAgents @Inject constructor(
             }
         }
         try {
-            withContext(Dispatchers.IO) {
+            // Cancel stops the script at once, which ends the blocking reads, rather than leaving it to run (#533).
+            PipedLife.readStoppable(stop = { linux.stopPiped(process) }) {
                 runCatching { process.outputStream.close() }
                 coroutineScope {
                     // Read as it comes, not line by line: a progress line rewritten with \r shows its latest state ([InstallLog]).
@@ -514,7 +526,7 @@ class ExternalAgents @Inject constructor(
             _install.update { it?.copy(exitCode = code) }
             return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
         } finally {
-            linux.stopPiped(process)
+            withContext(NonCancellable) { linux.stopPiped(process) }
         }
     }
 
@@ -586,7 +598,7 @@ class ExternalAgents @Inject constructor(
             sessions.remove(chatId)?.dispose()
             leaving.remove(chatId)?.cancel()
             opened.value = sessions.toMap()
-            runs.busy(chatId, false)
+            runs.clear(chatId)
         }
         return given
     }
@@ -705,7 +717,7 @@ class ExternalAgents @Inject constructor(
         opened.value = sessions.toMap()
         session?.dispose()
         queues.save(chatId, emptyList())
-        runs.busy(chatId, false)
+        runs.clear(chatId)
         conversations.delete(chatId)
     }
 
