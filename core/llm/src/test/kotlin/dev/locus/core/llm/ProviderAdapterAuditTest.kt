@@ -77,6 +77,35 @@ class ProviderAdapterAuditTest {
     }
 
     @Test
+    fun `a Kimi call replayed to Gemini keeps its id on the call and the result, with the dummy signature`() {
+        val gemini = GeminiChatModel(RecordingEngine(body = "").client, ProviderConfig("g", "Gemini", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "gemini-4-neon"), "k")
+        val contents = gemini.buildBody(ChatRequest("", kimiHistory, emptyList()))["contents"]!!.jsonArray
+        val call = contents[1].jsonObject["parts"]!!.jsonArray.single().jsonObject
+        assertEquals(kimiCall.id, call["functionCall"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals(GeminiContents.SKIP_SIGNATURE, call["thoughtSignature"]!!.jsonPrimitive.content)
+        val result = contents[2].jsonObject["parts"]!!.jsonArray.first().jsonObject["functionResponse"]!!.jsonObject
+        assertEquals(kimiCall.id, result["id"]!!.jsonPrimitive.content)
+        // The user's next words join the results' turn: roles alternate as Gemini expects.
+        assertEquals(listOf("user", "model", "user"), contents.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+    }
+
+    @Test
+    fun `a native Gemini turn replayed to Gemini's compatible endpoint keeps its signatures as extra_content`() {
+        val calls = listOf(Part.ToolCall("fc-1", "read_file", """{"path":"a"}"""), Part.ToolCall("fc-2", "read_file", """{"path":"b"}"""))
+        val raw = """{"parts":[{"text":"x","thought":true},{"functionCall":{"name":"read_file","args":{"path":"a"},"id":"fc-1"},"thoughtSignature":"U0lHLTE="},""" +
+            """{"functionCall":{"name":"read_file","args":{"path":"b"},"id":"fc-2"}}],"callIds":["fc-1","fc-2"]}"""
+        val turn = msg("a", Role.ASSISTANT, calls, ApiFormat.GEMINI, raw)
+        fun extras(model: OpenAiChatModel, m: Message) = model.toWireMessages(listOf(m)).single()["tool_calls"]!!.jsonArray.map { it.jsonObject["extra_content"] }
+        val compat = chat("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon")
+        assertEquals(listOf("""{"google":{"thought_signature":"U0lHLTE="}}""", null), extras(compat, turn).map { it?.toString() })
+        // A first call without a signature (Gemini 2.5 puts it on the first part of any type) gets the documented dummy.
+        val unsigned = turn.copy(rawPayload = raw.replace(""","thoughtSignature":"U0lHLTE="""", ""))
+        assertEquals(listOf("""{"google":{"thought_signature":"skip_thought_signature_validator"}}""", null), extras(compat, unsigned).map { it?.toString() })
+        // Any other host gets no extra_content from a Gemini turn, as before.
+        assertEquals(listOf(null, null), extras(chat("https://openrouter.ai/api/v1", "google/gemini-4-neon"), turn))
+    }
+
+    @Test
     fun `ids that already fit go as they are, and a replayed native turn with a foreign id is fitted the same way`() {
         val own = Part.ToolCall("toolu_01ABC", "read_file", "{}")
         val history = listOf(

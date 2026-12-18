@@ -1,0 +1,151 @@
+package dev.locus.core.llm
+
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * One `streamGenerateContent?alt=sse` reply, read event by event. Each event is a whole `GenerateContentResponse`
+ * (https://aistudio.google.com/api-reference/generate-content/stream-generate-content) carrying the next parts of
+ * `candidates[0].content`, and the last ones a `finishReason` and the final `usageMetadata`.
+ *
+ * The parts are kept as the API sent them, for replay ([GeminiWire.RAW_PARTS]): thought signatures are opaque and
+ * must go back "exactly as received", and "Don't concatenate parts with signatures together. Don't merge one part
+ * with a signature with another part without a signature" (thought signatures guide,
+ * https://aistudio.google.com/docs/thought-signatures.md?generate-content=true). So streamed text pieces are joined
+ * only while neither carries a signature, and a part with a signature is kept even when its text is empty (the guide:
+ * "the model may return the thought signature in a part with an empty text content part").
+ */
+internal class GeminiStream(
+    private val provider: String,
+    /** The ids the chat's calls already have; a call with none, or with one of these, gets a fresh id ([CallIds]). */
+    usedIds: Set<String>,
+) {
+    private val parts = mutableListOf<Built>()
+    private val calls = mutableListOf<Part.ToolCall>()
+    private val seen = HashSet(usedIds)
+    private val idPrefix = CallIds.replyPrefix()
+    private var finishReason: String? = null
+    private var finishMessage: String? = null
+    private var blockReason: String? = null
+    private var usage: JsonObject? = null
+
+    /** Whether the reply ended: a candidate's `finishReason`, or the prompt was blocked (no candidates come then). */
+    val finished: Boolean get() = finishReason != null || blockReason != null
+
+    /** A streamed part: [base] as received, with the text of the plain text parts joined to it in [text]. */
+    private class Built(val base: JsonObject, val text: StringBuilder?) {
+        val joinable: Boolean get() = text != null && base.keys.all { it in PLAIN_KEYS }
+        val thought: Boolean get() = (base["thought"] as? JsonPrimitive)?.booleanOrNull == true
+        fun build(): JsonObject = if (text == null) base else JsonObject(base + ("text" to JsonPrimitive(text.toString())))
+    }
+
+    fun handle(chunk: JsonObject): List<ChatEvent> {
+        (chunk["error"] as? JsonObject)?.let { throw GeminiErrors.stream(provider, it) }
+        val events = mutableListOf<ChatEvent>()
+        (chunk["usageMetadata"] as? JsonObject)?.let { u ->
+            // The prompt is billed from the first count on, even if the stream breaks later (#529). Reported once per
+            // request: core/agent AttemptSpend takes each report as a request of its own.
+            if (usage == null) events += ChatEvent.UsageSoFar(GeminiErrors.usage(u))
+            usage = u
+        }
+        ((chunk["promptFeedback"] as? JsonObject)?.string("blockReason"))?.takeIf { it.isNotBlank() }?.let { blockReason = it }
+        val candidate = (chunk["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return events
+        candidate.string("finishReason")?.takeIf { it.isNotBlank() }?.let { finishReason = it }
+        candidate.string("finishMessage")?.let { finishMessage = it }
+        val content = candidate["content"] as? JsonObject
+        (content?.get("parts") as? JsonArray).orEmpty().forEach { (it as? JsonObject)?.let { p -> add(p, events) } }
+        return events
+    }
+
+    private fun add(part: JsonObject, events: MutableList<ChatEvent>) {
+        val call = part["functionCall"] as? JsonObject
+        val text = (part["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        when {
+            call != null -> {
+                parts += Built(part, null)
+                events += ChatEvent.ToolCallStarted(callFrom(call).id, call.string("name").orEmpty())
+            }
+            text != null -> addText(part, text, events)
+            else -> parts += Built(part, null)
+        }
+    }
+
+    private fun addText(part: JsonObject, text: String, events: MutableList<ChatEvent>) {
+        val incoming = Built(part, StringBuilder())
+        val last = parts.lastOrNull()
+        when {
+            incoming.joinable && last != null && last.joinable && last.thought == incoming.thought -> last.text!!.appendCapped(text, StreamLimits.Default.textChars, "a reply's text")
+            // Nothing to keep: no text, no signature, nothing else.
+            text.isEmpty() && incoming.joinable -> return
+            else -> parts += incoming.also { it.text!!.appendCapped(text, StreamLimits.Default.textChars, "a reply's text") }
+        }
+        if (text.isNotEmpty()) events += if (incoming.thought) ChatEvent.ReasoningDelta(text) else ChatEvent.TextDelta(text)
+    }
+
+    /** The call [call] is, with the API's id when it gave one the chat hasn't used, else a fresh one. */
+    private fun callFrom(call: JsonObject): Part.ToolCall {
+        val apiId = call.string("id")?.takeIf { it.isNotBlank() }
+        val id = if (apiId != null && seen.add(apiId)) apiId else "$idPrefix${calls.size}".also { seen += it }
+        val args = call["args"] as? JsonObject ?: JsonObject(emptyMap())
+        return Part.ToolCall(id, call.string("name").orEmpty(), args.toString()).also { calls += it }
+    }
+
+    /** What ending this way means when it isn't a reply ([GeminiErrors.finishFailure]); null for a reply. */
+    fun failure(): LlmException? = GeminiErrors.finishFailure(provider, finishReason, finishMessage)
+
+    fun finish(): AssistantTurn {
+        val built = parts.map { it.build() }
+        val text = built.filter { (it["thought"] as? JsonPrimitive)?.booleanOrNull != true }.mapNotNull { it.string("text") }.joinToString("")
+        val refused = blockReason ?: finishReason?.takeIf(GeminiErrors::blocked)
+        return AssistantTurn(
+            text = text,
+            toolCalls = calls.toList(),
+            stopReason = if (blockReason != null) StopReason.REFUSAL else GeminiErrors.stopReason(finishReason, calls.isNotEmpty()),
+            format = ApiFormat.GEMINI,
+            rawPayload = if (built.isEmpty()) null else GeminiWire.rawPayload(built, calls.map { it.id }),
+            refusalDetail = refused?.let { reason ->
+                if (blockReason != null) "The prompt was blocked ($reason)." else listOfNotNull(reason, finishMessage?.takeIf { it.isNotBlank() }).joinToString(": ")
+            },
+            usage = usage?.let(GeminiErrors::usage),
+        )
+    }
+
+    private companion object {
+        /** A part with only these keys is plain text, which later plain text of the same kind may join. */
+        val PLAIN_KEYS = setOf("text", "thought")
+    }
+}
+
+/** What a Gemini assistant turn keeps in [dev.locus.core.model.Message.rawPayload]. */
+internal object GeminiWire {
+    /** The turn's parts exactly as received, sent back unchanged on later requests. */
+    const val RAW_PARTS = "parts"
+
+    /** Locus's id for each `functionCall` part, in order: which call a tool result answers. */
+    const val CALL_IDS = "callIds"
+
+    /**
+     * Gemini's signature for each of a stored Gemini reply's calls, by Locus's call id, the first call's
+     * [GeminiContents.SKIP_SIGNATURE] when it has none: for the same reply sent to Gemini's OpenAI-compatible endpoint.
+     */
+    fun signatures(message: Message): Map<String, String> {
+        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI }?.let { runCatching { LlmJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+        val ids = (raw?.get(CALL_IDS) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        val calls = (raw?.get(RAW_PARTS) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it["functionCall"] != null }
+        val signed = ids.zip(calls).mapNotNull { (id, part) -> (part["thoughtSignature"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { id to it } }.toMap()
+        val first = message.toolCalls.firstOrNull()?.id ?: return signed
+        return if (first in signed) signed else signed + (first to GeminiContents.SKIP_SIGNATURE)
+    }
+
+    fun rawPayload(parts: List<JsonObject>, callIds: List<String>): String = buildJsonObject {
+        put(RAW_PARTS, JsonArray(parts))
+        put(CALL_IDS, JsonArray(callIds.map(::JsonPrimitive)))
+    }.toString()
+}
