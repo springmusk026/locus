@@ -6,6 +6,9 @@
     <string name="shortcut_voice_long">Hablar con Locus (modo de voz)</string>
     <string name="shortcut_workspace">Espacio de trabajo</string>
     <string name="tile_ask">Preguntar a Locus</string>
+    <string name="tile_voice">Hablar con Locus</string>
+    <string name="tile_voice_ready">Modo de voz</string>
+    <string name="tile_voice_needs_mic">Falta el micrófono</string>
     <string name="process_text_label">Locus</string>
     <string name="automation_label">Automatización de Locus</string>
     <string name="permission_run_task_label">iniciar tareas de Locus</string>

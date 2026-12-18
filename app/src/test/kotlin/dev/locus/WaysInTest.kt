@@ -82,10 +82,11 @@ class WaysInTest {
     }
 
     @Test
-    fun `the tile is bound only by the system`() {
+    fun `the tiles are bound only by the system`() {
         val tiles = pm.queryIntentServices(Intent(TileService.ACTION_QS_TILE).setPackage(app.packageName), 0)
-        assertEquals(listOf(AskTileService::class.java.name), tiles.map { it.serviceInfo.name })
-        assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, tiles.single().serviceInfo.permission)
+        // Ask Locus, and Talk to Locus (voice mode).
+        assertEquals(listOf(AskTileService::class.java.name, VoiceTileService::class.java.name), tiles.map { it.serviceInfo.name })
+        for (tile in tiles) assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, tile.serviceInfo.permission, tile.serviceInfo.name)
     }
 
     @Test

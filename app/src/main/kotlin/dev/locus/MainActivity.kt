@@ -204,6 +204,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appLock.returned()
+        // The voice tile's "Needs microphone" line follows the permission voice mode may just have asked for.
+        VoiceTile.refresh(this)
     }
 
     /**

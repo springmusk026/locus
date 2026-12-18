@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick settings tile icon: 24dp, white (developer.android.com/develop/ui/views/quicksettings-tiles).
+     The microphone glyph of the Voice launcher shortcut (ic_shortcut_voice), without its green disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M9,6.5a3,3 0,0 1,6 0v5a3,3 0,0 1,-6 0zM6,11a6,6 0,0 0,12 0M12,17v3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
