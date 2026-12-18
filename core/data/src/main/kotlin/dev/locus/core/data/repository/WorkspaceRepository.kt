@@ -33,6 +33,9 @@ class WorkspaceRepository @Inject constructor(
     private val workspace: Workspace,
     @param:IoDispatcher private val io: CoroutineDispatcher,
 ) {
+    /** Attachments read without following a link (#597). */
+    private val files = AttachmentFiles(workspace)
+
     suspend fun list(path: String): List<WorkspaceEntry> = withContext(io) {
         // A connected folder (docs/design/connected-folders.md): listed through its provider.
         val c = workspace.connected
@@ -224,6 +227,8 @@ class WorkspaceRepository @Inject constructor(
      * a project): a file already inside the new root only gets its path renamed relative to it; one
      * outside (in the workspace's `inbox/` when the chat moved into a project) is copied into the
      * project's `inbox/`, since the project's tools can't reach it. A file that's gone is left as it was.
+     * The copy is read without following a link (#597): with a folder on the way swapped for one, nothing
+     * is copied and the [dev.locus.core.agent.ToolException] says why.
      */
     suspend fun attachmentFor(a: Part.Attachment, scope: ChatScopeSpec?): Part.Attachment = withContext(io + ChatScope.element(scope)) {
         val file = File(a.path)
@@ -233,14 +238,37 @@ class WorkspaceRepository @Inject constructor(
         val inside = real.path.startsWith(root.path + File.separator) &&
             runCatching { workspace.resolve(workspace.relative(real)) == real }.getOrDefault(false)
         if (inside) a.copy(path = real.path, workspacePath = workspace.relative(real))
-        else saveAttachment(real.name, a.mimeType, scope) { out -> real.inputStream().use { it.copyTo(out) } }
+        else files.open(file).use { input -> saveAttachment(real.name, a.mimeType, scope) { out -> input.copyTo(out) } }
     }
 
     private fun attachment(file: File, mime: String) = Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length())
 
+    /** Copies the workspace file at [path] into the document [uri] the picker created; a refusal removes that document. */
     suspend fun export(path: String, uri: Uri) = withContext(io) {
-        context.contentResolver.openOutputStream(uri)?.use { out -> workspace.resolve(path).inputStream().use { it.copyTo(out) } }
-            ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_write_failed), "Could not write to the chosen location.")
+        if (!saveOut(workspace.resolve(path), { context.contentResolver.openOutputStream(uri) }) { discardPicked(uri) }) {
+            throw EngineStateException(EngineText.Res(R.string.data_workspace_write_failed), "Could not write to the chosen location.")
+        }
+    }
+
+    /**
+     * Copies [file], a workspace file, into the stream [sink] opens (a document another app holds), for
+     * export and save_file. [file] is opened first, without following a link Linux put at its name or a
+     * folder it swapped for one (#597; [Workspace.open]), so a refusal leaves the destination untouched;
+     * it throws a [dev.locus.core.agent.ToolException]. False when [sink] opens nothing.
+     */
+    internal fun copyOut(file: File, sink: () -> java.io.OutputStream?): Boolean =
+        workspace.open(file).use { input -> sink()?.use { out -> input.copyTo(out) } != null }
+
+    /**
+     * [copyOut] into a document the system's picker just created: a refusal, or a copy that fails, removes the
+     * document by [discard] and throws a [dev.locus.core.agent.ToolException] saying why ([fillPicked]).
+     */
+    internal fun saveOut(file: File, sink: () -> java.io.OutputStream?, discard: () -> Unit): Boolean =
+        fillPicked(file, discard) { copyOut(file, sink) }
+
+    /** Removes the document [uri] the system's picker created (empty, or partly written). */
+    fun discardPicked(uri: Uri) {
+        runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
     }
 
     suspend fun delete(path: String) = withContext(io) {

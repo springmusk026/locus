@@ -8,6 +8,7 @@ import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
 import dev.locus.core.datastore.userMessage
 import dev.locus.core.linux.EngineText
+import dev.locus.core.llm.AttachmentReader
 import dev.locus.core.llm.BearerSource
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatModels
@@ -45,6 +46,8 @@ class ProviderAccess @Inject constructor(
     private val errors: dev.locus.core.data.diagnostics.ProviderErrorLog,
     /** Rate limits and limit hits for Usage & limits (docs/design/usage-limits.md). */
     private val limits: dev.locus.core.data.usage.ProviderLimits,
+    /** Reads attached files for each request through the workspace, never through a link (#597). */
+    private val attachments: dev.locus.core.data.repository.AttachmentFiles,
 ) {
     suspend fun apiKey(providerId: String): String? = secrets.get(SecretStore.providerKey(providerId))
 
@@ -89,7 +92,7 @@ class ProviderAccess @Inject constructor(
     suspend fun chatModel(provider: ProviderConfig): ChatModel {
         if (provider.addressUnconfirmed) throw LlmException(ProviderProblem.unconfirmed(provider).english)
         val client = clients.clientFor(provider)
-        val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits).chatModel(provider)
+        val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
         val model = dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
         val scrubbed = if (client.secretValues.isEmpty()) model else ScrubbingChatModel(model, client.secretValues)
         return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
@@ -179,12 +182,14 @@ internal class ProviderCredentials(
     private val pool: KeyPool = KeyPool(),
     /** Told each response's status and headers (rate limits for Usage & limits). */
     private val observer: dev.locus.core.llm.ResponseObserver? = null,
+    /** Reads attached files for each request (#597). */
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) {
     suspend fun chatModel(provider: ProviderConfig): ChatModel {
-        if (provider.signsIn) return ChatModels.create(http, provider, apiKey = null, bearer = bearer(provider.id), observer = observer)
+        if (provider.signsIn) return ChatModels.create(http, provider, apiKey = null, bearer = bearer(provider.id), observer = observer, attachments = attachments)
         val own = apiKey(provider.id)
         val keys = (listOfNotNull(own?.takeIf { it.isNotBlank() }) + if (provider.requiresKey) backupKeys(provider.id) else emptyList()).distinct()
-        if (keys.size < 2) return ChatModels.create(http, provider, own, observer = observer)
-        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key, observer = observer) }
+        if (keys.size < 2) return ChatModels.create(http, provider, own, observer = observer, attachments = attachments)
+        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key, observer = observer, attachments = attachments) }
     }
 }

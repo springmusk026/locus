@@ -41,6 +41,8 @@ class AnthropicChatModel(
     private val apiKey: String,
     /** Told each response's status and headers (rate limits, docs/design/usage-limits.md). */
     private val observer: ResponseObserver? = null,
+    /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) : ChatModel {
 
     override val format = ApiFormat.ANTHROPIC_MESSAGES
@@ -382,7 +384,7 @@ class AnthropicChatModel(
     private fun messageCacheControl(request: ChatRequest): JsonObject = if (firstParty && request.longCache) EPHEMERAL_1H else EPHEMERAL
 
     // Images and PDFs go before the text, as the API docs recommend.
-    private fun attachmentBlock(a: Part.Attachment): JsonObject = when (val p = payload(a, allowPdf = true)) {
+    private fun attachmentBlock(a: Part.Attachment): JsonObject = when (val p = payload(a, allowPdf = true, attachments)) {
         is AttachmentPayload.Image -> buildJsonObject {
             put("type", "image")
             putJsonObject("source") { put("type", "base64"); put("media_type", p.mimeType); put("data", p.base64) }

@@ -34,6 +34,7 @@ class AgentSignInsTest {
                 closed = true
             }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reading = true
                 if (!ended && at >= current.size) {
                     current = chunks.take()
                     at = 0
@@ -49,6 +50,9 @@ class AgentSignInsTest {
         val typed = StringBuilder()
         @Volatile var code: Int? = null
         @Volatile var stopped = false
+
+        /** Locus's reader has started reading the output. */
+        @Volatile var reading = false
 
         /** Its output was closed by Locus. Closing doesn't end a read here: the worst case, a read close can't interrupt. */
         @Volatile var closed = false
@@ -238,6 +242,8 @@ class AgentSignInsTest {
         runCurrent()
         val first = launcher.logins.single()
         first.outputOutlivesStop = true
+        // A reader cancelled before it ever ran would let the job end at once: wait until it's blocked on the output.
+        waitForReal { first.reading }
         s.start(gemini)
         runCurrent()
         waitForReal { first.stopped }

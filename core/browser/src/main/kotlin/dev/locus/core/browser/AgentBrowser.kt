@@ -142,6 +142,9 @@ class AgentBrowser @Inject constructor(
     /** Clock for login offers; a field so tests can fix it. */
     var clock: () -> Long = System::currentTimeMillis
 
+    /** browser_upload's files, read after the approval through the workspace (#597). Made at the first upload, which clears copies an earlier run left. */
+    private val uploads by lazy { UploadSources(workspace, java.io.File(appContext.cacheDir, "browser-uploads")) }
+
     /** "Save this login?" after the user signed in themselves; null when there's nothing to ask. */
     private val offer = MutableStateFlow<LoginOffer?>(null)
     val loginOffer: StateFlow<LoginOffer?> = offer.asStateFlow()
@@ -423,6 +426,9 @@ class AgentBrowser @Inject constructor(
 
         /** Workspace files for the next file chooser the page opens (browser_upload through a button). */
         var pendingChooser: List<File>? = null
+
+        /** The copies this session's file pickers were given, removed when its tabs close (#597). */
+        val uploadSets = mutableListOf<File>()
         var chooserAnswered: CompletableDeferred<Unit>? = null
 
         fun event(text: String) = synchronized(events) {
@@ -1141,13 +1147,15 @@ class AgentBrowser @Inject constructor(
         // Every step only into the snapshot's document (#571): a page that navigated between files gets none of
         // their bytes. The helper keeps them out of the page's reach, and they are dropped if anything fails.
         val uploadTab = active
+        // Read now, after the approval, never through a link (#597).
+        val contents = withContext(Dispatchers.IO) { uploads.read(files) }
         val ids = files.indices.map { i -> "up${SystemClock.uptimeMillis()}x$i" }
         val idList = ids.joinToString(",", "[", "]") { quote(it) }
         try {
             val specs = files.mapIndexed { i, file ->
                 val id = ids[i]
                 uploadStep(sameDocument(doc, "__locus.fileStart(${quote(id)})"))
-                val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) }
+                val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(contents[i], android.util.Base64.NO_WRAP) }
                 data.chunked(UPLOAD_CHUNK_CHARS).forEach { uploadStep(sameDocument(doc, "__locus.fileChunk(${quote(id)}, ${quote(it)})")) }
                 "{\"id\":${quote(id)},\"name\":${quote(file.name)},\"type\":${quote(mimeOf(file))}}"
             }
@@ -1170,7 +1178,10 @@ class AgentBrowser @Inject constructor(
 
     private suspend fun Session.uploadThroughChooser(ref: String, doc: String?, files: List<File>): String {
         val answered = CompletableDeferred<Unit>()
-        pendingChooser = files
+        // The picker gets Locus's own copies, read now through the workspace: WebView opens what it's given by path (#597).
+        val copies = withContext(Dispatchers.IO) { uploads.copies(files) }
+        uploadSets += copies.set
+        pendingChooser = copies.files
         chooserAnswered = answered
         try {
             clickNow(ref, doc)?.let { throw ToolException(it) }
@@ -1447,11 +1458,18 @@ class AgentBrowser @Inject constructor(
         evict.forEach(::closeSession)
     }
 
+    /** Removes the copies [s]'s file pickers were given: its pages are gone. */
+    private fun discardUploads(s: Session) {
+        val sets = s.uploadSets.toList().also { s.uploadSets.clear() }
+        if (sets.isNotEmpty()) io.launch { sets.forEach(uploads::discard) }
+    }
+
     /** Closes [key]'s tabs to free memory; its chat is told on its next browser call. */
     private fun closeSession(key: String) {
         val s = sessions[key] ?: return
         if (s.tabs.isEmpty()) return
         s.tabs.toList().forEach(::close)
+        discardUploads(s)
         sessionsBook.closed(key)
         s.event("This chat's browser tabs were closed to free memory while it wasn't using them. Open the page again with browser_open.")
     }
@@ -1640,6 +1658,7 @@ class AgentBrowser @Inject constructor(
         sessions.remove(conversationId)?.let { s ->
             s.handoff?.complete(Unit)
             s.tabs.toList().forEach(::close)
+            discardUploads(s)
         }
         sessionsBook.forget(conversationId)
         typedHosts.remove(conversationId)
@@ -1875,7 +1894,7 @@ class AgentBrowser @Inject constructor(
                 return true
             }
 
-            // Only files browser_upload armed in this chat (workspace files the user approved); anything else is cancelled.
+            // Only files browser_upload armed in this chat (copies of the workspace files the user approved); anything else is cancelled.
             override fun onShowFileChooser(view: WebView, callback: android.webkit.ValueCallback<Array<android.net.Uri>>, params: FileChooserParams): Boolean {
                 val files = s.pendingChooser
                 if (files == null) {

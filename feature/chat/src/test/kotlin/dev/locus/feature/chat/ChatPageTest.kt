@@ -66,10 +66,39 @@ class ChatPageTest {
                 ),
             ),
         )
-        val page = build(items, image = { PublishViewModel.dataUrl(it) })
+        val page = build(items, image = { PublishViewModel.dataUrl(it, dev.locus.core.llm.AttachmentReader.NoFollow) })
         assertEquals(1, page.images)
         assertTrue("<img src=\"data:image/png;base64,iVBORw==\" alt=\"shot.png\">" in page.html, page.html)
         assertTrue("Attached: notes.pdf" in page.html)
+    }
+
+    @Test
+    fun `a picture whose name is a link a Linux program planted is never published`() {
+        val app = Files.createTempDirectory("publish-app").toFile().canonicalFile
+        try {
+            val workspace = dev.locus.core.agent.tools.Workspace(File(app, "files/workspace"), File(app, "files/workspace-trash"))
+            val inbox = File(workspace.base, "inbox").apply { mkdirs() }
+            val private = File(app, "databases/locus.db").apply { parentFile.mkdirs(); writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47) + "SECRET-ROW".toByteArray()) }
+            val real = File(inbox, "shot.png").apply { writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)) }
+            val planted = File(inbox, "planted.png").also { Files.createSymbolicLink(it.toPath(), private.toPath()) }
+            val reader = dev.locus.core.data.repository.AttachmentFiles(workspace)
+            val items = listOf(
+                ChatItem.User(
+                    "u", "look",
+                    attachments = listOf(
+                        Part.Attachment("shot.png", "image/png", real.path, "inbox/shot.png", 4),
+                        Part.Attachment("planted.png", "image/png", planted.path, "inbox/planted.png", 14),
+                    ),
+                ),
+            )
+            val page = build(items, image = { PublishViewModel.dataUrl(it, reader) })
+            assertEquals(1, page.images)
+            assertTrue("data:image/png;base64,iVBORw==" in page.html, page.html)
+            val secret = java.util.Base64.getEncoder().encodeToString(private.readBytes())
+            assertFalse(secret in page.html, page.html)
+        } finally {
+            app.deleteRecursively()
+        }
     }
 
     @Test
