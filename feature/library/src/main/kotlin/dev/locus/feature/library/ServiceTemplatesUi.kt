@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +59,7 @@ import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
@@ -128,10 +130,14 @@ private fun PickerRow(title: String, description: String, needs: String, leading
 }
 
 /** What the user types for a service: its address, a user name when it needs one, and the key. */
-internal class ServiceForm(initialAddress: String = "") {
+internal class ServiceForm(
+    initialAddress: String = "",
+    /** The key's text, held by the caller: in memory only, never in saved state (#595). */
+    keyState: MutableState<String> = mutableStateOf(""),
+) {
     var address by mutableStateOf(initialAddress)
     var username by mutableStateOf("")
-    var key by mutableStateOf("")
+    var key by keyState
 
     val checked: ServiceAddress.Checked get() = ServiceAddress.check(address)
 
@@ -139,10 +145,23 @@ internal class ServiceForm(initialAddress: String = "") {
         checked.ok && key.isNotBlank() && (!template.auth.needsUsername || username.isNotBlank())
 
     companion object {
-        val Saver = androidx.compose.runtime.saveable.listSaver<ServiceForm, String>(
-            save = { listOf(it.address, it.username, it.key) },
-            restore = { s -> ServiceForm(s[0]).apply { username = s[1]; key = s[2] } },
+        /** Keeps the address and user name across rotation; the key comes back from [key]. */
+        fun saver(key: MutableState<String>) = androidx.compose.runtime.saveable.listSaver<ServiceForm, String>(
+            save = { listOf(it.address, it.username) },
+            restore = { s -> ServiceForm(s[0], key).apply { username = s[1] } },
         )
+
+        /**
+         * A template's form, starting from [initialForm] (renders) or [initialAddress]: the address and user name in
+         * saved state, the key in memory only (#595).
+         */
+        @Composable
+        fun rememberForm(templateId: String, initialForm: ServiceForm?, initialAddress: String = ""): ServiceForm {
+            val keyState = rememberTypedSecret("service-key:$templateId", initialForm?.key.orEmpty())
+            return rememberSaveable(templateId, saver = saver(keyState)) {
+                ServiceForm(initialForm?.address ?: initialAddress, keyState).apply { username = initialForm?.username.orEmpty() }
+            }
+        }
     }
 }
 
@@ -160,7 +179,7 @@ internal fun ServiceTemplateSheet(
     /** What the fields start with (renders); null starts from [initialAddress]. */
     initialForm: ServiceForm? = null,
 ) {
-    val form = rememberSaveable(template.id, saver = ServiceForm.Saver) { initialForm ?: ServiceForm(initialAddress) }
+    val form = ServiceForm.rememberForm(template.id, initialForm, initialAddress)
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(setup.added) { if (setup.added) onDismiss() }
     val busy = setup.testing || setup.adding
@@ -301,7 +320,7 @@ internal fun HomeAssistantSheet(
     initialForm: ServiceForm? = null,
 ) {
     val hosted = template.selfHosted ?: return
-    val form = rememberSaveable(template.id, saver = ServiceForm.Saver) { initialForm ?: ServiceForm() }
+    val form = ServiceForm.rememberForm(template.id, initialForm)
     var full by rememberSaveable { mutableStateOf(false) }
     val rules = rememberSaveable(saver = RulesForm.Saver) { RulesForm(Connector.HomeAssistantRules()) }
     val uriHandler = LocalUriHandler.current
