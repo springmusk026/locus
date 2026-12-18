@@ -63,6 +63,24 @@
     <string name="widget_usage_of_tokens">%1$s / %2$s 个令牌</string>
     <string name="widget_usage_of">%1$s / %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
+    <string name="widget_needs_you_label">待你处理</string>
+    <string name="widget_needs_you_description">有多少审批、问题和结果在等你，以及最前面的几项</string>
+    <string name="widget_needs_you_title">待你处理</string>
+    <plurals name="widget_needs_you_count">
+        <item quantity="other">%1$d 项待你处理</item>
+    </plurals>
+    <string name="widget_needs_you_nothing">没有待你处理的事</string>
+    <string name="widget_needs_you_loading">正在加载…</string>
+    <string name="widget_needs_you_failed">无法查看待处理的事项。点按打开 Locus。</string>
+    <string name="widget_needs_you_hidden">打开 Locus 查看待处理的事项。</string>
+    <string name="widget_needs_you_locked">已锁定的对话</string>
+    <string name="widget_needs_you_approval">需要你批准</string>
+    <string name="widget_needs_you_question">向你提问</string>
+    <string name="widget_needs_you_budget">已达预算，已暂停</string>
+    <string name="widget_needs_you_sign_in">需要你登录</string>
+    <string name="widget_needs_you_waiting">正在等你</string>
+    <string name="widget_needs_you_proposal">提议了一项操作</string>
+    <string name="widget_needs_you_result">新结果</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">恢复未完成</string>
     <string name="app_restore_tasks_off_title">定时任务已关闭</string>

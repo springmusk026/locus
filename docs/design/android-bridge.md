@@ -98,6 +98,7 @@ Locus: an exported `AssistLocus` alias of MainActivity with the `ACTION_ASSIST` 
 | Text selection **Locus** | A sheet: Rewrite, Fix grammar, Shorter, Translate (result replaced, copied or shared), or Ask in a new chat (the selection as a new chat's draft). | `ProcessTextActivity`, `ShareViewModel` |
 | Home-screen **widget** | The status line, the next scheduled run while idle, the latest scheduled run (title, time and as much of its answer as fits) and an **Ask Locus** button (home with the ask bar focused). Tapping the status opens the waiting or working chat, otherwise Locus. | `LocusWidget`, `WidgetFeed` |
 | **Usage widget** | Today's spend or tokens, then today's tokens and requests, the last seven days and the running task's budget as it grows; a tap opens Insights. | `LocusUsageWidget`, `WidgetFeed.usage` |
+| **Needs you widget** | How many things need you and the first few (an approval, a question, a proposal, a result); a row opens its chat (a proposal, Needs you), the header Needs you on home. | `LocusNeedsYouWidget`, `NeedsYouWidgetFeed`, `LaunchActions.NEEDS_YOU` ([needs you](needs-you.md#the-widget)) |
 | **Default assistant** | Once picked in Android's Default apps, the assist gesture (and holding power, where set) opens home with the ask bar focused. | `AssistLocus` alias, `LaunchActions.resolve` |
 
 None of them sends or runs anything by itself; each ends in a composer the user sends from, or in voice mode, which sends only what the user then says. The static shortcut intents name MainActivity explicitly; `targetPackage` comes from a `resValue` because the debug build's application id differs. A chat shortcut opens its chat through `OpenChatLink`'s per-install token, as notifications do, so another app can't open a chat of its choosing through MainActivity.
@@ -152,12 +153,13 @@ RemoteViews can't measure text, so `WidgetLayout` adds parts, most useful first,
 |---|---|---|---|
 | Status | status line and Ask Locus (at ~140dp: one line of the answer, then the next run) | status, next run, "Morning digest · 7:02", 2 lines of the answer (3 when not idle), Ask Locus | up to 8 lines of the answer |
 | Usage | "Today", the figure, today's tokens (80dp: "Today" and the figure) | adds the week's bars and total, and today's requests (a running task's budget comes before the week, the requests give way) | the task's budget gets a second line |
+| Needs you | the count and one row (80dp: the count) | the count and three rows | still three rows |
 
 Width only changes how much of each line fits: at 2 cells (~110dp, about 12 characters of 13sp text) lines are kept short ("52.7M tokens", "312 requests"), and longer ones end in "…".
 
 ### Words
 
-All the widgets' text is in string resources (`widget_*`, app module) with Spanish, Portuguese and Chinese translations. core/data hands over figures (`WidgetSays`, `WidgetRun`, `WidgetNext`, `UsageFigure`, `UsageNote`, `TaskBudgetFigures`) and `WidgetWords` (app) words them: plurals for counts, money with `usdText` ("1,24 US$"), counts with `compactCount` ("1,2 M"), times with ICU skeletons. `WidgetWordsTest` (Robolectric) checks the English word for word against what core/data wrote before, and Spanish.
+All the widgets' text is in string resources (`widget_*`, app module) with Spanish, Portuguese and Chinese translations. core/data hands over figures (`WidgetSays`, `WidgetRun`, `WidgetNext`, `UsageFigure`, `UsageNote`, `TaskBudgetFigures`, `NeedsYouWidgetModel`) and `WidgetWords`, `UsageWords` and `NeedsYouWords` (app) word them: plurals for counts, money with `usdText` ("1,24 US$"), counts with `compactCount` ("1,2 M"), times with ICU skeletons. `WidgetWordsTest` (Robolectric) checks the English word for word against what core/data wrote before, and Spanish.
 
 ### Tests and what's not done
 

@@ -73,6 +73,26 @@
     <string name="widget_usage_of_tokens">%1$s de %2$s tokens</string>
     <string name="widget_usage_of">%1$s de %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
+    <string name="widget_needs_you_label">Te necesita</string>
+    <string name="widget_needs_you_description">Cuántas aprobaciones, preguntas y resultados te esperan, y los primeros</string>
+    <string name="widget_needs_you_title">Te necesita</string>
+    <plurals name="widget_needs_you_count">
+        <item quantity="one">%1$d cosa te necesita</item>
+        <item quantity="many">%1$d cosas te necesitan</item>
+        <item quantity="other">%1$d cosas te necesitan</item>
+    </plurals>
+    <string name="widget_needs_you_nothing">Nada te necesita</string>
+    <string name="widget_needs_you_loading">Cargando…</string>
+    <string name="widget_needs_you_failed">No se pudo ver qué te espera. Toca para abrir Locus.</string>
+    <string name="widget_needs_you_hidden">Abre Locus para ver qué te espera.</string>
+    <string name="widget_needs_you_locked">Chat bloqueado</string>
+    <string name="widget_needs_you_approval">Necesita tu aprobación</string>
+    <string name="widget_needs_you_question">Te hace una pregunta</string>
+    <string name="widget_needs_you_budget">En pausa por su presupuesto</string>
+    <string name="widget_needs_you_sign_in">Necesita que inicies sesión</string>
+    <string name="widget_needs_you_waiting">Te está esperando</string>
+    <string name="widget_needs_you_proposal">Propuso una acción</string>
+    <string name="widget_needs_you_result">Resultado nuevo</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">La restauración no terminó</string>
     <string name="app_restore_tasks_off_title">Las tareas programadas están desactivadas</string>
