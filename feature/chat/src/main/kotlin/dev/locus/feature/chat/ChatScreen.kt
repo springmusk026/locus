@@ -2065,7 +2065,7 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
         modifier.fillMaxSize().padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
     ) {
-        Text(stringResource(if (temporary) R.string.chat_screen_temporary_title else R.string.chat_screen_welcome), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.entrance(0))
+        Text(stringResource(if (temporary) R.string.chat_screen_temporary_title else R.string.chat_screen_welcome), style = LocusType.screenTitle, modifier = Modifier.entrance(0))
         SupportingText(
             stringResource(if (temporary) R.string.chat_screen_temporary_body else R.string.chat_screen_welcome_body),
             Modifier.padding(bottom = Spacing.md).entrance(1),
@@ -2116,8 +2116,8 @@ internal fun UserBubble(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SentAttachments(attachments)
         picked?.let { PickedElementChip(it) }
-        if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
+        if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (text.isNotBlank()) {
             Surface(
                 color = if (midTask) MaterialTheme.colorScheme.primaryContainer.copy(alpha = Emphasis.muted) else MaterialTheme.colorScheme.primaryContainer,
@@ -2684,7 +2684,7 @@ private fun TokensSheet(tokens: ChatTokens, provider: ChatProvider?, canCompact:
         val fraction = tokens.fraction
         SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(compactCount(tokens.context.toLong()), style = MaterialTheme.typography.headlineMedium)
+            Text(compactCount(tokens.context.toLong()), style = LocusType.figure)
             SupportingText(
                 tokens.window?.let { stringResource(R.string.chat_tokens_of_window, compactCount(it.toLong())) } ?: stringResource(R.string.chat_tokens_unit),
                 Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),

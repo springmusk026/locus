@@ -187,7 +187,9 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
                 style = LocusType.supporting, color = Locus.colors.onCautionContainer,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // At a large font Remove wraps under Send a test instead of squeezing beside it a letter a line.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 enabled = !busy && tokenOk && chatId != null,
                 onClick = {
@@ -195,7 +197,6 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
                     actions.test(token, chatId!!) { r -> r.onSuccess { running = null; note = UiText.Res(R.string.ui_telegram_test_sent) }.onFailure(::failed) }
                 },
             ) { BusyLabel(stringResource(R.string.ui_telegram_send_test), running == "test") }
-            Spacer(Modifier.weight(1f))
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
         note?.let { SupportingText(it.asString()) }

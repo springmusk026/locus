@@ -352,10 +352,17 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
         }
         // Prices are opt-in, so the card offers to turn them on where it says they're off.
         when (costAction(cost, catalogLoaded, prices)) {
-            CostAction.TurnOn -> Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onTurnOnPrices) { Text(stringResource(R.string.analytics_cost_turn_on)) }
-                Spacer(Modifier.weight(1f))
-                SettingsLink(SettingsDestination.Models)
+            // Wraps at a large font instead of squeezing Turn on beside the Settings link.
+            CostAction.TurnOn -> {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(onClick = onTurnOnPrices) { Text(stringResource(R.string.analytics_cost_turn_on)) }
+                    SettingsLink(SettingsDestination.Models)
+                }
             }
             CostAction.TryAgain -> TextButton(onClick = onTurnOnPrices, modifier = Modifier.padding(top = Spacing.xs)) { Text(stringResource(R.string.analytics_cost_try_again)) }
             null -> Unit

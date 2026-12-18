@@ -122,7 +122,7 @@ Advertised capabilities stay as they were; this is about what agents send anyway
 
 ### Agents
 
-Reached from home's top bar and from a project. Each agent is a row: logo tile, name, where it can run, a status chip and the next action.
+Reached from home's top bar and from a project. Each agent is a row: logo tile, name, where it can run, a status chip and the next action. Until the list is first read, the screen shows the loading state (`LoadingState`) instead of a card holding only "Add a custom agent", so the agents don't push it down and a quick tap can't land on it (#550).
 
 | Status (on the phone) | Shown | Action |
 |---|---|---|
