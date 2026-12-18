@@ -42,8 +42,11 @@ data class ConnectionTests(val runs: Map<String, ConnectionTestState> = emptyMap
     fun of(providerId: String): ConnectionTestState = runs[providerId] ?: ConnectionTestState.Idle
 }
 
-/** What Test connection can do from the editor: run (or run again) for a saved provider, by id. */
-class ConnectionTestActions(val run: (providerId: String) -> Unit = {}) {
+/**
+ * What Test connection can do from the editor: run (or run again) for a saved provider, by id; and [clear] its result
+ * when the editor saves or removes the provider (a new key or network secret is in the vault, not in the config).
+ */
+class ConnectionTestActions(val run: (providerId: String) -> Unit = {}, val clear: (providerId: String) -> Unit = {}) {
     companion object {
         val None = ConnectionTestActions()
     }
@@ -93,22 +96,31 @@ class ConnectionTestViewModel @Inject constructor(
     conditions: DeviceConditions,
 ) : ViewModel() {
     private val runs = MutableStateFlow<Map<String, ConnectionTestState>>(emptyMap())
+    private val jobs = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     val state: StateFlow<ConnectionTests> = combine(runs, conditions.state, settings.settings) { r, device, s ->
-        // A result for settings that have changed since (an edit saved, the provider removed) no longer says anything.
+        // A result for settings changed since outside the editor (a restore, the provider removed) says nothing any more;
+        // the editor's own saves clear it ([clear]), which also covers a new key.
         val current = r.filter { (id, run) -> run !is ConnectionTestState.Done || s.providers.firstOrNull { it.id == id } == run.config }
         ConnectionTests(current, offline = device.network == NetworkKind.NONE)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ConnectionTests())
 
-    val actions = ConnectionTestActions(run = ::run)
+    val actions = ConnectionTestActions(run = ::run, clear = ::clear)
+
+    /** Forgets [providerId]'s result, and stops a test still running for it (it was for the settings before the save). */
+    fun clear(providerId: String) {
+        jobs.remove(providerId)?.cancel()
+        runs.update { it - providerId }
+    }
 
     /** Tests saved provider [providerId]; a second tap while it runs does nothing. */
     fun run(providerId: String) {
         if (runs.value[providerId] == ConnectionTestState.Running) return
         runs.update { it + (providerId to ConnectionTestState.Running) }
-        viewModelScope.launch {
+        jobs[providerId] = viewModelScope.launch {
             val result = test(providerId)
             runs.update { it + (providerId to result) }
+            jobs.remove(providerId)
         }
     }
 
@@ -122,9 +134,11 @@ class ConnectionTestViewModel @Inject constructor(
                 when (r) {
                     is ConnectionTestResult.Ran -> ConnectionTestState.Done(config, r.report)
                     is ConnectionTestResult.NotRun -> ConnectionTestState.NotRun(r.problem.text)
+                    is ConnectionTestResult.Error -> ConnectionTestState.Failed(r.message)
                 }
             },
-            onFailure = { ConnectionTestState.Failed(it.message ?: it::class.java.simpleName) },
+            // testConnection reports its own failures, scrubbed; anything else is named by its type, never its message.
+            onFailure = { ConnectionTestState.Failed(it::class.java.simpleName) },
         )
     }
 

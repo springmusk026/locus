@@ -46,7 +46,8 @@ internal object ConnectionVerdict {
     /** A failure the provider (or the adapter reading its reply) reported. */
     private fun refused(e: LlmException, started: Boolean): ConnectionReport {
         val problem = problemOf(e, started)
-        val detail = ConnectionErrors.short(e.message)
+        // Whole: the caller scrubs it before shortening it (ConnectionErrors.short), so no key is cut in half first.
+        val detail = e.message
         return when (problem) {
             ConnectionProblem.TOOLS_UNSUPPORTED -> ConnectionReport(
                 listOf(
@@ -64,7 +65,10 @@ internal object ConnectionVerdict {
     private fun problemOf(e: LlmException, started: Boolean): ConnectionProblem {
         val status = e.httpStatus
         val text = listOfNotNull(e.rawBody, e.message, e.errorCode).joinToString("\n")
-        return KIND_PROBLEMS[e.kind] ?: when {
+        // 403 is "access denied" as often as a bad key (Azure: public access disabled, network rules), so only 401
+        // and the provider's own key errors are a wrong key; a 403 shows its status and message.
+        val byKind = KIND_PROBLEMS[e.kind]?.takeUnless { it == ConnectionProblem.WRONG_KEY && status == HTTP_FORBIDDEN }
+        return byKind ?: when {
             status == null -> withoutStatus(e, started)
             ConnectionErrors.modelNotFound(status, text) -> ConnectionProblem.MODEL_NOT_FOUND
             ConnectionErrors.toolsRefused(status, text) -> ConnectionProblem.TOOLS_UNSUPPORTED
@@ -122,12 +126,16 @@ internal object ConnectionVerdict {
     private fun isTimeout(error: Throwable): Boolean = causes(error).any { it.javaClass.name.endsWith("TimeoutException") }
 
     private const val MAX_CAUSES = 8
-    private const val HTTP_NOT_FOUND = 404
-    private const val HTTP_METHOD_NOT_ALLOWED = 405
 }
 
+private const val HTTP_BAD_REQUEST = 400
+private const val HTTP_FORBIDDEN = 403
+private const val HTTP_NOT_FOUND = 404
+private const val HTTP_METHOD_NOT_ALLOWED = 405
+private const val HTTP_UNPROCESSABLE = 422
+
 /** Reading a refusal's body for the connection test. */
-internal object ConnectionErrors {
+object ConnectionErrors {
     /** Error codes that name a missing model whatever the message: OpenAI's and Azure's. */
     private val MODEL_CODES = Regex("""(?i)\b(model_not_found|DeploymentNotFound)\b""")
 
@@ -142,15 +150,15 @@ internal object ConnectionErrors {
 
     private val TOOL_WORDS = Regex("""(?i)\b(tools?|tool_choice|tool[ _]use|tool[ _]calling|functions?|function[ _]calling)\b""")
 
-    private val MODEL_STATUSES = setOf(400, 404)
-    private val TOOL_STATUSES = setOf(400, 404, 422)
+    private val MODEL_STATUSES = setOf(HTTP_BAD_REQUEST, HTTP_NOT_FOUND)
+    private val TOOL_STATUSES = setOf(HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE)
     private const val MAX_DETAIL = 200
 
-    fun modelNotFound(status: Int, text: String): Boolean =
+    internal fun modelNotFound(status: Int, text: String): Boolean =
         status in MODEL_STATUSES && (MODEL_CODES.containsMatchIn(text) || MODEL_WORDS.containsMatchIn(text) || (NOT_FOUND_CODES.containsMatchIn(text) && "model" in text.lowercase()))
 
     /** A refusal of the request's tools: a 400, 404 (OpenRouter's "No endpoints found that support tool use") or 422 that names them. */
-    fun toolsRefused(status: Int, text: String): Boolean = status in TOOL_STATUSES && TOOL_WORDS.containsMatchIn(text)
+    internal fun toolsRefused(status: Int, text: String): Boolean = status in TOOL_STATUSES && TOOL_WORDS.containsMatchIn(text)
 
     /** The provider's message, cut to a line the screen can show. */
     fun short(message: String?): String? = message?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.length <= MAX_DETAIL) it else it.take(MAX_DETAIL) + "…" }

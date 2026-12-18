@@ -168,6 +168,41 @@ class ConnectionTestViewModelTest {
     }
 
     @Test
+    fun `the editor's save clears a result, also when only the key changed, and a missing-key card`() = runTest {
+        val f = fixture()
+        // No key yet: the card says so, and stays until the editor saves.
+        f.graph.settingsRepository.saveProvider(azure, null)
+        f.vm.run(azure.id)
+        advanceUntilIdle()
+        assertIs<ConnectionTestState.NotRun>(f.vm.state.value.of(azure.id))
+        f.vm.actions.clear(azure.id)
+        f.graph.settingsRepository.saveProvider(azure, "fake-typo")
+        advanceUntilIdle()
+        assertEquals(ConnectionTestState.Idle, f.vm.state.value.of(azure.id))
+
+        // A refused key, then a new key saved with the same config: the old failure is gone.
+        f.stream("""{"error":{"code":"401","message":"Access denied"}}""", HttpStatusCode.Unauthorized)
+        f.vm.run(azure.id)
+        advanceUntilIdle()
+        assertIs<ConnectionTestState.Done>(f.vm.state.value.of(azure.id))
+        f.vm.actions.clear(azure.id)
+        f.graph.settingsRepository.saveProvider(azure, "fake-fixed")
+        advanceUntilIdle()
+        assertEquals(ConnectionTestState.Idle, f.vm.state.value.of(azure.id))
+
+        // A test still running when the editor saves ends without a result.
+        val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        f.graph.http = { answer.await(); respond(passing, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream")) }
+        f.vm.run(azure.id)
+        runCurrent()
+        assertEquals(ConnectionTestState.Running, f.vm.state.value.of(azure.id))
+        f.vm.actions.clear(azure.id)
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(ConnectionTestState.Idle, f.vm.state.value.of(azure.id))
+    }
+
+    @Test
     fun `offline follows the phone's network`() = runTest {
         val f = fixture()
         assertEquals(false, f.vm.state.value.offline)

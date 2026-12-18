@@ -312,10 +312,13 @@ internal fun ModelsSettings(
             networkSecrets = state.networkSecrets,
             connectionTest = ConnectionTestUi(connectionTests.of(e.config.id), connectionTests.offline) { connectionTestActions.run(e.config.id) },
             onSave = { config, key, network, backupKeys ->
+                // A test result was for the settings and key before this save.
+                connectionTestActions.clear(config.id)
                 onSaveProvider(config, key, network, backupKeys)
                 editing = null
             },
             onDelete = {
+                connectionTestActions.clear(e.config.id)
                 onDeleteProvider(e.config.id)
                 editing = null
             },
@@ -508,7 +511,7 @@ private fun ProviderEditor(
     val onDevice = initial.format == ApiFormat.ON_DEVICE
     val signsIn = initial.signsIn
     val hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey || key.isNotBlank()
-    val canSave = name.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null) &&
+    val canSave = name.isNotBlank() && (onDevice || (if (azure) azureForm.baseUrl else baseUrl).isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null) &&
         (!azure || azureForm.valid)
     val localNetwork = rememberLocalNetworkGate()
 
@@ -538,7 +541,8 @@ private fun ProviderEditor(
         actionEnabled = canSave,
         onAction = {
             val config = initial.copy(
-                name = name.trim(), baseUrl = baseUrl.trimEnd('/'), model = model, effort = effort,
+                // Azure: the v1 address the fields show ("Requests go to …"), never an older form still in baseUrl.
+                name = name.trim(), baseUrl = if (azure) azureForm.baseUrl else baseUrl.trimEnd('/'), model = model, effort = effort,
                 // On the phone the window is the model's own: an imported GGUF model's context, LiteRT-LM's fixed one otherwise.
                 contextWindow = if (onDevice) {
                     ggufModels.firstOrNull { it.model.id == model }?.model?.contextTokens

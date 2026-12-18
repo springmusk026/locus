@@ -135,4 +135,20 @@ class AzureEndpointTest {
         assertFalse(ProviderPresets.editsAsAzure(new.copy(format = ApiFormat.ANTHROPIC_MESSAGES, baseUrl = v1), isNew = false))
         assertFalse(ProviderPresets.editsAsAzure(new.copy(name = "Custom"), isNew = true))
     }
+
+    @Test
+    fun `a saved provider on an Azure host but not at a v1 address keeps the plain address field, so it stays savable`() {
+        val foundry = ProviderConfig("f", "Foundry", ApiFormat.OPENAI_CHAT, "https://x1.services.ai.azure.com/models", "phi-5")
+        // The Azure fields would refuse this address (NOT_AZURE) and keep Save off; the plain field takes it as it is.
+        assertNull(AzureEndpoint.parse(foundry.baseUrl))
+        assertFalse(ProviderPresets.editsAsAzure(foundry, isNew = false))
+        // A parseable older form would be rewritten by the fields while the stored address stayed: plain field too.
+        assertFalse(ProviderPresets.editsAsAzure(foundry.copy(baseUrl = "https://x1.openai.azure.com/openai"), isNew = false))
+        assertFalse(ProviderPresets.editsAsAzure(foundry.copy(baseUrl = "https://x1.openai.azure.com/openai/v1/"), isNew = false))
+        // Exactly the v1 address: the Azure fields, already valid.
+        val v1Saved = foundry.copy(baseUrl = "https://x1.openai.azure.com/openai/v1", model = "dep")
+        assertTrue(ProviderPresets.editsAsAzure(v1Saved, isNew = false))
+        assertTrue(AzureForm(v1Saved.baseUrl, v1Saved.model).valid)
+        assertEquals(v1Saved.baseUrl, AzureForm(v1Saved.baseUrl, v1Saved.model).baseUrl)
+    }
 }

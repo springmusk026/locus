@@ -114,11 +114,15 @@ object ProviderPresets {
 
     /**
      * Whether a provider is edited with the Azure fields (resource and deployment) instead of an address and a model:
-     * one added from the Azure preset ([isNew], named as it), or one whose address is an Azure resource's.
+     * one added from the Azure preset ([isNew], named as it), or one saved at exactly an Azure resource's v1 address.
+     * One saved at another address on an Azure host (Foundry's `/models` inference path, an `/openai` root) keeps the
+     * plain address field, so it stays as it is and can still be saved: the Azure fields would refuse or rewrite it.
      */
-    fun editsAsAzure(config: ProviderConfig, isNew: Boolean): Boolean =
-        (config.format == ApiFormat.OPENAI_CHAT || config.format == ApiFormat.OPENAI_RESPONSES) &&
-            (AzureEndpoint.isAzure(config.baseUrl) || (isNew && config.name == AZURE))
+    fun editsAsAzure(config: ProviderConfig, isNew: Boolean): Boolean {
+        val openAi = config.format == ApiFormat.OPENAI_CHAT || config.format == ApiFormat.OPENAI_RESPONSES
+        val v1 = config.baseUrl.isNotBlank() && AzureEndpoint.parse(config.baseUrl)?.baseUrl == config.baseUrl
+        return openAi && (v1 || (isNew && config.name == AZURE && config.baseUrl.isBlank()))
+    }
 
     /** The presets to offer when adding a provider: without "ChatGPT (your plan)" when [chatGptPlan] is false (the Play build). */
     fun offered(chatGptPlan: Boolean): List<ProviderPreset> = if (chatGptPlan) all else all.filterNot { it.format == ApiFormat.CHATGPT }

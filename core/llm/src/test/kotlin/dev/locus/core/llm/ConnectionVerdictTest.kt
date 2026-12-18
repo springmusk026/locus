@@ -90,6 +90,25 @@ class ConnectionVerdictTest {
     }
 
     @Test
+    fun `a 403 shows its status and message instead of blaming the key, and a 401 is the key`() = runTest {
+        val denied = httpError("Azure OpenAI", 403, """{"error":{"code":"AuthenticationTypeDisabled","message":"Public access is disabled. Please configure private endpoint."}}""")
+        assertEquals(LlmFailure.AUTH, denied.kind)
+        val check = ConnectionTest.run(Scripted { throw denied }).checks[0]
+        assertEquals(ConnectionProblem.OTHER, check.problem)
+        assertEquals(403, check.status)
+        assertTrue(check.detail!!.contains("Public access is disabled"), check.detail)
+        assertEquals(ConnectionProblem.WRONG_KEY, ConnectionTest.run(Scripted { throw httpError("Azure OpenAI", 401, """{"error":{"code":"401","message":"Access denied"}}""") }).checks[0].problem)
+    }
+
+    @Test
+    fun `the detail is kept whole for the caller to scrub, and short cuts it afterwards`() = runTest {
+        val long = "y".repeat(400)
+        val check = ConnectionTest.run(Scripted { throw httpError("P", 500, """{"error":{"message":"$long"}}""") }).checks[0]
+        assertTrue(check.detail!!.length >= 400, "not cut before scrubbing")
+        assertEquals(201, ConnectionErrors.short(check.detail)!!.length)
+    }
+
+    @Test
     fun `tool call problems are told apart`() = runTest {
         suspend fun tools(t: AssistantTurn) = ConnectionTest.run(Scripted { emit(ChatEvent.Completed(t)) }).of(ConnectionCheck.TOOLS)!!
         assertEquals(PASS, tools(turn(listOf(ping))).outcome)
