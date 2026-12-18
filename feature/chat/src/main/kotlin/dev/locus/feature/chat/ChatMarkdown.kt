@@ -31,24 +31,32 @@ import kotlinx.coroutines.flow.conflate
  * Every style is at the transcript's text size (Settings → Appearance, [inTranscript]), code blocks too.
  */
 @Composable
-private fun chatTypography(): MarkdownTypography = markdownTypography(
-    h1 = LocusType.screenTitle.inTranscript(),
-    h2 = LocusType.stateTitle.inTranscript(),
-    h3 = LocusType.cardTitle.inTranscript(),
-    h4 = LocusType.cardTitle.inTranscript(),
-    h5 = LocusType.label.inTranscript(),
-    h6 = LocusType.label.inTranscript(),
-    text = LocusType.body.inTranscript(),
-    paragraph = LocusType.body.inTranscript(),
-    code = CodeTextStyle.inTranscript(),
-    // The list markers ("1.", "•"): the library's default is bodyLarge, the same as body, unscaled.
-    ordered = LocusType.body.inTranscript(),
-    bullet = LocusType.body.inTranscript(),
-    list = LocusType.body.inTranscript(),
-    // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size (in em, so it
-    // follows the prose's transcript size by itself).
-    inlineCode = InlineCodeChip.style,
-)
+private fun chatTypography(): MarkdownTypography {
+    // The library's own quote, table and alert-title styles, kept as they are at the default size.
+    val library = markdownTypography()
+    return markdownTypography(
+        h1 = LocusType.screenTitle.inTranscript(),
+        h2 = LocusType.stateTitle.inTranscript(),
+        h3 = LocusType.cardTitle.inTranscript(),
+        h4 = LocusType.cardTitle.inTranscript(),
+        h5 = LocusType.label.inTranscript(),
+        h6 = LocusType.label.inTranscript(),
+        text = LocusType.body.inTranscript(),
+        paragraph = LocusType.body.inTranscript(),
+        code = CodeTextStyle.inTranscript(),
+        // The list markers ("1.", "•"): the library's default is bodyLarge, the same as body, unscaled.
+        ordered = LocusType.body.inTranscript(),
+        bullet = LocusType.body.inTranscript(),
+        list = LocusType.body.inTranscript(),
+        // Block quotes, tables (their header row; cells take [text]) and alert titles scale with the paragraphs.
+        quote = library.quote.inTranscript(),
+        table = library.table.inTranscript(),
+        alertTitle = library.alertTitle.inTranscript(),
+        // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size (in em, so it
+        // follows the prose's transcript size by itself).
+        inlineCode = InlineCodeChip.style,
+    )
+}
 
 /** The renderer's colours with inline code's chip fill ([InlineCodeChip.fill]); [text] for a muted block. */
 @Composable

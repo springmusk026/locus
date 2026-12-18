@@ -15,7 +15,17 @@ import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.model.AppearanceSettings
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -28,6 +38,8 @@ class SettingsRepository @Inject constructor(
     private val secrets: SecretStore,
     private val access: ProviderAccess,
     private val chatGpt: ChatGptSignIn,
+    @ApplicationScope private val scope: CoroutineScope,
+    @IoDispatcher private val io: CoroutineDispatcher,
 ) {
     val settings: Flow<AppSettings> = store.data
 
@@ -412,9 +424,16 @@ class SettingsRepository @Inject constructor(
     suspend fun setVoice(transform: (dev.locus.core.model.VoiceSettings) -> dev.locus.core.model.VoiceSettings) =
         store.updateData { it.copy(voice = transform(it.voice)) }
 
-    /** What Locus looks like ([AppSettings.appearance]); every activity's theme follows it as it changes. */
-    val appearance: Flow<dev.locus.core.model.AppearanceSettings> =
-        store.data.map { it.appearance }.distinctUntilChanged()
+    /**
+     * What Locus looks like ([AppSettings.appearance]); every activity's theme follows it as it changes. Held for the
+     * whole process, so an activity recreated by a rotation or a locale change draws its first frame in the right theme
+     * at once; null only until the store is first read. Read off the main thread (the store's seal checks can be slow),
+     * and a store that can't be read gives the defaults rather than an error in the activity collecting it. Started on
+     * first use, so a test graph that never asks starts nothing in its scope.
+     */
+    val appearance: StateFlow<AppearanceSettings?> by lazy {
+        appearanceOf(store.data).flowOn(io).stateIn(scope, SharingStarted.Eagerly, null)
+    }
 
     /** Settings → Appearance. */
     suspend fun setAppearance(transform: (dev.locus.core.model.AppearanceSettings) -> dev.locus.core.model.AppearanceSettings) =
@@ -473,3 +492,7 @@ class SettingsRepository @Inject constructor(
         secrets.get(SecretStore.sshPassphrase(id)),
     )
 }
+
+/** The appearance in [settings], once per change; the defaults when the settings can't be read. */
+internal fun appearanceOf(settings: Flow<AppSettings>): Flow<AppearanceSettings> =
+    settings.map { it.appearance }.distinctUntilChanged().catch { emit(AppearanceSettings()) }

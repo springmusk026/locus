@@ -142,7 +142,7 @@ class TestGraph(
         secrets, chatGpt, providerClients, networkSwitches, dev.locus.core.data.diagnostics.ProviderErrorLog(diagnosticsLog), providerLimits,
         dev.locus.core.data.repository.AttachmentFiles(workspace),
     )
-    val settingsRepository = SettingsRepository(settingsStore, secrets, access, chatGpt)
+    val settingsRepository = SettingsRepository(settingsStore, secrets, access, chatGpt, scope, io)
     val mcpSignIn = McpSignIn(context, secrets, httpClient)
     val linux = LinuxEnvironment(context)
     /** Linux install, repair and removal; installs run inline in [scope] rather than as a WorkManager job. */

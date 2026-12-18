@@ -31,7 +31,13 @@ import dev.locus.core.model.TranscriptTextSize
 @Composable
 internal fun AppearanceRoute(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltViewModel()) {
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-    AppearanceSettingsPage(appearance, onBack, viewModel::update)
+    // Controls only once the stored choice is known, so they never show the defaults and then move to it.
+    val loaded = appearance
+    if (loaded == null) {
+        SettingsPageScaffold(stringResource(R.string.settings_appearance_title), onBack) {}
+    } else {
+        AppearanceSettingsPage(loaded, onBack, viewModel::update)
+    }
 }
 
 /**
