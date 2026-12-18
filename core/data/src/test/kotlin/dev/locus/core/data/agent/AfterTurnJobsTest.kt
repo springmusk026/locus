@@ -126,6 +126,26 @@ class AfterTurnJobsTest {
         assertEquals(1, f.usage("suggestions").size)
     }
 
+    /** A reply the provider cut off at its output limit (Chat Completions `finish_reason: "length"`). */
+    private fun cutOff(text: String) =
+        "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
+
+    @Test
+    fun `a reply still cut off after the continues is titled and announced, as a cut-off reply was before`() = runTest {
+        // #524 made a reply that stays cut off end as CutOff; it must still get its title and its "couldn't finish"
+        // notification (a cut-off reply used to end Completed: titled, and announced as finished).
+        val f = fixture(settings.copy(autoTitle = true))
+        val notified = CompletableDeferred<String>()
+        f.runner.onRunFinished = { _, title, _, _ -> notified.complete(dev.locus.core.data.EnglishResources.render(title)) }
+        f.graph.replies(cutOff("Part one"), cutOff("part two"), cutOff("part three"), ScriptedProvider.text("Long report"))
+        f.turn("Write the long report")
+        runCurrent()
+
+        assertEquals("Locus couldn't finish", notified.await())
+        f.graph.conversations.observe(f.chat).first { it?.title == "Long report" }
+        assertEquals(4, f.requests)
+    }
+
     @Test
     fun `suggestions that arrive after the user started another turn aren't shown`() = runTest {
         val f = fixture(settings.copy(suggestFollowUps = true))

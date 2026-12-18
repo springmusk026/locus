@@ -121,6 +121,20 @@ class OutputLimitLoopTest {
     }
 
     @Test
+    fun `an on-device reply stopped for heat or its length cap isn't continued`() = runTest {
+        // On-device engines report MAX_TOKENS when decoding stopped for critical heat or at Light mode's cap: asking
+        // the model to go on would start it again on a hot phone, or undo the cap. The reply ends as it did before.
+        val hot = AssistantTurn(
+            "Half an answer\n\n[Stopped early: the phone reached a critical temperature.]", emptyList(), StopReason.MAX_TOKENS, ApiFormat.ON_DEVICE, null,
+        )
+        val model = Scripted(listOf(hot, text("must not be asked", StopReason.END_TURN)))
+        val (outcome, store) = run(model)
+        assertEquals(Outcome.Completed, outcome)
+        assertEquals(1, model.requests.size)
+        assertEquals(0, store.messages.count { it.role == Role.USER })
+    }
+
+    @Test
     fun `a paused turn is sent back as it is, with nothing after it, and goes on`() = runTest {
         val model = Scripted(listOf(text("Searching the tools", StopReason.PAUSE_TURN), text("Found it.", StopReason.END_TURN)))
         val (outcome, store) = run(model)

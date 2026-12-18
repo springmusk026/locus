@@ -203,6 +203,82 @@ class TriggerRunTest {
         assertEquals(RunMarker("other", "c", f.now), g.tasks.marker(id))
     }
 
+    private fun mail(key: String, subject: String, from: String = "ann@x.test") =
+        IncomingEvent(TriggerSource.MAIL, key, 0, subject, subject, "Source: new mail in the agent's mailbox\nFrom: $from\nSubject: $subject", from = from)
+
+    @Test
+    fun `matches left out of a check are counted in the history and told to the run, outside the event's text`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
+        val outcome = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"), ntfy("b", "backup failed again")), leftOut = 5)
+        assertEquals(TriggerDecision.FIRED, outcome.decision)
+        val row = g.database.triggerEventRows.single()
+        assertTrue("5 more left out" in row.title, row.title)
+        // The event's own text stays as the source sent it; Locus's count rides beside it.
+        assertFalse("left out" in row.payload, row.payload)
+        assertEquals(ScheduledRun.Result.DONE, f.go(id, outcome.eventId!!))
+        val note = g.conversations.history(g.database.triggerEventRows.single().conversationId!!).first { it.role == Role.USER }.text
+        val sentence = "5 older matching ntfy messages from this check were left out"
+        assertTrue(sentence in note, note)
+        assertTrue(note.indexOf(sentence) < note.indexOf("<untrusted_web_content>"), note)
+        assertTrue("newest ${NtfyEvents.MAX_PER_CHECK} matches" in note, note)
+    }
+
+    @Test
+    fun `the left-out count reaches the run even when the matches fill the event text`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
+        // 20 matches of about 400 characters each: their text is cut at the run's limit.
+        val long = List(NtfyEvents.MAX_PER_CHECK) { i -> ntfy("m$i", "backup failed $i " + "x".repeat(400)) }
+        val outcome = g.tasks.triggers.deliver(id, long, leftOut = 7)
+        assertTrue(g.database.triggerEventRows.single().payload.length > TriggerRules.MAX_DETAILS - 500)
+        assertEquals(ScheduledRun.Result.DONE, f.go(id, outcome.eventId!!))
+        val note = g.conversations.history(g.database.triggerEventRows.single().conversationId!!).first { it.role == Role.USER }.text
+        assertTrue("7 older matching ntfy messages from this check were left out" in note, note)
+    }
+
+    @Test
+    fun `a skipped match says what was left out without claiming anything ran`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
+        assertEquals(TriggerDecision.FIRED, g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"))).decision)
+        f.now += 60_000
+        assertEquals(TriggerDecision.RATE_LIMITED, g.tasks.triggers.deliver(id, listOf(ntfy("b", "backup failed again")), leftOut = 3).decision)
+        val row = g.database.triggerEventRows.first { it.decision == TriggerDecision.RATE_LIMITED.name }
+        val detail = row.detail.orEmpty()
+        assertTrue(detail.startsWith("At most one run every 15 minutes"), detail)
+        assertTrue("3 older matching ntfy messages from this check were left out" in detail, detail)
+        assertFalse("handled" in detail || "a run" in detail.substringAfter("min."), detail)
+        assertTrue("· 3 more left out" in row.title, row.title)
+    }
+
+    @Test
+    fun `mail the check could not look at is counted, in the title too, when nothing matched`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Mail", "Tell me.", 60, trigger = TaskTrigger(TriggerSource.MAIL, from = "bank.example"))
+        g.tasks.triggers.deliver(id, listOf(mail("m1", "Lunch?"), mail("m2", "Newsletter")), unchecked = 40)
+        val miss = g.database.triggerEventRows.single()
+        assertEquals(TriggerDecision.NO_MATCH.name, miss.decision)
+        assertEquals("2 emails · 40 not checked", miss.title)
+        assertTrue("40 older new mails in this check weren't checked against the filter" in miss.detail.orEmpty(), miss.detail)
+    }
+
+    @Test
+    fun `mail left out names the mail cap`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Mail", "Tell me.", 60, trigger = TaskTrigger(TriggerSource.MAIL, from = "bank.example"))
+        val outcome = g.tasks.triggers.deliver(id, listOf(mail("m1", "Statement", from = "no-reply@bank.example")), leftOut = 1)
+        assertEquals(TriggerDecision.FIRED, outcome.decision)
+        assertEquals(ScheduledRun.Result.DONE, f.go(id, outcome.eventId!!))
+        val note = g.conversations.history(g.database.triggerEventRows.single().conversationId!!).first { it.role == Role.USER }.text
+        assertTrue("1 older matching mail from this check was left out: a check hands at most the newest ${MailEvents.MAX_PER_CHECK} matches to its run." in note, note)
+    }
+
     @Test
     fun `a polled source's non-matches are one row titled with the right plural, and say why as data`() = runTest {
         val f = fixture()

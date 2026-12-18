@@ -42,6 +42,19 @@ class OnDeviceChatsStayLocalTest {
     }
 
     @Test
+    fun `with review on, an on-device chat's reviewer sends the call to the user, not the cloud`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val chat = g.conversations.create("phone").id
+        val reviewer = g.reviewer.reviewerOrAsk(phone, chat)
+        assertTrue(reviewer is dev.locus.core.agent.NoReviewer && reviewer.onDevice)
+        val ctx = dev.locus.core.agent.ReviewContext(listOf("tidy my notes"), null, "write_file", dev.locus.core.model.ToolRisk.WRITE, "Write notes.md", null, "{}")
+        kotlin.test.assertFailsWith<dev.locus.core.agent.ReviewerNotRunning> { reviewer.review(ctx) }
+        assertTrue(g.requests.isEmpty())
+        // A cloud chat keeps its real reviewer.
+        assertNotNull(g.reviewer.reviewerFor(cloud, null))
+    }
+
+    @Test
     fun `titles and suggestions of an on-device chat send nothing`() = runTest {
         val g = TestGraph(backgroundScope, settings)
         g.script(ScriptedProvider.text("A title"), ScriptedProvider.text("One\nTwo"))
