@@ -58,7 +58,7 @@ class TriggerChecker(
             is Poll.Events -> {
                 // The cursor moves before the events are handled: a crash in between loses them rather than running them twice.
                 tasks.setTriggerState(taskId, poll.state.copy(health = TriggerHealth.OK, message = null, checkedAt = now))
-                if (poll.events.isNotEmpty()) tasks.triggers.deliver(taskId, poll.events)
+                if (poll.events.isNotEmpty()) tasks.triggers.deliver(taskId, poll.events, leftOut = poll.leftOut, unchecked = poll.unchecked)
                 poll.checkAgainAt?.let { at -> tasks.checkSoon(taskId, at - now) }
             }
         }
