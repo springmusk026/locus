@@ -192,8 +192,8 @@ class ProviderDraftTool(
                     put(
                         "description",
                         "The wire protocol: anthropic (Anthropic Messages), openai_responses (OpenAI Responses), openai_chat (any OpenAI-compatible " +
-                            "Chat Completions server: Groq, Mistral, Together, DeepSeek, Ollama, LM Studio, llama.cpp, vLLM…), openrouter, or gemini " +
-                            "(Google's OpenAI-compatible endpoint).",
+                            "Chat Completions server: Groq, Mistral, Together, DeepSeek, Ollama, LM Studio, llama.cpp, vLLM…), openrouter, gemini_native " +
+                            "(Google's Gemini API in its own format, the better choice for Gemini), or gemini (Google's OpenAI-compatible endpoint).",
                     )
                 }
                 putJsonObject("base_url") {
@@ -201,7 +201,7 @@ class ProviderDraftTool(
                     put(
                         "description",
                         "The API's base URL, e.g. https://api.groq.com/openai/v1 or http://192.168.1.10:11434/v1. https, or http only for this phone " +
-                            "or the local network. No user name, password, query or key in it. Optional for anthropic, openai_responses, openrouter and gemini.",
+                            "or the local network. No user name, password, query or key in it. Optional for anthropic, openai_responses, openrouter, gemini_native and gemini.",
                     )
                 }
                 putJsonObject("models") {

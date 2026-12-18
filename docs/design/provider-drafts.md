@@ -13,7 +13,7 @@ Asked to "add Groq" or "set up my Ollama", the agent used to say it couldn't. Th
 | Argument | Notes |
 |---|---|
 | `name` | Display name, up to 60 characters. |
-| `api_type` | `anthropic` (Messages), `openai_responses`, `openai_chat` (any Chat Completions server: Groq, Mistral, Together, DeepSeek, Ollama, LM Studio, llama.cpp, vLLM), `openrouter`, `gemini` (Google's OpenAI-compatible endpoint). Never the ChatGPT plan (a browser sign-in) or the phone's own models. |
+| `api_type` | `anthropic` (Messages), `openai_responses`, `openai_chat` (any Chat Completions server: Groq, Mistral, Together, DeepSeek, Ollama, LM Studio, llama.cpp, vLLM), `openrouter`, `gemini_native` (Google's Gemini API in its own format, `ApiFormat.GEMINI`), `gemini` (Google's OpenAI-compatible endpoint, kept with its old meaning so drafts saved with it still read the same). Never the ChatGPT plan (a browser sign-in) or the phone's own models. |
 | `base_url` | Optional for the named APIs (their documented address), required for `openai_chat`. |
 | `models` | Optional model ids, the first preselected (at most 20). |
 | `headers` | Optional non-secret headers (at most 8), e.g. OpenRouter's `HTTP-Referer` / `X-Title`. |

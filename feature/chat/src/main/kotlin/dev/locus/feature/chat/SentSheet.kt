@@ -244,6 +244,7 @@ private fun formatLabel(resources: Resources, format: ApiFormat, model: String) 
     ApiFormat.ANTHROPIC_MESSAGES -> "Anthropic Messages"
     ApiFormat.OPENAI_CHAT -> "Chat Completions"
     ApiFormat.OPENAI_RESPONSES -> "Responses"
+    ApiFormat.GEMINI -> "Gemini generateContent"
     ApiFormat.CHATGPT -> resources.getString(R.string.chat_sent_format_chatgpt)
     ApiFormat.ON_DEVICE -> if (dev.locus.core.model.isGgufModel(model)) "llama.cpp (GGUF)" else "LiteRT-LM"
 }

@@ -57,6 +57,7 @@ class ToolTokensTest {
         "Anthropic Messages" to AnthropicChatModel(http, ProviderConfig("a", "Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5"), "k"),
         "OpenAI Responses" to OpenAiResponsesModel(http, ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5.5"), "k"),
         "OpenAI-compatible chat" to OpenAiChatModel(http, ProviderConfig("c", "OpenRouter", ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "some/model"), "k"),
+        "Gemini (native)" to dev.locus.core.llm.GeminiChatModel(http, ProviderConfig("n", "Gemini", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "gemini-4-neon"), "k"),
         "Gemini (compatibility layer)" to OpenAiChatModel(http, ProviderConfig("g", "Gemini", ApiFormat.OPENAI_CHAT, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3-pro"), "k"),
     )
 

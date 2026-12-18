@@ -49,6 +49,7 @@ class AttachmentReadsTest {
             AnthropicChatModel(http, ProviderConfig("a", "A", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "m"), "k").toWireMessages(history).toString(),
             OpenAiChatModel(http, ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://x.test/v1", "m"), "k").toWireMessages(history).toString(),
             OpenAiResponsesModel(http, ProviderConfig("r", "R", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "m"), "k").toInputItems(history).toString(),
+            GeminiContents.of(history).toString(),
         )
         val realBase64 = Base64.getEncoder().encodeToString(real.readBytes())
         wires.forEach { wire ->
@@ -68,12 +69,14 @@ class AttachmentReadsTest {
             ProviderConfig("a", "A", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "m"),
             ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://x.test/v1", "m"),
             ProviderConfig("r", "R", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "m"),
+            ProviderConfig("g", "G", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "m"),
         ).map { ChatModels.create(http, it, "k", attachments = reader) }
         val wires = models.map { model ->
             when (model) {
                 is AnthropicChatModel -> model.toWireMessages(history).toString()
                 is OpenAiChatModel -> model.toWireMessages(history).toString()
                 is OpenAiResponsesModel -> model.toInputItems(history).toString()
+                is GeminiChatModel -> model.buildBody(ChatRequest("", history, emptyList())).toString()
                 else -> error("unexpected $model")
             }
         }
@@ -82,7 +85,7 @@ class AttachmentReadsTest {
             assertFalse(secretBase64 in wire, wire)
             assertTrue("[Attached file: inbox/shot.png" in wire, wire)
         }
-        assertEquals(List(3) { listOf("real.png" to MAX, "shot.png" to MAX) }.flatten(), asked)
+        assertEquals(List(4) { listOf("real.png" to MAX, "shot.png" to MAX) }.flatten(), asked)
         // A type that never goes inline isn't read at all.
         asked.clear()
         assertIs<AttachmentPayload.Note>(payload(attachment(real, "text/plain"), allowPdf = true, reader))

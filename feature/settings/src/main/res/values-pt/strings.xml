@@ -1680,4 +1680,27 @@
     <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
     <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>
     <string name="settings_auto_backup_note">Os backups automáticos são feitos enquanto o celular carrega e está em repouso. Eles usam o mesmo arquivo criptografado com senha do Fazer backup agora, sem o espaço de trabalho e as chaves salvas. A senha fica só neste celular, com uma chave própria, e nunca entra em um backup.</string>
+
+    <!-- Settings → Appearance -->
+    <string name="settings_hub_appearance_title">Aparência</string>
+    <string name="settings_hub_appearance_summary">Tema, cores e tamanho do texto do chat</string>
+    <string name="settings_appearance_title">Aparência</string>
+    <string name="settings_appearance_theme_section">Tema</string>
+    <string name="settings_appearance_theme_system">Padrão do sistema</string>
+    <string name="settings_appearance_theme_system_subtitle">Claro ou escuro, como está o seu telefone</string>
+    <string name="settings_appearance_theme_light">Claro</string>
+    <string name="settings_appearance_theme_dark">Escuro</string>
+    <string name="settings_appearance_colours_section">Cores</string>
+    <string name="settings_appearance_pure_black_title">Preto puro</string>
+    <string name="settings_appearance_pure_black_subtitle">Fundo preto com cartões mais escuros. Só afeta o tema escuro.</string>
+    <string name="settings_appearance_dynamic_title">Cores do seu papel de parede</string>
+    <string name="settings_appearance_dynamic_subtitle">Material You: os fundos e a cor de destaque seguem o seu papel de parede. Avisos, erros e aprovações mantêm as suas cores.</string>
+    <string name="settings_appearance_dynamic_unavailable">As cores do Material You precisam do Android 12 ou posterior.</string>
+    <string name="settings_appearance_text_section">Tamanho do texto do chat</string>
+    <string name="settings_appearance_text_small">Pequeno</string>
+    <string name="settings_appearance_text_default">Padrão</string>
+    <string name="settings_appearance_text_large">Grande</string>
+    <string name="settings_appearance_text_larger">Maior</string>
+    <string name="settings_appearance_text_preview">As mensagens dos seus chats ficam assim.</string>
+    <string name="settings_appearance_text_note">Só as mensagens dos chats mudam de tamanho, além do tamanho da fonte do telefone. O resto do Locus segue o telefone.</string>
 </resources>

@@ -145,6 +145,9 @@ encodes them the same way. Per format:
   the same input; nothing after the point is replayed. Same rule as compaction.
 - **Chat Completions** (OpenAI, OpenRouter, Gemini, DeepSeek, Groq, local servers): no replayed reasoning; Gemini's
   thought signatures belong to the turn's own calls, which are kept or dropped with their turn.
+- **Gemini's own format**: kept turns replay their parts, thought signatures included, as stored; like Responses,
+  nothing after a summary is kept word for word (`Compaction.keepsTurnsAfterSummary`), since whether a signature
+  still validates after the turns before it changed isn't documented.
 - **On-device**: the KV cache is reused while the transcript continues it (`TranscriptPrefix`); the kept part is
   that prefix.
 

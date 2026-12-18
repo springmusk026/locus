@@ -46,6 +46,7 @@ data class RemoteModel(
  * `GET {base}/models` with `data[].id`; Anthropic answers `GET /v1/models` with `data[].id` and
  * `display_name`. ChatGPT sign-ins answer `GET /v1/models` with `models[]` (`slug`, `display_name`,
  * `visibility`), listed in the server's order (developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
+ * Gemini's own API answers `GET {base}/models` with `models[]` ([GeminiModels]).
  */
 object ModelLister {
     suspend fun list(http: HttpClient, config: ProviderConfig, apiKey: String?): List<RemoteModel> {
@@ -59,6 +60,7 @@ object ModelLister {
                 if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
             }
             ApiFormat.CHATGPT -> return chatGpt(http, config, apiKey)
+            ApiFormat.GEMINI -> return GeminiModels.list(http, config, apiKey)
             ApiFormat.ON_DEVICE -> return emptyList()
         }
         response.throwIfFailed(config.name)
@@ -147,7 +149,7 @@ object ModelLister {
     }
 
     /** Embedding, audio, image and moderation models can't drive an agent; hide them. */
-    private fun isNonChat(id: String): Boolean {
+    internal fun isNonChat(id: String): Boolean {
         val l = id.lowercase()
         return listOf("embed", "whisper", "tts", "dall-e", "moderation", "transcribe", "image", "rerank", "guard").any { it in l }
     }

@@ -21,25 +21,42 @@ import dev.locus.core.designsystem.InlineCodeChip
 import dev.locus.core.markdown.inlineCodeChips
 import androidx.compose.ui.graphics.Color
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.markdown.rememberMathText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 
-/** Chat-sized headings; the library defaults are display sizes. Shared so streamed and saved text look identical. */
+/**
+ * Chat-sized headings; the library defaults are display sizes. Shared so streamed and saved text look identical.
+ * Every style is at the transcript's text size (Settings → Appearance, [inTranscript]), code blocks too.
+ */
 @Composable
-private fun chatTypography(): MarkdownTypography = markdownTypography(
-    h1 = LocusType.screenTitle,
-    h2 = LocusType.stateTitle,
-    h3 = LocusType.cardTitle,
-    h4 = LocusType.cardTitle,
-    h5 = LocusType.label,
-    h6 = LocusType.label,
-    text = LocusType.body,
-    paragraph = LocusType.body,
-    code = CodeTextStyle,
-    // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size.
-    inlineCode = InlineCodeChip.style,
-)
+private fun chatTypography(): MarkdownTypography {
+    // The library's own quote, table and alert-title styles, kept as they are at the default size.
+    val library = markdownTypography()
+    return markdownTypography(
+        h1 = LocusType.screenTitle.inTranscript(),
+        h2 = LocusType.stateTitle.inTranscript(),
+        h3 = LocusType.cardTitle.inTranscript(),
+        h4 = LocusType.cardTitle.inTranscript(),
+        h5 = LocusType.label.inTranscript(),
+        h6 = LocusType.label.inTranscript(),
+        text = LocusType.body.inTranscript(),
+        paragraph = LocusType.body.inTranscript(),
+        code = CodeTextStyle.inTranscript(),
+        // The list markers ("1.", "•"): the library's default is bodyLarge, the same as body, unscaled.
+        ordered = LocusType.body.inTranscript(),
+        bullet = LocusType.body.inTranscript(),
+        list = LocusType.body.inTranscript(),
+        // Block quotes, tables (their header row; cells take [text]) and alert titles scale with the paragraphs.
+        quote = library.quote.inTranscript(),
+        table = library.table.inTranscript(),
+        alertTitle = library.alertTitle.inTranscript(),
+        // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size (in em, so it
+        // follows the prose's transcript size by itself).
+        inlineCode = InlineCodeChip.style,
+    )
+}
 
 /** The renderer's colours with inline code's chip fill ([InlineCodeChip.fill]); [text] for a muted block. */
 @Composable
@@ -57,7 +74,7 @@ private fun chatColors(text: Color? = null) = if (text == null) {
  */
 @Composable
 internal fun AssistantMarkdown(text: String) {
-    val math = rememberMathText(text, LocusType.body, MaterialTheme.colorScheme.onBackground)
+    val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
     val state = rememberMarkdownState(math.markdown, retainState = true, immediate = true)
     GuardedLinks {
     SelectionContainer {

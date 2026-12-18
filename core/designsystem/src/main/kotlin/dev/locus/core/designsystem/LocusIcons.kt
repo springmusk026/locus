@@ -282,6 +282,14 @@ object LocusIcons {
         moveTo(5f, 10.5f); lineTo(19f, 10.5f)
         moveTo(9f, 3.5f); lineTo(9f, 7.5f); moveTo(15f, 3.5f); lineTo(15f, 7.5f)
     }
+    /** A circle split light and dark: how Locus looks (Settings → Appearance). */
+    val Contrast = icon("contrast") {
+        moveTo(4f, 12f); arcTo(8f, 8f, 0f, true, true, 20f, 12f); arcTo(8f, 8f, 0f, true, true, 4f, 12f); close()
+        moveTo(12f, 4f); lineTo(12f, 20f)
+        moveTo(12f, 8f); lineTo(18.9f, 8f)
+        moveTo(12f, 12f); lineTo(20f, 12f)
+        moveTo(12f, 16f); lineTo(18.9f, 16f)
+    }
     /** The sun on the horizon: something for the start of the day. */
     val Sunrise = icon("sunrise") {
         moveTo(3f, 18f); lineTo(21f, 18f)

@@ -29,6 +29,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.UserBubbleShape
+import dev.locus.core.designsystem.inTranscript
 
 /**
  * A message the user sent while the agent worked, waiting to go (a Locus chat's and a coding agent's): dimmed, with
@@ -68,7 +69,7 @@ internal fun QueuedBubble(
                 border = BorderStroke(Stroke.regular, MaterialTheme.colorScheme.primary.copy(alpha = if (editing) EDITING_BORDER else BORDER)),
                 modifier = Modifier.widthIn(max = Sizes.readable),
             ) {
-                Text(text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.rowTitle)
+                Text(text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.rowTitle.inTranscript())
             }
         }
         if (actionsBelow) {

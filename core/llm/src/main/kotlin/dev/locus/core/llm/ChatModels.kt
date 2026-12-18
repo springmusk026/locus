@@ -27,6 +27,7 @@ object ChatModels {
         )
         ApiFormat.OPENAI_CHAT -> OpenAiChatModel(http, config, apiKey, observer, attachments)
         ApiFormat.OPENAI_RESPONSES -> OpenAiResponsesModel(http, config, apiKey, observer = observer, attachments = attachments)
+        ApiFormat.GEMINI -> GeminiChatModel(http, config, apiKey, observer, attachments)
         ApiFormat.CHATGPT -> OpenAiResponsesModel(
             http,
             config,

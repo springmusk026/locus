@@ -713,7 +713,10 @@ fun LocusSheet(
         // moved, its open position with it, and bounced in a loop after a fling (#600).
         modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
+        // The sheet's window has system bar icons of its own: in Locus's theme, not the phone's (Settings → Appearance).
         properties = androidx.compose.material3.ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = !Locus.isDark,
+            isAppearanceLightNavigationBars = !Locus.isDark,
             securePolicy = if (secrets.secure) androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit,
         ),
     ) {

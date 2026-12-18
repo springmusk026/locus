@@ -1568,4 +1568,27 @@
     <string name="settings_auto_backup_notifications_off">Locus 的通知已关闭，因此备份失败只会显示在这里。</string>
     <string name="settings_auto_backup_folder_refused">Locus 无法保留对该文件夹的访问权限。请选择其他文件夹。</string>
     <string name="settings_auto_backup_note">自动备份会在手机充电且闲置时进行。它们使用与“立即备份”相同的密码加密文件，不包含工作区和已保存的密钥。密码只保存在这部手机上，由单独的密钥保护，永远不会进入备份。</string>
+
+    <!-- Settings → Appearance -->
+    <string name="settings_hub_appearance_title">外观</string>
+    <string name="settings_hub_appearance_summary">主题、颜色和对话文字大小</string>
+    <string name="settings_appearance_title">外观</string>
+    <string name="settings_appearance_theme_section">主题</string>
+    <string name="settings_appearance_theme_system">跟随系统</string>
+    <string name="settings_appearance_theme_system_subtitle">浅色或深色，与手机设置一致</string>
+    <string name="settings_appearance_theme_light">浅色</string>
+    <string name="settings_appearance_theme_dark">深色</string>
+    <string name="settings_appearance_colours_section">颜色</string>
+    <string name="settings_appearance_pure_black_title">纯黑</string>
+    <string name="settings_appearance_pure_black_subtitle">黑色背景，卡片更暗。仅影响深色主题。</string>
+    <string name="settings_appearance_dynamic_title">取自壁纸的颜色</string>
+    <string name="settings_appearance_dynamic_subtitle">Material You：背景和强调色随壁纸变化。警告、错误和审批保持原有颜色。</string>
+    <string name="settings_appearance_dynamic_unavailable">Material You 颜色需要 Android 12 或更高版本。</string>
+    <string name="settings_appearance_text_section">对话文字大小</string>
+    <string name="settings_appearance_text_small">小</string>
+    <string name="settings_appearance_text_default">默认</string>
+    <string name="settings_appearance_text_large">大</string>
+    <string name="settings_appearance_text_larger">更大</string>
+    <string name="settings_appearance_text_preview">对话中的消息会是这个样子。</string>
+    <string name="settings_appearance_text_note">只有对话中的消息会改变大小，在手机字体大小的基础上调整。Locus 的其他部分跟随手机设置。</string>
 </resources>
