@@ -7,6 +7,7 @@ Code:
 - Storage: `ProposalEntity`, `ProposalDao`, `CLAIM_PROPOSAL`, `RETIRE_RESTORED_PROPOSALS`, `scheduled_tasks.lastSeenRunAt` and `NeedsYouMigration` (core/database, v20).
 - Engine: `core/data/.../needsyou/` (`Proposal`, `ProposalRepository`, `NeedsYou`, `NeedsYouFeed`, `NeedsYouNotifier`), `AgentRunner.approveProposal`, `ScheduledRun` (the task's origin), `TaskWorker` (the notification), `RestoredProposals` (backup).
 - UI: `NeedsYouUi.kt` and the home screen (`ConversationsScreen`, `ConversationsViewModel`) in feature/chat; `ApprovalCard` (core/ui) gained a title, a byline, its button labels and a read-only form.
+- Widget (#325): `needsYouWidgetModel`, `needsYouWidgetStates` and `NeedsYouWidgetFeed` (core/data `widget/`); `LocusNeedsYouWidget`, `NeedsYouContent`, `NeedsYouWords`, `NeedsYouIntents` and `WidgetLayout.needsYou` (app `widget/`); `LaunchActions.NEEDS_YOU`.
 
 ## What the user gets
 
@@ -103,6 +104,18 @@ One notification for all waiting proposals, never one per item (`NeedsYouNotifie
 
 Live approvals, questions, budget pauses and coding agents' asks have their own notifications, one each (below).
 
+## The widget
+
+Built 2026-12-18 (#325). Not yet tried on the phone. A third home-screen widget, **Needs you** (`LocusNeedsYouWidget`, 3×2, resizable down to 2 cells by 1), for "what needs me?" without opening Locus:
+
+- **The header** counts what Needs you on home counts (`NeedsYouFeed.count`: everything waiting in a chat, proposals that can still be approved, unread results): "3 things need you" with the caution-coloured dot, or "Nothing needs you" with a grey one. A tap opens home, where Needs you is (`LaunchActions.NEEDS_YOU`, which goes back to home from any screen, without the ask bar's keyboard).
+- **Rows**: the first three in Needs you's order (waiting, then proposals, then results), as many as fit (`WidgetLayout.needsYou`: one at two cells tall, three at the phone's 4×2; fewer with larger text, never cut). Each is the chat's or task's title over Locus's own phrase for its state: "Needs your approval", "Asks you a question", "Paused at its budget", "Needs you to sign in", "Proposed an action", "New result". Never what an approval, question, proposal or result says: no tool, summary, arguments or answer. Titles go through `WidgetText.clean` with the vault's values scrubbed, as the status widget's task titles; when the vault can't be read, rows show their state only.
+- **Taps**: a waiting item or a result opens its chat (`OpenChatLink`, as notifications), where its card is and where opening marks a result read; a proposal opens Needs you, where Approve is, as its notification does. Nothing is approved or answered from the widget. Every tap opens MainActivity, so the app lock asks first, and a locked chat's own gate asks again.
+- **Locked chats**: outside Locus a locked chat is never named, unlocked session or not (`AppLockSettings.lockedChats`, as the notifications and shortcuts): its row is "Locked chat" with "Waiting for you", "Proposed an action" or "New result", and still opens its chat, whose gate asks. **Lock Locus on**: only the count and "Open Locus to see what's waiting."; no rows.
+- **States**: "Loading…" until both the feed and the lock's settings are read (the widget waits up to 5 s for them before showing it), so nothing shows before it could be hidden; "Couldn't check what's waiting. Tap to open Locus." when reading fails, read again after 30 s (`needsYouWidgetStates`); the empty state above.
+- **Updates**: no periodic updates (`updatePeriodMillis` 0). `LocusWidgetUpdater` collects `NeedsYouWidgetFeed.state` only while a Needs you widget is placed (a check at start, then the receiver's `onEnabled`/`onDisabled`), and pushes only when the visible model changes (`distinctUntilChanged` on it: an item's age or a proposal's arguments change nothing), at most once a second. Needs you's own minute tick, for proposals expiring, runs while the widget is placed and Locus's process is alive.
+- Home screen only (`widgetCategory="home_screen"`), not the lock screen. Text and a vector dot, no bitmaps.
+
 ## One list
 
 Before 2026-12-16 a coding agent (Claude, Codex… through ACP) asking for permission, a plan approval or a sign-in notified nobody: AgentService only looked at Locus's own runner, the waiting banner and Needs you only at `RunState`, and an agent's turn that ended in the background said nothing. Now everything that waits on the user is one list, `AttentionList` (core/data `attention/`), and every surface reads it:
@@ -149,6 +162,7 @@ Keys are `chatId:id` because an agent's request ids are only unique in its sessi
 - `NeedsYouFeedTest` (core/data): waiting items from every chat newest first with their titles; locked chats redacted until the session is unlocked; proposals newest first, expired shown as expired, settled ones gone, only waiting ones counted; unread results newest first; the notification never describes a locked chat's proposal and counts the rest.
 - `RestoredProposalsTest` (core/data) and `NeedsYouMigrationTest` (core/database), above.
 - `NeedsYouHomeTest` (feature/chat, through the home view model): a scheduled run's proposal and result reach home, Approve runs it and says so, Decline says so, a result opened is marked read, a locked chat's items are redacted until the unlock.
+- `NeedsYouWidgetTest` and `NeedsYouWidgetStatesTest` (core/data): the count and the first three in order, what a row opens, nothing an item says, locked chats never named even with the session unlocked, Lock Locus on, empty, cleaning and scrubbing; loading until the lock is read, no repeat for an unseen change, a failed read and its retry, the vault read only when a title could show. `LocusNeedsYouWidgetTest` (app, Robolectric): the content composed into RemoteViews and applied, each state's text, rows by size, a tap on each row. `NeedsYouWordsTest`, `WidgetLayoutTest`, `AppNavigationTest` and `AppIntentsTest` (the header and rows' intents), `WaysInTest` (every widget receiver and its provider info). Glance can't be drawn by the screenshot tests, so the widget isn't in the screenshot set.
 - `HomeScreenshots`: home with the feed (waiting items, proposals, results, locked items), an empty feed, a proposal card, an expired proposal and a locked chat's items.
 
 - `AskSafetyTest` (core/data): Allow and Deny send only the once options (the fixture's allow always never), no Deny or Telegram buttons without reject once, which buttons need the unlock, an unknown lock counted as locked, a locked chat's finished notice. `ElicitationSafetyTest`: a catastrophic pattern can't hang the check, only web links open, ids aren't reused across sessions, secret-looking fields.

@@ -72,4 +72,22 @@ class WidgetLayoutTest {
         // Without a limit nothing changes.
         assertEquals(false, WidgetLayout.usage(400f, 1f, hasTokens = true, hasWeek = true, hasTask = false).limit)
     }
+
+    // The Needs you widget: rows of a title and a state under the count.
+
+    @Test
+    fun `the Needs you widget shows the rows that fit, at most the ones it has`() {
+        // Two cells tall: the count and one row; an 80dp widget only the count.
+        assertEquals(1, WidgetLayout.needsYou(110f, 1f, items = 3))
+        assertEquals(0, WidgetLayout.needsYou(80f, 1f, items = 3))
+        // The phone's 4x2: all three.
+        assertEquals(3, WidgetLayout.needsYou(188f, 1f, items = 3))
+        assertEquals(2, WidgetLayout.needsYou(400f, 1f, items = 2))
+        assertEquals(0, WidgetLayout.needsYou(400f, 1f, items = 0))
+    }
+
+    @Test
+    fun `larger text gets fewer Needs you rows rather than cut ones`() {
+        assertEquals(2, WidgetLayout.needsYou(188f, 1.3f, items = 3))
+    }
 }

@@ -83,6 +83,8 @@ internal object AppNavigation {
                 home(backStack)
                 focusAsk()
             }
+            // Needs you is on home: back to it, without the ask bar's keyboard.
+            LaunchActions.NEEDS_YOU -> home(backStack)
             LaunchActions.WORKSPACE -> openOnce(backStack, WorkspaceRoute())
             LaunchActions.INSIGHTS -> openOnce(backStack, AnalyticsRoute)
             LaunchActions.USAGE_LIMITS -> openOnce(backStack, UsageLimitsRoute)
