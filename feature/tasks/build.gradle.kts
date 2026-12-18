@@ -7,5 +7,6 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.agent)
     implementation(libs.androidx.activity.compose)
 }

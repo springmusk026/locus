@@ -35,8 +35,8 @@ class AndroidImagePreparer @Inject constructor() : ImagePreparer {
         val turned = orientation in TURNED
         val sourceWidth = if (turned) bounds.outHeight else bounds.outWidth
         val sourceHeight = if (turned) bounds.outWidth else bounds.outHeight
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= ImageFiles.MAX_EDGE) sample *= 2
+        // At least MAX_EDGE once decoded, so the scale below loses nothing to the subsampling.
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight, ImageFiles.MAX_EDGE, SampleRounding.KEEP_DETAIL)
         val decoded = try {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         } catch (_: OutOfMemoryError) {
