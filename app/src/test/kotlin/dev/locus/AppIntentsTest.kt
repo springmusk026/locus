@@ -164,4 +164,37 @@ class AppIntentsTest {
         AppIntents.handle(dev.locus.widget.NeedsYouIntents.item(context, null), backStack, context, share) {}
         assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList())
     }
+
+    private val fromHistory = Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+
+    @Test
+    fun `an intent replayed from Recents opens nothing`() = withShare { share ->
+        val backStack = stack(ConversationsRoute)
+        val intent = Intent(LaunchActions.VOICE).addFlags(fromHistory)
+        AppIntents.handle(intent, backStack, context, share) {}
+        runCurrent()
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList())
+        assertTrue(backStack.none { it is ChatRoute && it.voice })
+        assertNull(intent.action)
+    }
+
+    @Test
+    fun `the voice shortcut without the history flag opens a voice chat`() = withShare { share ->
+        val backStack = stack(ConversationsRoute)
+        AppIntents.handle(Intent(LaunchActions.VOICE), backStack, context, share) {}
+        withContext(Dispatchers.Default) { withTimeout(10_000) { while (backStack.size < 2) delay(10) } }
+        assertTrue((backStack.last() as ChatRoute).voice)
+    }
+
+    @Test
+    fun `a notification link replayed from Recents opens nothing`() = withShare { share ->
+        val backStack = stack(ConversationsRoute)
+        val intent = OpenChatLink.attach(context, Intent(Intent.ACTION_MAIN), "a").addFlags(fromHistory)
+        AppIntents.handle(intent, backStack, context, share) {}
+        runCurrent()
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList())
+        assertNull(OpenChatLink.chatId(context, intent))
+    }
 }

@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -280,6 +279,7 @@ fun ConversationsRoute(
             onImportChats = { settingsLinks?.open(SettingsDestination.ImportChats) ?: onOpenSettings() },
             onDismissImport = viewModel::dismissImportOffer,
             onSetLocked = { row, locked -> locker.toggle(row.conversation.id, locked, row.redacted) },
+            homeShortcut = rememberHomeShortcut(),
         ),
     )
 }
@@ -326,6 +326,8 @@ internal class HomeActions(
     val onSaveExport: (suspend (name: String, file: java.io.File) -> String)? = null,
     /** Of these chats, those an export may still hand on now (a lock may have come on while the files were made). */
     val exportable: (Collection<String>) -> Set<String> = { it.toSet() },
+    /** A chat's "Add to home screen" (docs/design/android-bridge.md); null where it isn't offered. */
+    val homeShortcut: HomeShortcut? = null,
 )
 
 /** The All chats filter value for chats outside any project. */
@@ -414,6 +416,7 @@ internal fun ConversationsScreen(
         lockAvailable = ready?.chatLockAvailable == true,
         // Home's menu: All chats opens with this chat selected.
         select = { row -> selected = setOf(row.conversation.id); focusSearch = false; allChats = true },
+        homeShortcut = actions.homeShortcut,
         openId = openChatId,
     )
     val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
@@ -541,22 +544,6 @@ internal fun ConversationsScreen(
         }
     }
 }
-
-private class RowActions(
-    val open: (ConversationRow) -> Unit,
-    /** A search result: open the chat at its matching message. */
-    val openAt: (ConversationRow, String) -> Unit,
-    val pin: (ConversationRow) -> Unit,
-    val rename: (ConversationRow) -> Unit,
-    val delete: (ConversationRow) -> Unit,
-    val lock: (ConversationRow) -> Unit = {},
-    /** The phone has a screen lock, so "Lock chat" is offered. */
-    val lockAvailable: Boolean = false,
-    /** "Select" in a row's menu: All chats with this chat selected (on home, where long-press opens the menu). */
-    val select: ((ConversationRow) -> Unit)? = null,
-    /** The chat open beside home in two panes, whose row shows as selected; null one screen at a time. */
-    val openId: String? = null,
-)
 
 /** All chats' selection (docs/design/chat-selection.md): the ids, and what the selection bar's actions do with the rows. */
 internal class ChatsSelection(
@@ -985,26 +972,7 @@ private fun ConversationRowItem(
             },
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.align(Alignment.TopEnd)) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (row.conversation.pinned) R.string.chat_home_unpin else R.string.chat_home_pin)) },
-                leadingIcon = { Icon(LocusIcons.Pin, null) },
-                onClick = { menu = false; actions.pin(row) },
-            )
-            // A hidden chat's name isn't shown, so it can't be edited until it's unlocked.
-            if (!row.redacted) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_home_rename)) }, leadingIcon = { Icon(LocusIcons.Note, null) }, onClick = { menu = false; actions.rename(row) })
-            }
-            if (actions.lockAvailable || row.locked) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (row.locked) R.string.chat_lock_remove else R.string.chat_lock_add)) },
-                    leadingIcon = { Icon(LocusIcons.Lock, null) },
-                    onClick = { menu = false; actions.lock(row) },
-                )
-            }
-            actions.select?.let { select ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_select_action)) }, leadingIcon = { Icon(LocusIcons.Check, null) }, onClick = { menu = false; select(row) })
-            }
-            DropdownMenuItem(text = { Text(stringResource(R.string.chat_home_delete)) }, leadingIcon = { Icon(LocusIcons.Trash, null) }, onClick = { menu = false; actions.delete(row) })
+            ChatRowMenuItems(row, actions, close = { menu = false })
         }
     }
 }

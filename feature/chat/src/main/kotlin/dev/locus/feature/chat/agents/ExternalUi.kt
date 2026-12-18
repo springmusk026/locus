@@ -113,7 +113,10 @@ internal fun ExternalTopBar(
                     // Shared during a turn, the reply being written goes too (its text is in the stream, not in [state]).
                     ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, itemsNow = { exportItems(state.transcript.items, streaming()) })
                 }
-                ChatMenu(state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true }) { ui.confirmDelete = true }
+                ChatMenu(
+                    state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true },
+                    addToHome = chrome.addToHome,
+                ) { ui.confirmDelete = true }
             }
         },
         below = {
@@ -161,9 +164,16 @@ private fun AgentLine(header: ExternalChatHeader, maxLines: Int, modifier: Modif
     }
 }
 
-/** The top bar's menu: the agent's earlier sessions (when it lists them), Reconnect and Delete. */
+/** The top bar's menu: the agent's earlier sessions (when it lists them), Reconnect, Add to home screen and Delete. */
 @Composable
-private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onSessions: (() -> Unit)?, onDelete: () -> Unit) {
+private fun ChatMenu(
+    connecting: Boolean,
+    onReconnect: () -> Unit,
+    onSessions: (() -> Unit)?,
+    /** The "Add to home screen" entry, given the menu's close; null where it isn't offered. */
+    addToHome: (@Composable (close: () -> Unit) -> Unit)? = null,
+    onDelete: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.external_more)) }
@@ -176,6 +186,7 @@ private fun ChatMenu(connecting: Boolean, onReconnect: () -> Unit, onSessions: (
                 enabled = !connecting,
                 onClick = { menu = false; onReconnect() },
             )
+            addToHome?.invoke { menu = false }
             DropdownMenuItem(text = { Text(stringResource(R.string.external_delete)) }, onClick = { menu = false; onDelete() })
         }
     }

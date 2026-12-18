@@ -644,4 +644,57 @@ Java_dev_locus_core_ondevice_gguf_LlamaNative_nativeGenerate(
     return nullptr;
 }
 
+// Saves sequence 0's KV cache with the tokens it holds (Session::cached) to path, for the chat to be read back
+// when it's opened again (docs/design/llamacpp.md, "KV cache across reopen"). Returns the bytes written, 0 on
+// failure; the session is unchanged either way. Called under the same Kotlin lock as generate.
+JNIEXPORT jlong JNICALL
+Java_dev_locus_core_ondevice_gguf_LlamaNative_nativeSaveState(JNIEnv * env, jclass, jlong handle, jstring jpath) {
+    auto * s = reinterpret_cast<Session *>(handle);
+    if (s == nullptr || s->ctx == nullptr || s->cached.empty()) return 0;
+    try {
+        const std::string path = from_jstring(env, jpath);
+        if (path.empty()) return 0;
+        const size_t written = llama_state_seq_save_file(s->ctx, path.c_str(), 0, s->cached.data(), s->cached.size());
+        return static_cast<jlong>(written);
+    } catch (...) {
+        return 0;
+    }
+}
+
+// Replaces sequence 0's KV cache with a saved state and makes its tokens Session::cached, so the next generate
+// reuses whatever prefix of them matches its prompt and drops the rest. On any failure the sequence and
+// Session::cached are cleared and false is returned: the next generate then reads the whole prompt, never a
+// half-loaded cache. Called under the same Kotlin lock as generate.
+JNIEXPORT jboolean JNICALL
+Java_dev_locus_core_ondevice_gguf_LlamaNative_nativeLoadState(JNIEnv * env, jclass, jlong handle, jstring jpath, jint max_tokens) {
+    auto * s = reinterpret_cast<Session *>(handle);
+    if (s == nullptr || s->ctx == nullptr) return JNI_FALSE;
+    llama_memory_t mem = llama_get_memory(s->ctx);
+    try {
+        const std::string path = from_jstring(env, jpath);
+        const int n_ctx = static_cast<int>(llama_n_ctx(s->ctx));
+        const int capacity = std::min(static_cast<int>(max_tokens), n_ctx);
+        // What the cache held is replaced; cleared first so nothing of it is left if the read fails halfway.
+        llama_memory_seq_rm(mem, 0, -1, -1);
+        s->cached.clear();
+        if (!path.empty() && capacity > 0) {
+            std::vector<llama_token> tokens(static_cast<size_t>(capacity));
+            size_t n_tokens = 0;
+            const size_t read = llama_state_seq_load_file(s->ctx, path.c_str(), 0, tokens.data(), tokens.size(), &n_tokens);
+            // The cache must hold exactly positions 0 .. n_tokens-1, as generate's prefix check assumes.
+            if (read > 0 && n_tokens > 0 && n_tokens < static_cast<size_t>(n_ctx) &&
+                llama_memory_seq_pos_max(mem, 0) == static_cast<llama_pos>(n_tokens) - 1) {
+                tokens.resize(n_tokens);
+                s->cached = std::move(tokens);
+                return JNI_TRUE;
+            }
+        }
+    } catch (...) {
+        // Falls through to the clean cache below.
+    }
+    llama_memory_clear(mem, true);
+    s->cached.clear();
+    return JNI_FALSE;
+}
+
 } // extern "C"

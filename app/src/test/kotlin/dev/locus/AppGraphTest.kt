@@ -92,8 +92,12 @@ class AppGraphTest {
     fun `an automation request that doesn't parse is refused at once`() {
         // START_CHAT without its prompt: refused before anything is shown or run.
         val intent = Intent(AutomationContract.ACTION_START_CHAT)
-        val activity = Robolectric.buildActivity(AutomationActivity::class.java, intent).setup().get()
-        assertTrue(activity.isFinishing)
+        val controller = Robolectric.buildActivity(AutomationActivity::class.java, intent)
+        try {
+            assertTrue(controller.setup().get().isFinishing)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test
@@ -108,22 +112,27 @@ class AppGraphTest {
     fun `returning from an IntentSender screen doesn't lock Locus`() {
         // Google Play's update screens launch through StartIntentSenderForResult, which reaches
         // startIntentSenderForResult, not startActivityForResult (docs/design/app-lock.md).
-        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
-        val lock = appLock.get()
-        activity.appLock = lock
-        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val sender = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
-        val launcher = activity.activityResultRegistry.register("play-update", ActivityResultContracts.StartIntentSenderForResult()) {}
-        assertTrue(!lock.expectingReturn)
-        launcher.launch(IntentSenderRequest.Builder(sender).build())
-        assertTrue(lock.expectingReturn, "the launch went through startIntentSenderForResult")
+        val controller = Robolectric.buildActivity(MainActivity::class.java)
+        try {
+            val activity = controller.get()
+            val lock = appLock.get()
+            activity.appLock = lock
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            val sender = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
+            val launcher = activity.activityResultRegistry.register("play-update", ActivityResultContracts.StartIntentSenderForResult()) {}
+            assertTrue(!lock.expectingReturn)
+            launcher.launch(IntentSenderRequest.Builder(sender).build())
+            assertTrue(lock.expectingReturn, "the launch went through startIntentSenderForResult")
 
-        // Lock after "immediately": the trip to Play's screen and back keeps Locus open.
-        val unlocked = LockSession(unlocked = true, expectingReturn = lock.expectingReturn)
-        val away = LockSessions.background(unlocked, now = 1_000)
-        val back = LockSessions.foreground(away, now = 4_000, lockAfterMinutes = 0)
-        assertTrue(back.unlocked, "still open after Play's screen")
-        // Without the override it would have locked.
-        assertFalse(LockSessions.foreground(LockSessions.background(LockSession(unlocked = true), 1_000), 4_000, 0).unlocked)
+            // Lock after "immediately": the trip to Play's screen and back keeps Locus open.
+            val unlocked = LockSession(unlocked = true, expectingReturn = lock.expectingReturn)
+            val away = LockSessions.background(unlocked, now = 1_000)
+            val back = LockSessions.foreground(away, now = 4_000, lockAfterMinutes = 0)
+            assertTrue(back.unlocked, "still open after Play's screen")
+            // Without the override it would have locked.
+            assertFalse(LockSessions.foreground(LockSessions.background(LockSession(unlocked = true), 1_000), 4_000, 0).unlocked)
+        } finally {
+            controller.destroy()
+        }
     }
 }

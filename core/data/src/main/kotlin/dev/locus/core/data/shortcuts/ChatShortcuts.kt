@@ -2,19 +2,18 @@ package dev.locus.core.data.shortcuts
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.R
-import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
-import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.lock.AppLock
-import dev.locus.core.model.AppLockSettings
+import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -23,68 +22,26 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * One chat as a launcher shortcut, and a Direct Share target when [shareable]: an external agent's chat isn't
- * one (a share lands in Locus's composer as a draft; docs/design/unified-agent-chats.md).
- */
-data class ChatShortcut(val id: String, val conversationId: String, val title: String, val pinned: Boolean, val rank: Int, val shareable: Boolean = true)
+/** How asking the launcher to put a chat on the home screen went ([ChatShortcuts.requestPin]). */
+enum class PinRequest {
+    /** The launcher shows its own dialog, which confirms. */
+    ASKED,
 
-/**
- * Which chats become shortcuts (docs/design/android-bridge.md): pinned chats first, then the most
- * recent, at most [max]; never helpers, temporary chats or scheduled runs. External-agent chats are shortcuts
- * (opened through the chat route's gate) but not share targets. Pure, so it is tested on the JVM.
- */
-object ChatShortcutPlan {
-    /** Most launchers show four shortcuts in an app's menu, and the static ones take three. */
-    const val DEFAULT_MAX = 4
+    /** This launcher can't take shortcuts. */
+    UNSUPPORTED,
 
-    const val PREFIX = "chat:"
+    /** Not a chat that can be a shortcut ([ChatShortcutPlan.pinnable]), or it's gone. */
+    NOT_OFFERED,
 
-    /** The share-target category in res/xml/shortcuts.xml (app). */
-    const val SHARE_CATEGORY = "dev.locus.category.SHARE_TO_CHAT"
-
-    fun idOf(conversationId: String) = PREFIX + conversationId
-
-    /** The chat a shortcut id (from a share's EXTRA_SHORTCUT_ID) names, or null for any other id. */
-    fun chatOf(shortcutId: String?): String? = shortcutId?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.takeIf { it.isNotBlank() }
-
-    /**
-     * [lock]: with Lock Locus on there are no chat shortcuts (the launcher and the share sheet would show
-     * chat titles to anyone holding the phone), and a locked chat is never one (docs/design/app-lock.md).
-     * Imported archives are read-only: a shortcut or share target into one would have nowhere to type.
-     */
-    fun plan(chats: List<Conversation>, max: Int = DEFAULT_MAX, lock: AppLockSettings = AppLockSettings()): List<ChatShortcut> {
-        if (max <= 0 || lock.enabled) return emptyList()
-        val eligible = chats.filter { c ->
-            (!c.hidden || c.external) && c.parentConversationId == null && !c.title.startsWith("Scheduled: ") && c.id !in lock.lockedChats &&
-                !dev.locus.core.model.ImportedChats.isImported(c.id)
-        }
-        val (pinned, rest) = eligible.partition { it.pinned }
-        return (pinned.sortedByDescending { it.updatedAt } + rest.sortedByDescending { it.updatedAt })
-            .take(max)
-            .mapIndexed { rank, c -> ChatShortcut(idOf(c.id), c.id, c.title.ifBlank { "Chat" }.take(MAX_LABEL), c.pinned, rank, shareable = !c.external) }
-    }
-
-    /**
-     * The chat a share's EXTRA_SHORTCUT_ID names, only when that chat is one of Locus's Direct Share
-     * targets right now ([plan]); null otherwise. Any app can put any shortcut id on a share, and Android
-     * doesn't say who sent it (the share sheet starts Locus on the sharing app's behalf), so an id is
-     * trusted only as far as it names a target the share sheet could have offered: never a locked,
-     * hidden, imported, helper, external-agent or older chat, and nothing with Lock Locus on.
-     */
-    fun shareTarget(shortcutId: String?, plan: List<ChatShortcut>): String? =
-        chatOf(shortcutId)?.takeIf { id -> plan.any { it.conversationId == id && it.shareable } }
-
-    /** Ids published before and no longer in [now]: removed, long-lived copies included, so a deleted chat leaves no shortcut. */
-    fun removed(before: Set<String>, now: List<ChatShortcut>): Set<String> = before.filter { it.startsWith(PREFIX) }.toSet() - now.map { it.id }.toSet()
-
-    private const val MAX_LABEL = 40
+    /** The launcher refused, or Android threw. */
+    FAILED,
 }
 
 /**
  * Keeps the launcher's chat shortcuts in step with the chat list: dynamic shortcuts for pinned and
  * recent chats, each also a Direct Share target (sharing to one lands in that chat), long-lived so the
- * share sheet can rank them. Started once from the app's startup.
+ * share sheet can rank them; and the chats the user put on the home screen ([requestPin]), whose labels
+ * follow the locks and which are disabled once their chat is deleted. Started once from the app's startup.
  */
 @Singleton
 class ChatShortcuts @Inject constructor(
@@ -95,22 +52,33 @@ class ChatShortcuts @Inject constructor(
 ) {
     @Volatile private var published: Set<String> = emptySet()
 
+    @Volatile private var publishedPlan: List<ChatShortcut>? = null
+
+    /** The dynamic shortcuts and what each chat on the home screen should say, as one change. */
+    private data class Wanted(val plan: List<ChatShortcut>, val labels: Map<String, String>)
+
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     fun start() {
         scope.launch {
             val max = maxChats()
+            val generic = context.getString(R.string.data_shortcut_chat_generic)
             // Waits for the lock's settings, so a locked chat is never published while they load.
             // The user's listed chats, agent chats included (docs/design/unified-agent-chats.md).
-            kotlinx.coroutines.flow.combine(conversations.listed, appLock.status.filterNotNull()) { chats, lock -> ChatShortcutPlan.plan(chats, max, lock.settings) }
+            combine(conversations.listed, appLock.status.filterNotNull()) { chats, lock ->
+                Wanted(ChatShortcutPlan.plan(chats, max, lock.settings), ChatShortcutPlan.labels(chats, lock.settings, generic))
+            }
                 .distinctUntilChanged()
                 .debounce(1_000)
-                .collect { plan ->
-                    try {
-                        publish(plan)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Rate-limited or refused by the launcher: the next change tries again.
+                .collectLatest { wanted ->
+                    // Rate-limited or refused by the launcher: the next change tries again.
+                    tryOnce { if (wanted.plan != publishedPlan) publish(wanted.plan) }
+                    // After publishing: a pinned shortcut sharing a dynamic one's id has just taken its label. Android
+                    // refuses updates while Locus is rate-limited in the background, and a title must not stay on the
+                    // home screen until the next change, so a refused sync is tried again (a newer change replaces it).
+                    var wait = SYNC_RETRY_MS
+                    while (!trySync { syncPinned(wanted.labels, generic) }) {
+                        delay(wait)
+                        wait = (wait * 2).coerceAtMost(SYNC_RETRY_MAX_MS)
                     }
                 }
         }
@@ -127,21 +95,53 @@ class ChatShortcuts @Inject constructor(
         return ChatShortcutPlan.shareTarget(shortcutId, ChatShortcutPlan.plan(conversations.listed.first(), maxChats(), lock))
     }
 
+    /** Whether the launcher takes shortcuts on the home screen ("Add to home screen"). */
+    fun canPin(): Boolean = runCatching { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }.getOrDefault(false)
+
+    /**
+     * Asks the launcher to put [conversationId] on the home screen, under the dynamic shortcut's id so the two are one
+     * shortcut, labelled by [ChatShortcutPlan.label]: a locked chat, or any chat with Lock Locus on, is "Locus chat".
+     * The shortcut opens the chat as a notification does, through the app lock and the chat's lock.
+     */
+    suspend fun requestPin(conversationId: String): PinRequest {
+        val chat = conversations.get(conversationId)?.takeIf(ChatShortcutPlan::pinnable)
+        val launch = chatShortcutLaunch(context)
+        return when {
+            !canPin() -> PinRequest.UNSUPPORTED
+            chat == null -> PinRequest.NOT_OFFERED
+            launch == null -> PinRequest.FAILED
+            ask(chat, launch) -> PinRequest.ASKED
+            else -> PinRequest.FAILED
+        }
+    }
+
+    /** The launcher's own dialog for [chat]; false if it refused. */
+    private suspend fun ask(chat: Conversation, launch: Intent): Boolean {
+        val lock = appLock.status.filterNotNull().first().settings
+        val label = ChatShortcutPlan.label(chat, lock, context.getString(R.string.data_shortcut_chat_generic))
+        val info = chatShortcutBuilder(context, launch, ChatShortcutPlan.idOf(chat.id), chat.id, label).setIcon(chatShortcutIcon(context, chat.pinned)).build()
+        return try {
+            ShortcutManagerCompat.requestPinShortcut(context, info, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // IllegalStateException while Locus isn't in the foreground, or the launcher's process failing.
+            false
+        }
+    }
+
     private fun maxChats(): Int =
         runCatching { ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) }.getOrDefault(ChatShortcutPlan.DEFAULT_MAX)
             .let { (it - STATIC_COUNT).coerceIn(0, ChatShortcutPlan.DEFAULT_MAX) }
 
     private fun publish(plan: List<ChatShortcut>) {
         val gone = ChatShortcutPlan.removed(published + ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }, plan)
+        // Dynamic and cached copies only: a shortcut on the home screen stays, and syncPinned keeps it right.
         if (gone.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, gone.toList())
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        val launch = chatShortcutLaunch(context) ?: return
         val shortcuts = plan.map { s ->
-            val intent = OpenChatLink.attach(context, Intent(launch).setAction(Intent.ACTION_VIEW).setFlags(0), s.conversationId)
-            ShortcutInfoCompat.Builder(context, s.id)
-                .setShortLabel(s.title)
-                .setLongLabel(s.title)
-                .setIcon(IconCompat.createWithResource(context, if (s.pinned) R.drawable.ic_shortcut_pinned_chat else R.drawable.ic_shortcut_chat))
-                .setIntent(intent)
+            chatShortcutBuilder(context, launch, s.id, s.conversationId, s.title)
+                .setIcon(chatShortcutIcon(context, s.pinned))
                 .setRank(s.rank)
                 .setLongLived(true)
                 .apply { if (s.shareable) setCategories(setOf(ChatShortcutPlan.SHARE_CATEGORY)) }
@@ -149,9 +149,60 @@ class ChatShortcuts @Inject constructor(
         }
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
         published = plan.map { it.id }.toSet()
+        publishedPlan = plan
+    }
+
+    /**
+     * Applies [PinnedChatSync] to the chats on the home screen. [labels]: by chat id, [ChatShortcutPlan.labels].
+     * False when Android refused an update (rate-limited), to be tried again.
+     */
+    private suspend fun syncPinned(labels: Map<String, String>, generic: String): Boolean {
+        val changes = pinnedChanges(labels, generic)
+        val launch = chatShortcutLaunch(context)
+        if (changes.isEmpty || launch == null) return true
+        fun infos(labelled: Map<String, String>) = labelled.mapNotNull { (id, label) ->
+            ChatShortcutPlan.chatOf(id)?.let { chat -> chatShortcutBuilder(context, launch, id, chat, label).build() }
+        }
+        if (changes.enable.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, infos(changes.enable.associateWith { changes.relabel[it] ?: generic }))
+        val updated = changes.relabel.isEmpty() || ShortcutManagerCompat.updateShortcuts(context, infos(changes.relabel))
+        if (changes.disable.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(context, changes.disable, context.getString(R.string.data_shortcut_chat_deleted))
+        return updated
+    }
+
+    private suspend fun pinnedChanges(labels: Map<String, String>, generic: String): PinnedChatSync.Changes {
+        val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .filter { ChatShortcutPlan.chatOf(it.id) != null }
+            .map { PinnedShortcut(it.id, it.shortLabel.toString(), it.isEnabled) }
+        if (pinned.isEmpty()) return PinnedChatSync.Changes()
+        // Not among the listed chats: deleted, unless the database still has it.
+        val gone = pinned.mapNotNull { ChatShortcutPlan.chatOf(it.id) }.filter { it !in labels && conversations.get(it) == null }.toSet()
+        return PinnedChatSync.decide(pinned, labels, gone, generic)
+    }
+
+    private inline fun tryOnce(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Left for the next change.
+        }
+    }
+
+    /** [block]'s result; false when it threw, so it is tried again. */
+    private inline fun trySync(block: () -> Boolean): Boolean = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     private companion object {
+        /** First wait before a refused pinned-shortcut update is tried again; doubles up to [SYNC_RETRY_MAX_MS]. */
+        const val SYNC_RETRY_MS = 5_000L
+        const val SYNC_RETRY_MAX_MS = 300_000L
+
         /** New chat, Voice and Workspace (res/xml/shortcuts.xml). */
         const val STATIC_COUNT = 3
     }
