@@ -81,6 +81,17 @@ Opening a locked chat already needs authentication ([app lock](app-lock.md)). Pu
 
 Published content is the user's own choice, so publishing has no taint implications and nothing published is read back into any chat. Tool results stay opt-in, off by default, because they hold what tools read, which may include other people's content.
 
+## Share one reply
+
+A reply's More menu has Share as Markdown and Share as image (both greyed for a blank reply). They are on every reply that has the menu, an imported agent's too.
+
+- **Markdown.** The stored reply, redacted with the same token rules as Share chat (`ChatExport.redactTokens`) and trimmed, goes to the system chooser as `text/markdown`, with a `text/plain` alternate so apps that only take plain text are listed. Nothing is sent until the user picks an app. Text the vault already scrubbed stays scrubbed.
+- **Image.** A sheet previews a card: the reply drawn by the chat's own Markdown renderer, typography and colours, on the theme's opaque background, then a hairline and a "Shared from Locus" footer. The preview is recorded into a graphics layer as it draws, and Share writes that layer as a PNG.
+- **Skipped images.** The picture never fetches anything: an image in the reply (`![](…)` or `<img>`, remote, data or file) becomes an italic "Image not included" line, with the alt text when there is one. Images inside code fences are left as written.
+- **Still picture.** Code wraps instead of scrolling and has no copy button. Tables fill the card's width with tighter cells that wrap rather than end in "…". Mermaid and artifact fences show their source, since a web view can't be captured. Maths is typeset as in the chat.
+- **Limits.** A reply over 12,000 characters is not composed. A card taller than 8,192 px, or over 16 million pixels (a wide tablet sheet), is dropped once laid out, and the state is kept so it doesn't flicker. Either way the sheet says so and its action becomes Share as Markdown. If the picture can't be made (out of memory, a write error) the sheet stays open, says so, and offers Share as Markdown too.
+- **Files.** The PNG goes to `cache/exports` as "Locus reply yyyy-MM-dd HHmmss.png" and is shared through the exports FileProvider. Files there older than an hour are deleted whenever one is written (`exportsDir`, shared with Share chat).
+
 ## Not done
 
 - A page per artifact from a sent `.html` file publishes only that file, not files it links to next to it in the workspace.

@@ -1177,6 +1177,16 @@
     <string name="chat_share_save">Salvar no espaço de trabalho</string>
     <string name="chat_share_no_app">Nenhum app aqui pode receber um arquivo %1$s.</string>
     <string name="chat_share_no_app_picture">Nenhum app aqui pode receber uma imagem.</string>
+    <string name="chat_share_reply_markdown">Compartilhar como Markdown</string>
+    <string name="chat_share_reply_image">Compartilhar como imagem</string>
+    <string name="chat_share_reply_image_note">Uma imagem desta resposta. Nada sai do seu celular até você escolher um app.</string>
+    <string name="chat_share_reply_share">Compartilhar</string>
+    <string name="chat_share_reply_too_long">Resposta longa: alta demais para uma imagem. Compartilhe como Markdown.</string>
+    <string name="chat_share_reply_failed">Não foi possível criar a imagem.</string>
+    <string name="chat_share_reply_failed_note">Não foi possível criar a imagem. Compartilhe como Markdown.</string>
+    <string name="chat_share_reply_footer">Compartilhado do Locus</string>
+    <string name="chat_share_reply_image_skipped">Imagem não incluída</string>
+    <string name="chat_share_reply_image_skipped_alt">Imagem não incluída: %1$s</string>
     <string name="chat_side_title">Pergunta paralela</string>
     <string name="chat_side_caption_running">Não entra no chat. A tarefa continua.</string>
     <string name="chat_side_caption">Não entra no chat.</string>

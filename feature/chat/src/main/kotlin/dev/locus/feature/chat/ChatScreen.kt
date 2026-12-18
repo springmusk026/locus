@@ -2330,6 +2330,8 @@ private fun AssistantText(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val copied = rememberCopyFeedback()
     var menu by remember { mutableStateOf(false) }
+    // Here rather than in the menu, whose content is disposed when it closes.
+    var shareImage by rememberSaveable { mutableStateOf(false) }
     var showReceipt by rememberSaveable { mutableStateOf(false) }
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     // Compact buttons, pulled left so the first icon lines up with the reply's text.
@@ -2390,6 +2392,7 @@ private fun AssistantText(
                         leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
                         onClick = { menu = false; onReadAloud() },
                     )
+                    ShareReplyMenuItems(text, close = { menu = false }, onImage = { shareImage = true })
                     if (!archive) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
                         historyMenu { menu = false }
@@ -2430,6 +2433,7 @@ private fun AssistantText(
         ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
     }
     if (showDetails && receipt == null && details.isNotEmpty()) ReplyDetailsSheet(details, onDismiss = { showDetails = false })
+    if (shareImage) ShareReplyImageSheet(text, onDismiss = { shareImage = false })
 }
 
 

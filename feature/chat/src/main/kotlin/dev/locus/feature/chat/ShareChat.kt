@@ -149,10 +149,7 @@ internal suspend fun exportFile(
 ): File =
     withContext(Dispatchers.IO) {
         val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier))
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-        dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
-        val file = File(dir, name)
+        val file = File(exportsDir(context), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
             ExportFormat.Pdf -> file.outputStream().use { ChatPdf.write(markdown, it) }
@@ -212,12 +209,25 @@ private fun share(context: Context, file: File, format: ExportFormat, title: Str
     }
 }
 
+/** The cache/exports folder, made if needed, with exports older than an hour cleared out of it. */
+internal fun exportsDir(context: Context): File {
+    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+    dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
+    return dir
+}
+
 /** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports. */
 internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback) {
     val file = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
     }
+    sharePng(context, file, feedback)
+}
+
+/** Offers a PNG from cache/exports to the share sheet, through the exports FileProvider. */
+internal fun sharePng(context: Context, file: File, feedback: LocusFeedback) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
     val send = Intent(Intent.ACTION_SEND).setType("image/png")
         .putExtra(Intent.EXTRA_STREAM, uri)
