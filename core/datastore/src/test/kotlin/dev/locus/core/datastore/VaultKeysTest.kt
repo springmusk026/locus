@@ -3,10 +3,13 @@ package dev.locus.core.datastore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.tink.AeadSerializer
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.InsecureSecretKeyAccess
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.RegistryConfiguration
+import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.subtle.Hex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -75,15 +78,17 @@ class VaultKeysTest {
             return dataKeys.getValue(id)
         }
 
+        val keysetPrefs = object : KeysetPrefs {
+            override fun get(name: String) = prefs[name]
+            override fun edit(changes: Map<String, String?>): Boolean {
+                changes.forEach { (k, v) -> if (v == null) prefs.remove(k) else prefs[k] = v }
+                return true
+            }
+        }
+
         /** A new process: a fresh VaultKeys over the same storage. */
-        fun start() = VaultKeys(
-            prefs = object : KeysetPrefs {
-                override fun get(name: String) = prefs[name]
-                override fun edit(changes: Map<String, String?>): Boolean {
-                    changes.forEach { (k, v) -> if (v == null) prefs.remove(k) else prefs[k] = v }
-                    return true
-                }
-            },
+        fun start(openKeyset: (String, String) -> Aead = ::open) = VaultKeys(
+            prefs = keysetPrefs,
             masterKeys = object : MasterKeys {
                 override fun exists(alias: String) = alias in keystore
                 override fun delete(alias: String) {
@@ -91,7 +96,7 @@ class VaultKeysTest {
                     deletedAliases += alias
                 }
             },
-            openKeyset = ::open,
+            openKeyset = openKeyset,
             vaultFile = vaultFile,
             userUnlocked = { unlocked },
             log = log,
@@ -299,6 +304,40 @@ class VaultKeysTest {
         val later = phone.start()
         later.ensureOpen()
         assertEquals(mapOf("provider:b" to "new"), phone.readVault(later))
+    }
+
+    @Test
+    fun `a keyset stored unencrypted offers the reset as permanent, and its set-aside copy is never opened`() {
+        val phone = Phone()
+        val plain = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM"))
+        phone.prefs[VaultKeys.KEYSET_NAME] = Hex.encode(TinkProtoKeysetFormat.serializeKeyset(plain, InsecureSecretKeyAccess.get()))
+        // The Keystore key is there, so only the unencrypted keyset makes it permanent.
+        phone.keystore[VaultKeys.DEFAULT_ALIAS] = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+        val built = mutableListOf<String>()
+        val managers = KeysetManagerFactory { name, alias ->
+            built += name
+            val aead = phone.open(name, alias)
+            object : KeysetManager {
+                override val usingKeystore = true
+                override fun aead() = aead
+            }
+        }
+        val open = { name: String, alias: String -> openKeystoreKeyset(phone.keysetPrefs, name, alias, managers) }
+
+        val keys = phone.start(open)
+        val state = keys.ensureOpen()
+        assertIs<VaultState.NeedsReset>(state)
+        assertTrue(state.permanent)
+        assertTrue(built.isEmpty())
+        assertFailsWith<VaultUnavailableException> { keys.aead() }
+
+        // The user's reset makes new keys; the unencrypted copy is never handed to Tink, now or at later starts.
+        assertEquals(VaultState.Ready, keys.reset())
+        assertEquals(VaultState.Ready, phone.start(open).ensureOpen())
+        assertEquals(listOf(VaultKeys.KEYSET_NAME, VaultKeys.KEYSET_NAME), built)
+        assertFalse(phone.log.entries().any { it.title == "Saved keys were recovered" })
+        // The unencrypted keyset isn't kept as a set-aside copy.
+        assertTrue(phone.prefs.keys.none { it.startsWith("${VaultKeys.KEYSET_NAME}.invalid.") })
     }
 
     @Test

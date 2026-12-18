@@ -120,6 +120,12 @@ cancelling the picker forgets the password. The old folder's grant is released o
   decrypt it, nothing is written
   (there is no unencrypted path), the status is "key lost", the user is notified, and Settings asks to re-enter the
   password. Saving a new one makes a new keyset and clears the error.
+- **No unencrypted key.** The keyset is opened through `openKeystoreKeyset` (docs/design/diagnostics.md, "An unusable
+  Keystore key"), so Locus never accepts Tink's cleartext fallback. A Keystore that can't make the key makes saving a
+  password fail with nothing kept (so automatic backups can't be turned on); a saved password whose keyset can't be
+  made again reads as "key lost", or "key store wasn't ready" while the Keystore key still exists. A
+  keyset an older version stored in cleartext is "key lost": the user enters the password again, which makes a new
+  keyset under the Keystore.
 
 ### Not done: Argon2id
 

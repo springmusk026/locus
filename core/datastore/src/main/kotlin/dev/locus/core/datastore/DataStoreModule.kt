@@ -10,11 +10,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStoreFile
-import com.google.crypto.tink.Aead
-import com.google.crypto.tink.KeyTemplates
-import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -88,28 +84,17 @@ internal object DataStoreModule {
     @Singleton
     fun vaultKeys(@ApplicationContext context: Context, log: DiagnosticsLog): VaultKeys {
         AeadConfig.register()
-        val prefs = context.getSharedPreferences(VaultKeys.KEYSET_PREFS, Context.MODE_PRIVATE)
+        val prefs = keysetPrefs(context.getSharedPreferences(VaultKeys.KEYSET_PREFS, Context.MODE_PRIVATE))
+        val managers = AndroidKeysetManagers(context, VaultKeys.KEYSET_PREFS)
         return VaultKeys(
-            prefs = object : KeysetPrefs {
-                override fun get(name: String): String? = prefs.getString(name, null)
-                override fun edit(changes: Map<String, String?>): Boolean = prefs.edit().apply {
-                    changes.forEach { (name, value) -> if (value == null) remove(name) else putString(name, value) }
-                }.commit()
-            },
+            prefs = prefs,
             masterKeys = object : MasterKeys {
                 override fun exists(alias: String): Boolean? =
                     runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(alias) }.getOrNull()
                 override fun delete(alias: String) = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
             },
-            openKeyset = { keysetName, alias ->
-                AndroidKeysetManager.Builder()
-                    .withSharedPref(context, keysetName, VaultKeys.KEYSET_PREFS)
-                    .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-                    .withMasterKeyUri("android-keystore://$alias")
-                    .build()
-                    .keysetHandle
-                    .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
-            },
+            // Never Tink's unencrypted fallback: a keyset stored unencrypted is lost, a Keystore that fails is retried.
+            openKeyset = { keysetName, alias -> openKeystoreKeyset(prefs, keysetName, alias, managers) },
             vaultFile = context.dataStoreFile(DataStoreFiles.SECRETS),
             userUnlocked = { context.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true },
             log = log,
