@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,6 +90,28 @@ internal fun AssistantMarkdown(text: String) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+    }
+}
+
+/**
+ * A reply for the picture Share as image makes: the chat's own renderer, typography and colours, without selection
+ * or links, and with [LocalStillPicture] set so nothing in it needs a scroll, a tap or a web view.
+ */
+@Composable
+internal fun ShareMarkdown(text: String) {
+    val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
+    val state = rememberMarkdownState(math.markdown, retainState = true, immediate = true)
+    CompositionLocalProvider(LocalStillPicture provides true) {
+        Markdown(
+            state,
+            typography = chatTypography(),
+            colors = chatColors(),
+            extendedSpans = inlineCodeChips(),
+            components = SavedChatComponents,
+            annotator = math.annotator,
+            inlineContent = math.inlineContent,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
