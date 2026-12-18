@@ -17,10 +17,13 @@ class DialogSourceTest {
     }
 
     @Test
-    fun blankAndSrcdocFramesBelongToThePage() {
-        assertEquals("bank.example" to false, DialogSource.of("about:blank", "https://bank.example/"))
-        assertEquals("bank.example" to false, DialogSource.of("about:srcdoc", "https://bank.example/"))
+    fun blankAndSrcdocFramesAreNeverNamedAsThePage() {
+        // An ad frame can make an about:blank child and call confirm() from it: its creator can't be told.
+        assertEquals("" to true, DialogSource.of("about:blank", "https://bank.example/"))
+        assertEquals("" to true, DialogSource.of("about:srcdoc", "https://bank.example/"))
         assertEquals("bank.example" to false, DialogSource.of(null, "https://bank.example/"))
+        // A tab whose own page is blank: that's the page itself.
+        assertEquals("" to false, DialogSource.of("about:blank", "about:blank"))
     }
 
     @Test

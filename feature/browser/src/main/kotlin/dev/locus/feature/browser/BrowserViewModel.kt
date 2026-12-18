@@ -251,7 +251,7 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
         browser.answerDialog(accept, text)
     }
 
-    fun dismissRefusedDownload() = viewModelScope.launch { browser.dismissRefusedDownload() }
+    fun dismissRefusedDownload(id: Long) = browser.dismissRefusedDownload(id)
 
     override fun onCleared() {
         // Leaving the browser gives it back: nobody is left to tap Hand back, and the agent shouldn't wait out the timeout.

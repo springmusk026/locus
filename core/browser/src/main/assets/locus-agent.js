@@ -20,6 +20,7 @@
   var LOGIN_SECRET = '__LOCUS_LOGIN_SECRET__';
   // Bytes of files being uploaded (fileStart/fileChunk/fileSet), private to this closure so the page can't read them.
   var uploads = {};
+  var nativePush = Array.prototype.push, nativeJoin = Array.prototype.join;
   // Natives captured before page scripts can replace them (when this runs at document start).
   var nativeStringify = JSON.stringify, nativeKeys = Object.keys, isArray = Array.isArray;
   // For saved logins (see "Saved logins" below): the form's real action even when a field is named
@@ -1357,7 +1358,7 @@
   L.fileStart = function (id) { uploads[id] = []; return { ok: true }; };
   L.fileChunk = function (id, part) {
     if (!uploads[id]) return { error: uploadLost };
-    uploads[id].push(part);
+    nativePush.call(uploads[id], part);
     return { ok: true };
   };
   // Forgets the bytes of an upload that failed or was abandoned.
@@ -1371,7 +1372,7 @@
     for (var k = 0; k < ids.length; k++) if (!uploads[ids[k]]) { L.fileDrop(ids); return { error: uploadLost }; }
     var dt = new DataTransfer();
     files.forEach(function (f) {
-      var b64 = uploads[f.id].join(''), bin = atob(b64), bytes = new Uint8Array(bin.length);
+      var b64 = nativeJoin.call(uploads[f.id], ''), bin = atob(b64), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       dt.items.add(new File([bytes], f.name, { type: f.type || 'application/octet-stream', lastModified: Date.now() }));
       delete uploads[f.id];

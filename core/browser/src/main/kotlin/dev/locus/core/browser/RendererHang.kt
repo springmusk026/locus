@@ -43,6 +43,6 @@ class RendererHang(private val limitMs: Long, private val clock: () -> Long) {
             !probeAnswered && !dialogOpen && ownRenderer
 
         /** How long a hang may last before the renderer is stopped. */
-        const val LIMIT_MS = 15_000L
+        const val LIMIT_MS = 30_000L
     }
 }
