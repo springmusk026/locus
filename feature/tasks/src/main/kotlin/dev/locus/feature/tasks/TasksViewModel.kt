@@ -213,8 +213,10 @@ data class TaskDraft(
 
 /**
  * [TaskDraft] as values a saved-state Bundle holds, so a half-written task survives a rotation, a theme
- * change or the process being stopped in the background ([TaskDraftSaver]). The access token is a secret
- * typed into the form and is kept like the rest (docs/design/design-system.md, "Secrets").
+ * change or the process being stopped in the background ([TaskDraftSaver]). The access token being typed is
+ * left out (saved as ""): the Bundle outlives the process, so a secret stays in memory only and the sheet
+ * keeps it across a rotation with `rememberTypedSecret` (docs/design/design-system.md, "Secrets in a form
+ * stay in memory"; #595). Whether one is saved already ([TaskDraft.hasToken]) is kept.
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
@@ -224,7 +226,7 @@ internal object TaskDraftState {
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
-        d.token, d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar,
+        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
