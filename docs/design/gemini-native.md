@@ -36,8 +36,10 @@ streams, so `generateContent` is never called.
   so type lists with null stay as they are) after refs are inlined. `parameters` takes only Gemini's OpenAPI subset,
   which is what `ProviderSchemas.gemini` rewrites to for the compatible endpoint; it isn't needed here.
 - `generationConfig.maxOutputTokens`, and `thinkingConfig` for models not known to lack thinking:
-  `includeThoughts: true`, plus `thinkingLevel` on Gemini 3 and 4 or `thinkingBudget` on 2.5 when the provider sets
-  an effort. Never both: Gemini 4 answers both with a 400. Levels are fitted to the guide's per-model table
+  `includeThoughts: true`, plus `thinkingLevel` on Gemini 3 and 4 or `thinkingBudget` on the models the guide's
+  budget table lists (2.5 Flash-Lite, Robotics-ER 1.6, the 2.5 Flash Live native audio preview) when the provider
+  sets an effort. The retired `gemini-2.5-pro` and `gemini-2.5-flash` route to `gemini-3.8-flash` and
+  `gemini-3.5-flash-lite` (models pages), so they get those models' levels: effort off on 2.5 Pro is `low`. Never both: Gemini 4 answers both with a 400. Levels are fitted to the guide's per-model table
   (`GeminiThinking`); a blank effort sends no level.
 - A 400 that refuses the level, `includeThoughts` or the output limit gets the request once more without it, and the
   refusal is remembered for half an hour (`RejectedFields`).
@@ -54,6 +56,9 @@ joined only while neither has a signature, and a part with a signature is kept e
 cache reads are `cachedContentTokenCount`, output is `candidatesTokenCount + thoughtsTokenCount` (thinking is billed
 as output), reasoning is `thoughtsTokenCount`. No cache writes are reported.
 
+Usage is reported to the agent once per request (`UsageSoFar` on the first `usageMetadata`), also when the reply then
+fails: the agent counts each report as a billed request.
+
 Endings: `STOP` ends the turn (tool use when it has calls); `MAX_TOKENS` and `CONTINUATION` are the output limit;
 `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII` and the other content filters, and a
 `promptFeedback.blockReason`, end as a refusal with the reason as its detail. `MALFORMED_FUNCTION_CALL` and
@@ -62,7 +67,10 @@ Endings: `STOP` ends the turn (tool use when it has calls); `MAX_TOKENS` and `CO
 
 ## Replay
 
-- A Gemini turn goes back as its stored parts, unchanged.
+- A Gemini turn goes back as its stored parts, unchanged, except that a first `functionCall` part without a
+  signature (Gemini 2.5 signs the first part of any type) gets `skip_thought_signature_validator`.
+- A Gemini turn sent to Gemini's OpenAI-compatible endpoint (a backup model, a switch mid-task) carries each call's
+  signature as `extra_content.google.thought_signature`, the dummy on an unsigned first call.
 - A turn from another format is rebuilt from its text and calls; its first call carries
   `skip_thought_signature_validator` (the guide's dummy for calls the API didn't write), or the signature Gemini's
   compatible endpoint returned for it.
@@ -74,7 +82,8 @@ Endings: `STOP` ends the turn (tool use when it has calls); `MAX_TOKENS` and `CO
 Through `httpError` like the other adapters: 429 `RESOURCE_EXHAUSTED` is a rate limit waiting `RetryInfo.retryDelay`
 (or `retry-after`), a per-day `QuotaFailure` is a quota; 402 is a billing limit; 401 and 403 are a refused key, and so
 is a 400 whose `ErrorInfo.reason` is `API_KEY_INVALID`; a 400 saying the input token count exceeds the maximum is a
-context overflow; 500, 503 and 504 are transient. An `error` object inside the stream is classified by its code.
+context overflow; 500, 503 and 504 are transient. The gRPC `status` is kept as the error code for 4xx only, so
+repeated 500s read as a likely request problem, as for other providers. An `error` object inside the stream is classified by its code.
 
 ## Not done
 

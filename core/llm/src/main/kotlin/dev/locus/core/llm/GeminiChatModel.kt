@@ -82,10 +82,8 @@ class GeminiChatModel(
         // "Parse the entire request until the finish_reason is returned" (thought signatures guide): a body
         // that ends without one was cut off (docs/design/stream-timeouts.md).
         if (!acc.finished) throw streamCutOff(config.name, "a finishReason")
-        acc.failure()?.let { failure ->
-            acc.usageSoFar()?.let { emit(ChatEvent.UsageSoFar(it)) }
-            throw failure
-        }
+        // The attempt's usage was reported once already (GeminiStream.handle): a second report would count as a second request.
+        acc.failure()?.let { throw it }
         emit(ChatEvent.Completed(acc.finish()))
     }
 
@@ -175,8 +173,14 @@ class GeminiChatModel(
         /** The thinking settings by field name, in the REST (`thinkingLevel`) or proto (`thinking_level`) spelling. */
         val THINKING_FIELD = Regex("""thinking[ _]?(level|budget|config)|include[ _]?thoughts""", RegexOption.IGNORE_CASE)
 
-        /** A model without thinking says so in words rather than naming a field. */
-        val THINKING_OFF = Regex("""thinking (is )?not (enabled|supported)|does not support thinking|doesn't support thinking""", RegexOption.IGNORE_CASE)
+        /**
+         * A model without thinking, or one that can't stop thinking ("Budget 0 is invalid. This model only works in
+         * thinking mode."), says so in words rather than naming a field.
+         */
+        val THINKING_OFF = Regex(
+            """thinking (is )?not (enabled|supported)|does not support thinking|doesn't support thinking|only works in thinking mode""",
+            RegexOption.IGNORE_CASE,
+        )
 
         val OUTPUT_FIELD = Regex("""max_?output_?tokens""", RegexOption.IGNORE_CASE)
 

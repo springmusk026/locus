@@ -71,7 +71,7 @@ class GeminiChatModelTest {
         assertEquals("""{"includeThoughts":true}""", body(blank)["generationConfig"]!!.jsonObject["thinkingConfig"].toString())
 
         val flash = RecordingEngine(body = sse(null to done))
-        model(flash, config.copy(model = "gemini-2.5-flash", effort = "low")).stream(request).toList()
+        model(flash, config.copy(model = "gemini-2.5-flash-lite", effort = "low")).stream(request).toList()
         val thinking = body(flash)["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
         assertEquals(1024, thinking["thinkingBudget"]!!.jsonPrimitive.content.toInt())
         assertNull(thinking["thinkingLevel"], "never both: that's a 400")
@@ -92,6 +92,19 @@ class GeminiChatModelTest {
         assertEquals("minimal", GeminiThinking.level("gemini-3.1-flash-lite-image", "medium"))
         assertEquals("medium", GeminiThinking.level("models/gemini-5-ultra", "medium"))
         assertNull(GeminiThinking.level("gemini-4-neon", ""))
+    }
+
+    @Test
+    fun `only the models the budget table lists get a budget, and retired 2_5 ids get their replacement's levels`() {
+        // The thinking guide's thinkingBudget table: 2.5 Flash-Lite (and its previews), Robotics-ER 1.6, 2.5 Flash Live native audio.
+        for (id in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash-lite-preview-09-2025", "gemini-robotics-er-1.6-preview", "gemini-2.5-flash-native-audio-preview-09-2025")) {
+            assertEquals("""{"thinkingBudget":0}""", GeminiThinking.config(id, GeminiThinking.level(id, "none"), thoughts = false).toString(), id)
+        }
+        // gemini-2.5-pro now routes to gemini-3.8-flash, which can't turn thinking off: its lowest level, never a budget of 0.
+        assertEquals("""{"thinkingLevel":"low"}""", GeminiThinking.config("gemini-2.5-pro", GeminiThinking.level("gemini-2.5-pro", "none"), thoughts = false).toString())
+        // gemini-2.5-flash routes to gemini-3.5-flash-lite (minimal to high).
+        assertEquals("""{"thinkingLevel":"minimal"}""", GeminiThinking.config("gemini-2.5-flash", GeminiThinking.level("gemini-2.5-flash", "none"), thoughts = false).toString())
+        assertEquals("high", GeminiThinking.level("gemini-2.5-pro", "max"))
     }
 
     @Test
@@ -166,7 +179,8 @@ class GeminiChatModelTest {
             Message("t", "c", Role.TOOL, listOf(Part.ToolResult(id, "list_files", "")), 2),
         )
         val contents = gemini.buildBody(request.copy(messages = history))["contents"]!!.jsonArray
-        assertEquals("""[{"functionCall":{"name":"list_files","args":{}}}]""", contents[1].jsonObject["parts"].toString())
+        // Stored without a signature (Gemini 2.5), so replayed with the dummy one Gemini 3 and 4 accept.
+        assertEquals("""[{"functionCall":{"name":"list_files","args":{}},"thoughtSignature":"skip_thought_signature_validator"}]""", contents[1].jsonObject["parts"].toString())
         assertEquals("""[{"functionResponse":{"name":"list_files","response":{"output":"(no output)"}}}]""", contents[2].jsonObject["parts"].toString())
     }
 

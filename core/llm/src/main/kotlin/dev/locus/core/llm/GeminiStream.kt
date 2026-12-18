@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -49,7 +50,8 @@ internal class GeminiStream(
         (chunk["error"] as? JsonObject)?.let { throw GeminiErrors.stream(provider, it) }
         val events = mutableListOf<ChatEvent>()
         (chunk["usageMetadata"] as? JsonObject)?.let { u ->
-            // The prompt is billed from the first count on, even if the stream breaks later (#529).
+            // The prompt is billed from the first count on, even if the stream breaks later (#529). Reported once per
+            // request: core/agent AttemptSpend takes each report as a request of its own.
             if (usage == null) events += ChatEvent.UsageSoFar(GeminiErrors.usage(u))
             usage = u
         }
@@ -98,9 +100,6 @@ internal class GeminiStream(
     /** What ending this way means when it isn't a reply ([GeminiErrors.finishFailure]); null for a reply. */
     fun failure(): LlmException? = GeminiErrors.finishFailure(provider, finishReason, finishMessage)
 
-    /** The usage reported so far, for a failed attempt's cost. */
-    fun usageSoFar() = usage?.let(GeminiErrors::usage)
-
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }
         val text = built.filter { (it["thought"] as? JsonPrimitive)?.booleanOrNull != true }.mapNotNull { it.string("text") }.joinToString("")
@@ -131,6 +130,19 @@ internal object GeminiWire {
 
     /** Locus's id for each `functionCall` part, in order: which call a tool result answers. */
     const val CALL_IDS = "callIds"
+
+    /**
+     * Gemini's signature for each of a stored Gemini reply's calls, by Locus's call id, the first call's
+     * [GeminiContents.SKIP_SIGNATURE] when it has none: for the same reply sent to Gemini's OpenAI-compatible endpoint.
+     */
+    fun signatures(message: Message): Map<String, String> {
+        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI }?.let { runCatching { LlmJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+        val ids = (raw?.get(CALL_IDS) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        val calls = (raw?.get(RAW_PARTS) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it["functionCall"] != null }
+        val signed = ids.zip(calls).mapNotNull { (id, part) -> (part["thoughtSignature"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { id to it } }.toMap()
+        val first = message.toolCalls.firstOrNull()?.id ?: return signed
+        return if (first in signed) signed else signed + (first to GeminiContents.SKIP_SIGNATURE)
+    }
 
     fun rawPayload(parts: List<JsonObject>, callIds: List<String>): String = buildJsonObject {
         put(RAW_PARTS, JsonArray(parts))

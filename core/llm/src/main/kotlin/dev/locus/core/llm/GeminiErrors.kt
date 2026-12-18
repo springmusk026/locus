@@ -26,7 +26,9 @@ internal object GeminiErrors {
         val error = errorObject(body)
         val keyRefused = error?.let(::reasons)?.any { it in KEY_REASONS } == true
         val kind = if (keyRefused && e.kind == LlmFailure.OTHER) LlmFailure.AUTH else e.kind
-        val code = error?.string("status")?.takeIf { it.isNotBlank() }
+        // A server fault's status (INTERNAL, UNAVAILABLE) is left out: core/agent RunFailure reads a repeated
+        // TRANSIENT failure without a code as a likely request problem, as for other providers' 500s.
+        val code = error?.string("status")?.takeIf { it.isNotBlank() && status < SERVER_ERRORS }
         if (kind == e.kind && code == null) return e
         return LlmException(e.message.orEmpty(), e.httpStatus, e.retryable, e.cause, kind, e.retryAfterMs, e.rawBody, e.errorCode ?: code, e.requestId, e.responseId, e.text)
     }
@@ -99,4 +101,5 @@ internal object GeminiErrors {
     }
 
     private const val HTTP_ERRORS = 400
+    private const val SERVER_ERRORS = 500
 }

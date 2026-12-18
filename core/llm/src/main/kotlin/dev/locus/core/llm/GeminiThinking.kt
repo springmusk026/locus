@@ -11,8 +11,13 @@ import kotlinx.serialization.json.put
  * - Gemini 4 and 3 take `thinkingLevel`, each model its own set of levels (the guide's table, [LEVELS]). On
  *   Gemini 4 `thinkingBudget` is deprecated, and "sending `thinkingBudget` and `thinkingLevel` together returns
  *   a `400` error", so only one of the two is ever sent.
- * - Gemini 2.5 "don't support `thinkingLevel`; use `thinkingBudget` instead": 0 turns thinking off, and the
- *   documented range ends at 24,576 tokens.
+ * - Gemini 2.5 "don't support `thinkingLevel`; use `thinkingBudget` instead". The guide's budget table lists 2.5
+ *   Flash-Lite (and its previews), Robotics-ER 1.6 Preview and the 2.5 Flash Live native audio preview, each taking
+ *   0 to turn thinking off and at most 24,576 tokens ([BUDGET_MODELS]). `gemini-2.5-pro` and `gemini-2.5-flash` are
+ *   retired: "API requests to `gemini-2.5-pro` automatically route to its replacement, `gemini-3.8-flash`" (and
+ *   `gemini-2.5-flash` to `gemini-3.5-flash-lite`), whose migration notes list "`thinking_level` replacing `thinking_budget`" (models
+ *   page, https://aistudio.google.com/docs/models/gemini-2.5-pro). They get their replacement's levels, so effort
+ *   off on 2.5 Pro is 3.8 Flash's lowest level, never a budget of 0 that a model which can't stop thinking refuses.
  * - `includeThoughts: true` returns thought summaries as parts with `thought: true`, shown as reasoning.
  *
  * A blank effort sends no level or budget, so the model's own default applies.
@@ -40,12 +45,16 @@ internal object GeminiThinking {
         "gemini-3-pro-preview" to listOf("low", "high"),
         "gemini-nano-banana" to listOf("minimal", "medium", "high"),
         "gemini-robotics-er-2" to ALL_BUT_XHIGH,
+        // Retired ids that route to a newer model, with that model's levels.
+        "gemini-2.5-pro" to LOW_TO_HIGH,
+        "gemini-2.5-flash" to ALL_BUT_XHIGH,
     )
 
-    /** Gemini 2.5 budgets per level; the documented range ends at 24,576. */
+    /** Budgets per level for [BUDGET_MODELS]; every one of them takes 0 to 24,576. */
     private val BUDGETS = mapOf("minimal" to 0, "low" to 1_024, "medium" to 8_192, "high" to 24_576, "xhigh" to 24_576)
 
-    private val BUDGET_MODELS = Regex("""^gemini-2\.5""")
+    /** The models the guide's `thinkingBudget` table lists. */
+    private val BUDGET_MODELS = Regex("""^(gemini-2\.5-flash-lite|gemini-2\.5-flash-native-audio|gemini-robotics-er-1\.6)""")
 
     /** [effort] as one of [ORDER], or null for none (blank, or a word Locus doesn't know). */
     private fun normalized(effort: String): String? = when (effort.trim().lowercase()) {

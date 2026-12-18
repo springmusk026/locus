@@ -368,7 +368,7 @@ class OpenAiChatModel(
      */
     private fun assistantMessage(message: Message, strictContent: Boolean, reasoningFrom: String?): JsonObject = buildJsonObject {
         val native = message.format == ApiFormat.OPENAI_CHAT
-        val extras = if (native) toolCallExtras(message.rawPayload) else emptyMap()
+        val extras = callExtras(message)
         put("role", "assistant")
         if (native && reasoningFrom != null) ChatReasoning.replay(message.rawPayload, reasoningFrom)?.let { (field, value) -> put(field, value) }
         // Text before a call is sent as it was stored, whitespace too (Qwen's "\n\n" after its thinking), so
@@ -394,6 +394,16 @@ class OpenAiChatModel(
                 }
             }
         }
+    }
+
+    /**
+     * Each call's `extra_content`: as the server sent it for a turn of this format; for a reply from Gemini's own API
+     * sent to its compatible endpoint, its thought signatures where that endpoint takes them; else none.
+     */
+    private fun callExtras(message: Message): Map<String, JsonObject> = when {
+        message.format == ApiFormat.OPENAI_CHAT -> toolCallExtras(message.rawPayload)
+        message.format == ApiFormat.GEMINI && host() == GEMINI_HOST -> GeminiWire.signatures(message).mapValues { (_, s) -> googleSignature(s) }
+        else -> emptyMap()
     }
 
     /**
@@ -559,6 +569,11 @@ class OpenAiChatModel(
     }
 
     internal companion object {
+        private const val GEMINI_HOST = "generativelanguage.googleapis.com"
+
+        /** `extra_content` as Gemini's compatible endpoint sends and takes a call's thought signature. */
+        private fun googleSignature(signature: String) = buildJsonObject { putJsonObject("google") { put("thought_signature", signature) } }
+
         /** In [Message.rawPayload] for this format: tool call id → the server's `extra_content` for it. */
         const val EXTRAS_KEY = "tool_call_extra_content"
 

@@ -61,6 +61,24 @@ class GeminiReplayTest {
     }
 
     @Test
+    fun `a stored turn whose first call has no signature gets the dummy one there only`() {
+        // Gemini 2.5 puts its signature on the first part of any type, here the text, so its first call has none.
+        val parts = """[{"text":"Let me look.","thoughtSignature":"MjUtc2ln"},{"functionCall":{"name":"read_file","args":{"path":"a"},"id":"c1"}},""" +
+            """{"functionCall":{"name":"read_file","args":{"path":"b"},"id":"c2"}}]"""
+        val calls = listOf(Part.ToolCall("c1", "read_file", """{"path":"a"}"""), Part.ToolCall("c2", "read_file", """{"path":"b"}"""))
+        val history = listOf(
+            msg("u", Role.USER, listOf(Part.Text("read"))),
+            msg("a", Role.ASSISTANT, listOf(Part.Text("Let me look.")) + calls, ApiFormat.GEMINI, """{"parts":$parts,"callIds":["c1","c2"]}"""),
+        )
+        assertEquals(
+            """[{"text":"Let me look.","thoughtSignature":"MjUtc2ln"},""" +
+                """{"functionCall":{"name":"read_file","args":{"path":"a"},"id":"c1"},"thoughtSignature":"skip_thought_signature_validator"},""" +
+                """{"functionCall":{"name":"read_file","args":{"path":"b"},"id":"c2"}}]""",
+            contents(history)[1].jsonObject["parts"].toString(),
+        )
+    }
+
+    @Test
     fun `a turn from another provider is rebuilt with the dummy signature on its first call`() {
         val calls = listOf(Part.ToolCall("toolu_1", "read_file", """{"path":"a"}"""), Part.ToolCall("toolu_2", "read_file", """{"path":"b"}"""))
         val history = listOf(

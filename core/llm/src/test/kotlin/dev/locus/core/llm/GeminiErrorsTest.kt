@@ -145,6 +145,45 @@ class GeminiErrorsTest {
     }
 
     @Test
+    fun `a request reports its usage once, also when it ends malformed`() = runTest {
+        // Usage on an early chunk and again on the last one: still one request, one report (AttemptSpend counts each).
+        val early = sse(
+            null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":10}}""",
+            null to """{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}""",
+        )
+        val late = sse(null to """{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}""")
+        val missing = sse(null to """{"candidates":[{"finishReason":"MISSING_THOUGHT_SIGNATURE"}],"usageMetadata":{"promptTokenCount":10}}""")
+        for (body in listOf(early, late, missing)) {
+            val events = mutableListOf<ChatEvent>()
+            assertFailsWith<LlmException> { model(Reply(HttpStatusCode.OK, body)).stream(request).collect { events += it } }
+            assertEquals(1, events.count { it is ChatEvent.UsageSoFar }, body)
+        }
+    }
+
+    @Test
+    fun `a server fault carries no error code, so repeated 500s still read as a request problem`() = runTest {
+        val internal = failure(Reply(HttpStatusCode.InternalServerError, """{"error":{"code":500,"message":"An internal error has occurred.","status":"INTERNAL"}}"""))
+        assertEquals(LlmFailure.TRANSIENT, internal.kind)
+        assertEquals(null, internal.errorCode)
+        assertEquals(null, failure(Reply(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"status":"UNAVAILABLE"}}""")).errorCode)
+        // The same in the stream.
+        val midStream = sse(null to """{"error":{"code":500,"message":"Internal error","status":"INTERNAL"}}""")
+        assertEquals(null, failure(Reply(HttpStatusCode.OK, midStream)).errorCode)
+        // Client errors keep their status.
+        assertEquals("PERMISSION_DENIED", failure(Reply(HttpStatusCode.Forbidden, """{"error":{"code":403,"status":"PERMISSION_DENIED"}}""")).errorCode)
+    }
+
+    @Test
+    fun `a model that only works in thinking mode is asked once more without the level`() = runTest {
+        val refused = """{"error":{"code":400,"message":"Budget 0 is invalid. This model only works in thinking mode.","status":"INVALID_ARGUMENT"}}"""
+        val ok = sse(null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}""")
+        val sent = mutableListOf<String>()
+        model(Reply(HttpStatusCode.BadRequest, refused), Reply(HttpStatusCode.OK, ok), sent = sent).stream(request).toList()
+        assertEquals(2, sent.size)
+        assertTrue("thinkingLevel" in sent[0] && "thinkingLevel" !in sent[1])
+    }
+
+    @Test
     fun `a model that refuses the thinking level is asked once more without it, and the refusal is remembered`() = runTest {
         val refused = """{"error":{"code":400,"message":"Thinking level xhigh is not supported for this model.","status":"INVALID_ARGUMENT"}}"""
         val ok = sse(null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}""")

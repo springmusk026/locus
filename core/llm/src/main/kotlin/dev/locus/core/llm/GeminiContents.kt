@@ -50,10 +50,20 @@ internal object GeminiContents {
         return JsonArray(wire.map { (role, parts) -> buildJsonObject { put("role", role); put("parts", JsonArray(parts)) } })
     }
 
-    /** A Gemini reply's parts as stored; null for any other reply. */
+    /**
+     * A Gemini reply's parts as stored; null for any other reply. Its first `functionCall` part gets [SKIP_SIGNATURE]
+     * when it has no signature (Gemini 2.5 signs the first part of any type, and a chat now on Gemini 3 or 4 would be
+     * refused); every other part, and a first call that has one, goes back as it is.
+     */
     private fun rawParts(message: Message): List<JsonElement>? {
         val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI } ?: return null
-        return parsed(raw)?.get(GeminiWire.RAW_PARTS) as? JsonArray
+        return (parsed(raw)?.get(GeminiWire.RAW_PARTS) as? JsonArray)?.let(::signFirstCall)
+    }
+
+    private fun signFirstCall(parts: JsonArray): List<JsonElement> {
+        val first = parts.indexOfFirst { (it as? JsonObject)?.get("functionCall") != null }
+        val call = (parts.getOrNull(first) as? JsonObject)?.takeIf { it["thoughtSignature"] == null } ?: return parts
+        return parts.mapIndexed { i, p -> if (i == first) JsonObject(call + ("thoughtSignature" to JsonPrimitive(SKIP_SIGNATURE))) else p }
     }
 
     private fun parsed(raw: String): JsonObject? = runCatching { LlmJson.parseToJsonElement(raw) as? JsonObject }.getOrNull()
