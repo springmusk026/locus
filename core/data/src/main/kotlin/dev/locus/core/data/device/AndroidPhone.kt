@@ -158,8 +158,10 @@ class AndroidPhone @Inject constructor(
         val uri = result.getOrNull() ?: return UserPick.Cancelled
         return withContext(Dispatchers.IO) {
             try {
-                // Read without following a link Linux put at the name or swapped in since the tool resolved it (#597).
-                if (!workspace.copyOut(file) { context.contentResolver.openOutputStream(uri, "w") }) return@withContext UserPick.Cancelled
+                // Read without following a link Linux put at the name or swapped in since the tool resolved it (#597). A
+                // refusal or failed copy removes the document the picker made and tells the model why.
+                val sink = { context.contentResolver.openOutputStream(uri, "w") }
+                if (!workspace.saveOut(file, sink) { workspace.discardPicked(uri) }) return@withContext UserPick.Cancelled
                 val shown = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 }
@@ -167,7 +169,7 @@ class AndroidPhone @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: dev.locus.core.agent.ToolException) {
-                // Refused rather than read through a link: the model is told why, not that the user cancelled.
+                // Refused rather than read through a link, or the copy failed: the model is told why, not that the user cancelled.
                 throw e
             } catch (_: Exception) {
                 UserPick.Cancelled

@@ -91,6 +91,8 @@ class OnDeviceEngines @Inject constructor(
      * start, and turns GPU off for a model whose GPU took Locus down (docs/design/ondevice-crash-guard.md).
      */
     val crashGuard: NativeCrashGuard,
+    /** Reads attached photos for a request; the app's reads the workspace through the workspace, never through a link (#597). */
+    internal val attachments: dev.locus.core.llm.AttachmentReader,
 ) {
     private val lock = Mutex()
     private var loaded: LoadedEngine? = null
@@ -652,11 +654,12 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
 
     private fun toLiteRt(message: Message, withImages: Boolean): List<com.google.ai.edge.litertlm.Message> = when (message.role) {
         Role.USER -> {
-            val (images, others) = OnDeviceText.splitImages(message, withImages)
-            val note = OnDeviceText.userNote(message, images, others)
+            // The photos' bytes, read through the checked reader: LiteRT-LM never opens a workspace path itself (#597).
+            val (images, others) = OnDeviceText.readImages(message, withImages, engines.attachments)
+            val note = OnDeviceText.userNote(message, images.map { it.first }, others)
             listOf(
                 if (images.isEmpty()) com.google.ai.edge.litertlm.Message.user(note)
-                else com.google.ai.edge.litertlm.Message.user(Contents.of(images.map { Content.ImageFile(it.path) } + Content.Text(note))),
+                else com.google.ai.edge.litertlm.Message.user(Contents.of(images.map { Content.ImageBytes(it.second) } + Content.Text(note))),
             )
         }
         Role.ASSISTANT -> listOf(

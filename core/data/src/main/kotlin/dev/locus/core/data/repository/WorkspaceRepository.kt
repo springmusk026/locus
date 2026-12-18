@@ -245,8 +245,9 @@ class WorkspaceRepository @Inject constructor(
 
     private fun attachment(file: File, mime: String) = Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length())
 
+    /** Copies the workspace file at [path] into the document [uri] the picker created; a refusal removes that document. */
     suspend fun export(path: String, uri: Uri) = withContext(io) {
-        if (!copyOut(workspace.resolve(path)) { context.contentResolver.openOutputStream(uri) }) {
+        if (!saveOut(workspace.resolve(path), { context.contentResolver.openOutputStream(uri) }) { discardPicked(uri) }) {
             throw EngineStateException(EngineText.Res(R.string.data_workspace_write_failed), "Could not write to the chosen location.")
         }
     }
@@ -259,6 +260,18 @@ class WorkspaceRepository @Inject constructor(
      */
     internal fun copyOut(file: File, sink: () -> java.io.OutputStream?): Boolean =
         workspace.open(file).use { input -> sink()?.use { out -> input.copyTo(out) } != null }
+
+    /**
+     * [copyOut] into a document the system's picker just created: a refusal, or a copy that fails, removes the
+     * document by [discard] and throws a [dev.locus.core.agent.ToolException] saying why ([fillPicked]).
+     */
+    internal fun saveOut(file: File, sink: () -> java.io.OutputStream?, discard: () -> Unit): Boolean =
+        fillPicked(file, discard) { copyOut(file, sink) }
+
+    /** Removes the document [uri] the system's picker created (empty, or partly written). */
+    fun discardPicked(uri: Uri) {
+        runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+    }
 
     suspend fun delete(path: String) = withContext(io) {
         val c = workspace.connected

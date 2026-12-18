@@ -73,7 +73,7 @@ class UploadSourcesTest {
     @Test
     fun `approved files are read through the workspace, and the picker gets copies outside it`() {
         assertEquals("%PDF cv", sources.read(listOf(cv)).single().decodeToString())
-        val copy = sources.copies(listOf(cv)).single()
+        val copy = sources.copies(listOf(cv)).files.single()
         assertEquals("cv.pdf", copy.name)
         assertEquals("%PDF cv", copy.readText())
         assertTrue(copy.canonicalPath.startsWith(cache.canonicalPath + File.separator), copy.path)
@@ -91,6 +91,21 @@ class UploadSourcesTest {
         race(docs)
         assertFailsWith<ToolException> { sources.copies(listOf(cv)) }
         assertFalse(cache.walkTopDown().filter { it.isFile }.any { "SECRET" in it.readText() }, "nothing of Locus's data copied")
+    }
+
+    @Test
+    fun `each set is a folder of its own, removed when its session closes, and the cache is cleared at the next start`() {
+        val first = sources.copies(listOf(cv))
+        val second = sources.copies(listOf(cv))
+        assertTrue(first.set != second.set)
+        assertTrue(first.set.parentFile.canonicalFile == cache.canonicalFile)
+        sources.discard(first.set)
+        assertFalse(first.set.exists())
+        assertTrue(second.files.single().exists())
+        // A new run's first upload: what the last one left is gone.
+        UploadSources(workspace, cache)
+        assertFalse(second.set.exists())
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
 
     @Test

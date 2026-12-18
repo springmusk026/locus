@@ -5,6 +5,7 @@ import dev.locus.core.agent.tools.SendFile
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.FileTrees
 import java.io.File
+import java.nio.file.Files
 
 /**
  * browser_upload's files, read once the user approved them and only through the workspace (#597;
@@ -19,6 +20,11 @@ internal class UploadSources(
     private val cache: File,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    init {
+        // Copies left by an earlier run: no page of this process holds them.
+        cache.listFiles().orEmpty().forEach { FileTrees.delete(it) }
+    }
+
     /**
      * Each of [files] (from [Workspace.existing]) read without following a link, within the upload limit
      * as a whole: a file that grew since it was approved is refused rather than sent cut short.
@@ -35,18 +41,30 @@ internal class UploadSources(
         }
     }
 
+    /** One picker's copies: [files], each under its own name, in their own new folder [set]. */
+    class Copies(val set: File, val files: List<File>)
+
     /**
-     * Copies of [files], read as [read] reads them, for the page's file picker: each under its own name in a new
-     * folder of [cache]. Sets older than an hour are removed first (a page reads its files when its form is sent).
+     * Copies of [files], read as [read] reads them, for the page's file picker, in a new folder of [cache] made with
+     * a name no one else can pick. Sets older than an hour are removed first (a page reads its files when its form is
+     * sent); [discard] removes one when its session closes, and the whole cache goes at the next start.
      */
-    fun copies(files: List<File>): List<File> {
+    fun copies(files: List<File>): Copies {
         val now = clock()
         cache.listFiles().orEmpty().filter { now - it.lastModified() > KEEP_MS }.forEach { FileTrees.delete(it) }
         val contents = read(files)
-        val set = File(cache, "$now-${(0..0xffff).random().toString(16)}")
-        return files.zip(contents).mapIndexed { i, (file, bytes) ->
-            File(set, i.toString()).apply { mkdirs() }.resolve(file.name).apply { writeBytes(bytes) }
-        }
+        val set = Files.createTempDirectory(cache.apply { mkdirs() }.toPath(), "set").toFile()
+        return Copies(
+            set,
+            files.zip(contents).mapIndexed { i, (file, bytes) ->
+                File(set, i.toString()).apply { mkdirs() }.resolve(file.name).apply { writeBytes(bytes) }
+            },
+        )
+    }
+
+    /** Removes [set]'s copies. */
+    fun discard(set: File) {
+        FileTrees.delete(set)
     }
 
     private companion object {

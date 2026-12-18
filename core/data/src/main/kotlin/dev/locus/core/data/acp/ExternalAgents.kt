@@ -174,7 +174,13 @@ class ExternalAgents @Inject constructor(
                 val file = runCatching { workspace.resolveStored(stored) }.getOrNull()?.takeIf { it.isFile } ?: return@mapNotNull null
                 val guest = "${ProjectFiles.GUEST_ROOT}/${workspace.stored(file)}"
                 val mime = ExternalFile.guessMime(file.name)
-                val text = if (embed && file.length() <= MAX_EMBED) runCatching { workspace.readText(file) }.getOrNull()?.takeIf { '\u0000' !in it } else null
+                // Capped as it's read: the file may have grown since its size was looked at (#597).
+                val text = if (embed && file.length() <= MAX_EMBED) {
+                    runCatching { workspace.readBytes(file, MAX_EMBED.toInt() + 1) }.getOrNull()
+                        ?.takeIf { it.size <= MAX_EMBED }?.decodeToString()?.takeIf { '\u0000' !in it }
+                } else {
+                    null
+                }
                 val uri = "file://$guest"
                 val block = if (text != null) AcpPromptBlock.Resource(uri, text, mime) else AcpPromptBlock.Link(uri, file.name, mime, file.length())
                 block to ExternalAttachment(file.name, guest, mime, image = false, size = file.length())

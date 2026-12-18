@@ -239,4 +239,31 @@ class WorkspaceRepositoryTest {
         }
         assertFalse(opened, "the destination was never opened")
     }
+
+    @Test
+    fun `a refused or failed save removes the document the picker made and says why`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val private = File(g.context.filesDir, "databases").apply { mkdirs() }
+        File(private, "report.md").writeText("SECRET-ROW")
+        val docs = g.workspace.resolve("docs").apply { mkdirs() }
+        val report = File(docs, "report.md").apply { writeText("# Report") }
+        var discarded = 0
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(g.workspaceRepository.saveOut(report, { out }) { discarded++ })
+        assertEquals("# Report", out.toString())
+        assertEquals(0, discarded)
+
+        // A link at the name: refused, the document removed.
+        val planted = File(docs, "planted.md").also { Files.createSymbolicLink(it.toPath(), File(private, "report.md").toPath()) }
+        assertFailsWith<ToolException> { g.workspaceRepository.saveOut(planted, { java.io.ByteArrayOutputStream() }) { discarded++ } }
+        assertEquals(1, discarded)
+
+        // The destination failing part way: a ToolException with the reason, not a cancel, and the document removed.
+        val broken = object : java.io.OutputStream() {
+            override fun write(b: Int) = throw java.io.IOException("No space left on the drive")
+        }
+        val error = assertFailsWith<ToolException> { g.workspaceRepository.saveOut(report, { broken }) { discarded++ } }
+        assertEquals("No space left on the drive", error.message)
+        assertEquals(2, discarded)
+    }
 }

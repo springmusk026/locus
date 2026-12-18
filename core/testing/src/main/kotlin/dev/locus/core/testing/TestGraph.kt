@@ -184,7 +184,7 @@ class TestGraph(
     val ggufModels = dev.locus.core.ondevice.gguf.GgufModels(context, onDeviceModels)
     /** The on-device crash guard: a fake exit history that never names a cause; tests set its files directly. */
     val crashGuard = dev.locus.core.ondevice.NativeCrashGuard(java.io.File(context.filesDir, "ondevice-guard"), { _, _ -> dev.locus.core.ondevice.ExitCause.UNKNOWN }, { 1 })
-    val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels, crashGuard)
+    val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels, crashGuard, dev.locus.core.data.repository.AttachmentFiles(workspace))
     val usage = UsageLog(database.usageEventDao)
     val helper = HelperModel(access, settingsRepository, usage, database.conversationDao, database.projectDao)
     val reviewer = ReviewerModel(access, helper, usage)

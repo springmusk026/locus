@@ -465,7 +465,7 @@ class RemoteExecution @Inject constructor(
     private suspend fun syncer(fs: RemoteFs, projectFolder: String, remoteFolder: String): RemoteSync {
         val root = localRoot(projectFolder)
         val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
-        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, anchor = workspace.base)
+        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, workspace.base)
     }
 
     /** The project's folder on the phone, which must really be in the workspace: not a link to elsewhere. */
@@ -512,7 +512,14 @@ class RemoteExecution @Inject constructor(
     private fun upNote(r: SyncReport): String = buildString {
         append(if (r.uploaded == 0 && r.removedRemote == 0) "Nothing new to copy there." else "Copied ${files(r.uploaded)} there" + (if (r.removedRemote > 0) ", deleted ${r.removedRemote} there" else "") + ".")
         if (r.skippedSecrets > 0) append(" ${files(r.skippedSecrets)} with secrets never leave the phone.")
-        if (r.refused.isNotEmpty()) append(" Not copied, as they sit under a link: ${shown(r.refused)}.")
+        (r.refused - r.swapped.toSet()).takeIf { it.isNotEmpty() }?.let { append(" Not copied, as they sit under a link: ${shown(it)}.") }
+        swappedNote(r)
+    }
+
+    /** The files a sync left alone because a folder on the way was replaced with a link while Locus read them. */
+    private fun StringBuilder.swappedNote(r: SyncReport) {
+        if (r.swapped.isEmpty()) return
+        append(" Not synced, as a folder on the way was replaced with a link while Locus read them: ${shown(r.swapped)}. A program in Linux may have put it there.")
     }
 
     private fun shown(paths: List<String>) = paths.take(8).joinToString() + if (paths.size > 8) " and ${paths.size - 8} more" else "" 
@@ -525,7 +532,10 @@ class RemoteExecution @Inject constructor(
             append("Brought back ${files(r.pulled.size)}: $shown" + (if (r.pulled.size > 8) " and ${r.pulled.size - 8} more" else "") + ".")
         }
         if (r.conflicts.isNotEmpty()) append(" Changed on both sides, ${target.alias}'s version kept (the phone's is in the workspace trash): ${r.conflicts.joinToString()}.")
-        if (r.refused.isNotEmpty()) append(" Left on ${target.alias}, as their names or places on the phone aren't safe (a `..` name, or a link on the way): ${shown(r.refused)}.")
+        (r.refused - r.swapped.toSet()).takeIf { it.isNotEmpty() }?.let {
+            append(" Left on ${target.alias}, as their names or places on the phone aren't safe (a `..` name, or a link on the way): ${shown(it)}.")
+        }
+        swappedNote(r)
         append(" Build outputs and dependency folders (build/, node_modules/, …) stay on ${target.alias}; copy one back with sftp_download.")
     }
 

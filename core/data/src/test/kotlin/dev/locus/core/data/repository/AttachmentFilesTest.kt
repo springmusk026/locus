@@ -111,6 +111,82 @@ class AttachmentFilesTest {
         assertNull(reader.read(real, 2))
     }
 
+    @Test
+    fun `the workspace folder itself replaced with a link is refused, not read as Locus's own storage`() {
+        val real = File(inbox, "shot.png").apply { writeBytes(PNG) }
+        File(private, "inbox").mkdirs()
+        File(private, "inbox/shot.png").writeBytes(secretBytes)
+        val reader = AttachmentFiles(workspace)
+        val aside = File(files, "workspace.real")
+        Files.move(workspace.base.toPath(), aside.toPath())
+        Files.createSymbolicLink(workspace.base.toPath(), private.toPath())
+        try {
+            assertNull(reader.read(real, 1000))
+            assertFailsWith<ToolException> { reader.readBytes(real, 1000) }
+        } finally {
+            Files.delete(workspace.base.toPath())
+            Files.move(aside.toPath(), workspace.base.toPath())
+        }
+    }
+
+    @Test
+    fun `Linux's files are read anchored on files-linux, and nothing outside Locus's storage is read`() {
+        val rootfs = File(files, "linux/alpine").apply { mkdirs() }
+        val ok = File(rootfs, "root/pic.png").apply { parentFile.mkdirs(); writeBytes(PNG) }
+        val reader = AttachmentFiles(workspace)
+        assertEquals(PNG.toList(), reader.read(ok, 100)?.toList())
+        // A folder inside the rootfs that is a link to Locus's data: refused, though the file's own name isn't a link.
+        File(private, "pic.png").writeBytes(secretBytes)
+        Files.createSymbolicLink(File(rootfs, "tmp").toPath(), private.toPath())
+        assertNull(reader.read(File(rootfs, "tmp/pic.png"), 100))
+        // Somewhere that isn't Locus's own storage at all.
+        val elsewhere = Files.createTempDirectory("not-locus").toFile()
+        try {
+            val stray = File(elsewhere, "pic.png").apply { writeBytes(PNG) }
+            assertNull(reader.read(stray, 100))
+        } finally {
+            elsewhere.deleteRecursively()
+        }
+        // Locus's own storage outside the workspace and Linux (a tool's picture) is read as before.
+        val kept = File(tmp, "cache/tool-images/a.png").apply { parentFile.mkdirs(); writeBytes(PNG) }
+        assertEquals(PNG.toList(), reader.read(kept, 100)?.toList())
+    }
+
+    @Test
+    fun `the workspace reached under another name for Locus's folder is still the workspace`() {
+        val real = File(inbox, "shot.png").apply { writeBytes(PNG) }
+        // As /data/user/0 is /data/data: a link to Locus's folder, not one inside it.
+        val alias = File(Files.createTempDirectory("alias").toFile(), "user0").also { Files.createSymbolicLink(it.toPath(), tmp.toPath()) }
+        try {
+            val named = File(alias, "files/workspace/inbox/shot.png")
+            assertEquals(PNG.toList(), AttachmentFiles(workspace).read(named, 100)?.toList())
+            race.arm(inbox, private)
+            File(private, "shot.png").writeBytes(secretBytes)
+            assertNull(AttachmentFiles(workspace).read(named, 100))
+            assertTrue(race.raced, "read through the workspace's checks")
+            assertEquals(PNG.toList(), real.readBytes().toList())
+        } finally {
+            alias.parentFile.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `saving a sent file's chip copies it checked, and a refusal removes the document`() {
+        val real = File(inbox, "report.pdf").apply { writeText("%PDF ok") }
+        File(private, "report.pdf").writeText("SECRET-ROW")
+        val reader = AttachmentFiles(workspace)
+        var discarded = 0
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(reader.saveOut(real, { out }) { discarded++ })
+        assertEquals("%PDF ok", out.toString())
+        race.arm(inbox, private)
+        var opened = false
+        assertFailsWith<ToolException> { reader.saveOut(real, { opened = true; java.io.ByteArrayOutputStream() }) { discarded++ } }
+        assertTrue(race.raced)
+        assertFalse(opened, "the document is never written")
+        assertEquals(1, discarded)
+    }
+
     private companion object {
         val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     }

@@ -21,6 +21,11 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import dev.locus.core.data.repository.AttachmentFiles
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.Tone
@@ -38,6 +43,13 @@ import java.io.File
 // Moved here with the file actions from SentFileCard.kt, where the baseline allowed it.
 @Suppress("CompositionLocalAllowlist")
 internal val LocalOpenWorkspaceFile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Reaches the checked reader for Save, resolved only when a file is saved (previews have no app graph). */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface FileActionsEntryPoint {
+    fun attachmentFiles(): AttachmentFiles
+}
 
 /** One thing a file row's menu (and TalkBack's actions for the row) can do. */
 internal class FileMenuItem(val label: String, val run: () -> Unit)
@@ -89,8 +101,11 @@ internal fun rememberFileActions(): FileActions {
         pending = null
         if (target != null && info != null) scope.launch {
             val ok = withContext(Dispatchers.IO) {
+                // Read without following a link Linux put at the name or swapped in (#597); a refusal removes the empty document.
                 runCatching {
-                    context.contentResolver.openOutputStream(target)?.use { out -> File(info.absolutePath).inputStream().use { it.copyTo(out) } } != null
+                    val files = EntryPointAccessors.fromApplication(context.applicationContext, FileActionsEntryPoint::class.java).attachmentFiles()
+                    val resolver = context.contentResolver
+                    files.saveOut(File(info.absolutePath), { resolver.openOutputStream(target) }) { DocumentsContract.deleteDocument(resolver, target) }
                 }.getOrDefault(false)
             }
             if (ok) feedback.show(resources.getString(R.string.chat_sentfile_saved, info.name)) else feedback.show(resources.getString(R.string.chat_sentfile_save_failed, info.name), Tone.Critical)
