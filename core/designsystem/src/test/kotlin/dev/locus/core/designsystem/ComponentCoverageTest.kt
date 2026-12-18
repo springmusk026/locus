@@ -20,6 +20,8 @@ class ComponentCoverageTest {
         "ImageGallery",
         // Make a window secure while a secret field shows (SecretContentGuardTest); nothing to see.
         "SecretContent", "ProvideSecureWindow",
+        // Tells typed secrets their screen is only set aside by the app lock (TypedSecretsTest); nothing to see.
+        "ParkableContent",
     )
 
     @Test
