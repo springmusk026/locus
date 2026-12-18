@@ -58,7 +58,7 @@ class ModelChatWindowRule @Inject constructor(
 ) : ChatWindowRule {
     override suspend fun contextWindow(providerId: String?, model: String?): Int? {
         val provider = settings.current().provider(providerId)?.takeIf { it.format == dev.locus.core.model.ApiFormat.ON_DEVICE } ?: return null
-        val id = provider.effectiveModel(model).ifBlank { return null }
-        return directory.capabilities(provider, id).contextWindow?.takeIf { it > 0 }
+        val id = provider.effectiveModel(model)
+        return id.takeIf { it.isNotBlank() }?.let { directory.capabilities(provider, it).contextWindow?.takeIf { w -> w > 0 } }
     }
 }

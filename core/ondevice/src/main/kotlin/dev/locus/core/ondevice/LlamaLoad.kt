@@ -12,9 +12,11 @@ import java.util.concurrent.ConcurrentHashMap
  * [LlmException]: before, only some failures were caught and the rest left the status at "Loading".
  */
 internal object LlamaLoad {
+    @Suppress("TooGenericExceptionCaught")
     fun <T> step(onFailed: (String) -> Unit, mapError: (Throwable) -> LlmException, block: () -> T): T = try {
         block()
     } catch (e: Throwable) {
+        // Deliberately everything: the status must settle whatever the native side throws.
         // An Error (out of memory, a missing library) still leaves the status settled; it's rethrown as it is.
         val mapped = if (e is Exception || e is UnsatisfiedLinkError) mapError(e) else null
         onFailed(BackendLoader.reason(e, REASON_CHARS))

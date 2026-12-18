@@ -182,8 +182,11 @@ class ConversationRepository @Inject constructor(
      */
     private suspend fun promptWindow(providerId: String?, model: String?): Int? {
         val p = settings.current().provider(providerId) ?: return null
-        if (p.format != ApiFormat.ON_DEVICE) return p.contextWindow
-        return windowRule.contextWindow(providerId, model) ?: p.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
+        return if (p.format != ApiFormat.ON_DEVICE) {
+            p.contextWindow
+        } else {
+            windowRule.contextWindow(providerId, model) ?: p.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
+        }
     }
 
     /** [model]: the model the chat starts on when the caller already knows it (a chat moved or switched before its first message). */
@@ -389,13 +392,11 @@ class ConversationRepository @Inject constructor(
      * Helper chats keep theirs (built by the agent that started them); cloud-only switches keep theirs, as before.
      */
     private suspend fun resizePrompt(chat: ConversationEntity, providerId: String, model: String?) {
-        if (chat.parentConversationId != null) return
         val current = settings.current()
         val onDevice = listOf(chat.providerId, providerId).any { current.provider(it)?.format == ApiFormat.ON_DEVICE }
-        if (!onDevice) return
+        if (chat.parentConversationId != null || !onDevice) return
         val was = promptWindow(chat.providerId, chat.modelOverride?.takeIf { it.isNotBlank() })
-        val now = promptWindow(providerId, model)
-        if (was == now) return
+        if (was == promptWindow(providerId, model)) return
         val temporary = chat.hidden
         val built = buildPrompt(providerId, chat.projectId, explicitModel = true, discovery = chat.toolDiscovery, temporary = temporary, model = model)
         conversations.setProject(chat.id, built.project?.id, built.project?.memoryScope?.name, built.system, built.mcpFirst)
