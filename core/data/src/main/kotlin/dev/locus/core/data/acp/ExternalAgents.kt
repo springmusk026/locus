@@ -15,13 +15,11 @@ import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxNotInstalledException
 import dev.locus.core.linux.LinuxStatus
-import dev.locus.core.linux.PipedLife
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -176,16 +174,25 @@ class ExternalAgents @Inject constructor(
                 val file = runCatching { workspace.resolveStored(stored) }.getOrNull()?.takeIf { it.isFile } ?: return@mapNotNull null
                 val guest = "${ProjectFiles.GUEST_ROOT}/${workspace.stored(file)}"
                 val mime = ExternalFile.guessMime(file.name)
-                val text = if (embed && file.length() <= MAX_EMBED) runCatching { workspace.readText(file) }.getOrNull()?.takeIf { '\u0000' !in it } else null
+                // Capped as it's read: the file may have grown since its size was looked at (#597).
+                val text = if (embed && file.length() <= MAX_EMBED) {
+                    runCatching { workspace.readBytes(file, MAX_EMBED.toInt() + 1) }.getOrNull()
+                        ?.takeIf { it.size <= MAX_EMBED }?.decodeToString()?.takeIf { '\u0000' !in it }
+                } else {
+                    null
+                }
                 val uri = "file://$guest"
                 val block = if (text != null) AcpPromptBlock.Resource(uri, text, mime) else AcpPromptBlock.Link(uri, file.name, mime, file.length())
                 block to ExternalAttachment(file.name, guest, mime, image = false, size = file.length())
             }
         }
 
-    /** A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read. */
+    /**
+     * A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read, or only through
+     * a link (#597).
+     */
     suspend fun pictureBlock(path: String, mimeType: String): AcpPromptBlock.Image? = withContext(Dispatchers.IO) {
-        runCatching { java.io.File(path).takeIf { it.length() <= WorkspaceMediaSink.MAX_BYTES }?.readBytes() }.getOrNull()
+        dev.locus.core.data.repository.AttachmentFiles(workspace).read(java.io.File(path), WorkspaceMediaSink.MAX_BYTES)
             ?.let { AcpPromptBlock.Image(java.util.Base64.getEncoder().encodeToString(it), mimeType) }
     }
 
@@ -438,18 +445,9 @@ class ExternalAgents @Inject constructor(
         // Kept alive by the foreground service like a turn or a sign-in: an install takes minutes, and Locus may go
         // to the background meanwhile ("finished" then says when it's done, RunFinishedWatch).
         val busyKey = INSTALL_KEY + agentId
-        // A cancelled install may still be stopping its script: this one starts once it has, so two never write to the same
-        // prefix at once (#533).
-        val previous = installJob
+        runs.busy(busyKey, true)
         installJob = scope.launch {
-            runs.busy(busyKey, true)
             try {
-                if (previous != null) {
-                    previous.join()
-                    // Its last words (Cancelled, its log) landed on this install's sheet while it stopped; a sheet closed
-                    // meanwhile stays closed.
-                    _install.update { shown -> shown?.let { AgentInstall(agentId, 1, total, "") } }
-                }
                 installAndCheck(agentId, spec, script, total)
             } finally {
                 runs.busy(busyKey, false)
@@ -499,8 +497,7 @@ class ExternalAgents @Inject constructor(
             }
         }
         try {
-            // Cancel stops the script at once, which ends the blocking reads, rather than leaving it to run (#533).
-            PipedLife.readStoppable(stop = { linux.stopPiped(process) }) {
+            withContext(Dispatchers.IO) {
                 runCatching { process.outputStream.close() }
                 coroutineScope {
                     // Read as it comes, not line by line: a progress line rewritten with \r shows its latest state ([InstallLog]).
@@ -526,7 +523,7 @@ class ExternalAgents @Inject constructor(
             _install.update { it?.copy(exitCode = code) }
             return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
         } finally {
-            withContext(NonCancellable) { linux.stopPiped(process) }
+            linux.stopPiped(process)
         }
     }
 
@@ -598,7 +595,7 @@ class ExternalAgents @Inject constructor(
             sessions.remove(chatId)?.dispose()
             leaving.remove(chatId)?.cancel()
             opened.value = sessions.toMap()
-            runs.clear(chatId)
+            runs.busy(chatId, false)
         }
         return given
     }
@@ -717,7 +714,7 @@ class ExternalAgents @Inject constructor(
         opened.value = sessions.toMap()
         session?.dispose()
         queues.save(chatId, emptyList())
-        runs.clear(chatId)
+        runs.busy(chatId, false)
         conversations.delete(chatId)
     }
 
