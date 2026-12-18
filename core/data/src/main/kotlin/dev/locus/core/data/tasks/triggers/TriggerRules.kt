@@ -4,6 +4,7 @@ import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerHealth
 import dev.locus.core.model.TriggerSource
+import dev.locus.core.model.TriggerTitle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -82,26 +83,25 @@ object TriggerRules {
     /** ntfy's priority when a message sets none ("default"). */
     const val NTFY_DEFAULT_PRIORITY = 3
 
-    /** Why [event] doesn't match [trigger]'s filter, or null when it does. */
-    fun mismatch(trigger: TaskTrigger, event: IncomingEvent): String? {
-        missingWords(trigger.contains, event.text)?.let { return "it doesn't mention “$it”" }
+    /** Why [event] doesn't match [trigger]'s filter, in English, or null when it does. */
+    fun mismatch(trigger: TaskTrigger, event: IncomingEvent): String? = mismatchOf(trigger, event)?.english
+
+    /** Why [event] doesn't match [trigger]'s filter, as data, or null when it does. */
+    fun mismatchOf(trigger: TaskTrigger, event: IncomingEvent): TriggerMismatch? {
+        missingWords(trigger.contains, event.text)?.let { return TriggerMismatch.MissingWord(it) }
         return when (trigger.source) {
-            TriggerSource.CALENDAR -> if (trigger.calendar.isNotBlank() && !trigger.calendar.trim().equals(event.calendar?.trim(), ignoreCase = true)) {
-                "it's in another calendar"
-            } else {
-                null
+            TriggerSource.CALENDAR -> TriggerMismatch.OtherCalendar.takeIf {
+                trigger.calendar.isNotBlank() && !trigger.calendar.trim().equals(event.calendar?.trim(), ignoreCase = true)
             }
             TriggerSource.NTFY -> {
                 val priority = event.priority ?: NTFY_DEFAULT_PRIORITY
-                if (priority < trigger.minPriority) "its priority is $priority, below ${trigger.minPriority}" else null
+                if (priority < trigger.minPriority) TriggerMismatch.LowPriority(priority, trigger.minPriority) else null
             }
-            TriggerSource.MAIL -> if (trigger.from.isNotBlank() && event.from?.contains(trigger.from.trim(), ignoreCase = true) != true) {
-                "it's from someone else"
-            } else {
-                null
+            TriggerSource.MAIL -> TriggerMismatch.OtherSender.takeIf {
+                trigger.from.isNotBlank() && event.from?.contains(trigger.from.trim(), ignoreCase = true) != true
             }
             TriggerSource.APP -> if (trigger.eventName.isNotBlank() && !trigger.eventName.trim().equals(event.eventName?.trim(), ignoreCase = true)) {
-                "it's another event (“${event.eventName.orEmpty().take(60)}”)"
+                TriggerMismatch.OtherEvent(event.eventName.orEmpty().take(60))
             } else {
                 null
             }
@@ -173,9 +173,9 @@ object TriggerRules {
         return out.toString()
     }
 
-    /** The history line for [events]: the first one's title, and how many more. */
+    /** The history line for [events]: the first one's title, and how many more ([TriggerTitle.WithMore]). */
     fun title(events: List<IncomingEvent>): String {
         val first = events.first().title.replace(Regex("\\s+"), " ").trim().ifEmpty { events.first().source.label }.take(120)
-        return if (events.size > 1) "$first (+${events.size - 1} more)" else first
+        return if (events.size > 1) TriggerTitle.WithMore(first, events.size - 1).english else first
     }
 }

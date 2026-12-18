@@ -7,6 +7,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.agent)
+    implementation(projects.core.linux)
     implementation(projects.core.ui)
     implementation(libs.markdown.renderer.m3)
     implementation(libs.androidx.activity.compose)

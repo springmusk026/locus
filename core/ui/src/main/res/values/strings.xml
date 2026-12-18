@@ -974,4 +974,10 @@
     <string name="ui_text_action_copied">Copied</string>
     <string name="ui_notifications_off">Notifications are off: you won\'t hear about approvals.</string>
     <string name="ui_notifications_turn_on">Turn on</string>
+    <!-- On-device models (OnDeviceTexts.kt): each says exactly what core/ondevice says in English. -->
+    <string name="ui_ondevice_desc_gemma_4_e2b">Fast, good for everyday tasks. Best on phones with 8 GB of memory or more.</string>
+    <string name="ui_ondevice_desc_gemma_4_e4b">Smarter but slower. Best on phones with 12 GB of memory or more.</string>
+    <!-- %1$s: the phone's memory in GB ("7.5"); %2$s: the model's name; %3$d: the GB it is meant for. -->
+    <string name="ui_ondevice_ram_below">This phone has %1$s GB of memory; %2$s is meant for %3$d GB or more. It may be slow or fail on this phone.</string>
+    <string name="ui_ondevice_ram_low">Android reports this phone is low on memory right now. Close other apps first, or %1$s may be slow or fail to load.</string>
 </resources>

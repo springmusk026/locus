@@ -1,11 +1,14 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.data.mcp.StdioProcess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -123,6 +126,47 @@ internal class TextTail(private val max: Int = 4_000) {
 }
 
 /**
+ * The agent's stdout lines waiting for the reader: at most [QUEUED_LINES], so the pump waits (a suspending [put])
+ * instead of queueing an agent's flood in memory. After [stop] nobody reads them: a waiting pump is woken and every
+ * later line is dropped, so the pump still reads the agent's output to its end. A pump that stopped reading would
+ * leave a local agent blocked on a full pipe as it writes its last words (and force-killed), and lose an SSH
+ * agent's last lines.
+ */
+internal class LineQueue {
+    private val lines = Channel<String>(QUEUED_LINES)
+
+    @Volatile private var stopped = false
+
+    suspend fun put(line: String) {
+        if (stopped) return
+        try {
+            lines.send(line)
+        } catch (e: CancellationException) {
+            // [stop] cancelled the queue under a waiting send: the line is dropped. The pump's own cancellation still ends it.
+            currentCoroutineContext().ensureActive()
+            if (!stopped) throw e
+        }
+    }
+
+    /** The stream ended: the reader gets what's queued, then null. */
+    fun end() {
+        lines.close()
+    }
+
+    suspend fun take(): String? = lines.receiveCatching().getOrNull()
+
+    fun stop() {
+        stopped = true
+        lines.cancel()
+    }
+
+    companion object {
+        /** Lines waiting for the reader at most, each up to [LineAssembler.MAX_LINE_BYTES]; the agent's pipe (or the SSH channel) waits beyond that. */
+        const val QUEUED_LINES = 64
+    }
+}
+
+/**
  * An agent started as a local program (in Locus's Linux, or a fake in tests): its stdout read line by
  * line on the IO dispatcher, stderr drained into a tail.
  */
@@ -130,7 +174,7 @@ class StreamTransport(
     private val process: StdioProcess,
     scope: CoroutineScope,
 ) : AcpTransport {
-    private val lines = Channel<String>(Channel.UNLIMITED)
+    private val lines = LineQueue()
     private val tail = TextTail()
     private val writeLock = Mutex()
     private val writer: OutputStream = process.stdin
@@ -155,24 +199,33 @@ class StreamTransport(
         }
     }
 
-    private fun pump(input: InputStream) {
+    private suspend fun pump(input: InputStream) {
         val assembler = LineAssembler()
         val chunk = ByteArray(64 * 1024)
+        // The lines of one read, handed on with a suspending send (the feed itself can't suspend).
+        val read = ArrayList<String>()
         try {
             while (true) {
                 val n = input.read(chunk)
                 if (n < 0) break
-                assembler.feed(chunk, 0, n) { lines.trySend(it) }
+                assembler.feed(chunk, 0, n) { read += it }
+                sendAll(read)
             }
-            assembler.finish { lines.trySend(it) }
+            assembler.finish { read += it }
+            sendAll(read)
         } catch (_: java.io.IOException) {
             // The stream closed under us (the process was stopped): the end of the lines.
         } finally {
-            lines.close()
+            lines.end()
         }
     }
 
-    override suspend fun readLine(): String? = lines.receiveCatching().getOrNull()
+    private suspend fun sendAll(read: MutableList<String>) {
+        for (line in read) lines.put(line)
+        read.clear()
+    }
+
+    override suspend fun readLine(): String? = lines.take()
 
     override suspend fun writeLine(line: String) = writeLock.withLock {
         withContext(Dispatchers.IO) {
@@ -184,6 +237,8 @@ class StreamTransport(
     override suspend fun close() {
         if (stopped) return
         stopped = true
+        // Nobody reads the lines any more: the pump drops them and reads on to the end ([LineQueue]).
+        lines.stop()
         runCatching { process.stop() }
     }
 
@@ -195,6 +250,11 @@ class StreamTransport(
         process.isAlive -> null
         stopped -> AcpEnd.Stopped
         else -> AcpEnd.Exited(process.exitCode ?: -1)
+    }
+
+    companion object {
+        /** Lines waiting for the reader at most ([LineQueue]). */
+        const val QUEUED_LINES = LineQueue.QUEUED_LINES
     }
 }
 
@@ -211,7 +271,8 @@ class ChannelTransport(
     private val exit: () -> AcpEnd?,
     scope: CoroutineScope,
 ) : AcpTransport {
-    private val lines = Channel<String>(Channel.UNLIMITED)
+    // Bounded ([LineQueue]): a full queue stops taking the channel's chunks until the reader catches up.
+    private val lines = LineQueue()
     private val tail = TextTail()
     private val writeLock = Mutex()
 
@@ -220,13 +281,19 @@ class ChannelTransport(
     init {
         scope.launch {
             val assembler = LineAssembler()
+            val read = ArrayList<String>()
             try {
-                for (chunk in stdout) assembler.feed(chunk) { lines.trySend(it) }
-                assembler.finish { lines.trySend(it) }
+                for (chunk in stdout) {
+                    assembler.feed(chunk) { read += it }
+                    for (line in read) lines.put(line)
+                    read.clear()
+                }
+                assembler.finish { read += it }
+                for (line in read) lines.put(line)
             } catch (_: Exception) {
                 // The channel failed with the connection: the end of the lines.
             } finally {
-                lines.close()
+                lines.end()
             }
         }
     }
@@ -237,13 +304,14 @@ class ChannelTransport(
 
     override suspend fun awaitStderr() = stderrJob.join()
 
-    override suspend fun readLine(): String? = lines.receiveCatching().getOrNull()
+    override suspend fun readLine(): String? = lines.take()
 
     override suspend fun writeLine(line: String) = writeLock.withLock { write((line + "\n").toByteArray(Charsets.UTF_8)) }
 
     override suspend fun close() {
         if (stopped) return
         stopped = true
+        lines.stop()
         runCatching { stop() }
     }
 

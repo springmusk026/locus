@@ -7,5 +7,7 @@ android {
 }
 
 dependencies {
+    // ConversationRepository is core:agent's TranscriptStore.
+    implementation(projects.core.agent)
     implementation(libs.androidx.activity.compose)
 }

@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -231,7 +232,7 @@ private fun ProfileLineRow(entry: ProfileEntry, actions: AboutYouActions, onForg
         origin?.let { SupportingText(stringResource(R.string.library_memory_origin, it.who, it.date)) }
         origin?.chat?.let { chat ->
             Text(
-                stringResource(R.string.library_memory_from_chat, chat.title),
+                stringResource(R.string.library_memory_from_chat, shownChatTitle(chat.title)),
                 Modifier.clickable(onClickLabel = stringResource(R.string.library_memory_open_chat)) { actions.openChat(chat.id) }
                     .heightIn(min = Sizes.touchTarget).wrapContentHeight(Alignment.CenterVertically),
                 style = LocusType.supporting,
@@ -289,7 +290,7 @@ private fun LessonsToReview(lessons: List<LessonEntry>, actions: AboutYouActions
                 if (p.replaces) SupportingText(stringResource(R.string.library_lessons_replaces))
                 entry.chat?.let { chat ->
                     Text(
-                        stringResource(R.string.library_memory_from_chat, chat.title),
+                        stringResource(R.string.library_memory_from_chat, shownChatTitle(chat.title)),
                         Modifier.clickable(onClickLabel = stringResource(R.string.library_memory_open_chat)) { actions.openChat(chat.id) }
                             .heightIn(min = Sizes.touchTarget).wrapContentHeight(Alignment.CenterVertically),
                         style = LocusType.supporting,

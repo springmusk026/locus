@@ -358,7 +358,7 @@ private fun RunHeader(run: Run, expanded: Boolean, inChat: Boolean, modifier: Mo
                 )
                 if (!inChat) SupportingText(timeRange(context, run.start, run.end), style = LocusType.mono)
             }
-            Icon(LocusIcons.ChevronRight, contentDescription = stringResource(if (expanded) R.string.activity_run_collapse else R.string.activity_run_expand), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.medium).rotate(turn))
+            Icon(LocusIcons.Disclosure, contentDescription = stringResource(if (expanded) R.string.activity_run_collapse else R.string.activity_run_expand), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.medium).rotate(turn))
         }
         Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             run.accents.take(4).forEach { a ->

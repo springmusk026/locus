@@ -28,6 +28,8 @@ import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.model.Part
 import dev.locus.feature.chat.importEach
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
@@ -300,7 +302,7 @@ class ExternalChatViewModel @AssistedInject constructor(
             emptyFlow()
         } else {
             // From the state without the text being written, so a reply's files are looked up when it's done, not per chunk.
-            s.state.map { it.forScreen() }.distinctUntilChanged().map { st -> fileRefs(st) to st.working }.distinctUntilChanged().mapLatest { (refs, _) ->
+            s.state.map { it.forScreen() }.distinctUntilChanged().map { st -> fileRefs(st) to st.working }.distinctUntilChanged().flowOn(Dispatchers.Default).mapLatest { (refs, _) ->
                 val onPhone = s.where is ExternalWhere.Phone
                 refs.mapValues { (_, ref) ->
                     when (ref) {

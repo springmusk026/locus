@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 
 /** How wide the fade is at an edge that has more beyond it. */
 val ScrollEdgeFade = Spacing.xl
@@ -24,9 +25,21 @@ fun Modifier.horizontalScrollEdges(state: ScrollState, fade: Dp = ScrollEdgeFade
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val w = fade.toPx().coerceAtMost(size.width / 2)
-        if (state.canScrollBackward) fadeEdge(0f, w, Color.Transparent, Color.Black) // design-exception: an alpha mask, not a colour
-        if (state.canScrollForward) fadeEdge(size.width - w, w, Color.Black, Color.Transparent) // design-exception: an alpha mask, not a colour
+        val sides = fadeSides(state.canScrollBackward, state.canScrollForward, layoutDirection)
+        if (sides.left) fadeEdge(0f, w, Color.Transparent, Color.Black) // design-exception: an alpha mask, not a colour
+        if (sides.right) fadeEdge(size.width - w, w, Color.Black, Color.Transparent) // design-exception: an alpha mask, not a colour
     }
+
+/** Which of the viewport's physical sides fade. */
+internal data class FadeSides(val left: Boolean, val right: Boolean)
+
+/**
+ * More before is at the start, more after at the end: left and right in a left-to-right layout, mirrored
+ * in a right-to-left one, where `horizontalScroll` starts at the right and scrolls left.
+ */
+internal fun fadeSides(canScrollBackward: Boolean, canScrollForward: Boolean, direction: LayoutDirection): FadeSides =
+    if (direction == LayoutDirection.Ltr) FadeSides(left = canScrollBackward, right = canScrollForward)
+    else FadeSides(left = canScrollForward, right = canScrollBackward)
 
 private fun ContentDrawScope.fadeEdge(left: Float, width: Float, from: Color, to: Color) {
     drawRect(

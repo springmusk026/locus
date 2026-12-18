@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -14,6 +14,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
+import java.util.concurrent.TimeUnit
 
 /**
  * Reading a command's output and a service's log as text. A UTF-8 character can be cut between two
@@ -49,10 +50,9 @@ internal object CommandOutput {
     ): Ended {
         val reader = CoroutineScope(Dispatchers.IO).async { read(process.inputStream) }
         val exited = try {
-            withTimeoutOrNull(timeoutMs) {
-                while (process.isAliveCompat()) delay(100)
-                true
-            } ?: false
+            // Blocks a thread on the exit instead of checking every 100 ms for the command's whole life;
+            // cancelling interrupts the wait.
+            runInterruptible(Dispatchers.IO) { process.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }
         } catch (e: CancellationException) {
             // Cancelled (the user cancelled a package install, say): stop the process rather than
             // leave it running, and stop reading its output.

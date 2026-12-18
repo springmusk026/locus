@@ -8,6 +8,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The task editor's draft as the saved state holds it, and the run times "Starting at" lists. */
 class TaskSheetStateTest {
@@ -27,14 +29,27 @@ class TaskSheetStateTest {
         drafts.forEach { draft ->
             val saved = TaskDraftState.toList(draft)
             assertEquals(TaskDraftState.SIZE, saved.size)
-            assertEquals(draft, TaskDraftState.fromList(saved))
+            // Everything but a typed access token, which stays in memory only (#595).
+            assertEquals(draft.copy(token = ""), TaskDraftState.fromList(saved))
         }
         // The open sheet too, with what it holds.
-        val edit = SheetTarget.Edit("t1", "Backup alerts", drafts[2])
+        val edit = SheetTarget.Edit("t1", "Backup alerts", drafts[2].copy(token = ""))
         val restored = with(SheetTargetSaver) { androidx.compose.runtime.saveable.SaverScope { true }.save(edit) }!!
         assertEquals(edit, SheetTargetSaver.restore(restored))
         val blank = with(SheetTargetSaver) { androidx.compose.runtime.saveable.SaverScope { true }.save(SheetTarget.New()) }!!
         assertEquals(SheetTarget.New(), SheetTargetSaver.restore(blank))
+    }
+
+    @Test
+    fun `a typed access token never goes into saved state, and whether one is saved does`() {
+        val draft = TaskDraft(mode = StartMode.EVENT, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab"), token = "tk_secret", hasToken = true)
+        val saved = TaskDraftState.toList(draft)
+        assertFalse(saved.any { it == "tk_secret" }, saved.toString())
+        val restored = TaskDraftState.fromList(saved)
+        assertEquals("", restored.token)
+        assertTrue(restored.hasToken)
+        // An empty token keeps the saved one, so a restored sheet never removes it by accident.
+        assertEquals(null, restored.tokenToSave)
     }
 
     @Test

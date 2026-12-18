@@ -15,13 +15,16 @@ object AddressInput {
 
     const val ONLY_WEB = "Only web addresses (http or https) open here."
 
-    /** Null for blank text; throws [IllegalArgumentException] with [ONLY_WEB] for another scheme (file:, intent:…). */
+    /**
+     * Null for blank text; throws [AddressRefusedException] (an [IllegalArgumentException] with [ONLY_WEB]) for
+     * another scheme (file:, intent:…).
+     */
     fun parse(raw: String): Target? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val scheme = SCHEME.find(text)?.groupValues?.get(1)?.lowercase()
         if (scheme != null) {
-            require(scheme == "http" || scheme == "https") { ONLY_WEB }
+            if (scheme != "http" && scheme != "https") throw AddressRefusedException(AddressRefusal.NOT_WEB)
             return Target(text, Taint.hostsIn(listOf(text)))
         }
         if (HOST_LIKE.matches(text)) {
@@ -47,3 +50,12 @@ object AddressInput {
         RegexOption.IGNORE_CASE,
     )
 }
+
+/** Why the address bar won't open what was typed, as data the browser screen words; [english] for logs. */
+enum class AddressRefusal(val english: String) {
+    /** Another scheme than http or https. */
+    NOT_WEB(AddressInput.ONLY_WEB),
+}
+
+/** [AddressInput.parse] refused the text: [refusal] says why, the message is its English. */
+class AddressRefusedException(val refusal: AddressRefusal) : IllegalArgumentException(refusal.english)

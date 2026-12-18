@@ -37,6 +37,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.images.SampleRounding
+import dev.locus.core.data.images.decodeSampled
+import dev.locus.core.data.images.sampleSize
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
@@ -104,26 +107,19 @@ private fun decode(file: File): Decoded {
         val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
             width = info.size.width
             height = info.size.height
-            decoder.setTargetSampleSize(sampleSize(width, height))
+            decoder.setTargetSampleSize(sampleSize(width, height, MAX_DECODE_EDGE, SampleRounding.WITHIN))
         }
         if (drawable is AnimatedImageDrawable) return Decoded.Animated(drawable, width, height)
         val bitmap = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-            ?: ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.setTargetSampleSize(sampleSize(width, height)) }
+            ?: ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.setTargetSampleSize(sampleSize(width, height, MAX_DECODE_EDGE, SampleRounding.WITHIN)) }
         return Decoded.Still(bitmap.asImageBitmap(), width, height)
     }
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, bounds)
-    if (bounds.outWidth <= 0) return Decoded.Failed
-    val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) })
-        ?: return Decoded.Failed
-    return Decoded.Still(bitmap.asImageBitmap(), bounds.outWidth, bounds.outHeight)
-}
-
-/** The power-of-two sample that brings the long edge to at most [MAX_DECODE_EDGE]. */
-private fun sampleSize(width: Int, height: Int): Int {
-    var sample = 1
-    while (maxOf(width, height) / sample > MAX_DECODE_EDGE) sample *= 2
-    return sample
+    var width = 0
+    var height = 0
+    val bitmap = decodeSampled(MAX_DECODE_EDGE, SampleRounding.WITHIN) { options ->
+        BitmapFactory.decodeFile(file.path, options).also { if (options.inJustDecodeBounds) { width = options.outWidth; height = options.outHeight } }
+    } ?: return Decoded.Failed
+    return Decoded.Still(bitmap.asImageBitmap(), width, height)
 }
 
 /** Pinch-zoom and pan for a single fitted child, clamped so the content can't be dragged off screen. */

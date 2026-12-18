@@ -72,7 +72,7 @@ data class GridImage(val bitmap: ImageBitmap?, val missing: Boolean, val label: 
  * or more are a 2×2 grid whose last tile says how many more there are ("+2"). Tiles share one rounded
  * outline with a hairline edge. A tap opens [onOpen] with the tile's index (the "+N" tile opens the
  * fourth picture, and the viewer swipes on to the rest). Before a thumbnail is decoded the tile is a
- * quiet fill; a missing file shows the image icon.
+ * quiet fill; a missing file shows the image icon. [imageGridTilePx] gives each tile's size, for decoding.
  */
 @Composable
 fun ImageGrid(images: List<GridImage>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier, size: Dp = ImageGridSize) {
@@ -126,8 +126,6 @@ val ImageGridSize: Dp = 240.dp
 /** A smaller [ImageGrid] (pass it as `size`), for pictures that sit inside a row, such as the images a tool looked at. */
 val ImageGridCompactSize: Dp = 120.dp
 
-private const val MIN_RATIO = 0.6f
-private const val MAX_RATIO = 1.8f
 
 @Composable
 private fun Tile(image: GridImage, modifier: Modifier, onClick: () -> Unit, more: Int = 0, label: String = image.label) {
