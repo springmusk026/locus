@@ -87,16 +87,21 @@ internal object CodeFiles {
     }
 
     /** First [max] bytes of the file. (InputStream.readNBytes needs API 33; minSdk is 26.) */
-    fun File.readHead(max: Int): ByteArray = inputStream().use { input ->
-        val buffer = ByteArray(max)
-        var read = 0
-        while (read < max) {
-            val n = input.read(buffer, read, max - read)
+    fun File.readHead(max: Int): ByteArray = inputStream().use { it.readHead(max) }
+
+    /** The next [max] bytes of the stream at most, without reading further; the buffer grows as bytes come. */
+    fun java.io.InputStream.readHead(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(minOf(max, CHUNK))
+        val buffer = ByteArray(minOf(max, CHUNK))
+        while (out.size() < max) {
+            val n = read(buffer, 0, minOf(buffer.size, max - out.size()))
             if (n < 0) break
-            read += n
+            out.write(buffer, 0, n)
         }
-        buffer.copyOf(read)
+        return out.toByteArray()
     }
+
+    private const val CHUNK = 64 * 1024
 }
 
 /**

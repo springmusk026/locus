@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -273,7 +273,7 @@ fun PersonaRoute(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewMo
                 Button(
                     onClick = { viewModel.saveIdentity(onBack) },
                     enabled = viewModel.personaLoaded && !viewModel.identitySave.running,
-                    modifier = Modifier.fillMaxWidth().height(Sizes.touchTarget),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
                 ) { Text(if (viewModel.identitySave.running) stringResource(R.string.onboarding_shared_saving) else stringResource(R.string.onboarding_identity_route_save)) }
             }
         },

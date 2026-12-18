@@ -87,6 +87,13 @@ internal object DesignGuard {
         Rule("raw-shape", Regex("""\bRoundedCornerShape\("""), "use MaterialTheme.shapes or Radius.pill"),
         Rule("material-dialog", Regex("""\b(Basic)?AlertDialog\s*\("""), "use ConfirmSheet, or LocusSheet for anything bigger"),
         Rule("material-switch", Regex("""\bSwitch\s*\("""), "use SwitchRow"),
+        Rule(
+            "control-own-handler",
+            // A radio button or checkbox with its own handler inside a tappable row is a second TalkBack stop,
+            // read with no name; the row should be the control.
+            Regex("""\bRadioButton\([^\n]*\bonClick\s*=\s*+(?!null\b)|\bCheckbox\([^\n]*\bonCheckedChange\s*=\s*+(?!null\b)"""),
+            "use RadioRow / CheckRow, or radioChoice / checkChoice on the row with RowRadio / RowCheckbox in it",
+        ),
         Rule("material-top-bar", Regex("""\b(CenterAligned|Medium|Large)?TopAppBar\s*\("""), "use LocusTopBar"),
         Rule(
             "material-feedback",
@@ -105,8 +112,14 @@ internal object DesignGuard {
         ),
         Rule(
             "material-type",
-            Regex("""MaterialTheme\.typography\.(titleLarge|titleMedium|titleSmall|bodyLarge|bodyMedium|bodySmall|labelLarge|labelMedium)\b"""),
-            "use the LocusType role (screenTitle, stateTitle, cardTitle, rowTitle, rowSupporting, supporting, label, chip)",
+            // Every Material slot: labelSmall (11sp) is a size the type scale doesn't have, and headline and display
+            // sizes are figures or titles that have a role (#550).
+            Regex(
+                """MaterialTheme\.typography\.(titleLarge|titleMedium|titleSmall|bodyLarge|bodyMedium|bodySmall|labelLarge|labelMedium|labelSmall""" +
+                    """|headlineLarge|headlineMedium|headlineSmall|displayLarge|displayMedium|displaySmall)\b""",
+            ),
+            "use the LocusType role (screenTitle, stateTitle, cardTitle, rowTitle, rowSupporting, supporting, label, chip; " +
+                "figure or heroFigure for a number, chip or supporting for labelSmall)",
         ),
         Rule(
             "muted-text",

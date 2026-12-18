@@ -335,7 +335,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = 
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        // A heading, so TalkBack can jump between a long page's sections.
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null && onAction != null) {
             Box(
                 Modifier.clip(RoundedCornerShape(Radius.chip)).clickable(onClick = onAction)
@@ -781,7 +782,7 @@ private fun SheetHeader(title: String, subtitle: String?, action: @Composable ()
         mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
         main = {
             Column {
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

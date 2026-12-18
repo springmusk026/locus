@@ -62,9 +62,9 @@ Sizes measured from `./gradlew :app:assembleRelease` on 2026-11-01 (0.1.3 source
    git tag -a v0.1.2 -m "Locus 0.1.2"
    git push origin v0.1.2
    ```
-   Or run the Release workflow by hand on `main` with the tag as input; it tags the commit it runs on. The workflow refuses any commit that isn't on `main` ([What the workflow enforces](#what-the-workflow-enforces)).
+   Or run the Release workflow by hand on `main` with a new tag as input; it tags the commit it runs on. The workflow refuses any commit that isn't on `main`, and a tag that already exists on another commit ([What the workflow enforces](#what-the-workflow-enforces)). To retry a failed run for an existing tag, run the workflow from the tag (Use workflow from → the tag), not from `main`; that runs the tag's own copy of `release.yml`. If the fix is a new commit (including a fix to `release.yml`), bump the version and release a new tag.
 5. **The Release workflow** (`.github/workflows/release.yml`, see [How the workflow signs](#how-the-workflow-signs)):
-   - fails before building if the signing key is missing or the commit isn't on `main` ([What the workflow enforces](#what-the-workflow-enforces));
+   - fails before building if the signing key is missing, the commit isn't on `main`, or the tag already exists on another commit ([What the workflow enforces](#what-the-workflow-enforces));
    - fails unless the tag is exactly `v` + `versionName` and both per-ABI changelogs exist;
    - runs the tests and builds unsigned release APKs in one job, one ABI at a time (`:app:clean :app:assembleRelease -Plocus.abi=<abi> -Plocus.unsigned=true`, exactly as F-Droid's recipe builds them, so they reproduce). A second job signs them with Locus's key, attests their build provenance and publishes `locus-<tag>-arm64-v8a.apk` and `locus-<tag>-x86_64.apk` as a GitHub release, with `SHA256SUMS.txt` and the R8 mapping (one mapping: the code is the same in both APKs, and the job checks the two are identical).
    - publishes no debug APK. A debuggable APK lets anyone with adb read the app's data, so debug builds are never signed with the release key and are a separate app (`dev.locus.debug`, "Locus Debug") that can't install over Locus. Use the R8 mapping to read release stack traces.
@@ -80,6 +80,9 @@ A real (not dry) run starts with a small **Release checks** job, before anything
 
 - **the signing key is missing.** In `springmusk026/locus`, an empty `LOCUS_KEYSTORE_B64` is an error: the release would be signed with a throwaway key, and no existing install could update to it (Android and the in-app updater both reject a key change). The sign job checks again before signing. A fork has no key, so there it's only a warning and the fork's release is signed with a throwaway key, as before.
 - **the commit isn't on `main`.** The job fetches the history of every branch (commits only, no file contents) and runs `git merge-base --is-ancestor <commit> origin/main`. A tag on a commit that never reached `main`, or a run by hand from another branch, publishes nothing. Merge first, then tag.
+- **the tag already exists on another commit.** `gh release create --target` is ignored when the tag exists, so a run by hand on `main` for an older tag (the natural retry after a failed tag push) would publish `main`'s newer build under the old tag, and F-Droid, which builds from the tag, would compare the wrong source. An existing tag must resolve to the commit the run builds; retry from the tag itself, or bump the version.
+
+The build job uses no Gradle cache at all (`cache-disabled`; Gradle User Home also holds transform outputs such as dexed dependency jars) and runs Gradle with `--no-build-cache`, so no output from another workflow reaches a release APK, matching the setup F-Droid's reproducibility was checked with ([FDROID.md](FDROID.md)). Dependencies still come from the cache, each checked against `gradle/verification-metadata.xml`; Robolectric's test jars come from CI's cache, so a Maven Central hiccup during the tests doesn't fail the release.
 
 And for every run:
 

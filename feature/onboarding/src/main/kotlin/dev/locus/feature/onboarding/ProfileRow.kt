@@ -14,6 +14,15 @@ import androidx.compose.ui.semantics.Role
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import dev.locus.core.designsystem.Emphasis
+import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.RowCheckbox
 
 /** One choice on the privacy step: the whole row picks it, and TalkBack reads it as one radio button. */
 @Composable
@@ -28,6 +37,29 @@ internal fun ProfileRow(title: String, summary: String, selected: Boolean, onSel
         Column(Modifier.weight(1f).padding(start = Spacing.xs, end = Spacing.sm)) {
             Text(title, style = LocusType.rowTitle)
             SupportingText(summary, style = LocusType.rowSupporting)
+        }
+    }
+}
+
+/** The privacy consent: the card is the checkbox, so TalkBack reads the text with its checked state, once. */
+@Composable
+internal fun ConsentCard(checked: Boolean, onChange: (Boolean) -> Unit) {
+    LocusCard(
+        // The card is the checkbox: TalkBack reads the consent text with its checked state, once.
+        Modifier.semantics {
+            role = Role.Checkbox
+            toggleableState = ToggleableState(checked)
+        },
+        outline = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null,
+        onClick = { onChange(!checked) },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RowCheckbox(checked)
+            Text(
+                stringResource(R.string.onboarding_privacy_consent),
+                Modifier.padding(start = Spacing.xs),
+                style = LocusType.rowSupporting,
+            )
         }
     }
 }

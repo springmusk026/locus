@@ -148,6 +148,60 @@ interface ConversationDao {
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: String)
 
+    /** Chat [id] and every helper chat under it, at any depth (a helper's own helpers); empty when [id] is gone. Read-only. */
+    @Query(CHAT_TREE)
+    suspend fun tree(id: String): List<String>
+
+    /** Helper chats whose parent chat is gone, with the helpers under them (#532). Read-only. */
+    @Query(ORPHAN_HELPERS)
+    suspend fun orphanHelpers(): List<String>
+
+    @Query("DELETE FROM conversations WHERE id IN (:ids)")
+    suspend fun deleteAll(ids: List<String>)
+
+    /**
+     * Deletes chat [id] with all its helper chats, in one transaction (their messages and the rest go by cascade).
+     * Returns the chats deleted.
+     */
+    @Transaction
+    suspend fun deleteTree(id: String): List<String> {
+        val ids = tree(id)
+        if (ids.isNotEmpty()) deleteAll(ids)
+        return ids
+    }
+
+    /** Deletes helper chats left without their parent ([orphanHelpers]), in one transaction. Returns them. */
+    @Transaction
+    suspend fun deleteOrphanHelpers(): List<String> {
+        val ids = orphanHelpers()
+        if (ids.isNotEmpty()) deleteAll(ids)
+        return ids
+    }
+
+    /** [deleteTemporary]'s usage rows that outlive the chats. */
+    @Insert
+    suspend fun keepUsage(events: List<UsageEventEntity>)
+
+    @Query("UPDATE usage_events SET conversationId = NULL WHERE conversationId IN (:ids)")
+    suspend fun detachUsage(ids: List<String>)
+
+    @Query("DELETE FROM audit_log WHERE conversationId IN (:ids)")
+    suspend fun forgetAudit(ids: List<String>)
+
+    /**
+     * Deletes a temporary chat and its helpers ([ids]) keeping only what they cost (docs/design/temporary-chats.md), in
+     * one transaction: [kept] (its replies' usage, linked to no chat) is added, its side requests' usage is unlinked, its
+     * Activity entries and the chats go. A process that dies midway leaves all of it for the next sweep, so nothing is
+     * counted twice and no helper is left behind.
+     */
+    @Transaction
+    suspend fun deleteTemporary(ids: List<String>, kept: List<UsageEventEntity>) {
+        if (kept.isNotEmpty()) keepUsage(kept)
+        detachUsage(ids)
+        forgetAudit(ids)
+        deleteAll(ids)
+    }
+
     /**
      * Chats imported from a ChatGPT or Claude export (their ids start with `imported-`; see
      * `dev.locus.core.model.ImportedChats`), with when they were last updated, so importing the same
@@ -398,6 +452,15 @@ const val OBSERVE_LISTED = "SELECT $LIST_COLUMNS FROM conversations WHERE hidden
  * [workId] itself holds it without a chat yet (it claimed, then died before sending anything). A claim
  * has no chat (`runConversationId` NULL) until [ScheduledTaskDao.setRunConversation] names one.
  */
+/** [ConversationDao.tree]: the chat, then its helpers level by level (UNION, so a loop in the rows can't run forever). */
+const val CHAT_TREE = "WITH RECURSIVE tree(id) AS (SELECT id FROM conversations WHERE id = :id " +
+    "UNION SELECT c.id FROM conversations c JOIN tree t ON c.parentConversationId = t.id) SELECT id FROM tree"
+
+/** [ConversationDao.orphanHelpers]: helper chats whose parent row is gone, and every helper under them. */
+const val ORPHAN_HELPERS = "WITH RECURSIVE tree(id) AS (SELECT c.id FROM conversations c WHERE c.parentConversationId IS NOT NULL " +
+    "AND NOT EXISTS (SELECT 1 FROM conversations p WHERE p.id = c.parentConversationId) " +
+    "UNION SELECT c.id FROM conversations c JOIN tree t ON c.parentConversationId = t.id) SELECT id FROM tree"
+
 const val CLAIM_RUN = "UPDATE scheduled_tasks SET runWorkId = :workId, runConversationId = NULL, runStartedAt = :now " +
     "WHERE id = :id AND (runWorkId IS NULL OR runStartedAt IS NULL OR runStartedAt <= :staleBefore " +
     "OR (runWorkId = :workId AND runConversationId IS NULL))"
@@ -822,6 +885,10 @@ interface ProjectDao {
     @Upsert
     suspend fun upsert(project: ProjectEntity)
 
+    /** Marks the project as just used: only its time changes, so an edit or a delete meanwhile isn't undone (#567). */
+    @Query("UPDATE projects SET updatedAt = :updatedAt WHERE id = :id")
+    suspend fun touch(id: String, updatedAt: Long)
+
     @Query("DELETE FROM projects WHERE id = :id")
     suspend fun delete(id: String)
 }
@@ -858,13 +925,23 @@ interface TriggerEventDao {
     @Query("UPDATE trigger_events SET decision = :decision, detail = :detail WHERE taskId = :taskId AND decision IN ('FIRED', 'TEST') AND conversationId IS NULL")
     suspend fun cancelWaiting(taskId: String, decision: String, detail: String?): Int
 
-    /** Keeps [taskId]'s newest [keep] events. */
-    @Query(
-        "DELETE FROM trigger_events WHERE taskId = :taskId AND id NOT IN " +
-            "(SELECT id FROM trigger_events WHERE taskId = :taskId ORDER BY receivedAt DESC, id DESC LIMIT :keep)",
-    )
+    /** Event [conversationId]'s run is in, while that run has no outcome yet. */
+    @Query("SELECT * FROM trigger_events WHERE conversationId = :conversationId AND outcome IS NULL LIMIT 1")
+    suspend fun openRun(conversationId: String): TriggerEventEntity?
+
+    /** Keeps [taskId]'s newest [keep] events, and every event whose run hasn't ended ([PRUNE_EVENTS]). */
+    @Query(PRUNE_EVENTS)
     suspend fun prune(taskId: String, keep: Int)
 }
+
+/**
+ * Behind [TriggerEventDao.prune]: an event that started a run (FIRED, or a test) and has no outcome yet is kept whatever
+ * its age, since its run reads it when it starts (it may wait for a charger or Wi-Fi) and records how it ended on it
+ * (#564). Every other event beyond the newest [keep] goes.
+ */
+const val PRUNE_EVENTS = "DELETE FROM trigger_events WHERE taskId = :taskId " +
+    "AND NOT (decision IN ('FIRED', 'TEST') AND outcome IS NULL) AND id NOT IN " +
+    "(SELECT id FROM trigger_events WHERE taskId = :taskId ORDER BY receivedAt DESC, id DESC LIMIT :keep)"
 
 /** Needs you's proposals (docs/design/needs-you.md). Every change of state is one guarded statement. */
 @Dao

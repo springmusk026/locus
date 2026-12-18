@@ -43,7 +43,7 @@ internal class CodeOutline(private val ws: Workspace) : Tool {
         val out = StringBuilder()
         var shown = 0
         for (file in files) {
-            val symbols = Outline.of(file.name, runCatching { file.readLines() }.getOrDefault(emptyList()))
+            val symbols = Outline.of(file.name, runCatching { ws.readLines(file) }.getOrDefault(emptyList()))
             val block = buildString {
                 append(ws.relative(file)).append(" (").append(symbols.lines).append(" lines)\n")
                 symbols.entries.take(MAX_PER_FILE).forEach { (line, text) -> append("  ").append(line).append(": ").append(text).append('\n') }
@@ -135,7 +135,7 @@ internal class ProjectInfo(private val ws: Workspace) : Tool {
 internal object Projects {
     fun describe(ws: Workspace, dir: File): String {
         val rel = ws.relative(dir)
-        val report = ProjectReport(dir, cd = if (rel == ".") "" else "cd /workspace/$rel && ")
+        val report = ProjectReport(ws, dir, cd = if (rel == ".") "" else "cd /workspace/$rel && ")
         report.instructions()
         report.node()
         report.python()
@@ -168,11 +168,16 @@ internal object Projects {
 }
 
 /** What [Projects.describe] has written so far: the sections in [out], and their titles in [found]. */
-private class ProjectReport(val dir: File, val cd: String) {
+private class ProjectReport(val ws: Workspace, val dir: File, val cd: String) {
     val out = StringBuilder()
     val found = mutableListOf<String>()
 
     fun has(name: String) = File(dir, name).exists()
+
+    /** The text of the file [name] in the project, read without following a link out of the workspace (#592); null when it isn't a readable file. */
+    fun text(name: String): String? = File(dir, name).takeIf { it.isFile }
+        // Through resolve, so a link to another project's file (outside a project chat's folder) isn't followed either.
+        ?.let { runCatching { ws.readText(ws.resolve(ws.relative(it))) }.getOrNull() }
 
     fun hasAny(vararg names: String) = names.any(::has)
 
@@ -217,7 +222,7 @@ private fun ProjectReport.instructions() {
 
 private fun ProjectReport.node() {
     if (!has("package.json")) return
-    val pkg = runCatching { projectJson.parseToJsonElement(File(dir, "package.json").readText()) as JsonObject }.getOrNull()
+    val pkg = text("package.json")?.let { runCatching { projectJson.parseToJsonElement(it) as JsonObject }.getOrNull() }
     val scripts = (pkg?.get("scripts") as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { "$k: $it" } }.orEmpty()
     val pm = nodePackageManager()
     val run = if (pm == "npm") "npm run" else pm
@@ -236,13 +241,13 @@ private fun ProjectReport.node() {
 
 private fun ProjectReport.python() {
     if (!hasAny("pyproject.toml", "requirements.txt", "setup.py", "Pipfile")) return
-    val pyproject = File(dir, "pyproject.toml").takeIf { it.isFile }?.readText().orEmpty()
+    val pyproject = text("pyproject.toml").orEmpty()
     val tool = when {
         has("uv.lock") || "[tool.uv]" in pyproject -> "uv"
         has("poetry.lock") || "[tool.poetry]" in pyproject -> "poetry"
         else -> "pip"
     }
-    val usesPytest = "pytest" in pyproject || File(dir, "requirements.txt").takeIf { it.isFile }?.readText().orEmpty().contains("pytest") ||
+    val usesPytest = "pytest" in pyproject || text("requirements.txt").orEmpty().contains("pytest") ||
         has("pytest.ini") || has("conftest.py") || has("tests")
     section(
         "Python ($tool)",
@@ -257,7 +262,7 @@ private fun ProjectReport.python() {
 
 private fun ProjectReport.gradle() {
     if (!hasAny("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle")) return
-    val android = listOf("build.gradle.kts", "build.gradle", "app/build.gradle.kts", "app/build.gradle").any { File(dir, it).takeIf(File::isFile)?.readText()?.contains("com.android") == true }
+    val android = listOf("build.gradle.kts", "build.gradle", "app/build.gradle.kts", "app/build.gradle").any { text(it)?.contains("com.android") == true }
     section(
         "Gradle" + if (android) " (Android)" else "",
         "Toolchain: apk add openjdk21-jdk" + if (!has("gradlew")) " gradle" else "",
@@ -277,7 +282,7 @@ private fun ProjectReport.native() {
 
 private fun ProjectReport.make() {
     if (!has("Makefile") && !has("makefile")) return
-    val targets = File(dir, if (has("Makefile")) "Makefile" else "makefile").readLines()
+    val targets = text(if (has("Makefile")) "Makefile" else "makefile").orEmpty().lines()
         .mapNotNull { Regex("^([A-Za-z0-9_.-]+)\\s*:(?!=)").find(it)?.groupValues?.get(1) }.filter { !it.startsWith(".") }.distinct()
     section("Make", "Toolchain: apk add make build-base", "Targets: ${targets.take(MAX_MAKE_TARGETS).joinToString().ifEmpty { "(none found)" }}", "Run: ${cd}make <target>")
 }

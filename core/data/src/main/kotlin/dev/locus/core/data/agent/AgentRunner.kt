@@ -454,6 +454,9 @@ class AgentRunner @Inject constructor(
     /** Runs keeping the app busy: chats' turns plus background helpers that outlive them. */
     val activeCount: Int get() = jobs.values.count { it !in quietJobs } + subagents.engine.activeCount
 
+    /** Ticks when a background helper starts or its result comes in: [activeCount] changed, though [states] may not have (#534). */
+    val helpersActive: kotlinx.coroutines.flow.StateFlow<Int> get() = subagents.engine.active
+
     /**
      * Completed once startup recovery ([recoverInterrupted]) has ended, however it ended. Everything that touches a
      * transcript waits for it first (a run, a scheduled run, a branch switch, Rewind, a summary, an approved
@@ -2087,7 +2090,10 @@ class AgentRunner @Inject constructor(
             // A background run has nobody to ask: reaching the budget stops it.
             budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> budgets.ask(conversationId, b, limit) },
             // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
-            compaction = compactionSetup(provider, current, directory.price(provider)),
+            compaction = compactionSetup(
+                provider, current, directory.price(provider),
+                modelWindow = if (provider.format == ApiFormat.ON_DEVICE) directory.capabilities(provider, provider.model).contextWindow else null,
+            ),
             // A long tool result keeps its start and end inline; all of it is saved under .locus/out/.
             spill = tools.outputSpill,
             // A project chat's tools work in the project's folder and memory.
@@ -2417,8 +2423,9 @@ internal fun compactionRequest(
 internal fun modelContext(all: List<Message>): List<Message> = dev.locus.core.agent.Compaction.modelContext(all)
 
 /**
- * How [provider]'s runs compact (see docs/design/compaction.md), or null when they don't: on-device
- * models. A window and a ceiling are only given where Locus compacts at a threshold itself: not an
+ * How [provider]'s runs compact (see docs/design/compaction.md). On-device models never compact at a
+ * threshold (a summary on the phone takes minutes), but a request that no longer fits their context is
+ * summarised and sent again like any other (#586). A window and a ceiling are only given where Locus compacts at a threshold itself: not an
  * Anthropic model that compacts on the server (whose request carries the same ceiling as its `trigger`);
  * the rest still recover from an overflow error. The ceiling sits below the model's long-context price
  * step, from the catalogue's [price] when it has one, else the documented table ([dev.locus.core.model.PriceSteps]).
@@ -2427,8 +2434,18 @@ internal fun compactionSetup(
     provider: dev.locus.core.model.ProviderConfig,
     settings: dev.locus.core.model.AppSettings,
     price: dev.locus.core.model.ModelPrice? = null,
-): dev.locus.core.agent.CompactionSetup? {
-    if (provider.format == ApiFormat.ON_DEVICE) return null
+    /** The chat model's own window when known (an on-device model's context, not its provider's saved default's). */
+    modelWindow: Int? = null,
+): dev.locus.core.agent.CompactionSetup {
+    if (provider.format == ApiFormat.ON_DEVICE) {
+        // The real window, so a summary keeps a share of the user's words that fits it (Compaction.keptTokens), but an
+        // unreachable threshold: only an overflow starts a summary. Not in the background: one engine.
+        return dev.locus.core.agent.CompactionSetup(
+            contextWindow = modelWindow ?: provider.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS,
+            prompt = dev.locus.core.model.HelperPrompts.compaction(settings),
+            threshold = Double.POSITIVE_INFINITY,
+        )
+    }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model)
     return dev.locus.core.agent.CompactionSetup(
         contextWindow = provider.contextWindow.takeUnless { serverCompacts },

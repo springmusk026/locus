@@ -187,6 +187,23 @@ object NoFollowFiles {
     inline fun <T> readStream(root: File, file: File, opener: NoFollowOpener = this.opener, block: (InputStream) -> T): T =
         openReadChecked(root, file, opener).use { block(it.input) }
 
+    /**
+     * [readStream] for a caller that hands the stream on (an upload that opens its source itself): the same
+     * checks run before it is returned, and closing it closes the file.
+     */
+    fun openRead(root: File, file: File, opener: NoFollowOpener = this.opener): InputStream {
+        val reading = openReadChecked(root, file, opener)
+        return object : java.io.FilterInputStream(reading.input) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    reading.close()
+                }
+            }
+        }
+    }
+
     /** Opens [file] below [root] for [readStream], checked as it describes. */
     @PublishedApi
     internal fun openReadChecked(root: File, file: File, opener: NoFollowOpener): NoFollowOpener.Reading {
@@ -195,13 +212,13 @@ object NoFollowFiles {
         val link = { LinkException("${base.relativize(target)} is a link; Locus won't read through it.") }
         val refusal = when {
             target == base || !target.startsWith(base) -> IOException("$file isn't inside $root")
-            else -> folders(base, target.parent, create = false).let { if (Files.isSymbolicLink(target)) link() else null }
+            else -> folders(base, target.parent, create = false, reading = true).let { if (Files.isSymbolicLink(target)) link() else null }
         }
         if (refusal != null) throw refusal
         val opened = runCatching { opener.openRead(target) }
             .getOrElse { e -> throw if (e is IOException && Files.isSymbolicLink(target)) link() else e }
         runCatching {
-            checkReal(base, target, opened.realPath, opener) {
+            checkReal(base, target, opened.realPath, opener, reading = true) {
                 LinkException("A folder on the way to ${base.relativize(target)} was replaced with a link while Locus read it; nothing was read.")
             }
         }.onFailure { opened.close() }.getOrThrow()
@@ -240,7 +257,7 @@ object NoFollowFiles {
      * below it, as [verify] describes; [refused] makes the exception otherwise. Without [real], the
      * folders are checked again instead.
      */
-    private fun checkReal(base: Path, target: Path, real: String?, opener: NoFollowOpener, refused: () -> Exception) {
+    private fun checkReal(base: Path, target: Path, real: String?, opener: NoFollowOpener, reading: Boolean = false, refused: () -> Exception) {
         val anchor = base.parent
         val anchorPath = anchor?.let(opener::kernelPath)
         if (real != null) {
@@ -250,20 +267,21 @@ object NoFollowFiles {
             throw refused()
         }
         // Without the descriptor's path, check the folders again: narrows the window, doesn't close it.
-        folders(base, target.parent, create = false)
+        folders(base, target.parent, create = false, reading = reading)
     }
 
-    /** Checks each folder from [base] down to [dir]: none may be a link; missing ones are made when [create]. */
-    private fun folders(base: Path, dir: Path?, create: Boolean) {
+    /** Checks each folder from [base] down to [dir]: none may be a link; missing ones are made when [create]. [reading] words the refusal for a read. */
+    private fun folders(base: Path, dir: Path?, create: Boolean, reading: Boolean = false) {
+        val through = if (reading) "read" else "write"
         if (dir == null || !dir.startsWith(base)) throw IOException("$dir isn't inside $base")
         var at = base
         for (part in base.relativize(dir)) {
             if (part.toString().isEmpty()) continue
             at = at.resolve(part)
             when {
-                Files.isSymbolicLink(at) -> throw LinkException("${base.relativize(at)} is a link; Locus won't write through it.")
+                Files.isSymbolicLink(at) -> throw LinkException("${base.relativize(at)} is a link; Locus won't $through through it.")
                 !Files.exists(at, LinkOption.NOFOLLOW_LINKS) -> {
-                    if (!create) throw IOException("${base.relativize(at)} was removed while Locus wrote into it.")
+                    if (!create) throw IOException("${base.relativize(at)} was removed while Locus ${if (reading) "read from" else "wrote into"} it.")
                     // mkdir(2) fails on an existing name, a link included; it never follows one.
                     runCatching { Files.createDirectory(at) }
                     if (Files.isSymbolicLink(at) || !Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {

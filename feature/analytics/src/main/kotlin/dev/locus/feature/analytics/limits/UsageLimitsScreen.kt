@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,14 +85,14 @@ private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (Stri
     val report = state.report ?: return
     state.headline?.let { h -> item(key = "headline") { HeadlineCard(h, state.now, providerName) } }
     if (report.providers.isNotEmpty()) {
-        item(key = "providers-label") { SectionLabel(stringResource(R.string.limits_section_providers), Modifier.semantics { heading() }) }
+        item(key = "providers-label") { SectionLabel(stringResource(R.string.limits_section_providers)) }
         item(key = "providers-note") { SectionNote(stringResource(R.string.limits_providers_note)) }
         items(report.providers, key = { "p-" + it.providerId }) { row ->
             ProviderLimitsCard(row, report.pricesOn, state.now, providerName(row.name), Modifier.padding(bottom = Spacing.md))
         }
     }
     if (report.agents.isNotEmpty()) {
-        item(key = "agents-label") { SectionLabel(stringResource(R.string.limits_section_agents), Modifier.semantics { heading() }) }
+        item(key = "agents-label") { SectionLabel(stringResource(R.string.limits_section_agents)) }
         item(key = "agents-note") { SectionNote(stringResource(R.string.limits_agents_note)) }
         items(report.agents, key = { "a-" + it.agentId }) { row -> AgentLimitsCard(row, state.now, Modifier.padding(bottom = Spacing.md)) }
     }

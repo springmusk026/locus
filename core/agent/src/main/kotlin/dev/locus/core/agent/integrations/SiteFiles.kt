@@ -15,8 +15,9 @@ import java.io.File
 import java.security.MessageDigest
 
 /** One file of a folder being deployed: its path inside the site (forward slashes, no leading slash). */
-internal class SiteFile(val path: String, val file: File, val size: Long, val sha1: String) {
-    fun bytes(): ByteArray = file.readBytes()
+internal class SiteFile(val path: String, val file: File, val size: Long, val sha1: String, private val workspace: Workspace) {
+    /** The file's content, read without following a link swapped in on the way (#592; [Workspace.read]). */
+    fun bytes(): ByteArray = workspace.readBytes(file)
 }
 
 /** A workspace folder ready to deploy. */
@@ -83,16 +84,16 @@ internal fun collectSiteFiles(
             if (files.size >= maxFiles) throw ToolException("Too many files (over $maxFiles). Deploy the build output folder, not the whole project.")
             if (total > maxBytes) throw ToolException("The folder is over ${maxBytes / 1024 / 1024} MB. Deploy the build output folder, not the whole project.")
             SiteSafety.checkName(f, workspace.relative(f))
-            files += SiteFile(rel, f, f.length(), sha1(f))
+            files += SiteFile(rel, f, f.length(), sha1(workspace, f), workspace)
         }
     if (files.isEmpty()) throw ToolException("'$path' has no files to deploy.")
     SiteSafety.checkContent(files.map { it.file }, vault) { workspace.relative(it) }
     return SiteFolder(workspace.relative(root), files.sortedBy { it.path })
 }
 
-private fun sha1(file: File): String {
+private fun sha1(workspace: Workspace, file: File): String {
     val digest = MessageDigest.getInstance("SHA-1")
-    file.inputStream().use { input ->
+    workspace.read(file) { input ->
         val buffer = ByteArray(64 * 1024)
         while (true) {
             val n = input.read(buffer)
