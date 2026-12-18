@@ -377,4 +377,13 @@
     <string name="data_share_into_locus">ele aponta para dentro do próprio Locus</string>
     <string name="data_share_unreadable">não foi possível lê-lo</string>
     <string name="data_share_too_large">ele tem mais de %1$d MB</string>
+    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
+    <string name="data_notif_channel_backups">Backups</string>
+    <string name="data_notif_channel_backups_description">Quando um backup automático falha</string>
+    <string name="data_auto_backup_failed_title">O backup automático falhou</string>
+    <string name="data_auto_backup_folder_lost">O Locus não consegue mais abrir a pasta de backup. Escolha-a de novo em Configurações → Backup e restauração.</string>
+    <string name="data_auto_backup_key_lost">A senha de backup salva não pode mais ser lida, então os backups automáticos pararam. Digite-a de novo em Configurações → Backup e restauração.</string>
+    <string name="data_auto_backup_password_needed">Nenhuma senha de backup está salva. Digite-a em Configurações → Backup e restauração.</string>
+    <string name="data_auto_backup_failed_text">Não foi possível gravar o backup: %1$s</string>
+    <string name="data_auto_backup_failed_unknown">erro desconhecido</string>
 </resources>

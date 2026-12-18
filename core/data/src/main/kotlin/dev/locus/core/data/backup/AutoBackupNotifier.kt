@@ -1,0 +1,62 @@
+package dev.locus.core.data.backup
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import dev.locus.core.data.R
+import dev.locus.core.model.AutoBackupOutcome
+
+/**
+ * The one notification automatic backups post, and only when one fails: what went wrong, and a tap
+ * that opens Locus. A backup that works takes it back. Never throws.
+ */
+internal class AutoBackupNotifier(private val context: Context) : AutoBackupAlerts {
+    override fun failed(outcome: AutoBackupOutcome, message: String?) {
+        runCatching { post(outcome, message) }
+    }
+
+    override fun clear() {
+        runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID) }
+    }
+
+    private fun post(outcome: AutoBackupOutcome, message: String?) {
+        val manager = NotificationManagerCompat.from(context)
+        // False without POST_NOTIFICATIONS (Android 13+) or with Locus's notifications turned off.
+        if (!manager.areNotificationsEnabled()) return
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.data_notif_channel_backups), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.data_notif_channel_backups_description)
+            },
+        )
+        val text = when (outcome) {
+            AutoBackupOutcome.FolderLost -> context.getString(R.string.data_auto_backup_folder_lost)
+            AutoBackupOutcome.KeyLost -> context.getString(R.string.data_auto_backup_key_lost)
+            AutoBackupOutcome.PasswordNeeded -> context.getString(R.string.data_auto_backup_password_needed)
+            AutoBackupOutcome.Failed, AutoBackupOutcome.Success ->
+                context.getString(R.string.data_auto_backup_failed_text, message ?: context.getString(R.string.data_auto_backup_failed_unknown))
+        }
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        @Suppress("MissingPermission")
+        manager.notify(
+            NOTIFICATION_ID,
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_agent)
+                .setContentTitle(context.getString(R.string.data_auto_backup_failed_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private companion object {
+        const val CHANNEL = "backups"
+        const val NOTIFICATION_ID = 0x6c62_6b70
+    }
+}

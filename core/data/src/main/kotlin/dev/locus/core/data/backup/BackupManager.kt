@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -93,52 +95,80 @@ class BackupManager @Inject constructor(
      * before compression. Returns the manifest that was written.
      */
     suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest =
-        withContext(Dispatchers.IO) {
-            sweepScratch()
-            val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}").apply { mkdirs() }
-            try {
-                val snapshot = File(scratch, DatabaseBackup.NAME)
-                database.snapshotTo(snapshot)
-                val sources = BackupSources(
-                    databaseSnapshot = snapshot,
-                    settingsFile = settingsFile.takeIf { it.isFile },
-                    agentHome = agentHomeDir,
-                    workspace = workspaceDir.takeIf { options.includeWorkspace },
-                    vault = if (options.includeVault) secrets.exportAll() else null,
-                )
-                val plan = BackupArchive.plan(sources)
-                val (versionName, versionCode) = appVersion()
-                val manifest = BackupManifest(
-                    appVersion = versionName,
-                    appVersionCode = versionCode,
-                    schemaVersion = BackupArchive.sqliteUserVersion(snapshot) ?: error("Snapshot isn't an SQLite file"),
-                    createdAt = System.currentTimeMillis(),
-                    sections = plan.sections,
-                    contentVersion = BackupArchive.CONTENT_VERSION,
-                    projects = projects.all().size,
-                )
-                val total = plan.totalBytes
-                onProgress(0, total)
-                val context = currentCoroutineContext()
+        backup(
+            openOut = {
                 // "wt" truncates a file being overwritten (leftover bytes would fail authentication);
                 // some providers only offer "w", which is fine for the new file the save dialog creates.
-                val resolver = this@BackupManager.context.contentResolver
-                val out = (runCatching { resolver.openOutputStream(target, "wt") }.getOrNull() ?: resolver.openOutputStream(target, "w"))
+                val resolver = context.contentResolver
+                (runCatching { resolver.openOutputStream(target, "wt") }.getOrNull() ?: resolver.openOutputStream(target, "w"))
                     ?: throw FileNotFoundException("Can't write to the chosen file")
-                out.buffered(256 * 1024).use { raw ->
-                    BackupCrypto.encrypt(raw, password).use { encrypted ->
-                        BackupArchive.write(encrypted, plan, manifest) { done ->
-                            context.ensureActive()
-                            onProgress(done, total)
-                        }
-                    }
-                }
-                onProgress(total, total)
-                manifest
+            },
+            password = password,
+            options = options,
+            onProgress = onProgress,
+        )
+
+    /**
+     * [backup] to a stream [openOut] gives once the snapshot is ready (automatic backups write to a file
+     * they create in the chosen folder). The stream is closed when the backup ends.
+     */
+    suspend fun backup(openOut: () -> OutputStream, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest =
+        withContext(Dispatchers.IO) {
+            inFlight.incrementAndGet()
+            try {
+                write(openOut, password, options, onProgress)
             } finally {
-                scratch.deleteRecursively()
+                inFlight.decrementAndGet()
             }
         }
+
+    private suspend fun write(openOut: () -> OutputStream, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest {
+        sweepScratch()
+        val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val snapshot = File(scratch, DatabaseBackup.NAME)
+            database.snapshotTo(snapshot)
+            val sources = BackupSources(
+                databaseSnapshot = snapshot,
+                settingsFile = settingsFile.takeIf { it.isFile },
+                agentHome = agentHomeDir,
+                workspace = workspaceDir.takeIf { options.includeWorkspace },
+                vault = if (options.includeVault) secrets.exportAll() else null,
+            )
+            val plan = BackupArchive.plan(sources)
+            val (versionName, versionCode) = appVersion()
+            val manifest = BackupManifest(
+                appVersion = versionName,
+                appVersionCode = versionCode,
+                schemaVersion = BackupArchive.sqliteUserVersion(snapshot) ?: error("Snapshot isn't an SQLite file"),
+                createdAt = System.currentTimeMillis(),
+                sections = plan.sections,
+                contentVersion = BackupArchive.CONTENT_VERSION,
+                projects = projects.all().size,
+            )
+            val total = plan.totalBytes
+            onProgress(0, total)
+            val context = currentCoroutineContext()
+            val out = openOut()
+            out.buffered(256 * 1024).use { raw ->
+                BackupCrypto.encrypt(raw, password).use { encrypted ->
+                    BackupArchive.write(encrypted, plan, manifest) { done ->
+                        context.ensureActive()
+                        onProgress(done, total)
+                    }
+                }
+            }
+            onProgress(total, total)
+            return manifest
+        } finally {
+            scratch.deleteRecursively()
+        }
+    }
+
+    private val inFlight = AtomicInteger()
+
+    /** True while a backup is being written or a restore is being checked or waits for the user's OK. */
+    fun busy(): Boolean = inFlight.get() > 0 || verified != null
 
     /** Reads only the unencrypted header, to reject a file that isn't a backup before asking for a password. */
     suspend fun inspect(source: Uri) = withContext(Dispatchers.IO) {
@@ -158,6 +188,7 @@ class BackupManager @Inject constructor(
         pending.discard()
         val maxSchema = database.schemaVersion()
         val context = currentCoroutineContext()
+        inFlight.incrementAndGet()
         try {
             val extracted = open(source).use { input ->
                 val opened = BackupCrypto.open(input.buffered(256 * 1024))
@@ -172,6 +203,8 @@ class BackupManager @Inject constructor(
         } catch (e: Throwable) {
             pending.discard()
             throw e
+        } finally {
+            inFlight.decrementAndGet()
         }
     }
 

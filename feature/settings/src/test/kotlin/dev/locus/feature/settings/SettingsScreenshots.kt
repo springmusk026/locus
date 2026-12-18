@@ -432,6 +432,36 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test
     fun backupPasswordStrong() = snapAfter("settings-backup-password-strong", listOf(Step.Type("violet harbor lamp", 0), Step.Type("violet harbor lamp", 1)), heightDp = 900, content = passwordSheet)
 
+    // Settings → Backup & restore → Automatic backups: off, on and fine, never run, running, and each problem.
+    private fun autoBackup(state: AutoBackupUiState) = @androidx.compose.runtime.Composable {
+        BackupSettings(
+            BackupUiState(estimate = BackupEstimate(48_300_000, 1_240_000_000)),
+            onBack = {}, onIncludeWorkspace = {}, onIncludeVault = {}, onBackUp = {}, onCancelBackup = {}, onDismissResult = {}, onRestore = {},
+            autoBackup = state,
+        )
+    }
+
+    private val autoOn = AutoBackupUiState(
+        enabled = true,
+        folderName = "Backups",
+        lastRunAt = 1_767_234_900_000,
+        lastOutcome = dev.locus.core.model.AutoBackupOutcome.Success,
+    )
+
+    @Test fun autoBackupOff() = snap("settings-backup-auto-off", heightDp = 2000, content = autoBackup(AutoBackupUiState()))
+    @Test fun autoBackupOn() = snap("settings-backup-auto-on", heightDp = 2400, content = autoBackup(autoOn))
+    @Test fun autoBackupNeverRun() = snap("settings-backup-auto-never-run", heightDp = 2400, content = autoBackup(AutoBackupUiState(enabled = true, everyDays = 7, keep = 10, folderName = "Backups")))
+    @Test fun autoBackupRunning() = snap("settings-backup-auto-running", heightDp = 2400, content = autoBackup(autoOn.copy(running = true)))
+    @Test fun autoBackupFolderLost() = snap("settings-backup-auto-folder-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.FolderLost)))
+    @Test fun autoBackupKeyLost() = snap("settings-backup-auto-key-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.KeyLost)))
+
+    @Test
+    fun autoBackupFailed() = snap(
+        "settings-backup-auto-failed",
+        heightDp = 2600,
+        content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.Failed, lastMessage = "No space left on device")),
+    )
+
     @Test fun backupIdle() = snap("settings-backup", content = backup(BackupUiState(estimate = BackupEstimate(baseBytes = 48_300_000, workspaceBytes = 1_240_000_000), includeWorkspace = true)))
     @Test fun backupEstimating() = snap("settings-backup-estimating", content = backup(BackupUiState()))
     @Test fun backupWithKeys() = snap("settings-backup-with-keys", content = backup(BackupUiState(estimate = BackupEstimate(48_300_000, 1_240_000_000), includeVault = true)))

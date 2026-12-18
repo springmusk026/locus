@@ -1647,4 +1647,34 @@
     <string name="settings_ondevice_hub_not_found">No se encontró %1$s en Hugging Face. Puede ser privado, o haberse renombrado o eliminado.</string>
     <string name="settings_ondevice_hub_http">Hugging Face respondió HTTP %1$d.</string>
     <string name="settings_ondevice_hub_malformed">No se entendió la respuesta de Hugging Face: %1$s</string>
+    <!-- Settings → Backup & restore → Automatic backups (AutoBackupSettings.kt, docs/design/backup.md) -->
+    <string name="settings_auto_backup_section">Copias automáticas</string>
+    <string name="settings_auto_backup_switch">Hacer copias automáticamente</string>
+    <string name="settings_auto_backup_switch_on">Mientras el teléfono se carga y está en reposo</string>
+    <string name="settings_auto_backup_switch_off">Primero pide una contraseña y una carpeta</string>
+    <string name="settings_auto_backup_frequency">Frecuencia</string>
+    <string name="settings_auto_backup_daily">A diario</string>
+    <string name="settings_auto_backup_weekly">Cada semana</string>
+    <string name="settings_auto_backup_folder">Carpeta de copias</string>
+    <string name="settings_auto_backup_folder_none">No se eligió ninguna carpeta</string>
+    <string name="settings_auto_backup_keep">Copias que conservar</string>
+    <string name="settings_auto_backup_keep_note">Las copias automáticas más antiguas se eliminan. Las copias manuales y los demás archivos de la carpeta nunca se tocan.</string>
+    <string name="settings_auto_backup_password">Cambiar contraseña</string>
+    <string name="settings_auto_backup_password_subtitle">Se usa en las copias automáticas a partir de ahora. Las copias anteriores conservan su contraseña.</string>
+    <string name="settings_auto_backup_last">Última copia automática</string>
+    <string name="settings_auto_backup_never">Aún no se ha hecho</string>
+    <string name="settings_auto_backup_last_ok">Copia hecha el %1$s</string>
+    <string name="settings_auto_backup_last_failed">No se hizo la copia (%1$s)</string>
+    <string name="settings_auto_backup_now">Hacer copia ahora</string>
+    <string name="settings_auto_backup_now_subtitle">No espera a que el teléfono se cargue</string>
+    <string name="settings_auto_backup_running">Haciendo la copia…</string>
+    <string name="settings_auto_backup_folder_lost">Locus ya no puede abrir la carpeta de copias. Vuelve a elegirla.</string>
+    <string name="settings_auto_backup_pick_again">Elegir carpeta</string>
+    <string name="settings_auto_backup_key_lost">La contraseña de copia guardada ya no se puede leer, así que las copias automáticas se detuvieron. Vuelve a escribirla.</string>
+    <string name="settings_auto_backup_password_needed">No hay ninguna contraseña de copia guardada, así que las copias automáticas se detuvieron. Vuelve a escribirla.</string>
+    <string name="settings_auto_backup_reenter_title">Vuelve a escribir la contraseña de copia</string>
+    <string name="settings_auto_backup_enter_password">Escribir contraseña</string>
+    <string name="settings_auto_backup_failed">La última copia automática falló: %1$s</string>
+    <string name="settings_auto_backup_folder_refused">Locus no pudo conservar el acceso a esa carpeta. Elige otra.</string>
+    <string name="settings_auto_backup_note">Las copias automáticas se hacen mientras el teléfono se carga y está en reposo. Usan el mismo archivo cifrado con contraseña que Hacer copia ahora, sin el espacio de trabajo ni las claves guardadas. La contraseña se guarda solo en este teléfono, con su propia clave, y nunca entra en una copia.</string>
 </resources>
