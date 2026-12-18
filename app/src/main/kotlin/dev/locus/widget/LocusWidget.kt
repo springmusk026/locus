@@ -183,5 +183,7 @@ class LocusWidgetReceiver : GlanceAppWidgetReceiver() {
 internal interface WidgetEntryPoint {
     fun widgetFeed(): WidgetFeed
 
+    fun needsYouWidgetFeed(): dev.locus.core.data.widget.NeedsYouWidgetFeed
+
     fun widgetUpdater(): LocusWidgetUpdater
 }
