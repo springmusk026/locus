@@ -159,7 +159,9 @@ enum class DeviceAuthPath {
 /** How an authentication attempt ended, in the terms the lock screen shows. */
 enum class DeviceAuthOutcome {
     SUCCEEDED,
-    /** The user backed out of the prompt: the lock screen stays, quietly. */
+    /** The user backed out of the prompt themselves (its cancel button, back): the lock screen stays, quietly. */
+    DECLINED,
+    /** The prompt went away without the user backing out (Android cancelled it, or it timed out): the lock screen stays, quietly. */
     CANCELLED,
     /** Too many attempts: biometrics are locked out for a while (the PIN still works). */
     LOCKOUT,

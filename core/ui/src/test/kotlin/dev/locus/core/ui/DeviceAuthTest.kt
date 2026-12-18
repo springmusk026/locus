@@ -17,7 +17,8 @@ class DeviceAuthTest {
 
     @Test
     fun `prompt errors map to what the lock screen says`() {
-        assertEquals(DeviceAuthOutcome.CANCELLED, DeviceAuthPlatform.outcomeForError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED))
+        // The user's own cancel is told apart from Android's: beside home's list only the user's closes a locked chat.
+        assertEquals(DeviceAuthOutcome.DECLINED, DeviceAuthPlatform.outcomeForError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED))
         assertEquals(DeviceAuthOutcome.CANCELLED, DeviceAuthPlatform.outcomeForError(BiometricPrompt.BIOMETRIC_ERROR_CANCELED))
         assertEquals(DeviceAuthOutcome.CANCELLED, DeviceAuthPlatform.outcomeForError(BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT))
         assertEquals(DeviceAuthOutcome.LOCKOUT, DeviceAuthPlatform.outcomeForError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT))
@@ -29,6 +30,7 @@ class DeviceAuthTest {
     @Test
     fun `a cancel says nothing, a lockout says why`() {
         assertNull(lockMessage(DeviceAuthOutcome.CANCELLED))
+        assertNull(lockMessage(DeviceAuthOutcome.DECLINED))
         assertNull(lockMessage(DeviceAuthOutcome.SUCCEEDED))
         assertEquals(R.string.ui_lock_lockout, lockMessage(DeviceAuthOutcome.LOCKOUT))
         assertEquals(R.string.ui_lock_failed, lockMessage(DeviceAuthOutcome.FAILED))
