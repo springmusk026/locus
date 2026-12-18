@@ -80,7 +80,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.rememberLocusFeedbackState
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.designsystem.scheduleLabel
 import dev.locus.core.designsystem.scheduleText
 import dev.locus.core.designsystem.shortRes
@@ -372,12 +372,13 @@ internal fun runFinishedMessage(event: TaskEvent.RunFinished): Pair<UiText, Tone
 
 /**
  * The line under a scheduled task's name: its schedule ("Daily at 7:00 AM" when it runs at a time of day,
- * [at] formatted) and how its last run went, or that it's paused.
+ * [at] formatted) and how its last run went, or that it's paused. [now] words a time inside the sentence
+ * ([relativeTimeInSentence]).
  */
 internal fun taskStatusLine(task: ScheduledTask, at: String? = null, now: (Long) -> String): UiText {
     if (task.trigger != null) return triggerStatusLine(task, now)
     val schedule = scheduleText(task.intervalMinutes).let { if (at != null) UiText.Res(R.string.tasks_schedule_at, it, at) else it }
-    val at = task.lastRunAt?.let { now(it).lowercase() }
+    val at = task.lastRunAt?.let { now(it) }
     return when {
         !task.enabled -> UiText.Res(R.string.tasks_status_paused, schedule)
         task.lastOutcome == TaskRunOutcome.FAILED ->
@@ -444,7 +445,7 @@ private fun TaskRow(
                     }
                 } else {
                     Text(
-                        taskStatusLine(task, at) { relativeTime(resources, it) }.asString(),
+                        taskStatusLine(task, at) { relativeTimeInSentence(resources, it) }.asString(),
                         style = LocusType.rowSupporting,
                         color = if (red) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -473,7 +474,7 @@ private fun TaskRow(
                     // A daily task saved before tasks ran at a time of day: it drifts with each run until it's given one.
                     SupportingText(stringResource(R.string.tasks_row_no_time))
                 }
-                SupportingText(task.conditions.summary)
+                SupportingText(conditionsText(LocalResources.current, task.conditions))
                 task.lastSummary?.takeIf { it.isNotBlank() }?.let { summary ->
                     Column(
                         Modifier.fillMaxWidth()

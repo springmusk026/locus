@@ -304,4 +304,68 @@
     <string name="tasks_test_matched">La prueba coincidió: “%1$s” está empezando.</string>
     <string name="tasks_test_matched_failed">La prueba coincidió, pero Locus no pudo iniciar la ejecución.</string>
     <string name="tasks_test_recorded">La prueba se registró: %1$s.</string>
+    <string name="tasks_conditions_any">En cualquier momento</string>
+    <string name="tasks_conditions_only">Solo %1$s</string>
+    <string name="tasks_conditions_join">%1$s, %2$s</string>
+    <string name="tasks_condition_charging">al cargar</string>
+    <string name="tasks_condition_wifi">con Wi-Fi</string>
+    <string name="tasks_condition_battery">con batería suficiente</string>
+    <string name="tasks_trigger_summary_calendar_starts">Cuando empieza una entrada del calendario</string>
+    <plurals name="tasks_trigger_summary_calendar_before">
+        <item quantity="one">%d min antes de una entrada del calendario</item>
+        <item quantity="many">%d min antes de una entrada del calendario</item>
+        <item quantity="other">%d min antes de una entrada del calendario</item>
+    </plurals>
+    <string name="tasks_trigger_summary_ntfy">Cuando llega un mensaje de ntfy</string>
+    <string name="tasks_trigger_summary_mail">Cuando llega un correo</string>
+    <string name="tasks_trigger_summary_app_event">Cuando otra app envía “%1$s”</string>
+    <string name="tasks_trigger_summary_app_any">Cuando otra app envía un evento</string>
+    <string name="tasks_trigger_summary_with">%1$s con “%2$s”</string>
+    <string name="tasks_trigger_summary_in_calendar">%1$s en %2$s</string>
+    <string name="tasks_trigger_summary_on_topic">%1$s en %2$s</string>
+    <string name="tasks_trigger_summary_from">%1$s de “%2$s”</string>
+    <string name="tasks_trigger_summary_about">%1$s sobre “%2$s”</string>
+    <string name="tasks_trigger_gap_hour">hora</string>
+    <string name="tasks_trigger_gap_minute">minuto</string>
+    <plurals name="tasks_trigger_gap_hours">
+        <item quantity="one">%d hora</item>
+        <item quantity="many">%d horas</item>
+        <item quantity="other">%d horas</item>
+    </plurals>
+    <plurals name="tasks_trigger_gap_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minutos</item>
+        <item quantity="other">%d minutos</item>
+    </plurals>
+    <string name="tasks_mismatch_word">no menciona “%1$s”</string>
+    <string name="tasks_mismatch_calendar">está en otro calendario</string>
+    <string name="tasks_mismatch_priority">su prioridad es %1$d, menor que %2$d</string>
+    <string name="tasks_mismatch_sender">es de otra persona</string>
+    <string name="tasks_mismatch_event">es otro evento (“%1$s”)</string>
+    <string name="tasks_mismatch_app">la app no está permitida</string>
+    <plurals name="tasks_history_group_calendar">
+        <item quantity="one">%d entrada del calendario</item>
+        <item quantity="many">%d entradas del calendario</item>
+        <item quantity="other">%d entradas del calendario</item>
+    </plurals>
+    <plurals name="tasks_history_group_ntfy">
+        <item quantity="one">%d mensaje de ntfy</item>
+        <item quantity="many">%d mensajes de ntfy</item>
+        <item quantity="other">%d mensajes de ntfy</item>
+    </plurals>
+    <plurals name="tasks_history_group_mail">
+        <item quantity="one">%d correo</item>
+        <item quantity="many">%d correos</item>
+        <item quantity="other">%d correos</item>
+    </plurals>
+    <plurals name="tasks_history_group_app">
+        <item quantity="one">%d evento de otra app</item>
+        <item quantity="many">%d eventos de otras apps</item>
+        <item quantity="other">%d eventos de otras apps</item>
+    </plurals>
+    <plurals name="tasks_history_more">
+        <item quantity="one">%1$s (y %2$d más)</item>
+        <item quantity="many">%1$s (y %2$d más)</item>
+        <item quantity="other">%1$s (y %2$d más)</item>
+    </plurals>
 </resources>

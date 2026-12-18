@@ -1,5 +1,6 @@
 package dev.locus.feature.analytics
 
+import dev.locus.core.designsystem.shownChatTitle
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
@@ -72,7 +73,7 @@ import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.SplitBar
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.onContainer
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.durationLabel
 import dev.locus.core.llm.ModelCatalogIndex
@@ -573,7 +574,7 @@ private fun BusiestChats(report: AnalyticsReport, onOpen: (String) -> Unit, modi
         report.chats.forEachIndexed { i, c ->
             if (i > 0) GroupDivider()
             ListRow(
-                title = if (c.conversationId in hidden) stringResource(R.string.analytics_locked_chat) else c.title,
+                title = if (c.conversationId in hidden) stringResource(R.string.analytics_locked_chat) else shownChatTitle(c.title),
                 onClick = { onOpen(c.conversationId) },
                 meta = {
                     SupportingText(
@@ -598,7 +599,7 @@ private fun TasksCard(report: AnalyticsReport, modifier: Modifier = Modifier) {
                     SupportingText(
                         listOfNotNull(
                             pluralStringResource(R.plurals.analytics_tasks_runs, t.runs, t.runs),
-                            t.lastRunAt?.let { stringResource(R.string.analytics_tasks_last_run, relativeTime(it).lowercase()) },
+                            t.lastRunAt?.let { stringResource(R.string.analytics_tasks_last_run, relativeTimeInSentence(it)) },
                         ).joinToString(" · "),
                         style = LocusType.mono,
                         maxLines = 1,

@@ -59,7 +59,7 @@ import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.markdown.documentTypography
 import dev.locus.core.model.SettingsDestination
 import androidx.compose.ui.platform.LocalResources
@@ -103,7 +103,7 @@ internal fun LazyListScope.updatesSection(ui: UpdatesUiState, actions: UpdateAct
                 val resources = LocalResources.current
                 ListRow(
                     title = stringResource(R.string.settings_updates_check_now),
-                    subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTime(resources, t, n) },
+                    subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTimeInSentence(resources, t, n) },
                     subtitleMaxLines = 2,
                     onClick = actions.checkNow,
                     enabled = !checking && !busy,

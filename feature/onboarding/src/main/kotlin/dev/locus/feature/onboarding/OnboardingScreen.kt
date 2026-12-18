@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.ui.providerName
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.Emphasis
@@ -260,7 +261,7 @@ private fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboarding
     CardGroup {
         Summary(
             LocusIcons.Sparkle, stringResource(R.string.onboarding_done_model),
-            state.defaultProvider?.let { stringResource(R.string.onboarding_done_model_value, it.name, dev.locus.core.model.ModelNames.short(it.model)) },
+            state.defaultProvider?.let { stringResource(R.string.onboarding_done_model_value, providerName(it.name), dev.locus.core.model.ModelNames.short(it.model)) },
             stringResource(R.string.onboarding_done_model_missing), link = SettingsDestination.Models,
         )
         GroupDivider(Insets.iconRow)

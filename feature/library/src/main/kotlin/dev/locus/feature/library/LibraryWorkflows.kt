@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.runtime.mutableLongStateOf
 import dev.locus.core.designsystem.shortRes
 import dev.locus.core.ui.workflowToolName
@@ -48,6 +49,7 @@ import dev.locus.core.ui.RunWorkflowSheet
 import dev.locus.core.ui.isBuiltInResearch
 import dev.locus.core.ui.shownWorkflow
 import dev.locus.core.ui.checkHow
+import dev.locus.core.ui.inDisplayOrder
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -193,7 +195,8 @@ class LibraryWorkflowsViewModel @Inject constructor(
 /** The workflows card in Library → Skills, with its sheets. */
 @Composable
 internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (String) -> Unit) {
-    val all by viewModel.all.collectAsStateWithLifecycle()
+    val stored by viewModel.all.collectAsStateWithLifecycle()
+    val all = remember(stored) { stored.inDisplayOrder() }
     val names by viewModel.projectNames.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -331,7 +334,7 @@ private fun ScheduleSheet(s: LibraryWorkflowSheet.Schedule, viewModel: LibraryWo
                 add(stringResource(if (limits.fullyRuns) R.string.library_workflows_schedule_only_reads else R.string.library_workflows_schedule_run_from_chat))
             }
             Text(
-                lines.joinToString(" "),
+                joinSentences(lines),
                 style = LocusType.supporting,
                 color = if (limits.fullyRuns) MaterialTheme.colorScheme.onSurfaceVariant else Locus.colors.onCautionContainer,
             )

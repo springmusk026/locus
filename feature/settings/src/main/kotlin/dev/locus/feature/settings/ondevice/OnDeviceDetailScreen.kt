@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
@@ -267,7 +268,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
 private fun Header(state: DetailUiState, info: ModelInfo) {
     LocusCard(Modifier.padding(top = Spacing.sm)) {
         SupportingText(
-            info.description ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
+            info.description?.let { onDeviceDescriptionText(LocalResources.current, it) } ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
             style = LocusType.rowSupporting,
         )
         ModelChips(info.engine, state.fit, info.tools)

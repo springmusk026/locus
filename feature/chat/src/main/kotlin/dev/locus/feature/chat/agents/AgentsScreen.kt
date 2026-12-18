@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -205,7 +206,7 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
                 if (i > 0) GroupDivider()
                 val where = c.machine?.let { stringResource(R.string.agents_where_on_machine, it) } ?: stringResource(R.string.agents_where_this_phone)
                 ListRow(
-                    title = c.title,
+                    title = shownChatTitle(c.title),
                     subtitle = listOfNotNull(c.agentName, c.projectName, where, relativeTime(c.updatedAt)).joinToString(" · "),
                     subtitleMaxLines = 2,
                     onClick = { onOpenChat(c.id) },

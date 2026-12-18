@@ -28,10 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.data.automation.AutomationContract
-import dev.locus.core.data.tasks.triggers.TriggerRules
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
@@ -58,7 +58,7 @@ import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.inlineRes
 import dev.locus.core.designsystem.labelRes
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.model.QuietHours
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.SettingsDestination
@@ -106,7 +106,10 @@ internal fun sourceHelp(source: TriggerSource): String = stringResource(
     },
 )
 
-/** The line under an event-triggered task's name: what it waits for and how its source is. */
+/**
+ * The line under an event-triggered task's name: what it waits for and how its source is. [now] words a
+ * time inside the sentence ([relativeTimeInSentence]).
+ */
 internal fun triggerStatusLine(task: ScheduledTask, now: (Long) -> String): UiText {
     val trigger = task.trigger ?: return UiText.Plain("")
     val source = UiText.Res(trigger.source.labelRes())
@@ -118,9 +121,9 @@ internal fun triggerStatusLine(task: ScheduledTask, now: (Long) -> String): UiTe
         task.triggerHealth == TriggerHealth.ERROR -> UiText.Res(R.string.tasks_status_check_failed, source)
         task.lastOutcome == TaskRunOutcome.FAILED -> UiText.Res(R.string.tasks_status_last_failed, source)
         task.lastOutcome == TaskRunOutcome.STOPPED -> UiText.Res(R.string.tasks_status_last_stopped, source)
-        task.lastRunAt != null -> UiText.Res(R.string.tasks_status_ran, source, now(task.lastRunAt!!).lowercase())
+        task.lastRunAt != null -> UiText.Res(R.string.tasks_status_ran, source, now(task.lastRunAt!!))
         trigger.source == TriggerSource.APP -> UiText.Res(R.string.tasks_status_waiting, source)
-        task.triggerCheckedAt != null -> UiText.Res(R.string.tasks_status_checked, source, now(task.triggerCheckedAt!!).lowercase())
+        task.triggerCheckedAt != null -> UiText.Res(R.string.tasks_status_checked, source, now(task.triggerCheckedAt!!))
         else -> UiText.Res(R.string.tasks_status_not_checked, source)
     }
 }
@@ -385,12 +388,12 @@ internal fun HistorySheet(task: ScheduledTask, events: List<TriggerEventRecord>?
                     val line = eventLine(event).first
                     val chat = event.conversationId
                     ListRow(
-                        title = event.title,
+                        title = historyTitle(LocalResources.current, event),
                         onClick = chat?.let { { onOpenChat(it) } },
                         leading = { EventGlyph(event) },
                         titleMaxLines = 2,
                         subtitleMaxLines = 6,
-                        subtitle = listOfNotNull(stringResource(R.string.tasks_history_event_when, line, relativeTime(event.receivedAt).lowercase()), event.detail?.takeIf { it.isNotBlank() && !(event.decision.ran && event.outcome == null) }).joinToString("\n"),
+                        subtitle = listOfNotNull(stringResource(R.string.tasks_history_event_when, line, relativeTimeInSentence(event.receivedAt)), event.detail?.takeIf { it.isNotBlank() && !(event.decision.ran && event.outcome == null) }).joinToString("\n"),
                     )
                 }
             }
@@ -424,26 +427,30 @@ private fun EventGlyph(event: TriggerEventRecord) {
 
 /** The Run now / test / history messages, and their tone. */
 internal fun testSentMessage(event: TaskEvent.TestSent): Pair<UiText, Tone> = when (event.decision) {
-    // The reason is core's, in English.
-    null -> event.reason.let { reason ->
-        if (reason != null) UiText.Res(R.string.tasks_test_unmatched_reason, event.title, reason) else UiText.Res(R.string.tasks_test_unmatched, event.title)
+    // The reason as data, worded here; a reason given only in core's English shows as it is.
+    null -> when {
+        event.mismatch != null -> UiText.Res(R.string.tasks_test_unmatched_reason, event.title, event.mismatch.uiText())
+        event.reason != null -> UiText.Res(R.string.tasks_test_unmatched_reason, event.title, event.reason)
+        else -> UiText.Res(R.string.tasks_test_unmatched, event.title)
     } to Tone.Caution
     TriggerDecision.TEST -> UiText.Res(R.string.tasks_test_matched, event.title) to Tone.Live
     TriggerDecision.FAILED -> UiText.Res(R.string.tasks_test_matched_failed) to Tone.Critical
     else -> UiText.Res(R.string.tasks_test_recorded, UiText.Res(event.decision.inlineRes)) to Tone.Caution
 }
 
-/** A short summary of the trigger, for the opened row. */
+/** A short summary of the trigger, for the opened row, in the app's language. */
 @Composable
 internal fun triggerDetails(trigger: TaskTrigger): String {
-    val gap = TriggerRules.gapLabel(trigger.minGapMinutes)
+    val res = LocalResources.current
+    val summary = triggerSummaryText(res, trigger.summaryData)
+    val gap = gapText(res, trigger.minGapMinutes)
     val quiet = trigger.quietHours?.label
     val apps = trigger.allowedApps.takeIf { it.isNotEmpty() }?.joinToString(", ")
     return when {
-        quiet != null && apps != null -> stringResource(R.string.tasks_trigger_details_quiet_apps, trigger.summary, gap, quiet, apps)
-        quiet != null -> stringResource(R.string.tasks_trigger_details_quiet, trigger.summary, gap, quiet)
-        apps != null -> stringResource(R.string.tasks_trigger_details_apps, trigger.summary, gap, apps)
-        else -> stringResource(R.string.tasks_trigger_details, trigger.summary, gap)
+        quiet != null && apps != null -> stringResource(R.string.tasks_trigger_details_quiet_apps, summary, gap, quiet, apps)
+        quiet != null -> stringResource(R.string.tasks_trigger_details_quiet, summary, gap, quiet)
+        apps != null -> stringResource(R.string.tasks_trigger_details_apps, summary, gap, apps)
+        else -> stringResource(R.string.tasks_trigger_details, summary, gap)
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalResources
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * "Just now", "5 minutes ago", "Yesterday"…, in the app's language: "Just now" from [resources], the
@@ -19,6 +20,21 @@ fun relativeTime(resources: Resources, millis: Long, now: Long = System.currentT
 @Composable
 @ReadOnlyComposable
 fun relativeTime(millis: Long, now: Long = System.currentTimeMillis()): String = relativeTime(LocalResources.current, millis, now)
+
+/**
+ * [relativeTime] inside a sentence ("checked 5 minutes ago", "checked yesterday"): a relative phrase
+ * has only its first letter lowercased, the language's way ([lowercaseFirst]). From a week away
+ * [DateUtils] writes a date ("Nov 3", "3 nov"), which stays as the language writes it.
+ */
+fun relativeTimeInSentence(resources: Resources, millis: Long, now: Long = System.currentTimeMillis()): String {
+    val text = relativeTime(resources, millis, now)
+    return if (abs(now - millis) < DateUtils.WEEK_IN_MILLIS) text.lowercaseFirst(resources.firstLocale) else text
+}
+
+/** [relativeTimeInSentence] in the composition's resources. */
+@Composable
+@ReadOnlyComposable
+fun relativeTimeInSentence(millis: Long, now: Long = System.currentTimeMillis()): String = relativeTimeInSentence(LocalResources.current, millis, now)
 
 /**
  * A compact "when" for a small card's meta line, where "2 hours ago" doesn't fit beside a count:

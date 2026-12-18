@@ -1349,7 +1349,6 @@
     </plurals>
     <string name="chat_checks_exit_code">Exit code %1$d</string>
     <string name="chat_checks_exit_unreliable">Exit status not reliable: the command pipes or chains the check</string>
-    <string name="chat_sentence_join">%1$s %2$s</string>
     <string name="chat_screen_waiting_answer">Waiting for your answer</string>
     <string name="chat_screen_thinking">Thinking</string>
     <string name="chat_screen_budget_used">Used %1$s.</string>
@@ -2504,4 +2503,6 @@
         <item quantity="one">Couldn\'t delete %1$d chat. Try again.</item>
         <item quantity="other">Couldn\'t delete %1$d chats. Try again.</item>
     </plurals>
+    <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
+    <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
 </resources>

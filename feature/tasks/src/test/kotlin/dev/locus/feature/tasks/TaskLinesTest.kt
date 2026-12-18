@@ -34,7 +34,8 @@ class TaskLinesTest {
     @Test
     fun `a row's line says the schedule and how the last run went`() {
         val task = ScheduledTask("t", "Weather", "p", 1_440, enabled = true, lastRunAt = null, lastSummary = null)
-        val at: (Long) -> String = { "Today" }
+        // The time as the screen passes it, already in its in-sentence form (relativeTimeInSentence).
+        val at: (Long) -> String = { "today" }
         assertEquals("Daily · not run yet", taskStatusLine(task, at))
         assertEquals("Daily · ran today", taskStatusLine(task.copy(lastRunAt = 1), at))
         assertEquals("Daily · last run failed today", taskStatusLine(task.copy(lastRunAt = 1, lastOutcome = TaskRunOutcome.FAILED), at))
@@ -48,6 +49,15 @@ class TaskLinesTest {
     }
 
     @Test
+    fun `a date in the line keeps its capitals`() {
+        val task = ScheduledTask("t", "Weather", "p", 1_440, enabled = true, lastRunAt = 1, lastSummary = null)
+        // Was "ran nov 3": the whole time was lowercased.
+        assertEquals("Daily · ran Nov 3", taskStatusLine(task) { "Nov 3" })
+        val event = task.copy(trigger = TaskTrigger(TriggerSource.CALENDAR), lastRunAt = null, triggerHealth = TriggerHealth.OK, triggerCheckedAt = 1)
+        assertEquals("Calendar · checked Nov 3", taskStatusLine(event) { "Nov 3" })
+    }
+
+    @Test
     fun `a finished run's message and tone`() {
         assertEquals("“W” ran." to Tone.Live, runFinishedMessage(TaskEvent.RunFinished("W", RunNowStatus.DONE, "c")))
         assertEquals("“W” was already running, so it didn't run again." to Tone.Caution, runFinishedMessage(TaskEvent.RunFinished("W", RunNowStatus.SKIPPED, "c")))
@@ -57,7 +67,8 @@ class TaskLinesTest {
     @Test
     fun `an event task's line says its source and its problems`() {
         val task = ScheduledTask("t", "Backups", "p", 60, enabled = true, lastRunAt = null, lastSummary = null, trigger = TaskTrigger(TriggerSource.CALENDAR))
-        val at: (Long) -> String = { "Today" }
+        // The time as the screen passes it, already in its in-sentence form (relativeTimeInSentence).
+        val at: (Long) -> String = { "today" }
         assertEquals("Calendar · not checked yet", taskStatusLine(task, at))
         assertEquals("Calendar · no access", taskStatusLine(task.copy(triggerHealth = TriggerHealth.NO_PERMISSION), at))
         assertTrue(triggerHasProblem(task.copy(triggerHealth = TriggerHealth.OFFLINE)))
@@ -86,7 +97,7 @@ class TaskLinesTest {
         val task = ScheduledTask("t", "Morning digest", "p", 1_440, enabled = true, lastRunAt = 1, lastSummary = null)
         val seven = clockText(ApplicationProvider.getApplicationContext(), 7 * 60).replace('\u202F', ' ')
         assertEquals("7:00 AM", seven)
-        assertEquals("Daily at 7:00 AM · ran today", taskStatusLineAt(task, "7:00 AM") { "Today" })
+        assertEquals("Daily at 7:00 AM · ran today", taskStatusLineAt(task, "7:00 AM") { "today" })
         assertEquals("Weekly at 7:00 AM · paused", taskStatusLineAt(task.copy(intervalMinutes = 10_080, enabled = false), "7:00 AM") { "Today" })
         // The time is the wall-clock time itself, not shifted by the device's zone.
         assertEquals("11:30 PM", clockText(ApplicationProvider.getApplicationContext(), 23 * 60 + 30).replace('\u202F', ' '))

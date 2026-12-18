@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.ui.providerName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -227,16 +228,16 @@ internal fun modelsSummary(state: SettingsUiState): String {
             pluralStringResource(R.plurals.settings_hub_models_drafts, drafts, drafts)
         }
         val default = state.providers.firstOrNull { it.isDefault }?.config
-        return if (default == null) waiting else summaryJoin(waiting, stringResource(R.string.settings_hub_models_default, default.name))
+        return if (default == null) waiting else summaryJoin(waiting, stringResource(R.string.settings_hub_models_default, providerName(default.name)))
     }
     if (state.providers.isEmpty()) return if (state.loading) "" else stringResource(R.string.settings_hub_models_none)
     val default = state.providers.firstOrNull { it.isDefault }?.config
-    val head = default?.let { stringResource(R.string.settings_hub_models_default, it.name) } ?: stringResource(R.string.settings_hub_models_no_default)
+    val head = default?.let { stringResource(R.string.settings_hub_models_default, providerName(it.name)) } ?: stringResource(R.string.settings_hub_models_no_default)
     val missing = state.providers.firstOrNull { it.config.needsCredential && !it.hasKey }?.config
     return when {
         // First, so it's what the two lines keep: the pill beside it means this provider.
         missing != null -> summaryJoin(
-            stringResource(if (missing.signsIn) R.string.settings_hub_models_signed_out else R.string.settings_hub_models_no_key, missing.name),
+            stringResource(if (missing.signsIn) R.string.settings_hub_models_signed_out else R.string.settings_hub_models_no_key, providerName(missing.name)),
             head,
         )
         state.providers.size > 1 -> summaryJoin(head, pluralStringResource(R.plurals.settings_hub_models_providers, state.providers.size, state.providers.size))
@@ -247,7 +248,7 @@ internal fun modelsSummary(state: SettingsUiState): String {
 @Composable
 internal fun extrasSummary(state: SettingsUiState): String {
     val helper = state.providers.firstOrNull { it.config.id == state.helperProviderId }?.config
-    val helperText = helper?.let { stringResource(R.string.settings_hub_extras_helper_named, it.name) }
+    val helperText = helper?.let { stringResource(R.string.settings_hub_extras_helper_named, providerName(it.name)) }
         ?: if (state.helperAutomatic) stringResource(R.string.settings_hub_extras_helper_automatic) else stringResource(R.string.settings_hub_extras_helper_chat_model)
     val extras = listOf(state.autoTitle, state.suggestFollowUps, state.reflectAfterTasks)
     return summaryJoin(helperText, pluralStringResource(R.plurals.settings_hub_extras_count, extras.count { it }, extras.count { it }, extras.size))

@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -432,7 +433,7 @@ internal fun SuggestedFrom(chat: MemorySuggest.SourceChat) {
     val locale = LocalResources.current.configuration.locales[0]
     val day = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)
         .format(Instant.ofEpochMilli(chat.startedAt).atZone(ZoneId.systemDefault()))
-    SupportingText(stringResource(R.string.library_suggest_from_chat, chat.title, chat.sourceName, day), maxLines = 2)
+    SupportingText(stringResource(R.string.library_suggest_from_chat, shownChatTitle(chat.title), chat.sourceName, day), maxLines = 2)
     LocusChip(stringResource(R.string.library_suggest_outside_chip), tone = Tone.Caution, modifier = Modifier.padding(top = Spacing.xs))
 }
 

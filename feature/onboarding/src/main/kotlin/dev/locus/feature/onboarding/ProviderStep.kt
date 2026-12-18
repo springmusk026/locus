@@ -1,5 +1,7 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.ui.descriptionText
+import dev.locus.core.ui.text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -225,8 +227,8 @@ private fun OnDevicePicker(state: OnboardingUiState, viewModel: OnboardingViewMo
                 RadioButton(selected = draft.model == m.id, onClick = { viewModel.editProvider { it.copy(model = m.id) } })
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.onboarding_provider_device_model_size, m.name, m.sizeBytes / 1e9), style = LocusType.rowSupporting)
-                    SupportingText(m.description)
-                    remember(m.id) { viewModel.ramWarning(m.id) }?.let { Text(it, style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
+                    SupportingText(m.descriptionText())
+                    remember(m.id) { viewModel.ramWarning(m.id) }?.text(LocalResources.current, m.name)?.let { Text(it, style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
                 }
             }
             // Under the text, past the radio button's touch target.

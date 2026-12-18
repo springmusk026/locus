@@ -1631,4 +1631,20 @@
     <string name="settings_ondevice_gpu_retry">Probar la GPU de nuevo</string>
     <string name="settings_ondevice_notice_gpu_retry">Locus probará la GPU la próxima vez que cargue este modelo.</string>
     <string name="settings_ondevice_engine_running_gpu_off">Funcionando en %1$s (GPU desactivada porque cerró Locus)</string>
+    <string name="settings_ondevice_hub_rate_limited">Hugging Face está limitando las solicitudes desde esta red. Vuelve a intentarlo en unos minutos.</string>
+    <string name="settings_ondevice_hub_rate_limited_wait">Hugging Face está limitando las solicitudes desde esta red. Vuelve a intentarlo en %1$s.</string>
+    <plurals name="settings_ondevice_hub_wait_seconds">
+        <item quantity="one">%d s</item>
+        <item quantity="many">%d s</item>
+        <item quantity="other">%d s</item>
+    </plurals>
+    <plurals name="settings_ondevice_hub_wait_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="many">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <string name="settings_ondevice_hub_gated">%1$s tiene acceso restringido: Hugging Face solo deja descargarlo a las cuentas que aceptaron sus condiciones, y Locus descarga sin cuenta. Busca otra copia del mismo modelo.</string>
+    <string name="settings_ondevice_hub_not_found">No se encontró %1$s en Hugging Face. Puede ser privado, o haberse renombrado o eliminado.</string>
+    <string name="settings_ondevice_hub_http">Hugging Face respondió HTTP %1$d.</string>
+    <string name="settings_ondevice_hub_malformed">No se entendió la respuesta de Hugging Face: %1$s</string>
 </resources>

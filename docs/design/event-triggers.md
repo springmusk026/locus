@@ -151,7 +151,7 @@ Events found in one check count as one. A check that finds three messages starts
 
 Every event is recorded in `trigger_events`: its title, the decision and the reason, the run's chat and how it ended. A task keeps its latest 50 events, and they are deleted with it.
 - Skipped events keep only their title, never their text.
-- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history.
+- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history. The title is stored in English with the right plural ("3 calendar entries"; earlier versions wrote "3 calendar entrys") and shown in the app's language (`TriggerTitle`, docs/design/localization.md).
 
 ## Runs reuse the scheduled-run machinery
 

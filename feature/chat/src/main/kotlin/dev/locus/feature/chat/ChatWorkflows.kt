@@ -19,6 +19,7 @@ import dev.locus.core.ui.WorkflowDraftState
 import dev.locus.core.ui.WorkflowEditorSheet
 import dev.locus.core.ui.WorkflowPickerSheet
 import dev.locus.core.ui.RunWorkflowSheet
+import dev.locus.core.ui.inDisplayOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,7 +139,7 @@ internal fun rememberChatWorkflows(conversationId: String, project: Project?, vi
             onDismiss = viewModel::dismiss,
         )
         ChatWorkflowSheet.Picker -> WorkflowPickerSheet(
-            workflows = all.filter { it.projectId == null || it.projectId == project?.id }.sortedBy { if (it.projectId == null) 1 else 0 },
+            workflows = all.filter { it.projectId == null || it.projectId == project?.id }.inDisplayOrder().sortedBy { if (it.projectId == null) 1 else 0 },
             projectName = project?.name,
             onPick = { viewModel.choose(conversationId, it) },
             onDismiss = viewModel::dismiss,

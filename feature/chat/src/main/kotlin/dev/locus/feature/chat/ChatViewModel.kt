@@ -1206,9 +1206,10 @@ class ChatViewModel @AssistedInject constructor(
             val title = (picker.lists[p.id] as? ModelList.Loaded)?.models?.firstOrNull { it.id == ref.model }?.displayName?.takeIf { it != ref.model }
                 ?: picker.catalog?.lookup(p.baseUrl, p.format, ref.model)?.name
                 ?: ref.model
-            Triple(ref, "$title (${p.name})", capabilitiesOf(p, ref.model, picker.lists, picker.catalog))
+            Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog))
         }
-        return sendWarning(needs, current, provider.model, candidates, text)
+        // The provider's saved name goes beside the title on screen, worded there (providerName).
+        return sendWarning(needs, current, provider.model, candidates, text)?.let { w -> w.copy(suggestionProvider = w.suggestion?.let { byId[it.providerId]?.name }) }
     }
 
     /**

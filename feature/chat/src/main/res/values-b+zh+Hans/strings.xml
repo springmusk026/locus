@@ -1237,7 +1237,6 @@
     </plurals>
     <string name="chat_checks_exit_code">退出码 %1$d</string>
     <string name="chat_checks_exit_unreliable">退出状态不可靠：该命令通过管道或链式执行了这项检查</string>
-    <string name="chat_sentence_join">%1$s%2$s</string>
     <string name="chat_screen_waiting_answer">正在等待你的回答</string>
     <string name="chat_screen_thinking">思考中</string>
     <string name="chat_screen_budget_used">已用：%1$s。</string>
@@ -2326,4 +2325,5 @@
     <plurals name="chat_select_delete_failed">
         <item quantity="other">有 %1$d 个对话无法删除。请重试。</item>
     </plurals>
+    <string name="chat_sendwarning_model_at">%1$s（%2$s）</string>
 </resources>

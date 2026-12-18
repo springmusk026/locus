@@ -921,4 +921,8 @@
     <string name="ui_text_action_copied">Copiado</string>
     <string name="ui_notifications_off">As notificações estão desativadas: você não vai saber das aprovações.</string>
     <string name="ui_notifications_turn_on">Ativar</string>
+    <string name="ui_ondevice_desc_gemma_4_e2b">Rápido, bom para as tarefas do dia a dia. Funciona melhor em celulares com 8 GB de memória ou mais.</string>
+    <string name="ui_ondevice_desc_gemma_4_e4b">Mais inteligente, porém mais lento. Funciona melhor em celulares com 12 GB de memória ou mais.</string>
+    <string name="ui_ondevice_ram_below">Este celular tem %1$s GB de memória; %2$s foi feito para %3$d GB ou mais. Ele pode ficar lento ou falhar neste celular.</string>
+    <string name="ui_ondevice_ram_low">O Android informa que este celular está com pouca memória agora. Feche outros apps antes, ou %1$s pode ficar lento ou não carregar.</string>
 </resources>

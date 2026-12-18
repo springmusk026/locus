@@ -23,6 +23,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.logins.SiteLoginStore
 import dev.locus.core.designsystem.SecretContent
+import dev.locus.core.designsystem.sortedForDisplay
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
@@ -69,7 +70,7 @@ internal class SavedLoginsViewModel @Inject constructor(private val store: SiteL
     }
 
     private suspend fun reload() {
-        _state.value = runCatching { SavedLoginsState(loading = false, logins = store.all()) }
+        _state.value = runCatching { SavedLoginsState(loading = false, logins = store.all().sortedForDisplay { it.title }) }
             .getOrElse {
                 // The vault's own reason, from core, as it gave it.
                 val reason = it.message?.let(UiText::Plain) ?: UiText.Res(R.string.settings_logins_problem_locked)

@@ -220,7 +220,7 @@ private fun Collapsible(key: String, title: String, body: String) {
 @Composable
 private fun Chevron(open: Boolean) {
     Icon(
-        LocusIcons.ChevronRight,
+        LocusIcons.Disclosure,
         contentDescription = null,
         modifier = Modifier.size(IconSize.small).rotate(if (open) 90f else 0f),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,

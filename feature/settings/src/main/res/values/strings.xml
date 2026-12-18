@@ -1596,4 +1596,20 @@
     <string name="settings_ondevice_gpu_retry">Try GPU again</string>
     <string name="settings_ondevice_notice_gpu_retry">Locus will try the GPU the next time it loads this model.</string>
     <string name="settings_ondevice_engine_running_gpu_off">Running on %1$s (GPU off after it closed Locus)</string>
+    <!-- Hugging Face errors (OnDeviceUi Problem.of); each says exactly what core/ondevice HfError says in English. -->
+    <string name="settings_ondevice_hub_rate_limited">Hugging Face is limiting requests from this network. Try again in a few minutes.</string>
+    <!-- %1$s: how long to wait (settings_ondevice_hub_wait_*). -->
+    <string name="settings_ondevice_hub_rate_limited_wait">Hugging Face is limiting requests from this network. Try again in %1$s.</string>
+    <plurals name="settings_ondevice_hub_wait_seconds">
+        <item quantity="one">%d s</item>
+        <item quantity="other">%d s</item>
+    </plurals>
+    <plurals name="settings_ondevice_hub_wait_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <string name="settings_ondevice_hub_gated">%1$s is gated: Hugging Face only lets accounts that accepted its terms download it, and Locus downloads without an account. Search for another upload of the same model.</string>
+    <string name="settings_ondevice_hub_not_found">%1$s wasn\'t found on Hugging Face. It may be private, renamed or deleted.</string>
+    <string name="settings_ondevice_hub_http">Hugging Face answered HTTP %1$d.</string>
+    <string name="settings_ondevice_hub_malformed">Hugging Face\'s answer wasn\'t understood: %1$s</string>
 </resources>

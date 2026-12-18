@@ -165,6 +165,21 @@ class TriggerRunTest {
     }
 
     @Test
+    fun `a polled source's non-matches are one row titled with the right plural, and say why as data`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Standup", "Prepare me.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR, contains = "standup"))
+        fun entry(key: String, text: String) = IncomingEvent(TriggerSource.CALENDAR, key, 0, text, text, "Title: $text", calendar = "Work")
+        val miss = g.tasks.triggers.deliver(id, listOf(entry("a", "Lunch"), entry("b", "Gym"), entry("c", "Dentist")))
+        assertNull(miss.decision)
+        // Was "3 calendar entrys".
+        assertEquals("3 calendar entries", g.database.triggerEventRows.single().title)
+        assertEquals(listOf(TriggerMismatch.MissingWord("standup")), miss.mismatches)
+        assertEquals(listOf("it doesn't mention “standup”"), miss.unmatched)
+        assertEquals("It doesn't mention “standup”.", g.database.triggerEventRows.single().detail)
+    }
+
+    @Test
     fun `non-matches, quiet hours and paused tasks start nothing`() = runTest {
         val f = fixture()
         val g = f.graph

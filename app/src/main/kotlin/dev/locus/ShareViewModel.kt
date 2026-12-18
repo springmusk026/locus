@@ -1,5 +1,7 @@
 package dev.locus
 
+import dev.locus.core.designsystem.UiText
+import dev.locus.core.ui.userText
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
@@ -33,10 +35,10 @@ class ShareViewModel @Inject constructor(
     private val shortcuts: ChatShortcuts,
 ) : ViewModel() {
 
-    private val _failures = MutableStateFlow<List<String>>(emptyList())
+    private val _failures = MutableStateFlow<List<UiText>>(emptyList())
 
-    /** "name: reason" for each shared file that wasn't imported, until dismissed. */
-    val failures: StateFlow<List<String>> = _failures.asStateFlow()
+    /** "name: reason" for each shared file that wasn't imported, in the app's language, until dismissed. */
+    val failures: StateFlow<List<UiText>> = _failures.asStateFlow()
 
     private companion object {
         /** Selected text beyond this is cut; a selection is a quote, not a document. */
@@ -82,14 +84,14 @@ class ShareViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val files = mutableListOf<String>()
-            val failed = mutableListOf<String>()
+            val failed = mutableListOf<UiText>()
             for (uri in uris) {
                 try {
                     files += workspace.importShared(uri, "inbox")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    failed += "${uri.lastPathSegment ?: "A file"}: ${e.message ?: "it couldn't be read"}"
+                    failed += failureLine(uri.lastPathSegment, e)
                 }
             }
             if (failed.isNotEmpty()) _failures.value = failed
@@ -97,7 +99,8 @@ class ShareViewModel @Inject constructor(
                 if (text.isNotEmpty()) append(text)
                 if (files.isNotEmpty()) {
                     if (isNotEmpty()) append("\n\n")
-                    append("Shared files (in the workspace): ").append(files.joinToString())
+                    // The user's own draft, so in the app's language.
+                    append(context.getString(R.string.app_share_draft_files, files.joinToString()))
                 }
             }
             if (draft.isBlank()) return@launch
@@ -106,4 +109,11 @@ class ShareViewModel @Inject constructor(
             open(target ?: conversations.create(settings.current().defaultProviderId).id, draft)
         }
     }
+
+    /** One failed file: its name (or "A file") and why, the engine's words in the app's language ([userText]). */
+    private fun failureLine(name: String?, e: Exception): UiText = UiText.Res(
+        R.string.app_share_failure_line,
+        name?.let(UiText::Plain) ?: UiText.Res(R.string.app_share_a_file),
+        e.userText(UiText.Res(R.string.app_share_unreadable)),
+    )
 }

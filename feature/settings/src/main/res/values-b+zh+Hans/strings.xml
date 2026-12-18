@@ -1523,4 +1523,16 @@
     <string name="settings_ondevice_gpu_retry">再次尝试 GPU</string>
     <string name="settings_ondevice_notice_gpu_retry">Locus 下次加载此模型时会尝试 GPU。</string>
     <string name="settings_ondevice_engine_running_gpu_off">正在 %1$s 上运行（GPU 曾导致 Locus 关闭，已关闭）</string>
+    <string name="settings_ondevice_hub_rate_limited">Hugging Face 正在限制来自此网络的请求。请过几分钟再试。</string>
+    <string name="settings_ondevice_hub_rate_limited_wait">Hugging Face 正在限制来自此网络的请求。请在 %1$s后再试。</string>
+    <plurals name="settings_ondevice_hub_wait_seconds">
+        <item quantity="other">%d 秒</item>
+    </plurals>
+    <plurals name="settings_ondevice_hub_wait_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+    <string name="settings_ondevice_hub_gated">%1$s 需要授权：Hugging Face 只允许接受了其条款的账号下载，而 Locus 不使用账号下载。请搜索同一模型的其他上传版本。</string>
+    <string name="settings_ondevice_hub_not_found">在 Hugging Face 上找不到 %1$s。它可能是私有的、已改名或已删除。</string>
+    <string name="settings_ondevice_hub_http">Hugging Face 返回了 HTTP %1$d。</string>
+    <string name="settings_ondevice_hub_malformed">无法理解 Hugging Face 的回答：%1$s</string>
 </resources>

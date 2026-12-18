@@ -41,8 +41,8 @@ internal fun SendWarningDialog(
     onCancel: () -> Unit,
     onChooseModel: () -> Unit = onCancel,
 ) {
-    val suggestion = warning.suggestionTitle
     val resources = LocalResources.current
+    val suggestion = warning.suggestionText(resources)
     LocusSheet(title = warning.title(resources), onDismiss = onCancel) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text(warning.body(resources), style = LocusType.rowSupporting)

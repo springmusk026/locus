@@ -66,7 +66,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.meterFraction
 import dev.locus.core.designsystem.meterPercent
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.linux.EngineText
 import dev.locus.core.ui.asString
 import kotlinx.coroutines.CancellationException
@@ -315,7 +315,7 @@ private fun Verdict(state: SelfTestUiState, onRun: () -> Unit) {
                         listOfNotNull(
                             pluralStringResource(R.plurals.settings_selftest_passed, results.count { it.level == SelfTestLevel.Pass }, results.count { it.level == SelfTestLevel.Pass }),
                             results.count { it.level == SelfTestLevel.Skipped }.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_selftest_skipped, it, it) },
-                            state.finishedAt?.let { stringResource(R.string.settings_selftest_checked, relativeTime(it).lowercase()) },
+                            state.finishedAt?.let { stringResource(R.string.settings_selftest_checked, relativeTimeInSentence(it)) },
                         ),
                     ),
                 )

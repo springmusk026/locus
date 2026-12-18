@@ -14,16 +14,23 @@ import dev.locus.feature.chat.R
 internal fun startValues(request: AcpElicitation): Map<String, AcpElicitValue> =
     request.defaults() + request.fields.filterIsInstance<AcpElicitField.Bool>().filter { it.required && it.default == null }.associate { it.name to AcpElicitValue.Bool(false) }
 
-/** What a number field holds for [text]: a number, or the text itself, which the field reports as not a number. */
+/**
+ * What a number field holds for [text]: a number, or the text itself, which the field reports as not a number.
+ * A decimal comma ("0,7", as Spanish and Portuguese write it and their decimal keyboards type it) reads as a point.
+ */
 internal fun numberValue(field: AcpElicitField.Number, text: String): AcpElicitValue? {
     val t = text.trim()
     if (t.isEmpty()) return null
     return if (field.integer) {
         t.toLongOrNull()?.let(AcpElicitValue::Integer) ?: AcpElicitValue.Text(t)
     } else {
-        t.toDoubleOrNull()?.takeIf { it.isFinite() }?.let(AcpElicitValue::Number) ?: AcpElicitValue.Text(t)
+        decimal(t)?.takeIf { it.isFinite() }?.let(AcpElicitValue::Number) ?: AcpElicitValue.Text(t)
     }
 }
+
+/** [t] as a decimal number: one comma and no point is a decimal comma; anything else as Kotlin reads it. */
+private fun decimal(t: String): Double? =
+    if (t.count { it == ',' } == 1 && '.' !in t) t.replace(',', '.').toDoubleOrNull() else t.toDoubleOrNull()
 
 internal fun AcpElicitValue?.shown(): String = when (this) {
     is AcpElicitValue.Integer -> value.toString()

@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.shownChatTitle
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.asString
@@ -1335,7 +1337,7 @@ private fun ChatTopBar(
         else -> slots.projectHeader
     }
     ChatHeader(
-        state.title,
+        shownChatTitle(state.title),
         onBack = onBack,
         status = titleHeader,
         meters = meters,
@@ -2017,7 +2019,7 @@ internal fun StepsCard(
                 if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
                 if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.critical)
                 Icon(
-                    LocusIcons.ChevronRight,
+                    LocusIcons.Disclosure,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.size(IconSize.small).rotate(if (expanded) 270f else 90f),
@@ -2770,16 +2772,18 @@ internal fun CheckpointCard(
             Text(stringResource(if (open) R.string.chat_screen_hide else R.string.chat_screen_show), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         }
         SupportingText(
-            listOfNotNull(
-                stringResource(
-                    when {
-                        item.partial -> R.string.chat_screen_summary_note_partial
-                        item.keptAfter -> R.string.chat_screen_summary_note_kept_after
-                        else -> R.string.chat_screen_summary_note
-                    },
+            joinSentences(
+                listOfNotNull(
+                    stringResource(
+                        when {
+                            item.partial -> R.string.chat_screen_summary_note_partial
+                            item.keptAfter -> R.string.chat_screen_summary_note_kept_after
+                            else -> R.string.chat_screen_summary_note
+                        },
+                    ),
+                    stringResource(R.string.chat_screen_summary_edited).takeIf { item.edited },
                 ),
-                stringResource(R.string.chat_screen_summary_edited).takeIf { item.edited },
-            ).joinToString(" "),
+            ),
         )
         AnimatedVisibility(open) { Column(Modifier.padding(top = Spacing.sm)) { AssistantMarkdown(item.summary) } }
         if (onEdit != null) {
