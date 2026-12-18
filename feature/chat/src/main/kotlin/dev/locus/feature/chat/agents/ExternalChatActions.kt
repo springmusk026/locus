@@ -88,6 +88,8 @@ internal class ExternalChrome(
     val onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
     /** Open at this transcript item (a search result) rather than at the end. */
     val focusMessageId: String? = null,
+    /** The menu's "Add to home screen", given the menu's close; null where it isn't offered. */
+    val addToHome: (@androidx.compose.runtime.Composable (close: () -> Unit) -> Unit)? = null,
 )
 
 /** The earlier sessions sheet's actions. */

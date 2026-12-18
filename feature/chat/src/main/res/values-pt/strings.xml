@@ -2566,4 +2566,7 @@
         <item quantity="other">Não foi possível excluir %1$d chats. Tente de novo.</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
+    <string name="chat_home_screen_add">Adicionar à tela inicial</string>
+    <string name="chat_home_screen_unsupported">Seu app de tela inicial não pode adicionar atalhos</string>
+    <string name="chat_home_screen_failed">Não foi possível adicionar o chat à tela inicial</string>
 </resources>

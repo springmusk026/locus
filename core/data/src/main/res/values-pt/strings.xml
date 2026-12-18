@@ -377,4 +377,6 @@
     <string name="data_share_into_locus">ele aponta para dentro do próprio Locus</string>
     <string name="data_share_unreadable">não foi possível lê-lo</string>
     <string name="data_share_too_large">ele tem mais de %1$d MB</string>
+    <string name="data_shortcut_chat_generic">Chat do Locus</string>
+    <string name="data_shortcut_chat_deleted">Este chat foi excluído</string>
 </resources>

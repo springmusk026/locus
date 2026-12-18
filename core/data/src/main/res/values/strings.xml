@@ -380,4 +380,8 @@
     <string name="data_share_into_locus">it points into Locus itself</string>
     <string name="data_share_unreadable">it couldn\'t be read</string>
     <string name="data_share_too_large">it\'s larger than %1$d MB</string>
+
+    <!-- A chat on the home screen (ChatShortcuts): the label of a locked chat, or any chat while Lock Locus is on, and what a deleted chat's greyed shortcut says when tapped. -->
+    <string name="data_shortcut_chat_generic">Locus chat</string>
+    <string name="data_shortcut_chat_deleted">This chat was deleted</string>
 </resources>

@@ -90,6 +90,7 @@ Locus: an exported `AssistLocus` alias of MainActivity with the `ACTION_ASSIST` 
 | Static shortcut **Voice** | A new chat with voice mode open ([voice mode](voice-mode.md)); it listens once the microphone is allowed. | `LaunchActions.VOICE` |
 | Static shortcut **Workspace** | The workspace browser. | `LaunchActions.WORKSPACE` |
 | Dynamic shortcuts | Pinned chats, then recent ones (helpers, hidden chats and scheduled runs never), at most four, ranked; tap opens the chat. | `ChatShortcutPlan`, `ChatShortcuts` |
+| Add to home screen | A chat's menu (long-press or ⋮ on home and All chats; a coding agent's chat's top-bar ⋮) asks the launcher to pin that chat's shortcut; the launcher's own dialog confirms. Tap opens the chat. | `HomeShortcut.kt` (feature/chat), `ChatShortcuts.requestPin`, `PinnedChatSync` |
 | Direct Share | Each chat shortcut is a sharing shortcut (`dev.locus.category.SHARE_TO_CHAT`): sharing to it puts the text and files in that chat's composer. A chat that's gone, or one the share sheet doesn't offer now, falls back to a new chat. | `ShareViewModel`, `ChatShortcutPlan.shareTarget` |
 | Quick settings tile **Ask Locus** | Home with the ask bar focused and the keyboard up. | `AskTileService`, `LaunchActions.ASK` |
 | Text selection **Locus** | A sheet: Rewrite, Fix grammar, Shorter, Translate (result replaced, copied or shared), or Ask in a new chat (the selection as a new chat's draft). | `ProcessTextActivity`, `ShareViewModel` |
@@ -111,6 +112,17 @@ None of them sends or runs anything by itself; each ends in a composer the user 
 - A write (`w`, `wt`, `wa`, `rw`, `rwt`) to a file with something in it first keeps a copy in the workspace trash ("Earlier version"), so another app's write can be undone from Workspace → Trash. These writes aren't in a turn's change tracking: that records the agent's file tools only ([change tracking](change-tracking.md)). A rename never replaces anything (a taken name is refused), so it needs no copy.
 
 `ChatShortcuts` watches the chat list, debounced by a second, and replaces the dynamic shortcuts when the plan changes. The plan is pure (`ChatShortcutPlanTest`).
+
+### Chats on the home screen
+
+Added 2026-12-18 (#325). Not yet tried on a phone.
+
+- **Where.** "Add to home screen" sits in a chat row's menu on home and All chats (after Pin), and in a coding agent's chat's top-bar menu. A Locus chat's own top bar has no menu (the lock and Share are its only actions, and the 200% font audit already found it crowded), so it isn't offered there. It's offered for the chats `ChatShortcutPlan.pinnable` allows, the dynamic shortcuts' rule without the lock: never an imported archive, a helper, a temporary chat or a scheduled run. A locked chat can be added; its shortcut says "Locus chat".
+- **Unsupported launcher.** Where `isRequestPinShortcutSupported` is false the entry stays in the menu, greyed, with "Your home screen app can't add shortcuts" under it, as the message menu's unavailable entries do. A refusal (`requestPinShortcut` returning false or throwing) shows "Couldn't add the chat to your home screen" in the screen's short message. On success the launcher's dialog is the confirmation; there's no callback.
+- **One shortcut, one id.** The pin uses the dynamic shortcut's id (`ChatShortcutPlan.idOf`), intent (`OpenChatLink`, so the app lock and the chat's lock still ask) and icon (`ChatShortcutInfo.kt`, shared by both). A pinned shortcut sharing a dynamic one's id takes that one's label whenever the dynamic ones are published, and keeps whatever label it last had once the id leaves the dynamic list.
+- **Labels.** `ChatShortcutPlan.label`: the title (bounded at 40 characters, as the dynamic ones), or the generic "Locus chat" for a locked chat, a chat stored hidden that isn't an agent's, and every chat while Lock Locus is on. The dynamic plan never holds those, so the two never disagree about a label.
+- **Keeping them right.** After each publish, `ChatShortcuts` reads the pinned chat shortcuts (`getShortcuts(FLAG_MATCH_PINNED)`) and applies `PinnedChatSync.decide` (pure, `PinnedChatSyncTest`): a label that differs from what the chat should say now is updated (`updateShortcuts`), so locking a chat or turning Lock Locus on renames it to "Locus chat" within about a second, and a rename while it isn't a dynamic shortcut follows too; a deleted chat's shortcut is renamed "Locus chat" and disabled with "This chat was deleted" (`disableShortcuts`); a disabled one whose chat exists again (a restore) is enabled with a fresh intent. The sync runs on lock and label changes even when the dynamic plan is unchanged (all chats locked, say), because it watches the labels as well as the plan.
+- **Not done.** Robolectric's ShortcutManager doesn't mark requested pins pinned and files updates as dynamic, so the sync is tested through its pure decision, and `ChatHomeShortcutTest` (app) covers the request only.
 
 ### The widget
 
@@ -271,5 +283,5 @@ Pictures also come in without the + sheet: pasted from the clipboard (long-press
 - Widget: a lock-screen variant and generated previews (Android 15's `setWidgetPreview`).
 - A Tasker/Locale plugin (needs a token per configuration, see above).
 - `requestAddTileService` to offer the tile from inside Locus.
-- Pinned shortcuts (`requestPinShortcut`) for a chat.
+- "Add to home screen" from a Locus chat's own top bar (it has no menu; see [Chats on the home screen](#chats-on-the-home-screen)).
 - AppFunctions, until callers outside Google's preview can use it.

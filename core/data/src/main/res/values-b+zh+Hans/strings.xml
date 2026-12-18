@@ -343,4 +343,6 @@
     <string name="data_share_into_locus">它指向 Locus 自身</string>
     <string name="data_share_unreadable">无法读取</string>
     <string name="data_share_too_large">文件超过 %1$d MB</string>
+    <string name="data_shortcut_chat_generic">Locus 对话</string>
+    <string name="data_shortcut_chat_deleted">此对话已删除</string>
 </resources>

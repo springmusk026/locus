@@ -46,6 +46,7 @@ import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SearchFocusEffect
+import dev.locus.feature.chat.rememberAddToHome
 import dev.locus.feature.chat.rememberChatLockButton
 import dev.locus.feature.chat.rememberComposerMentions
 import dev.locus.feature.chat.rememberReadAloud
@@ -102,7 +103,7 @@ fun ExternalChatRoute(
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
     val chrome = ExternalChrome(
         title = title,
-        lockButton = rememberChatLockButton(chatId),
+        lockButton = rememberChatLockButton(chatId), addToHome = rememberAddToHome(chatId),
         waiting = rememberWaitingChats(chatId),
         onOpenWaiting = onOpenChat,
         onOpenProject = onOpenProject,

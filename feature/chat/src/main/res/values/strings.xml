@@ -2505,4 +2505,9 @@
     </plurals>
     <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
+
+    <!-- A chat's menu: Add to home screen (HomeShortcut.kt); the reason under it where the launcher can't, and the message when the launcher refused. -->
+    <string name="chat_home_screen_add">Add to home screen</string>
+    <string name="chat_home_screen_unsupported">Your home screen app can\'t add shortcuts</string>
+    <string name="chat_home_screen_failed">Couldn\'t add the chat to your home screen</string>
 </resources>
