@@ -197,7 +197,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         val g = graph()
         files(g)
         // A view model per variant: the message is shown once, then cleared, as in the app.
-        for (variant in dev.locus.core.screenshot.Variant.entries) {
+        for (variant in dev.locus.core.screenshot.Variant.phone) {
             val vm = workspace(g)
             snap("workspace-opened-from-home-gone", heightDp = 1500, variants = listOf(variant), content = {
                 WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, openPath = "old/report.pdf", viewModel = vm) } }

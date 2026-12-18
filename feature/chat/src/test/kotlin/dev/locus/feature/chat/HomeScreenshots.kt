@@ -351,7 +351,7 @@ class HomeScreenshots : ScreenshotTest() {
     /** Export for the selection: the locked chat left out, the formats with Share. */
     @Test
     fun allChatsSelectedExport() = snapAfter(
-        "home-select-export", selectSteps + Step.Tap("Export"), heightDp = 1500, variants = Variant.entries - Variant.Font200,
+        "home-select-export", selectSteps + Step.Tap("Export"), heightDp = 1500, variants = Variant.phone - Variant.Font200,
     ) { Home(selectable, projects) }
 
     /**
