@@ -40,9 +40,10 @@ internal class ArtifactHang(private val limitMs: Long, private val clock: () -> 
  * share the app's default renderer with WebViews elsewhere that don't survive it being stopped.
  */
 internal fun stopHungArtifacts(view: WebView, ownProfile: Boolean) {
-    if (!ownProfile) return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE)) return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return
+    val supported = ownProfile &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE) &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+    if (!supported) return
     val hang = ArtifactHang(ArtifactHang.LIMIT_MS, SystemClock::uptimeMillis)
     WebViewCompat.setWebViewRenderProcessClient(
         view,

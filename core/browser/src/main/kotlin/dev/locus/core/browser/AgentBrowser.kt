@@ -1854,9 +1854,7 @@ class AgentBrowser @Inject constructor(
         view.evaluateJavascript(script) { result.complete(it) }
         return withTimeoutOrNull(JS_TIMEOUT_MS) {
             while (!result.isCompleted) {
-                if (dialog != null) throw DialogOpen()
-                // Its renderer crashed or was stopped and the tab closed: no answer will come.
-                if (tab !in tabs) throw ToolException(TAB_GONE)
+                waitingCheck(tab)
                 delay(50)
             }
             result.await()
@@ -1867,6 +1865,12 @@ class AgentBrowser @Inject constructor(
                 "The page did not respond in time; it may be busy. Try browser_wait, then browser_snapshot."
             },
         )
+    }
+
+    /** While a call waits: a dialog that blocks the page, or a tab closed under it (its renderer crashed or was stopped), ends the wait. */
+    private fun Session.waitingCheck(tab: Tab) {
+        if (dialog != null) throw DialogOpen()
+        if (tab !in tabs) throw ToolException(TAB_GONE)
     }
 
     /** Whether the agent profile has a renderer of its own that Locus can stop ([RendererHang.stopAfterTimeout]). */
