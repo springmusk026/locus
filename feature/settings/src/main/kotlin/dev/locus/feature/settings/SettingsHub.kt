@@ -128,13 +128,16 @@ internal fun SettingsHub(state: SettingsUiState, onBack: () -> Unit, onOpen: (Se
             }
         }
 
-        if (AppLocale.supported) {
-            item { Spacer(Modifier.height(Spacing.xl)) }
-            item {
-                CardGroup {
+        // How Locus looks, and (Android 13 and later) its language.
+        item { Spacer(Modifier.height(Spacing.xl)) }
+        item {
+            CardGroup {
+                HubRow(stringResource(R.string.settings_hub_appearance_title), stringResource(R.string.settings_hub_appearance_summary), LocusIcons.Contrast) { onOpen(SettingsPage.Appearance) }
+                if (AppLocale.supported) {
+                    GroupDivider(inset = Insets.iconRow)
                     HubRow(stringResource(R.string.settings_hub_language_title), languageSummaryText(languageTags), LocusIcons.Globe) { choosingLanguage = true }
                 }
-        }
+            }
         }
 
         // No label: a lone "About" label over "About & privacy" would say the same thing twice.

@@ -136,6 +136,8 @@ data class AppSettings(
     val power: PowerSettings = PowerSettings(),
     /** Settings → Voice: read-aloud speed and voice mode's behaviour (docs/design/voice-mode.md). */
     val voice: VoiceSettings = VoiceSettings(),
+    /** Settings → Appearance: theme, pure black, dynamic colour, transcript text size. Not sealed: see [AppearanceSettings]. */
+    val appearance: AppearanceSettings = AppearanceSettings(),
     /**
      * Projects whose commands run on one of the user's SSH machines instead of Linux on the phone (by
      * project id; docs/design/remote-execution.md). Sealed with the permissions: it sends the project's

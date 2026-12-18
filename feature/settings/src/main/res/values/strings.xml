@@ -1612,4 +1612,27 @@
     <string name="settings_ondevice_hub_not_found">%1$s wasn\'t found on Hugging Face. It may be private, renamed or deleted.</string>
     <string name="settings_ondevice_hub_http">Hugging Face answered HTTP %1$d.</string>
     <string name="settings_ondevice_hub_malformed">Hugging Face\'s answer wasn\'t understood: %1$s</string>
+
+    <!-- Settings → Appearance -->
+    <string name="settings_hub_appearance_title">Appearance</string>
+    <string name="settings_hub_appearance_summary">Theme, colours and chat text size</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_theme_section">Theme</string>
+    <string name="settings_appearance_theme_system">System default</string>
+    <string name="settings_appearance_theme_system_subtitle">Light or dark, as your phone is set</string>
+    <string name="settings_appearance_theme_light">Light</string>
+    <string name="settings_appearance_theme_dark">Dark</string>
+    <string name="settings_appearance_colours_section">Colours</string>
+    <string name="settings_appearance_pure_black_title">Pure black</string>
+    <string name="settings_appearance_pure_black_subtitle">A black background with darker cards. Only affects the dark theme.</string>
+    <string name="settings_appearance_dynamic_title">Colours from your wallpaper</string>
+    <string name="settings_appearance_dynamic_subtitle">Material You: backgrounds and the accent colour follow your wallpaper. Warnings, errors and approvals keep their colours.</string>
+    <string name="settings_appearance_dynamic_unavailable">Material You colours need Android 12 or later.</string>
+    <string name="settings_appearance_text_section">Chat text size</string>
+    <string name="settings_appearance_text_small">Small</string>
+    <string name="settings_appearance_text_default">Default</string>
+    <string name="settings_appearance_text_large">Large</string>
+    <string name="settings_appearance_text_larger">Larger</string>
+    <string name="settings_appearance_text_preview">Messages in your chats look like this.</string>
+    <string name="settings_appearance_text_note">Only the messages in chats change size, on top of your phone\'s font size. The rest of Locus follows the phone.</string>
 </resources>

@@ -13,6 +13,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import android.os.Build
+import dev.locus.core.model.AppearanceSettings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
@@ -118,14 +122,33 @@ private val LocusShapes = Shapes(
 
 /**
  * The app's theme. [darkTheme] is the one place that decides light or dark: everything below reads it
- * back as [Locus.isDark], never from `isSystemInDarkTheme()`, so an in-app theme choice is honoured.
+ * back as [Locus.isDark], never from `isSystemInDarkTheme()`, so the in-app theme choice is honoured.
+ * [appearance] is the user's Settings → Appearance: the theme mode (which [darkTheme] resolves), pure
+ * black, Material You colours and the transcript's text size. With no arguments (previews, screenshot
+ * tests) it is Locus's own look, following the phone.
  */
 @Composable
-fun LocusTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colors: ColorScheme = if (darkTheme) Dark else Light
+fun LocusTheme(
+    appearance: AppearanceSettings = AppearanceSettings(),
+    darkTheme: Boolean = appearance.theme.isDark(isSystemInDarkTheme()),
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val useDynamic = appearance.dynamicColor && DynamicColour.available
+    val colors = remember(darkTheme, appearance.pureBlack, useDynamic, context) {
+        val dynamic = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicColour.scheme(context, darkTheme) else null
+        LocusSchemes.colors(darkTheme, appearance.pureBlack, dynamic)
+    }
+    LocusThemeWith(colors, LocusSchemes.status(darkTheme, appearance.pureBlack), darkTheme, appearance.transcriptText.scale, content)
+}
+
+/** [LocusTheme] from its parts, for a test that brings its own colours (a stand-in Material You scheme). */
+@Composable
+internal fun LocusThemeWith(colors: ColorScheme, status: StatusColors, dark: Boolean, textScale: Float, content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalStatusColors provides if (darkTheme) DarkStatus else LightStatus,
-        LocalIsDark provides darkTheme,
+        LocalStatusColors provides status,
+        LocalIsDark provides dark,
+        LocalTranscriptTextScale provides textScale,
     ) {
         MaterialTheme(colorScheme = colors, typography = LocusTypography, shapes = LocusShapes, content = content)
     }

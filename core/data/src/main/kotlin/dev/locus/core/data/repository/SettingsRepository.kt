@@ -16,7 +16,9 @@ import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -409,6 +411,14 @@ class SettingsRepository @Inject constructor(
     /** Settings → Voice (docs/design/voice-mode.md). */
     suspend fun setVoice(transform: (dev.locus.core.model.VoiceSettings) -> dev.locus.core.model.VoiceSettings) =
         store.updateData { it.copy(voice = transform(it.voice)) }
+
+    /** What Locus looks like ([AppSettings.appearance]); every activity's theme follows it as it changes. */
+    val appearance: Flow<dev.locus.core.model.AppearanceSettings> =
+        store.data.map { it.appearance }.distinctUntilChanged()
+
+    /** Settings → Appearance. */
+    suspend fun setAppearance(transform: (dev.locus.core.model.AppearanceSettings) -> dev.locus.core.model.AppearanceSettings) =
+        store.updateData { it.copy(appearance = transform(it.appearance)) }
 
     /**
      * Saves the user's text for a helper prompt; null, blank or the default's text stores null (the

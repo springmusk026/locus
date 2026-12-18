@@ -35,7 +35,6 @@ import dev.locus.core.data.automation.Parsed
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SupportingText
@@ -79,7 +78,7 @@ class AutomationActivity : ComponentActivity() {
         // automation on and remember an app. One that runs without asking shows nothing, so it keeps
         // working while Locus is locked (docs/design/app-lock.md).
         setContent {
-            LocusTheme {
+            AppTheme(settings.appearance, edgeToEdge = false) {
                 dev.locus.core.designsystem.ProvideSecureWindow(window) {
                     prompt?.let { p ->
                         dev.locus.core.ui.AppLockGate(appLock, onBack = { prompt = null; refuse("The user didn't allow it.", p.request.requestId) }) { Sheet(p) }
