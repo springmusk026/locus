@@ -12,13 +12,21 @@ import dev.locus.core.model.ModeNote
  *   so a secret that ends up in an event (a token echoed by a server, say) never reaches the model;
  * - it rides as a note, so it never counts as the user's words, and [ModeNote.eventSource] makes the
  *   run tainted from its first call (`Taint.sourcesIn`).
+ *
+ * A [locusNote] is Locus's own line about the check (how many matches it left out). It goes before the
+ * markers, so the event's length can't cut it off and nobody outside Locus can be taken for its author.
  */
 object EventNote {
     const val MAX_CHARS = 6_000
 
     /** The note for an event from [source] ("ntfy message on ntfy.sh/alerts") with [details], scrubbed with [scrubber]. */
-    fun of(source: String, details: String, scrubber: SecretScrubber = SecretScrubber()): String {
+    fun of(source: String, details: String, scrubber: SecretScrubber = SecretScrubber(), locusNote: String? = null): String {
         val clean = scrubber.scrub(details).let { if (it.length > MAX_CHARS) it.take(MAX_CHARS) + "\n[cut: the event was longer]" else it }
-        return ModeNote.event(source, UntrustedContent.wrap(clean, UntrustedContent.note("an event from $source, written outside Locus")))
+        val wrapped = UntrustedContent.wrap(clean, UntrustedContent.note("an event from $source, written outside Locus"))
+        val note = locusNote?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_NOTE_CHARS)
+        return ModeNote.event(source, note?.let { "From Locus, about this check: $it\n$wrapped" } ?: wrapped)
     }
+
+    /** At most this much of a [of]'s `locusNote`: a sentence or two of counts. */
+    private const val MAX_NOTE_CHARS = 500
 }

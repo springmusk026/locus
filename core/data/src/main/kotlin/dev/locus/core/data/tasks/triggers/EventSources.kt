@@ -3,6 +3,7 @@ package dev.locus.core.data.tasks.triggers
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.agent.integrations.MailCheck
 import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.checkNewMail
 import dev.locus.core.agent.integrations.mailboxReadable
@@ -247,16 +248,20 @@ class NtfyEvents(
 /**
  * New mail in the agent's own mailbox (Settings → Integrations → Email), by IMAP UID: one short session
  * per check, read-only, headers only ([checkNewMail], newest first, up to its scan limit). IMAP IDLE would be quicker but needs a connection
- * kept open, which means a foreground service; see docs/design/event-triggers.md.
+ * kept open, which means a foreground service; see docs/design/event-triggers.md. [checkMail] is that check, given
+ * the cursor's UIDVALIDITY and last UID; tests pass their own.
  */
-class MailEvents(private val secrets: SecretResolver) : EventSource {
+class MailEvents(
+    private val secrets: SecretResolver,
+    private val checkMail: suspend (uidValidity: Long?, afterUid: Long?) -> MailCheck = { validity, after -> checkNewMail(secrets, validity, after) },
+) : EventSource {
     override suspend fun poll(taskId: String, trigger: TaskTrigger, state: TriggerState, now: Long): Poll {
         if (!mailboxReadable(secrets)) {
             return Poll.Problem(TriggerHealth.NOT_SET_UP, "Set up the agent's mailbox with an IMAP server in Settings → Integrations → Email.")
         }
         val (validity, after) = state.cursor?.split(':')?.takeIf { it.size == 2 }?.let { it[0].toLongOrNull() to it[1].toLongOrNull() } ?: (null to null)
         val check = try {
-            checkNewMail(secrets, validity, after)
+            checkMail(validity, after)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ToolException) {
@@ -297,8 +302,7 @@ class MailEvents(private val secrets: SecretResolver) : EventSource {
  * are all kept, in order, so the engine's one history line counts them; they carry no run.
  */
 internal fun capMatches(trigger: TaskTrigger, events: List<IncomingEvent>, max: Int): Pair<List<IncomingEvent>, Int> {
-    val matches = events.filter { TriggerRules.mismatch(trigger, it) == null }
-    if (matches.size <= max) return events to 0
-    val dropped = matches.dropLast(max).toSet()
-    return events.filterNot { it in dropped } to dropped.size
+    val matches = events.indices.filter { TriggerRules.mismatch(trigger, events[it]) == null }
+    val dropped = matches.dropLast(max.coerceAtLeast(0)).toSet()
+    return events.filterIndexed { i, _ -> i !in dropped } to dropped.size
 }

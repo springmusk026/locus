@@ -174,18 +174,6 @@ object TriggerRules {
     }
 
     /** The history line for [events]: the first one's title, and how many more. */
-    /** What a polled check had to leave out, as one sentence for the history and the run; null when nothing was. */
-    fun overflow(trigger: TaskTrigger, leftOut: Int, unchecked: Int): String? = listOfNotNull(
-        leftOut.takeIf { it > 0 }?.let { "$it more matching ${trigger.source.noun}${if (it == 1) "" else "s"} arrived in this check and ${if (it == 1) "was" else "were"} left out (the newest ${NtfyEvents.MAX_PER_CHECK} are handled)." },
-        unchecked.takeIf { it > 0 }?.let { "$it older new ${trigger.source.noun}${if (it == 1) "" else "s"} ${if (it == 1) "wasn't" else "weren't"} checked against the filter (only the newest are read per check)." },
-    ).joinToString(" ").ifEmpty { null }
-
-    /** The same counts, short, after a history line's title. */
-    fun overflowTitle(leftOut: Int, unchecked: Int): String = listOfNotNull(
-        leftOut.takeIf { it > 0 }?.let { "$it more left out" },
-        unchecked.takeIf { it > 0 }?.let { "$it not checked" },
-    ).joinToString(", ").let { if (it.isEmpty()) "" else " · $it" }
-
     fun title(events: List<IncomingEvent>): String {
         val first = events.first().title.replace(Regex("\\s+"), " ").trim().ifEmpty { events.first().source.label }.take(120)
         return if (events.size > 1) "$first (+${events.size - 1} more)" else first
