@@ -45,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.CardGroup
@@ -538,7 +539,16 @@ internal fun lastRunProblem(task: ScheduledTask): UiText? = when (task.lastOutco
  */
 @Composable
 internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksViewModel, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
-    var draft by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
+    var saved by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
+    // The access token being typed stays in memory only: [TaskDraftSaver] leaves it out (#595).
+    var token by rememberTypedSecret("task-ntfy-token:${editing.orEmpty()}:${initial.hashCode()}", initial.token)
+    // Read when called, so two edits before the next frame both land.
+    fun current() = saved.copy(token = token)
+    fun update(d: TaskDraft) {
+        token = d.token
+        saved = d.copy(token = "")
+    }
+    val draft = current()
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     val setup by viewModel.setup.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
@@ -554,13 +564,13 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
         actionEnabled = draft.valid && (editing == null || draft != initial),
         onAction = { onSave(draft) },
     ) {
-        OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(draft.prompt, { draft = draft.copy(prompt = it) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(draft.title, { update(current().copy(title = it)) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)
         Segmented(
             listOf(stringResource(R.string.tasks_sheet_mode_schedule), stringResource(R.string.tasks_sheet_mode_event)),
             selected = draft.mode.ordinal,
-            onSelect = { draft = draft.copy(mode = StartMode.entries[it]) },
+            onSelect = { update(current().copy(mode = StartMode.entries[it])) },
             modifier = Modifier.fillMaxWidth(),
             compact = true,
         )
@@ -569,7 +579,7 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
             Segmented(
                 ScheduleIntervals.all.map { stringResource(it.shortRes) },
                 selected = ScheduleIntervals.indexOf(draft.intervalMinutes),
-                onSelect = { draft = draft.copy(intervalMinutes = ScheduleIntervals.all[it].minutes) },
+                onSelect = { update(current().copy(intervalMinutes = ScheduleIntervals.all[it].minutes)) },
                 modifier = Modifier.fillMaxWidth(),
                 compact = true,
             )
@@ -592,21 +602,21 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
                 }
             }
         } else {
-            TriggerFields(draft, setup, calendar.denied, calendar.request) { draft = it }
+            TriggerFields(draft, setup, calendar.denied, calendar.request) { update(it) }
         }
         Text(stringResource(R.string.tasks_sheet_only_run), style = LocusType.cardTitle)
-        CardGroup { ConditionSwitches(draft.conditions) { draft = draft.copy(conditions = it) } }
+        CardGroup { ConditionSwitches(draft.conditions) { update(current().copy(conditions = it)) } }
     }
     if (pickingStart) {
         TimeSheet(
             title = stringResource(if (editing == null) R.string.tasks_sheet_start_title else R.string.tasks_sheet_time_title),
             subtitle = stringResource(R.string.tasks_sheet_start_zone, zoneName(viewModel.zone())),
             minuteOfDay = draft.firstRunAt ?: nextWholeHour(viewModel.clock(), viewModel.zone()),
-            onPick = { draft = draft.copy(firstRunAt = it); pickingStart = false },
+            onPick = { update(current().copy(firstRunAt = it)); pickingStart = false },
             onDismiss = { pickingStart = false },
             // A task being edited has no "right after saving": it would run straight away and drift again.
             clearLabel = if (editing == null) stringResource(R.string.tasks_sheet_start_now) else null,
-            onClear = if (editing == null) ({ draft = draft.copy(firstRunAt = null); pickingStart = false }) else null,
+            onClear = if (editing == null) ({ update(current().copy(firstRunAt = null)); pickingStart = false }) else null,
         )
     }
 }

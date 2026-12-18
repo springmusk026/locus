@@ -18,10 +18,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.LocalLaunch
 import dev.locus.core.model.FixRequest
@@ -89,18 +92,54 @@ internal class LocalMcpForm {
     companion object {
         private val ENV_NAME = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
-        /** Keeps the form across rotation: command, arguments, then each variable's name and value. */
-        val Saver = listSaver<LocalMcpForm, String>(
-            save = { f -> listOf(f.command, f.args) + f.env.flatMap { listOf(it.first, it.second) } },
+        /**
+         * Keeps the form across rotation: command, arguments, then each variable's name. The values are secrets and
+         * stay out of saved state (#595): they come back from [values] (see [encodeValues]) when it holds one per row.
+         */
+        fun saver(values: MutableState<String>) = listSaver<LocalMcpForm, String>(
+            save = { f ->
+                // The values go to memory at the same moment the names go to saved state, so the two always match.
+                values.value = encodeValues(f.env.map { it.second })
+                listOf(f.command, f.args) + f.env.map { it.first }
+            },
             restore = { saved ->
                 LocalMcpForm().apply {
                     command = saved[0]
                     args = saved[1]
-                    saved.drop(2).chunked(2).forEach { (k, v) -> env.add(k to v) }
+                    val names = saved.drop(2)
+                    val kept = decodeValues(values.value)?.takeIf { it.size == names.size }
+                    names.forEachIndexed { i, name -> env.add(name to kept?.get(i).orEmpty()) }
                 }
             },
         )
+
+        /** The variables' values in one string, each as its length, a colon and the value. */
+        fun encodeValues(values: List<String>): String = values.joinToString("") { "${it.length}:$it" }
+
+        /** The values [encodeValues] wrote, or null for anything else. */
+        fun decodeValues(encoded: String): List<String>? {
+            val values = mutableListOf<String>()
+            var i = 0
+            while (i < encoded.length) {
+                val colon = encoded.indexOf(':', i)
+                val length = if (colon < 0) null else encoded.substring(i, colon).toIntOrNull()
+                if (length == null || length < 0 || colon + 1 + length > encoded.length) return null
+                values += encoded.substring(colon + 1, colon + 1 + length)
+                i = colon + 1 + length
+            }
+            return values
+        }
     }
+}
+
+/**
+ * The local-server form of the Add an MCP server sheet: command, arguments and variable names in saved state, the
+ * variables' values in memory only (#595), so a rotation keeps them and the saved-state Bundle never holds them.
+ */
+@Composable
+internal fun rememberLocalMcpForm(): LocalMcpForm {
+    val values = rememberTypedSecret("custom-mcp-env-values")
+    return rememberSaveable(saver = LocalMcpForm.saver(values)) { LocalMcpForm() }
 }
 
 @Composable
