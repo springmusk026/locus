@@ -64,8 +64,8 @@ object RuleHooks {
         return output.take(HEAD) + "\n[… ${output.length - MAX_OUTPUT} characters cut …]\n" + output.takeLast(tail)
     }
 
-    /** [Taint.isLocalOutput]'s rule for a command: plain, fetching nothing, and not looking like it reaches the network. */
-    fun isLocal(command: String): Boolean = !CommandSafety.mayFetch(command) && NetworkCommand.reach(command) == null
+    /** [Taint.isLocalOutput]'s rule for a command run in the project's folder: nothing outside it, and not positively reaching the network ([LocalOutput]). */
+    fun isLocal(command: String): Boolean = LocalOutput.isLocal(command, null)
 
     fun taintLabel(name: String) = "a project rule ($name)"
 

@@ -65,9 +65,12 @@ object Taint {
      * outside content, for the two gates that read `RunTaint.outside`: remembered approvals
      * (docs/design/remembered-approvals.md, "Taint") and the gate on commands that reach the network
      * ([reasonText]'s `outside`, docs/design/taint.md, "Commands that reach the network"). That is a
-     * run_command that ran one plain local command which fetches nothing ([CommandSafety.mayFetch]) and
-     * doesn't look like it reaches the network ([NetworkCommand.reach], which also knows `w3m`, `dig`,
-     * `whois`, `hg pull` and the like, and counts a command it can't read), such as `npm test` or `ls`, and
+     * run_command in the workspace whose words point nowhere outside it ([LocalOutput]: not `cat
+     * /sdcard/Download/x.txt`, `git -C /tmp/x log`) and whose command doesn't positively reach the network ([NetworkCommand.isLocal]): no
+     * network client to another machine, fetching or publishing subcommand, socket path, inline code that
+     * talks to the network, or URL given to a program that opens it. `npm test`, `source venv/bin/activate &&
+     * pytest`, `curl localhost:8080` and a command Locus can't read (`eval "$X"`, which still asks in a
+     * tainted run) count; `curl https://…`, `npm install`, `dig`, `w3m` and `hg pull` don't. So does
      * git_inspect, which only ever runs git on the workspace's own repository (what `git log` through
      * run_command would print). Its output is what the workspace's own files and programs printed, as a
      * read_file of them is. It still counts for every other taint gate ([isSource]): outward calls, URL
@@ -75,9 +78,8 @@ object Taint {
      */
     fun isLocalOutput(toolName: String, args: JsonObject?): Boolean {
         if (toolName == "git_inspect") return true
-        if (toolName != "run_command" || args == null) return false
-        val call = ApprovalScopes.commandCall(args) ?: return false
-        return !CommandSafety.mayFetch(call.command) && NetworkCommand.reach(call.command) == null
+        val command = if (toolName == "run_command") args?.str("command") else null
+        return command != null && LocalOutput.isLocal(command, args?.str("cwd")?.trim().orEmpty())
     }
 
     /**
@@ -178,8 +180,9 @@ object Taint {
 
     /**
      * A shell command in a tainted run that looks like it reaches the network ([NetworkCommand]), or that
-     * can't be read well enough to tell. Local commands (`ls`, `npm test`) run as before. A heuristic:
-     * docs/design/taint.md, "Commands that reach the network".
+     * can't be read well enough to tell (which asks here, but doesn't taint by itself: [isLocalOutput]).
+     * Local commands (`ls`, `npm test`, `npx jest`) run as before. A heuristic: docs/design/taint.md,
+     * "Commands that reach the network".
      */
     private fun commandReason(name: String, args: JsonObject, from: Any): ApprovalLineText? {
         val reach = if (name in COMMAND_TOOLS) args.str("command")?.let(NetworkCommand::reach) else null
