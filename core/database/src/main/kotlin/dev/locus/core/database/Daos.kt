@@ -326,6 +326,10 @@ interface MessageDao {
      */
     @Query(MESSAGE_STATS)
     fun observeStats(since: Long): Flow<List<MessageStatRow>>
+
+    /** [observeStats] of every message (Insights' All time), reading the table in order ([MESSAGE_STATS_ALL]). */
+    @Query(MESSAGE_STATS_ALL)
+    fun observeAllStats(): Flow<List<MessageStatRow>>
 }
 
 @Dao
@@ -720,6 +724,11 @@ const val SEARCH_MESSAGES = "SELECT m.id AS messageId, m.conversationId AS conve
     "GROUP BY h.conversationId) " +
     "ORDER BY m.createdAt DESC, m.seq DESC LIMIT :limit"
 
+/** The columns and join [MESSAGE_STATS] and [MESSAGE_STATS_ALL] share. */
+private const val MESSAGE_STATS_FROM = "SELECT m.conversationId AS conversationId, m.role AS role, m.createdAt AS createdAt, " +
+    "m.usageJson AS usageJson, p.createdAt AS parentCreatedAt, m.providerId AS providerId, m.model AS model, " +
+    "m.firstTokenMs AS firstTokenMs, m.totalMs AS totalMs FROM messages AS m LEFT JOIN messages AS p ON p.id = m.parentId"
+
 /**
  * The query behind [MessageDao.observeStats]: each message's timing, usage and (since v9) the model that
  * answered, with its parent's time for older replies' speed. Fork copies are left out.
@@ -727,16 +736,26 @@ const val SEARCH_MESSAGES = "SELECT m.id AS messageId, m.conversationId AS conve
  * `+m.seq` keeps the order but stops SQLite reading the whole table in seq order to skip a sort: it reads
  * only the window through the createdAt index (v24) and sorts that.
  */
-const val MESSAGE_STATS = "SELECT m.conversationId AS conversationId, m.role AS role, m.createdAt AS createdAt, m.usageJson AS usageJson, " +
-    "p.createdAt AS parentCreatedAt, m.providerId AS providerId, m.model AS model, m.firstTokenMs AS firstTokenMs, m.totalMs AS totalMs " +
-    "FROM messages AS m LEFT JOIN messages AS p ON p.id = m.parentId WHERE m.createdAt >= :since AND m.copiedFrom IS NULL ORDER BY +m.seq"
+const val MESSAGE_STATS = "$MESSAGE_STATS_FROM WHERE m.createdAt >= :since AND m.copiedFrom IS NULL ORDER BY +m.seq"
 
-/** [MessageDao.activeLeaves]: the active leaf as [MessageDao.leaf] picks it, the user's chats only. */
+/**
+ * [MessageDao.observeAllStats]: [MESSAGE_STATS] without a window. Every row is read anyway, so the table is read in
+ * seq order (its rowid), with no sort; going through the createdAt index would add a lookup per row and a sort.
+ */
+const val MESSAGE_STATS_ALL = "$MESSAGE_STATS_FROM WHERE m.copiedFrom IS NULL ORDER BY m.seq"
+
+private const val IMPORTED_PREFIX = dev.locus.core.model.ImportedChats.PREFIX
+
+/**
+ * [MessageDao.activeLeaves]: the active leaf as [MessageDao.leaf] picks it, the user's chats only. Imported archives
+ * ([dev.locus.core.model.ImportedChats.PREFIX] ids) never ran here, so recovery skips them by id; there can be
+ * thousands, and none of their leaves is read.
+ */
 const val ACTIVE_LEAVES = "SELECT c.id AS conversationId, m.role AS role, m.partsJson AS partsJson FROM conversations AS c " +
     "JOIN messages AS m ON m.conversationId = c.id AND m.id = COALESCE(" +
     "(SELECT x.id FROM messages AS x WHERE x.id = c.activeLeafId AND x.conversationId = c.id), " +
     "(SELECT y.id FROM messages AS y WHERE y.conversationId = c.id ORDER BY y.seq DESC LIMIT 1)) " +
-    "WHERE c.hidden = 0"
+    "WHERE c.hidden = 0 AND substr(c.id, 1, length('$IMPORTED_PREFIX')) <> '$IMPORTED_PREFIX'"
 
 /** A chat's active leaf message, role and parts only (see [MessageDao.activeLeaves]). Read-only projection. */
 data class LeafRow(val conversationId: String, val role: String, val partsJson: String)

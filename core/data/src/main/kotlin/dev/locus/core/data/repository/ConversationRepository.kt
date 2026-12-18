@@ -636,7 +636,7 @@ class ConversationRepository @Inject constructor(
     fun observeAudit(limit: Int = 500): Flow<List<AuditEntry>> = audit.observeRecent(limit).map { list -> list.map { it.toModel() } }
 
     /**
-     * The user's chats ([all]'s) whose shown branch ends on a finished reply: an assistant message with no tool
+     * The user's own chats ([all]'s, imported archives left out) whose shown branch ends on a finished reply: an assistant message with no tool
      * calls and no compaction checkpoint. Startup recovery has nothing to do in them, so it skips reading their
      * whole tree; it reads only the last message of each chat here. A chat whose last message can't be decoded
      * isn't in the set, so it's read in full as before.
@@ -668,6 +668,7 @@ class ConversationRepository @Inject constructor(
             projectId = projectId,
             projectMemory = dev.locus.core.model.MemoryScope.parse(projectMemory),
             chatOnly = chatOnly,
+            activeLeafId = activeLeafId,
         )
 
         fun MessageEntity.toModel() = Message(

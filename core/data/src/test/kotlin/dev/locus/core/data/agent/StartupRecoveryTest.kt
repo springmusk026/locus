@@ -347,6 +347,26 @@ class StartupRecoveryTest {
     }
 
     @Test
+    fun `startup reads and decodes nothing of imported chats`() = runTest {
+        val g = graph()
+        // Imported archives end on a reply and on a call alike: none is looked at, by id, as before.
+        repeat(20) { i -> g.importChat(ChatImportSource.CLAUDE, "abc$i", "Notes $i", listOf("Hi", "Hello")) }
+        val tail = g.importChat(ChatImportSource.CLAUDE, "tail", "Tail", listOf("Hi"))
+        g.conversations.append(assistant(tail, "ia1", Part.ToolCall("ik1", "read_file", "{}")))
+        val own = g.cutOffChat()
+        val trees = g.database.treeRowReads
+        val leaves = g.database.leafRowReads
+        val runner = g.runner
+        runCurrent()
+
+        // Only the user's own cut-off chat: its leaf, then its two messages.
+        assertEquals(1, g.database.leafRowReads - leaves)
+        assertEquals(2, g.database.treeRowReads - trees)
+        assertRecoveredFirst(g.conversations.history(own))
+        assertFalse(runner.states.value[tail]?.interrupted == true)
+    }
+
+    @Test
     fun `an imported chat is left as it is`() = runTest {
         val g = TestGraph(backgroundScope)
         val chat = g.importChat(ChatImportSource.CLAUDE, "abc", "Notes", listOf("Hi", "Hello"))

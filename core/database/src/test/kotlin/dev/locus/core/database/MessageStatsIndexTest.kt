@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 /**
  * The v23 → v24 migration: `messages` gets an index on `createdAt`, so [MESSAGE_STATS] (the usage widget and
  * Insights, re-run on every message write) reads only its window instead of every message, `rawPayload` and all.
+ * All time ([MESSAGE_STATS_ALL]) keeps reading the table in order, which beats a lookup per row through the index.
  */
 class MessageStatsIndexTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -53,6 +54,19 @@ class MessageStatsIndexTest {
         migrate()
         assertEquals(before, db.run(stats))
         assertEquals(listOf("c|ASSISTANT|30|10", "c|ASSISTANT|20|10"), db.rows(stats))
+    }
+
+    @Test
+    fun `all time reads the table in seq order without a sort, and returns what the windowed query does`() {
+        migrate()
+        val plan = db.rows("EXPLAIN QUERY PLAN $MESSAGE_STATS_ALL;")
+        assertTrue(plan.any { it.contains("SCAN m") }, plan.joinToString("\n"))
+        assertFalse(plan.any { it.contains("index_messages_createdAt") }, plan.joinToString("\n"))
+        assertFalse(plan.any { it.contains("TEMP B-TREE") }, plan.joinToString("\n"))
+        // A fork copy is left out by both.
+        db.run("INSERT INTO messages (seq, id, conversationId, role, partsJson, createdAt, copiedFrom) VALUES (4, 'm4', 'c', 'ASSISTANT', '[]', 40, 'm3');")
+        assertEquals(db.rows(MESSAGE_STATS.replace(":since", "0") + ";"), db.rows("$MESSAGE_STATS_ALL;"))
+        assertEquals(3, db.rows("$MESSAGE_STATS_ALL;").size)
     }
 
     @Test

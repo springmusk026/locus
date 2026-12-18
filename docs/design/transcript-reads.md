@@ -189,7 +189,8 @@ Schema v24 (#557, #558, #560). Counts from JVM tests; not measured on a phone.
 
 - **Startup recovery** read every user chat's whole tree (all branches, payloads) at every cold start,
   and every run waits for recovery. It now reads each chat's shown leaf first (`MessageDao.activeLeaves`,
-  role and parts only) and skips chats whose leaf is a finished reply: an assistant message with no tool
+  role and parts only; imported archives are left out in the SQL by their `imported-` id prefix, as recovery
+  always skipped them by id) and skips chats whose leaf is a finished reply: an assistant message with no tool
   calls and no compaction checkpoint, where recovery has nothing to answer or offer. Every other chat
   (open calls, a turn that ended on a tool result or a user message, parked approvals, helpers, queued
   messages) is recovered exactly as before, and if the leaf read fails every chat is read. 50 finished
@@ -199,7 +200,8 @@ Schema v24 (#557, #558, #560). Counts from JVM tests; not measured on a phone.
 - **Usage stats** (`MESSAGE_STATS`, the usage widget and Insights, re-run on every message write)
   scanned `messages` in `seq` order. v24 adds an index on `createdAt`, and the query orders by
   `+m.seq` so SQLite searches the window through it and sorts only that, instead of scanning the
-  table to skip the sort (`MessageStatsIndexTest` checks the plan).
+  table to skip the sort (`MessageStatsIndexTest` checks the plan). Insights' All time reads every row anyway, so
+  it uses `MESSAGE_STATS_ALL` instead: no window, the table in `seq` order with no sort, the plan it had before.
 - **Chat lists** (`observeAll`, `observeVisible`, `observeListed`: home, Needs you, launcher shortcuts,
   Insights) select `LIST_COLUMNS`, every column but the frozen system prompt, read as `''`. A
   `Conversation` from a list therefore has an empty `systemPrompt`; anything that builds a request reads
@@ -217,7 +219,8 @@ Schema v24 (#557, #558, #560). Counts from JVM tests; not measured on a phone.
   in `Process.waitFor(timeout)` inside `runInterruptible`, so cancelling still stops the process and
   the output reader (`CommandWaitTest`).
 - **Home's recent files** walked the workspace and sorted every file by modification time after every
-  chat-list emission. They are read again only when a chat's last activity moves (`recentFilesOn`), and
+  chat-list emission. They are read again only when a chat's last activity or shown branch moves
+  (`recentFilesOn`; a Rewind puts files back and moves only `Conversation.activeLeafId`), and
   the newest three are kept in a small heap as the walk goes (`newest`): one modification time per file
   instead of two per comparison (`NewestFilesTest`, `HomeRecentFilesTest`).
 

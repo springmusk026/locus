@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 
 /**
  * [ACTIVE_LEAVES] on a real SQLite: each of the user's chats with the message [MessageDao.leaf] picks (the active
- * leaf when it's one of the chat's messages, else the newest), never helpers or temporary chats, never empty chats.
+ * leaf when it's one of the chat's messages, else the newest), never helpers, temporary, imported or empty chats.
  */
 class ActiveLeavesSqlTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -44,6 +44,9 @@ class ActiveLeavesSqlTest {
         chat("helper", hidden = 1)
         message("helper", "h1", "ASSISTANT")
         chat("empty")
+        // An imported archive (ImportedChats ids), visible and ending on a reply: never read.
+        chat("imported-claude-abc")
+        message("imported-claude-abc", "i1", "ASSISTANT")
 
         val rows = db.rows("SELECT conversationId, role, partsJson FROM ($ACTIVE_LEAVES) ORDER BY conversationId;")
         assertEquals(listOf("branch|ASSISTANT|[\"b1\"]", "newest|ASSISTANT|[\"n2\"]", "stale|TOOL|[\"s1\"]"), rows)

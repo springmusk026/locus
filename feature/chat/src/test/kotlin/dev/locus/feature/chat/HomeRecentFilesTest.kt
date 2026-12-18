@@ -11,7 +11,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 
 /**
- * Home's recent files ([recentFilesOn]) walk the workspace again only when a chat was written in. Before, every
+ * Home's recent files ([recentFilesOn]) walk the workspace again only when a chat was written in or rewound. Before, every
  * chat-list emission (a rename, a pin, a helper's status) walked it, once a second at most.
  */
 class HomeRecentFilesTest {
@@ -44,6 +44,22 @@ class HomeRecentFilesTest {
         advanceTimeBy(1_001)
         assertEquals(2, walks)
         assertEquals(listOf(emptyList(), listOf(file), listOf(file)), shown)
+    }
+
+    @Test
+    fun `a rewind, which restores files and only moves the shown branch, walks again`() = runTest {
+        val chats = MutableSharedFlow<List<Conversation>>()
+        var walks = 0
+        backgroundScope.launch { recentFilesOn(chats) { walks++; listOf(file) }.collect {} }
+        runCurrent()
+
+        chats.emit(listOf(chat("a", 10).copy(activeLeafId = "m9")))
+        advanceTimeBy(1_001)
+        assertEquals(1, walks)
+        // Rewind: the leaf goes back to an earlier message, the chat's last activity stays.
+        chats.emit(listOf(chat("a", 10).copy(activeLeafId = "m4")))
+        advanceTimeBy(1_001)
+        assertEquals(2, walks)
     }
 
     @Test
