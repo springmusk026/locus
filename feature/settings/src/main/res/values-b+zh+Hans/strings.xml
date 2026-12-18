@@ -1094,6 +1094,8 @@
     <string name="settings_ondevice_detail_listing">正在列出其他量化版本</string>
     <string name="settings_ondevice_detail_loading">加载中</string>
     <string name="settings_ondevice_detail_listing_failed">无法列出其他量化版本</string>
+    <string name="settings_ondevice_detail_estimating">正在检查每个文件所需的内存</string>
+    <string name="settings_ondevice_detail_estimate_rough">内存数据仅为粗略估计：Locus 无法读取此模型的详细信息</string>
     <string name="settings_ondevice_detail_no_file">这里没有 Locus 可运行的文件</string>
     <string name="settings_ondevice_detail_pick_file">选择文件</string>
     <string name="settings_ondevice_detail_download_size">下载 %1$s</string>

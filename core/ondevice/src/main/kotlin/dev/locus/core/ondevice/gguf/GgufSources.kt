@@ -37,6 +37,14 @@ data class GgufOffer(
     val callsTools: Boolean? get() = tools?.let { dev.locus.core.model.SmallModels.callsTools(it, sizeLabel) }
 }
 
+/** What a model's header says about its memory use: the same for every quantisation of it. */
+data class GgufShape(
+    /** Bytes of KV cache per token of context; null when the header doesn't give the shape. */
+    val kvBytesPerToken: Long?,
+    /** The context the model was trained for, in tokens. */
+    val trainedContext: Int?,
+)
+
 /**
  * Turns the three sources into [GgufOffer]s: a catalogue entry (all known), a Hub file (looked up
  * and pinned now), or a pasted URL (a Hub link is treated as a Hub file; any other https URL is
@@ -129,11 +137,11 @@ class GgufSources(private val http: ModelHttp) {
         return withHeader(base, memory)
     }
 
-    /** Reads the file's header (its first megabytes) and fills in what it says; refuses what isn't a usable GGUF. */
-    private suspend fun withHeader(offer: GgufOffer, memory: DeviceMemory): GgufOffer = http.open(offer.url) { r ->
+    /** Opens [url] and reads the GGUF header from its first megabytes, with the file's length when the server says it. */
+    private suspend fun <T> readHeader(url: String, use: (GgufHeader, Long?) -> T): T = http.open(url) { r ->
         if (r.status !in 200..299) {
             throw when (r.status) {
-                401, 403, 404, 429 -> ModelHttp.hubError(r, offer.url)
+                401, 403, 404, 429 -> ModelHttp.hubError(r, url)
                 else -> DownloadException("The server answered HTTP ${r.status}.")
             }
         }
@@ -143,6 +151,19 @@ class GgufSources(private val http: ModelHttp) {
         } catch (e: GgufException) {
             throw DownloadException(if (e.corrupt) "This isn't a GGUF model file: ${e.message}" else e.message.orEmpty(), retryable = false)
         }
+        use(header, length)
+    }
+
+    /**
+     * The shape of the model [ref] belongs to, from its header: every quantisation of one model shares it, so
+     * reading one file tells the KV cache of all of them.
+     */
+    suspend fun shape(ref: HfFileRef): GgufShape = readHeader(ref.resolveUrl) { header, _ ->
+        GgufShape(GgufMemory.kvBytesPerToken(header.blockCount, header.headCountKv, header.keyLength, header.valueLength), header.contextLength)
+    }
+
+    /** Reads the file's header and fills in what it says; refuses what isn't a usable GGUF. */
+    private suspend fun withHeader(offer: GgufOffer, memory: DeviceMemory): GgufOffer = readHeader(offer.url) { header, length ->
         val size = offer.sizeBytes ?: length
         val problem = GgufImportCheck.problem(header, size, offer.fileName)
         val kv = GgufMemory.kvBytesPerToken(header.blockCount, header.headCountKv, header.keyLength, header.valueLength)

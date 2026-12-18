@@ -359,6 +359,11 @@ reaches through its **Manage models** row. It opens the on-device screens, which
   verdict for this phone; the files as a selectable list with size and fit, the recommended one
   (Q4_K_M when it fits) pre-selected; Download, then Use in a new chat, Set as default, Unload and
   Delete once installed. A gated repo says why and what to do instead.
+  The pick is the catalogue's pinned file when it fits, else Q4_K_M, else the largest quantised file
+  that fits (16-bit files only when nothing else does), else the smallest. A search result's memory
+  figures count the KV cache from the header of its smallest file (every quantisation shares the
+  model's shape), with a 160 KiB-per-token stand-in until it is read; if it can't be read, a note says
+  the figures are rough. Sliding-window models (Gemma 3) are overcounted, the safe direction.
 
 Rows are read by TalkBack as one item ("Qwen3.5 2B, 1.3 GB, fits this phone, supports tools,
 Get"), download progress is announced every 10 %, and chips and buttons wrap rather than clip at

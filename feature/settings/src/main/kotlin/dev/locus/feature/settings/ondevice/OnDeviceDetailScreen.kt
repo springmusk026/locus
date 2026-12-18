@@ -319,11 +319,29 @@ private fun Files(state: DetailUiState, onSelect: (String) -> Unit) {
                 trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
             )
         }
+        EstimateRows(state)
         state.optionsProblem?.let {
             GroupDivider(inset = Insets.iconRow)
             ListRow(title = stringResource(R.string.settings_ondevice_detail_listing_failed), subtitle = it.message.asString(), subtitleMaxLines = 3, leading = { IconTile(LocusIcons.Alert) })
         }
         if (state.options.none { it.usable } && !state.optionsLoading) ListRow(title = stringResource(R.string.settings_ondevice_detail_no_file), leading = { IconTile(LocusIcons.Layers) })
+    }
+}
+
+/** What's being worked out about the memory figures: the header being read, or the fallback in use. */
+@Composable
+private fun EstimateRows(state: DetailUiState) {
+    if (state.estimateLoading) {
+        GroupDivider(inset = Insets.iconRow)
+        ListRow(
+            title = stringResource(R.string.settings_ondevice_detail_estimating),
+            leading = { IconTile(LocusIcons.Layers) },
+            trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
+        )
+    }
+    if (state.estimateRough) {
+        GroupDivider(inset = Insets.iconRow)
+        ListRow(title = stringResource(R.string.settings_ondevice_detail_estimate_rough), titleMaxLines = 3, leading = { IconTile(LocusIcons.Info) })
     }
 }
 
