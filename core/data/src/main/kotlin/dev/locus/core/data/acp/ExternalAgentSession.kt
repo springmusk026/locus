@@ -161,6 +161,7 @@ class ExternalAgentSession(
     val state: StateFlow<ExternalChatState> = _state.asStateFlow()
 
     private val lock = Mutex()
+    private val saving = Mutex()
     private var client: AcpClient? = null
 
     /** The running client's terminals; a new set with each start. */
@@ -648,11 +649,11 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock())) }
         outbox.sendAfterStop = false
-        onBusy(true)
         // Set before the turn's coroutine runs, so a Stop straight away waits for this prompt.
         val first = Job().also { promptEnd = it }
         val firstTurn = turnLog.start(_state.value)
         turnJob = scope.launch {
+            onBusy(true)
             try {
                 // A turn that ends with messages queued goes straight on with them: still busy, no "finished" between.
                 var next: ExternalUnsent? = turn(c, id, ExternalUnsent(emptyList(), text, blocks = blocks), drained = false, firstTurn, first)
@@ -830,9 +831,8 @@ class ExternalAgentSession(
         }
     }
 
-    private suspend fun persistNow() {
-        runCatching { store.saveTranscript(chatId, _state.value.transcript) }
-    }
+    /** One save at a time, each reading the state when it runs, so an older transcript never lands last (#533). */
+    private suspend fun persistNow() = saving.withLock { runCatching { store.saveTranscript(chatId, _state.value.transcript) } }.let { }
 
     /** Asks the user; returns the chosen option id, or null when cancelled. */
     private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
