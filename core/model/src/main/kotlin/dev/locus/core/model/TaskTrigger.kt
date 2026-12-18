@@ -8,18 +8,18 @@ import kotlinx.serialization.json.Json
  * without an accessibility service and without reading another app's data.
  */
 @Serializable
-enum class TriggerSource(val label: String, val noun: String) {
+enum class TriggerSource(val label: String, val noun: String, val nouns: String) {
     /** An entry in the phone's calendar is about to start (`CalendarContract.Instances`, READ_CALENDAR). */
-    CALENDAR("Calendar entry", "calendar entry"),
+    CALENDAR("Calendar entry", "calendar entry", "calendar entries"),
 
     /** A message on an ntfy topic (ntfy.sh or the user's own server), which anything that can POST a URL can send to. */
-    NTFY("ntfy message", "ntfy message"),
+    NTFY("ntfy message", "ntfy message", "ntfy messages"),
 
     /** New mail in the agent's own mailbox (Settings → Integrations → Email), checked over IMAP. */
-    MAIL("New mail", "mail"),
+    MAIL("New mail", "mail", "emails"),
 
     /** Another app (Tasker, Automate, a script) sent Locus's `dev.locus.action.EVENT` intent. */
-    APP("Another app", "event from another app"),
+    APP("Another app", "event from another app", "events from other apps"),
 }
 
 /** Hours in which a trigger doesn't start runs: [startMinute] to [endMinute] (minutes after midnight), across midnight when start > end. */
@@ -80,29 +80,11 @@ data class TaskTrigger(
     /** When set, events in these hours are recorded but start nothing. */
     val quietHours: QuietHours? = null,
 ) {
-    /** What the trigger waits for, in a few words: "When an ntfy message arrives on ntfy.sh/alerts". */
-    val summary: String
-        get() = when (source) {
-            TriggerSource.CALENDAR -> buildString {
-                append(if (minutesBefore <= 0) "When a calendar entry starts" else "$minutesBefore min before a calendar entry")
-                if (contains.isNotBlank()) append(" with “${contains.trim()}”")
-                if (calendar.isNotBlank()) append(" in ${calendar.trim()}")
-            }
-            TriggerSource.NTFY -> buildString {
-                append("When an ntfy message arrives")
-                topicShort?.let { append(" on $it") }
-                if (contains.isNotBlank()) append(" with “${contains.trim()}”")
-            }
-            TriggerSource.MAIL -> buildString {
-                append("When mail arrives")
-                if (from.isNotBlank()) append(" from “${from.trim()}”")
-                if (contains.isNotBlank()) append(" about “${contains.trim()}”")
-            }
-            TriggerSource.APP -> buildString {
-                append("When another app sends")
-                append(if (eventName.isNotBlank()) " “${eventName.trim()}”" else " an event")
-            }
-        }
+    /** What the trigger waits for, as data the Tasks screen words in the app's language. */
+    val summaryData: TriggerSummary get() = TriggerSummary.of(this)
+
+    /** What the trigger waits for, in a few English words: "When an ntfy message arrives on ntfy.sh/alerts". */
+    val summary: String get() = summaryData.english
 
     /** The topic without its scheme: "ntfy.sh/alerts". */
     val topicShort: String? get() = topicUrl.trim().removePrefix("https://").removePrefix("http://").trimEnd('/').takeIf { it.isNotBlank() }

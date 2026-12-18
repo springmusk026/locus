@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.joinSentences
 import android.content.res.Resources
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.data.repository.KeyState
@@ -37,5 +38,5 @@ internal fun connectorKeyNote(resources: Resources, entry: ConnectorEntry): Stri
             shared,
         )
     }
-    return (listOf(resources.getString(R.string.library_connectors_key_intro, c.auth.secret, c.host, how)) + state).joinToString(" ")
+    return resources.joinSentences(listOf(resources.getString(R.string.library_connectors_key_intro, c.auth.secret, c.host, how)) + state)
 }

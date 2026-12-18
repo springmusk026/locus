@@ -137,7 +137,7 @@ fun ExpandableRow(
                 )
             }
             Icon(
-                LocusIcons.ChevronRight,
+                LocusIcons.Disclosure,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Spacing.xs).size(IconSize.medium).rotate(turn),

@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.SettingsDestination
 import androidx.compose.runtime.mutableIntStateOf
@@ -375,7 +376,7 @@ private fun MemoryOrigin(origin: MemoryOriginView, onOpenChat: (String) -> Unit)
         SupportingText(stringResource(R.string.library_memory_origin, origin.who, origin.date))
         origin.chat?.let { chat ->
             Text(
-                stringResource(R.string.library_memory_from_chat, chat.title),
+                stringResource(R.string.library_memory_from_chat, shownChatTitle(chat.title)),
                 // A full 48dp touch target, the text centred in it.
                 Modifier.clickable(onClickLabel = stringResource(R.string.library_memory_open_chat)) { onOpenChat(chat.id) }
                     .heightIn(min = Sizes.touchTarget).wrapContentHeight(Alignment.CenterVertically),

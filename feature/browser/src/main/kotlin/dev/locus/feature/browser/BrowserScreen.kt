@@ -1,5 +1,6 @@
 package dev.locus.feature.browser
 
+import dev.locus.core.browser.AddressRefusal
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import android.app.Activity
@@ -87,7 +88,7 @@ internal class BrowserActions(
     val onBack: () -> Unit,
     val takeOver: () -> Unit = {},
     val handBack: (note: String) -> Unit = {},
-    val go: (input: String, onError: (String) -> Unit) -> Unit = { _, _ -> },
+    val go: (input: String, onError: (AddressRefusal) -> Unit) -> Unit = { _, _ -> },
     val navigate: (AgentBrowser.UserNavigation) -> Unit = {},
     val selectTab: (Int) -> Unit = {},
     val closeTab: (Int) -> Unit = {},

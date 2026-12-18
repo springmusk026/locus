@@ -136,7 +136,7 @@ class WorkspaceViewModel @Inject constructor(
         val folder = _uiState.value.folder
         val inConnected = repository.isConnected(folder)
         val entries = try {
-            repository.list(folder)
+            repository.list(folder).inListOrder()
         } catch (e: Exception) {
             if (e is CancellationException || !inConnected) throw e
             // A connected folder that can't be listed shows why in place of its files.

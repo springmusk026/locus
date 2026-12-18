@@ -56,7 +56,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.meterFraction
 import dev.locus.core.designsystem.meterPercent
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.ui.asString
 import dev.locus.core.ui.toUiText
@@ -259,7 +259,7 @@ private fun Summary(report: StorageReport, measuring: Boolean, onRefresh: () -> 
                 SupportingText(stringResource(R.string.settings_storage_phone_full, (fraction * 100).roundToInt(), LinuxHealth.bytesText(report.freeBytes).asString(), LinuxHealth.bytesText(report.totalBytes).asString()))
                 Meter(fraction, size = MeterSize.Medium, contentDescription = stringResource(R.string.settings_storage_phone_description, meterPercent(fraction)))
             }
-            SupportingText(if (measuring) stringResource(R.string.settings_storage_measuring_again) else stringResource(R.string.settings_storage_measured, relativeTime(report.takenAt).lowercase()))
+            SupportingText(if (measuring) stringResource(R.string.settings_storage_measuring_again) else stringResource(R.string.settings_storage_measured, relativeTimeInSentence(report.takenAt)))
         }
         androidx.compose.foundation.layout.Row(Modifier.padding(top = Spacing.xs)) {
             Column(Modifier.weight(1f)) {}

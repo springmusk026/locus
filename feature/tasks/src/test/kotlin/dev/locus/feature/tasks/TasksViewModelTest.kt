@@ -284,7 +284,11 @@ class TasksViewModelTest {
             vm.sendTestEvent(id, "Standup prep", "Team standup").join()
             advanceUntilIdle()
             val (miss, hit) = events.filterIsInstance<TaskEvent.TestSent>()
-            assertEquals(UiText.Res(R.string.tasks_test_unmatched_reason, "Standup prep", "it doesn't mention “standup”") to Tone.Caution, testSentMessage(miss))
+            assertEquals(
+                UiText.Res(R.string.tasks_test_unmatched_reason, "Standup prep", UiText.Res(R.string.tasks_mismatch_word, "standup")) to Tone.Caution,
+                testSentMessage(miss),
+            )
+            assertEquals("it doesn't mention “standup”", miss.reason)
             assertEquals(UiText.Res(R.string.tasks_test_matched, "Standup prep") to Tone.Live, testSentMessage(hit))
             assertTrue(g.taskWork.fired.single().test)
         } finally {

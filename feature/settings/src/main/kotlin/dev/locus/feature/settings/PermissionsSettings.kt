@@ -290,7 +290,7 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
             leading = { AccentTile(accent, accentFor(tools.first().name).second, size = IconSize.tile) },
             trailing = {
                 Icon(
-                    LocusIcons.ChevronRight,
+                    LocusIcons.Disclosure,
                     contentDescription = stringResource(if (expanded) R.string.settings_permissions_collapse else R.string.settings_permissions_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.rotate(if (expanded) 90f else 0f),

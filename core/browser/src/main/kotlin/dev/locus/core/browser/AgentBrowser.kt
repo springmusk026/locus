@@ -260,14 +260,20 @@ class AgentBrowser @Inject constructor(
 
     /**
      * Opens what the user typed in the address bar, in the browser on screen; the hosts it names count
-     * as named in that chat ([addressBarHosts]). Returns a message when it can't be opened.
+     * as named in that chat ([addressBarHosts]). Returns why when it can't be opened, which the screen words.
      */
-    suspend fun userOpen(input: String): String? {
+    suspend fun userOpen(input: String): AddressRefusal? {
         val target = try {
-            AddressInput.parse(input) ?: return null
-        } catch (e: IllegalArgumentException) {
-            return e.message
+            AddressInput.parse(input)
+        } catch (e: AddressRefusedException) {
+            return e.refusal
         }
+        target?.let { openTyped(it) }
+        return null
+    }
+
+    /** Opens [target] from the address bar in the browser on screen, noting the hosts it names. */
+    private suspend fun openTyped(target: AddressInput.Target) {
         val key = focused.value ?: DEFAULT_KEY
         if (key != STANDALONE && key != DEFAULT_KEY && target.named.isNotEmpty()) {
             typedHosts.getOrPut(key) { ConcurrentHashMap.newKeySet() } += target.named
@@ -277,7 +283,6 @@ class AgentBrowser @Inject constructor(
             val tab = s.active ?: newTab(s, null, force = true).also(::activate)
             tab.view.loadUrl(target.url)
         }
-        return null
     }
 
     /** The user's back, forward, reload and stop for the page on screen. */

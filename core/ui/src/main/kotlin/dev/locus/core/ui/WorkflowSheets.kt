@@ -221,7 +221,7 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
                 OutlinedTextField(
                     typeName, {}, Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.ui_workflow_type)) }, singleLine = true, readOnly = true,
-                    trailingIcon = { Icon(LocusIcons.ChevronRight, contentDescription = null, Modifier.size(IconSize.small).rotate(90f)) },
+                    trailingIcon = { Icon(LocusIcons.Disclosure, contentDescription = null, Modifier.size(IconSize.small).rotate(90f)) },
                 )
                 Box(
                     Modifier.matchParentSize().clickable(role = Role.DropdownList, onClickLabel = typeChoose) { typeMenu = true }

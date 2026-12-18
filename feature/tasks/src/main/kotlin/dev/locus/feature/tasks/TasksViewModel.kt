@@ -18,6 +18,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.QuietHours
 import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.ScheduledTask
+import dev.locus.core.data.tasks.triggers.TriggerMismatch
 import dev.locus.core.model.TaskConditions
 import androidx.compose.runtime.saveable.listSaver
 import dev.locus.core.model.TaskTrigger
@@ -75,8 +76,11 @@ sealed interface TaskEvent {
     /** A Run now started from this screen ended: [status] is DONE, SKIPPED or FAILED. [chatId] is the run's chat. */
     data class RunFinished(val title: String, val status: RunNowStatus, val chatId: String?) : TaskEvent
 
-    /** A test event went through the trigger: what happened ([decision] null: it didn't match, for [reason]). */
-    data class TestSent(val title: String, val decision: TriggerDecision?, val reason: String?) : TaskEvent
+    /**
+     * A test event went through the trigger: what happened ([decision] null: it didn't match). [mismatch] says
+     * why, as data the screen words; [reason] is core's English for it.
+     */
+    data class TestSent(val title: String, val decision: TriggerDecision?, val reason: String?, val mismatch: TriggerMismatch? = null) : TaskEvent
 
     /** A change didn't save. */
     data class Failed(val message: UiText) : TaskEvent
@@ -412,7 +416,7 @@ class TasksViewModel @Inject constructor(
     /** "Send a test event": [text] through [id]'s trigger; [eventFlow] says what happened. */
     fun sendTestEvent(id: String, title: String, text: String) = mutate(UiText.Res(R.string.tasks_failure_test_event)) {
         val outcome = repository.sendTestEvent(id, text)
-        events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull()))
+        events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull(), outcome.mismatches.firstOrNull()))
     }
 
     /** Checks [id]'s trigger source now (after allowing calendar access, say). */

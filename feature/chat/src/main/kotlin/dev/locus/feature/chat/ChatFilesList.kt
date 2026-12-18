@@ -120,7 +120,7 @@ internal fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
     ) {
         Text(label, Modifier.weight(1f), style = LocusType.label, color = MaterialTheme.colorScheme.primary)
         Icon(
-            LocusIcons.ChevronRight,
+            LocusIcons.Disclosure,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(IconSize.small).rotate(if (expanded) FILES_CHEVRON_UP else FILES_CHEVRON_DOWN),
