@@ -11,7 +11,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +52,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import dev.locus.core.designsystem.RadioRow
 
 /** Where Locus stands with calendar access. */
 enum class CalendarAccess { ALLOWED, NOT_ASKED, BLOCKED }
@@ -261,16 +261,16 @@ internal fun PhoneSettings(
                     else -> probe.calendars.forEachIndexed { i, c ->
                         if (i > 0) GroupDivider(inset = Insets.iconRow)
                         val selected = c.id == state.selectedId
-                        ListRow(
+                        RadioRow(
                             title = c.name,
+                            selected = selected,
+                            onSelect = { onPick(c) },
                             subtitle = listOfNotNull(
                                 c.account.takeIf { it.isNotBlank() && it != c.name },
                                 stringResource(R.string.settings_phone_calendar_default).takeIf { c.primary && state.chosenId == null },
                             ).takeIf { it.isNotEmpty() }?.let { summaryJoin(it) },
                             titleMaxLines = 2,
-                            onClick = { onPick(c) },
                             leading = { IconTile(LocusIcons.Calendar) },
-                            trailing = { RadioButton(selected = selected, onClick = { onPick(c) }) },
                         )
                     }
                 }
