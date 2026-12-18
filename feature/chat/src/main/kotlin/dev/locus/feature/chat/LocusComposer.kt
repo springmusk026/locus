@@ -50,6 +50,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.locus.core.data.images.PixelBox
+import dev.locus.core.data.images.decodeCovering
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ComposerSizes
 import dev.locus.core.designsystem.CountBadge
@@ -854,18 +856,30 @@ internal fun composerModelName(controls: ChatControls, provider: ChatProvider): 
 /** An image attachment's thumbnail, decoded small off the main thread; null for other files or until decoded. */
 @Composable
 internal fun rememberThumbnail(a: Part.Attachment): androidx.compose.ui.graphics.ImageBitmap? {
+    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { ComposerSizes.thumbnail.roundToPx() }
     // Previews and screenshot renders decode at once, so they show the picture rather than the empty first frame.
-    if (androidx.compose.ui.platform.LocalInspectionMode.current) return remember(a.path) { decodeThumbnail(a) }
-    return androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, a.path) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeThumbnail(a) }
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) return remember(a.path, edge) { decodeThumbnail(a, edge) }
+    return androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, a.path, edge) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeThumbnail(a, edge) }
     }.value
 }
 
-internal fun decodeThumbnail(a: Part.Attachment): androidx.compose.ui.graphics.ImageBitmap? {
+/**
+ * [a]'s picture for an [edge] px square it's cropped to fill: its short edge at least [edge] (never
+ * upscaled there), and no larger, sized by the picture itself, so a full-size one (a GIF, a browser
+ * pick) never decodes large. One whose size can't be read is decoded at a quarter, as before.
+ */
+internal fun decodeThumbnail(a: Part.Attachment, edge: Int): androidx.compose.ui.graphics.ImageBitmap? {
     if (!a.mimeType.startsWith("image/")) return null
-    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
-    return runCatching { android.graphics.BitmapFactory.decodeFile(a.path, opts)?.asImageBitmap() }.getOrNull()
+    // The whole picture, scaled: a square crop of it is small already, so no region decode.
+    val box = PixelBox(edge, edge)
+    return runCatching {
+        decodeCovering(UNKNOWN_SIZE_SAMPLE, { _, _ -> box }) { android.graphics.BitmapFactory.decodeFile(a.path, it) }?.asImageBitmap()
+    }.getOrNull()
 }
+
+/** The sample a thumbnail whose size can't be read is decoded at: what every thumbnail used before it was sized. */
+internal const val UNKNOWN_SIZE_SAMPLE = 4
 
 /** A picked attachment waiting to be sent: a small thumbnail or the file's name, with remove. */
 @Composable
