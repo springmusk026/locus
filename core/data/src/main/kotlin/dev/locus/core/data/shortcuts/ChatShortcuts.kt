@@ -117,7 +117,8 @@ class ChatShortcuts @Inject constructor(
 
     /** The launcher's own dialog for [chat]; false if it refused. */
     private suspend fun ask(chat: Conversation, launch: Intent): Boolean {
-        val lock = appLock.status.filterNotNull().first().settings
+        // Read from the store: the status flow can lag a lock set just before.
+        val lock = appLock.storedSettings()
         val label = ChatShortcutPlan.label(chat, lock, context.getString(R.string.data_shortcut_chat_generic))
         val info = chatShortcutBuilder(context, launch, ChatShortcutPlan.idOf(chat.id), chat.id, label).setIcon(chatShortcutIcon(context, chat.pinned)).build()
         return try {

@@ -248,6 +248,11 @@ class ConversationRepository @Inject constructor(
         replacing: String? = null,
         /** Outside text for the model alone, already marked (an element picked in the browser): kept out of the user's words. */
         results: List<String> = emptyList(),
+        /**
+         * A scheduled or event-triggered run's own prompt ([AgentRunner.runInBackground]): its run chat stays the task's.
+         * Any other message is the user's (a send, Telegram, another app, an edit): the chat becomes theirs ([detachRun]).
+         */
+        ownRun: Boolean = false,
     ): Message {
         val parts = attachments + listOfNotNull(Part.Text(text).takeIf { text.isNotBlank() }) +
             results.map { Part.Text(dev.locus.core.model.ModeNote.result(it)) } +
@@ -268,10 +273,29 @@ class ConversationRepository @Inject constructor(
         if (conversation != null && conversation.title == "New chat") {
             conversations.rename(conversationId, text.lineSequence().first().take(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
         }
+        if (!ownRun && conversation?.runOfTaskId != null) conversations.detachRun(conversationId)
         return message
     }
 
-    suspend fun rename(id: String, title: String) = conversations.rename(id, title)
+    /** The user renamed chat [id]: a task's run chat becomes theirs ([detachRun]). Automatic titles use [renameIf]. */
+    suspend fun rename(id: String, title: String) {
+        conversations.rename(id, title)
+        conversations.detachRun(id)
+    }
+
+    /**
+     * Names a scheduled or event-triggered run's new chat [id] and marks it as task [taskId]'s run chat, which the
+     * task's retention may delete while the user hasn't touched it (docs/design/scheduled-runs.md, "Run chats").
+     */
+    suspend fun nameRunChat(id: String, title: String, taskId: String) = conversations.nameRunChat(id, title, taskId)
+
+    /**
+     * The user touched chat [id] (sent in it, pinned, renamed or locked it): if it was a task's run chat, it is the
+     * user's own from now on, never deleted by the task's retention. Nothing for any other chat.
+     */
+    suspend fun detachRun(id: String) {
+        conversations.detachRun(id)
+    }
 
     /** Renames the chat to [title] only if its title is still [expected] (an automatic title never overwrites the user's). */
     suspend fun renameIf(id: String, expected: String?, title: String): Boolean =
@@ -315,7 +339,7 @@ class ConversationRepository @Inject constructor(
         val copies = MessageTree.forkCopies(path, upTo, inclusive, id) { UUID.randomUUID().toString() }
         conversations.upsert(
             source.copy(
-                id = id, title = forkTitle(source.title), createdAt = now, updatedAt = now, pinned = false,
+                id = id, title = forkTitle(source.title), createdAt = now, updatedAt = now, pinned = false, runOfTaskId = null,
                 // A copy of a temporary chat is temporary too: its prompt has no memory and it says so.
                 parentConversationId = null, parentCallId = null, agentType = null, agentStatus = null, hidden = source.hidden && source.parentConversationId == null,
                 activeLeafId = copies.lastOrNull()?.id,
@@ -451,6 +475,17 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
+     * Deletes those of [ids] that are still task [taskId]'s untouched run chats, checked in the same transaction, with
+     * their helper chats, approvals and kept browser pages (as [delete] does, but in one transaction for all of them).
+     * Returns the chats deleted, helpers included. Only through [ChatDeleter.deleteRunChats].
+     */
+    internal suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> {
+        val gone = conversations.deleteRunChats(taskId, ids)
+        if (gone.isNotEmpty()) forgetDeleted(gone)
+        return gone
+    }
+
+    /**
      * Deletes helper chats whose parent chat is gone (deleted before its helpers went with it, #532), with their pages.
      * Returns how many. At start-up, with the temporary chats' sweep.
      */
@@ -483,7 +518,11 @@ class ConversationRepository @Inject constructor(
         browserPages?.forgetSoon(ids)
     }
 
-    suspend fun setPinned(id: String, pinned: Boolean) = conversations.setPinned(id, pinned)
+    /** The user pinned or unpinned chat [id]: a task's run chat becomes theirs ([detachRun]). */
+    suspend fun setPinned(id: String, pinned: Boolean) {
+        conversations.setPinned(id, pinned)
+        conversations.detachRun(id)
+    }
 
     private val chatSearchSource: SearchSource =
         object : SearchSource {

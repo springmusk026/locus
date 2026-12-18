@@ -8,7 +8,7 @@ import androidx.room3.FtsOptions
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
-@Entity(tableName = "conversations", indices = [Index("parentConversationId"), Index("parentCallId")])
+@Entity(tableName = "conversations", indices = [Index("parentConversationId"), Index("parentCallId"), Index("runOfTaskId")])
 data class ConversationEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -54,6 +54,13 @@ data class ConversationEntity(
      * empty, from the model it will start on, and fixed once its first message is sent.
      */
     @ColumnInfo(defaultValue = "0") val chatOnly: Boolean = false,
+    /**
+     * A scheduled or event-triggered run's chat (v25): the task whose run made it, so the task's retention
+     * ([ScheduledTaskEntity.keepRuns]) can delete old ones (docs/design/scheduled-runs.md, "Run chats"). A plain
+     * column, not a foreign key: a deleted task's run chats stay. Cleared (the chat is the user's own from then
+     * on, never deleted automatically) when the user sends in it, pins, renames or locks it.
+     */
+    @ColumnInfo(defaultValue = "NULL") val runOfTaskId: String? = null,
 )
 
 /**
@@ -205,6 +212,11 @@ data class ScheduledTaskEntity(
      * dismiss it. The migration sets it to [lastRunAt], so results from before aren't all new at once.
      */
     val lastSeenRunAt: Long? = null,
+    /**
+     * How many of its run chats the task keeps (v25): the newest ones the user never touched; 0 keeps all
+     * (docs/design/scheduled-runs.md, "Run chats"). Tasks from before keep 50.
+     */
+    @ColumnInfo(defaultValue = "50") val keepRuns: Int = dev.locus.core.model.ScheduledTask.KEEP_RUNS_DEFAULT,
 )
 
 /**
