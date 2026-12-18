@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.shownChatTitle
+import dev.locus.core.designsystem.StoredChatTitles
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.WorkingStatusLine
@@ -328,11 +330,11 @@ private const val HOME_PINNED = 3
 private const val HOME_PROJECTS = 8
 
 /** Scheduled runs are titled this way by TaskWorker; their news reaches home as the task result card. */
-private val ConversationRow.isScheduledRun get() = conversation.title.startsWith("Scheduled: ")
+private val ConversationRow.isScheduledRun get() = conversation.title.startsWith(StoredChatTitles.SCHEDULED)
 
-/** The chat's title, or "Locked chat" while it's hidden (docs/design/app-lock.md). */
+/** The chat's title (Locus's own stored ones in the app's language), or "Locked chat" while it's hidden (docs/design/app-lock.md). */
 @Composable
-private fun ConversationRow.shownTitle(): String = if (redacted) stringResource(R.string.chat_lock_hidden_title) else conversation.title
+private fun ConversationRow.shownTitle(): String = if (redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(conversation.title)
 
 /** A locked chat leads with the padlock instead of its model's logo. */
 @Composable

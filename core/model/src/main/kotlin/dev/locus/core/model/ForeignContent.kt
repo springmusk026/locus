@@ -8,11 +8,15 @@ package dev.locus.core.model
  * addresses on another app's provider are read.
  */
 object ForeignContent {
-    /** Why [scheme]/[authority] mustn't be read, or null when it may. [ownPackage] is Locus's application id. */
+    const val NOT_CONTENT = "only files shared from another app can be imported"
+    const val NO_AUTHORITY = "the link has no source app"
+    const val OWN = "it points into Locus itself"
+
+    /** Why [scheme]/[authority] mustn't be read, in English, or null when it may. [ownPackage] is Locus's application id. */
     fun refusal(scheme: String?, authority: String?, ownPackage: String): String? = when {
-        !scheme.equals("content", ignoreCase = true) -> "only files shared from another app can be imported"
-        authority.isNullOrBlank() -> "the link has no source app"
-        authority.split(';').any { isOwn(it.trim(), ownPackage) } -> "it points into Locus itself"
+        !scheme.equals("content", ignoreCase = true) -> NOT_CONTENT
+        authority.isNullOrBlank() -> NO_AUTHORITY
+        authority.split(';').any { isOwn(it.trim(), ownPackage) } -> OWN
         else -> null
     }
 

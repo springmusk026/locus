@@ -137,11 +137,30 @@ class ShareViewModelTest {
             val intent = send(text = "see attached").putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///sdcard/Download/notes.txt"))
             val (_, draft) = f.vm.share(intent)
             assertEquals("see attached", draft)
-            val failures = f.vm.failures.value
+            val failures = f.vm.failures.value.map { it.asString(context) }
             assertEquals(1, failures.size)
             assertTrue(failures.single().startsWith("notes.txt: "), failures.single())
+            assertEquals("notes.txt: only files shared from another app can be imported", failures.single())
             f.vm.dismissFailures()
             assertTrue(f.vm.failures.value.isEmpty())
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "es")
+    fun `in Spanish the failure and the draft's own words are Spanish`() = runTest {
+        try {
+            val f = fixture()
+            val intent = send(text = "mira").putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///sdcard/Download/notas.txt"))
+            f.vm.share(intent)
+            // Was "notas.txt: only files shared from another app can be imported".
+            assertEquals("notas.txt: solo se pueden importar archivos compartidos desde otra app", f.vm.failures.value.single().asString(context))
+            assertEquals(
+                "Archivos compartidos (en el espacio de trabajo): inbox/a.txt",
+                context.getString(R.string.app_share_draft_files, "inbox/a.txt"),
+            )
         } finally {
             host.clear()
         }

@@ -1397,7 +1397,6 @@
     </plurals>
     <string name="chat_checks_exit_code">Código de saída %1$d</string>
     <string name="chat_checks_exit_unreliable">O status de saída não é confiável: o comando encadeia ou redireciona a verificação</string>
-    <string name="chat_sentence_join">%1$s %2$s</string>
     <string name="chat_screen_waiting_answer">Aguardando sua resposta</string>
     <string name="chat_screen_thinking">Pensando</string>
     <string name="chat_screen_budget_used">Usado: %1$s.</string>
@@ -2566,4 +2565,5 @@
         <item quantity="many">Não foi possível excluir %1$d chats. Tente de novo.</item>
         <item quantity="other">Não foi possível excluir %1$d chats. Tente de novo.</item>
     </plurals>
+    <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
 </resources>

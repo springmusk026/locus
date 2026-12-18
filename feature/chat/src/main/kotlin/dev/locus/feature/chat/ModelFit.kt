@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import dev.locus.core.data.repository.ModelList
@@ -59,7 +60,8 @@ internal fun capabilitiesOf(p: ChatProvider, id: String, lists: Map<String, Mode
  * attached to a model without vision, a context larger than its window, a model without tool calling.
  * [fit] is what the model lacks ([Fit.lacks]); the screen says it in its language ([fitReason]).
  * [suggestion] is a model the user has picked before (favourites, recents, backups, then each
- * provider's default) known to serve it. [text] is what was typed, given back on Cancel.
+ * provider's default) known to serve it, [suggestionProvider] its provider's saved name, shown in the app's
+ * language ([suggestionText]). [text] is what was typed, given back on Cancel.
  */
 internal data class SendWarning(
     val model: String,
@@ -67,14 +69,21 @@ internal data class SendWarning(
     val suggestion: ModelRef? = null,
     val suggestionTitle: String? = null,
     val text: String = "",
+    val suggestionProvider: String? = null,
 ) {
+    /** The suggested model, with its provider's name ([providerName]) when there is one: "GPT-5.2 (En este teléfono)". */
+    fun suggestionText(resources: Resources): String? = suggestionTitle?.let { title ->
+        suggestionProvider?.let { resources.getString(R.string.chat_sendwarning_model_at, title, resources.providerName(it)) } ?: title
+    }
+
     fun title(resources: Resources): String = resources.getString(R.string.chat_sendwarning_title, model)
 
     fun body(resources: Resources): String {
         // The title already names the model.
         val reason = fitReason(resources, fit).orEmpty().replaceFirstChar { it.uppercase() }
-        return if (suggestionTitle != null) {
-            resources.getString(R.string.chat_sendwarning_body_suggest, reason, suggestionTitle)
+        val suggested = suggestionText(resources)
+        return if (suggested != null) {
+            resources.getString(R.string.chat_sendwarning_body_suggest, reason, suggested)
         } else {
             resources.getString(R.string.chat_sendwarning_body_choose, reason)
         }

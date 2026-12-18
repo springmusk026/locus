@@ -35,17 +35,20 @@ data class SkillManifestDiff(
     /** Nothing at all changed. */
     val same: Boolean get() = !grown && !shrunk && !contentChanged && versionBefore == versionAfter
 
-    /** The changes in plain words, new permissions first. */
-    fun lines(): List<String> = buildList {
-        if (becameUndeclared) add("New: it no longer declares what it needs, so it would get your normal permissions")
-        addedCapabilities.forEach { add("New: ${lowerFirst(SkillScope.describe(it))}") }
-        addedHosts.forEach { add("New: ${lowerFirst(SkillScope.describeHost(it))}") }
-        addedDependencies.forEach { add("New dependency: ${SkillReview.describeDependency(it)}") }
-        if (becameDeclared) add("Now declares what it needs, and is held to it")
-        removedCapabilities.forEach { add("Removed: ${lowerFirst(SkillScope.describe(it))}") }
-        removedHosts.forEach { add("Removed: ${lowerFirst(SkillScope.describeHost(it))}") }
-        removedDependencies.forEach { add("Removed dependency: ${SkillReview.describeDependency(it)}") }
+    /** The changes as data, new permissions first; Library words them. */
+    fun changes(): List<SkillChange> = buildList {
+        if (becameUndeclared) add(SkillChange.NowUndeclared)
+        addedCapabilities.forEach { add(SkillChange.AddedCapability(it)) }
+        addedHosts.forEach { add(SkillChange.AddedHost(it)) }
+        addedDependencies.forEach { add(SkillChange.AddedDependency(it)) }
+        if (becameDeclared) add(SkillChange.NowDeclared)
+        removedCapabilities.forEach { add(SkillChange.RemovedCapability(it)) }
+        removedHosts.forEach { add(SkillChange.RemovedHost(it)) }
+        removedDependencies.forEach { add(SkillChange.RemovedDependency(it)) }
     }
+
+    /** The changes in plain English words, new permissions first ([changes]). */
+    fun lines(): List<String> = changes().map { it.english }
 
     companion object {
         /** Compares [old] (what the user has, with its pin) with [new]. */
@@ -74,8 +77,6 @@ data class SkillManifestDiff(
                 sourceChanged = oldSource != null && newSource != null && !oldSource.sameOrigin(newSource),
             )
         }
-
-        private fun lowerFirst(s: String) = s.replaceFirstChar { it.lowercaseChar() }
     }
 }
 
@@ -105,6 +106,15 @@ data class SkillReview(
     val hashDeclared: Boolean,
     /** Set when it replaces a skill (active or draft) of the same name. */
     val diff: SkillManifestDiff?,
+    /** The manifest's capability ids, which Library words; [capabilities] is their English. */
+    val capabilityIds: List<String> = emptyList(),
+    /** The manifest's `network` entries; [network] is their English. */
+    val hosts: List<String> = emptyList(),
+    /** `manager:name` dependencies, and which of them have no exact version; [dependencies] is their English. */
+    val dependencyIds: List<String> = emptyList(),
+    val unpinned: Set<String> = emptySet(),
+    /** [notes] as data. */
+    val noteData: List<SkillNote> = emptyList(),
 ) {
     companion object {
         const val UNDECLARED = "This skill doesn't declare what it needs; it gets your normal permissions."
@@ -113,52 +123,50 @@ data class SkillReview(
         fun of(bundle: SkillBundle, previous: AgentHome.Skill? = null, previousHash: String? = null): SkillReview {
             val m = bundle.manifest
             val notes = buildList {
-                if (!m.declared) add(UNDECLARED)
-                if ("linux" in m.capabilities && m.network.isNotEmpty()) add("Linux commands aren't limited to the hosts listed: only fetches and the browser are.")
-                m.dependencies.unpinned().takeIf { it.isNotEmpty() }?.let { add("Not pinned to an exact version: ${it.joinToString { d -> d.substringAfter(':') }}. Each install may get a newer release.") }
-                m.allowedTools?.let { add("It lists allowed-tools ($it). Locus doesn't pre-approve tools from a skill; your permissions still apply.") }
-                if (m.version == null) add("It has no version number, so a changed copy can't be told apart from an update.")
-                hiddenNotes(bundle.hiddenRemoved, bundle.hiddenInFiles).forEach(::add)
+                if (!m.declared) add(SkillNote.Undeclared)
+                if ("linux" in m.capabilities && m.network.isNotEmpty()) add(SkillNote.LinuxUnlimited)
+                m.dependencies.unpinned().takeIf { it.isNotEmpty() }?.let { add(SkillNote.Unpinned(it.map { d -> d.substringAfter(':') })) }
+                m.allowedTools?.let { add(SkillNote.AllowedTools(it)) }
+                if (m.version == null) add(SkillNote.NoVersion)
+                addAll(hiddenNoteData(bundle.hiddenRemoved, bundle.hiddenInFiles))
             }
             val diff = previous?.let {
                 // The pin recorded at import wins: a skill saved under a new name has a rewritten SKILL.md.
                 SkillManifestDiff.between(it.manifest, it.source?.contentHash ?: previousHash, it.source, m, bundle.contentHash, bundle.source)
             }
-            return SkillReview(
-                name = bundle.name,
-                declared = m.declared,
-                capabilities = m.capabilities.map(SkillScope::describe),
-                network = m.network.map(SkillScope::describeHost),
-                dependencies = m.dependencies.all().map { d -> describeDependency(d) + if (d in m.dependencies.unpinned()) " (not pinned)" else "" },
-                notes = notes,
-                source = bundle.source.describe(),
-                declaredSource = m.source,
-                version = m.version,
-                hash = bundle.contentHash,
-                hashDeclared = m.hash != null,
-                diff = diff,
-            )
+            return review(bundle.name, m, notes, bundle.source.describe(), bundle.contentHash, diff)
         }
 
         /** The same summary for a skill already saved (active or draft), for Library. [hash] is empty when it has no pin. */
         fun of(skill: AgentHome.Skill): SkillReview {
             val m = skill.manifest
+            val notes = listOfNotNull(
+                SkillNote.Undeclared.takeIf { !m.declared },
+                SkillNote.LinuxUnlimited.takeIf { "linux" in m.capabilities && m.network.isNotEmpty() },
+            )
+            return review(skill.name, m, notes, skill.source?.describe(), skill.source?.contentHash.orEmpty(), diff = null)
+        }
+
+        private fun review(name: String, m: SkillManifest, notes: List<SkillNote>, source: String?, hash: String, diff: SkillManifestDiff?): SkillReview {
+            val unpinned = m.dependencies.unpinned().toSet()
             return SkillReview(
-                name = skill.name,
+                name = name,
                 declared = m.declared,
                 capabilities = m.capabilities.map(SkillScope::describe),
                 network = m.network.map(SkillScope::describeHost),
-                dependencies = m.dependencies.all().map { d -> describeDependency(d) + if (d in m.dependencies.unpinned()) " (not pinned)" else "" },
-                notes = listOfNotNull(
-                    UNDECLARED.takeIf { !m.declared },
-                    "Linux commands aren't limited to the hosts listed: only fetches and the browser are.".takeIf { "linux" in m.capabilities && m.network.isNotEmpty() },
-                ),
-                source = skill.source?.describe(),
+                dependencies = m.dependencies.all().map { d -> describeDependency(d) + if (d in unpinned) " (not pinned)" else "" },
+                notes = notes.map { it.english },
+                source = source,
                 declaredSource = m.source,
                 version = m.version,
-                hash = skill.source?.contentHash.orEmpty(),
+                hash = hash,
                 hashDeclared = m.hash != null,
-                diff = null,
+                diff = diff,
+                capabilityIds = m.capabilities,
+                hosts = m.network,
+                dependencyIds = m.dependencies.all(),
+                unpinned = unpinned,
+                noteData = notes,
             )
         }
 
@@ -167,13 +175,12 @@ data class SkillReview(
          * files still hold some (code isn't changed: a bidi control there can make it run differently from
          * how it reads, so it's worth a close look).
          */
-        fun hiddenNotes(removed: Int, inFiles: Map<String, Int>): List<String> = buildList {
-            if (removed > 0) {
-                add("Locus removed $removed hidden ${if (removed == 1) "character" else "characters"} from SKILL.md: text a person can't see but the model would have read.")
-            }
-            inFiles.entries.sortedBy { it.key }.forEach { (path, n) ->
-                add("$path has $n hidden ${if (n == 1) "character" else "characters"} (zero-width or direction-changing text). It's kept as it is: read the file closely, since such text can make code run differently from how it reads.")
-            }
+        fun hiddenNotes(removed: Int, inFiles: Map<String, Int>): List<String> = hiddenNoteData(removed, inFiles).map { it.english }
+
+        /** [hiddenNotes] as data. */
+        fun hiddenNoteData(removed: Int, inFiles: Map<String, Int>): List<SkillNote> = buildList {
+            if (removed > 0) add(SkillNote.HiddenRemoved(removed))
+            inFiles.entries.sortedBy { it.key }.forEach { (path, n) -> add(SkillNote.HiddenInFile(path, n)) }
         }
 
         /** "apk:jq" → "Alpine package jq", and so on. */

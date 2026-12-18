@@ -112,4 +112,10 @@
     <string name="app_activity_this_task">This task</string>
     <string name="app_fix_failed">Couldn\'t start a chat to fix this: %1$s</string>
     <string name="app_fix_agent_unavailable">%1$s couldn\'t take this chat, so it\'s with Locus. Pick an agent in the model sheet to switch.</string>
+    <!-- A shared file that wasn't imported: %1$s its name, %2$s why. -->
+    <string name="app_share_failure_line">%1$s: %2$s</string>
+    <string name="app_share_a_file">A file</string>
+    <string name="app_share_unreadable">it couldn\'t be read</string>
+    <!-- Put before the paths of shared files in the new chat's draft (the user's own message). -->
+    <string name="app_share_draft_files">Shared files (in the workspace): %1$s</string>
 </resources>

@@ -87,9 +87,9 @@ internal fun UpdatesViewModel.storeActions() = StoreUpdateActions(
 
 // ---- Words (plain functions so they are easy to test) ----
 
-/** What About says under "Check now". */
+/** What About says under "Check now". [relative] words a time inside the sentence ([dev.locus.core.designsystem.relativeTimeInSentence]). */
 internal fun updateStatusLine(res: Resources, info: UpdateInfo?, state: UpdateState, now: Long, relative: (Long, Long) -> String): String {
-    val ago = info?.checkedAt?.takeIf { it > 0 }?.let { relative(it, now).replaceFirstChar(Char::lowercase) }
+    val ago = info?.checkedAt?.takeIf { it > 0 }?.let { relative(it, now) }
     val checked = ago?.let { res.getString(R.string.settings_updates_status_checked, it) }
     return when (state) {
         UpdateState.Checking -> res.getString(R.string.settings_updates_status_checking)
