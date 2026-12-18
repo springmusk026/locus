@@ -29,8 +29,15 @@ class LoginOffer(
  * away. Pure, so each check is unit-tested (`LoginCaptureTest`).
  */
 object LoginCapture {
-    /** The start of the prompt message the helper sends; the tab's secret follows it. */
+    /** The start of the prompt message the helper sends; the tab's login secret follows it. */
     const val MARK = "__locus_login__"
+
+    /**
+     * Placeholder in locus-agent.js that the document-start copy has replaced with the tab's login secret.
+     * Not the secret sealed answers carry ([PageReply.SECRET_PLACEHOLDER]): `__locus.seal` hands that one to
+     * any page script that calls it, and with it a page could forge these reports (#571).
+     */
+    const val SECRET_PLACEHOLDER = "__LOCUS_LOGIN_SECRET__"
 
     /** How long an unanswered offer, and the password in it, is kept. */
     const val TTL_MS = 5 * 60_000L

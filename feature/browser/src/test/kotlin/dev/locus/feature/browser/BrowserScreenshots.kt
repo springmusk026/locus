@@ -171,10 +171,17 @@ class BrowserScreenshots : ScreenshotTest() {
     )
 
     @Test
-    fun confirmDialog() = shot("browser-dialog-confirm", BrowserUi(page.copy(dialog = PendingDialog("confirm", "Leave this page? The room you picked isn't held until you finish booking.", ""))))
+    fun confirmDialog() = shot("browser-dialog-confirm", BrowserUi(page.copy(dialog = PendingDialog("confirm", "Leave this page? The room you picked isn't held until you finish booking.", "", from = "www.booking.com", tab = 1))))
 
     @Test
-    fun promptDialog() = shot("browser-dialog-prompt", BrowserUi(page.copy(dialog = PendingDialog("prompt", "Enter the promo code from your email", "SPRING26"))))
+    fun promptDialog() = shot("browser-dialog-prompt", BrowserUi(page.copy(dialog = PendingDialog("prompt", "Enter the promo code from your email", "SPRING26", from = "www.booking.com", tab = 1))))
+
+    /** A prompt from another site's frame inside the page (#569): named as an embedded page, not as booking.com. */
+    @Test
+    fun embeddedPromptDialog() = shot(
+        "browser-dialog-embedded",
+        BrowserUi(page.copy(dialog = PendingDialog("prompt", "Session expired. Re-enter your password", "", from = "ads.example", embedded = true, tab = 1))),
+    )
 
     private val signIn = page.copy(url = "https://github.com/session", title = "Sign in to GitHub")
 

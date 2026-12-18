@@ -21,6 +21,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewRenderProcess
+import androidx.webkit.WebViewRenderProcessClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
@@ -80,11 +82,39 @@ data class BrowserState(
     val activeTab: Int = 0,
     /** A JavaScript confirm() or prompt() waiting for an answer, from the agent or the user. */
     val dialog: PendingDialog? = null,
+    /** A download from this browser that wasn't saved, to tell the user; cleared once shown ([AgentBrowser.dismissRefusedDownload]). */
+    val refusedDownload: RefusedDownload? = null,
 )
 
 data class TabInfo(val title: String, val url: String)
 
-data class PendingDialog(val type: String, val message: String, val defaultText: String)
+/**
+ * A page's confirm() or prompt(). [from] is the host of the frame that opened it (blank when it can't be
+ * named), [embedded] when that frame is another site inside the page, [tab] the 1-based tab it came
+ * from ([DialogSource]).
+ */
+data class PendingDialog(
+    val type: String,
+    val message: String,
+    val defaultText: String,
+    val from: String = "",
+    val embedded: Boolean = false,
+    val tab: Int = 0,
+)
+
+/** A download the browser didn't save ([reason]), named by its [file] name; [id] tells two alike apart. */
+data class RefusedDownload(val id: Long, val file: String, val reason: Reason) {
+    enum class Reason {
+        /** A chat's browser saves files only while its agent's run may change files. */
+        NO_WRITE,
+
+        /** Over the per-file size limit ([Transfers.MAX_DOWNLOAD_BYTES]). */
+        TOO_BIG,
+
+        /** Too many downloads at once or lately ([DownloadBudget]). */
+        LIMIT,
+    }
+}
 
 /**
  * The agent's own browser: WebViews (one per tab; pop-ups become tabs), created lazily, with their
@@ -299,7 +329,16 @@ class AgentBrowser @Inject constructor(
     }
 
     /** The helper as injected after the page's scripts (fallback): it doesn't know any tab's secret. */
-    private val fallbackJs: String by lazy { agentSource.replace(PageReply.SECRET_PLACEHOLDER, "") }
+    private val fallbackJs: String by lazy { agentSource.replace(PageReply.SECRET_PLACEHOLDER, "").replace(LoginCapture.SECRET_PLACEHOLDER, "") }
+
+    private val refusalIds = java.util.concurrent.atomic.AtomicLong()
+
+    /** For work after a session's running call ([clearData]). */
+    // Lazy: Dispatchers.Main doesn't exist in JVM tests that build the app graph, and only clearData needs it.
+    private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+
+    /** When Locus last stopped the agent renderer because a page hung (#568), for the closed tabs' notes. Main thread. */
+    private var rendererStoppedAt = 0L
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private fun session(key: String): Session = sessions.getOrPut(key) { Session(key) }
@@ -312,6 +351,12 @@ class AgentBrowser @Inject constructor(
 
         /** Known only to the helper copy registered at document start; see [PageReply]. */
         val secret = PageReply.newSecret()
+
+        /**
+         * Proves a "Save this login?" report came from that same copy ([LoginCapture]). Separate from
+         * [secret], which every sealed answer carries and so a page can read; this one nothing returns (#571).
+         */
+        val loginSecret = PageReply.newSecret()
         var hasPage = false
         var pageLoad: CompletableDeferred<Unit>? = null
 
@@ -1070,18 +1115,34 @@ class AgentBrowser @Inject constructor(
         if (files.size > 1 && target.string("multiple") != "true") {
             throw ToolException("This file input takes one file. Upload them one at a time, or look for another input.")
         }
-        val specs = files.mapIndexed { i, file ->
-            val id = "up${SystemClock.uptimeMillis()}x$i"
-            js("__locus.fileStart(${quote(id)})")
-            val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) }
-            data.chunked(UPLOAD_CHUNK_CHARS).forEach { js("__locus.fileChunk(${quote(id)}, ${quote(it)})") }
-            "{\"id\":${quote(id)},\"name\":${quote(file.name)},\"type\":${quote(mimeOf(file))}}"
+        // Every step only into the snapshot's document (#571): a page that navigated between files gets none of
+        // their bytes. The helper keeps them out of the page's reach, and they are dropped if anything fails.
+        val uploadTab = active
+        val ids = files.indices.map { i -> "up${SystemClock.uptimeMillis()}x$i" }
+        val idList = ids.joinToString(",", "[", "]") { quote(it) }
+        try {
+            val specs = files.mapIndexed { i, file ->
+                val id = ids[i]
+                uploadStep(sameDocument(doc, "__locus.fileStart(${quote(id)})"))
+                val data = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) }
+                data.chunked(UPLOAD_CHUNK_CHARS).forEach { uploadStep(sameDocument(doc, "__locus.fileChunk(${quote(id)}, ${quote(it)})")) }
+                "{\"id\":${quote(id)},\"name\":${quote(file.name)},\"type\":${quote(mimeOf(file))}}"
+            }
+            // Same document as the snapshot: a page that navigated meanwhile gets nothing.
+            uploadStep(sameDocument(doc, "__locus.fileSet(${quote(input)}, [${specs.joinToString(",")}])"))
+        } catch (e: Exception) {
+            if (e !is kotlinx.coroutines.CancellationException && uploadTab != null && uploadTab in tabs) {
+                runCatching { js("window.__locus && __locus.fileDrop($idList)", uploadTab) }
+            }
+            throw e
         }
-        // Same document as the snapshot: a page that navigated meanwhile gets nothing.
-        val result = js(sameDocument(doc, "__locus.fileSet(${quote(input)}, [${specs.joinToString(",")}])")) as? JsonObject
-        result?.string("error")?.let { throw ToolException(it) }
         orDialog { afterAction() }
         "Attached ${files.joinToString { it.name }} to the file input [$input]."
+    }
+
+    /** One upload call; the helper's error (the page changed, the input went away) ends the upload. */
+    private suspend fun Session.uploadStep(expression: String) {
+        (js(expression) as? JsonObject)?.string("error")?.let { throw ToolException(it) }
     }
 
     private suspend fun Session.uploadThroughChooser(ref: String, doc: String?, files: List<File>): String {
@@ -1105,6 +1166,17 @@ class AgentBrowser @Inject constructor(
     private fun mimeOf(file: File): String =
         android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
 
+    /** Why a download of [length] bytes isn't saved (for the model, and the kind for the user), or null when it may be. */
+    private fun Session.downloadRefusal(length: Long): Pair<String, RefusedDownload.Reason>? {
+        val policy = sessionsBook.downloadRefusal(key, userOwned = key == STANDALONE)
+        return when {
+            policy != null -> policy to RefusedDownload.Reason.NO_WRITE
+            length > Transfers.MAX_DOWNLOAD_BYTES ->
+                "it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit" to RefusedDownload.Reason.TOO_BIG
+            else -> downloadBudget.refusal(length)?.let { it to RefusedDownload.Reason.LIMIT }
+        }
+    }
+
     /**
      * A page started a download (a link, a button, or browser_open of a file): save it into the
      * workspace, if the conversation that owns the tab may write ([BrowserSessions.downloadsAllowed]),
@@ -1114,18 +1186,16 @@ class AgentBrowser @Inject constructor(
         val s = tab.session
         // Counted even when refused: the navigation that led here stops waiting for a page either way.
         s.downloadsStarted++
-        val refusal = when {
-            !sessionsBook.downloadsAllowed(s.key) -> "this chat's run is read-only"
-            length > Transfers.MAX_DOWNLOAD_BYTES -> "it is ${readableSize(length)}, over the ${readableSize(Transfers.MAX_DOWNLOAD_BYTES)} limit"
-            else -> s.downloadBudget.refusal(length)
-        }
-        if (refusal != null) {
-            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: $refusal.")
+        var name = Transfers.sanitize(android.webkit.URLUtil.guessFileName(url, disposition, mime))
+        if ('.' !in name) name += Transfers.extensionFor(mime.orEmpty())
+        val refused = s.downloadRefusal(length)
+        if (refused != null) {
+            s.event("Didn't download ${SnapshotFormat.clip(url, 120)}: ${refused.first}.")
+            // The person looking at this browser hears it too, in their words (#572); the agent may not be running.
+            s.state.update { it.copy(refusedDownload = RefusedDownload(refusalIds.incrementAndGet(), name, refused.second)) }
             return
         }
         s.downloadBudget.start()
-        var name = Transfers.sanitize(android.webkit.URLUtil.guessFileName(url, disposition, mime))
-        if ('.' !in name) name += Transfers.extensionFor(mime.orEmpty())
         val referer = tab.view.url
         val cookieManager = cookies()
         s.downloadsInFlight++
@@ -1340,22 +1410,32 @@ class AgentBrowser @Inject constructor(
         refreshState()
     }
 
-    private fun holdDialog(tab: Tab, type: String, message: String, default: String, result: JsResult): Boolean {
+    /** A confirm() or prompt() from the frame at [frameUrl] in [tab], named by that frame, not the active tab ([DialogSource]). */
+    private fun dialogFrom(tab: Tab, frameUrl: String?, type: String, message: String, default: String): PendingDialog {
+        val (from, embedded) = DialogSource.of(frameUrl, tab.view.url)
+        return PendingDialog(type, message, default, from, embedded, tab.session.tabs.indexOf(tab) + 1)
+    }
+
+    private fun holdDialog(tab: Tab, info: PendingDialog, result: JsResult): Boolean {
         val s = tab.session
+        val type = info.type
+        val message = info.message
         // One at a time; a page that stacks dialogs gets "Cancel" for the extra ones.
         if (s.dialog != null) {
             result.cancel()
             return true
         }
-        val info = PendingDialog(type, message, default)
         s.dialog = Dialog(tab, info, result)
-        s.event("The page opened a $type dialog: “${SnapshotFormat.clip(message, 200)}”. The page waits until it is answered with browser_dialog.")
+        s.event(
+            "A $type dialog opened (from ${DialogSource.describe(info)}): “${SnapshotFormat.clip(message, 200)}”. " +
+                "The page waits until it is answered with browser_dialog.",
+        )
         s.refreshState()
         return true
     }
 
     private fun dialogNote(info: PendingDialog) =
-        "A JavaScript ${info.type} dialog is open: “${SnapshotFormat.clip(info.message, 300)}”" +
+        "A JavaScript ${info.type} dialog from ${DialogSource.describe(info)} is open: “${SnapshotFormat.clip(info.message, 300)}”" +
             (if (info.type == "prompt") " (default answer: “${info.defaultText}”)" else "") +
             ". The page is paused until it is answered: use browser_dialog."
 
@@ -1389,9 +1469,38 @@ class AgentBrowser @Inject constructor(
         }
     }
 
-    /** Forgets cookies, storage, history and tabs of the agent's browser, in every chat. */
+    /**
+     * Forgets cookies, storage, the HTTP cache, history and tabs of the agent's browser, in every chat.
+     * The cache is cleared even when no tab is open (#570). A chat whose browser call is running keeps
+     * its tabs until that call ends: they close as soon as it lets go of the page, never under it.
+     */
     suspend fun clearData() = withContext(Dispatchers.Main) {
-        sessions.values.forEach { s -> s.tabs.toList().forEach { it.view.clearCache(true); close(it) } }
+        sessions.values.forEach { s ->
+            if (s.lock.tryLock()) {
+                try {
+                    s.closeAll()
+                } finally {
+                    s.lock.unlock()
+                }
+            } else {
+                // Its page may write cookies or storage back meanwhile (a login finishing): cleared again then.
+                main.launch { s.lock.withLock { s.closeAll() }; clearProfileData() }
+            }
+        }
+        clearProfileData()
+        states.forEach { (key, flow) ->
+            // A busy chat's state follows its tabs as they close after its call.
+            if (sessions[key]?.lock?.isLocked != true) flow.value = BrowserState(userControl = control.inControl(key), agentWaiting = control.waiting(key))
+        }
+        sessions.values.forEach { it.vouched.clear() }
+        // Hosts typed in the address bar and elements picked from pages are browsing data too (#338).
+        typedHosts.clear()
+        picks.value = emptyMap()
+        offer.value = null
+    }
+
+    /** Cookies, web storage and the HTTP cache of the agent profile. */
+    private fun clearProfileData() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(PROFILE)
             profile.cookieManager.removeAllCookies(null)
@@ -1400,12 +1509,34 @@ class AgentBrowser @Inject constructor(
             CookieManager.getInstance().removeAllCookies(null)
             WebStorage.getInstance().deleteAllData()
         }
-        states.forEach { (key, flow) -> flow.value = BrowserState(userControl = control.inControl(key), agentWaiting = control.waiting(key)) }
-        sessions.values.forEach { it.vouched.clear() }
-        // Hosts typed in the address bar and elements picked from pages are browsing data too (#338).
-        typedHosts.clear()
-        picks.value = emptyMap()
-        offer.value = null
+        clearHttpCache()
+    }
+
+    private fun Session.closeAll() {
+        tabs.toList().forEach(::close)
+        refreshState()
+    }
+
+    /**
+     * Empties the agent profile's HTTP cache through a WebView made for it: tabs live only in memory, so
+     * after a restart there may be none to ask, and cached pages of signed-in sites would stay on disk.
+     */
+    private fun clearHttpCache() {
+        // A WebView that can't be made now (its package updating) leaves the cache, not the rest of the clear.
+        val view = runCatching { WebView(appContext) }.getOrNull() ?: return
+        try {
+            runCatching {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(view, PROFILE)
+                view.clearCache(true)
+            }
+        } finally {
+            view.destroy()
+        }
+    }
+
+    /** The user saw refused-download notice [id]; cleared from whichever chat's browser it belongs to. */
+    fun dismissRefusedDownload(id: Long) {
+        states.values.forEach { flow -> flow.update { if (it.refusedDownload?.id == id) it.copy(refusedDownload = null) else it } }
     }
 
     /**
@@ -1509,7 +1640,11 @@ class AgentBrowser @Inject constructor(
         // sensitive-action gates ask (PageReply, SensitiveActions.untrusted).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             runCatching {
-                WebViewCompat.addDocumentStartJavaScript(view, agentSource.replace(PageReply.SECRET_PLACEHOLDER, tab.secret), setOf("*"))
+                WebViewCompat.addDocumentStartJavaScript(
+                    view,
+                    agentSource.replace(PageReply.SECRET_PLACEHOLDER, tab.secret).replace(LoginCapture.SECRET_PLACEHOLDER, tab.loginSecret),
+                    setOf("*"),
+                )
             }.onFailure { s.event("Locus's page helper couldn't be set up to run first in this tab (${it.javaClass.simpleName}); clicks and typing will ask the user.") }
         }
         view.settings.apply {
@@ -1556,7 +1691,14 @@ class AgentBrowser @Inject constructor(
 
             /** The page's renderer crashed or was killed for memory: drop this tab, keep the app alive. */
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                s.event("The page in tab ${s.tabs.indexOf(tab) + 1} crashed and its tab was closed. Open the page again.")
+                val stopped = SystemClock.uptimeMillis() - rendererStoppedAt < RENDERER_STOP_NOTE_MS
+                s.event(
+                    if (stopped) {
+                        "A page stopped responding, so Locus stopped the browser's page process; tab ${s.tabs.indexOf(tab) + 1} was closed. Open the page again."
+                    } else {
+                        "The page in tab ${s.tabs.indexOf(tab) + 1} crashed and its tab was closed. Open the page again."
+                    },
+                )
                 close(tab)
                 return true
             }
@@ -1569,6 +1711,7 @@ class AgentBrowser @Inject constructor(
             }
         }
         view.setDownloadListener { url, userAgent, disposition, mime, length -> download(tab, url, userAgent, disposition, mime, length) }
+        watchForHangs(view)
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 if (tab === s.active) s.state.update { it.copy(progress = newProgress) }
@@ -1627,17 +1770,17 @@ class AgentBrowser @Inject constructor(
             }
 
             override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean =
-                holdDialog(tab, "confirm", message.orEmpty(), "", result)
+                holdDialog(tab, dialogFrom(tab, url, "confirm", message.orEmpty(), ""), result)
 
             override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
                 // The page helper reporting a sign-in the user typed (LoginCapture): answered at once, never shown
                 // as a dialog, never reported to the agent. Anything that fails a check is dropped silently.
                 if (LoginCapture.isReport(message)) {
                     result.cancel()
-                    LoginCapture.read(message, defaultValue, url, view.url, tab.secret)?.let(::offerTyped)
+                    LoginCapture.read(message, defaultValue, url, view.url, tab.loginSecret)?.let(::offerTyped)
                     return true
                 }
-                return holdDialog(tab, "prompt", message.orEmpty(), defaultValue.orEmpty(), result)
+                return holdDialog(tab, dialogFrom(tab, url, "prompt", message.orEmpty(), defaultValue.orEmpty()), result)
             }
 
             // "Leave site? Changes may not be saved": the agent or user already chose to navigate.
@@ -1699,17 +1842,80 @@ class AgentBrowser @Inject constructor(
         if (dialog != null) throw DialogOpen()
         val tab = target ?: activeTab()
         val view = if (target != null) target.view else ensure()
+        // The 80 KB fallback copy goes along only when the page lacks the helper (#572).
+        var raw = evaluate(tab, view, PageReply.guarded(expression))
+        if (raw == PageReply.HELPER_MISSING) raw = evaluate(tab, view, "$fallbackJs\n;${PageReply.wrap(expression)}")
+        // evaluateJavascript returns the JSON encoding of our JSON string.
+        return PageReply.open(raw, tab.secret)
+    }
+
+    /** Evaluates [script] in [view] and returns its JSON answer; a page that never answers is checked for a hang ([stopIfHung]). */
+    private suspend fun Session.evaluate(tab: Tab, view: WebView, script: String): String? {
         val result = CompletableDeferred<String?>()
-        view.evaluateJavascript("$fallbackJs\n;${PageReply.wrap(expression)}") { result.complete(it) }
-        val raw = withTimeoutOrNull(JS_TIMEOUT_MS) {
+        view.evaluateJavascript(script) { result.complete(it) }
+        return withTimeoutOrNull(JS_TIMEOUT_MS) {
             while (!result.isCompleted) {
-                if (dialog != null) throw DialogOpen()
+                waitingCheck(tab)
                 delay(50)
             }
             result.await()
-        } ?: throw ToolException("The page did not respond in time; it may be busy. Try browser_wait, then browser_snapshot.")
-        // evaluateJavascript returns the JSON encoding of our JSON string.
-        return PageReply.open(raw, tab.secret)
+        } ?: throw ToolException(
+            if (stopIfHung(view)) {
+                "The page stopped responding, so Locus stopped it. The browser's open tabs were closed; open the page again with browser_open, or try another site."
+            } else {
+                "The page did not respond in time; it may be busy. Try browser_wait, then browser_snapshot."
+            },
+        )
+    }
+
+    /** While a call waits: a dialog that blocks the page, or a tab closed under it (its renderer crashed or was stopped), ends the wait. */
+    private fun Session.waitingCheck(tab: Tab) {
+        if (dialog != null) throw DialogOpen()
+        if (tab !in tabs) throw ToolException(TAB_GONE)
+    }
+
+    /** Whether the agent profile has a renderer of its own that Locus can stop ([RendererHang.stopAfterTimeout]). */
+    private fun ownRenderer(): Boolean =
+        WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+
+    private fun anyDialogOpen(): Boolean = sessions.values.any { it.dialog != null }
+
+    /**
+     * After a call got no answer: a page stuck in a loop blocks the one renderer every chat's tabs share
+     * (#568), so when even a trivial probe goes unanswered the renderer is stopped and the crashed-renderer
+     * cleanup closes the tabs. Returns whether it was stopped.
+     */
+    private suspend fun stopIfHung(view: WebView): Boolean {
+        val probe = CompletableDeferred<String?>()
+        view.evaluateJavascript("1") { probe.complete(it) }
+        val answered = withTimeoutOrNull(PROBE_TIMEOUT_MS) { probe.await() } != null
+        val stop = RendererHang.stopAfterTimeout(answered, anyDialogOpen(), ownRenderer()) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
+        return stop && stopRenderer(WebViewCompat.getWebViewRenderProcess(view))
+    }
+
+    private fun stopRenderer(renderer: WebViewRenderProcess?): Boolean {
+        val stopped = renderer != null && runCatching { renderer.terminate() }.getOrDefault(false)
+        if (stopped) rendererStoppedAt = SystemClock.uptimeMillis()
+        return stopped
+    }
+
+    /** WebView's own hang reports for [view] (#568): a renderer unresponsive for [RendererHang.LIMIT_MS] is stopped. */
+    private fun watchForHangs(view: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE)) return
+        val hang = RendererHang(RendererHang.LIMIT_MS, SystemClock::uptimeMillis)
+        // Without an executor the client is called on the main thread, where the dialogs live.
+        WebViewCompat.setWebViewRenderProcessClient(
+            view,
+            object : WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) {
+                    if (hang.unresponsive(paused = anyDialogOpen()) && ownRenderer()) stopRenderer(renderer)
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) = hang.responsive()
+            },
+        )
     }
 
     /** [expression], run only if the page is still document [doc] (when given); otherwise an error for the model. */
@@ -1745,6 +1951,13 @@ class AgentBrowser @Inject constructor(
         const val ACTIONABLE_STEP_MS = 150L
         const val SETTLE_TIMEOUT_MS = 8_000L
         const val JS_TIMEOUT_MS = 10_000L
+
+        /** After a call timed out, how long a trivial probe may take before the page counts as hung. */
+        const val PROBE_TIMEOUT_MS = 10_000L
+        const val TAB_GONE = "The tab closed while Locus waited for the page (its page process stopped). Open the page again with browser_open."
+
+        /** Closed tabs within this long of Locus stopping a hung renderer are explained as that, not as a crash. */
+        const val RENDERER_STOP_NOTE_MS = 10_000L
         const val MAX_EVENTS = 20
         const val MAX_TABS = 6
         const val POPUP_GRACE_MS = 2_000L
