@@ -353,6 +353,25 @@ class ComponentScreenshots : ScreenshotTest() {
         )
     }
 
+    /** The row of the item open beside the list: on the secondary container, clipped by its card (first, middle and last). */
+    @Test
+    fun listRowSelected() = snap("list-row-selected") {
+        Page {
+            CardGroup {
+                ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago", onClick = {}, selected = true)
+                GroupDivider()
+                ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {})
+            }
+            CardGroup {
+                ListRow(title = "Debounce a search field", subtitle = "Anthropic · 5 h ago", onClick = {})
+                GroupDivider()
+                ListRow(title = "Rename photos by date", subtitle = "On device · yesterday", onClick = {}, selected = true)
+                GroupDivider()
+                ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {})
+            }
+        }
+    }
+
     /** A page of components on the background, at the screen inset. */
     @Composable
     private fun Page(content: @Composable ColumnScope.() -> Unit) {

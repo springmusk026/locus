@@ -62,6 +62,8 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             askFocusKey = askFocus(),
             searchKey = scenes.keys.search,
             onCloseChats = { ids -> AppNavigation.closeDeleted(backStack, ids) },
+            // The back stack is snapshot state: home recomposes as a chat opens or closes beside it.
+            openChatId = ListDetail.openChatId(backStack, twoPane()),
         )
     }
 }
@@ -110,10 +112,12 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
     // Opened from home, it is the detail beside home's list at expanded width (ListDetail).
     entry<ChatRoute>(metadata = ListDetail.detail) { key ->
         ChatOnScreen(key.conversationId)
-        ChatLockGate(appLock, key.conversationId, onBack = pop) {
+        // Closed from inside (a delete, a gone chat's Back, a declined unlock): only while it's still on top.
+        val close = { AppNavigation.closeChat(backStack, key.conversationId) { pop() } }
+        ChatLockGate(appLock, key.conversationId, onBack = close) {
             UnifiedChatRoute(
                 conversationId = key.conversationId,
-                navigation = chatNavigation(backStack, pop),
+                navigation = chatNavigation(backStack, close),
                 draft = key.draft,
                 focusMessageId = key.focusMessageId,
                 startVoice = key.voice,
@@ -241,9 +245,9 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
     }
 }
 
-/** Where a chat's links lead, for Locus's chats and agents' alike. */
-private fun chatNavigation(backStack: MutableList<NavKey>, pop: () -> Unit) = ChatGateNavigation(
-    onBack = pop,
+/** Where a chat's links lead, for Locus's chats and agents' alike; [close] is its back, which closes only that chat. */
+private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = ChatGateNavigation(
+    onBack = close,
     onOpenBrowser = { backStack.add(BrowserRoute()) },
     onOpenTerminal = { backStack.add(TerminalRoute) },
     onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
@@ -277,8 +281,9 @@ internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavK
     // The old route of an agent chat, kept for saved back stacks: the same gate and lock as ChatRoute.
     entry<ExternalChatRoute> { key ->
         ChatOnScreen(key.chatId)
-        ChatLockGate(appLock, key.chatId, onBack = pop) {
-            UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, pop))
+        val close = { AppNavigation.closeChat(backStack, key.chatId) { pop() } }
+        ChatLockGate(appLock, key.chatId, onBack = close) {
+            UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, close))
         }
     }
 }

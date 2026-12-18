@@ -48,7 +48,8 @@ object DeviceAuthPlatform {
 
     /** What an `onAuthenticationError` code means for the lock screen. */
     fun outcomeForError(code: Int): DeviceAuthOutcome = when (code) {
-        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> DeviceAuthOutcome.CANCELLED
+        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> DeviceAuthOutcome.DECLINED
+        BiometricPrompt.BIOMETRIC_ERROR_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> DeviceAuthOutcome.CANCELLED
         BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT -> DeviceAuthOutcome.LOCKOUT
         BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT -> DeviceAuthOutcome.LOCKOUT_PERMANENT
         NO_DEVICE_CREDENTIAL -> DeviceAuthOutcome.NO_CREDENTIAL
@@ -84,7 +85,7 @@ class PlatformDeviceAuthenticator(
     fun onCredentialResult(ok: Boolean): Boolean {
         val callback = waiting ?: return false
         waiting = null
-        callback(if (ok) DeviceAuthOutcome.SUCCEEDED else DeviceAuthOutcome.CANCELLED)
+        callback(if (ok) DeviceAuthOutcome.SUCCEEDED else DeviceAuthOutcome.DECLINED)
         return true
     }
 
@@ -193,7 +194,7 @@ fun rememberDeviceAuth(
         val ok = r.resultCode == Activity.RESULT_OK
         // After the activity was recreated while the credential screen was up, the new authenticator
         // didn't start it; the answer still counts.
-        if (holder.platform?.onCredentialResult(ok) != true) launcher.onResult(if (ok) DeviceAuthOutcome.SUCCEEDED else DeviceAuthOutcome.CANCELLED)
+        if (holder.platform?.onCredentialResult(ok) != true) launcher.onResult(if (ok) DeviceAuthOutcome.SUCCEEDED else DeviceAuthOutcome.DECLINED)
     }
     val authenticator = remember(activity) { activity?.let { a -> PlatformDeviceAuthenticator(a) { intent -> credential.launch(intent) } } }
     holder.platform = authenticator
