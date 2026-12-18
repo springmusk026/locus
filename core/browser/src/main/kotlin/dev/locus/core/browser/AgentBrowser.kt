@@ -334,7 +334,8 @@ class AgentBrowser @Inject constructor(
     private val refusalIds = java.util.concurrent.atomic.AtomicLong()
 
     /** For work after a session's running call ([clearData]). */
-    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Lazy: Dispatchers.Main doesn't exist in JVM tests that build the app graph, and only clearData needs it.
+    private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
     /** When Locus last stopped the agent renderer because a page hung (#568), for the closed tabs' notes. Main thread. */
     private var rendererStoppedAt = 0L
