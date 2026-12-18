@@ -2568,4 +2568,7 @@
         <item quantity="other">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
+    <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>
+    <string name="chat_home_screen_unsupported">Tu app de pantalla de inicio no puede añadir accesos directos</string>
+    <string name="chat_home_screen_failed">No se pudo añadir el chat a la pantalla de inicio</string>
 </resources>
