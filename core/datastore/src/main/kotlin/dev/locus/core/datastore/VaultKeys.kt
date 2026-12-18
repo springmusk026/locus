@@ -205,7 +205,8 @@ class VaultKeys internal constructor(
         if (!runCatching(userUnlocked).getOrDefault(true)) return set(VaultState.Locked)
         val at = clock()
         val oldAlias = currentAlias()
-        val keyset = prefs.get(KEYSET_NAME)
+        // A cleartext keyset is never kept as a copy: it could never be recovered, and nothing unencrypted stays behind.
+        val keyset = prefs.get(KEYSET_NAME)?.takeUnless(::isCleartextKeyset)
         val copies = copies() + Copy(at, oldAlias, recovered = false)
         // One commit: the keyset moves aside, the new alias and the copy are recorded, and the vault
         // file's move is marked pending, so a crash midway is finished at the next start.
@@ -342,6 +343,10 @@ internal enum class KeyFailure { TEMPORARY, PERMANENT, UNKNOWN }
  *   `requiresUserAuthentication()` ("the device being locked") is temporary;
  *   ERROR_KEY_DOES_NOT_EXIST and ERROR_KEY_CORRUPTED ("could not be recovered") are permanent.
  * - [UserNotAuthenticatedException]: temporary.
+ * - [CleartextKeysetException]: the keyset is stored unencrypted (Tink's fallback, maybe from an older
+ *   version) and is never used. Permanent.
+ * - [KeystoreUnavailableException]: Tink couldn't make or use the Keystore key, and the unencrypted
+ *   keyset it would have kept was refused. Unknown, like the other Keystore failures below.
  * Anything else (Tink's "exists but is unusable" KeyStoreException, ProviderException, a vendor's
  * odd error) is unknown, and only counts toward [VaultKeys.RESET_AFTER_FAILED_STARTS].
  */
@@ -350,7 +355,7 @@ internal fun classifyKeyFailure(e: Throwable): KeyFailure {
     var temporary = false
     for (t in generateSequence(e) { it.cause }.take(10)) {
         when {
-            t is KeyPermanentlyInvalidatedException || t is BadPaddingException -> permanent = true
+            isPermanentFailure(t) -> permanent = true
             t is UserNotAuthenticatedException -> temporary = true
             Build.VERSION.SDK_INT >= 33 && t is android.security.KeyStoreException -> when {
                 t.isTransientFailure || t.requiresUserAuthentication() -> temporary = true
@@ -365,6 +370,10 @@ internal fun classifyKeyFailure(e: Throwable): KeyFailure {
         else -> KeyFailure.UNKNOWN
     }
 }
+
+/** The failures that mean the key is gone for good whatever the platform says ([classifyKeyFailure]). */
+private fun isPermanentFailure(t: Throwable): Boolean =
+    t is KeyPermanentlyInvalidatedException || t is BadPaddingException || t is CleartextKeysetException
 
 /**
  * The vault file's format: datastore-tink's AeadSerializer under whatever key [keys] has open. While

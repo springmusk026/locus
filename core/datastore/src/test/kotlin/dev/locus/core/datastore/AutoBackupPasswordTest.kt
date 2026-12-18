@@ -91,6 +91,21 @@ class AutoBackupPasswordTest {
         assertContentEquals("a new long password".toCharArray(), assertIs<AutoBackupPassword.Loaded.Present>(store.load()).password)
     }
 
+    @Test fun `a key stored unencrypted is KeyLost, and saving again makes a new key`() {
+        val key = TestKey(newAead())
+        val store = StoredAutoBackupPassword(file, key)
+        store.save("correct horse battery staple".toCharArray())
+        // The real classifier: an unencrypted keyset is lost even while the Keystore key exists.
+        val refused = object : AutoBackupKey by key {
+            override fun aead(): Aead = if (key.resets == 0) throw CleartextKeysetException("keyset") else key.aead()
+        }
+        val lost = StoredAutoBackupPassword(file, refused)
+        assertEquals(AutoBackupPassword.Loaded.KeyLost, lost.load())
+        lost.save("a new long password".toCharArray())
+        assertEquals(1, key.resets)
+        assertContentEquals("a new long password".toCharArray(), assertIs<AutoBackupPassword.Loaded.Present>(lost.load()).password)
+    }
+
     @Test fun `clear forgets it`() {
         val store = StoredAutoBackupPassword(file, TestKey(newAead()))
         store.save("correct horse battery staple".toCharArray())

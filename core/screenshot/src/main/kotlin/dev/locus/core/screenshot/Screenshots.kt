@@ -31,9 +31,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** A foldable or a small tablet in portrait: Material's medium width. */
+private const val MEDIUM_WIDTH_DP = 700
+
+/** A landscape tablet or a Chromebook window (1280×800): Material's expanded width. */
+private const val EXPANDED_WIDTH_DP = 1280
+
 /**
- * One way a screen is looked at. Every [snap] renders all of them: the two common phone widths in both
- * themes, and the narrow width at 200% font, where truncation, wrapping and overlap show first.
+ * One way a screen is looked at. Every [snap] renders the [phone] ones by default: the two common phone widths
+ * in both themes, and the narrow width at 200% font, where truncation, wrapping and overlap show first. The
+ * [wide] ones are a foldable or small tablet (medium width) and a landscape tablet or Chromebook (expanded),
+ * for the screens that change there (docs/design/adaptive-layout.md).
  */
 enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val fontScale: Float) {
     Light360("360-light", 360, dark = false, fontScale = 1f),
@@ -41,6 +49,18 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
     Light411("411-light", 411, dark = false, fontScale = 1f),
     Dark411("411-dark", 411, dark = true, fontScale = 1f),
     Font200("360-light-font200", 360, dark = false, fontScale = 2f),
+    Light700("700-light", MEDIUM_WIDTH_DP, dark = false, fontScale = 1f),
+    Light1280("1280-light", EXPANDED_WIDTH_DP, dark = false, fontScale = 1f),
+    Dark1280("1280-dark", EXPANDED_WIDTH_DP, dark = true, fontScale = 1f),
+    ;
+
+    companion object {
+        /** What every [ScreenshotTest.snap] renders unless it asks for others. */
+        val phone: List<Variant> = listOf(Light360, Dark360, Light411, Dark411, Font200)
+
+        /** Medium and expanded widths. */
+        val wide: List<Variant> = listOf(Light700, Light1280, Dark1280)
+    }
 }
 
 /**
@@ -60,7 +80,7 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
 abstract class ScreenshotTest {
 
     /**
-     * Renders [content] in every [Variant] (or [variants]) as `<module>/build/screenshots/<name>_<variant>.png`.
+     * Renders [content] in every [Variant.phone] variant (or [variants]) as `<module>/build/screenshots/<name>_<variant>.png`.
      * [content] gets the theme and nothing else: no Surface, no padding. A screen that doesn't paint its
      * own background, or text that relies on a Surface it isn't in, shows up as such.
      *
@@ -70,7 +90,7 @@ abstract class ScreenshotTest {
     fun snap(
         name: String,
         heightDp: Int = PHONE_HEIGHT_DP,
-        variants: List<Variant> = Variant.entries,
+        variants: List<Variant> = Variant.phone,
         steps: List<Step> = emptyList(),
         /** The activity to render in instead of Roborazzi's own: [HiltHostActivity] for a route that asks Hilt for its view model. */
         activity: Class<out ComponentActivity>? = null,
@@ -127,7 +147,7 @@ abstract class ScreenshotTest {
         name: String,
         steps: List<Step>,
         heightDp: Int = PHONE_HEIGHT_DP,
-        variants: List<Variant> = Variant.entries,
+        variants: List<Variant> = Variant.phone,
         activity: Class<out ComponentActivity>? = null,
         content: @Composable () -> Unit,
     ) = snap(name, heightDp, variants, steps, activity, content)
@@ -137,7 +157,7 @@ abstract class ScreenshotTest {
      * (`dev.locus.feature.x.FooScreenKt`) and [function] its name. The preview supplies its own theme
      * and fake state; [snap] still applies the width, theme and font scale of each variant.
      */
-    fun snapPreview(name: String, fileClass: String, function: String, heightDp: Int = PHONE_HEIGHT_DP, variants: List<Variant> = Variant.entries) {
+    fun snapPreview(name: String, fileClass: String, function: String, heightDp: Int = PHONE_HEIGHT_DP, variants: List<Variant> = Variant.phone) {
         val method = Class.forName(fileClass).getDeclaredMethod(function, Composer::class.java, Int::class.javaPrimitiveType)
         method.isAccessible = true
         snap(name, heightDp, variants) { method.invoke(null, currentComposer, 0) }

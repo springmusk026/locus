@@ -35,11 +35,16 @@ import dev.locus.feature.workspace.terminal.TerminalRoute as TerminalScreen
  * NavDisplay. A screen opens another by adding its route to [backStack]; [pop] is back.
  */
 
-/** Home; [askFocus] is read inside the screen, so a tile tap recomposes home alone. */
-internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>, askFocus: () -> Int) {
-    entry<ConversationsRoute> {
+/**
+ * Home, the list of the list-detail layout ([ListDetail]); [askFocus] is read inside the screen, so a tile tap
+ * recomposes home alone. [scenes]: whether a chat open beside home is there now, so a picked chat takes its place,
+ * and Ctrl+K pressed in either pane.
+ */
+internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>, askFocus: () -> Int, scenes: AppScenes) {
+    val twoPane = scenes.twoPane
+    entry<ConversationsRoute>(metadata = ListDetail.list) {
         ConversationsScreen(
-            onOpenConversation = { backStack.add(ChatRoute(it)) },
+            onOpenConversation = { AppNavigation.openFromHome(backStack, ChatRoute(it), twoPane()) },
             onOpenSettings = { backStack.add(SettingsRoute()) },
             onOpenWorkspace = { backStack.add(WorkspaceRoute()) },
             onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
@@ -47,7 +52,7 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onOpenLibrary = { backStack.add(LibraryRoute()) },
             onOpenTasks = { backStack.add(TasksRoute) },
             onOpenAnalytics = { backStack.add(AnalyticsRoute) },
-            onOpenMessage = { id, messageId -> backStack.add(ChatRoute(id, focusMessageId = messageId)) },
+            onOpenMessage = { id, messageId -> AppNavigation.openFromHome(backStack, ChatRoute(id, focusMessageId = messageId), twoPane()) },
             onOpenProjects = { backStack.add(ProjectsRoute) },
             onOpenProject = { backStack.add(ProjectRoute(it)) },
             onNewProject = { backStack.add(ProjectEditRoute()) },
@@ -55,6 +60,8 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onOpenAgents = { backStack.add(AgentsRoute()) },
             onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
             askFocusKey = askFocus(),
+            searchKey = scenes.keys.search,
+            onCloseChats = { ids -> AppNavigation.closeDeleted(backStack, ids) },
         )
     }
 }
@@ -100,7 +107,8 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
 internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
     // A locked chat asks for authentication first, however it was opened (docs/design/app-lock.md). Any chat id
     // goes through the gate, which opens Locus's chat or a coding agent's (docs/design/unified-agent-chats.md).
-    entry<ChatRoute> { key ->
+    // Opened from home, it is the detail beside home's list at expanded width (ListDetail).
+    entry<ChatRoute>(metadata = ListDetail.detail) { key ->
         ChatOnScreen(key.conversationId)
         ChatLockGate(appLock, key.conversationId, onBack = pop) {
             UnifiedChatRoute(

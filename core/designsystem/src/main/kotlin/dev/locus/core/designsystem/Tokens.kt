@@ -324,7 +324,19 @@ object Sizes {
 
     /**
      * The widest the app's content gets on a tablet or in landscape; it stays centred beyond this
-     * rather than stretching edge to edge. Material's expanded-width breakpoint.
+     * rather than stretching edge to edge. Material's expanded-width breakpoint ([WidthClass.Expanded]).
      */
     val contentMax = 840.dp
+
+    /** Material's medium-width breakpoint: a window this wide or wider is [WidthClass.Medium] (docs/design/adaptive-layout.md). */
+    val mediumWidth = 600.dp
+
+    /**
+     * The shortest window that gets two panes ([twoPaneOf]): Material's medium height breakpoint. Shorter (a phone
+     * in landscape) and one screen shows at a time, however wide.
+     */
+    val twoPaneMinHeight = 480.dp
+
+    /** The chat list beside an open chat at expanded width ([ListDetailPanes]): a phone's width, so home reads as on a phone. */
+    val listPane = 360.dp
 }

@@ -3,10 +3,7 @@ package dev.locus.core.datastore
 import android.content.Context
 import androidx.datastore.dataStoreFile
 import com.google.crypto.tink.Aead
-import com.google.crypto.tink.KeyTemplates
-import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,13 +22,13 @@ import javax.inject.Singleton
  * keyset or Keystore key, so a vault reset leaves it alone and the other way round.
  */
 internal class KeystoreAutoBackupKey(private val context: Context) : AutoBackupKey {
-    override fun aead(): Aead = AndroidKeysetManager.Builder()
-        .withSharedPref(context, KEYSET_NAME, PREFS)
-        .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-        .withMasterKeyUri("android-keystore://$ALIAS")
-        .build()
-        .keysetHandle
-        .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    /** Never Tink's unencrypted fallback ([openKeystoreKeyset]): a keyset stored unencrypted is KeyLost. */
+    override fun aead(): Aead = openKeystoreKeyset(
+        keysetPrefs(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
+        KEYSET_NAME,
+        ALIAS,
+        AndroidKeysetManagers(context, PREFS),
+    )
 
     override fun reset() {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEYSET_NAME).commit()

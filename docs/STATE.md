@@ -92,7 +92,7 @@ Older, still untried on the phone or with real accounts:
 - Native Gemini adapter (deferred until there's a key to test against).
 - MCP: Client ID Metadata Documents and step-up on `insufficient_scope`.
 - Places search needs a decision (Nominatim policy).
-- Accessibility: no full TalkBack walk-through yet; no real two-pane tablet layout.
+- Accessibility: no full TalkBack walk-through yet. Tablets: home and a chat side by side at expanded width (docs/design/adaptive-layout.md), not yet tried on a tablet, foldable or Chromebook; other lists are still one pane.
 - Backups: no Argon2id yet (PBKDF2 only); no scheduled or automatic backups.
 - Linux: `/workspace` and `/tmp` are shared on purpose, Linux processes can see each other (local MCP servers are hidden from them), and memory isn't sealed (permissions, skills, helpers and persona files are). Locus and its Linux share one Android uid, so these protections aren't a kernel boundary and same-uid races against Locus's path checks remain possible (SECURITY.md). Real isolation would need Linux under another uid; a companion APK is the realistic option and isn't scheduled (docs/design/linux-isolation.md).
 - Taint is per run, not per value, and `run_command` can reach the network itself and isn't gated by taint (docs/design/taint.md). `fetch_url`'s DNS rebinding gap is closed (docs/design/network.md).
@@ -115,7 +115,7 @@ From the roadmap ("Recommended next (after 0.2.0)"), roughly in order of value:
 3. F-Droid: resubmit on or after 2027-01-31 (MR !55897 was closed as too new); meanwhile, optionally, a self-hosted F-Droid repo or Obtainium (documented, not started); register for developer verification; IzzyOnDroid if wanted (similar newness bar).
 4. Engineering: the unit-test task, coverage floor, detekt and sleep-free tests are done (#330, #332, most of #331); left are a baseline profile and startup benchmark (a plan for a decision: docs/design/baseline-profile.md) and splitting the most complex functions (#359).
 5. Benchmarks: a real-model run of the hard tier, the held-out tasks, and runs of more models.
-6. More local models (#327: a saved KV cache, GPU offload; KleidiAI, images), a native Gemini adapter (#326), scheduled backups and Argon2id (#328), and a tablet layout (#322).
+6. More local models (#327: a saved KV cache, GPU offload; KleidiAI, images), a native Gemini adapter (#326), and scheduled backups and Argon2id (#328).
 7. Linux under its own uid (a companion APK) stays deferred; the in-uid hardening shipped in 0.1.6 (docs/design/linux-isolation.md).
 8. Google Play: researched, not started; the owner decides (docs/research/google-play.md).
 

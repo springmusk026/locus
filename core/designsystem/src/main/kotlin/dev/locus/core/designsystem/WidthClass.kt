@@ -1,0 +1,79 @@
+package dev.locus.core.designsystem
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/*
+ * Window widths and the two-pane layout for tablets, foldables and Chromebooks (docs/design/adaptive-layout.md).
+ */
+
+/** How wide the window is, by Material's breakpoints. */
+enum class WidthClass { Compact, Medium, Expanded }
+
+/** [width]'s class: under [Sizes.mediumWidth] compact, under [Sizes.contentMax] medium, wider expanded. */
+fun widthClassOf(width: Dp): WidthClass = when {
+    width < Sizes.mediumWidth -> WidthClass.Compact
+    width < Sizes.contentMax -> WidthClass.Medium
+    else -> WidthClass.Expanded
+}
+
+/** The window's [WidthClass] now; it follows a resize, a fold or a rotation. */
+@Composable
+fun windowWidthClass(): WidthClass {
+    val width = LocalWindowInfo.current.containerSize.width
+    return widthClassOf(with(LocalDensity.current) { width.toDp() })
+}
+
+/**
+ * Whether a [width] × [height] window shows a list and its item side by side ([ListDetailPanes]): expanded width
+ * and at least [Sizes.twoPaneMinHeight] tall. A phone in landscape (about 915 × 411dp) is wide enough but too short
+ * for two columns of chrome, so it stays one screen at a time.
+ */
+fun twoPaneOf(width: Dp, height: Dp): Boolean = widthClassOf(width) == WidthClass.Expanded && height >= Sizes.twoPaneMinHeight
+
+/** [twoPaneOf] for the window now. */
+@Composable
+fun windowTwoPane(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    return with(LocalDensity.current) { twoPaneOf(size.width.toDp(), size.height.toDp()) }
+}
+
+/**
+ * The side inset that centres a column at most [max] wide in [available]: none while it fits. A list keeps its
+ * full width (it scrolls from anywhere) and puts its content in the middle.
+ */
+fun centringInset(available: Dp, max: Dp = Sizes.contentMax): Dp = ((available - max) / 2).coerceAtLeast(0.dp)
+
+/**
+ * True inside [ListDetailPanes]' detail pane, where the list it came from is on screen beside it: the screen
+ * there shows no back arrow.
+ */
+@Suppress("CompositionLocalAllowlist") // Set by one layout, read by the chat's header; a parameter would cross every chat screen.
+val LocalDetailPane = staticCompositionLocalOf { false }
+
+/**
+ * A list and the item open from it side by side, where [windowTwoPane]: [list] at [Sizes.listPane] on the start
+ * side, a hairline, then [detail] in the rest, with [LocalDetailPane] set.
+ */
+@Composable
+fun ListDetailPanes(list: @Composable () -> Unit, detail: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxSize()) {
+        Box(Modifier.width(Sizes.listPane).fillMaxHeight()) { list() }
+        Box(Modifier.width(Stroke.hairline).fillMaxHeight().background(Locus.colors.hairline))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            CompositionLocalProvider(LocalDetailPane provides true) { detail() }
+        }
+    }
+}

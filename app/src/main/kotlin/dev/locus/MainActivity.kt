@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
                     // them go through the lock (docs/design/app-lock.md).
                     AppFeedback {
                         AppLockGate(appLock) {
-                            LocusNavigation(shareIntents, appLock, fixWithAgent)
+                            LocusNavigation(shareIntents, appLock, fixWithAgent, paneKeys)
                             AgentInstallConsent()
                         }
                     }
@@ -200,6 +200,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The keyboard while home and a chat are side by side (docs/design/adaptive-layout.md, "Keyboard"). */
+    private val paneKeys = PaneKeys()
+
+    /** A key nothing on screen took: beside home, Esc stays in the app instead of turning into back, and Ctrl+K searches. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = paneKeys.unhandled(event) || super.onKeyDown(keyCode, event)
+
     /** Back on screen: a trip that was expected is over (or never left, as a dialog-style picker). */
     override fun onResume() {
         super.onResume()
@@ -242,7 +248,7 @@ private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content:
     val waiting = dev.locus.feature.chat.appWaitingBannerState()
     val banner = waiting.takeIf { waitingBannerShown(route) && !WindowInsets.isImeVisible }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), horizontalAlignment = Alignment.CenterHorizontally) {
-        // On tablets and in landscape, keep content at a readable width instead of stretching edge to edge.
+        // Each scene sets its own width: one screen at a readable width, home and a chat side by side (ListDetailScenes).
         Box(
             Modifier.weight(1f).fillMaxWidth()
                 .then(if (banner != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier), // design-exception: the banner below takes the navigation bar, so the screen above doesn't pad for it too
@@ -258,7 +264,7 @@ private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content:
 }
 
 @Composable
-private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent) {
+private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent, paneKeys: PaneKeys) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
     val gate: OnboardingGateViewModel = hiltViewModel()
     val needsOnboarding = gate.needsOnboarding.collectAsStateWithLifecycle().value
@@ -297,22 +303,25 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, 
     // Never empty the back stack (NavDisplay requires an entry); leaving home closes the app.
     val pop: () -> Unit = { AppNavigation.back(backStack) { activity?.finish() } }
 
+    val scenes = rememberAppScenes(paneKeys) // home and its chat side by side on a tablet (docs/design/adaptive-layout.md)
+
     WithWaitingBanner(backStack.lastOrNull(), onOpen = { id -> AppNavigation.openChat(backStack, id) }) {
         NavDisplay(
-            modifier = Modifier.widthIn(max = Sizes.contentMax),
+            modifier = Modifier.fillMaxSize(),
             backStack = backStack,
             onBack = pop,
+            sceneStrategies = scenes.strategies,
             // The app's screens move as the pages inside them do (docs/design/design-system.md, "Page motion"),
-            // and the back gesture peeks at the screen underneath before it commits.
-            transitionSpec = { PageMotion.forward() },
-            popTransitionSpec = { PageMotion.back() },
-            predictivePopTransitionSpec = { PageMotion.back() },
+            // and the back gesture peeks at the screen underneath before it commits. A change of layout alone doesn't move.
+            transitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.forward() } },
+            popTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back() } },
+            predictivePopTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back() } },
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
             entryProvider = entryProvider {
-                homeEntry(backStack, askFocus = { askFocus })
+                homeEntry(backStack, askFocus = { askFocus }, scenes = scenes)
                 projectEntries(backStack, pop)
                 chatEntries(backStack, pop, appLock)
                 agentEntries(backStack, pop, appLock)
