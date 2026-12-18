@@ -3,7 +3,6 @@ package dev.locus.core.data.acp
 import dev.locus.core.agent.ToolException
 import dev.locus.core.linux.LinuxNotInstalledException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -153,6 +152,9 @@ class ExternalAgentSession(
     private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
 
+    /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
+    private val chunks = ExternalChunks(_state, scope)
+
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
     @Volatile private var outgoing: ExternalUnsent? = null
 
@@ -172,7 +174,7 @@ class ExternalAgentSession(
     /** The session/prompt running now, done when it's answered: Stop waits for this one, not the turns the queue chains after it. */
     @Volatile private var promptEnd: Job? = null
     private var persistJob: Job? = null
-    private val waiting = LinkedHashMap<Long, CompletableDeferred<String?>>()
+    private val permissionDesk = ExternalPermissionDesk(_state)
     private val writes = AtomicLong(0)
 
     /**
@@ -359,11 +361,7 @@ class ExternalAgentSession(
      * The user's answer to permission request [id]: one of the agent's option ids, or null to cancel it. False when
      * it no longer waits (answered in the chat or a notification already, or the turn ended).
      */
-    fun answer(id: Long, optionId: String?): Boolean {
-        val deferred = synchronized(waiting) { waiting.remove(id) } ?: return false
-        _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
-        return deferred.complete(optionId)
-    }
+    fun answer(id: Long, optionId: String?): Boolean = permissionDesk.answer(id, optionId)
 
     /** The user's [answer] to the agent's question [id] ([ExternalChatState.questions]); false when it no longer waits. */
     fun answerQuestion(id: Long, answer: AcpElicitAnswer): Boolean = questionDesk.answer(id, answer)
@@ -631,9 +629,7 @@ class ExternalAgentSession(
     }
 
     /** Closes the error banner ([ExternalChatState.failed]); the notice stays in the transcript. */
-    fun dismissFailure() {
-        _state.update { it.copy(failed = null) }
-    }
+    fun dismissFailure() = _state.update { it.copy(failed = null) }
 
     /**
      * Shows the sign-in. [stop]: the agent's program is stopped first (it was waiting for a sign-in rather
@@ -674,8 +670,8 @@ class ExternalAgentSession(
         // How the turn ended, for its receipt: cut off (the session was disposed) unless something below says otherwise.
         var outcome: Pair<dev.locus.core.model.TaskOutcome, String?> = dev.locus.core.model.TaskOutcome.INTERRUPTED to null
         try {
-            // Text first (every agent takes it), then files and pictures.
-            val stop = c.prompt(id, listOfNotNull(message.wire.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + message.blocks)
+            // Text first (every agent takes it), then files and pictures. The turn's last chunks show before it ends.
+            val stop = c.prompt(id, listOfNotNull(message.wire.takeIf { it.isNotEmpty() }?.let { AcpPromptBlock.Text(it) }) + message.blocks).also { chunks.flush() }
             outcome = ExternalTurnLog.outcomeOf(stop) to null
             // Settled, with its notice; the queue goes next ([ExternalOutbox.turnEnded]), or null.
             outgoing = null
@@ -791,9 +787,7 @@ class ExternalAgentSession(
     }
 
     private fun cancelPermissions() {
-        val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
-        _state.update { it.copy(permissions = emptyList()) }
-        pending.forEach { it.complete(null) }
+        permissionDesk.cancelAll()
         // The agent's questions end with the turn the same way: answered "cancel".
         questionDesk.cancelAll()
     }
@@ -831,22 +825,11 @@ class ExternalAgentSession(
         }
     }
 
-    /** One save at a time, each reading the state when it runs, so an older transcript never lands last (#533). */
-    private suspend fun persistNow() = saving.withLock { runCatching { store.saveTranscript(chatId, _state.value.transcript) } }.let { }
-
-    /** Asks the user; returns the chosen option id, or null when cancelled. */
-    private suspend fun ask(call: AcpToolCall, options: List<AcpPermissionOption>, fromLocus: Boolean): String? {
-        val id = ExternalRequestIds.shared.next()
-        val deferred = CompletableDeferred<String?>()
-        synchronized(waiting) { waiting[id] = deferred }
-        _state.update { it.copy(permissions = it.permissions + ExternalPermission(id, call, options, fromLocus)) }
-        return try {
-            deferred.await()
-        } finally {
-            synchronized(waiting) { waiting.remove(id) }
-            _state.update { s -> s.copy(permissions = s.permissions.filter { it.id != id }) }
-        }
-    }
+    /**
+     * One save at a time, each reading the state when it runs, so an older transcript never lands last (#533). With the
+     * chunks still held: what's saved is everything the agent sent.
+     */
+    private suspend fun persistNow() = saving.withLock { runCatching { store.saveTranscript(chatId, chunks.flushed()) } }.let { }
 
     private inner class Host : AcpClientHost {
         override fun onUpdate(sessionId: String, update: AcpUpdate) {
@@ -886,6 +869,8 @@ class ExternalAgentSession(
                 replay.add(update)
                 return
             }
+            // More of the message being written waits to be joined: not a transcript copy and a state change per chunk.
+            if (chunks.held(update)) return
             _state.update { s ->
                 when (update) {
                     is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))
@@ -921,7 +906,7 @@ class ExternalAgentSession(
                 val t = s.transcript.upsertTool(request.toolCall.id) { old -> (old?.apply(request.toolCall) ?: request.toolCall.toCall()).also { shown = it } }
                 s.copy(transcript = t)
             }
-            return ask(shown ?: request.toolCall.toCall(), request.options, fromLocus = false)
+            return permissionDesk.ask(shown ?: request.toolCall.toCall(), request.options, fromLocus = false)
         }
 
         override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?): String {
@@ -951,7 +936,7 @@ class ExternalAgentSession(
             if (f.asksFirst(where.cwd, path)) {
                 val call = AcpToolCall("locus-write-${writes.incrementAndGet()}", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(AcpLocation(path)))
                 val options = listOf(AcpPermissionOption(ALLOW, ALLOW, AcpOptionKind.ALLOW_ONCE), AcpPermissionOption(REJECT, REJECT, AcpOptionKind.REJECT_ONCE))
-                if (ask(call, options, fromLocus = true) != ALLOW) throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
+                if (permissionDesk.ask(call, options, fromLocus = true) != ALLOW) throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
             }
             val turn = _state.value.transcript.turnKey ?: "agent"
             f.write(chatId, where.cwd, path, content, turn, "acp-write-${writes.incrementAndGet()}")

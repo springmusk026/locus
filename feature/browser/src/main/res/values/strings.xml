@@ -112,4 +112,6 @@
     <string name="browser_pick_overlay">Page. Tap an element to pick it.</string>
     <!-- Clipboard label: how a clipboard manager names the copied page address. -->
     <string name="browser_clip_link">Link</string>
+    <!-- The address bar refused what was typed: another scheme than http(s) (AddressRefusal.NOT_WEB). -->
+    <string name="browser_address_only_web">Only web addresses (http or https) open here.</string>
 </resources>

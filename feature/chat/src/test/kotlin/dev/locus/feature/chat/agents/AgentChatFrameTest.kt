@@ -98,7 +98,7 @@ class AgentChatFrameTest {
      * row key, and per live part ([LIVE_REPLY], a live thought), each time it's drawn.
      */
     private fun showOnFlows(state: MutableStateFlow<ExternalChatState>, counts: MutableMap<String, Int>) {
-        val flows = ExternalScreenFlows(state, CoroutineScope(Dispatchers.Unconfined))
+        val flows = ExternalScreenFlows(state, CoroutineScope(Dispatchers.Unconfined), work = Dispatchers.Unconfined)
         setContent {
             LocusTheme {
                 val screen by flows.screen.collectAsState()

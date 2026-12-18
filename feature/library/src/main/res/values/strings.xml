@@ -660,4 +660,58 @@
     <string name="library_localmcp_example_fetch">Fetch</string>
     <string name="library_localmcp_example_git_needs">uv and git: apk add uv git</string>
     <string name="library_connectors_custom_cleartext">Unencrypted connection to a public address: anyone on the way could read or change what is sent, including keys. Use https://.</string>
+    <!-- The skill review (SkillsTab): what a skill may do. Each says exactly what SkillScope.describe says in English. -->
+    <string name="library_skill_can_files_read">Can read files in your workspace</string>
+    <string name="library_skill_can_files_write">Can create, change and delete files in your workspace</string>
+    <string name="library_skill_can_linux">Can run Linux commands. Commands can reach any host; the network list can\'t limit them</string>
+    <string name="library_skill_can_web">Can search the web and look things up</string>
+    <string name="library_skill_can_browser">Can use the browser, including clicking and typing on pages</string>
+    <string name="library_skill_can_ssh">Can run commands on your SSH machines</string>
+    <string name="library_skill_can_memory">Can read and change what Locus remembers</string>
+    <string name="library_skill_can_mcp">Can use any MCP server you\'ve added</string>
+    <string name="library_skill_can_connectors">Can call any connector you\'ve added</string>
+    <string name="library_skill_can_library">Can draft new skills, connectors and helpers</string>
+    <string name="library_skill_can_helpers">Can start helpers</string>
+    <string name="library_skill_can_email">Can read and send your email</string>
+    <string name="library_skill_can_github">Can use your GitHub account</string>
+    <string name="library_skill_can_netlify">Can use your Netlify account, including deploys</string>
+    <string name="library_skill_can_vercel">Can use your Vercel account, including deploys</string>
+    <string name="library_skill_can_cloudflare">Can use your Cloudflare account, including DNS and deploys</string>
+    <string name="library_skill_can_supabase">Can use your Supabase projects, including running SQL</string>
+    <string name="library_skill_can_render">Can use your Render account, including deploys</string>
+    <string name="library_skill_can_device">Can use your phone\'s apps: hand things to them (calendar, messages, maps, sharing), read your calendar, and ask you to pick contacts or photos</string>
+    <string name="library_skill_can_notify">Can send you notifications</string>
+    <string name="library_skill_can_mcp_one">Can use the MCP server “%1$s”</string>
+    <string name="library_skill_can_connector_one">Can call the connector “%1$s”</string>
+    <string name="library_skill_can_ssh_one">Can run commands on the SSH machine “%1$s”</string>
+    <string name="library_skill_can_tool">Can use the tool %1$s</string>
+    <string name="library_skill_can_any_host">Can contact any website</string>
+    <string name="library_skill_can_subdomains">Can contact %1$s and its subdomains</string>
+    <string name="library_skill_can_host">Can contact %1$s</string>
+    <string name="library_skill_dep_apk">Alpine package %1$s</string>
+    <string name="library_skill_dep_npm">npm package %1$s</string>
+    <string name="library_skill_dep_pip">Python package %1$s</string>
+    <string name="library_skill_dep_skill">the skill “%1$s”</string>
+    <string name="library_skill_dep_unpinned">%1$s (not pinned)</string>
+    <!-- The review's warnings. -->
+    <string name="library_skill_note_undeclared">This skill doesn\'t declare what it needs; it gets your normal permissions.</string>
+    <string name="library_skill_note_linux">Linux commands aren\'t limited to the hosts listed: only fetches and the browser are.</string>
+    <string name="library_skill_note_unpinned">Not pinned to an exact version: %1$s. Each install may get a newer release.</string>
+    <string name="library_skill_note_allowed_tools">It lists allowed-tools (%1$s). Locus doesn\'t pre-approve tools from a skill; your permissions still apply.</string>
+    <string name="library_skill_note_no_version">It has no version number, so a changed copy can\'t be told apart from an update.</string>
+    <plurals name="library_skill_note_hidden_removed">
+        <item quantity="one">Locus removed %d hidden character from SKILL.md: text a person can\'t see but the model would have read.</item>
+        <item quantity="other">Locus removed %d hidden characters from SKILL.md: text a person can\'t see but the model would have read.</item>
+    </plurals>
+    <plurals name="library_skill_note_hidden_in_file">
+        <item quantity="one">%1$s has %2$d hidden character (zero-width or direction-changing text). It\'s kept as it is: read the file closely, since such text can make code run differently from how it reads.</item>
+        <item quantity="other">%1$s has %2$d hidden characters (zero-width or direction-changing text). It\'s kept as it is: read the file closely, since such text can make code run differently from how it reads.</item>
+    </plurals>
+    <!-- What an update changes; %1$s is a capability line above with its first letter lowercased. -->
+    <string name="library_skill_change_undeclared">New: it no longer declares what it needs, so it would get your normal permissions</string>
+    <string name="library_skill_change_new">New: %1$s</string>
+    <string name="library_skill_change_new_dependency">New dependency: %1$s</string>
+    <string name="library_skill_change_declared">Now declares what it needs, and is held to it</string>
+    <string name="library_skill_change_removed">Removed: %1$s</string>
+    <string name="library_skill_change_removed_dependency">Removed dependency: %1$s</string>
 </resources>

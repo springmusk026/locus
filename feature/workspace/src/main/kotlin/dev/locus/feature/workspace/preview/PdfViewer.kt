@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.Sizes
 import androidx.compose.material3.Button
@@ -191,9 +190,10 @@ private sealed interface PdfState {
  */
 @Composable
 internal fun PdfViewer(file: File, modifier: Modifier = Modifier, onPageCount: (Int) -> Unit = {}) {
-    // Kept across a rotation, like every secret in a form (docs/design/design-system.md, "Secrets"): otherwise
-    // turning the phone re-opens the file and asks for the password again.
-    var password by rememberSaveable(file.path) { mutableStateOf<String?>(null) }
+    // Kept across a rotation, so turning the phone doesn't ask for the password again, but in memory only, never
+    // in saved state (docs/design/design-system.md, "Secrets in a form stay in memory"; #595). Empty: none given.
+    var typed by dev.locus.core.designsystem.rememberTypedSecret("pdf-password:${file.path}")
+    val password = typed.ifEmpty { null }
     val work = LocalPreviewDispatchers.current
     val state by produceState<PdfState>(PdfState.Loading, file, password) {
         value = PdfState.Loading
@@ -223,7 +223,7 @@ internal fun PdfViewer(file: File, modifier: Modifier = Modifier, onPageCount: (
             modifier,
             icon = LocusIcons.File,
         )
-        is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, modifier) { password = it }
+        is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, file.path, modifier) { typed = it }
         is PdfState.Ready -> if (s.doc.pageCount == 0) {
             EmptyState(stringResource(R.string.workspace_preview_pdf_empty_title), stringResource(R.string.workspace_preview_pdf_empty_body), modifier, icon = LocusIcons.File)
         } else {
@@ -233,7 +233,7 @@ internal fun PdfViewer(file: File, modifier: Modifier = Modifier, onPageCount: (
 }
 
 @Composable
-private fun PasswordPrompt(wrong: Boolean, modifier: Modifier, onSubmit: (String) -> Unit) {
+private fun PasswordPrompt(wrong: Boolean, path: String, modifier: Modifier, onSubmit: (String) -> Unit) {
     if (Build.VERSION.SDK_INT < 35) {
         EmptyState(
             stringResource(R.string.workspace_preview_pdf_protected_title),
@@ -243,7 +243,8 @@ private fun PasswordPrompt(wrong: Boolean, modifier: Modifier, onSubmit: (String
         )
         return
     }
-    var text by rememberSaveable { mutableStateOf("") }
+    // What's being typed stays in memory only, like the password it becomes (#595).
+    var text by dev.locus.core.designsystem.rememberTypedSecret("pdf-password-field:$path")
     EmptyState(
         stringResource(R.string.workspace_preview_pdf_protected_title),
         stringResource(if (wrong) R.string.workspace_preview_pdf_password_wrong else R.string.workspace_preview_pdf_password_prompt),

@@ -88,7 +88,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.meterFraction
 import dev.locus.core.designsystem.meterPercent
-import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.linux.AndroidKill
 import dev.locus.core.linux.HealthCheck
 import dev.locus.core.linux.HealthLevel
@@ -348,7 +348,7 @@ private fun Verdict(checks: List<HealthCheck>, report: LinuxReport, repairing: B
             LocusChip(level.label(), tone = level.tone(), dot = true, contentDescription = stringResource(R.string.workspace_health_status, level.label()))
             Text(headline, style = LocusType.stateTitle, modifier = Modifier.semantics { heading() })
             val problems = checks.count { it.level != HealthLevel.Ok }
-            val checkedAgo = relativeTime(report.takenAt).lowercase()
+            val checkedAgo = relativeTimeInSentence(report.takenAt)
             SupportingText(
                 if (problems == 0) {
                     pluralStringResource(R.plurals.workspace_health_verdict_passed, checks.size, checks.size, checkedAgo)

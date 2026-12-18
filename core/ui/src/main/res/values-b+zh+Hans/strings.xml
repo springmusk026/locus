@@ -895,4 +895,8 @@
     <string name="ui_text_action_copied">已复制</string>
     <string name="ui_notifications_off">通知已关闭：你将收不到审批提醒。</string>
     <string name="ui_notifications_turn_on">开启</string>
+    <string name="ui_ondevice_desc_gemma_4_e2b">速度快，适合日常任务。最适合 8 GB 或以上内存的手机。</string>
+    <string name="ui_ondevice_desc_gemma_4_e4b">更聪明但更慢。最适合 12 GB 或以上内存的手机。</string>
+    <string name="ui_ondevice_ram_below">这部手机有 %1$s GB 内存；%2$s 适用于 %3$d GB 或以上的手机。在这部手机上可能会很慢或失败。</string>
+    <string name="ui_ondevice_ram_low">Android 报告这部手机当前内存不足。请先关闭其他应用，否则 %1$s 可能会很慢或无法加载。</string>
 </resources>

@@ -263,7 +263,7 @@ class TriggerRunTest {
         g.tasks.triggers.deliver(id, listOf(mail("m1", "Lunch?"), mail("m2", "Newsletter")), unchecked = 40)
         val miss = g.database.triggerEventRows.single()
         assertEquals(TriggerDecision.NO_MATCH.name, miss.decision)
-        assertEquals("2 mails · 40 not checked", miss.title)
+        assertEquals("2 emails · 40 not checked", miss.title)
         assertTrue("40 older new mails in this check weren't checked against the filter" in miss.detail.orEmpty(), miss.detail)
     }
 
@@ -277,6 +277,21 @@ class TriggerRunTest {
         assertEquals(ScheduledRun.Result.DONE, f.go(id, outcome.eventId!!))
         val note = g.conversations.history(g.database.triggerEventRows.single().conversationId!!).first { it.role == Role.USER }.text
         assertTrue("1 older matching mail from this check was left out: a check hands at most the newest ${MailEvents.MAX_PER_CHECK} matches to its run." in note, note)
+    }
+
+    @Test
+    fun `a polled source's non-matches are one row titled with the right plural, and say why as data`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val id = g.tasks.create("Standup", "Prepare me.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR, contains = "standup"))
+        fun entry(key: String, text: String) = IncomingEvent(TriggerSource.CALENDAR, key, 0, text, text, "Title: $text", calendar = "Work")
+        val miss = g.tasks.triggers.deliver(id, listOf(entry("a", "Lunch"), entry("b", "Gym"), entry("c", "Dentist")))
+        assertNull(miss.decision)
+        // Was "3 calendar entrys".
+        assertEquals("3 calendar entries", g.database.triggerEventRows.single().title)
+        assertEquals(listOf(TriggerMismatch.MissingWord("standup")), miss.mismatches)
+        assertEquals(listOf("it doesn't mention “standup”"), miss.unmatched)
+        assertEquals("It doesn't mention “standup”.", g.database.triggerEventRows.single().detail)
     }
 
     @Test

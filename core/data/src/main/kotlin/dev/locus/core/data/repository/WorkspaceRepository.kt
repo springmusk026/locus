@@ -99,7 +99,7 @@ class WorkspaceRepository @Inject constructor(
         val name = displayName(uri) ?: "shared-${System.currentTimeMillis()}"
         val target = uniqueFile(workspace.resolve(intoFolder), name)
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException("it couldn't be read")
+            val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException(SharedImport.UNREADABLE)
             input.use { source ->
                 workspace.write(target) { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -116,7 +116,7 @@ class WorkspaceRepository @Inject constructor(
         } catch (e: Exception) {
             target.delete()
             if (e is SharedImportException || e is kotlinx.coroutines.CancellationException) throw e
-            throw SharedImportException(e.message ?: "it couldn't be read")
+            throw SharedImportException(e.message ?: SharedImport.UNREADABLE)
         }
         workspace.relative(target)
     }

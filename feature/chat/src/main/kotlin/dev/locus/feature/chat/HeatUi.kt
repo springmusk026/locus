@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +67,7 @@ internal fun lightModeText(fewerThreads: Boolean): UiText =
 internal fun HeatHoldSheet(hold: HeatHold, onLight: () -> Unit, onSendAnyway: () -> Unit, onNotNow: () -> Unit) {
     LocusSheet(
         title = hold.title.asString(),
-        subtitle = hold.body.map { it.asString() }.joinToString(" "),
+        subtitle = joinSentences(hold.body.map { it.asString() }),
         onDismiss = onNotNow,
         action = stringResource(R.string.chat_heat_use_light),
         onAction = onLight,

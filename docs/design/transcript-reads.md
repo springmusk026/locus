@@ -80,6 +80,14 @@ transformations in your ViewModel …) so Compose can skip using instance equali
   and passes both through an `InstanceKeeper`: an element equal to the one it had under the same key
   comes back as the previous instance, and an unchanged list as the previous list. Unchanged rows
   therefore skip recomposition, and `remember(state.items)` blocks don't re-run.
+- The rows don't get the whole `ChatUiState` (#549): each gets a `RowState` with only what rows read
+  (running, imported-from, the editable checkpoint, links, an approval waiting, the plan's model and
+  Run with; the items only as a lambda for Report), made again only when one of those changes, and
+  its own `RowOwn` (its history menu, its reply's task, the tool running for a step). `ChatRoute`
+  remembers every action bundle it passes (controls, branches, queue, "What was sent"), and
+  `ChatScreen` remembers `TranscriptActions` while its parts are the same: rows compare it by
+  identity under strong skipping. A run's meters, progress and tool changing recompose no message
+  row. Test: `TranscriptRowSkipTest` (18 row recompositions over 6 such emissions before, 0 after).
 - `groupSteps` moved from the screen into the ViewModel; the rows are `ChatUiState.rows`.
 - On-device speed lines are applied in the same background step, and `markWaitingPlan` returns the
   same list when there is no waiting plan (it used to copy it on every run-state change).

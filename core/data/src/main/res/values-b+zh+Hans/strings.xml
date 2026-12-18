@@ -338,4 +338,9 @@
     <string name="data_fix_packages">正在安装</string>
     <string name="data_fix_ask">请找出失败的原因并修复。修改之前先告诉我你要改什么，删除或重装任何东西之前先问我。</string>
     <string name="data_fix_withheld">输出已省略：无法读取 Locus 保存的密钥，因此无法去除其中的机密信息。</string>
+    <string name="data_share_only_other_apps">只能导入从其他应用分享的文件</string>
+    <string name="data_share_no_source">链接没有来源应用</string>
+    <string name="data_share_into_locus">它指向 Locus 自身</string>
+    <string name="data_share_unreadable">无法读取</string>
+    <string name="data_share_too_large">文件超过 %1$d MB</string>
 </resources>

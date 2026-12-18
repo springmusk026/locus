@@ -151,7 +151,7 @@ Events found in one check count as one. A check that finds three messages starts
 
 Every event is recorded in `trigger_events`: its title, the decision and the reason, the run's chat and how it ended. A task keeps its latest 50 events, and they are deleted with it. A fired event whose run hasn't ended (waiting for the task's conditions, or running) is kept past the 50 until it has (#564); one whose run Locus was closed during is marked stopped when the run is found.
 - Skipped events keep only their title, never their text.
-- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history. When nothing matched, that line also says how many new mails weren't checked, in its title ("2 mails · 40 not checked") and its detail.
+- A polled source's non-matches are one line ("3 ntfy messages · didn't match: …"), so a busy topic or inbox doesn't fill the history. The title is stored in English with the right plural ("3 calendar entries"; earlier versions wrote "3 calendar entrys") and shown in the app's language (`TriggerTitle`, docs/design/localization.md). When nothing matched, that line also says how many new mails weren't checked, in its title ("2 emails · 40 not checked") and its detail; a title with that count stays in English for now.
 - A skipped match's detail gives the reason and then the left-out count, without saying a run got the newest ones.
 
 ## Runs reuse the scheduled-run machinery
