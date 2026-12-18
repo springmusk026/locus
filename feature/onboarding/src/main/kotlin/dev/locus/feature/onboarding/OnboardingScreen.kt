@@ -246,24 +246,7 @@ private fun ColumnScope.PrivacyStep(viewModel: OnboardingViewModel) {
         dev.locus.core.designsystem.WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), dev.locus.core.designsystem.Tone.Caution, maxLines = 4)
     }
     SupportingText(stringResource(R.string.onboarding_privacy_profile_note))
-    LocusCard(
-        // The card is the checkbox: TalkBack reads the consent text with its checked state, once.
-        Modifier.semantics {
-            role = Role.Checkbox
-            toggleableState = ToggleableState(viewModel.consent)
-        },
-        outline = if (viewModel.consent) MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.toneOutline) else null,
-        onClick = { viewModel.agree(!viewModel.consent) },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowCheckbox(viewModel.consent)
-            Text(
-                stringResource(R.string.onboarding_privacy_consent),
-                Modifier.padding(start = Spacing.xs),
-                style = LocusType.rowSupporting,
-            )
-        }
-    }
+    ConsentCard(viewModel.consent, viewModel::agree)
 }
 
 @Composable

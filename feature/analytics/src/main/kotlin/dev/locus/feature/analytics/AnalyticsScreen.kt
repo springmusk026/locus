@@ -666,23 +666,20 @@ private const val StateHeight = 0.6f
 private fun ChartCaption(report: AnalyticsReport, selected: Int?, describe: @Composable (UsageBucket) -> String) {
     val buckets = report.buckets
     val bucket = selected?.let { buckets.getOrNull(it) }
-    if (bucket != null) {
-        // Read out when a bar is picked (TalkBack steps through bars with the chart's actions). The phrase
-        // wraps under the date at a large font instead of squeezing beside it.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
-            Modifier.fillMaxWidth().padding(top = Spacing.sm).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.End),
-        ) {
+    // One live region whether or not a bar is picked, so TalkBack reads the first pick too (it announces
+    // changes to a node it already knows, not a new one). The phrase wraps under the date at a large font.
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(top = Spacing.sm).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.End),
+    ) {
+        if (bucket != null) {
             Text(if (report.bucketDays == 7) stringResource(R.string.analytics_chart_week_of, date(bucket.start)) else date(bucket.start), Modifier.weight(1f), style = LocusType.mono)
             Text(describe(bucket), style = LocusType.supporting)
+        } else {
+            SupportingText(date(buckets.first().start), Modifier.weight(1f), style = LocusType.mono)
+            SupportingText(stringResource(R.string.analytics_chart_today), style = LocusType.mono)
         }
-        return
-    }
-    Row(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
-        SupportingText(date(buckets.first().start), style = LocusType.mono)
-        Spacer(Modifier.weight(1f))
-        SupportingText(stringResource(R.string.analytics_chart_today), style = LocusType.mono)
     }
 }
 

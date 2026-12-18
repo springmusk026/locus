@@ -97,7 +97,7 @@ fun ExpandableRow(
 ) {
     var expanded by rememberSaveable(title, expandKey) { mutableStateOf(startExpanded) }
     val large = isLargeFont()
-    val turn by animateFloatAsState(if (expanded) CHEVRON_OPEN else 0f, label = "chevron")
+    val turn by animateFloatAsState(if (expanded) CHEVRON_OPEN else 0f)
     val toggleLabel = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand)
     val state = stringResource(if (expanded) R.string.common_expanded else R.string.common_collapsed)
     Column(Modifier.fillMaxWidth()) {

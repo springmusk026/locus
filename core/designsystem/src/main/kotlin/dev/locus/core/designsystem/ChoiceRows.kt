@@ -28,14 +28,14 @@ fun Modifier.checkChoice(checked: Boolean, enabled: Boolean = true, onCheckedCha
  * (a control with no handler of its own drops its 48dp touch area, which would shift the row's text).
  */
 @Composable
-fun RowRadio(selected: Boolean, enabled: Boolean = true) {
-    Box(Modifier.size(Sizes.touchTarget), contentAlignment = Alignment.Center) { RadioButton(selected = selected, onClick = null, enabled = enabled) }
+fun RowRadio(selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(modifier.size(Sizes.touchTarget), contentAlignment = Alignment.Center) { RadioButton(selected = selected, onClick = null, enabled = enabled) }
 }
 
 /** The checkbox in a [checkChoice] row, like [RowRadio]. */
 @Composable
-fun RowCheckbox(checked: Boolean, enabled: Boolean = true) {
-    Box(Modifier.size(Sizes.touchTarget), contentAlignment = Alignment.Center) { Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) }
+fun RowCheckbox(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(modifier.size(Sizes.touchTarget), contentAlignment = Alignment.Center) { Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) }
 }
 
 /**
@@ -55,7 +55,7 @@ fun RadioRow(
     enabled: Boolean = true,
     controlAtStart: Boolean = false,
 ) {
-    val control = @Composable { RowRadio(selected, enabled) }
+    val control = @Composable { RowRadio(selected, enabled = enabled) }
     ListRow(
         title = title,
         modifier = modifier.radioChoice(selected, enabled, onSelect),
@@ -86,7 +86,7 @@ fun CheckRow(
         modifier = modifier.checkChoice(checked, enabled, onCheckedChange),
         subtitle = subtitle,
         leading = leading,
-        trailing = { RowCheckbox(checked, enabled) },
+        trailing = { RowCheckbox(checked, enabled = enabled) },
         subtitleMaxLines = subtitleMaxLines,
         titleMaxLines = titleMaxLines,
         enabled = enabled,
