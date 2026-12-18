@@ -27,6 +27,9 @@ class ExternalQuestionValuesTest {
     @Test
     fun `anything else is kept as text, which the field reports as not a number`() {
         assertEquals(AcpElicitValue.Text("1,000.5"), numberValue(decimal, "1,000.5"))
+        // A comma before exactly three digits may be a thousands separator: left unread, not taken as 1.0.
+        assertEquals(AcpElicitValue.Text("1,000"), numberValue(decimal, "1,000"))
+        assertEquals(AcpElicitValue.Number(0.125), numberValue(decimal, "0,125"))
         assertEquals(AcpElicitValue.Text("1,2,3"), numberValue(decimal, "1,2,3"))
         assertEquals(AcpElicitValue.Text("abc"), numberValue(decimal, "abc"))
         assertEquals(AcpElicitValue.Text("0,7"), numberValue(whole, "0,7"))

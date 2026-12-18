@@ -313,7 +313,7 @@ data class Problem(val message: UiText, val kind: Kind) {
         private fun rateLimitedText(seconds: Long?): UiText = when {
             seconds == null -> UiText.Res(R.string.settings_ondevice_hub_rate_limited)
             seconds < SECONDS_SHOWN_UNDER -> UiText.Res(R.string.settings_ondevice_hub_rate_limited_wait, UiText.Plural(R.plurals.settings_ondevice_hub_wait_seconds, seconds.toInt()))
-            else -> Math.ceilDiv(seconds, SECONDS_PER_MINUTE).toInt().let {
+            else -> ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).toInt().let {
                 UiText.Res(R.string.settings_ondevice_hub_rate_limited_wait, UiText.Plural(R.plurals.settings_ondevice_hub_wait_minutes, it))
             }
         }

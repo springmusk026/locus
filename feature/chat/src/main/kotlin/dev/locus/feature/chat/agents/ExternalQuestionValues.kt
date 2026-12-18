@@ -28,9 +28,15 @@ internal fun numberValue(field: AcpElicitField.Number, text: String): AcpElicitV
     }
 }
 
-/** [t] as a decimal number: one comma and no point is a decimal comma; anything else as Kotlin reads it. */
+/**
+ * [t] as a decimal number: one comma and no point is a decimal comma ("0,7"), unless exactly three digits
+ * follow it ("1,000" may be a thousands separator, so it stays unread rather than becoming 1.0); anything
+ * else as Kotlin reads it.
+ */
 private fun decimal(t: String): Double? =
-    if (t.count { it == ',' } == 1 && '.' !in t) t.replace(',', '.').toDoubleOrNull() else t.toDoubleOrNull()
+    if (t.count { it == ',' } == 1 && '.' !in t && !ThousandsComma.matches(t)) t.replace(',', '.').toDoubleOrNull() else t.toDoubleOrNull()
+
+private val ThousandsComma = Regex("""[-+]?[1-9]\d{0,2},\d{3}""")
 
 internal fun AcpElicitValue?.shown(): String = when (this) {
     is AcpElicitValue.Integer -> value.toString()
