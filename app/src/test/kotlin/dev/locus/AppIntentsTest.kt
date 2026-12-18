@@ -150,4 +150,18 @@ class AppIntentsTest {
         job.join()
         assertEquals(listOf(ConversationsRoute, ChatRoute("a"), WorkspaceRoute()), backStack.toList())
     }
+
+    @Test
+    fun `the Needs you widget opens home, an item's chat, or home for a proposal`() = withShare { share ->
+        val backStack = stack(ConversationsRoute, SettingsRoute())
+        // The header: Needs you, on home.
+        AppIntents.handle(dev.locus.widget.NeedsYouIntents.needsYou(context), backStack, context, share) {}
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList())
+        // A waiting item or a result: its chat, through the same token notifications carry.
+        AppIntents.handle(dev.locus.widget.NeedsYouIntents.item(context, "a"), backStack, context, share) {}
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), backStack.toList())
+        // A proposal: back to Needs you, where its Approve is.
+        AppIntents.handle(dev.locus.widget.NeedsYouIntents.item(context, null), backStack, context, share) {}
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack.toList())
+    }
 }

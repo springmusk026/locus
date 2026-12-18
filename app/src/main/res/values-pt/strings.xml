@@ -70,6 +70,26 @@
     <string name="widget_usage_of_tokens">%1$s de %2$s tokens</string>
     <string name="widget_usage_of">%1$s de %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
+    <string name="widget_needs_you_label">Precisa de você</string>
+    <string name="widget_needs_you_description">Quantas aprovações, perguntas e resultados esperam por você, e os primeiros</string>
+    <string name="widget_needs_you_title">Precisa de você</string>
+    <plurals name="widget_needs_you_count">
+        <item quantity="one">%1$d item precisa de você</item>
+        <item quantity="many">%1$d itens precisam de você</item>
+        <item quantity="other">%1$d itens precisam de você</item>
+    </plurals>
+    <string name="widget_needs_you_nothing">Nada precisa de você</string>
+    <string name="widget_needs_you_loading">Carregando…</string>
+    <string name="widget_needs_you_failed">Não foi possível ver o que está esperando. Toque para abrir o Locus.</string>
+    <string name="widget_needs_you_hidden">Abra o Locus para ver o que está esperando.</string>
+    <string name="widget_needs_you_locked">Chat bloqueado</string>
+    <string name="widget_needs_you_approval">Precisa da sua aprovação</string>
+    <string name="widget_needs_you_question">Faz uma pergunta</string>
+    <string name="widget_needs_you_budget">Pausado no orçamento</string>
+    <string name="widget_needs_you_sign_in">Precisa que você entre</string>
+    <string name="widget_needs_you_waiting">Esperando você</string>
+    <string name="widget_needs_you_proposal">Propôs uma ação</string>
+    <string name="widget_needs_you_result">Resultado novo</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">A restauração não foi concluída</string>
     <string name="app_restore_tasks_off_title">As tarefas agendadas estão desativadas</string>

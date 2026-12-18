@@ -69,6 +69,18 @@ internal object WidgetLayout {
         return Usage(note, tokens, strip, requests, task, stripHeight, limit)
     }
 
+    /**
+     * The Needs you widget at [heightDp]: the header always, then as many of its [items] rows (a title and a
+     * state, two lines each) as fit, up to the model's three.
+     */
+    fun needsYou(heightDp: Float, fontScale: Float, items: Int): Int {
+        val room = Room(heightDp - 2 * WidgetSizes.padding.value - WidgetSizes.statusLine.value * fontScale)
+        val row = Spacing.sm.value + 2 * WidgetSizes.line.value * fontScale
+        var rows = 0
+        while (rows < items && room.take(row)) rows++
+        return rows
+    }
+
     /** The height left, in dp; [take] spends [cost] of it when it's there. */
     private class Room(left: Float) {
         var left: Float = left

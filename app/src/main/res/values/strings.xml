@@ -74,6 +74,26 @@
     <string name="widget_usage_of_tokens">%1$s of %2$s tokens</string>
     <string name="widget_usage_of">%1$s of %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
+    <!-- The Needs you widget (LocusNeedsYouWidget; NeedsYouWords). -->
+    <string name="widget_needs_you_label">Needs you</string>
+    <string name="widget_needs_you_description">How many approvals, questions and results wait for you, and the first few</string>
+    <string name="widget_needs_you_title">Needs you</string>
+    <plurals name="widget_needs_you_count">
+        <item quantity="one">%1$d thing needs you</item>
+        <item quantity="other">%1$d things need you</item>
+    </plurals>
+    <string name="widget_needs_you_nothing">Nothing needs you</string>
+    <string name="widget_needs_you_loading">Loading…</string>
+    <string name="widget_needs_you_failed">Couldn\'t check what\'s waiting. Tap to open Locus.</string>
+    <string name="widget_needs_you_hidden">Open Locus to see what\'s waiting.</string>
+    <string name="widget_needs_you_locked">Locked chat</string>
+    <string name="widget_needs_you_approval">Needs your approval</string>
+    <string name="widget_needs_you_question">Asks you a question</string>
+    <string name="widget_needs_you_budget">Paused at its budget</string>
+    <string name="widget_needs_you_sign_in">Needs you to sign in</string>
+    <string name="widget_needs_you_waiting">Waiting for you</string>
+    <string name="widget_needs_you_proposal">Proposed an action</string>
+    <string name="widget_needs_you_result">New result</string>
     <!-- The default-assistant entry (ACTION_ASSIST): the name in Settings → Default apps → Digital assistant app. -->
     <string name="assist_label">Locus</string>
     <!-- Notices and sheets in the main window (MainActivity.kt). -->
