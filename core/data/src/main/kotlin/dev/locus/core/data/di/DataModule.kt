@@ -177,6 +177,10 @@ internal object DataModule {
     fun workspace(@ApplicationContext context: Context, folders: dev.locus.core.data.folders.ConnectedFolderRepository): Workspace =
         Workspace(File(context.filesDir, "workspace"), File(context.filesDir, "workspace-trash"), connectedFolders = folders)
 
+    /** Attached files read through the workspace, never through a link (#597); on-device models take theirs from here. */
+    @Provides
+    fun attachmentReader(files: dev.locus.core.data.repository.AttachmentFiles): dev.locus.core.llm.AttachmentReader = files
+
     @Provides
     @Singleton
     fun connectedFolders(
