@@ -50,7 +50,7 @@ internal class AlpineFetch(private val base: File, private val release: String, 
         val stepText = EngineText.Res(R.string.linux_status_downloading, release)
         status.value = LinuxStatus.Installing(step, 0f, stepText)
         base.mkdirs()
-        download(image.url, archive, image.sha256, Percent { fraction -> status.value = LinuxStatus.Installing(step, fraction, stepText) })
+        download(image.url, archive, image.sha256) { fraction -> status.value = LinuxStatus.Installing(step, fraction, stepText) }
     }
 
     /**
@@ -76,7 +76,12 @@ internal class AlpineFetch(private val base: File, private val release: String, 
         }
     }
 
-    private suspend fun download(url: String, dest: File, sha256: String, progress: Percent) {
+    /**
+     * Streams [url] into [dest], hashing it on the way; a hash other than [sha256] deletes [dest] and
+     * throws [ChecksumException]. Internal so a test can feed it a local file.
+     */
+    internal suspend fun download(url: String, dest: File, sha256: String, onProgress: (Float) -> Unit) {
+        val progress = Percent(onProgress)
         val digest = MessageDigest.getInstance("SHA-256")
         val connection = URL(url).openConnection().apply {
             connectTimeout = TIMEOUT_MS

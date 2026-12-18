@@ -19,6 +19,9 @@ android {
 dependencies {
     testImplementation(projects.core.testing)
     testImplementation(projects.core.data)
+    testImplementation(projects.core.agent)
+    testImplementation(projects.core.linux)
+    testImplementation(projects.core.llm)
     testImplementation(libs.ktor.client.okhttp)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sshd.core)

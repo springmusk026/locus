@@ -36,6 +36,7 @@ import dev.locus.core.designsystem.GridImage
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.ImageGallery
 import dev.locus.core.designsystem.ImageGrid
+import dev.locus.core.designsystem.ImageGridSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -179,7 +180,7 @@ private fun PagePicture(file: File, record: PageRecord) {
     }
     val resources = LocalResources.current
     var gallery by rememberSaveable { mutableStateOf(false) }
-    val thumb = rememberAttachmentThumbnail(attachment)
+    val thumb = rememberAttachmentThumbnail(attachment, 1, 0, ImageGridSize)
     ImageGrid(listOf(GridImage(thumb.bitmap, missing = thumb.missing, label = name)), onOpen = { gallery = true })
     if (gallery) {
         ImageGallery(1, 0, label = { resources.getString(R.string.chat_page_picture) }, onDismiss = { gallery = false }) { FullImage(attachment) }
