@@ -108,7 +108,7 @@ A rule's note is a user-role message from Locus (`ModeNote`). It's appended afte
 ## Taint
 
 - **For the taint gates:** a rule's output counts as a taint source ("a project rule (name)"), exactly like a `run_command` result. Both are marked untrusted, and a test, linter or build can print text that came from anywhere: a file the agent wrote from a web page, a package's error message.
-- **For remembered approvals:** the output counts as local, just like [`Taint.isLocalOutput`](taint.md). If the rule's command is one plain command that fetches nothing (`CommandSafety.mayFetch` is false), its output is the workspace's own and doesn't hold back a remembered command rule. A rule like `npm install && npm test` may fetch, so its output does hold one back.
+- **For remembered approvals:** the output counts as local, just like [`Taint.isLocalOutput`](taint.md). If the rule's command names no path outside the project and doesn't positively reach the network (`RuleHooks.isLocal`, the same reading as `run_command`'s), its output is the workspace's own and doesn't hold back a remembered command rule. A rule like `npm install && npm test` fetches, so its output does hold one back.
 - **`$LOCUS_RULE_FILES`:** a command that uses a variable isn't "one plain command" to `CommandSafety`, so `ruff check $LOCUS_RULE_FILES` counts as may-fetch, exactly as it would as a `run_command`. Write `ruff check .` if the output should count as local.
 - **How it's recorded:** the decision is made when the note is written. The result's marker says which it is ("a project rule's local command" or "a project rule's command, which may have fetched from the network"), so `Taint.sourcesIn` reads it back the same way from history.
 

@@ -1,41 +1,47 @@
 package dev.locus.core.agent
 
-/** One simple command of a shell line: its words, quotes removed, and the targets of its redirections. */
-internal class SimpleCommand(val words: List<String>, val redirects: List<String>)
-
 /**
  * Splits a `/bin/sh -c` line into simple commands the way the shell would before expanding anything,
  * for [NetworkCommand]. Quotes group and are removed, a backslash escapes the next character, `;`, `&`,
  * `|`, newlines and parentheses end a command (so `&&`, `||` and subshells split too), a `#` at the start
  * of a word starts a comment, and a redirection's target (`> /dev/tcp/h/80`, `2>&1`) is kept apart from the
- * words. Arithmetic (`$((i + 1))`) is part of a word. A here-document's body (`cat > app.py <<'EOF'` … `EOF`)
- * is the command's input, not commands, so it is skipped ([ShellText.hereDoc]); a shell or interpreter that
- * reads it as its program is caught by the rule for programs read from input.
+ * words. Arithmetic (`$((i + 1))`) is part of a word, and a `case` pattern (`*)`) isn't a command.
  *
- * [commands] is null when the line can't be read without running part of it: an unclosed quote, a
- * command substitution (`$(…)`, backticks, also inside double quotes or in a here-document whose delimiter
- * isn't quoted), a process substitution (`<(…)`) or a function definition (`f() { … }`).
+ * A command or process substitution (`$(…)`, backticks, `<(…)`, `>(…)`, also inside double quotes) is read
+ * the same way, nested: its simple commands come after the line's own, and the word it is in gets
+ * [ShellText.MARK] where its output goes. A here-document's body (`cat > app.py <<'EOF'` … `EOF`) is the
+ * command's input, not commands: it is kept with its command ([SimpleCommand.program]) for a shell or
+ * interpreter that reads it as its program.
+ *
+ * [commands] is null when the line can't be read without running part of it: an unclosed quote,
+ * substitution or `case` pattern, a here-document whose delimiter isn't quoted and whose body holds a substitution, a
+ * substitution nested deeper than [MAX_DEPTH], or a function definition (`f() { … }`).
  */
-internal class ShellLexer(private val text: String) {
-    private var i = 0
-    private val commands = mutableListOf<SimpleCommand>()
-    private var words = mutableListOf<String>()
-    private var redirects = mutableListOf<String>()
-    private val word = StringBuilder()
-    private var inWord = false
-    private var redirectNext = false
-    private var quoted = false
+internal class ShellLexer(
+    private val text: String,
+    private val depth: Int = 0,
+    start: Int = 0,
+    /** Read as `$(…)` from [start]: an unmatched `)` ends it. */
+    private val nested: Boolean = false,
+    /** False inside `((…))`, where bash reads `<<` as a shift: no here-documents start. */
+    private val hereDocs: Boolean = true,
+) {
+    private var i = start
+    private val out = CommandBuilder()
+    private val inner = mutableListOf<SimpleCommand>()
+    private var parens = 0
 
-    /** After `<<` or `<<-`: the next word is a here-document's delimiter; true when `<<-` strips leading tabs. */
-    private var hereTabs: Boolean? = null
-    private val hereDocs = mutableListOf<HereDoc>()
+    /** For a nested lexer: the index after its closing `)`, or -1 while it's open. */
+    var end = -1
+        private set
 
     fun commands(): List<SimpleCommand>? {
-        while (i < text.length) {
-            if (!step()) return null
-        }
-        endCommand()
-        return commands
+        var ok = depth <= MAX_DEPTH
+        while (ok && end < 0 && i < text.length) ok = step()
+        out.endCommand()
+        // A `case` pattern still open at the end: bash would fail, but what runs isn't clear.
+        val closed = !out.pattern && (!nested || end >= 0)
+        return if (ok && closed) out.commands + inner else null
     }
 
     /** Reads what starts at [i]; false when the line can't be read. */
@@ -43,82 +49,126 @@ internal class ShellLexer(private val text: String) {
         val c = text[i]
         val next = text.getOrNull(i + 1)
         return when {
-            c == '$' && text.startsWith("$((", i) -> arithmetic()
-            ShellText.runsAt(text, i) -> false
-            c == '\\' -> escape(next)
-            c == '\'' -> single()
+            out.expectsDelimiter(c) -> moved(ShellWords.delimiter(text, i, out))
+            c == '$' -> dollar(next)
+            c in "`<>" && (c == '`' || next == '(') -> substitute(i, split = c == '`').also { i = it } >= 0
+            text.startsWith("((", i) && !out.inWord -> arithmeticCommand()
+            text.startsWith("()", i) -> false
+            c in "\\'" -> moved(ShellWords.literal(text, i, out))
             c == '"' -> double()
-            c == '<' || c == '>' -> redirect()
+            c in "<>" -> redirect()
             else -> plain(c)
         }
+    }
+
+    /** Moves to [end], what a [ShellWords] reader returned; false when it couldn't read (-1). */
+    private fun moved(end: Int): Boolean {
+        if (end >= 0) i = end
+        return end >= 0
+    }
+
+    /**
+     * What a `$` starts: `$((…))` and `$[…]` arithmetic are part of the word; `$(…)` is a substitution; an
+     * expansion (`$x`, `${x}`, `$'…'`) gets [ShellText.VAR] before it; anything else is a plain `$`.
+     */
+    private fun dollar(next: Char?): Boolean = when {
+        text.startsWith("$((", i) -> moved(ShellWords.copy(text, i, ShellText.arithmeticEnd(text, i), out))
+        next == '(' -> substitute(i, split = true).also { i = it } >= 0
+        next == '[' -> moved(ShellWords.copy(text, i, ShellWords.bracketArithmeticEnd(text, i), out))
+        ShellText.expansionAt(text, i, inDouble = false) -> true.also { out.append("${ShellText.VAR}$"); i++ }
+        else -> plain('$')
     }
 
     /** A separator, whitespace, a comment, or a character of the current word. */
     private fun plain(c: Char): Boolean {
         var ok = true
         when {
-            c in SEPARATORS -> {
-                endCommand()
-                i++
-                if (c == '\n') ok = bodies()
-            }
-            c.isWhitespace() -> { endWord(); i++ }
-            c == '#' && !inWord -> while (i < text.length && text[i] != '\n') i++
-            else -> { word.append(c); inWord = true; i++ }
+            c in SEPARATORS -> ok = separator(c)
+            c.isWhitespace() -> { out.endWord(); i++ }
+            c == '#' && !out.inWord -> while (i < text.length && text[i] != '\n') i++
+            else -> { out.append(c.toString()); i++ }
         }
         return ok
     }
 
-    /** At the start of a line: skips the bodies of the here-documents started on the line before. */
+    /**
+     * `;`, `&`, `|`, a newline or a parenthesis ends the command, except inside a `case` pattern, where `|`
+     * and an opening `(` only separate words and `)` ends the pattern. A nested lexer's unmatched `)` ends it.
+     */
+    private fun separator(c: Char): Boolean {
+        val closes = nested && c == ')' && parens == 0 && !out.pattern
+        if (out.pattern && c in "|()") {
+            out.patternSeparator(c)
+        } else {
+            out.endCommand()
+            parens = (parens + PARENS.getOrDefault(c, 0)).coerceAtLeast(0)
+        }
+        if (c == ';' && text.getOrNull(i + 1) in CASE_ENDS) out.patternNext()
+        i++
+        if (closes) end = i
+        return c != '\n' || bodies()
+    }
+
+    /** At the start of a line: reads the bodies of the here-documents started on the line before. */
     private fun bodies(): Boolean {
         var ok = true
-        hereDocs.forEach { doc ->
-            val (end, runs) = ShellText.hereDoc(text, i, doc)
-            i = end
-            if (runs) ok = false
+        out.hereDocs.forEach { doc ->
+            val body = ShellText.hereDoc(text, i, doc)
+            i = body.end
+            if (body.runs) ok = false
+            out.commands.getOrNull(doc.command)?.hereDoc(body.program)
         }
-        hereDocs.clear()
+        out.hereDocs.clear()
         return ok
     }
 
-    /** `$((…))` is part of the word; anything but plain arithmetic can't be read ([ShellText.arithmeticEnd]). */
-    private fun arithmetic(): Boolean {
-        val end = ShellText.arithmeticEnd(text, i)
-        if (end >= 0) {
-            word.append(text, i, end)
-            inWord = true
-            i = end
+    /**
+     * Reads the substitution at [at] (`$(…)`, `<(…)`, `>(…)` or backquoted) into its own commands, and
+     * [ShellText.MARK] into the word ([ShellText.SPLIT_MARK] when it is unquoted, so its output is split into
+     * words that may be options); the index after it, or -1 when it can't be read.
+     */
+    private fun substitute(at: Int, split: Boolean = false): Int {
+        val read: Pair<List<SimpleCommand>?, Int> = if (text[at] == '`') {
+            ShellText.backquoted(text, at)?.let { (command, after) -> ShellLexer(command, depth + 1).commands() to after } ?: (null to -1)
+        } else {
+            ShellLexer(text, depth + 1, at + 2, nested = true).let { it.commands() to it.end }
         }
-        return end >= 0
-    }
-
-    /** `\x` is `x`; a backslash before a newline joins the lines. */
-    private fun escape(next: Char?): Boolean {
-        if (next != '\n') {
-            word.append(next ?: '\\')
-            inWord = true
-            quoted = true
+        val commands = read.first
+        if (commands != null) {
+            inner += commands
+            out.append(if (split) ShellText.SPLIT_MARK else ShellText.MARK)
         }
-        i += 2
-        return true
+        return if (commands == null) -1 else read.second
     }
 
-    private fun single(): Boolean {
-        val close = text.indexOf('\'', i + 1)
-        if (close < 0) return false
-        word.append(text, i + 1, close)
-        inWord = true
-        quoted = true
-        i = close + 1
-        return true
+    /**
+     * `((…))` (also a `for ((…))` header): bash reads it as arithmetic, where `<<` is a shift, and busybox's
+     * `/bin/sh` as two nested subshells. Both are covered: what's inside is read as commands with no
+     * here-documents, and the line goes on after `))`. Anything but plain arithmetic is read as subshells,
+     * unless it has a `<<`, which can't be read.
+     */
+    private fun arithmeticCommand(): Boolean {
+        val matched = matchedParens ?: ShellWords.Parens(text).also { matchedParens = it }
+        val end = ShellWords.arithmeticCommandEnd(text, i, matched)
+        val read = if (end >= 0) ShellLexer(text.substring(i + 2, end - 2), depth + 1, hereDocs = false).commands() else null
+        return when {
+            read != null -> true.also { out.endCommand(); inner += read; i = end }
+            end >= 0 || shifts.later(i) -> false
+            else -> plain(text[i])
+        }
     }
 
-    /** A double-quoted part ([ShellText.doubleQuoted]); false when it's unclosed or holds a substitution. */
+    /** Matched once, when the first `((` is read ([ShellWords.Parens]). */
+    private var matchedParens: ShellWords.Parens? = null
+
+    private val shifts by lazy { ShellWords.LineShifts(text) }
+
+    /** A double-quoted part ([ShellText.doubleQuoted]); false when it's unclosed or a substitution in it can't be read. */
     private fun double(): Boolean {
-        val end = ShellText.doubleQuoted(text, i, word)
+        val end = ShellText.doubleQuoted(text, i, out.word) { substitute(it) }
         if (end >= 0) {
-            inWord = true
-            quoted = true
+            out.inWord = true
+            out.quoted = true
             i = end
         }
         return end >= 0
@@ -126,51 +176,36 @@ internal class ShellLexer(private val text: String) {
 
     /**
      * `>`, `>>`, `<`, `<>`, `>&`, `>|`, `<<<`: a file-descriptor number written just before belongs to it.
-     * `<<` and `<<-` start a here-document whose delimiter is the next word.
+     * `<<` and `<<-` start a here-document whose delimiter is the next word. Each one that starts with `<`
+     * reads into the command.
      */
     private fun redirect(): Boolean {
-        if (inWord && word.all(Char::isDigit)) {
-            word.clear()
-            inWord = false
+        if (out.inWord && out.word.all(Char::isDigit)) {
+            out.word.clear()
+            out.inWord = false
         } else {
-            endWord()
+            out.endWord()
         }
-        if (text.startsWith("<<", i) && !text.startsWith("<<<", i)) {
+        if (text[i] == '<') out.inputs++
+        if (hereDocs && text.startsWith("<<", i) && !text.startsWith("<<<", i)) {
             i += 2
-            hereTabs = text.getOrNull(i) == '-'
-            if (hereTabs == true) i++
+            out.hereTabs = text.getOrNull(i) == '-'
+            if (out.hereTabs == true) i++
         } else {
             while (i < text.length && text[i] in "<>&|-") i++
-            redirectNext = true
+            out.redirectNext = true
         }
         return true
     }
 
-    private fun endWord() {
-        if (!inWord) return
-        val tabs = hereTabs
-        when {
-            tabs != null -> hereDocs += HereDoc(word.toString(), quoted, tabs)
-            redirectNext -> redirects += word.toString()
-            else -> words += word.toString()
-        }
-        hereTabs = null
-        redirectNext = false
-        quoted = false
-        word.clear()
-        inWord = false
-    }
-
-    private fun endCommand() {
-        endWord()
-        redirectNext = false
-        hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty()) commands += SimpleCommand(words, redirects)
-        words = mutableListOf()
-        redirects = mutableListOf()
-    }
-
     private companion object {
         const val SEPARATORS = ";&|\n\r()"
+        val PARENS = mapOf('(' to 1, ')' to -1)
+
+        /** What follows a `;` that ends a `case` branch (`;;`, `;&`). */
+        val CASE_ENDS = setOf(';', '&')
+
+        /** How deeply substitutions may nest. */
+        const val MAX_DEPTH = 8
     }
 }

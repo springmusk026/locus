@@ -597,8 +597,8 @@
     <ID>ReturnCount:CommandSafety.kt:CommandSafety$fun matches: Boolean</ID>
     <ID>ReturnCount:CommandSafety.kt:CommandSafety$fun mayFetch: Boolean</ID>
     <ID>ReturnCount:CommandSafety.kt:CommandSafety$fun rememberablePrefix: String?</ID>
-    <ID>ReturnCount:CommandSafety.kt:CommandSafety$private fun outside: Boolean</ID>
-    <ID>ReturnCount:CommandSafety.kt:CommandSafety$private fun runsProgram: Boolean</ID>
+    <ID>ReturnCount:CommandSafety.kt:CommandSafety$internal fun outside: Boolean</ID>
+    <ID>ReturnCount:CommandSafety.kt:CommandSafety$internal fun runsProgram: Boolean</ID>
     <ID>ReturnCount:Compaction.kt:Compaction$fun dropOldest: List&lt;Message&gt;?</ID>
     <ID>ReturnCount:Compaction.kt:Compaction$fun due: Boolean</ID>
     <ID>ReturnCount:Compaction.kt:Compaction$fun from: From</ID>

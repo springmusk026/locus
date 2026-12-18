@@ -7,8 +7,10 @@ package dev.locus.core.agent
  * reaching the network. Settings that run a program or change where git connects (`-c core.sshCommand=…`,
  * `-c alias.x='!…'`, `--config-env=core.pager=…`, `git config core.fsmonitor …`, [RUNNING_KEYS]), `--exec-path`,
  * and subcommands that run one they're given (`rebase -x`, `bisect run`, `grep -O`, `submodule foreach`) make
- * it a command Locus can't read. Other settings (`-c color.ui=always`) and reading config (`git config --get`)
- * are local, and so are `git remote -v`, `git remote get-url` and `git submodule status`.
+ * it a command Locus can't read. Other settings (`-c color.ui=always`), harmless values of those keys
+ * (`-c core.pager=cat`, `-c diff.noprefix=true`), reading config (`git config --get`, `git config remote.origin.url`)
+ * are local, and so are `git remote -v`, `git remote get-url`, `git remote add` and `set-url` (local config:
+ * the fetch or push that follows is caught) and `git submodule status`.
  */
 internal object GitCommand {
     fun reach(args: List<String>): NetworkCommand.Reach? {
@@ -16,30 +18,49 @@ internal object GitCommand {
         val sub = at?.let { args.getOrNull(it) }
         val rest = at?.let { args.drop(it + 1) }.orEmpty()
         return when {
-            at == null -> NetworkCommand.UNREADABLE
+            // A setting that runs a program: unreadable, unless the subcommand fetches or publishes anyway (`git -c http.x=y pull`).
+            at == null -> looseSubcommand(args)?.let { (s, r) -> subcommand(s, r) }?.takeIf { it.label != null } ?: NetworkCommand.UNREADABLE
             at < 0 -> NetworkCommand.Reach("git")
             sub == null -> null
             else -> subcommand(sub, rest)
         }
     }
 
+    /**
+     * The subcommand and the words after it, read past every option before it (`-c` and git's valued options
+     * with their values), whatever the options do; null when there is none.
+     */
+    private fun looseSubcommand(args: List<String>): Pair<String, List<String>>? {
+        var i = 0
+        while (i < args.size && args[i].startsWith("-")) {
+            val a = args[i]
+            i += if (a == "-c" || a == "--config-env" || a in VALUED) 2 else 1
+        }
+        return args.getOrNull(i)?.let { it to args.drop(i + 1) }
+    }
+
+    /** Where git's subcommand is in [args], or null when the options before it can't be read. */
+    fun subcommandIndex(args: List<String>): Int? = subcommandAt(args)?.takeIf { it >= 0 }
+
     private fun subcommand(sub: String, rest: List<String>): NetworkCommand.Reach? = when {
         runsProgram(sub, rest) -> NetworkCommand.UNREADABLE
         sub == "remote" -> NetworkCommand.Reach("git remote").takeIf { remoteReaches(rest) }
         sub == "submodule" -> NetworkCommand.Reach("git submodule").takeIf { rest.firstOrNull { !it.startsWith("-") } !in LOCAL_SUBMODULE }
+        sub == "lfs" -> Subcommands.nested("git", sub, rest)?.let { NetworkCommand.Reach("git lfs $it") }
         sub in FETCHING -> NetworkCommand.Reach("git $sub")
         else -> null
     }
 
     /**
-     * `git remote` with no subcommand, `get-url`, `rename`, `remove` and `show` without a name only read or
-     * change local config; `show <name>` (without `-n`) and `set-head -a` ask the remote, and `add`,
-     * `set-url`, `update` and `prune` connect or set where git connects.
+     * `git remote` with no subcommand, `get-url`, `rename`, `remove`, `set-url`, `add` and `show` without a
+     * name only read or change local config; `add -f`, `show <name>` (without `-n`) and `set-head -a` ask the
+     * remote, and `update` and `prune` connect.
      */
     private fun remoteReaches(rest: List<String>): Boolean {
         val plain = rest.filter { !it.startsWith("-") }
         return when (plain.firstOrNull()) {
-            null, "get-url", "rename", "remove", "rm", "set-branches" -> false
+            null, "get-url", "rename", "remove", "rm", "set-branches", "set-url" -> false
+            "add" -> rest.any { it == "-f" || it == "--fetch" }
             "show" -> plain.size > 1 && "-n" !in rest
             "set-head" -> rest.any { it == "-a" || it == "--auto" }
             else -> true
@@ -57,16 +78,41 @@ internal object GitCommand {
         }
         val value = attached ?: next
         return when {
-            value == null || RUNNING_KEYS.matches(value.substringBefore('=').lowercase()) -> null
+            // `--config-env` takes the value from a variable, which isn't seen.
+            value == null || runs(value.substringBefore('='), value.substringAfter('=', "true").takeUnless { a.startsWith("--config-env") }) -> null
             attached == null -> 2
             else -> 1
         }
     }
 
-    /** `git config` setting a key that runs a program; reading one (`--get`, `--list`, `get`) is local. */
+    /**
+     * Whether setting [key] to [value] runs a program or changes where git connects ([RUNNING_KEYS]); a pager or
+     * editor that runs nothing else ([RunnerVars.harmlessPager]) and diff settings that only change the output
+     * don't. A key given without `=` is true. Null [value]: it comes from elsewhere.
+     */
+    private fun runs(key: String, value: String?): Boolean {
+        val k = key.lowercase()
+        val harmless = when {
+            value == null -> false
+            k in PAGER_KEYS -> RunnerVars.harmlessPager(value)
+            k.startsWith("pager.") -> value in BOOLEANS || RunnerVars.harmlessPager(value)
+            else -> k in OUTPUT_KEYS
+        }
+        return RUNNING_KEYS.matches(k) && !harmless
+    }
+
+    /**
+     * `git config` setting a key that runs a program, or opening the editor (`-e`); reading one (`--get`,
+     * `--list`, `get`, or a key alone: `git config remote.origin.url`) is local.
+     */
     private fun configSets(rest: List<String>): Boolean {
-        val reads = rest.any { it in CONFIG_READS } || rest.firstOrNull { !it.startsWith("-") } in setOf("get", "list")
-        return !reads && rest.any { RUNNING_KEYS.matches(it.lowercase()) }
+        val plain = rest.filterIndexed { i, a -> !a.startsWith("-") && rest.getOrNull(i - 1) !in CONFIG_VALUED }
+        val sub = plain.firstOrNull()?.takeIf { it in CONFIG_SUBCOMMANDS }
+        val words = if (sub != null) plain.drop(1) else plain
+        val reads = rest.any { it in CONFIG_READS } || sub == "get" || sub == "list" || words.size == 1 && rest.none { it in CONFIG_WRITES }
+        val key = words.firstOrNull()
+        val edits = rest.any { it == "-e" || it == "--edit" } || sub == "edit"
+        return edits || !reads && key != null && runs(key, words.getOrNull(1) ?: "true")
     }
 
     /**
@@ -101,6 +147,25 @@ internal object GitCommand {
     }
 
     private const val UNDECIDED = -2
+
+    /** `git config` options that take the next word as their value. */
+    private val CONFIG_VALUED = setOf("-f", "--file", "--blob", "--type", "--default", "--comment", "--value")
+
+    /** `git config` options that write even with a key alone. */
+    private val CONFIG_WRITES = setOf("--add", "--replace-all", "--rename-section", "--remove-section")
+
+    /** git 2.46's `git config <subcommand>`. */
+    private val CONFIG_SUBCOMMANDS = setOf("get", "set", "unset", "list", "edit", "rename-section", "remove-section")
+
+    private val PAGER_KEYS = setOf("core.pager", "core.editor", "sequence.editor")
+    private val BOOLEANS = setOf("true", "false", "yes", "no", "on", "off", "1", "0")
+
+    /** diff settings that only change what diff prints (unlike `diff.external` or a driver's `diff.<name>.command`). */
+    private val OUTPUT_KEYS = setOf(
+        "diff.noprefix", "diff.mnemonicprefix", "diff.renames", "diff.algorithm", "diff.context", "diff.interhunkcontext", "diff.colormoved",
+        "diff.colormovedws", "diff.relative", "diff.statgraphwidth", "diff.suppressblankempty", "diff.indentheuristic", "diff.ignoresubmodules",
+        "diff.submodule", "diff.dirstat", "diff.renamelimit", "diff.autorefreshindex", "diff.orderfile", "diff.statnamewidth", "diff.wserrorhighlight",
+    )
 
     private val CONFIG_READS = setOf("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list", "-l")
 
