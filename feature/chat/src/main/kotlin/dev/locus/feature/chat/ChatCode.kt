@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -95,44 +96,55 @@ internal val StreamingChatComponents = chatMarkdownComponents(streaming = true)
 @Composable
 private fun ChatFence(code: String, language: String?, style: TextStyle, streaming: Boolean, closed: Boolean, textStyle: TextStyle) {
     val codeCard = @Composable { LocusCodeCard(code, language, style, streaming) }
+    // A web view can't be captured, so a picture of a reply gets the source of a diagram or artifact.
+    val still = LocalStillPicture.current
     when (fenceKind(language)) {
-        FenceKind.Mermaid -> MermaidDiagram(code, closed, codeCard)
+        FenceKind.Mermaid -> if (still) codeCard() else MermaidDiagram(code, closed, codeCard)
         FenceKind.Math -> if (closed) MathBlock(code, textStyle, LocalMarkdownColors.current.text, codeCard) else codeCard()
-        FenceKind.Artifact -> if (closed) ArtifactFenceCard(code, language) else codeCard()
+        FenceKind.Artifact -> if (closed && !still) ArtifactFenceCard(code, language) else codeCard()
         FenceKind.Code -> codeCard()
     }
 }
 
-/** A code block: language and a copy button on top, highlighted code below that scrolls sideways. */
+/** True while a reply is drawn into a picture to share (ReplyShare.kt): nothing there scrolls, plays or can be tapped. */
+// A local because it reaches the renderer's components, which take no parameters of ours.
+@Suppress("CompositionLocalAllowlist")
+internal val LocalStillPicture = staticCompositionLocalOf { false }
+
+/**
+ * A code block: language and a copy button on top, highlighted code below that scrolls sideways. In a still
+ * picture there is no button and long lines wrap.
+ */
 @Composable
 internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, streaming: Boolean = false) {
     val isDark = Locus.isDark
     val syntax = remember(language) { syntaxLanguageFor(language) }
+    val still = LocalStillPicture.current
     CodeSurface(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            // Without the button the label has no height of its own to sit in, so it gets some.
+            Row(Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.xs).then(if (still) Modifier.padding(top = Spacing.sm) else Modifier), verticalAlignment = Alignment.CenterVertically) {
                 SupportingText(
                     languageDisplayName(LocalResources.current, language),
                     modifier = Modifier.weight(1f),
                     style = LocusType.mono,
                 )
-                CopyCodeButton(code)
+                if (!still) CopyCodeButton(code)
             }
             // A theme switch re-highlights from scratch rather than briefly showing the old colours.
             key(isDark) {
                 val text = rememberHighlighted(code, syntax, isDark, streaming)
                 val scroll = rememberScrollState()
+                val padding = Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md)
                 Text(
                     text,
                     style = style,
                     color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // A long line fades at the edge it runs past, as a wide table does.
-                        .horizontalScrollEdges(scroll)
-                        .horizontalScroll(scroll)
-                        .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
+                    softWrap = still,
+                    // A long line fades at the edge it runs past, as a wide table does.
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (still) padding else Modifier.horizontalScrollEdges(scroll).horizontalScroll(scroll).then(padding),
+                    ),
                 )
             }
         }

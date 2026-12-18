@@ -9,11 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownTable
+import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
+import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.model.MarkdownDimens
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.horizontalScrollEdges
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
@@ -25,14 +29,28 @@ import kotlin.math.max
 /**
  * A Markdown table in a reply. One wider than the reply scrolls sideways, as the library's does, but here the scroll
  * is ours so it shows: the columns are sized so the last one in view is cut through its middle, and that edge fades
- * ([horizontalScrollEdges]). A table cut cleanly between two columns read as a table of two columns.
+ * ([horizontalScrollEdges]). A table cut cleanly between two columns read as a table of two columns. In a still
+ * picture ([LocalStillPicture]) the table fills the width and its cells wrap instead.
  */
 @Composable
 internal fun ChatTable(m: MarkdownComponentModel) {
     val columns = remember(m.node) { tableColumns(m.node) }
     val dimens = LocalMarkdownDimens.current
     BoxWithConstraints {
-        if (dimens.tableCellWidth * columns <= maxWidth) {
+        if (LocalStillPicture.current) {
+            // A picture can't scroll: the columns share the width, and their cells wrap rather than end in "…".
+            CompositionLocalProvider(LocalMarkdownDimens provides CellWidth(dimens, maxWidth / max(1, columns), cellPadding = Spacing.sm)) {
+                MarkdownTable(
+                    m.content, m.node, m.typography.text,
+                    headerBlock = { content, header, width, style ->
+                        MarkdownTableHeader(content, header, width, style, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip)
+                    },
+                    rowBlock = { content, row, width, style ->
+                        MarkdownTableRow(content, row, width, style, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip)
+                    },
+                )
+            }
+        } else if (dimens.tableCellWidth * columns <= maxWidth) {
             MarkdownTable(m.content, m.node, m.typography.text)
         } else {
             val cell = peekingCellWidth(maxWidth, dimens.tableCellWidth)
@@ -62,9 +80,10 @@ private const val PEEK_MIN = 0.3f
 private const val PEEK_MAX = 0.7f
 private const val PEEK_HALF = 0.5f
 
-/** The library's sizes with the table's cells [cellWidth] wide. */
-private class CellWidth(base: MarkdownDimens, private val cellWidth: Dp) : MarkdownDimens by base {
+/** The library's sizes with the table's cells [cellWidth] wide, and [cellPadding] around their text when given. */
+private class CellWidth(private val base: MarkdownDimens, private val cellWidth: Dp, private val cellPadding: Dp? = null) : MarkdownDimens by base {
     override val tableCellWidth: Dp get() = cellWidth
+    override val tableCellPadding: Dp get() = cellPadding ?: base.tableCellPadding
 }
 
 /** How many columns [table] has: its header's cells, as the library counts them. */
