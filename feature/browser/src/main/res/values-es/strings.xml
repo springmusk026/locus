@@ -47,6 +47,11 @@
     <string name="browser_tabs_close">Cerrar pestaña</string>
     <string name="browser_dialog_title">%1$s dice</string>
     <string name="browser_dialog_this_page">Esta página</string>
+    <string name="browser_dialog_title_embedded">Una página insertada en %1$s dice</string>
+    <string name="browser_dialog_title_embedded_unknown">Una página insertada dice</string>
+    <string name="browser_download_refused_no_write">No se guardó %1$s. El navegador de un chat solo guarda descargas mientras su agente puede modificar archivos. Para descargarlo tú, abre Espacio de trabajo y luego Navegador.</string>
+    <string name="browser_download_refused_too_big">No se guardó %1$s. Las descargas de más de %2$s no se guardan.</string>
+    <string name="browser_download_refused_limit">No se guardó %1$s. Este navegador inició demasiadas descargas; inténtalo de nuevo en unos minutos.</string>
     <string name="browser_dialog_ok">Aceptar</string>
     <string name="browser_dialog_answer">Responder</string>
     <string name="browser_clear_title">¿Borrar los datos de navegación?</string>

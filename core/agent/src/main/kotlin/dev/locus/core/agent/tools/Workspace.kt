@@ -185,6 +185,11 @@ class Workspace(
     private fun copyForBackup(file: File, payload: File) {
         if (file.isFile && file.absoluteFile.toPath().normalize().startsWith(canonicalBase.toPath())) {
             read(file, "copy") { input -> payload.outputStream().use { input.copyTo(it) } }
+            // Keep the mode, as FileTrees.copy did before: Undo and Restore put a script back with its executable bit.
+            // Only the mode is read here, never the content; a failure only loses the mode.
+            runCatching {
+                java.nio.file.Files.setPosixFilePermissions(payload.toPath(), java.nio.file.Files.getPosixFilePermissions(file.toPath()))
+            }
         } else {
             FileTrees.copy(file, payload, overwrite = true)
         }

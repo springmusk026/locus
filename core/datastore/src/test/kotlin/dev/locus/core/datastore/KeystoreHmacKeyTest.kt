@@ -75,6 +75,41 @@ class KeystoreHmacKeyTest {
     }
 
     @Test
+    fun `a key that keeps failing without saying why is replaced in the end`() {
+        // Below Android 13 a corrupted entry fails with an UnrecoverableKeyException that doesn't say it's permanent.
+        // Before #535 such a key was replaced once; kept for good, it left permissions restricted and connectors,
+        // skills and helpers unused in every later start.
+        val store = FakeKeystore()
+        val sealed = KeystoreHmacKey("k", store).mac(data)
+        var now = 0L
+        val key = KeystoreHmacKey("k", store) { now }
+        store.failReads += List(100) { java.security.UnrecoverableKeyException("Failed to obtain information about key") }
+        // For a while it's only unavailable: a busy Keystore must not cost the key.
+        repeat(3) { assertFailsWith<IntegrityKeyUnavailableException> { key.mac(data) } }
+        assertEquals(0, store.deleted)
+        now += 61_000
+        val replaced = key.mac(data)
+        assertEquals(1, store.deleted)
+        assertFalse(sealed.contentEquals(replaced))
+        assertFalse(key.createdThisRun())
+    }
+
+    @Test
+    fun `an answer in between starts the count again`() {
+        val store = FakeKeystore()
+        var now = 0L
+        val key = KeystoreHmacKey("k", store) { now }
+        key.mac(data)
+        store.failMacs += List(4) { java.security.UnrecoverableKeyException("busy") }
+        repeat(2) { assertFailsWith<IntegrityKeyUnavailableException> { key.mac(data) } }
+        key.mac(data)
+        now += 120_000
+        store.failMacs += List(2) { java.security.UnrecoverableKeyException("busy") }
+        assertFailsWith<IntegrityKeyUnavailableException> { key.mac(data) }
+        assertEquals(0, store.deleted)
+    }
+
+    @Test
     fun `a failure using a loaded key that isn't permanent keeps it too`() {
         val store = FakeKeystore()
         val key = KeystoreHmacKey("k", store)

@@ -626,9 +626,16 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun auditedDangling(conversationId: String, history: List<Message>): Map<String, ApprovalDecision> {
         // Paired by message: a call id an earlier step used and answered doesn't answer a later call with it (#521).
-        val dangling = dev.locus.core.model.ToolPairs.unanswered(history).map { it.second.id }.distinct()
+        val unanswered = dev.locus.core.model.ToolPairs.unanswered(history)
+        val dangling = unanswered.map { it.second.id }.distinct()
         if (dangling.isEmpty()) return emptyMap()
+        // The audit log is keyed by call id alone. An id that more than one step used (chats saved before ids were
+        // unique) has entries from each: only those from the unanswered call's own step on count, never an
+        // earlier step's, which would say a call that never started had run.
+        val reused = history.flatMap { m -> m.toolCalls.map { it.id } }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        val since = unanswered.filter { it.second.id in reused }.groupBy({ it.second.id }, { it.first.createdAt }).mapValues { (_, at) -> at.min() }
         return dangling.chunked(500).flatMap { ids -> audit.forCalls(conversationId, ids) }
+            .filter { e -> since[e.callId]?.let { e.startedAt >= it } ?: true }
             .mapNotNull { e -> ApprovalDecision.entries.firstOrNull { it.name == e.decision }?.let { e.callId to it } }
             .toMap()
     }
