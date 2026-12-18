@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -26,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -99,7 +97,11 @@ internal class LocalMcpForm {
          * stay out of saved state (#595): they come back from [values] (see [encodeValues]) when it holds one per row.
          */
         fun saver(values: MutableState<String>) = listSaver<LocalMcpForm, String>(
-            save = { f -> listOf(f.command, f.args) + f.env.map { it.first } },
+            save = { f ->
+                // The values go to memory at the same moment the names go to saved state, so the two always match.
+                values.value = encodeValues(f.env.map { it.second })
+                listOf(f.command, f.args) + f.env.map { it.first }
+            },
             restore = { saved ->
                 LocalMcpForm().apply {
                     command = saved[0]
@@ -137,11 +139,7 @@ internal class LocalMcpForm {
 @Composable
 internal fun rememberLocalMcpForm(): LocalMcpForm {
     val values = rememberTypedSecret("custom-mcp-env-values")
-    val form = rememberSaveable(saver = LocalMcpForm.saver(values)) { LocalMcpForm() }
-    LaunchedEffect(form) {
-        snapshotFlow { LocalMcpForm.encodeValues(form.env.map { it.second }) }.collect { values.value = it }
-    }
-    return form
+    return rememberSaveable(saver = LocalMcpForm.saver(values)) { LocalMcpForm() }
 }
 
 @Composable

@@ -190,7 +190,11 @@ internal fun ServiceTemplateSheet(
         onDismiss = onDismiss,
         action = stringResource(if (setup.adding) R.string.library_service_adding else R.string.library_action_add),
         actionEnabled = form.ready(template) && !busy,
-        onAction = { form.checked.url?.let { url -> localNetwork.run(url) { onAdd(form.address, form.username, form.key) } } },
+        onAction = {
+            // Read now: the typed key is gone once the sheet closes, which can be before the permission answer.
+            val (address, username, key) = Triple(form.address, form.username, form.key)
+            form.checked.url?.let { url -> localNetwork.run(url) { onAdd(address, username, key) } }
+        },
     ) {
         AddressField(form, template.hostHintText(res), localNetwork) { form.address = it; onEdited() }
         val auth = template.auth
@@ -210,7 +214,8 @@ internal fun ServiceTemplateSheet(
         )
         template.noteText(res)?.let { SupportingText(it) }
         TestButton(enabled = form.ready(template) && !busy, testing = setup.testing) {
-            form.checked.url?.let { url -> localNetwork.run(url) { onTest(form.address, form.username, form.key) } }
+            val (address, username, key) = Triple(form.address, form.username, form.key)
+            form.checked.url?.let { url -> localNetwork.run(url) { onTest(address, username, key) } }
         }
         ConnectionResult(setup)
         OperationsSummary(template)
@@ -336,7 +341,9 @@ internal fun HomeAssistantSheet(
         actionEnabled = ready,
         onAction = {
             val parsed = rules.parsed ?: return@LocusSheet
-            form.checked.url?.let { url -> localNetwork.run(url) { onAdd(form.address, full, form.key, parsed) } }
+            // Read now: the typed token is gone once the sheet closes, which can be before the permission answer.
+            val (address, key, wantsFull) = Triple(form.address, form.key, full)
+            form.checked.url?.let { url -> localNetwork.run(url) { onAdd(address, wantsFull, key, parsed) } }
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -354,7 +361,8 @@ internal fun HomeAssistantSheet(
             supportingText = stringResource(R.string.library_service_bearer_hint, template.scopesText(res)?.replaceFirstChar { it.uppercase() }.orEmpty()),
         )
         TestButton(enabled = form.checked.ok && form.key.isNotBlank() && !busy, testing = setup.testing) {
-            form.checked.url?.let { url -> localNetwork.run(url) { onTest(form.address, form.key) } }
+            val (address, key) = form.address to form.key
+            form.checked.url?.let { url -> localNetwork.run(url) { onTest(address, key) } }
         }
         ConnectionResult(setup)
         CardGroup {

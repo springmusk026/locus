@@ -541,7 +541,7 @@ internal fun lastRunProblem(task: ScheduledTask): UiText? = when (task.lastOutco
 internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksViewModel, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
     var saved by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
     // The access token being typed stays in memory only: [TaskDraftSaver] leaves it out (#595).
-    var token by rememberTypedSecret("task-ntfy-token:${editing.orEmpty()}", initial.token)
+    var token by rememberTypedSecret("task-ntfy-token:${editing.orEmpty()}:${initial.hashCode()}", initial.token)
     // Read when called, so two edits before the next frame both land.
     fun current() = saved.copy(token = token)
     fun update(d: TaskDraft) {

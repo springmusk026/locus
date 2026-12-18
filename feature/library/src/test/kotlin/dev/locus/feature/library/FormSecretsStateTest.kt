@@ -72,18 +72,21 @@ class FormSecretsStateTest {
             env.add("REGION" to "eu:west")
         }
         val saver = LocalMcpForm.saver(values)
-        assertFalse(secret in saver.saved(form).toString())
-        // Nothing in memory (the process died): the rows come back by name, their values empty.
-        val cold = saver.restored(form)!!
-        assertEquals("npx -y some-server", cold.command)
-        assertEquals("--port\n8080", cold.args)
-        assertEquals(listOf("API_KEY" to "", "REGION" to ""), cold.env.toList())
+        val saved = saver.saved(form)
+        assertFalse(secret in saved.toString())
+        // Saving puts the values in the state it was given (memory), one per row, beside the names it saves.
+        assertEquals(listOf(secret, "eu:west"), LocalMcpForm.decodeValues(values.value))
         // Values kept in memory (a rotation): they fill the rows again.
-        values.value = LocalMcpForm.encodeValues(form.env.map { it.second })
-        assertEquals(listOf("API_KEY" to secret, "REGION" to "eu:west"), saver.restored(form)!!.env.toList())
+        val back = saver.restore(saved!!)!!
+        assertEquals("npx -y some-server", back.command)
+        assertEquals("--port\n8080", back.args)
+        assertEquals(listOf("API_KEY" to secret, "REGION" to "eu:west"), back.env.toList())
+        // Nothing in memory (the process died): the rows come back by name, their values empty.
+        values.value = ""
+        assertEquals(listOf("API_KEY" to "", "REGION" to ""), saver.restore(saved)!!.env.toList())
         // Values that don't match the rows (one per row) are left out rather than put in the wrong row.
         values.value = LocalMcpForm.encodeValues(listOf(secret))
-        assertEquals(listOf("API_KEY" to "", "REGION" to ""), saver.restored(form)!!.env.toList())
+        assertEquals(listOf("API_KEY" to "", "REGION" to ""), saver.restore(saved)!!.env.toList())
     }
 
     @Test
