@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -214,7 +213,7 @@ internal fun UsageSheet(
 private fun ContextUsage(usage: ExternalUsage) {
     SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(compactCount(usage.used), style = MaterialTheme.typography.headlineMedium)
+        Text(compactCount(usage.used), style = LocusType.figure)
         if (usage.size > 0) {
             SupportingText(
                 stringResource(R.string.chat_tokens_of_window, compactCount(usage.size)),

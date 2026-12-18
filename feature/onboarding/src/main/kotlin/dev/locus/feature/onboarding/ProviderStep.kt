@@ -1,6 +1,5 @@
 package dev.locus.feature.onboarding
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +52,8 @@ import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
 import dev.locus.core.ui.providerName
+import dev.locus.core.designsystem.radioChoice
+import dev.locus.core.designsystem.RowRadio
 
 @Composable
 internal fun ColumnScope.ProviderStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
@@ -165,11 +165,11 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
             matches.forEachIndexed { i, m ->
                 if (i > 0) GroupDivider()
                 Row(
-                    Modifier.fillMaxWidth().clickable { viewModel.editProvider { it.copy(model = m.id, contextWindow = m.contextWindow) } }
+                    Modifier.fillMaxWidth().radioChoice(draft.model == m.id) { viewModel.editProvider { it.copy(model = m.id, contextWindow = m.contextWindow) } }
                         .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = draft.model == m.id, onClick = { viewModel.editProvider { it.copy(model = m.id, contextWindow = m.contextWindow) } })
+                    RowRadio(draft.model == m.id)
                     ModelLogo(m.id, Modifier.padding(end = Spacing.sm))
                     Column(Modifier.weight(1f)) {
                         Text(m.displayName, style = LocusType.rowSupporting)
@@ -220,9 +220,9 @@ private fun OnDevicePicker(state: OnboardingUiState, viewModel: OnboardingViewMo
         stringResource(R.string.onboarding_provider_device_note),
     )
     state.onDeviceModels.forEach { (m, modelState) ->
-        Column(Modifier.fillMaxWidth().clickable { viewModel.editProvider { it.copy(model = m.id) } }) {
+        Column(Modifier.fillMaxWidth().radioChoice(draft.model == m.id) { viewModel.editProvider { it.copy(model = m.id) } }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = draft.model == m.id, onClick = { viewModel.editProvider { it.copy(model = m.id) } })
+                RowRadio(draft.model == m.id)
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.onboarding_provider_device_model_size, m.name, m.sizeBytes / 1e9), style = LocusType.rowSupporting)
                     SupportingText(m.description)

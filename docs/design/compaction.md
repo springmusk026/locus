@@ -31,7 +31,7 @@ whenever usage was missing, and such chats never compacted until the server over
 
 The window and the threshold come from the same rule as before (`compactionSetup` in `AgentRunner.kt`):
 the provider's `contextWindow`, not on-device models, and not Anthropic models that compact on the
-server (they still get the overflow recovery below).
+server (both still get the overflow recovery below: on-device chats have a setup with no limit, #586).
 
 **Below a price step.** Some models charge more for every token of a request once the prompt passes a
 size: Claude Haiku 5.5 at 100,000 tokens (5x), GPT-5.x at 272,000 (models.dev `cost.tiers`). There the

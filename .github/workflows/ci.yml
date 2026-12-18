@@ -5,8 +5,8 @@ name: CI
 # `build` check. Draft PRs and docs-only PRs skip the Gradle jobs; `build` still reports. A PR runs only
 # the jobs its files need (screenshots for UI changes, release-r8 for app and build changes). Main is
 # not rebuilt on push (it gets the tree its PR was tested with); a nightly run on main is the safety net,
-# and it runs only when main changed since the night before. Actions minutes are limited: why each
-# choice, docs/design/ci.md.
+# and it runs only when main moved since the last successful nightly run. Actions minutes are limited:
+# why each choice, docs/design/ci.md.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -29,11 +29,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
+      actions: read # the last successful nightly run, for the schedule's "did main move" check
     outputs:
       code: ${{ steps.filter.outputs.code }}
       matrix: ${{ steps.filter.outputs.matrix }}
     steps:
+      # The repository's own Python checks (CONTRIBUTING.md): seconds on a runner that is already up,
+      # and they ran nowhere before. The tools' unit tests (the release guard, the dependency-scan gate),
+      # the changelog fragments a release folds in, and the translations.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python checks
+        run: |
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          python3 tools/changelog.py --check
+          python3 tools/i18n_check.py --strict
+
       - id: filter
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +68,8 @@ jobs:
           # enough, and its APK (runner's debug key) is kept for reproducible-build comparisons
           # (docs/FDROID.md). play: the Play build (-Plocus.store=play), which alone includes :store:play
           # and Google's in-app update library: its tests, and its bundle, checked to hold that library
-          # (docs/design/updates.md, "Play build"); run only when the Play code or the build changes.
+          # (docs/design/updates.md, "Play build"); on PRs only when the Play code, a manifest or the build
+          # changes, and every night.
           # robolectric: the job runs Robolectric tests.
           MATRIX='[
             {"name":"unit-tests","tasks":"unitTests :koverHtmlReportUnit :koverXmlReportUnit :koverVerifyUnit","ndk":false,"robolectric":true,"artifact":"coverage","artifact-path":"build/reports/kover/"},
@@ -65,20 +81,23 @@ jobs:
           ]'
           pick() { echo "matrix=$(jq -c --argjson want "$1" '{include: [.[] | select(.name as $n | $want | index($n))]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"; }
           if [ -z "$PR" ]; then
-            # The nightly run checks main only when main changed in the last day: a night with no merge
-            # would repeat the previous night's run on the same tree. Manual runs always run.
+            # The nightly run checks main only when main moved since the last successful nightly run: a
+            # night with no merge would repeat that run on the same tree. Compared by commit, not by a time
+            # window, so a merge landing just after a (delayed) run is still checked the next night. A night
+            # that failed (or never reached Gradle) is tried again the next night. Manual runs always run.
             if [ "$EVENT" = schedule ]; then
-              since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-              n=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=${GITHUB_REF_NAME}&since=$since&per_page=1" --jq length)
-              if [ "$n" = 0 ]; then
-                echo "No commits on main since $since: nothing to check tonight."
+              last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=success&branch=${GITHUB_REF_NAME}&per_page=20" \
+                --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].head_sha // \"\"")
+              if [ "$last" = "$GITHUB_SHA" ]; then
+                echo "main is still at $GITHUB_SHA, which the last successful nightly run checked: nothing to check tonight."
                 echo "code=false" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
+              echo "main moved: ${last:-no earlier nightly run} -> $GITHUB_SHA."
             fi
             echo "Not a pull request: run everything."
             echo "code=true" >> "$GITHUB_OUTPUT"
-            pick '["unit-tests","screenshots","lint","debug-apk","release-r8"]'
+            pick '["unit-tests","screenshots","lint","debug-apk","release-r8","play"]'
             exit 0
           fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > files.txt
@@ -105,9 +124,10 @@ jobs:
           if [ "$many" = yes ] || grep -qE "$setup|^app/|proguard|\.pro$|r8" files.txt; then
             jobs="$jobs,\"release-r8\""
           fi
-          # The Play build: its module, the update code it plugs into, the no-Play check, or build setup
-          # (which includes the dependency versions and verification metadata under gradle/).
-          if [ "$many" = yes ] || grep -qE "$setup|^store/|^core/data/src/main/kotlin/dev/locus/core/data/updates/|check_no_play_services" files.txt; then
+          # The Play build: its module, the update code it plugs into, the no-Play check, the Play-only
+          # source set (app/src/play/, its manifest), any manifest (merged into the Play bundle too), or
+          # build setup (which includes the dependency versions and verification metadata under gradle/).
+          if [ "$many" = yes ] || grep -qE "$setup|^store/|^core/data/src/main/kotlin/dev/locus/core/data/updates/|check_no_play_services|^app/src/play/|AndroidManifest\.xml$" files.txt; then
             jobs="$jobs,\"play\""
           fi
           pick "[$jobs]"
@@ -162,6 +182,21 @@ jobs:
 
       - name: Gradle
         run: ./gradlew ${{ matrix.tasks }}
+
+      # Room writes the current version's schema into core/database/schemas while compiling. An entity
+      # change without a version bump rewrites the committed file here (and SchemaIdentityTest fails);
+      # a bump without its new file committed leaves it untracked. Either way the commit doesn't hold the
+      # schema the app ships, so users on the old version would fail Room's integrity check.
+      - name: Committed Room schemas match the build
+        if: matrix.name == 'unit-tests'
+        run: |
+          changed=$(git status --porcelain -- core/database/schemas)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git diff -- core/database/schemas | head -100
+            echo "::error::core/database/schemas differs from the build. After an entity change, bump the version in LocusDatabase, add a migration and commit the new schema file (docs/TESTING.md, "Database schema")."
+            exit 1
+          fi
 
       # The GitHub APK (which F-Droid reproduces) must hold no Google Play or Play services code: only the
       # Play build (-Plocus.store=play) includes :store:play (docs/design/updates.md, "Play build"). Reads

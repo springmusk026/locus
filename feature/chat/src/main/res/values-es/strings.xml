@@ -571,8 +571,8 @@
         <item quantity="many">Tareas, %1$d programadas</item>
         <item quantity="other">Tareas, %1$d programadas</item>
     </plurals>
-    <string name="chat_home_files">Archivos</string>
-    <string name="chat_home_files_description">Archivos del espacio de trabajo y Linux</string>
+    <string name="chat_home_files">Espacio de trabajo</string>
+    <string name="chat_home_files_description">Espacio de trabajo, archivos y Linux</string>
     <string name="chat_home_activity">Actividad</string>
     <string name="chat_home_activity_description">Actividad, todo lo que hizo</string>
     <string name="chat_home_insights">Estadísticas</string>
@@ -1770,7 +1770,7 @@
     <string name="chat_rules_suspended_banner">Las reglas suspendidas no hacen nada. Abre cada una, léela y reanúdala si es tuya.</string>
     <string name="chat_rules_no_linux">Linux no está instalado, así que las reglas que ejecutan comandos están inactivas. Las reglas de bloqueo siguen aplicándose.</string>
     <string name="chat_rules_no_linux_short">Linux no está instalado: esta regla no se ejecutará hasta que lo esté.</string>
-    <string name="chat_rules_open_linux">Abrir Archivos</string>
+    <string name="chat_rules_open_linux">Abrir Espacio de trabajo</string>
     <string name="chat_rules_empty_title">Aún no hay reglas</string>
     <string name="chat_rules_empty_body">Ejecuta una comprobación después de que el agente edite archivos o antes de que termine, o bloquea comandos que nunca debe ejecutar. Los comandos solo se ejecutan en el Linux de este proyecto, nunca por la red.</string>
     <string name="chat_rules_trigger_after_edit">Tras una edición</string>
@@ -2122,7 +2122,7 @@
     <string name="agents_where_this_phone">Este teléfono</string>
     <string name="agents_where_on_machine">En %1$s</string>
     <string name="agents_linux_missing_title">Primero configura Linux</string>
-    <string name="agents_linux_missing_body">Los agentes del teléfono se ejecutan en el Linux de Locus. Configúralo en Archivos y luego instala aquí un agente.</string>
+    <string name="agents_linux_missing_body">Los agentes del teléfono se ejecutan en el Linux de Locus. Configúralo en Espacio de trabajo y luego instala aquí un agente.</string>
     <string name="agents_set_up_linux">Configurar Linux</string>
     <string name="agents_start_chat">Iniciar chat</string>
     <string name="agents_about">%1$s trabaja por su cuenta en un chat aquí: lee tu código, ejecuta comandos y edita archivos con sus propias herramientas, y tú respondes a sus preguntas.</string>

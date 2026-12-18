@@ -9,7 +9,7 @@
     <string name="onboarding_step_identity">Tu agente</string>
     <string name="onboarding_step_linux">Espacio</string>
     <string name="onboarding_step_ssh">Equipos</string>
-    <string name="onboarding_step_connectors">Conectores</string>
+    <string name="onboarding_step_connectors">Integraciones</string>
     <string name="onboarding_step_test">Prueba</string>
     <string name="onboarding_step_done">Listo</string>
     <string name="onboarding_screen_step_counter">Paso %1$d de %2$d</string>
@@ -209,7 +209,7 @@
     <string name="onboarding_ssh_fingerprint_label">Huella de la clave del host</string>
     <string name="onboarding_ssh_fingerprint_note">Comprueba que coincide con el servidor, p. ej. ejecutando allí ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub. Locus rechazará cualquier otra clave.</string>
     <string name="onboarding_ssh_trust_add">Confiar y agregar</string>
-    <string name="onboarding_connectors_title">Conectores</string>
+    <string name="onboarding_connectors_title">Integraciones</string>
     <string name="onboarding_connectors_body">Dale al agente búsqueda web y otros servicios con tus propias claves, o conecta un servidor MCP. Todo opcional.</string>
     <string name="onboarding_connectors_integrations_label">Integraciones</string>
     <string name="onboarding_connectors_connected">Conectado</string>
@@ -289,4 +289,5 @@
     <string name="onboarding_test_linux_exited">Terminó con el código %1$s</string>
     <string name="onboarding_connectors_ntfy_problem">Eso no es una URL de tema como https://ntfy.sh/tu-tema (opcionalmente seguida de un token tk_).</string>
     <string name="onboarding_connectors_email_problem">Eso no es una configuración de servidor de correo que Locus pueda leer.</string>
+    <string name="onboarding_screen_skip_for_now">Omitir por ahora</string>
 </resources>

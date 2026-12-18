@@ -68,6 +68,18 @@ class BrowserSessions(
     /** Downloads write into the workspace: only for a session whose latest run could write. Unknown: no. */
     @Synchronized fun downloadsAllowed(key: String): Boolean = entries[key]?.readOnly == false
 
+    /**
+     * Why a download in session [key] isn't saved, in words for the model, or null when it may be. The
+     * user's own browsing ([userOwned]: Workspace → Browser, no chat and no agent behind it) saves what
+     * the user downloads (#572); a chat's browser follows its latest run's policy.
+     */
+    @Synchronized fun downloadRefusal(key: String, userOwned: Boolean): String? = when {
+        userOwned -> null
+        entries[key]?.readOnly == true -> "this chat's run is read-only"
+        entries[key]?.readOnly == null -> "no run of this chat that may change files has used the browser yet"
+        else -> null
+    }
+
     // ---- Refs ---------------------------------------------------------------------------------------
 
     /** The model was just shown a snapshot of document [doc] in tab [tabId]: its refs belong there. */

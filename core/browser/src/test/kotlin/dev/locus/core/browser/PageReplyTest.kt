@@ -94,5 +94,20 @@ class PageReplyTest {
         assertTrue("L.seal(r)" in script)
     }
 
+    @Test
+    fun aGuardedCallRunsOnlyWhereTheHelperIsAndSaysWhenItIsMissing() {
+        val script = PageReply.guarded("__locus.settled()")
+        // The call itself, sealed, when the page has this helper version.
+        assertTrue(PageReply.wrap("__locus.settled()") in script)
+        assertTrue("window.__locus.v===${PageReply.HELPER_VERSION}" in script)
+        // Otherwise the cheap answer the caller resends with the fallback copy for: not the 80 KB helper.
+        assertTrue(script.endsWith(":${PageReply.HELPER_MISSING})"))
+        assertTrue(script.length < 400)
+        // The version is the one the helper declares, or every call would pay for the resend.
+        val source = java.io.File("src/main/assets/locus-agent.js").readText()
+        assertTrue("v: ${PageReply.HELPER_VERSION}, " in source)
+        assertTrue("window.__locus.v === ${PageReply.HELPER_VERSION}) return;" in source)
+    }
+
     private fun assertNotNull(value: Any?) = kotlin.test.assertNotNull(value)
 }
