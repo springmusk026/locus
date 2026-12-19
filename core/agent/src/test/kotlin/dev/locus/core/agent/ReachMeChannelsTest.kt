@@ -182,4 +182,23 @@ class ReachMeChannelsTest {
         assertFalse(secret in result)
         assertFalse(token in result)
     }
+
+    @Test
+    fun `only sends to the channels named, and names each outcome by the shared constants`() = runTest {
+        val secrets = SecretResolver {
+            when (it) {
+                "integration-ntfy" -> "https://ntfy.sh/my_topic-1"
+                "integration-gotify" -> "https://push.example.com $token"
+                "integration-webhook" -> "https://h.example.com/x $secret"
+                else -> null
+            }
+        }
+        val outcomes = ReachMe.send(client(), secrets, "T", "hi", only = setOf(ReachMe.GOTIFY))
+        assertEquals(listOf(ReachMe.Outcome(ReachMe.GOTIFY, null)), outcomes)
+        assertEquals(listOf("push.example.com"), seen.map { it.url.host })
+        // A channel named but not set up sends nothing: the outbox reads that as the channel removed.
+        assertEquals(emptyList(), ReachMe.send(client(), secrets, "T", "hi", only = setOf(ReachMe.TELEGRAM)))
+        // Null is every configured channel, as before.
+        assertEquals(listOf(ReachMe.NTFY, ReachMe.GOTIFY, ReachMe.WEBHOOK), ReachMe.send(client(), secrets, "T", "hi").map { it.channel })
+    }
 }

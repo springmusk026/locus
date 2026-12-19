@@ -23,6 +23,8 @@ import dev.locus.core.database.ProjectDao
 import dev.locus.core.database.ProjectEntity
 import dev.locus.core.database.ProposalDao
 import dev.locus.core.database.ProposalEntity
+import dev.locus.core.database.ReachMeOutboxDao
+import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.database.RunChatRow
 import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.database.ScheduledTaskEntity
@@ -66,6 +68,7 @@ class FakeDatabase {
         val triggerEvents: List<TriggerEventEntity> = emptyList(),
         val proposals: Map<String, ProposalEntity> = emptyMap(),
         val externalChats: Map<String, ExternalAgentChatEntity> = emptyMap(),
+        val outbox: Map<String, ReachMeOutboxEntity> = emptyMap(),
     )
 
     private val tables = MutableStateFlow(Tables())
@@ -610,6 +613,47 @@ class FakeDatabase {
             val running = tables.value.proposals.values.filter { it.status == "RUNNING" }
             tables.value = tables.value.copy(proposals = tables.value.proposals + running.associate { it.id to it.copy(status = "INTERRUPTED", outcome = outcome) })
             running.size
+        }
+    }
+
+    /** The reach-me outbox's rows, oldest first, for assertions. */
+    val outboxRows: List<ReachMeOutboxEntity> get() = tables.value.outbox.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
+
+    val reachMeOutboxDao: ReachMeOutboxDao = object : ReachMeOutboxDao {
+        private fun oldestFirst(rows: Collection<ReachMeOutboxEntity>) = rows.sortedWith(compareBy({ it.createdAt }, { it.id }))
+        override suspend fun insert(rows: List<ReachMeOutboxEntity>) = write { t ->
+            check(rows.none { it.id in t.outbox }) { "UNIQUE constraint failed" }
+            t.copy(outbox = t.outbox + rows.associateBy { it.id })
+        }
+        override suspend fun update(rows: List<ReachMeOutboxEntity>) = write { t ->
+            t.copy(outbox = t.outbox + rows.filter { it.id in t.outbox }.associateBy { it.id })
+        }
+        override suspend fun due(now: Long, staleBefore: Long) = oldestFirst(
+            tables.value.outbox.values.filter {
+                (it.state == ReachMeOutboxEntity.QUEUED && it.nextAttemptAt <= now) || (it.state == ReachMeOutboxEntity.SENDING && it.updatedAt <= staleBefore)
+            },
+        )
+        override suspend fun nextDue(staleAfter: Long) = tables.value.outbox.values.mapNotNull {
+            when (it.state) {
+                ReachMeOutboxEntity.QUEUED -> it.nextAttemptAt
+                ReachMeOutboxEntity.SENDING -> it.updatedAt + staleAfter
+                else -> null
+            }
+        }.minOrNull()
+        override suspend fun forTask(taskId: String) = oldestFirst(tables.value.outbox.values.filter { it.taskId == taskId })
+        override fun observeAll() = select { t -> oldestFirst(t.outbox.values) }
+        override suspend fun deleteForTask(taskId: String) = write { t -> t.copy(outbox = t.outbox.filterValues { it.taskId != taskId }) }
+        override suspend fun prune(deliveredBefore: Long, gaveUpBefore: Long): Int = synchronized(this@FakeDatabase) {
+            val gone = tables.value.outbox.values.filter {
+                (it.state == ReachMeOutboxEntity.DELIVERED && it.updatedAt < deliveredBefore) || (it.state == ReachMeOutboxEntity.GAVE_UP && it.updatedAt < gaveUpBefore)
+            }.map { it.id }.toSet()
+            tables.value = tables.value.copy(outbox = tables.value.outbox - gone)
+            gone.size
+        }
+        override suspend fun taskForChat(conversationId: String): String? {
+            val t = tables.value
+            return t.conversations[conversationId]?.runOfTaskId
+                ?: t.tasks.values.firstOrNull { it.lastConversationId == conversationId || it.runConversationId == conversationId }?.id
         }
     }
 

@@ -3,6 +3,9 @@ package dev.locus.core.data.tasks
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.workflow.WorkflowRender
+import dev.locus.core.data.outbox.DeliveryStatus
+import dev.locus.core.data.outbox.ReachMeOutbox
+import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.data.tasks.triggers.IncomingEvent
 import dev.locus.core.data.tasks.triggers.TestEvents
 import dev.locus.core.data.tasks.triggers.TriggerEngine
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -43,10 +47,12 @@ class TaskRepository(
     private val slots: DailySlots = DailySlots { null },
     /** Result notifications to take down once seen; none in tests that don't look. */
     private val notices: TaskResultNotices = TaskResultNotices {},
+    /** Where results a reach-me channel didn't take wait to be sent again; none in tests that don't send them. */
+    private val outbox: ReachMeOutbox? = null,
 ) {
     @Inject
-    constructor(@ApplicationContext context: Context, dao: ScheduledTaskDao, eventDao: TriggerEventDao, vault: SecretStore) :
-        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context), AndroidTaskResultNotices(context))
+    constructor(@ApplicationContext context: Context, dao: ScheduledTaskDao, eventDao: TriggerEventDao, vault: SecretStore, outbox: ReachMeOutbox) :
+        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context), AndroidTaskResultNotices(context), outbox)
 
     /**
      * Bumped each time a task is scheduled: a time of day lives beside the table ([DailySlots]), so a change to
@@ -205,7 +211,33 @@ class TaskRepository(
         work.cancel(id, runs = true)
         work.unwatch(id)
         setToken(id, "")
+        // Its results waiting for a reach-me channel go with it.
+        outbox?.forget(id)
     }
+
+    /**
+     * Sends a run's result to the user's reach-me channels (ntfy, Telegram, Gotify, Matrix, a webhook): to all of them
+     * now, as before, and again later to each one that failed (docs/design/reach-me-channels.md, "Outbox"). The task is
+     * the one run chat [conversationId] belongs to; its run was recorded just before. Never throws but for a stop.
+     */
+    suspend fun deliver(conversationId: String, title: String, message: String) {
+        val outbox = outbox ?: return
+        val taskId = try {
+            outbox.taskForChat(conversationId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
+            // Sent all the same, as before; only a retry needs the task.
+            null
+        }
+        outbox.deliver(taskId, conversationId, title, message)
+    }
+
+    /** Each task's results that didn't reach a channel at first, by task id, as they change. */
+    fun deliveries(): Flow<Map<String, DeliveryStatus>> = outbox?.statuses() ?: flowOf(emptyMap())
+
+    /** Sends [taskId]'s waiting or given-up results now (Retry in Tasks). */
+    suspend fun retryDelivery(taskId: String): RetryResult = outbox?.retryNow(taskId) ?: RetryResult.Nothing
 
     /**
      * Runs [id] now. [fromApp] names another app that asked for it through the automation intents
