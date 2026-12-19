@@ -29,8 +29,11 @@ import javax.inject.Singleton
  * Run-chat retention (docs/design/scheduled-runs.md, "Run chats"): a task keeps its newest
  * [dev.locus.core.model.ScheduledTask.keepRuns] run chats the user never touched and the rest are deleted
  * ([ChatDeleter.deleteRunChats]). A chat the user touched (replied in, pinned, renamed, locked, left a draft in) or
- * that waits for them (an approval, a question, a proposal in Needs you) is never deleted and isn't counted; a chat
- * a run writes to now, or one on screen, is never deleted.
+ * that waits for them is never deleted and isn't counted. That is an approval, a question, any proposal Needs you still
+ * shows (not dismissed, not DONE or DECLINED: also a failed, interrupted or stale one, which goes with its chat). A
+ * chat a run writes to now, one on screen, and the chat any task points at as its last result (`lastConversationId`:
+ * an unread result a later no-news run didn't replace, "Open last run") are never deleted either, but count as one of
+ * the newest.
  *
  * After each run ([pruneSoon], on the app's scope: never inside the worker, whose stop must find its marker as the run
  * left it) and once at start-up ([pruneAll]). One prune at a time ([lock]).
