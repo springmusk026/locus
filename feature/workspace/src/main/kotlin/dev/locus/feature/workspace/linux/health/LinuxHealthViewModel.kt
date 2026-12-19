@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dev.locus.core.data.linux.MeteredDownload
+import dev.locus.core.data.linux.MeteredGate
+import dev.locus.core.data.network.NetworkMetering
 import javax.inject.Inject
 
 /** What the health screen loads; replaced in tests. */
@@ -76,10 +79,18 @@ class LinuxHealthViewModel(
     private val source: LinuxHealthSource,
     /** Where the Linux install notice's acceptance is kept ([dev.locus.core.data.linux.LinuxConsentGate]). */
     settings: dev.locus.core.data.repository.SettingsRepository,
+    /** Whether the network costs per byte, asked before Reinstall downloads. */
+    metering: NetworkMetering = NetworkMetering.Unmetered,
     private val closeTerminals: () -> Unit,
 ) : ViewModel() {
 
-    @Inject constructor(linux: LinuxEnvironment, setup: LinuxSetup, settings: dev.locus.core.data.repository.SettingsRepository, terminals: TerminalSessions) : this(
+    @Inject constructor(
+        linux: LinuxEnvironment,
+        setup: LinuxSetup,
+        settings: dev.locus.core.data.repository.SettingsRepository,
+        terminals: TerminalSessions,
+        metering: NetworkMetering,
+    ) : this(
         linux,
         setup,
         object : LinuxHealthSource {
@@ -89,8 +100,12 @@ class LinuxHealthViewModel(
             override suspend fun cleanCaches() = probe.cleanCaches()
         },
         settings,
+        metering,
         { terminals.closeAll() },
     )
+
+    /** On a metered connection, the question before Reinstall downloads Linux and the packages again. */
+    val metered = MeteredGate(metering)
 
     /** Reinstall downloads Linux again, so it asks through the install notice first (docs/design/linux-setup.md, "Consent"). */
     val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
@@ -207,9 +222,16 @@ class LinuxHealthViewModel(
      */
     fun reinstall() {
         val packages = setup.state.value.installedPackages
-        consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
-            closeTerminals()
-            setup.install(packages, reinstall = true)
+        val kind = if (linux.updateAvailable) MeteredDownload.Kind.Update else MeteredDownload.Kind.Reinstall
+        viewModelScope.launch {
+            // What comes back is read only when the question needs it; it's Linux's own files, so quick.
+            val preview = if (metered.isMetered()) runCatchingCancellable { setup.previewUpdate() }.getOrNull() else null
+            metered.run(MeteredDownload(kind, preview?.packages?.size ?: packages.sumOf { it.apk.size }, preview?.agents?.size ?: 0)) {
+                consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
+                    closeTerminals()
+                    setup.install(packages, reinstall = true)
+                }
+            }
         }
     }
 
