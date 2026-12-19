@@ -63,7 +63,7 @@ class ChatImporterTest {
         val g = TestGraph(backgroundScope)
         val importer = ChatImporter(g.conversations)
         val scan = importer.scan(listOf(gpt, claude))
-        val result = importer.import(listOf(gpt, claude), scan.plan().ids, ImportTexts(notImported = { names, images -> "NOT: ${names.joinToString()} +$images" }))
+        val result = importer.import(listOf(gpt, claude), scan.plan().ids, ImportTexts(notImported = { names, images, files -> "NOT: ${names.joinToString()} +$images" + " F$files".takeIf { files > 0 }.orEmpty() }))
         assertEquals(ImportResult(imported = 4, updated = 0, failed = 0), result)
 
         val chat = assertNotNull(g.conversations.get(kyotoId))

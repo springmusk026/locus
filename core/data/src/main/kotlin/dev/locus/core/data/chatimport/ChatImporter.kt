@@ -18,9 +18,10 @@ class ImportTexts(
     val untitled: String = "Imported chat",
     /** Heads an attachment's extracted text: "Attached: notes.txt". */
     val attached: (name: String) -> String = { "Attached: $it" },
-    /** The line under a message whose files weren't imported: "Not imported: a.pdf, 2 images". */
-    val notImported: (names: List<String>, images: Int) -> String = { names, images ->
-        "Not imported: " + (names + listOfNotNull(images.takeIf { it > 0 }?.let { "$it image(s)" })).joinToString(", ")
+    /** The line under a message whose files weren't imported: "Not imported: a.pdf, 2 images, 1 file". */
+    val notImported: (names: List<String>, images: Int, files: Int) -> String = { names, images, files ->
+        val counts = listOfNotNull(images.takeIf { it > 0 }?.let { "$it image(s)" }, files.takeIf { it > 0 }?.let { "$it file(s)" })
+        "Not imported: " + (names + counts).joinToString(", ")
     },
 )
 
@@ -104,7 +105,7 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
                     val c = entry.chat
                     chats += ScanChat(
                         ImportedChats.chatId(c.source, c.sourceId), c.source, c.createdAt, c.updatedAt,
-                        notImported = c.notImported.size + c.imagesNotImported,
+                        notImported = c.notImported.size + c.imagesNotImported + c.filesNotImported,
                         unknownParts = c.unknownParts,
                     )
                     if (chats.size % PROGRESS_EVERY == 0) onProgress(ImportProgress(bytes, total, chats.size))
@@ -164,7 +165,11 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
                 ids[m.nodeId] = mid
             }
             val messages = chat.messages.map { m ->
-                val note = if (m.notImported.isNotEmpty() || m.imagesNotImported > 0) texts.notImported(m.notImported, m.imagesNotImported) else null
+                val note = if (m.notImported.isNotEmpty() || m.imagesNotImported > 0 || m.filesNotImported > 0) {
+                    texts.notImported(m.notImported, m.imagesNotImported, m.filesNotImported)
+                } else {
+                    null
+                }
                 val text = listOfNotNull(m.text.takeIf { it.isNotBlank() }, note).joinToString("\n\n")
                 Message(ids.getValue(m.nodeId), id, m.role, listOf(Part.Text(text)), m.createdAt)
                     .toEntity(parentId = m.parentNodeId?.let(ids::get), copiedFrom = ImportedChats.sourceRef(chat.source, m.nodeId))

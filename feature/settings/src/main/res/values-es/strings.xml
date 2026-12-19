@@ -1495,6 +1495,11 @@
         <item quantity="many">%1$d imágenes</item>
         <item quantity="other">%1$d imágenes</item>
     </plurals>
+    <plurals name="settings_import_unnamed_files">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
     <plurals name="settings_import_reading_found">
         <item quantity="one">%1$s chat encontrado hasta ahora</item>
         <item quantity="many">%1$s chats encontrados hasta ahora</item>
