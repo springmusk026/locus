@@ -202,11 +202,27 @@ class TestGraph(
     val memorySuggest by lazy { dev.locus.core.data.repository.MemorySuggestRepository(home, helper, settingsRepository, conversations, memoryTidy, io) }
     /** WorkManager for tasks, in memory. */
     val taskWork = FakeTaskWork()
+
+    /** The reach-me outbox's worker, recorded instead of scheduled. */
+    val outboxWork = FakeOutboxWork()
+
+    /** Whether the outbox finds the phone online (a Retry sends now) or not (it waits for the network). */
+    @Volatile var online: Boolean = true
+
+    /** The reach-me outbox's clock; tests move it to make a queued result due. */
+    @Volatile var outboxClock: () -> Long = System::currentTimeMillis
+
+    /** Results a reach-me channel didn't take, sent again (docs/design/reach-me-channels.md, "Outbox"), over [http]. */
+    val outbox = dev.locus.core.data.outbox.ReachMeOutbox(
+        database.reachMeOutboxDao, database.scheduledTaskDao, httpClient, secretResolver, secrets::valuesForScrubbing, outboxWork,
+        clock = { outboxClock() }, online = { online },
+    )
     val tasks = TaskRepository(
         database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets,
         // The time of day the fake was asked for, as the real one records it.
         DailySlots { id -> taskWork.timesOfDay[id]?.let { DailySlot(it, null) } },
         dev.locus.core.data.tasks.TaskResultNotices { taskWork.resultsSeen += it },
+        outbox,
     )
 
     /** remind_me's alarms and notifications, recorded instead of set (docs/design/phone-integrations.md). */

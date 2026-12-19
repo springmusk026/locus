@@ -61,7 +61,7 @@ class TriggerRunTest {
             if (request.url.host == "llm.test") respond(ScriptedProvider.text("Backup failed on homelab: disk full."), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else respond("", HttpStatusCode.NotFound)
         }
-        val f = Fixture(g, ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets))
+        val f = Fixture(g, ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets))
         f.now = noon
         g.tasks.clock = { f.now }
         g.tasks.triggers.clock = { f.now }
@@ -166,7 +166,7 @@ class TriggerRunTest {
                     throw java.io.IOException("vault file unreadable")
             },
         )
-        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, unreadable)
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, unreadable)
         run.clock = { f.now }
         val id = g.tasks.create("Backups", "Tell me.", 60, trigger = trigger)
         val eventId = g.tasks.triggers.deliver(id, listOf(ntfy("a", "backup failed"))).eventId!!

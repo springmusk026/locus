@@ -193,6 +193,7 @@ Readers accept 10,000 to 10,000,000 iterations, so a crafted header can't stall 
 6. **Apply.**
    - The vault (if included) is staged as `staged/vault.enc` by `SecretStore.writeVaultFile`: the vault's own file format (the same Tink keyset and the same associated data, the file name `secrets.enc`), read back once to check. The current vault isn't touched; the staged one is swapped in with everything else. (Until this was fixed the vault was written straight away, before the restart, so a restore that then rolled back had already replaced the keys.)
    - On the staged database, waiting proposals are retired (docs/design/needs-you.md, "Backups") and each event trigger starts over from now (`RestoredTriggers`, #537): ntfy's cursor becomes the restore's time, the mailbox takes its newest message as the starting point at its next check, and the calendar skips entries due before the restore (`TriggerState.notBefore`). The backup's cursors are where the tasks stood when it was made; kept, the first check would run every message and mail handled since then again. A backup from before triggers has no such columns and is left byte for byte.
+   - The staged database's reach-me outbox is emptied (`RestoredOutbox`; reach-me-channels.md, "Outbox"): results waiting on the phone the backup came from aren't sent, late or twice, from this one. A backup from before the outbox has no such table and is left byte for byte.
    - `noBackupFilesDir/restore-reschedule` is written, scheduled-task work is cancelled, a `CONFIRMED` marker is written, and the app restarts (`Intent.makeRestartActivityTask` and process exit). If anything here fails, the staged vault is deleted and the tasks are scheduled again straight away.
    - On the next start, `LocusApplication.attachBaseContext` calls `PendingRestore.apply()` before any ContentProvider, Room or DataStore opens the files. The swap is all-or-nothing; see "Applying a restore" below.
    - A stage without `CONFIRMED` is a cancelled preview and is deleted (so is a `READY` stage left by 0.1.2–0.1.3, which could never apply it and may be long out of date).
@@ -269,7 +270,7 @@ Errors (as opposed to exceptions) aren't caught by `PendingRestore`: they're tre
 - a newer schema is refused and an older one accepted; a newer format is refused; a newer content version is refused (`BackupError.NewerContent`) even with a current database; the manifest must match the database;
 - unsafe zip paths, and an unconfirmed stage that is discarded.
 
-`RestoredTriggersTest.kt` restarts ntfy, mail and calendar triggers in a real staged database and leaves one from before triggers byte for byte.
+`RestoredTriggersTest.kt` restarts ntfy, mail and calendar triggers in a real staged database and leaves one from before triggers byte for byte. `RestoredOutboxTest.kt` empties a staged outbox and leaves a backup from before it byte for byte.
 
 **Scratch.** A backup's `VACUUM INTO` snapshot is plaintext, in `cacheDir/backup-<n>`, deleted when the backup ends. One a process death left behind is deleted at the next start, and before each backup (only folders older than the running process, so a backup in progress keeps its own).
 

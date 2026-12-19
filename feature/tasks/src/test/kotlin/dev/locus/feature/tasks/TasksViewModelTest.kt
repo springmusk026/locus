@@ -13,6 +13,8 @@ import dev.locus.core.testing.FakeCalendarReader
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -359,6 +361,64 @@ class TasksViewModelTest {
     @Test
     fun `a template's first run waits for its time of day`() {
         assertEquals(9 * 3_600_000L, delayUntil(7 * 60, java.time.ZonedDateTime.of(2026, 11, 5, 22, 0, 0, 0, java.time.ZoneOffset.UTC)))
+    }
+
+    /** A task whose last result ntfy refused, so it waits in the outbox; [ok] says whether ntfy answers now. */
+    private suspend fun TestGraph.undelivered(ok: () -> Boolean): String {
+        secrets.put(
+            dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret),
+            "https://ntfy.example/results_4f9a",
+        )
+        val id = tasks.create("Weather", "Will it rain?", 60)
+        tasks.recordRun(id, "chat-1", "Rain after 3 pm.", TaskRunOutcome.DONE)
+        var first = true
+        http = {
+            val status = if (!first && ok()) HttpStatusCode.OK else HttpStatusCode.BadGateway
+            first = false
+            respond("", status)
+        }
+        tasks.deliver("chat-1", "Weather", "Rain after 3 pm.")
+        return id
+    }
+
+    @Test
+    fun `retry of an undelivered result says it was delivered, still failed, or waits for the network`() = runTest {
+        try {
+            val g = graph()
+            var ok = true
+            val id = g.undelivered { ok }
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val waiting = ready(vm).tasks.single().delivery!!
+            assertEquals(dev.locus.core.data.outbox.DeliveryState.QUEUED, waiting.state)
+            assertEquals(listOf("ntfy"), waiting.channels)
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+
+            // Offline: nothing is sent, the outbox waits for the network.
+            g.online = false
+            vm.retryDelivery(id).join()
+            advanceUntilIdle()
+            assertEquals(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Offline), events.last())
+
+            // Online, ntfy still refusing: it says why.
+            g.online = true
+            ok = false
+            vm.retryDelivery(id).join()
+            advanceUntilIdle()
+            val failed = events.last() as TaskEvent.DeliveryRetried
+            assertIs<dev.locus.core.data.outbox.RetryResult.Failed>(failed.result)
+            assertEquals(Tone.Critical, deliveryRetryMessage(failed).second)
+
+            ok = true
+            vm.retryDelivery(id).join()
+            advanceUntilIdle()
+            assertEquals(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Delivered), events.last())
+            assertEquals(dev.locus.core.data.outbox.DeliveryState.DELIVERED, ready(vm).tasks.single().delivery?.state)
+            assertEquals(3, events.size)
+        } finally {
+            host.clear()
+        }
     }
 
     private fun CoroutineScope.launchCollect(vm: TasksViewModel, into: MutableList<TaskEvent>) =

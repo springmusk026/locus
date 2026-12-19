@@ -396,4 +396,28 @@
         <item quantity="other">%1$s (+%2$d more)</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
+    <!-- Reach-me delivery: a task result the user's channels (ntfy, Telegram…) didn't take at first. %1$s in the lines below is one or more channel names. -->
+    <string name="tasks_delivery_line_queued">Not delivered · Retry at %1$s</string>
+    <string name="tasks_delivery_line_sending">Sending to %1$s…</string>
+    <string name="tasks_delivery_line_gave_up">Not delivered · Gave up</string>
+    <string name="tasks_delivery_label">Result delivery</string>
+    <string name="tasks_delivery_title_queued">Not delivered to %1$s</string>
+    <plurals name="tasks_delivery_title_gave_up">
+        <item quantity="one">Couldn\'t deliver to %1$s after %2$d try. Locus stopped trying.</item>
+        <item quantity="other">Couldn\'t deliver to %1$s after %2$d tries. Locus stopped trying.</item>
+    </plurals>
+    <string name="tasks_delivery_title_delivered">Delivered to %1$s after retrying</string>
+    <string name="tasks_delivery_next">Locus tries again at %1$s, when the phone is online.</string>
+    <string name="tasks_delivery_channels_two">%1$s and %2$s</string>
+    <plurals name="tasks_delivery_channels_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="tasks_row_action_retry_delivery">Retry delivery</string>
+    <string name="tasks_row_action_sending">Sending…</string>
+    <string name="tasks_delivery_retry_delivered">“%1$s” delivered.</string>
+    <string name="tasks_delivery_retry_failed">Still not delivered: %1$s</string>
+    <string name="tasks_delivery_retry_offline">You\'re offline. It sends when you\'re back online.</string>
+    <string name="tasks_delivery_retry_nothing">Nothing is waiting to be sent.</string>
+    <string name="tasks_failure_retry_delivery">Couldn\'t retry the delivery.</string>
 </resources>

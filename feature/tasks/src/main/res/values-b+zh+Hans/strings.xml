@@ -346,4 +346,26 @@
         <item quantity="other">%1$s（另有 %2$d 个）</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s…%2$s</string>
+    <!-- Reach-me delivery: a task result the user's channels (ntfy, Telegram…) didn't take at first. %1$s in the lines below is one or more channel names. -->
+    <string name="tasks_delivery_line_queued">未送达 · 将于 %1$s 重试</string>
+    <string name="tasks_delivery_line_sending">正在发送到 %1$s…</string>
+    <string name="tasks_delivery_line_gave_up">未送达 · 已停止重试</string>
+    <string name="tasks_delivery_label">结果推送</string>
+    <string name="tasks_delivery_title_queued">未能送达 %1$s</string>
+    <plurals name="tasks_delivery_title_gave_up">
+        <item quantity="other">尝试 %2$d 次后仍无法送达 %1$s。Locus 已停止重试。</item>
+    </plurals>
+    <string name="tasks_delivery_title_delivered">重试后已送达 %1$s</string>
+    <string name="tasks_delivery_next">Locus 将于 %1$s 在手机联网时再试。</string>
+    <string name="tasks_delivery_channels_two">%1$s 和 %2$s</string>
+    <plurals name="tasks_delivery_channels_more">
+        <item quantity="other">%1$s 及另外 %2$d 个渠道</item>
+    </plurals>
+    <string name="tasks_row_action_retry_delivery">重试推送</string>
+    <string name="tasks_row_action_sending">正在发送…</string>
+    <string name="tasks_delivery_retry_delivered">“%1$s”已送达。</string>
+    <string name="tasks_delivery_retry_failed">仍未送达：%1$s</string>
+    <string name="tasks_delivery_retry_offline">你目前处于离线状态。恢复联网后会自动发送。</string>
+    <string name="tasks_delivery_retry_nothing">没有待发送的内容。</string>
+    <string name="tasks_failure_retry_delivery">无法重试推送。</string>
 </resources>

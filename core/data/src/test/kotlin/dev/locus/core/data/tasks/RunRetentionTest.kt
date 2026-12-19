@@ -47,7 +47,7 @@ class RunRetentionTest {
 
         /** The chats "on screen". */
         @Volatile var shown: Set<String> = emptySet()
-        val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secretResolver, graph.httpClient, graph.secrets, retention)
+        val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secrets, retention)
 
         private var stamp = 0L
 

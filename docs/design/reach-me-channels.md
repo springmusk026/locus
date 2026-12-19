@@ -6,7 +6,7 @@ Code:
 - `core/agent/.../integrations/ReachMe.kt` (`ReachMe.send`, `notify_me`), `Gotify.kt`, `Matrix.kt`, `Webhook.kt`, `Ntfy.kt`, `Telegram.kt`.
 - `core/data/.../integrations/ReachMeSetup.kt` (check, test, save, remove for Gotify, Matrix and the webhook).
 - `core/ui/.../ReachMeSheet.kt` (and `MatrixSheet.kt`, which it opens for Matrix), shown from Settings → Integrations (`IntegrationsSettings`) and onboarding's Connectors step (`SetupSteps`).
-- Scheduled task results: `core/data/.../tasks/ScheduledRun.kt` calls `ReachMe.send`.
+- Scheduled task results: `core/data/.../tasks/ScheduledRun.kt` calls `TaskRepository.deliver`, which sends through the outbox (`core/data/.../outbox/ReachMeOutbox.kt`, see [Outbox](#outbox)).
 
 Tests: `ReachMeChannelsTest` and `MatrixTest` (core/agent), `ReachMeSetupTest` (core/data), `SettingsViewModelTest` (the Matrix sheet's actions), `TelegramTest`, `CatalogTextTest`, `IntegrationIconsTest`. Renders: `gotify-sheet`, `gotify-sheet-saved`, `gotify-sheet-lan-error`, `gotify-sheet-bad-address`, `webhook-sheet`, `webhook-sheet-saved`, `webhook-sheet-unsigned`, `matrix-sheet`, `matrix-sheet-checking`, `matrix-sheet-saved`, `matrix-sheet-encrypted`, `matrix-sheet-not-joined`.
 
@@ -14,7 +14,7 @@ Tests: `ReachMeChannelsTest` and `MatrixTest` (core/agent), `ReachMeSetupTest` (
 
 - `notify_me` stays one tool whatever the user connects: a chat's tool list is fixed when it's created, so new channels add no tools. Its description is unchanged (it still names ntfy and Telegram), so existing chats keep their prompt cache. It says "on their own channels", which covers the new ones.
 - `ReachMe.send` goes to every channel that has a usable vault value, in order ntfy, Telegram, Gotify, Matrix, Webhook. A failing channel doesn't stop the others; its error is scrubbed of the channel's URL and secret before the model sees it.
-- Scheduled task results use the same `ReachMe.send`, so they reach every channel too.
+- Scheduled task results use the same `ReachMe.send`, so they reach every channel too; a channel that fails gets the result again later ([Outbox](#outbox)).
 - Each channel only reaches the user, so background (read-only) runs may use it (`isObservation`).
 - The values live in the encrypted vault (`connector:integration-gotify`, `connector:integration-matrix`, `connector:integration-webhook`). The model never sees an address or a secret. The sheet reads back the address (and Matrix's room ID) only, never the secret. Settings → Integrations lists each channel as connected once its value is saved.
 
@@ -140,9 +140,33 @@ Test vector: secret `whsec_test_secret_0123456789`, timestamp `1795000000` and t
 
 Vault value: `<URL>` or `<URL> <secret>`.
 
+## Outbox
+
+Status: built, unit-tested, *not yet tried on the phone*.
+
+A scheduled task's result that a channel didn't take is kept and sent again, instead of being dropped.
+
+- **First send.** `TaskRepository.deliver(conversationId, title, message)` finds the task from the run chat (`conversations.runOfTaskId`, else the task whose last or running run is that chat) and calls `ReachMeOutbox.deliver`. That sends to every channel at once with `ReachMe.send`, exactly as before. Each channel whose outcome has an error gets one row in `reach_me_outbox` (v27): attempts 1, the next try a minute later, given up a day after it was queued. A channel that took it gets nothing. An exception is logged and swallowed (the run is recorded already); a stop is rethrown.
+- **Retries.** `ReachMeOutboxWorker` (unique work `reach-me-outbox`, one-time, `NetworkType.CONNECTED`, REPLACE) runs `flush()` when the next row is due. The wait after the nth failed send is 1 min × 2^(n−1), at most 2 h (`OutboxPolicy.backoff`), so the 8 sends a row gets (`MAX_ATTEMPTS`) span about two hours. A row out of tries, or past its day (`MAX_AGE_MS`, 24 h), is given up (`GAVE_UP`). A row left `SENDING` for more than 5 minutes (the process died mid-send) is sent again. `flush` also prunes delivered rows after a day and given-up rows after 7 days, and schedules its own next run, under the same lock as Retry and new rows, so a new schedule never replaces a run that is sending.
+- **Digest.** Due rows are grouped by channel. One row goes out as it was; several become one message (`OutboxDigest.of`): "Locus: 3 results", each result's title in bold over its text cut to 600 characters, oldest first, a blank line between, the whole under 3,500 characters with "…and N more in Locus" when cut. It's sent with `ReachMe.send(…, only = setOf(channel))`.
+- **Results.** Delivered: every row of the message is `DELIVERED`. An error: attempts + 1 and the next try after the backoff, or given up at the 8th. The channel no longer set up (no outcome at all): given up with "The channel was removed."
+- **Quiet hours.** A due row whose task's trigger has quiet hours (`TaskTrigger.quietHours`, in the phone's zone) and is inside them waits until they end (`OutboxPolicy.quietUntil`). The first send and Retry don't wait: the first is the run's own result, as before, and Retry is the user asking.
+- **Retry.** `retryNow(taskId)` takes the task's queued and given-up rows, resets their tries to 0 and gives them a new day. Offline (`NET_CAPABILITY_INTERNET` and `VALIDATED`), they're queued as due now and the worker, held until there's a network, sends them: `Offline`. Online, they're sent now per channel (a digest when several): `Delivered` or `Failed(error)`. Nothing waiting: `Nothing`.
+- **Secrets.** A row holds the channel's name ("ntfy", "Telegram", "Gotify", "Matrix", "Webhook": `ReachMe.NTFY`…), never its URL, token or room: those are read from the vault at each send. The stored title and body go through `SecretScrubber(vault.valuesForScrubbing())` and `Telegram.scrub` first; if the vault can't be read, the result isn't queued at all rather than stored unscrubbed. `lastError` is `ReachMe.Outcome.error`, already without the channel's secret.
+- **Backups.** A backup copies the whole database, so a restore empties the staged copy's outbox before it's swapped in (`RestoredOutbox`, beside `RestoredProposals`): results waiting on the phone the backup came from aren't sent, late or twice, from another one.
+- **No foreign key.** A run chat that retention deletes doesn't take a queued result with it. Deleting the task does (`TaskRepository.delete` → `forget`).
+
+### In Tasks
+
+`TaskRepository.deliveries()` gives each task's `DeliveryStatus`: the most pressing state of its rows (sending, then queued, then given up, then delivered; a stale send counts as queued, a delivered row shows for a day), with those rows' channels, the earliest next try, the latest error and the most tries. The row's line, when no run is going: "Not delivered · Retry at 14:05", "Sending to Telegram…" with a spinner, or "Not delivered · Gave up" in red. Opened, a "Result delivery" box under the last result says what happened ("Not delivered to Telegram and ntfy", "Couldn't deliver to Telegram after 8 tries. Locus stopped trying.", "Delivered to Telegram after retrying"), when it's tried again and the channel's last error, with Retry delivery (off while it sends). Retry's message: "“Weather” delivered.", "Still not delivered: <error>" or "You're offline. It sends when you're back online."
+
+Code: `core/data/.../outbox/` (`ReachMeOutbox`, `OutboxPolicy`, `OutboxDigest`, `DeliveryStatus`, `OutboxWork`, `ReachMeOutboxWorker`), `core/database/.../ReachMeOutbox.kt` (entity, DAO), `ReachMeOutboxMigration` in `LocusDatabase.kt`, `core/data/.../backup/RestoredOutbox.kt`, `feature/tasks/.../DeliveryUi.kt`.
+
+Tests: `ReachMeOutboxTest`, `OutboxPolicyTest`, `OutboxDigestTest`, `TaskDeliveryTest`, `RestoredOutboxTest` (core/data), `ReachMeOutboxMigrationTest` and the v27 pin in `SchemaIdentityTest` (core/database), `ReachMeChannelsTest`'s `only` case (core/agent), `DeliveryLinesTest` and `TasksViewModelTest`'s retry case (feature/tasks). Renders: `tasks-delivery-queued`, `tasks-delivery-sending`, `tasks-delivery-gave-up`, `tasks-delivery-delivered` (`DeliveryScreenshots`).
+
 ## Not done
 
-- Retries: a failed delivery is reported (to the model, or skipped for a scheduled run), not queued.
+- Retries for `notify_me`: a failed send is reported to the model, which can try again. Only scheduled task results go through the [outbox](#outbox).
 - Per-channel choice: every message goes to every channel the user set up.
 - Telegram-style replies: Gotify, Matrix and webhooks only send; nothing comes back into Locus.
 - Matrix: encrypted rooms, `.well-known` discovery, and a live test against a real homeserver.

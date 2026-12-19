@@ -46,7 +46,7 @@ class QuietRunTest {
         g.database.scheduledTaskDao.upsert(if (mode == null) task else task.copy(notifyMode = mode.name))
         g.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         if (script.isNotEmpty()) g.script(*script)
-        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets, proposals = g.proposals)
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, proposals = g.proposals)
         // Before the proposals' own clock, so a proposal made during the run counts as made since it started.
         run.clock = { g.proposalClock - 1 }
         return Fixture(g, run)

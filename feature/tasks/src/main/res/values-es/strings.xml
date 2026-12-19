@@ -388,4 +388,30 @@
         <item quantity="other">%1$s (y %2$d más)</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
+    <!-- Reach-me delivery: a task result the user's channels (ntfy, Telegram…) didn't take at first. %1$s in the lines below is one or more channel names. -->
+    <string name="tasks_delivery_line_queued">No entregado · Reintento a las %1$s</string>
+    <string name="tasks_delivery_line_sending">Enviando a %1$s…</string>
+    <string name="tasks_delivery_line_gave_up">No entregado · Se dejó de intentar</string>
+    <string name="tasks_delivery_label">Entrega del resultado</string>
+    <string name="tasks_delivery_title_queued">No entregado a %1$s</string>
+    <plurals name="tasks_delivery_title_gave_up">
+        <item quantity="one">No se pudo entregar a %1$s tras %2$d intento. Locus dejó de intentarlo.</item>
+        <item quantity="many">No se pudo entregar a %1$s tras %2$d intentos. Locus dejó de intentarlo.</item>
+        <item quantity="other">No se pudo entregar a %1$s tras %2$d intentos. Locus dejó de intentarlo.</item>
+    </plurals>
+    <string name="tasks_delivery_title_delivered">Entregado a %1$s tras reintentarlo</string>
+    <string name="tasks_delivery_next">Locus lo vuelve a intentar a las %1$s, cuando el teléfono tenga conexión.</string>
+    <string name="tasks_delivery_channels_two">%1$s y %2$s</string>
+    <plurals name="tasks_delivery_channels_more">
+        <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="many">%1$s y %2$d más</item>
+        <item quantity="other">%1$s y %2$d más</item>
+    </plurals>
+    <string name="tasks_row_action_retry_delivery">Reintentar entrega</string>
+    <string name="tasks_row_action_sending">Enviando…</string>
+    <string name="tasks_delivery_retry_delivered">“%1$s” entregado.</string>
+    <string name="tasks_delivery_retry_failed">Sigue sin entregarse: %1$s</string>
+    <string name="tasks_delivery_retry_offline">No tienes conexión. Se enviará cuando vuelvas a tenerla.</string>
+    <string name="tasks_delivery_retry_nothing">No hay nada pendiente de enviar.</string>
+    <string name="tasks_failure_retry_delivery">No se pudo reintentar la entrega.</string>
 </resources>

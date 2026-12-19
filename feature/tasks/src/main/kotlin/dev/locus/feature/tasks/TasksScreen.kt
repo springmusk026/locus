@@ -182,6 +182,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                     feedback.show(message.first.asString(resources), message.second, action = chat?.let { openChatLabel }, onAction = chat?.let { { openChat(it) } })
                 }
                 is TaskEvent.TestSent -> testSentMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
+                is TaskEvent.DeliveryRetried -> deliveryRetryMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
                 is TaskEvent.Failed -> feedback.show(event.message.asString(resources), Tone.Critical)
                 is TaskEvent.ReminderSkipped -> feedback.show(reminderSkippedMessage(resources, event.next, java.time.ZoneId.systemDefault()), Tone.Neutral)
                 is TaskEvent.ReminderCancelled -> feedback.show(
@@ -430,6 +431,9 @@ private fun TaskRow(
     val red = if (trigger != null) triggerHasProblem(task) else task.enabled && problem != null
     val context = androidx.compose.ui.platform.LocalContext.current
     val at = item.timeOfDay?.let { clockText(context, it) }
+    val retryAt = item.delivery?.nextAttemptAt?.let { android.text.format.DateUtils.formatDateTime(context, it, android.text.format.DateUtils.FORMAT_SHOW_TIME) }
+    val delivery = item.delivery
+    val deliveryText = delivery?.let { deliveryLine(it, retryAt) }
     Column(Modifier.fillMaxWidth()) {
         ListRow(
             title = task.title,
@@ -445,6 +449,9 @@ private fun TaskRow(
                             style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else if (delivery != null && deliveryText != null) {
+                    // A result the reach-me channels didn't take says so until it's sent (the outbox).
+                    DeliveryMetaLine(delivery, deliveryText)
                 } else {
                     Text(
                         taskStatusLine(task, at) { relativeTimeInSentence(resources, it) }.asString(),
@@ -492,6 +499,7 @@ private fun TaskRow(
                         Text(summary.trim(), style = LocusType.rowSupporting, maxLines = 8, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                delivery?.let { DeliveryBlock(it, retryAt) { viewModel.retryDelivery(task.id) } }
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End),
@@ -514,7 +522,7 @@ private fun TaskRow(
 
 /** A text action under an opened task, with its icon (described by the label beside it). */
 @Composable
-private fun RowAction(
+internal fun RowAction(
     label: String,
     icon: ImageVector,
     enabled: Boolean = true,
