@@ -45,13 +45,20 @@ internal enum class TaskDraftState {
     Waiting,
     Dismissed,
     Saved,
+
+    /** Saved, and the task has since been deleted from Tasks. */
+    Removed,
     ;
 
     companion object {
-        fun of(mark: TaskDraftMark?): TaskDraftState = when (mark) {
+        /**
+         * The state [mark] means. [taskIds] are the tasks that exist, null while that isn't known: a saved draft
+         * reads as [Removed] only when the list is known and its task isn't in it.
+         */
+        fun of(mark: TaskDraftMark?, taskIds: Set<String>? = null): TaskDraftState = when (mark) {
             null -> Waiting
             TaskDraftMark.Dismissed -> Dismissed
-            is TaskDraftMark.Saved -> Saved
+            is TaskDraftMark.Saved -> if (taskIds != null && mark.taskId !in taskIds) Removed else Saved
         }
     }
 }
@@ -64,13 +71,15 @@ internal enum class TaskDraftState {
 @Immutable
 internal class TaskDraftActions(
     val marks: Map<String, TaskDraftMark> = emptyMap(),
+    /** The tasks that exist, once known ([TaskDraftState.of]). */
+    val taskIds: Set<String>? = null,
     val review: ((ChatItem.TaskDraft) -> Unit)? = null,
     val dismiss: (ChatItem.TaskDraft) -> Unit = {},
     val openTasks: (() -> Unit)? = null,
     /** "Repeat as a task" on a user message, with its text. */
     val repeat: ((String) -> Unit)? = null,
 ) {
-    fun stateOf(item: ChatItem.TaskDraft): TaskDraftState = TaskDraftState.of(marks[item.callId])
+    fun stateOf(item: ChatItem.TaskDraft): TaskDraftState = TaskDraftState.of(marks[item.callId], taskIds)
 }
 
 internal val LocalTaskDrafts = compositionLocalOf { TaskDraftActions() }
@@ -82,10 +91,12 @@ internal val LocalTaskDrafts = compositionLocalOf { TaskDraftActions() }
 internal fun taskDraftActions(
     conversationId: String,
     marks: Map<String, TaskDraftMark>,
+    taskIds: Set<String>?,
     dismiss: (String) -> Unit,
     openTasks: () -> Unit,
 ) = TaskDraftActions(
     marks = marks,
+    taskIds = taskIds,
     review = { item ->
         val p = item.proposal
         TaskDraftLinks.open(TaskPrefill(p.name, p.prompt, p.intervalMinutes, p.timeOfDay, TaskOrigin(conversationId, item.callId)))
@@ -125,6 +136,7 @@ internal fun TaskDraftCard(item: ChatItem.TaskDraft, modifier: Modifier = Modifi
                         TaskDraftState.Waiting -> R.string.chat_taskdraft_waiting_note
                         TaskDraftState.Dismissed -> R.string.chat_taskdraft_dismissed_note
                         TaskDraftState.Saved -> R.string.chat_taskdraft_saved_note
+                        TaskDraftState.Removed -> R.string.chat_taskdraft_removed_note
                     },
                 ),
                 Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm),
@@ -142,6 +154,7 @@ private fun TaskDraftHeader(proposal: TaskProposal, state: TaskDraftState) {
         TaskDraftState.Waiting -> stringResource(R.string.chat_taskdraft_needs_review) to Tone.Caution
         TaskDraftState.Dismissed -> stringResource(R.string.chat_taskdraft_dismissed) to Tone.Neutral
         TaskDraftState.Saved -> stringResource(R.string.chat_taskdraft_saved) to Tone.Live
+        TaskDraftState.Removed -> stringResource(R.string.chat_taskdraft_removed) to Tone.Neutral
     }
     Row(Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.md, top = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         IconTile(LocusIcons.Clock, tint = if (state == TaskDraftState.Waiting) Tone.Caution.onContainer() else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -155,7 +168,7 @@ private fun TaskDraftHeader(proposal: TaskProposal, state: TaskDraftState) {
 }
 
 /**
- * Review and Dismiss while it waits, Review anyway once dismissed, Open Tasks once saved. Where this chat can't
+ * Review and Dismiss while it waits, Review anyway once dismissed, Open Tasks once saved, Review again once the task is gone. Where this chat can't
  * open Tasks (an imported archive, a screen with no Tasks link) there are no buttons at all, only the card.
  */
 @Composable
@@ -174,6 +187,8 @@ private fun TaskDraftButtons(item: ChatItem.TaskDraft, state: TaskDraftState, ac
             }
             state == TaskDraftState.Dismissed && review != null ->
                 TextButton(onClick = { review(item) }) { Text(stringResource(R.string.chat_taskdraft_review_anyway)) }
+            state == TaskDraftState.Removed && review != null ->
+                TextButton(onClick = { review(item) }) { Text(stringResource(R.string.chat_taskdraft_review_again)) }
             state == TaskDraftState.Saved && openTasks != null ->
                 TextButton(onClick = openTasks) { Text(stringResource(R.string.chat_taskdraft_open_tasks)) }
         }

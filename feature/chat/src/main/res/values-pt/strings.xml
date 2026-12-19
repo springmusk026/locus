@@ -2609,4 +2609,7 @@
     <string name="chat_taskdraft_review_anyway">Revisar mesmo assim</string>
     <string name="chat_taskdraft_open_tasks">Abrir Tarefas</string>
     <string name="chat_export_task_draft">Preparou a tarefa %1$s para você revisar em Tarefas</string>
+    <string name="chat_taskdraft_removed">Tarefa removida</string>
+    <string name="chat_taskdraft_removed_note">A tarefa foi excluída de Tarefas.</string>
+    <string name="chat_taskdraft_review_again">Revisar de novo</string>
 </resources>

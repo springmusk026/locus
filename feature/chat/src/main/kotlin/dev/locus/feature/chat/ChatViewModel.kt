@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -470,6 +471,24 @@ class ChatViewModel @AssistedInject constructor(
             // The first read loads the marks file.
             .flowOn(compute)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /**
+     * The ids of the tasks that exist, for a card whose draft was saved: one whose task is gone reads as removed.
+     * Null until the task list has loaded, and when there's nothing to check (no saved card, no repository), so a
+     * card never reads as removed on a guess. The list is only watched while this chat has a saved card, and is
+     * forgotten when the screen stops being watched, so a list left from before a save can't flag its new task.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val taskDraftTaskIds: StateFlow<Set<String>?> = taskDraftMarks
+        .map { marks -> marks.values.any { it is dev.locus.core.data.tasks.TaskDraftMark.Saved } }
+        .distinctUntilChanged()
+        .flatMapLatest { saved ->
+            val repository = tasks
+            if (saved && repository != null) repository.tasks.map { list -> list.mapTo(HashSet()) { it.id } as Set<String>? } else flowOf(null)
+        }
+        .catch { emit(null) }
+        .flowOn(compute)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
 
     /** Dismiss on a task_draft card: it stays in the chat as dismissed. */
     fun dismissTaskDraft(callId: String) {

@@ -11,6 +11,7 @@ import dev.locus.core.model.TaskProposal
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -67,29 +68,42 @@ class TaskDraftTool : Tool {
         else -> null
     }
 
-    /** The proposal [args] describe, or a [ToolException] saying what's wrong. */
+    /**
+     * The proposal [args] describe, or a [ToolException] saying the first thing that's wrong. The checks run in order
+     * and the first problem found is thrown once, so the model gets one thing to fix at a time.
+     */
     internal fun parse(args: JsonObject): TaskProposal {
-        args.keys.firstOrNull { it !in ARGUMENTS }?.let { throw ToolException("Unknown argument “$it”. task_draft takes ${ARGUMENTS.joinToString()}.") }
-        val name = text(args, "name").ifEmpty { throw ToolException("Give `name`: a short title for the task, such as “Morning weather”.") }
-        if (name.any { it.isISOControl() }) throw ToolException("`name` must be one line of plain text: no line breaks or control characters.")
-        if (name.length > TaskDrafts.MAX_NAME) throw ToolException("`name` is at most ${TaskDrafts.MAX_NAME} characters; give a shorter title.")
-        val prompt = text(args, "prompt").ifEmpty { throw ToolException("Give `prompt`: the instruction each scheduled run follows.") }
-        if (prompt.length > TaskDrafts.MAX_PROMPT) throw ToolException("`prompt` is at most ${TaskDrafts.MAX_PROMPT} characters; make it shorter.")
-        val repeat = TaskDrafts.REPEATS[text(args, "repeat")]
-            ?: throw ToolException("`repeat` must be one of ${TaskDrafts.REPEATS.keys.joinToString()}.")
-        val at = text(args, "at").takeIf { it.isNotEmpty() }?.let { raw ->
-            if (!TaskDrafts.onDays(repeat.minutes)) {
-                throw ToolException("`at` only applies to daily and weekly; leave it out for ${text(args, "repeat")}, which starts right after the user saves it.")
+        // Each argument as trimmed text: "" when absent, null when it isn't a string.
+        val texts = ARGUMENTS.associateWith { key ->
+            when (val v = args[key]) {
+                null, JsonNull -> ""
+                is JsonPrimitive -> if (v.isString) v.content.trim() else null
+                else -> null
             }
-            TaskDrafts.timeOf(raw) ?: throw ToolException("`at` is a 24-hour time of day as HH:MM, such as 07:30 or 18:00.")
         }
-        return TaskProposal(name, prompt, repeat.minutes, at)
-    }
-
-    private fun text(args: JsonObject, key: String): String = when (val v = args[key]) {
-        null, kotlinx.serialization.json.JsonNull -> ""
-        is JsonPrimitive -> if (v.isString) v.content.trim() else throw ToolException("`$key` must be a string.")
-        else -> throw ToolException("`$key` must be a string.")
+        val name = texts["name"].orEmpty()
+        val prompt = texts["prompt"].orEmpty()
+        val repeatName = texts["repeat"].orEmpty()
+        val repeat = TaskDrafts.REPEATS[repeatName]
+        val at = texts["at"].orEmpty()
+        val time = TaskDrafts.timeOf(at)
+        val problem = listOf<() -> String?>(
+            { args.keys.firstOrNull { it !in ARGUMENTS }?.let { "Unknown argument “$it”. task_draft takes ${ARGUMENTS.joinToString()}." } },
+            { ARGUMENTS.firstOrNull { texts[it] == null }?.let { "`$it` must be a string." } },
+            { "Give `name`: a short title for the task, such as “Morning weather”.".takeIf { name.isEmpty() } },
+            { "`name` must be one line of plain text: no line breaks or control characters.".takeIf { name.any { it.isISOControl() } } },
+            { "`name` is at most ${TaskDrafts.MAX_NAME} characters; give a shorter title.".takeIf { name.length > TaskDrafts.MAX_NAME } },
+            { "Give `prompt`: the instruction each scheduled run follows.".takeIf { prompt.isEmpty() } },
+            { "`prompt` is at most ${TaskDrafts.MAX_PROMPT} characters; make it shorter.".takeIf { prompt.length > TaskDrafts.MAX_PROMPT } },
+            { "`repeat` must be one of ${TaskDrafts.REPEATS.keys.joinToString()}.".takeIf { repeat == null } },
+            {
+                "`at` only applies to daily and weekly; leave it out for $repeatName, which starts right after the user saves it."
+                    .takeIf { at.isNotEmpty() && !TaskDrafts.onDays(repeat?.minutes ?: 0) }
+            },
+            { "`at` is a 24-hour time of day as HH:MM, such as 07:30 or 18:00.".takeIf { at.isNotEmpty() && time == null } },
+        ).firstNotNullOfOrNull { it() }
+        if (problem != null) throw ToolException(problem)
+        return TaskProposal(name, prompt, checkNotNull(repeat).minutes, time)
     }
 
     /** "daily at 07:30", "hourly", in the model's English. */

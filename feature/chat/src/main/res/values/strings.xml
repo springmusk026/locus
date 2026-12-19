@@ -2549,4 +2549,7 @@
     <string name="chat_taskdraft_review_anyway">Review anyway</string>
     <string name="chat_taskdraft_open_tasks">Open Tasks</string>
     <string name="chat_export_task_draft">Drafted the task %1$s for review in Tasks</string>
+    <string name="chat_taskdraft_removed">Task removed</string>
+    <string name="chat_taskdraft_removed_note">The task was deleted from Tasks.</string>
+    <string name="chat_taskdraft_review_again">Review again</string>
 </resources>

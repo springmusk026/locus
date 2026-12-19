@@ -281,11 +281,12 @@ fun ChatRoute(
     val providerDrafts by viewModel.providerDrafts.collectAsStateWithLifecycle()
     // task_draft cards and "Repeat as a task" (docs/design/scheduled-runs.md, "From a chat").
     val taskDraftMarks by viewModel.taskDraftMarks.collectAsStateWithLifecycle()
+    val taskDraftTaskIds by viewModel.taskDraftTaskIds.collectAsStateWithLifecycle()
     // Only in a chat that can open Tasks, and never in an imported archive: its cards and messages are read-only there.
     val archived = state.importedFrom != null
-    val taskDrafts = remember(viewModel, taskDraftMarks, onOpenTasks, conversationId, archived) {
-        onOpenTasks?.takeIf { !archived }?.let { open -> taskDraftActions(conversationId, taskDraftMarks, viewModel::dismissTaskDraft, open) }
-            ?: TaskDraftActions(marks = taskDraftMarks)
+    val taskDrafts = remember(viewModel, taskDraftMarks, taskDraftTaskIds, onOpenTasks, conversationId, archived) {
+        onOpenTasks?.takeIf { !archived }?.let { open -> taskDraftActions(conversationId, taskDraftMarks, taskDraftTaskIds, viewModel::dismissTaskDraft, open) }
+            ?: TaskDraftActions(marks = taskDraftMarks, taskIds = taskDraftTaskIds)
     }
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
@@ -1573,7 +1574,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
             )
         },
         archive = state.importedFrom != null,
-        onRepeatAsTask = LocalTaskDrafts.current.repeat?.takeIf { item.text.isNotBlank() }?.let { repeat -> { repeat(item.text) } },
+        onRepeatAsTask = repeatAsTaskOffer(item.text, state.importedFrom != null, LocalTaskDrafts.current.repeat),
     )
 }
 
@@ -2222,22 +2223,18 @@ internal fun UserBubble(
                         style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),
                     )
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_screen_copy)) },
-                            leadingIcon = { Icon(LocusIcons.Copy, null) },
-                            onClick = {
-                                menu = false
-                                scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text))) }
-                            },
+                        UserMessageMenuItems(
+                            archive = archive,
+                            branchEnabled = branchEnabled,
+                            actions = UserMessageActions(
+                                copy = { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text))) } },
+                                edit = onEdit,
+                                fork = onFork,
+                                repeatAsTask = onRepeatAsTask,
+                            ),
+                            historyMenu = historyMenu,
+                            close = { menu = false },
                         )
-                        if (!archive) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_edit)) }, leadingIcon = { Icon(LocusIcons.Edit, null) }, enabled = branchEnabled, onClick = { menu = false; onEdit() })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
-                            onRepeatAsTask?.let { repeat ->
-                                DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_repeat_as_task)) }, leadingIcon = { Icon(LocusIcons.Clock, null) }, onClick = { menu = false; repeat() })
-                            }
-                            historyMenu { menu = false }
-                        }
                     }
                 }
             }

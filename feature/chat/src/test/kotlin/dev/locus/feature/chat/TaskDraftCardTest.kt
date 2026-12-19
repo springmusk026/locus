@@ -66,6 +66,39 @@ class TaskDraftCardTest {
     }
 
     @Test
+    fun `a saved draft reads as removed only once its task is known to be gone`() {
+        val saved = TaskDraftMark.Saved("task-1")
+        assertEquals(TaskDraftState.Saved, TaskDraftState.of(saved, setOf("task-1", "task-2")))
+        assertEquals(TaskDraftState.Removed, TaskDraftState.of(saved, setOf("task-2")))
+        assertEquals(TaskDraftState.Removed, TaskDraftState.of(saved, emptySet()))
+        // The task list isn't known yet: keep Saved rather than guess.
+        assertEquals(TaskDraftState.Saved, TaskDraftState.of(saved, null))
+        assertEquals(TaskDraftState.Saved, TaskDraftState.of(saved))
+        // Dismissed and waiting cards don't depend on the tasks.
+        assertEquals(TaskDraftState.Dismissed, TaskDraftState.of(TaskDraftMark.Dismissed, emptySet()))
+        assertEquals(TaskDraftState.Waiting, TaskDraftState.of(null, emptySet()))
+        val card = ChatItem.TaskDraft("a1:t1:task", "a1:t1", TaskProposal("n", "p", ScheduleIntervals.DAILY.minutes, null))
+        val marks = mapOf("a1:t1" to saved)
+        assertEquals(TaskDraftState.Removed, TaskDraftActions(marks = marks, taskIds = setOf("other")).stateOf(card))
+        assertEquals(TaskDraftState.Saved, TaskDraftActions(marks = marks, taskIds = setOf("task-1")).stateOf(card))
+    }
+
+    @Test
+    fun `Repeat as a task is offered only for a message with text, outside an archive, where Tasks opens`() {
+        val seen = mutableListOf<String>()
+        val repeat: (String) -> Unit = { seen += it }
+        val text = "  Check my inbox\nfor anything urgent "
+        // Normal: invoking it passes the message on verbatim.
+        repeatAsTaskOffer(text, archive = false, repeat = repeat)!!.invoke()
+        assertEquals(listOf(text), seen)
+        assertNull(repeatAsTaskOffer("", archive = false, repeat = repeat))
+        assertNull(repeatAsTaskOffer("   \n\t ", archive = false, repeat = repeat))
+        assertNull(repeatAsTaskOffer(text, archive = true, repeat = repeat))
+        assertNull(repeatAsTaskOffer(text, archive = false, repeat = null))
+        assertEquals(listOf(text), seen, "nothing ran for the ones not offered")
+    }
+
+    @Test
     fun `Review and Repeat leave the task for Tasks and open it, and Dismiss marks the call`() {
         TaskDraftLinks.clear()
         var opened = 0
