@@ -4,8 +4,6 @@ import dev.locus.core.model.ModeNote
 
 import android.util.Log
 import androidx.work.WorkInfo
-import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.BackgroundRun
@@ -21,7 +19,6 @@ import dev.locus.core.model.TriggerSource
 import dev.locus.core.agent.EventNote
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.datastore.SecretStore
-import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -102,8 +99,6 @@ class ScheduledRun @Inject constructor(
     private val conversations: ConversationRepository,
     private val settings: SettingsRepository,
     private val runner: AgentRunner,
-    private val secrets: SecretResolver,
-    private val http: HttpClient,
     /** The vault, whose values are taken out of an event's text before the model sees it. */
     private val vault: SecretStore,
     /** The task's run-chat retention, applied after each run (docs/design/scheduled-runs.md, "Run chats"); null in tests without it. */
@@ -364,8 +359,8 @@ class ScheduledRun @Inject constructor(
         try {
             if (!takenOver || !onScreen()) notify(titleText(taskTitle, outcome), withReceipt(plain(summary), conversationId), conversationId)
             // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
-            // ReachMe catches each channel's failure. Not for a run the user took over: they were there.
-            if (!takenOver) reachMe(title(taskTitle, outcome), summary)
+            // A channel that fails is queued in the outbox and retried (docs/design/reach-me-channels.md, "Outbox"). Not for a run the user took over: they were there.
+            if (!takenOver) tasks.deliver(conversationId, title(taskTitle, outcome), summary)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -390,17 +385,6 @@ class ScheduledRun @Inject constructor(
     private suspend fun turnedOffSince(taskId: String, before: dev.locus.core.database.ScheduledTaskEntity): Boolean {
         val now = tasks.get(taskId) ?: return true
         return before.enabled && !now.enabled
-    }
-
-    /** Sends the result to the reach-me channels. A failure is left there (the run is recorded); a stop is not swallowed. */
-    private suspend fun reachMe(title: String, summary: String) {
-        try {
-            ReachMe.send(http, secrets, title, summary)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Nothing more to tell: the run and its notification are recorded.
-        }
     }
 
     /** [taskId]'s task while it exists and is turned on, as it is now; null otherwise. */

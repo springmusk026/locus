@@ -48,7 +48,7 @@ class ProposalApprovalTest {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Morning plan", "Write my plan", 60, true, 0, null, null, null))
         g.script(ScriptedProvider.toolCall("call-1", "write_file", args), ScriptedProvider.text("I proposed writing notes/plan.md."))
-        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets)
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
         assertEquals(ScheduledRun.Result.DONE, run.run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> }))
         return Fixture(g)
     }
