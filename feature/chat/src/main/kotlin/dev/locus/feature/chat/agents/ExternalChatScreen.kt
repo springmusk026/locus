@@ -306,6 +306,8 @@ internal fun ExternalChatScreen(
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     listenOnOpen = listenOnOpen,
+                    // The agent's own `/context` wins: it can say more about its context than Locus can.
+                    onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
                 val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
@@ -314,7 +316,7 @@ internal fun ExternalChatScreen(
                         // A queued message's edit: it changes before it goes (or goes as a new message if it went meanwhile).
                         actions.queue.edit(editing, text)
                         edit.end(setText)
-                    } else if (actions.onSend(text)) {
+                    } else if (sendOrContext(text, offer.onContext, actions.onSend)) {
                         // Refused (no session yet): the text stays where it was typed.
                         text = ""
                     }

@@ -188,12 +188,15 @@ internal fun UsageSheet(
     plan: UsagePlan = UsagePlan(),
     onRefreshQuota: () -> Unit = {},
     onTerminal: (String) -> Unit = {},
+    /** Opened with `/context`: says a split by part isn't available for coding agents. */
+    noSplit: Boolean = false,
 ) {
     LocusSheet(title = stringResource(if (usage != null) R.string.chat_tokens_title else R.string.quota_open), subtitle = agentName, onDismiss = onDismiss) {
         if (usage != null) {
             ContextUsage(usage)
             SectionNote(stringResource(R.string.external_usage_note, agentName))
         }
+        if (noSplit) SectionNote(stringResource(R.string.chat_context_external_note))
         val cost = usage?.cost
         if (cost != null) {
             GroupDivider(inset = 0.dp)
@@ -206,6 +209,14 @@ internal fun UsageSheet(
             if (usage != null) GroupDivider(inset = 0.dp)
             PlanSection(agentName, plan.view, plan.now, onRefresh = onRefreshQuota, onTerminal = onTerminal, chatCredits = plan.chatCredits)
         }
+    }
+}
+
+/** `/context` in a coding agent's chat before the agent has reported its context (or a plan): only that. */
+@Composable
+internal fun NoUsageSheet(agentName: String, onDismiss: () -> Unit) {
+    LocusSheet(title = stringResource(R.string.chat_tokens_title), subtitle = agentName, onDismiss = onDismiss) {
+        SupportingText(stringResource(R.string.chat_context_external_none, agentName), style = LocusType.rowSupporting)
     }
 }
 

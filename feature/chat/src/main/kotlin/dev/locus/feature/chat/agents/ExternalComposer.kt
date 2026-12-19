@@ -102,7 +102,8 @@ internal fun ExternalComposer(
                 dev.locus.feature.chat.AgentShortcuts.match(text, sw.shortcuts, sw.data.agents.associate { it.spec.id to it.spec.name }, acpLists = true, acpFree = acpFree)
             }
         }
-        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }) { c -> onTextChange("/${c.word} ") }
+        val context = offer.onContext?.let { open -> { onTextChange(""); open() } }
+        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context) { c -> onTextChange("/${c.word} ") }
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         ComposerFieldRow(
             text, flags,
@@ -232,17 +233,20 @@ private fun OptionPill(option: AcpConfigOption, icon: ImageVector, enabled: Bool
 
 /**
  * The agent's `/` commands matching what's typed ([query], null when the box isn't a `/` word), in the `/` list's
- * look, a pick putting `/name ` in the box; then the other agents ([switch]: `/acp`, their words) under "Switch to".
+ * look, a pick putting `/name ` in the box; then Locus's `/context` ([onContext], null where the agent has its own),
+ * which acts at once; then the other agents ([switch]: `/acp`, their words) under "Switch to".
  */
 @Composable
 private fun AgentCommands(
     commands: List<AcpCommand>,
     query: String?,
     switch: Pair<dev.locus.feature.chat.AgentSlashMatch, dev.locus.feature.chat.ComposerAgentSlash>?,
+    onContext: (() -> Unit)?,
     onPick: (AcpCommand) -> Unit,
 ) {
     val matches = remember(commands, query) { query?.let { agentCommandMatches(commands, it) }.orEmpty() }
-    if (matches.isEmpty() && switch == null) return
+    val context = onContext?.takeIf { query != null && CONTEXT_SHEET.startsWith(query.lowercase()) }
+    if (matches.isEmpty() && switch == null && context == null) return
     ComposerSuggestionList(AGENT_SLASH_TAG) {
         matches.forEach { c ->
             ListRow(
@@ -251,6 +255,15 @@ private fun AgentCommands(
                 subtitleMaxLines = 2,
                 onClick = { onPick(c) },
                 leading = { IconTile(LocusIcons.Prompt) },
+            )
+        }
+        if (context != null) {
+            ListRow(
+                title = stringResource(R.string.chat_command_title, CONTEXT_SHEET),
+                subtitle = stringResource(R.string.chat_command_context_external),
+                subtitleMaxLines = 2,
+                onClick = context,
+                leading = { IconTile(LocusIcons.Gauge) },
             )
         }
         if (switch != null) {
