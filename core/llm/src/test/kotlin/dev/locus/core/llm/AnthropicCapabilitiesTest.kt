@@ -42,7 +42,7 @@ class AnthropicCapabilitiesTest {
             assertTrue(AnthropicCapabilities.compaction(id), id)
         }
         assertFalse(AnthropicCapabilities.compaction("claude-haiku-4-5"))
-        assertTrue(AnthropicChatModel.compactsOnServer(" claude-sonnet-5-5 "))
+        assertTrue(AnthropicChatModel.compactsOnServer(" claude-sonnet-5-5 ", AnthropicChatModel.DEFAULT_BASE_URL))
     }
 
     @Test

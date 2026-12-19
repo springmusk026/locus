@@ -98,9 +98,17 @@ object ProviderPresets {
      */
     const val AZURE = "Azure OpenAI"
 
+    /** Claude on Amazon Bedrock ([AnthropicCloud.Bedrock]): a region instead of an address, a Bedrock API key or AWS access keys. */
+    const val BEDROCK = "Claude on Amazon Bedrock"
+
+    /** Claude on Google Vertex AI ([AnthropicCloud.Vertex]): a project and location instead of an address, a service-account key. */
+    const val VERTEX = "Claude on Google Vertex AI"
+
     val all = listOf(
         ProviderPreset("On this phone (Gemma 4, offline)", ApiFormat.ON_DEVICE, "", "gemma-4-e2b", false, "Runs fully on the phone, no internet or key needed. Downloads a 2.6 GB model once."),
         ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5", true, "Claude models with your Anthropic API key."),
+        ProviderPreset(BEDROCK, ApiFormat.ANTHROPIC_MESSAGES, "", "anthropic.claude-opus-5-5", true, "Claude through your AWS account. Enter the region, and a Bedrock API key or AWS access keys."),
+        ProviderPreset(VERTEX, ApiFormat.ANTHROPIC_MESSAGES, "", "claude-opus-5-5", true, "Claude through your Google Cloud project. Enter the project ID and a service-account key."),
         ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, "https://api.openai.com/v1", "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),
         ProviderPreset("OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "", true, "OpenAI models with your API key, over the Responses API (keeps reasoning between steps)."),
         ProviderPreset("Google Gemini", ApiFormat.GEMINI, GEMINI_BASE_URL, "", true, "Gemini models with a Google AI Studio key. Enter the model ID from ai.google.dev."),
@@ -124,6 +132,27 @@ object ProviderPresets {
         return openAi && (v1 || (isNew && config.name == AZURE && config.baseUrl.isBlank()))
     }
 
+    /**
+     * Which cloud's fields a provider is edited with, or null for the plain address field: one added from the Bedrock or
+     * Vertex preset ([isNew], named as it, no address yet), or one saved at a Bedrock or Vertex address ([AnthropicCloud.parse]).
+     */
+    fun editsAsCloud(config: ProviderConfig, isNew: Boolean): CloudKind? {
+        if (config.format != ApiFormat.ANTHROPIC_MESSAGES) return null
+        return when (AnthropicCloud.parse(config.baseUrl)) {
+            is AnthropicCloud.Bedrock -> CloudKind.BEDROCK
+            is AnthropicCloud.Vertex -> CloudKind.VERTEX
+            null -> when {
+                !isNew || config.baseUrl.isNotBlank() -> null
+                config.name == BEDROCK -> CloudKind.BEDROCK
+                config.name == VERTEX -> CloudKind.VERTEX
+                else -> null
+            }
+        }
+    }
+
     /** The presets to offer when adding a provider: without "ChatGPT (your plan)" when [chatGptPlan] is false (the Play build). */
     fun offered(chatGptPlan: Boolean): List<ProviderPreset> = if (chatGptPlan) all else all.filterNot { it.format == ApiFormat.CHATGPT }
 }
+
+/** The cloud platforms Claude is offered on through the Messages adapter ([AnthropicCloud]). */
+enum class CloudKind { BEDROCK, VERTEX }

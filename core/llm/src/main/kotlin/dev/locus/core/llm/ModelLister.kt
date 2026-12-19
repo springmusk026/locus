@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
@@ -51,6 +52,7 @@ data class RemoteModel(
 object ModelLister {
     suspend fun list(http: HttpClient, config: ProviderConfig, apiKey: String?): List<RemoteModel> {
         val base = config.baseUrl.trimEnd('/')
+        if (config.format == ApiFormat.ANTHROPIC_MESSAGES) cloudModels(base)?.let { return it }
         val response = when (config.format) {
             ApiFormat.ANTHROPIC_MESSAGES -> http.get("$base/v1/models?limit=100") {
                 header("x-api-key", apiKey.orEmpty())
@@ -85,6 +87,16 @@ object ModelLister {
         }
         return listed
     }
+
+    /**
+     * Bedrock and Vertex don't serve the Models API (both pages list it as unsupported), so their list is the model ids
+     * their pages document ([AnthropicCloud.BEDROCK_MODELS], [AnthropicCloud.VERTEX_MODELS]); null for any other host.
+     */
+    private fun cloudModels(baseUrl: String): List<RemoteModel>? = when (AnthropicCloud.parse(baseUrl)) {
+        is AnthropicCloud.Bedrock -> AnthropicCloud.BEDROCK_MODELS
+        is AnthropicCloud.Vertex -> AnthropicCloud.VERTEX_MODELS
+        null -> null
+    }?.map { RemoteModel(it, it) }
 
     /** One entry of an OpenAI-compatible or Anthropic `data` list, with whatever abilities it reports. */
     internal fun remoteModel(m: JsonObject): RemoteModel? {

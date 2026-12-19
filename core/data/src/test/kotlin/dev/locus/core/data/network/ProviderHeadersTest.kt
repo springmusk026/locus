@@ -68,6 +68,43 @@ class ProviderHeadersTest {
     }
 
     @Test
+    fun `a Vertex key's token request at Google carries none of the provider's headers`() = runTest {
+        val f = fixture { req ->
+            if (req.url.host == "oauth2.googleapis.com") respond("""{"access_token":"fake-token","expires_in":3599}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            else respond("{}")
+        }
+        val gateway = ProviderConfig(
+            "vx", "Vertex", ApiFormat.ANTHROPIC_MESSAGES, dev.locus.core.model.AnthropicCloud.Vertex("my-project", "global").baseUrl, "claude-opus-5-5",
+            network = ProviderNetwork(headerNames = listOf("Authorization", "X-Title"), allowAuthOverride = true),
+        )
+        f.secrets.put(SecretStore.providerHeader("vx", "Authorization"), "Bearer gateway-token-1")
+        f.secrets.put(SecretStore.providerHeader("vx", "X-Title"), title)
+        val http = f.clients.clientFor(gateway).http
+        dev.locus.core.llm.GoogleServiceAccount.accessToken(http, dev.locus.core.llm.GoogleServiceAccount.parse(serviceAccountKey())) { 1_000 }
+
+        val toGoogle = f.sent.single()
+        assertEquals("oauth2.googleapis.com", toGoogle.url.host)
+        assertNull(toGoogle.headers[HttpHeaders.Authorization])
+        assertNull(toGoogle.headers["X-Title"])
+        // The provider's own requests still get them.
+        http.get("https://aiplatform.googleapis.com/x")
+        assertEquals("Bearer gateway-token-1", f.sent.last().headers[HttpHeaders.Authorization])
+        assertEquals(title, f.sent.last().headers["X-Title"])
+    }
+
+    /** A service-account key file around a key generated here (never a real one). */
+    private fun serviceAccountKey(): String {
+        val pair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pem = "-----BEGIN PRIVATE KEY-----\n" + java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(pair.private.encoded) + "\n-----END PRIVATE KEY-----\n"
+        return kotlinx.serialization.json.buildJsonObject {
+            put("type", kotlinx.serialization.json.JsonPrimitive("service_account"))
+            put("private_key_id", kotlinx.serialization.json.JsonPrimitive("kid-headers-test"))
+            put("private_key", kotlinx.serialization.json.JsonPrimitive(pem))
+            put("client_email", kotlinx.serialization.json.JsonPrimitive("headers-test@my-project.iam.gserviceaccount.com"))
+        }.toString()
+    }
+
+    @Test
     fun `a provider without network settings uses the shared client`() = runTest {
         val f = fixture()
         val plain = openRouter.copy(network = ProviderNetwork())

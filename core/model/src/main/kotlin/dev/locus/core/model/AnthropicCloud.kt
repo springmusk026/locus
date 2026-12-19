@@ -1,0 +1,185 @@
+package dev.locus.core.model
+
+import java.net.URI
+
+/**
+ * Claude on a cloud platform, spoken through the Anthropic Messages adapter (format [ApiFormat.ANTHROPIC_MESSAGES]).
+ * Which platform a provider uses follows from its stored address, as Azure's does ([AzureEndpoint]): no new wire format.
+ *
+ * - [Bedrock]: "Claude in Amazon Bedrock" on the `bedrock-mantle` endpoint, the Messages API at
+ *   `https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages` with SSE streaming and the Claude API's body; model
+ *   ids carry an `anthropic.` prefix (https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock).
+ * - [Vertex]: "Claude Models on Google Cloud (Google managed)", `…/v1/projects/{project}/locations/{location}/publishers/
+ *   anthropic/models/{model}:streamRawPredict`, the model in the URL and `anthropic_version` in the body
+ *   (https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed).
+ */
+sealed interface AnthropicCloud {
+    /** Amazon Bedrock in [region] (`us-east-1`); requests are signed for the `bedrock-mantle` service there. */
+    data class Bedrock(val region: String) : AnthropicCloud {
+        val baseUrl: String get() = "https://bedrock-mantle.$region.api.aws/anthropic"
+        val host: String get() = "bedrock-mantle.$region.api.aws"
+    }
+
+    /** Google Cloud's Agent Platform (Vertex AI): [project] and [location] (`global`, `us`, `eu` or a region). */
+    data class Vertex(val project: String, val location: String) : AnthropicCloud {
+        val baseUrl: String get() = "https://${vertexHost(location)}/v1/projects/$project/locations/$location/publishers/anthropic/models"
+    }
+
+    companion object {
+        /** The Bedrock Messages API's SigV4 service name (the docs' `--aws-sigv4 "aws:amz:{region}:bedrock-mantle"`). */
+        const val BEDROCK_SERVICE = "bedrock-mantle"
+
+        /** The Vertex location the docs recommend: any region with capacity, no regional premium. */
+        const val VERTEX_DEFAULT_LOCATION = "global"
+
+        /** AWS regions: `us-east-1`, `eu-central-2`, `ap-southeast-4`, `us-gov-west-1`. */
+        private val AWS_REGION = Regex("^[a-z]{2}(-[a-z]+)+-\\d{1,2}$")
+
+        /** Google Cloud project ids: 6 to 30 lowercase letters, digits and hyphens, starting with a letter. */
+        private val GCP_PROJECT = Regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
+
+        /** Vertex locations: `global`, the `us`/`eu` multi-regions, or a region such as `us-east5` or `europe-west1`. */
+        private val GCP_REGION = Regex("^[a-z]+-[a-z]+\\d{1,2}$")
+        private val MULTI_REGIONS = setOf("us", "eu")
+
+        private val BEDROCK_HOST = Regex("^bedrock-mantle\\.([a-z0-9-]+)\\.api\\.aws$")
+        private val VERTEX_PATH = Regex("^/v1/projects/([^/]+)/locations/([^/]+)/publishers/anthropic/models$")
+
+        /** Cross-region inference-profile prefixes in front of a Bedrock model id (`us.anthropic.claude-…`). */
+        private val GEO_PREFIXES = listOf("global.", "us.", "eu.", "jp.", "au.", "apac.")
+        private const val BEDROCK_MODEL_PREFIX = "anthropic."
+
+        /** The documented model ids, for the model list (neither platform serves the Models API). */
+        val BEDROCK_MODELS = listOf(
+            "anthropic.claude-fable-5-1", "anthropic.claude-fable-5", "anthropic.claude-opus-5-5", "anthropic.claude-opus-5",
+            "anthropic.claude-opus-4-8", "anthropic.claude-opus-4-7", "anthropic.claude-sonnet-5-5", "anthropic.claude-sonnet-5",
+            "anthropic.claude-haiku-5-5", "anthropic.claude-haiku-4-5",
+        )
+        val VERTEX_MODELS = listOf(
+            "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
+            "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-5-5",
+            "claude-haiku-4-5@20251001",
+        )
+
+        /** The platform [baseUrl] points at, or null for Anthropic's own API and any other host. */
+        fun parse(baseUrl: String): AnthropicCloud? {
+            val uri = runCatching { URI(baseUrl.trim().trimEnd('/')) }.getOrNull()
+            val https = uri != null && uri.scheme.equals("https", ignoreCase = true) && uri.rawUserInfo == null && uri.port == -1 && uri.rawQuery == null
+            val host = uri?.host?.lowercase()?.takeIf { https }
+            return if (uri == null || host == null) null else bedrock(host, uri.rawPath.orEmpty()) ?: vertex(host, uri.rawPath.orEmpty())
+        }
+
+        private fun bedrock(host: String, path: String): Bedrock? =
+            BEDROCK_HOST.matchEntire(host)?.groupValues?.get(1)?.takeIf { isAwsRegion(it) && path == "/anthropic" }?.let(::Bedrock)
+
+        private fun vertex(host: String, path: String): Vertex? = VERTEX_PATH.matchEntire(path)
+            ?.let { Vertex(it.groupValues[1], it.groupValues[2]) }
+            ?.takeIf { isGcpProject(it.project) && isVertexLocation(it.location) && vertexHost(it.location) == host }
+
+        fun isAwsRegion(text: String): Boolean = AWS_REGION.matches(text)
+
+        fun isGcpProject(text: String): Boolean = GCP_PROJECT.matches(text)
+
+        fun isVertexLocation(text: String): Boolean = text == VERTEX_DEFAULT_LOCATION || text in MULTI_REGIONS || GCP_REGION.matches(text)
+
+        /** The host for a Vertex [location]: global, a multi-region (`aiplatform.us.rep.googleapis.com`) or a region. */
+        fun vertexHost(location: String): String = when (location) {
+            VERTEX_DEFAULT_LOCATION -> "aiplatform.googleapis.com"
+            in MULTI_REGIONS -> "aiplatform.$location.rep.googleapis.com"
+            else -> "$location-aiplatform.googleapis.com"
+        }
+
+        /**
+         * The Claude API's id for a platform model id, for capability lookups (effort, thinking, compaction tables):
+         * `us.anthropic.claude-opus-4-8` and `anthropic.claude-opus-4-8` → `claude-opus-4-8`, and Vertex's
+         * `claude-haiku-4-5@20251001` → `claude-haiku-4-5-20251001`. Anything else comes back as it is.
+         */
+        fun canonicalModel(id: String): String {
+            val text = id.trim()
+            val geo = GEO_PREFIXES.firstOrNull { text.startsWith(it + BEDROCK_MODEL_PREFIX) }
+            val bare = text.removePrefix(geo.orEmpty()).removePrefix(BEDROCK_MODEL_PREFIX)
+            return bare.replace('@', '-')
+        }
+    }
+}
+
+/** The Amazon Bedrock fields of the provider editor and onboarding: the AWS [region]. */
+data class BedrockForm(val region: String) {
+    enum class Problem { EMPTY, INVALID }
+
+    val problem: Problem? get() = when {
+        region.isBlank() -> Problem.EMPTY
+        !AnthropicCloud.isAwsRegion(region.trim()) -> Problem.INVALID
+        else -> null
+    }
+
+    /** The address to store, or empty while the region isn't valid. */
+    val baseUrl: String get() = if (problem == null) AnthropicCloud.Bedrock(region.trim()).baseUrl else ""
+
+    val valid: Boolean get() = problem == null
+
+    companion object {
+        /** The form for a saved provider's [baseUrl]; empty when it isn't a Bedrock address. */
+        fun of(baseUrl: String): BedrockForm = BedrockForm((AnthropicCloud.parse(baseUrl) as? AnthropicCloud.Bedrock)?.region.orEmpty())
+    }
+}
+
+/** The Google Vertex AI fields of the provider editor and onboarding: the Cloud [project] id and the [location]. */
+data class VertexForm(val project: String, val location: String = AnthropicCloud.VERTEX_DEFAULT_LOCATION) {
+    enum class Problem { EMPTY, INVALID }
+
+    val projectProblem: Problem? get() = when {
+        project.isBlank() -> Problem.EMPTY
+        !AnthropicCloud.isGcpProject(project.trim()) -> Problem.INVALID
+        else -> null
+    }
+
+    val locationProblem: Problem? get() = when {
+        location.isBlank() -> Problem.EMPTY
+        !AnthropicCloud.isVertexLocation(location.trim()) -> Problem.INVALID
+        else -> null
+    }
+
+    /** The address to store, or empty while a field isn't valid. */
+    val baseUrl: String get() = if (valid) AnthropicCloud.Vertex(project.trim(), location.trim()).baseUrl else ""
+
+    val valid: Boolean get() = projectProblem == null && locationProblem == null
+
+    companion object {
+        /** The form for a saved provider's [baseUrl]; a blank project and the default location when it isn't a Vertex address. */
+        fun of(baseUrl: String): VertexForm {
+            val v = AnthropicCloud.parse(baseUrl) as? AnthropicCloud.Vertex
+            return if (v == null) VertexForm("") else VertexForm(v.project, v.location)
+        }
+    }
+}
+
+/**
+ * The cloud fields of the provider editor and onboarding for a [kind]: Bedrock's [region], or Vertex's [project] and
+ * [location]. The provider stores [baseUrl]; its one secret holds the credential ([CloudSecrets]).
+ */
+data class CloudForm(
+    val kind: CloudKind,
+    val region: String = "",
+    val project: String = "",
+    val location: String = AnthropicCloud.VERTEX_DEFAULT_LOCATION,
+) {
+    val bedrock: BedrockForm get() = BedrockForm(region)
+    val vertex: VertexForm get() = VertexForm(project, location)
+
+    /** The address to store, or empty while a field isn't valid. */
+    val baseUrl: String get() = if (kind == CloudKind.BEDROCK) bedrock.baseUrl else vertex.baseUrl
+
+    val valid: Boolean get() = if (kind == CloudKind.BEDROCK) bedrock.valid else vertex.valid
+
+    /** Whether a typed credential can be saved: a Vertex key that looks like JSON must be a usable service-account key. */
+    fun credentialOk(key: String): Boolean = kind == CloudKind.BEDROCK || CloudSecrets.vertexKeyProblem(key) == null
+
+    companion object {
+        /** The form for a provider at [baseUrl] (blank fields when it isn't one of [kind]'s addresses). */
+        fun of(kind: CloudKind, baseUrl: String): CloudForm = when (kind) {
+            CloudKind.BEDROCK -> CloudForm(kind, region = BedrockForm.of(baseUrl).region)
+            CloudKind.VERTEX -> VertexForm.of(baseUrl).let { CloudForm(kind, project = it.project, location = it.location) }
+        }
+    }
+}
