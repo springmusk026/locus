@@ -497,8 +497,11 @@ const val LIST_COLUMNS = "id, title, providerId, '' AS systemPrompt, createdAt, 
  * One run chat of a task as retention sees it ([ConversationDao.runChats]): flags only, no message read.
  * [userMessages] counts the user-role messages with words or files in them ([MessageEntity.searchText]), on every
  * branch: a run writes one, its prompt; Locus's own notes (a completion check, a rule's result, an approved
- * proposal's outcome) and compaction checkpoints have none. [waiting]: a proposal of it waits in Needs you (or is
- * running). [inFlight]: a run writes to it now (a task's marker names it, or a turn in it hasn't ended).
+ * proposal's outcome) and compaction checkpoints have none. [waiting]: a proposal of it is still shown in Needs you
+ * (not dismissed, status not DONE or DECLINED: pending, running, failed, interrupted or stale; proposals go with their
+ * chat). [inFlight]: never deleted, but counted as one of the newest: a run writes to it now (a task's marker names it,
+ * or a turn in it hasn't ended), or some task points at it as its last result (`scheduled_tasks.lastConversationId`:
+ * an unread result that later no-news runs didn't replace, and "Open last run").
  */
 data class RunChatRow(val id: String, val pinned: Boolean, val userMessages: Int, val waiting: Boolean, val inFlight: Boolean)
 
@@ -506,8 +509,14 @@ data class RunChatRow(val id: String, val pinned: Boolean, val userMessages: Int
 const val RUN_OWN_USER_MESSAGES = 1
 
 private const val RUN_USER_MESSAGES = "(SELECT COUNT(*) FROM messages m WHERE m.conversationId = c.id AND m.role = 'USER' AND m.searchText IS NOT NULL)"
-private const val RUN_WAITING = "EXISTS (SELECT 1 FROM proposals p WHERE p.conversationId = c.id AND p.status IN ('PENDING', 'RUNNING') AND p.dismissed = 0)"
-private const val RUN_IN_FLIGHT = "(EXISTS (SELECT 1 FROM scheduled_tasks t WHERE t.runConversationId = c.id) " +
+
+/** A proposal Needs you still shows: not dismissed and not settled (DONE, DECLINED), so also FAILED, INTERRUPTED and STALE. */
+private const val RUN_PROPOSAL_SHOWN = "EXISTS (SELECT 1 FROM proposals p WHERE p.conversationId = c.id AND p.dismissed = 0 AND p.status NOT IN ('DONE', 'DECLINED'))"
+
+/** Some task's last result is this chat (`lastConversationId`): "Open last run" and the unread result in Needs you need it. */
+private const val RUN_IS_LAST_RESULT = "EXISTS (SELECT 1 FROM scheduled_tasks t WHERE t.lastConversationId = c.id)"
+private const val RUN_WAITING = RUN_PROPOSAL_SHOWN
+private const val RUN_IN_FLIGHT = "(EXISTS (SELECT 1 FROM scheduled_tasks t WHERE t.runConversationId = c.id) OR $RUN_IS_LAST_RESULT " +
     "OR EXISTS (SELECT 1 FROM task_runs r WHERE r.conversationId = c.id AND r.endedAt IS NULL))"
 
 /**
@@ -521,7 +530,7 @@ const val RUN_CHATS = "SELECT c.id AS id, c.pinned AS pinned, $RUN_USER_MESSAGES
 /**
  * Behind [ConversationDao.stillPrunable]: of [ids], the chats that are still task :taskId's untouched run chats, checked
  * in the statement that comes right before their delete ([ConversationDao.deleteRunChats]): not pinned, not detached
- * (sent in, renamed, locked), no reply of the user's stored, nothing waiting in Needs you, no run writing to them.
+ * (sent in, renamed, locked), no reply of the user's stored, nothing waiting in Needs you, not a task's last result, no run writing to them.
  */
 const val RUN_CHATS_STILL_PRUNABLE = "SELECT c.id FROM conversations c WHERE c.id IN (:ids) AND c.runOfTaskId = :taskId " +
     "AND c.parentConversationId IS NULL AND c.pinned = 0 AND $RUN_USER_MESSAGES <= $RUN_OWN_USER_MESSAGES " +

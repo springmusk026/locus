@@ -54,6 +54,9 @@ class AttentionNotifier @Inject constructor(
     private val again = MutableStateFlow(0)
     private val _covered = MutableStateFlow<String?>(null)
 
+    /** Items whose answer from the notification waited for the unlock ([remind]): their notification says so. */
+    private val unlockAsked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The item the Live Update offers buttons for now ([cover]); it gets no notification of its own. */
     val covered: StateFlow<String?> = _covered.asStateFlow()
 
@@ -78,6 +81,8 @@ class AttentionNotifier @Inject constructor(
                 .collect { (items, view, lockNow) ->
                     val force = lastLock != null && lastLock != lockNow
                     lastLock = lockNow
+                    // "Open Locus to answer" lasts while the item waits and Locus stays off screen.
+                    unlockAsked.retainAll(if (view.first) emptySet() else items.mapTo(HashSet()) { it.key })
                     poster.update(items, appVisible = view.first, covered = view.second, force = force)
                 }
         }
@@ -95,6 +100,27 @@ class AttentionNotifier @Inject constructor(
         again.value++
     }
 
+    /**
+     * [key]'s answer from its notification needs the unlock first ([NotificationAnswerGate]) and was left waiting: its
+     * notification is posted again with "Open Locus to answer", and its tap opens the chat, where Locus's own lock
+     * applies and the card answers it. Only the first refusal alerts; later ones repost it quietly (which also ends a
+     * Reply's spinner). Nothing is posted while Locus is on screen.
+     */
+    fun remind(key: String) {
+        unlockAsked += key
+        // Taken down first so it alerts again (it's posted with setOnlyAlertOnce); updated in place otherwise.
+        if (poster.remind(key)) sink.cancel(key)
+        again.value++
+    }
+
+    /** [remind] for the first waiting item [match] picks; none: nothing waits, so there's nothing to answer. */
+    fun remindWhere(match: (Attention) -> Boolean) {
+        find(match)?.let { remind(it.key) }
+    }
+
+    /** The first waiting item [match] picks. */
+    fun find(match: (Attention) -> Boolean): AttentionItem? = list.items.value.firstOrNull { match(it.attention) }
+
     private fun words(text: EngineText): String = text.asString(context.resources)
 
     private inner class Sink : AttentionSink {
@@ -109,6 +135,7 @@ class AttentionNotifier @Inject constructor(
             val builder = if (lock.locked(a.chatId)) lockedChat(channel, a.chatId) else describe(a, channel, lock.privacy)
             // Only to alert: the Live Update has the buttons, so this goes once it has peeked.
             if (brief) builder.setTimeoutAfter(BRIEF_MILLIS)
+            if (item.key in unlockAsked) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
             val notification = builder
                 .setSmallIcon(R.drawable.ic_stat_agent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -186,7 +213,7 @@ class AttentionNotifier @Inject constructor(
 
         /** What the item says and the buttons that answer it. */
         private fun describe(a: Attention, channel: String, lock: AppLockSettings): NotificationCompat.Builder {
-            val text = words(textOf(a))
+            val text = words(textOf(a, lock))
             val builder = NotificationCompat.Builder(context, channel)
                 .setContentTitle(words(titleOf(a)))
                 .setContentText(text.lineSequence().firstOrNull().orEmpty())
@@ -217,13 +244,13 @@ class AttentionNotifier @Inject constructor(
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_title, a.agent)
         }
 
-        private fun textOf(a: Attention): EngineText = when (a) {
+        private fun textOf(a: Attention, lock: AppLockSettings): EngineText = when (a) {
             // The summary is the tool's own description, also the audit log's, so it stays English.
             is Attention.Approval -> EngineText.Plain(a.request.summary)
             is Attention.Question -> questionBody(a.question)
             is Attention.Budget -> EngineText.Plain(a.pause.reached?.let { phrases.budgetReached(context.resources, it) } ?: a.pause.message)
             is Attention.AgentPermission -> EngineText.Plain(a.permission.call.title)
-            is Attention.AgentQuestion -> agentQuestionText(a.question.request)
+            is Attention.AgentQuestion -> agentQuestionText(a.question.request, AskButton.AGENT_ANSWER.offered(lock, android.os.Build.VERSION.SDK_INT))
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_text)
         }
 
@@ -252,12 +279,16 @@ class AttentionNotifier @Inject constructor(
         /** An item's notification id: from its key, so each request has its own and a second never replaces the first. */
         internal fun idOf(key: String): Int = "attention:$key".hashCode()
 
-        /** A coding agent's question in a notification: its message, with the choices listed, or the link's host. */
-        internal fun agentQuestionText(request: AcpElicitation): EngineText {
+        /**
+         * A coding agent's question in a notification: its message, with the choices listed, or the link's host.
+         * [buttons]: whether its answers are offered (not below Android 12 or with Lock Locus on); without them it
+         * lists every choice and says to open the chat.
+         */
+        internal fun agentQuestionText(request: AcpElicitation, buttons: Boolean = true): EngineText {
             if (request.mode == AcpElicitation.Mode.URL) {
                 return EngineText.Res(R.string.data_notif_two_lines, request.message, EngineText.Res(R.string.data_notif_agent_link_text, request.host ?: request.url.orEmpty()))
             }
-            val replies = QuestionReplies.of(request)
+            val replies = if (buttons) QuestionReplies.of(request) else QuestionReplies()
             val choice = replies.choice ?: request.fields.filterIsInstance<dev.locus.core.data.acp.AcpElicitField.Choice>().singleOrNull()
             val body = buildString {
                 append(request.message.ifBlank { request.title.orEmpty() })

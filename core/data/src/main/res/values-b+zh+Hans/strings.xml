@@ -252,6 +252,7 @@
     <string name="data_notif_action_continue">继续</string>
     <string name="data_notif_action_reply">回复</string>
     <string name="data_notif_reply_hint">你的回答</string>
+    <string name="data_notif_open_to_answer">打开 Locus 来回答</string>
     <string name="data_notif_continue_helper">助手已完成</string>
     <string name="data_notif_continue_queued">你的消息正在等待</string>
     <string name="data_notif_continue_text">点按以继续。</string>

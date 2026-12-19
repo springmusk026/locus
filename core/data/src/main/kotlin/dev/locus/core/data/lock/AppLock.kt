@@ -94,6 +94,9 @@ class AppLock internal constructor(
     /** Whether Locus would ask for the unlock if it came to the screen now ([AppLockStatus.lockedAt]). */
     suspend fun lockedNow(): Boolean = loaded().lockedAt(clock())
 
+    /** The lock's clock (elapsed realtime), for checking [status] with [AppLockStatus.lockedAt] without waiting. */
+    internal fun now(): Long = clock()
+
     /** Follows the app between foreground and background. Call once, on the main thread (Application.onCreate). */
     fun start() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(

@@ -181,8 +181,8 @@ class FakeDatabase {
                             id = c.id,
                             pinned = c.pinned,
                             userMessages = t.messages.count { it.conversationId == c.id && it.role == "USER" && it.searchText != null },
-                            waiting = t.proposals.values.any { it.conversationId == c.id && it.status in setOf("PENDING", "RUNNING") && !it.dismissed },
-                            inFlight = t.tasks.values.any { it.runConversationId == c.id } || t.taskRuns.any { it.conversationId == c.id && it.endedAt == null },
+                            waiting = t.proposals.values.any { it.conversationId == c.id && !it.dismissed && it.status !in setOf("DONE", "DECLINED") },
+                            inFlight = t.tasks.values.any { it.runConversationId == c.id || it.lastConversationId == c.id } || t.taskRuns.any { it.conversationId == c.id && it.endedAt == null },
                         )
                     }
             }

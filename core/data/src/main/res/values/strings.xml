@@ -286,6 +286,7 @@
     <string name="data_notif_action_continue">Continue</string>
     <string name="data_notif_action_reply">Reply</string>
     <string name="data_notif_reply_hint">Your answer</string>
+    <string name="data_notif_open_to_answer">Open Locus to answer</string>
     <string name="data_notif_continue_helper">Helper finished</string>
     <string name="data_notif_continue_queued">Your message is waiting</string>
     <string name="data_notif_continue_text">Tap to continue.</string>

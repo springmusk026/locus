@@ -2,8 +2,9 @@ package dev.locus.core.data.tasks
 
 /**
  * One run chat of a task as the retention rule sees it. [touched]: the user made it theirs (pinned, locked, replied in
- * it) or it waits for them (an approval, a question, a proposal in Needs you): never deleted and not counted.
- * [inFlight]: a run is writing to it now: never deleted, but counted, since it is one of the newest runs.
+ * it) or it waits for them (an approval, a question, a proposal Needs you still shows, failed ones too): never deleted and not counted.
+ * [inFlight]: never deleted, but counted, since it is one of the newest runs when it counts: a run is writing to it
+ * now, or a task points at it as its last result (an unread result stays, and takes no slot once it is old).
  */
 data class RunChat(val id: String, val touched: Boolean, val inFlight: Boolean)
 

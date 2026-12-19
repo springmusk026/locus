@@ -18,6 +18,9 @@ import dev.locus.core.model.AppLockSettings
  * - Allow and Continue need the phone unlocked whatever the lock setting. Below Android 12 nothing can
  *   enforce that, so they are never offered there: Deny, Stop and the question's answers stay, and a tap
  *   opens Locus to allow or continue ([actionOffered]).
+ * - With Lock Locus on, Allow, Continue and a coding agent's answers aren't offered at all: they'd act only
+ *   with Locus's own session open too (the receivers check it, [dev.locus.core.data.attention.NotificationAnswerGate]),
+ *   which with "Lock after: Now" it never is while Locus is away. The tap opens Locus to answer.
  * - A locked chat's text never goes into a notification, lock on or off: [lockedChatText] replaces it,
  *   and its approval or question offers no actions, only a tap that opens Locus.
  */
@@ -29,9 +32,10 @@ object LockedNotifications {
      * Whether one action is offered at all: one that needs the phone unlocked ([authenticationRequired]
      * with [default]) only on Android 12+ (API 31), where `setAuthenticationRequired(true)` makes the
      * system show the keyguard first. Below 31 that call does nothing, so the action would work from the
-     * lock screen.
+     * lock screen. With the lock on, Allow and Continue ([default]) are never offered: the tap opens Locus.
      */
-    fun actionOffered(lock: AppLockSettings, sdk: Int, default: Boolean): Boolean = sdk >= 31 || !authenticationRequired(lock, default)
+    fun actionOffered(lock: AppLockSettings, sdk: Int, default: Boolean): Boolean =
+        !(default && lock.enabled) && (sdk >= 31 || !authenticationRequired(lock, default))
 
     /** Whether an action needs the phone unlocked: [default] (Allow, Continue), or every action with the lock on. */
     fun authenticationRequired(lock: AppLockSettings, default: Boolean): Boolean = default || lock.enabled
