@@ -2,6 +2,7 @@ package dev.locus.core.data.chatimport
 
 import dev.locus.core.model.ChatImportSource
 import dev.locus.core.model.Role
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -96,76 +97,104 @@ internal object ChatGptExport {
     private fun readMessage(message: JsonObject): Read {
         val time = message["create_time"].epochMillis()
         val hidden = RawNode("", null, shown = false, createdAt = time)
+        val role = visibleRole(message) ?: return Read(hidden, 0)
+        val content = message.obj("content") ?: return Read(hidden, 0)
+        val metadata = message.obj("metadata")
+        val body = Body()
+        // An interactive reply keeps its widget markup in `parts` and what it reads as in Markdown here.
+        val fallback = metadata?.obj("model_dil_v2")?.text("fallbackMarkdown")?.takeIf { it.isNotBlank() }
+        if (fallback != null) body.add(unescape(fallback)) else body.readContent(content, content.text("content_type"))
+        val files = metadata?.arr("attachments").orEmpty().mapNotNull { (it as? JsonObject)?.text("name")?.trim()?.takeIf(String::isNotEmpty) }
+        // Named image attachments are listed by name; only the rest are counted as images.
+        val namedImages = metadata?.arr("attachments").orEmpty().count { (it as? JsonObject)?.text("mime_type")?.startsWith("image/") == true }
+        val unnamed = (body.images - namedImages).coerceAtLeast(0)
+        val shown = body.text.isNotEmpty() || files.isNotEmpty() || unnamed > 0
+        return Read(
+            RawNode("", null, shown = shown, role = role, text = body.text.toString(), createdAt = time, notImported = files, imagesNotImported = unnamed),
+            body.unknown,
+        )
+    }
+
+    /** The role of a message the user saw, or null for plumbing: system and tool messages, calls to a tool, hidden flags and types. */
+    private fun visibleRole(message: JsonObject): Role? {
         val role = when (message.obj("author")?.text("role")) {
             "user" -> Role.USER
             "assistant" -> Role.ASSISTANT
-            else -> return Read(hidden, 0) // system and tool messages: plumbing
+            else -> null // system and tool messages: plumbing
         }
         val recipient = message.text("recipient")
-        if (recipient != null && recipient != "all") return Read(hidden, 0) // a call to a tool
+        val callsTool = recipient != null && recipient != "all"
         val metadata = message.obj("metadata")
-        if (metadata != null && (metadata.flag("is_visually_hidden_from_conversation") || metadata.flag("is_thinking_preamble_message"))) return Read(hidden, 0)
-        val content = message.obj("content") ?: return Read(hidden, 0)
-        val type = content.text("content_type")
-        if (type in HIDDEN_TYPES) return Read(hidden, 0)
+        val flaggedHidden = metadata != null && (metadata.flag("is_visually_hidden_from_conversation") || metadata.flag("is_thinking_preamble_message"))
+        val hiddenType = message.obj("content")?.text("content_type") in HIDDEN_TYPES
+        return role?.takeUnless { callsTool || flaggedHidden || hiddenType }
+    }
 
-        var unknown = 0
-        var images = 0
+    /** What one message's text and images are made of while it's read, and the parts of it that couldn't be. */
+    private class Body {
         val text = StringBuilder()
+        var images = 0
+            private set
+        var unknown = 0
+            private set
+
         fun add(s: String?) {
             val t = s?.let { HIGHLIGHTS.replace(CITATIONS.replace(it, ""), "") }?.trim().orEmpty()
             if (t.isEmpty()) return
             if (text.isNotEmpty()) text.append("\n\n")
             text.append(t)
         }
-        // An interactive reply keeps its widget markup in `parts` and what it reads as in Markdown here.
-        val fallback = metadata?.obj("model_dil_v2")?.text("fallbackMarkdown")?.takeIf { it.isNotBlank() }
-        if (fallback != null) add(unescape(fallback)) else when (type) {
-            "code" -> content.text("text")?.takeIf { it.isNotBlank() }?.let { code ->
+
+        fun readContent(content: JsonObject, type: String?) {
+            when (type) {
+                "code" -> addCode(content)
+                "tether_quote" -> addQuote(content)
+                "execution_output" -> add(content.text("text")?.let { "```\n${it.trimEnd()}\n```" })
+                else -> readParts(content, type)
+            }
+        }
+
+        private fun addCode(content: JsonObject) {
+            content.text("text")?.takeIf { it.isNotBlank() }?.let { code ->
                 val language = content.text("language")?.takeIf { it.isNotBlank() && it != "unknown" }.orEmpty()
                 add("```$language\n${code.trimEnd()}\n```")
             }
-            "tether_quote" -> {
-                val quote = content.text("text")?.trim().orEmpty()
-                val from = listOfNotNull(content.text("title")?.takeIf { it.isNotBlank() }, content.text("url")?.takeIf { it.isNotBlank() }).joinToString(" ")
-                if (quote.isNotEmpty()) add(quote.lines().joinToString("\n") { "> $it" } + if (from.isNotEmpty()) "\n\n— $from" else "")
+        }
+
+        private fun addQuote(content: JsonObject) {
+            val quote = content.text("text")?.trim().orEmpty()
+            val from = listOfNotNull(content.text("title")?.takeIf { it.isNotBlank() }, content.text("url")?.takeIf { it.isNotBlank() }).joinToString(" ")
+            if (quote.isNotEmpty()) add(quote.lines().joinToString("\n") { "> $it" } + if (from.isNotEmpty()) "\n\n— $from" else "")
+        }
+
+        // text, multimodal_text, and types this parser doesn't know that still carry parts or text.
+        private fun readParts(content: JsonObject, type: String?) {
+            val parts = content.arr("parts")
+            val before = unknown
+            if (parts != null) {
+                for (part in parts) readPart(part)
+            } else if (content.text("text") != null) {
+                add(content.text("text"))
+            } else {
+                unknown++
             }
-            "execution_output" -> add(content.text("text")?.let { "```\n${it.trimEnd()}\n```" })
-            else -> {
-                // text, multimodal_text, and types this parser doesn't know that still carry parts or text.
-                val parts = content.arr("parts")
-                val before = unknown
-                if (parts != null) {
-                    for (part in parts) {
-                        when (part) {
-                            is JsonPrimitive -> if (part.isString) add(part.content)
-                            is JsonObject -> when (part.text("content_type")) {
-                                "image_asset_pointer" -> images++
-                                "audio_transcription", "text" -> add(part.text("text"))
-                                "audio_asset_pointer", "real_time_user_audio_video_asset_pointer", "video_container_asset_pointer" -> Unit
-                                else -> if (part.text("text") != null) add(part.text("text")) else unknown++
-                            }
-                            else -> unknown++
-                        }
-                    }
-                } else if (content.text("text") != null) {
-                    add(content.text("text"))
-                } else {
-                    unknown++
+            // An unknown type that yielded nothing readable counts once.
+            val nothingRead = text.isEmpty() && images == 0 && unknown == before
+            if (type != "text" && type != "multimodal_text" && nothingRead) unknown++
+        }
+
+        private fun readPart(part: JsonElement) {
+            when (part) {
+                is JsonPrimitive -> if (part.isString) add(part.content)
+                is JsonObject -> when (part.text("content_type")) {
+                    "image_asset_pointer" -> images++
+                    "audio_transcription", "text" -> add(part.text("text"))
+                    "audio_asset_pointer", "real_time_user_audio_video_asset_pointer", "video_container_asset_pointer" -> Unit
+                    else -> if (part.text("text") != null) add(part.text("text")) else unknown++
                 }
-                // An unknown type that yielded nothing readable counts once.
-                if (type != "text" && type != "multimodal_text" && text.isEmpty() && images == 0 && unknown == before) unknown++
+                else -> unknown++
             }
         }
-        val files = metadata?.arr("attachments").orEmpty().mapNotNull { (it as? JsonObject)?.text("name")?.trim()?.takeIf(String::isNotEmpty) }
-        // Named image attachments are listed by name; only the rest are counted as images.
-        val namedImages = metadata?.arr("attachments").orEmpty().count { (it as? JsonObject)?.text("mime_type")?.startsWith("image/") == true }
-        val unnamed = (images - namedImages).coerceAtLeast(0)
-        val shown = text.isNotEmpty() || files.isNotEmpty() || unnamed > 0
-        return Read(
-            RawNode("", null, shown = shown, role = role, text = text.toString(), createdAt = time, notImported = files, imagesNotImported = unnamed),
-            unknown,
-        )
     }
 
     /** `<escape>*</escape>` as Markdown writes a literal character: `\*` for punctuation, the character itself otherwise. */
