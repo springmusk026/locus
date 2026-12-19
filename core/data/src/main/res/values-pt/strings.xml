@@ -40,6 +40,11 @@
         <item quantity="many">Não foi possível instalar %1$d de %2$d. Veja abaixo; você pode tentar de novo.</item>
         <item quantity="other">Não foi possível instalar %1$d de %2$d. Veja abaixo; você pode tentar de novo.</item>
     </plurals>
+    <plurals name="data_linux_packages_again_failed">
+        <item quantity="one">Não foi possível reinstalar %1$d de %2$d pacotes. Pacotes diz por quê; você pode tentar de novo.</item>
+        <item quantity="many">Não foi possível reinstalar %1$d de %2$d pacotes. Pacotes diz por quê; você pode tentar de novo.</item>
+        <item quantity="other">Não foi possível reinstalar %1$d de %2$d pacotes. Pacotes diz por quê; você pode tentar de novo.</item>
+    </plurals>
     <string name="data_linux_estimate_under_a_minute">Cerca de %1$d MB para baixar e %2$d MB no telefone. No Wi-Fi, costuma levar menos de um minuto.</string>
     <plurals name="data_linux_estimate_minutes">
         <item quantity="one">Cerca de %1$d MB para baixar e %2$d MB no telefone. No Wi-Fi, costuma levar cerca de %3$d minuto.</item>
@@ -388,4 +393,12 @@
     <string name="data_auto_backup_password_needed">Nenhuma senha de backup está salva. Digite-a em Configurações → Backup e restauração.</string>
     <string name="data_auto_backup_failed_text">Não foi possível gravar o último backup automático.</string>
     <string name="data_auto_backup_key_unavailable">O armazenamento de chaves do celular não estava pronto, então o backup automático não foi feito. O Locus tenta de novo no próximo backup.</string>
+    <string name="data_notif_packages_done">Pacotes reinstalados</string>
+    <plurals name="data_notif_packages_failed">
+        <item quantity="one">Não foi possível instalar %1$d pacote</item>
+        <item quantity="many">Não foi possível instalar %1$d pacotes</item>
+        <item quantity="other">Não foi possível instalar %1$d pacotes</item>
+    </plurals>
+    <string name="data_linux_packages_cancelled">Interrompido. Os pacotes já reinstalados continuam instalados.</string>
+    <string name="data_linux_apk_locked">O apk está ocupado com outro comando. Tente de novo quando ele terminar.</string>
 </resources>

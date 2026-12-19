@@ -3,6 +3,8 @@ package dev.locus.feature.workspace.linux
 import dev.locus.core.data.linux.InstallEstimate
 import dev.locus.core.data.linux.LinuxConsentGate
 import dev.locus.core.data.linux.LinuxSetup
+import dev.locus.core.data.linux.MeteredDownload
+import dev.locus.core.data.linux.MeteredGate
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,12 +16,14 @@ import kotlinx.coroutines.withContext
 
 /**
  * The Linux card's update and reinstall controls (docs/design/linux-setup.md, "Updates keep your
- * home"), for [LinuxViewModel]: the sheet that says what's kept and put back, and the report's Finish
- * and Dismiss. The reinstall itself is [LinuxViewModel.reinstall].
+ * home"), for [LinuxViewModel]: the sheet that says what's kept and put back, and the report's Finish,
+ * Try again and Dismiss. The reinstall itself is [LinuxViewModel.reinstall]. Whatever downloads asks on
+ * a metered connection ([metered]), then through the install notice ([consent]).
  */
 class LinuxUpdateControl internal constructor(
     private val setup: LinuxSetup,
     private val consent: LinuxConsentGate<InstallEstimate>,
+    private val metered: MeteredGate,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
@@ -47,7 +51,19 @@ class LinuxUpdateControl internal constructor(
 
     /** Puts back what the last update couldn't (offline, stopped); it downloads, so it asks first. */
     fun finish() {
-        consent.run(InstallEstimate.of(emptyList(), linuxInstalled = true)) { setup.finishUpdate() }
+        val report = setup.state.value.update
+        metered.run(MeteredDownload(MeteredDownload.Kind.Packages, report?.finishPackages ?: 0, report?.finishAgents ?: 0)) {
+            consent.run(InstallEstimate.of(emptyList(), linuxInstalled = true)) { setup.finishUpdate() }
+        }
+    }
+
+    /** A finished update's packages that failed, installed again (agents aren't); it downloads, so it asks first. */
+    fun tryAgain() {
+        val failed = setup.state.value.update?.takeIf { it.finished }?.failedPackages.orEmpty()
+        if (failed.isEmpty()) return
+        metered.run(MeteredDownload(MeteredDownload.Kind.Packages, failed.size)) {
+            consent.run(InstallEstimate.of(emptyList(), linuxInstalled = true)) { setup.reinstallPackages(failed) }
+        }
     }
 
     /** Forgets the last update's report. */

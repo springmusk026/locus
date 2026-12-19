@@ -1,5 +1,6 @@
 package dev.locus.feature.workspace.linux.health
 
+import dev.locus.core.data.network.NetworkMetering
 import dev.locus.core.designsystem.UiText
 import dev.locus.feature.workspace.R
 import dev.locus.core.linux.LinuxInventory
@@ -47,7 +48,7 @@ class LinuxPackagesViewModelTest {
             val g = TestGraph(backgroundScope)
             g.linux.readyWithoutShell()
             val source = FakeSource(many())
-            val vm = host.add(LinuxPackagesViewModel(g.linux, source, filtering = main.dispatcher))
+            val vm = host.add(LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, NetworkMetering.Unmetered, filtering = main.dispatcher))
             backgroundScope.launch { vm.uiState.collect {} }
 
             val loaded = vm.uiState.first { it.packages != null && it.shown.isNotEmpty() }
@@ -76,7 +77,7 @@ class LinuxPackagesViewModelTest {
             val g = TestGraph(backgroundScope)
             g.linux.readyWithoutShell()
             val source = FakeSource(many())
-            val vm = host.add(LinuxPackagesViewModel(g.linux, source, filtering = main.dispatcher))
+            val vm = host.add(LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, NetworkMetering.Unmetered, filtering = main.dispatcher))
             backgroundScope.launch { vm.uiState.collect {} }
             vm.uiState.first { it.packages != null }
 
@@ -100,7 +101,7 @@ class LinuxPackagesViewModelTest {
             val source = FakeSource(many())
             // The filter only runs when the test yields, like a busy Dispatchers.Default.
             val slow = StandardTestDispatcher(testScheduler)
-            val vm = host.add(LinuxPackagesViewModel(g.linux, source, filtering = slow))
+            val vm = host.add(LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, NetworkMetering.Unmetered, filtering = slow))
             val seen = mutableListOf<LinuxPackagesUiState>()
             backgroundScope.launch { vm.uiState.collect { seen += it } }
             vm.uiState.first { it.shown.isNotEmpty() }
