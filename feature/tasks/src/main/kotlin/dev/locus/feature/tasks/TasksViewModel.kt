@@ -230,6 +230,9 @@ internal object TaskDraftState {
     /** How many values [toList] writes. */
     const val SIZE = 19
 
+    /** Where [toList] puts the notify mode (the last value). */
+    private const val NOTIFY_INDEX = 18
+
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
@@ -254,7 +257,7 @@ internal object TaskDraftState {
         firstRunAt = (v[15] as Int).takeIf { it >= 0 },
         readsCalendar = v[16] as Boolean,
         keepRuns = v[17] as Int,
-        notify = TaskNotify.parse(v[18] as String),
+        notify = TaskNotify.parse(v[NOTIFY_INDEX] as String),
     )
 }
 
