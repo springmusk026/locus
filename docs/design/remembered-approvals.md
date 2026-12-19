@@ -49,12 +49,19 @@ A tool set to Ask asks every time. In a long task that means the same card again
 
 ### Choices on the card
 
-When a call asks and can be remembered, the approval card keeps Deny and Allow. Below them it adds "Don't ask again for *scope*", with two buttons:
+The approval card's answers are Details, Deny and `Allow | ▾`, one split button (`LocusSplitButton` in core/designsystem). Allow allows this call once. When a call can be remembered, the chevron opens a menu of the wider allows, each naming its scope:
 
-- **This chat.** The rule applies in this chat only and is deleted with the chat.
-- **Always.** The rule applies in every chat of the same project (or every chat outside projects, for one made outside them) for 30 days.
+- **Allow *scope* in this chat.** The rule applies in this chat only and is deleted with the chat.
+- **Always allow *scope*.** The rule applies in every chat of the same project (or every chat outside projects, for one made outside them) for 30 days. Not offered where only this chat is safe (a file at the top of the workspace).
+- **Allow *host* for the rest of this task**, when only the address gates asked ([taint.md](taint.md), "Allowing a site for the rest of a task"). Kept in the running task's memory only.
 
-The card and the "Remembered" list both show the scope. A command is set in the code font there (`InlineCode` in core/designsystem), never in literal backticks; sentences that also reach the notification, voice and Telegram quote it instead ("always allow “./gradlew test …”"). Notification actions stay Allow and Deny: a "don't ask again" choice should be made with its scope in view, so it's only on the card.
+Only the choices that apply are in the menu (`allowChoices`); with none, Allow is a plain button with no chevron. A card that can't be answered (expired) has no Allow or Deny. Deny is outlined, and a long press on it denies with a reason. When the three don't fit on one line (a large font, a long translation on a narrow phone) they stack full width: Allow, Deny, Details. Where nothing can be remembered, one line under the answers says why (`rememberNote`).
+
+The chevron is a button of its own for TalkBack, a keyboard and switch access: "More ways to allow", collapsed or expanded, with the expand and collapse actions; its menu's items are focusable, and Escape or Back closes it. A new request always starts with the menu closed. A menu item reads its whole text.
+
+A call with a `command` argument (`run_command`, `ssh_exec` and the like) shows the command on the card as sent, in the code font on a code surface, selectable, six lines at most (whole at a large font; Details has it whole too). The summary above it then drops the command it ends with ("Run:", "On pi:"), so the command isn't said twice; a summary worded otherwise stays whole.
+
+The menu and the "Remembered" list both show the scope. A command is set in the code font there (`InlineCode` in core/designsystem), never in literal backticks; sentences that also reach the notification, voice and Telegram quote it instead ("always allow “./gradlew test …”"). Notification actions stay Allow and Deny: a "don't ask again" choice should be made with its scope in view, so it's only on the card.
 
 ### Scopes (`ApprovalScopes.derive`)
 
@@ -64,7 +71,7 @@ A rule covers **one tool** and one scope taken from the call's arguments:
 |---|---|---|
 | `fetch_url` | method + origin, e.g. `GET https://api.github.com` | allowing GETs doesn't allow POSTs |
 | `web_read`, `browser_open`, `device_open_url` | origin: scheme, host, port | as browsers scope site permissions; never with `user:pass@` in the URL; only http(s) |
-| `write_file`, `edit_file`, `multi_edit`, `make_directory`, `copy_path` (destination) | the file's folder, relative to the workspace or project | covers that folder and below; never absolute paths, `~`, `..`, `.git` or `.locus`; a file at the top offers "This chat" only, since the folder would be the whole workspace |
+| `write_file`, `edit_file`, `multi_edit`, `make_directory`, `copy_path` (destination) | the file's folder, relative to the workspace or project | covers that folder and below; never absolute paths, `~`, `..`, `.git` or `.locus`; a file at the top offers "in this chat" only, since the folder would be the whole workspace |
 | `device_email`, `device_sms` | exactly one address or number | several recipients are never remembered |
 | `run_command` | a prefix of up to three plain words, e.g. `./gradlew test` | only in `/workspace` or a folder inside it (below); never a dangerous command (below) |
 
@@ -154,7 +161,7 @@ A call gets no "don't ask again" choice, and no rule applies to it, when:
 - **It leaves the phone.** For example, `run_command` in a project linked to an SSH machine.
 - **Nobody can be asked.** Background and read-only runs, and helpers (sub-agents): their config carries no `ApprovalMemory`.
 
-When a plain Ask card can't offer "Don't ask again", one line on the card says why (`ApprovalRequest.rememberNote`): the command chains or runs elsewhere, the project asks for this tool every time, the path goes through a link, the call runs on another machine, or the chat has read outside content and the user didn't name the target. Nothing is added where something else made the call ask or the reviewer spoke, since the card already says why.
+When a plain Ask card can't offer to remember (no "in this chat" or "Always allow" under Allow), one line on the card says why (`ApprovalRequest.rememberNote`): the command chains or runs elsewhere, the project asks for this tool every time, the path goes through a link, the call runs on another machine, or the chat has read outside content and the user didn't name the target. Nothing is added where something else made the call ask or the reviewer spoke, since the card already says why.
 
 ### Folders and symbolic links
 

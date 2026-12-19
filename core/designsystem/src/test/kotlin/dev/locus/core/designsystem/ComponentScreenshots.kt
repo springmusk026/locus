@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.screenshot.ScreenshotTest
@@ -196,6 +200,36 @@ class ComponentScreenshots : ScreenshotTest() {
             TaskBudgetEditor(TaskBudget(tokens = 50_000, minutes = 10), onChange = {}, costNote = "About $0.40 with this model")
         }
     }
+
+    /** The split button closed: wrapped, stretched (the label takes the width), with no menu (a plain button), and disabled. */
+    @Test
+    fun splitButton() = snap("split-button", heightDp = 360) {
+        Page {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { LocusSplitButton("Allow", {}, "More ways to allow", items = splitItems) }
+            LocusSplitButton("Allow", {}, "More ways to allow", Modifier.fillMaxWidth(), items = splitItems)
+            LocusSplitButton("Approve", {}, "More ways to allow")
+            LocusSplitButton("Allow", {}, "More ways to allow", items = splitItems, enabled = false)
+        }
+    }
+
+    /**
+     * Its menu open, under the button at the end of a row, as on the approval card. A render can't draw the popup
+     * window, so in previews and screenshots the menu opens in place, drawn as the popup draws it.
+     */
+    @Test
+    fun splitButtonOpen() = snap("split-button-open", heightDp = 360) {
+        Page {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                LocusSplitButton("Allow", {}, "More ways to allow", items = splitItems, expanded = true)
+            }
+        }
+    }
+
+    private val splitItems = listOf(
+        SplitButtonItem(AnnotatedString("Allow in this chat"), {}),
+        SplitButtonItem(buildAnnotatedString { append("Always allow "); withStyle(InlineCode) { append("npm test\u00A0…") } }, {}),
+        SplitButtonItem(AnnotatedString("Allow images.unsplash.com for the rest of this task"), {}),
+    )
 
     /** Choice rows: the row is the control; the radio button or checkbox in it only shows the state. */
     @Test
