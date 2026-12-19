@@ -152,6 +152,10 @@ data class ScheduledTask(
      * (docs/design/scheduled-runs.md, "Run chats").
      */
     val keepRuns: Int = KEEP_RUNS_DEFAULT,
+    /** When a finished run notifies (docs/design/scheduled-runs.md, "Notify"). Tasks from before notify always. */
+    val notify: TaskNotify = TaskNotify.ALWAYS,
+    /** The last run finished and said it had no news: Tasks shows "No news", and Needs you doesn't list it as unread. */
+    val lastNoNews: Boolean = false,
 ) {
     /** Whether events start it, rather than a schedule. */
     val eventTriggered: Boolean get() = trigger != null
@@ -162,6 +166,24 @@ data class ScheduledTask(
     companion object {
         /** [keepRuns] for a new task. */
         const val KEEP_RUNS_DEFAULT = 50
+    }
+}
+
+/** When a finished scheduled or event run notifies the user. Stored by name. Failures, stops and proposals always notify. */
+enum class TaskNotify {
+    /** After every run. */
+    ALWAYS,
+
+    /** Unless the run said it had no news. */
+    NEWS,
+
+    /** Never for a finished run; its result waits in Tasks. */
+    PROBLEMS,
+    ;
+
+    companion object {
+        /** The mode stored as [name]; [ALWAYS] for null or a name this version doesn't know (unknown means notify). */
+        fun parse(name: String?): TaskNotify = entries.firstOrNull { it.name == name } ?: ALWAYS
     }
 }
 

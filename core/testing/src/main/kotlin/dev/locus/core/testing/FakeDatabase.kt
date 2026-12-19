@@ -523,8 +523,18 @@ class FakeDatabase {
             ran.size
         }
 
-        override suspend fun setLastRun(id: String, at: Long, conversationId: String, summary: String?, outcome: String) {
-            update(id) { it.copy(lastRunAt = at, lastConversationId = conversationId, lastSummary = summary, lastOutcome = outcome) }
+        override suspend fun setNotify(id: String, mode: String) = update(id) { it.copy(notifyMode = mode) }
+
+        // Following ScheduledTaskDao.setLastRun: a no-news run is marked seen, and doesn't replace an unread result.
+        override suspend fun setLastRun(id: String, at: Long, conversationId: String, summary: String?, outcome: String, noNews: Boolean) {
+            update(id) {
+                val unread = it.lastRunAt != null && (it.lastSeenRunAt == null || it.lastSeenRunAt!! < it.lastRunAt!!)
+                if (noNews && unread) return@update null
+                it.copy(
+                    lastRunAt = at, lastConversationId = conversationId, lastSummary = summary, lastOutcome = outcome,
+                    lastNoNews = noNews, lastSeenRunAt = if (noNews) at else it.lastSeenRunAt,
+                )
+            }
         }
 
         // Following CLAIM_RUN, whose WHERE clause the sqlite3 tests run for real.

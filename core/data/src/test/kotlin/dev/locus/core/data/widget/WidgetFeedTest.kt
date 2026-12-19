@@ -105,6 +105,13 @@ class WidgetFeedTest {
     }
 
     @Test
+    fun `a task whose last run had no news doesn't push out a real result`() {
+        val quiet = task("Hourly", 9, "Nothing new.").copy(lastNoNews = true)
+        assertEquals("News", latestTaskRun(listOf(task("News", 5), quiet))?.title)
+        assertNull(latestTaskRun(listOf(quiet)))
+    }
+
+    @Test
     fun `failed and stopped runs say only that`() {
         val failed = latestTaskRun(listOf(task("Backups", 1, "Failed: token sk-abc leaked", TaskRunOutcome.FAILED)))!!
         assertEquals(WidgetRun("Backups", WidgetRunResult.FAILED, null, 1), widgetRun(failed, noScrub))

@@ -67,6 +67,7 @@ class SchemaIdentityTest {
             23 to "8ca04100940af21427f85cd642d73475",
             24 to "63a8d04d58114e70fcd43fd4ad039395",
             25 to "3bcc220eb4d883a2bf222d2b31030dca",
+            26 to "65eba9bb3d79047c88196be797df4981",
         )
     }
 }
