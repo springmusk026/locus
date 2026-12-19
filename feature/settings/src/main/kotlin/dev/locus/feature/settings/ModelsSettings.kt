@@ -156,7 +156,7 @@ internal fun ModelsSettings(
                     if (i > 0) GroupDivider(inset = Insets.iconRow)
                     ListRow(
                         title = providerName(row.config.name),
-                        subtitle = row.config.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: stringResource(R.string.settings_models_not_set),
+                        subtitle = row.config.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
                         titleMaxLines = 2,
                         onClick = { editing = Editing.Provider(row.config, isNew = false, hasKey = row.hasKey, isDefault = row.isDefault, hasBackupKeys = row.hasBackupKeys) },
                         // The provider's own mark, the same on every screen; the model is named in the subtitle.
@@ -368,9 +368,10 @@ private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>,
         chain.forEachIndexed { i, ref ->
             val provider = providers.firstOrNull { it.id == ref.providerId } ?: return@forEachIndexed
             val model = ref.model.ifBlank { provider.model }
+            val name = dev.locus.core.model.ModelNames.display(model)
             if (i > 0) GroupDivider(inset = Insets.iconRow)
             ListRow(
-                title = model,
+                title = name,
                 subtitle = stringResource(R.string.settings_models_backup_position, i + 1, providerName(provider.name)),
                 leading = { ProviderBadge(provider.name, provider.baseUrl, false, size = IconSize.tile, model = model) },
                 trailing = {
@@ -378,13 +379,13 @@ private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>,
                         androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
                             androidx.compose.material3.Icon(
                                 LocusIcons.Disclosure,
-                                contentDescription = stringResource(R.string.settings_models_backup_earlier, model),
+                                contentDescription = stringResource(R.string.settings_models_backup_earlier, name),
                                 modifier = Modifier.rotate(DISCLOSURE_UP),
                             )
                         }
                     }
                     androidx.compose.material3.IconButton(onClick = { onChange(chain - ref) }) {
-                        androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, model))
+                        androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, name))
                     }
                 },
             )
@@ -423,7 +424,7 @@ private fun FallbackPicker(
                     title = providerName(p.name),
                     selected = id == p.id,
                     onSelect = select,
-                    subtitle = p.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: stringResource(R.string.settings_models_not_set),
+                    subtitle = p.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
                     leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
                 )
             }

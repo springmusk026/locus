@@ -1,0 +1,77 @@
+package dev.locus.core.data.acp
+
+import dev.locus.core.database.ExternalAgentChatDao
+import dev.locus.core.database.ExternalAgentChatEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Agent chats' transcripts as [ExternalAgents] stores and reads them (docs/design/external-agents.md, "Transcript size"):
+ * capped by [ExternalTranscriptCap] on every save, their full texts in [fullTexts]; one stored over the cap before
+ * there was one is capped when it opens.
+ */
+internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, private val fullTexts: ExternalFullTexts, private val scope: CoroutineScope) {
+    private val swept = AtomicBoolean(false)
+
+    /**
+     * Chat [chatId]'s row, or null when it's gone or couldn't be read whole ([ExternalAgentChatDao.load] fails rather
+     * than give cut-off JSON). Callers treat both alike: nothing opens, nothing is stored over it.
+     */
+    suspend fun row(chatId: String): ExternalAgentChatEntity? = try {
+        dao.load(chatId)
+    } catch (e: IllegalStateException) {
+        android.util.Log.w(TAG, "Couldn't read chat $chatId's transcript", e)
+        null
+    }
+
+    /** [json] decoded, off the main thread when long; null when it can't be read. */
+    suspend fun read(chatId: String, json: String): ExternalTranscript? {
+        val decode = { AcpTimings.time(chatId, "decode", { t -> "chars=${json.length} items=${t?.items?.size}" }) { ExternalTranscript.read(json) } }
+        return if (json.length <= DECODE_INLINE_CHARS) decode() else withContext(Dispatchers.Default) { decode() }
+    }
+
+    /**
+     * [row]'s transcript as the chat starts with it; one over the cap is capped and stored so, keeping its place in the
+     * lists. Null when it can't be read (a newer version's, a damaged one): the chat doesn't open, so no save replaces it.
+     */
+    suspend fun initial(chatId: String, row: ExternalAgentChatEntity): ExternalTranscript? {
+        val decoded = read(chatId, row.transcript) ?: return null
+        // Only a long one can be over: a short one isn't measured.
+        val over = row.transcript.length > DECODE_INLINE_CHARS &&
+            withContext(Dispatchers.Default) { ExternalTranscriptCap.utf8Bytes(row.transcript) > ExternalTranscriptCap.BUDGET_BYTES }
+        return if (over) store(chatId, decoded, row.updatedAt) else decoded
+    }
+
+    /**
+     * Stores [transcript] for [chatId] within the cap, its full texts written first; returns what was stored. A chat
+     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it.
+     */
+    suspend fun store(chatId: String, transcript: ExternalTranscript, at: Long): ExternalTranscript {
+        if (dao.transcriptBytes(chatId) == null) return transcript
+        val batch = fullTexts.batch(chatId)
+        val fitted = ExternalTranscriptCap.fit(transcript, batch)
+        batch.write()
+        dao.setTranscript(chatId, fitted.json, at)
+        return fitted.transcript
+    }
+
+    suspend fun fullText(chatId: String, shortened: ExternalShortened): File? = shortened.file?.let { fullTexts.file(chatId, it) }
+
+    suspend fun forget(chatId: String) = fullTexts.delete(chatId)
+
+    /** Full texts of chats that are gone (a restored backup, a delete cut short), cleared once a run. */
+    fun sweepOnce() {
+        if (!swept.compareAndSet(false, true)) return
+        scope.launch { runCatching { fullTexts.sweep { id -> dao.transcriptBytes(id) != null } } }
+    }
+
+    private companion object {
+        /** Transcripts up to this size are decoded where [initial] runs (well under a millisecond); longer ones off the main thread. */
+        const val DECODE_INLINE_CHARS = 16_384
+        const val TAG = "LocusAcp"
+    }
+}

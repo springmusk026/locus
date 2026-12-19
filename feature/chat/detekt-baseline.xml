@@ -77,7 +77,6 @@
     <ID>LongMethod:ChatPage.kt:ChatPage$fun build: BuiltPage</ID>
     <ID>LongMethod:ChatScreen.kt:@Composable fun ChatRoute</ID>
     <ID>LongMethod:ChatScreen.kt:@Composable private fun AssistantText</ID>
-    <ID>LongMethod:ChatScreen.kt:@Composable private fun TokensSheet</ID>
     <ID>LongMethod:ChatViewModel.kt:internal fun turnItems: List&lt;ChatItem&gt;</ID>
     <ID>LongMethod:ConversationsScreen.kt:@Composable fun ConversationsRoute</ID>
     <ID>LongMethod:ConversationsScreen.kt:@Composable private fun AllChats</ID>

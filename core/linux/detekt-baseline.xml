@@ -6,10 +6,8 @@
     <ID>CyclomaticComplexMethod:CodingTools.kt:GitCommit$override suspend fun execute: ToolResult</ID>
     <ID>CyclomaticComplexMethod:CodingTools.kt:internal fun gitCommand: String</ID>
     <ID>CyclomaticComplexMethod:LinuxEnvironment.kt:LinuxEnvironment$suspend fun run: CommandResult</ID>
-    <ID>CyclomaticComplexMethod:LinuxHealth.kt:LinuxHealth$fun checks: List&lt;HealthCheck&gt;</ID>
     <ID>CyclomaticComplexMethod:LinuxSyntaxCheck.kt:internal fun syntaxCheckFor: Check?</ID>
     <ID>CyclomaticComplexMethod:Tar.kt:Tar$fun extract</ID>
-    <ID>LongMethod:LinuxHealth.kt:LinuxHealth$fun checks: List&lt;HealthCheck&gt;</ID>
     <ID>LongMethod:Tar.kt:Tar$fun extract</ID>
     <ID>LoopWithTooManyJumpStatements:Tar.kt:Tar$while</ID>
     <ID>MagicNumber:CodingTools.kt:GitCommit$80</ID>

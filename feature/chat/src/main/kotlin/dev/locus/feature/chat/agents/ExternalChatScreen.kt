@@ -126,7 +126,7 @@ fun ExternalChatRoute(
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
             others = others,
             attachNotice = attachNotice,
-            files = files,
+            files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
             attachments = attachments,
             mentions = mentions,
             sessions = sessions,
@@ -236,6 +236,8 @@ internal fun ExternalChatScreen(
     /** False: a chat that needs a sign-in opens with its sheet closed, to show the banner (screenshots). */
     signInSheet: Boolean = true,
     files: Map<String, ExternalFileView> = emptyMap(),
+    /** The full text of items shortened for storage, by item key, while it's on the phone. */
+    fullTexts: Map<String, java.io.File> = emptyMap(),
     attachments: List<Part.Attachment> = emptyList(),
     mentions: ComposerMentions? = null,
     /** The earlier sessions sheet; null while closed. */
@@ -304,6 +306,8 @@ internal fun ExternalChatScreen(
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     listenOnOpen = listenOnOpen,
+                    // The agent's own `/context` wins: it can say more about its context than Locus can.
+                    onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
                 val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
@@ -312,7 +316,7 @@ internal fun ExternalChatScreen(
                         // A queued message's edit: it changes before it goes (or goes as a new message if it went meanwhile).
                         actions.queue.edit(editing, text)
                         edit.end(setText)
-                    } else if (actions.onSend(text)) {
+                    } else if (sendOrContext(text, offer.onContext, actions.onSend)) {
                         // Refused (no session yet): the text stays where it was typed.
                         text = ""
                     }
@@ -322,7 +326,7 @@ internal fun ExternalChatScreen(
         // A hardware keyboard's Esc is the stop button while the agent works (docs/design/adaptive-layout.md).
         modifier = Modifier.stopOnEscape(running = { shown.busy }, onStop = actions.onStop),
     ) { padding ->
-        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
+        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val queueRow = queueRowActions(edit, text, setText, actions.queue)
         val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)

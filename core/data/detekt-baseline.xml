@@ -42,7 +42,6 @@
     <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
     <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
     <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun up: Pair&lt;SyncState, SyncReport&gt;</ID>
-    <ID>CyclomaticComplexMethod:ScheduledRun.kt:ScheduledRun$suspend fun run: Result</ID>
     <ID>CyclomaticComplexMethod:ScheduledRun.kt:internal fun stopReasonText: String</ID>
     <ID>CyclomaticComplexMethod:SftpTransfer.kt:SftpTransfer$suspend fun read: Long</ID>
     <ID>CyclomaticComplexMethod:SideQuestions.kt:SideQuestions$private suspend fun answer</ID>
@@ -63,7 +62,6 @@
     <ID>LongMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
     <ID>LongMethod:RemoteExecution.kt:RemoteExecution$override suspend fun run: RemoteRun</ID>
     <ID>LongMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
-    <ID>LongMethod:ScheduledRun.kt:ScheduledRun$suspend fun run: Result</ID>
     <ID>LongMethod:SubagentRunner.kt:SubagentRunner$override suspend fun prepare: PreparedChild</ID>
     <ID>LongMethod:TriggerEngine.kt:TriggerEngine$suspend fun deliver: Outcome</ID>
     <ID>LoopWithTooManyJumpStatements:BackupArchive.kt:BackupArchive$while</ID>
@@ -364,7 +362,6 @@
     <ID>ReturnCount:ReviewerModel.kt:ReviewerModel$suspend fun reviewerFor: ToolReviewer?</ID>
     <ID>ReturnCount:SafDocTree.kt:SafDocTree$private fun read: Child?</ID>
     <ID>ReturnCount:SavedKeys.kt:SavedKeys$fun source: Integration?</ID>
-    <ID>ReturnCount:ScheduledRun.kt:ScheduledRun$suspend fun run: Result</ID>
     <ID>ReturnCount:SelfTest.kt:SelfTestRules$fun linux: SelfTestResult</ID>
     <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.&lt;no name provided&gt;$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>
     <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.FakeSftp$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>

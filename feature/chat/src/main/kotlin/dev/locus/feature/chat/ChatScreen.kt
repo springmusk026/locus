@@ -48,9 +48,6 @@ import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.designsystem.MeterSize
-import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.InlineCode
@@ -145,13 +142,8 @@ import dev.locus.core.designsystem.localizedToolLabel
 import dev.locus.core.designsystem.toolActivityText
 import dev.locus.core.designsystem.ContextRing
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.hasSettingsAction
-import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.levelColor
 import dev.locus.feature.chat.voice.hiddenUnderVoice
@@ -346,6 +338,7 @@ fun ChatRoute(
         sentKept = remember(viewModel) { viewModel::sentKept },
         noted = noted,
         onHideSent = viewModel::hideSent,
+        contextBreakdown = remember(viewModel) { viewModel::contextBreakdown },
         streamingText = streamingText,
         onBack = onBack,
         onOpenBrowser = onOpenBrowser,
@@ -652,6 +645,8 @@ internal fun ChatScreen(
     /** Whether the request behind a reply (its message id) is still kept in memory, so the sheet can show it. */
     sentKept: (String) -> Boolean = { true },
     onHideSent: () -> Unit = {},
+    /** What filled the context in the chat's latest request, for the context sheet; null when none is kept. */
+    contextBreakdown: suspend () -> dev.locus.core.agent.ContextBreakdown? = { null },
     /** Copies a chat export into the workspace; returns its workspace path. */
     onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
     focusMessageId: String? = null,
@@ -750,7 +745,7 @@ internal fun ChatScreen(
     }
     HistorySheets(state, ui, rewindPreview, history)
     val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice.rate)
-    ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent)
+    ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
     val listState = rememberLazyListState()
     val live = rememberLiveTranscript(state, listState, streamingText, holdPosition = ui.focus != null)
     val scope = rememberCoroutineScope()
@@ -1002,7 +997,7 @@ internal class ChatComposerTools(
  * `/diff`'s sheet is drawn here while open.
  */
 @Composable
-private fun rememberChatCommands(state: ChatUiState, dock: DockActions): ComposerCommands {
+private fun rememberChatCommands(state: ChatUiState, dock: DockActions, ui: ChatScreenState): ComposerCommands {
     val tools = dock.composerTools
     var changesOpen by rememberSaveable { mutableStateOf(false) }
     val changeCards = remember(state.items) { state.items.filterIsInstance<ChatItem.Changes>() }
@@ -1017,11 +1012,13 @@ private fun rememberChatCommands(state: ChatUiState, dock: DockActions): Compose
         canSummarise = !running && state.items.size >= 4,
     )
     if (changesOpen && changeCards.isNotEmpty()) ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false })
-    return remember(context, tools, dock.onCompact) {
+    return remember(context, tools, dock.onCompact, ui) {
         ComposerCommands(SlashCommands.available(context)) { c ->
             when (c) {
                 SlashCommand.DIFF -> changesOpen = true
                 SlashCommand.REWIND -> context.rewindTo?.let(tools.history.prepareRewind)
+                // The same sheet as the header's meter, which is hidden until something has been counted.
+                SlashCommand.CONTEXT -> ui.showTokens = true
                 SlashCommand.SUMMARISE -> dock.onCompact()
                 // The others only fill the box (LocusComposer).
                 SlashCommand.REVIEW, SlashCommand.TEST, SlashCommand.INIT -> Unit
@@ -1190,15 +1187,28 @@ private fun ChatInfoSheets(
     onCompact: () -> Unit,
     showSent: (String?) -> Unit,
     hideSent: () -> Unit,
+    contextBreakdown: suspend () -> dev.locus.core.agent.ContextBreakdown?,
 ) {
     if (ui.showTokens) {
-        TokensSheet(
+        val load by androidx.compose.runtime.rememberUpdatedState(contextBreakdown)
+        val nothingSent = state.items.isEmpty() && state.tokens.requests == 0 && !state.loading
+        // Worked out again when the chat moves on while the sheet is open (a run ending too); the last answer stays meanwhile.
+        val breakdown by androidx.compose.runtime.produceState(
+            if (nothingSent) BreakdownState.NothingSent else BreakdownState.Loading,
+            state.tokens.context, state.items.size, state.run.running, state.tokens.requests, state.loading,
+        ) {
+            if (state.loading) return@produceState
+            value = load()?.let { BreakdownState.Ready(it) } ?: if (nothingSent) BreakdownState.NothingSent else BreakdownState.NotKept
+        }
+        ContextSheet(
             state.tokens,
             state.provider,
-            canCompact = !state.run.running && state.items.size >= 4,
-            onCompact = { ui.showTokens = false; onCompact() },
-            onShowSent = { ui.showTokens = false; showSent(null) },
-            onDismiss = { ui.showTokens = false },
+            breakdown,
+            ContextSheetActions(
+                onCompact = { ui.showTokens = false; onCompact() }.takeIf { !state.run.running && state.items.size >= 4 },
+                onShowSent = { ui.showTokens = false; showSent(null) },
+                onDismiss = { ui.showTokens = false },
+            ),
         )
     }
     sent?.let { WhatWasSentSheet(it, onDismiss = hideSent) }
@@ -1834,7 +1844,7 @@ private fun HeatServicesBanner(services: List<String>, heatActions: HeatActions,
 @Composable
 private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: TranscriptIndex, dock: DockActions) {
     val controls = dock.controls
-    val commands = rememberChatCommands(state, dock)
+    val commands = rememberChatCommands(state, dock, ui)
     LocusComposer(
         text = ui.text,
         onTextChange = { ui.text = it },
@@ -2749,85 +2759,6 @@ internal fun ContextMeter(fraction: Float?, count: Long, onClick: () -> Unit) {
             maxLines = 1,
             softWrap = false,
         )
-    }
-}
-
-@Composable
-private fun TokensSheet(tokens: ChatTokens, provider: ChatProvider?, canCompact: Boolean, onCompact: () -> Unit, onShowSent: () -> Unit, onDismiss: () -> Unit) {
-    LocusSheet(
-        title = stringResource(R.string.chat_tokens_title),
-        subtitle = provider?.let { "${it.name} · ${dev.locus.core.model.ModelNames.short(it.model)}" },
-        onDismiss = onDismiss,
-        action = stringResource(R.string.chat_tokens_summarise_now).takeIf { canCompact },
-        onAction = onCompact,
-    ) {
-        val fraction = tokens.fraction
-        SupportingText(stringResource(R.string.chat_tokens_in_context), style = LocusType.label)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(compactCount(tokens.context.toLong()), style = LocusType.figure)
-            SupportingText(
-                tokens.window?.let { stringResource(R.string.chat_tokens_of_window, compactCount(it.toLong())) } ?: stringResource(R.string.chat_tokens_unit),
-                Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),
-                style = LocusType.rowSupporting,
-            )
-        }
-        if (fraction != null) {
-            Meter(fraction, size = MeterSize.Medium, contentDescription = stringResource(R.string.chat_tokens_used_description))
-            SupportingText(
-                when {
-                    fraction >= 0.8f -> stringResource(R.string.chat_tokens_nearly_full)
-                    else -> stringResource(R.string.chat_tokens_percent_used, (fraction * 100).toInt())
-                },
-            )
-        } else {
-            SettingsLink(
-                SettingsDestination.Models,
-                hint = stringResource(R.string.chat_tokens_unknown_window),
-                beforeOpen = onDismiss,
-            )
-        }
-        GroupDivider(inset = 0.dp)
-        SupportingText(stringResource(R.string.chat_tokens_this_chat), style = LocusType.label)
-        TokenStat(stringResource(R.string.chat_tokens_requests), tokens.requests.toLong())
-        TokenStat(stringResource(R.string.chat_tokens_in), tokens.totalInput, tokens.totalCached.takeIf { it > 0 && tokens.totalInput > 0 }?.let { stringResource(R.string.chat_tokens_from_cache, it * 100 / tokens.totalInput) })
-        TokenStat(stringResource(R.string.chat_tokens_out), tokens.totalOutput)
-        if (tokens.totalCacheWritten > 0) TokenStat(stringResource(R.string.chat_tokens_written), tokens.totalCacheWritten)
-        // Per request: a warm cache reads most of the prompt and writes only the newest messages.
-        if (tokens.recentSteps.any { it.read > 0 || it.written > 0 }) {
-            SupportingText(stringResource(R.string.chat_tokens_cache_latest), style = LocusType.label)
-            tokens.recentSteps.forEach { s ->
-                SupportingText(
-                    stringResource(R.string.chat_tokens_step, s.number, compactCount(s.input.toLong()), compactCount(s.read.toLong()), compactCount(s.written.toLong())) +
-                        if (s.written1h > 0) " (" + stringResource(R.string.chat_tokens_step_hour, compactCount(s.written1h.toLong())) + ")" else "",
-                    style = LocusType.mono,
-                )
-            }
-        }
-        GroupDivider(inset = 0.dp)
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.chat_sent_title),
-                subtitle = stringResource(R.string.chat_tokens_sent_subtitle),
-                onClick = onShowSent,
-                leading = { IconTile(LocusIcons.Code) },
-                trailing = { RowChevron() },
-            )
-        }
-    }
-}
-
-@Composable
-internal fun TokenStat(label: String, value: Long, note: String? = null) {
-    // The note sits under the label, not between label and figure: beside them, at 200% font it
-    // squeezed the label to a letter a line and ran into the figure.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = Spacing.sm)) {
-            Text(label, style = LocusType.rowTitle)
-            if (note != null) SupportingText(note)
-        }
-        // One format for every count on the sheet: exact, with the app's language's separators.
-        val locale = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
-        Text(java.text.NumberFormat.getIntegerInstance(locale).format(value), style = LocusType.rowTitle.copy(fontFamily = LocusType.mono.fontFamily))
     }
 }
 

@@ -86,7 +86,7 @@ class CompareModelsUiTest {
         val branched = transcriptItems(listOf(user, msg("a2", Role.ASSISTANT, "Hello", gpt)), branches = mapOf("a2" to Branch(1, listOf("b1", "a2"))))
             .filterIsInstance<ChatItem.Assistant>().single()
         assertEquals(gpt, branched.model)
-        assertEquals("gpt-5", modelLabel(branched.model!!))
+        assertEquals("GPT-5", modelLabel(branched.model!!))
         val plain = transcriptItems(listOf(user, msg("a1", Role.ASSISTANT, "Hello", gpt))).filterIsInstance<ChatItem.Assistant>().single()
         assertNull(plain.model)
     }

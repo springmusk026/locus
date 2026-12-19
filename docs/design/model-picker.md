@@ -42,6 +42,16 @@ Compare's second model and the plan's "Run with" model are listed under their pr
 they aren't your models (`keep`), and the Compare / Run with rules (the chat's own model, models that can't serve
 the chat) apply to Other models rows the same way.
 
+## The model's name outside the sheet
+
+The composer's model pill, Home's "Ready · …" line, the chat's effort sheet, Compare and plan-run labels, the
+"What was sent" and failure sheets, Projects, Settings rows, onboarding and Analytics name a model as the sheet's row
+does (`modelDisplayName` in `ModelPick.kt`): the provider list's name, else the models.dev catalogue's. Where neither
+is at hand, `ModelNames.display` (core/model) humanises the id: `claude-opus-5-5` reads "Claude Opus 5.5", `gpt-5.2`
+"GPT-5.2", `o3-mini` stays "o3-mini" (its KDoc has the rules). A long name ends in an ellipsis on one line. The
+details sheets keep the exact id in a row of its own when it reads differently (`ModelNames.idIfDifferent`). Logs,
+exports, copied bug reports, task receipts and notes stored with messages keep `ModelNames.short`.
+
 ## The sheet (redesign, 2026-12-08)
 
 An audit of the renders found rows four to six lines tall (name, raw id · provider, wrapping Tools / Vision /

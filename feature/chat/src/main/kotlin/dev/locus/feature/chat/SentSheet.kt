@@ -92,7 +92,7 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
     val systemChunks = remember(view) { SentView.chunks(view.system) }
     LocusSheet(
         title = stringResource(R.string.chat_sent_title),
-        subtitle = "${providerName(view.provider)} · ${ModelNames.short(view.model)}",
+        subtitle = "${providerName(view.provider)} · ${ModelNames.display(view.model)}",
         onDismiss = onDismiss,
         action = stringResource(if (copied) R.string.chat_sent_copied else if (view.onDevice) R.string.chat_sent_copy_text else R.string.chat_sent_copy_json),
         onAction = {
@@ -253,8 +253,9 @@ private fun formatLabel(resources: Resources, format: ApiFormat, model: String) 
 internal fun requestRows(resources: Resources, view: SentView): List<Pair<String, String>> = buildList {
     add(resources.getString(R.string.chat_sent_row_provider) to resources.providerName(view.provider))
     // The model by name; its exact id (what the request body carries) too when that reads differently.
-    add(resources.getString(R.string.chat_sent_row_model) to ModelNames.short(view.model))
-    ModelNames.idIfDifferent(view.model)?.let { add(resources.getString(R.string.chat_sent_row_model_id) to it) }
+    val name = ModelNames.display(view.model)
+    add(resources.getString(R.string.chat_sent_row_model) to name)
+    ModelNames.idIfDifferent(view.model, shown = name)?.let { add(resources.getString(R.string.chat_sent_row_model_id) to it) }
     add(resources.getString(R.string.chat_sent_row_endpoint) to (view.host ?: resources.getString(R.string.chat_sent_on_this_phone)))
     add(resources.getString(R.string.chat_sent_row_format) to formatLabel(resources, view.format, view.model))
     // The settings are the request's own parameter names (temperature, max_tokens…), as sent.

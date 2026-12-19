@@ -29,8 +29,8 @@ internal fun replyModel(turn: List<Message>, replyId: String): ModelRef? {
     return ModelRef(reply.providerId.orEmpty(), model)
 }
 
-/** The short name a reply's label shows ("gpt-5.2"), as the composer names models. */
-internal fun modelLabel(ref: ModelRef): String = ModelNames.short(ref.model)
+/** The name a reply's label shows ("GPT-5.2"), as the composer names models ([ModelNames.display]). */
+internal fun modelLabel(ref: ModelRef): String = ModelNames.display(ref.model)
 
 /**
  * Marks the replies of Compare turns ([turns], from Settings) in [conversationId]: each one that has the
@@ -115,7 +115,6 @@ internal fun compareEstimate(
     return ModelCompare.estimate(contextTokens, newTokens, price(chat), price(other))
 }
 
-/** The title [ref] is listed under: the provider's or catalogue's display name where known, else the short id. */
+/** The title [ref] is listed under: the provider's display name where known, else the humanised id ([ModelNames.display]). */
 internal fun compareTitle(ref: ModelRef, lists: Map<String, ModelList>): String =
-    (lists[ref.providerId] as? ModelList.Loaded)?.models?.firstOrNull { it.id == ref.model }?.displayName?.takeIf { it.isNotBlank() && it != ref.model }
-        ?: ModelNames.short(ref.model)
+    ModelNames.display(ref.model, listedName(lists, ref.providerId, ref.model))

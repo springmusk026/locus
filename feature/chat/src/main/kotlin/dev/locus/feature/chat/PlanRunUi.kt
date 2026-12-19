@@ -118,7 +118,7 @@ internal fun List<ChatItem>.withPlanRuns(messages: List<Message>): List<ChatItem
 /** The plan card's status for an approved plan: "Approved", or "Approved · ran on claude-haiku-5-5" when another model ran it. */
 @Composable
 internal fun approvedStatus(item: ChatItem.Plan): String =
-    item.ranOn?.let { stringResource(R.string.chat_plan_ran_on, ModelNames.short(it.model)) } ?: stringResource(R.string.chat_plan_approved)
+    item.ranOn?.let { stringResource(R.string.chat_plan_ran_on, ModelNames.display(it.model)) } ?: stringResource(R.string.chat_plan_approved)
 
 /**
  * On a waiting plan card: which model runs it once approved. This chat's model by default; tapping opens the
@@ -129,11 +129,11 @@ internal fun PlanRunRow(chatModel: String, runWith: CompareChoice?, onChange: ()
     SupportingText(stringResource(R.string.chat_plan_run_label), Modifier.padding(top = Spacing.md), style = LocusType.label)
     LocusCard(Modifier.padding(top = Spacing.xs), contentPadding = PaddingValues(0.dp)) {
         ListRow(
-            title = runWith?.label ?: ModelNames.short(chatModel),
+            title = runWith?.label ?: ModelNames.display(chatModel),
             subtitle = if (runWith == null) {
                 stringResource(R.string.chat_plan_run_default_hint)
             } else {
-                stringResource(R.string.chat_plan_run_other_hint, ModelNames.short(chatModel))
+                stringResource(R.string.chat_plan_run_other_hint, ModelNames.display(chatModel))
             },
             subtitleMaxLines = 3,
             titleMaxLines = 2,
