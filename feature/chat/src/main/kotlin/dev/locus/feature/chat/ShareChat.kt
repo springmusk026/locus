@@ -179,6 +179,7 @@ internal fun exportWords(context: Context, replier: String? = null): ExportWords
         sent = res.getString(R.string.chat_export_sent),
         providerDraft = res.getString(R.string.chat_export_provider_draft),
         modelsPage = settingsPath(res, SettingsDestination.Models),
+        taskDraft = res.getString(R.string.chat_export_task_draft),
         changed = res.getString(R.string.chat_export_changed),
         changedUndone = res.getString(R.string.chat_export_changed_undone),
         failed = res.getString(R.string.chat_export_step_failed),

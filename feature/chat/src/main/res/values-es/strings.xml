@@ -2595,4 +2595,18 @@
     <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>
     <string name="chat_home_screen_unsupported">Tu app de pantalla de inicio no puede añadir accesos directos</string>
     <string name="chat_home_screen_failed">No se pudo añadir el chat a la pantalla de inicio</string>
+    <string name="chat_screen_repeat_as_task">Repetir como tarea</string>
+    <string name="chat_taskdraft_needs_review">Por revisar</string>
+    <string name="chat_taskdraft_dismissed">Descartada</string>
+    <string name="chat_taskdraft_saved">Guardada</string>
+    <string name="chat_taskdraft_kind">Borrador de tarea · %1$s</string>
+    <string name="chat_taskdraft_schedule_at">%1$s a las %2$s</string>
+    <string name="chat_taskdraft_waiting_note">No se programa nada hasta que la revises y la guardes en Tareas.</string>
+    <string name="chat_taskdraft_dismissed_note">No se programó nada.</string>
+    <string name="chat_taskdraft_saved_note">Guardada en Tareas.</string>
+    <string name="chat_taskdraft_review">Revisar</string>
+    <string name="chat_taskdraft_dismiss">Descartar</string>
+    <string name="chat_taskdraft_review_anyway">Revisar de todos modos</string>
+    <string name="chat_taskdraft_open_tasks">Abrir Tareas</string>
+    <string name="chat_export_task_draft">Preparó la tarea %1$s para que la revises en Tareas</string>
 </resources>

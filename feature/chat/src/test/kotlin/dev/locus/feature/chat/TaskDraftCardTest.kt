@@ -1,0 +1,97 @@
+package dev.locus.feature.chat
+
+import dev.locus.core.data.tasks.TaskDraftLinks
+import dev.locus.core.data.tasks.TaskDraftMark
+import dev.locus.core.data.tasks.TaskOrigin
+import dev.locus.core.data.tasks.TaskPrefill
+import dev.locus.core.model.DiscoveryTools
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import dev.locus.core.model.Role
+import dev.locus.core.model.ScheduleIntervals
+import dev.locus.core.model.TaskDrafts
+import dev.locus.core.model.TaskProposal
+import dev.locus.core.model.ToolPairs
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The chat's card for a task_draft call, and its Review / Repeat hand-off (docs/design/scheduled-runs.md, "From a chat"). */
+class TaskDraftCardTest {
+    private fun msg(id: String, role: Role, vararg parts: Part) = Message(id, "c", role, parts.toList(), 0)
+
+    @Test
+    fun `a drafted task becomes a card after the reply, through call_tool too, and a refused one stays a step`() {
+        val direct = """{"name":"Morning weather","prompt":"Check the weather in Lisbon.","repeat":"daily","at":"07:30"}"""
+        val viaFind = """{"name":"${TaskDrafts.TOOL}","arguments":{"name":"Weekly review","prompt":"Summarise my week.","repeat":"weekly"}}"""
+        val call = msg(
+            "a1", Role.ASSISTANT,
+            Part.Text("Here's a draft."),
+            Part.ToolCall("t1", TaskDrafts.TOOL, direct),
+            Part.ToolCall("t2", DiscoveryTools.CALL_TOOL, viaFind),
+            Part.ToolCall("t3", TaskDrafts.TOOL, """{"name":"Helper's","prompt":"p","repeat":"daily"}"""),
+            Part.ToolCall("t4", TaskDrafts.TOOL, direct),
+        )
+        val results = mapOf(
+            ToolPairs.key("a1", "t1") to Part.ToolResult("t1", TaskDrafts.TOOL, "Nothing was created or scheduled."),
+            ToolPairs.key("a1", "t2") to Part.ToolResult("t2", DiscoveryTools.CALL_TOOL, "Nothing was created or scheduled."),
+            ToolPairs.key("a1", "t3") to Part.ToolResult("t3", TaskDrafts.TOOL, "Not available to helpers", isError = true),
+            // t4 has no result yet (still running): no card.
+        )
+        val items = turnItems(listOf(call), results)
+        val cards = items.filterIsInstance<ChatItem.TaskDraft>()
+        assertEquals(
+            listOf(
+                TaskProposal("Morning weather", "Check the weather in Lisbon.", ScheduleIntervals.DAILY.minutes, 7 * 60 + 30),
+                TaskProposal("Weekly review", "Summarise my week.", ScheduleIntervals.WEEKLY.minutes, null),
+            ),
+            cards.map { it.proposal },
+        )
+        // Each card is keyed by its message and call: call ids alone repeat in older chats.
+        assertEquals(listOf("a1:t1", "a1:t2"), cards.map { it.callId })
+        // Cards come last, under the reply; every call is still a step.
+        assertEquals(cards, items.takeLast(2))
+        assertEquals(4, items.count { it is ChatItem.ToolCall })
+    }
+
+    @Test
+    fun `the card's state comes from its mark`() {
+        val card = ChatItem.TaskDraft("a1:t1:task", "a1:t1", TaskProposal("n", "p", ScheduleIntervals.DAILY.minutes, null))
+        assertEquals(TaskDraftState.Waiting, TaskDraftActions().stateOf(card))
+        assertEquals(TaskDraftState.Dismissed, TaskDraftActions(marks = mapOf("a1:t1" to TaskDraftMark.Dismissed)).stateOf(card))
+        assertEquals(TaskDraftState.Saved, TaskDraftActions(marks = mapOf("a1:t1" to TaskDraftMark.Saved("task-1"))).stateOf(card))
+        // Another call's mark isn't this card's.
+        assertEquals(TaskDraftState.Waiting, TaskDraftActions(marks = mapOf("a2:t1" to TaskDraftMark.Dismissed)).stateOf(card))
+    }
+
+    @Test
+    fun `Review and Repeat leave the task for Tasks and open it, and Dismiss marks the call`() {
+        TaskDraftLinks.clear()
+        var opened = 0
+        val dismissed = mutableListOf<String>()
+        val actions = taskDraftActions("c1", emptyMap(), dismiss = { dismissed += it }, openTasks = { opened++ })
+        val card = ChatItem.TaskDraft("a1:t1:task", "a1:t1", TaskProposal("Weekly review", "Summarise my week.", ScheduleIntervals.WEEKLY.minutes, 450))
+
+        actions.review!!(card)
+        assertEquals(1, opened)
+        assertEquals(TaskPrefill("Weekly review", "Summarise my week.", ScheduleIntervals.WEEKLY.minutes, 450, TaskOrigin("c1", "a1:t1")), TaskDraftLinks.take())
+
+        actions.repeat!!("Check my inbox\nfor anything urgent")
+        assertEquals(2, opened)
+        assertEquals(TaskPrefill("", "Check my inbox\nfor anything urgent", origin = TaskOrigin("c1")), TaskDraftLinks.take())
+
+        actions.dismiss(card)
+        assertEquals(listOf("a1:t1"), dismissed)
+        assertNull(TaskDraftLinks.take(), "Dismiss leaves nothing for Tasks")
+        // Where Tasks can't be opened, nothing is offered.
+        assertTrue(TaskDraftActions().review == null && TaskDraftActions().repeat == null && TaskDraftActions().openTasks == null)
+    }
+
+    @Test
+    fun `an export says the task was drafted, never that it was scheduled`() {
+        val card = ChatItem.TaskDraft("a1:t1:task", "a1:t1", TaskProposal("Morning weather", "p", ScheduleIntervals.DAILY.minutes, null))
+        val md = ChatExport.markdown("Weather", 0, listOf(card), java.time.ZoneOffset.UTC)
+        assertTrue("Drafted the task `Morning weather` for review in Tasks" in md, md)
+    }
+}

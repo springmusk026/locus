@@ -186,6 +186,11 @@ fun ChatRoute(
      * else a note's key (the project's id, empty for general memory, then "/" and the topic).
      */
     onOpenMemory: (String) -> Unit = {},
+    /**
+     * Opens Tasks, where a new task's sheet opens on what "Repeat as a task" or a task_draft card's Review left for it
+     * (docs/design/scheduled-runs.md, "From a chat"). Null: neither is offered.
+     */
+    onOpenTasks: (() -> Unit)? = null,
     /** Coding agents' links from the model sheet (docs/design/unified-agent-chats.md): the Agents screen, Linux, the terminal. */
     agentLinks: AgentPickActions = AgentPickActions(),
     /** Report a reply and Hide this reply (docs/design/report-reply.md). */
@@ -274,6 +279,14 @@ fun ChatRoute(
         NotedActions(status = notedStatus, undo = viewModel::undoNoted, edit = { viewModel.openNoted(it, onOpenMemory) }, check = viewModel::checkNoted)
     }
     val providerDrafts by viewModel.providerDrafts.collectAsStateWithLifecycle()
+    // task_draft cards and "Repeat as a task" (docs/design/scheduled-runs.md, "From a chat").
+    val taskDraftMarks by viewModel.taskDraftMarks.collectAsStateWithLifecycle()
+    // Only in a chat that can open Tasks, and never in an imported archive: its cards and messages are read-only there.
+    val archived = state.importedFrom != null
+    val taskDrafts = remember(viewModel, taskDraftMarks, onOpenTasks, conversationId, archived) {
+        onOpenTasks?.takeIf { !archived }?.let { open -> taskDraftActions(conversationId, taskDraftMarks, viewModel::dismissTaskDraft, open) }
+            ?: TaskDraftActions(marks = taskDraftMarks)
+    }
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
     AgentNotice(viewModel, feedbackState)
@@ -311,6 +324,7 @@ fun ChatRoute(
         dev.locus.core.markdown.artifact.LocalArtifactHost provides artifactHost,
         LocalMemoryReads provides memoryReads,
         LocalProviderDrafts provides providerDrafts,
+        LocalTaskDrafts provides taskDrafts,
         LocalOpenWorkspaceFile provides onOpenWorkspaceFile,
         LocalBrowserPages provides viewModel::pageAt,
     ) { // (body not re-indented, to keep the diff small)
@@ -1559,6 +1573,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
             )
         },
         archive = state.importedFrom != null,
+        onRepeatAsTask = LocalTaskDrafts.current.repeat?.takeIf { item.text.isNotBlank() }?.let { repeat -> { repeat(item.text) } },
     )
 }
 
@@ -1634,6 +1649,7 @@ private fun TranscriptCard(item: ChatItem, activeTool: String?, actions: Transcr
         is ChatItem.Thought -> if (item.inSteps) StepsGroup(listOf(item), activeTool = activeTool) else ThoughtRow(item)
         is ChatItem.ToolCall, is ChatItem.Note, is ChatItem.Verification -> StepsGroup(listOf(item), activeTool = activeTool)
         is ChatItem.ProviderDraft -> ProviderDraftCard(item)
+        is ChatItem.TaskDraft -> TaskDraftCard(item)
         is ChatItem.Noted -> NotedRows(item, actions.noted)
         is ChatItem.Changes -> ChangesCard(item, actions.changes)
         is ChatItem.Receipt -> if (!item.attached) ReceiptLine(item, actions.receipts)
@@ -2167,6 +2183,8 @@ internal fun UserBubble(
     archive: Boolean = false,
     /** The element the user picked in the browser and sent with it. */
     picked: String? = null,
+    /** "Repeat as a task": Tasks opens a new task's sheet with this message as its prompt; null where it isn't offered. */
+    onRepeatAsTask: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
@@ -2215,6 +2233,9 @@ internal fun UserBubble(
                         if (!archive) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_edit)) }, leadingIcon = { Icon(LocusIcons.Edit, null) }, enabled = branchEnabled, onClick = { menu = false; onEdit() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
+                            onRepeatAsTask?.let { repeat ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_repeat_as_task)) }, leadingIcon = { Icon(LocusIcons.Clock, null) }, onClick = { menu = false; repeat() })
+                            }
                             historyMenu { menu = false }
                         }
                     }

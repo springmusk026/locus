@@ -181,6 +181,14 @@ sealed interface ChatItem {
     data class ProviderDraft(override val key: String, val name: String, val host: String) : ChatItem
 
     /**
+     * A scheduled task the agent proposed (task_draft), shown as a card at the end of its turn with Review, which
+     * opens the task sheet filled in, and Dismiss (docs/design/scheduled-runs.md, "From a chat"). [callId] is
+     * `<message id>:<call id>`, what its mark in [dev.locus.core.data.tasks.TaskDraftMarks] is keyed by;
+     * [proposal] is what the call asked for, read back from the transcript.
+     */
+    data class TaskDraft(override val key: String, val callId: String, val proposal: dev.locus.core.model.TaskProposal) : ChatItem
+
+    /**
      * What the turn saved to memory or the profile, as a quiet "Noted: …" row under its reply with Undo and Edit
      * (docs/design/learning.md). Worked out from the turn's memory_save calls as stored; UI only.
      */
@@ -448,11 +456,26 @@ class ChatViewModel @AssistedInject constructor(
     private val external: dev.locus.core.data.acp.ExternalAgents? = null,
     /** Locked chats, named or not in "Move draft to…" (docs/design/app-lock.md); null in tests that don't need it. */
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
+    /** What the user did with task_draft cards (docs/design/scheduled-runs.md, "From a chat"); null in tests that don't need it. */
+    private val taskDrafts: dev.locus.core.data.tasks.TaskDraftMarks? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
 
     fun stopServicesForHeat() = linuxHeat?.stopAll()
+
+    /** What the user did with this chat's task_draft cards, by call (docs/design/scheduled-runs.md, "From a chat"). */
+    val taskDraftMarks: StateFlow<Map<String, dev.locus.core.data.tasks.TaskDraftMark>> =
+        (taskDrafts?.forChat(conversationId) ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
+            // The first read loads the marks file.
+            .flowOn(compute)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Dismiss on a task_draft card: it stays in the chat as dismissed. */
+    fun dismissTaskDraft(callId: String) {
+        val marks = taskDrafts ?: return
+        viewModelScope.launch(compute) { marks.dismiss(conversationId, callId) }
+    }
 
     /** Where this chat's provider drafts stand, for their cards (docs/design/provider-drafts.md). */
     val providerDrafts: StateFlow<ProviderDraftStatus> = settings.settings
@@ -1640,7 +1663,7 @@ internal fun transcriptItems(
         if (onReply != null) items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = onReply) else item }
         out += when {
             info == null -> items
-            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
+            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.TaskDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
                 items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(turn = info, model = if (info.branch != null) replyModel(turn, item.key) else null) else item }
             info.branch != null || info.last -> items + ChatItem.TurnEnd("${start}:end", info)
             else -> items
@@ -1762,6 +1785,13 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                         // The step stays in the steps card; the card joins the end of the turn, like a sent file.
                         add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                         if (drafted != null && result != null && !result.isError) sent += ChatItem.ProviderDraft("$key:draft", drafted.name, drafted.host)
+                    }
+                    dev.locus.core.model.TaskDrafts.TOOL -> {
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
+                        val proposal = dev.locus.core.model.TaskDrafts.call(call.argumentsJson)
+                        // Like a provider draft: the step stays, and a card that the call went through joins the end of the turn.
+                        add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
+                        if (proposal != null && result != null && !result.isError) sent += ChatItem.TaskDraft("$key:task", key, proposal)
                     }
                     dev.locus.core.agent.tools.SendFile.NAME -> {
                         val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
