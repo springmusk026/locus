@@ -2,7 +2,6 @@ package dev.locus.feature.activity
 
 import android.content.Context
 import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
@@ -64,7 +64,9 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.ProviderBadge
+import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Segmented
@@ -104,22 +106,30 @@ fun ActivityRoute(
     viewModel: ActivityViewModel = hiltViewModel(),
 ) {
     remember(viewModel) { viewModel.start(conversationId, task); true }
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val live by viewModel.uiState.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Pair<AuditEntry, Run>?>(null) }
     // Runs whose whole timeline is showing, past the first [RUN_PREVIEW] calls.
     var fullRuns by remember { mutableStateOf(emptySet<String>()) }
-    BackHandler(enabled = state.scopedHere) { viewModel.showEverything() }
+    // A chat's view opened here ("View all in this chat") is a page over everything: the back gesture peeks
+    // at everything as it was and widens it on release (docs/design/design-system.md, "Page motion"). Back
+    // is the screen's from the moment the chat's view is asked for; the page moves once its entries arrive.
+    val backHere by viewModel.backToEverything.collectAsStateWithLifecycle()
+    val page = ActivityPage.of(live)
+    val previous = ActivityPage.Everything.takeIf { backHere && page != it }
+    val pages = rememberPredictivePages(page, previous, enabled = backHere) { viewModel.showEverything() }
+    // Everything keeps its place while a chat's view is over it.
+    val everything = rememberLazyListState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             LocusTopBar(
-                state.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
-                onBack = if (state.scopedHere) viewModel::showEverything else onBack,
-                status = { TopStatus(state) },
+                live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
+                onBack = if (backHere) viewModel::showEverything else onBack,
+                status = { TopStatus(live) },
                 actions = {
-                    val id = state.conversationId
-                    val exists = state.days.firstOrNull()?.runs?.firstOrNull()?.chat?.exists ?: state.scopeChatKnown
+                    val id = live.conversationId
+                    val exists = live.days.firstOrNull()?.runs?.firstOrNull()?.chat?.exists ?: live.scopeChatKnown
                     if (id != null && exists) {
                         IconButton(onClick = { onOpenConversation(id) }) { Icon(LocusIcons.Chats, contentDescription = stringResource(R.string.activity_top_open_chat)) }
                     }
@@ -127,50 +137,53 @@ fun ActivityRoute(
             )
         },
     ) { padding ->
-        if (state.loading) {
-            LoadingState(Modifier.padding(padding))
-            return@Scaffold
-        }
-        if (state.totalInScope == 0 && state.filters.isDefault) {
-            EmptyState(
-                stringResource(if (state.conversationId == null) R.string.activity_empty_nothing_title else R.string.activity_empty_chat_title),
-                stringResource(R.string.activity_empty_message),
-                Modifier.padding(padding),
-                icon = LocusIcons.Activity,
-            )
-            return@Scaffold
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = Spacing.xxl),
-        ) {
-            item(key = "filters", contentType = "filters") {
-                Filters(state.filters, inChat = state.conversationId != null, viewModel)
+        PredictivePages(pages, page, live, depth = { it.depth }, previous = previous) { shownPage, state ->
+            if (state == null || state.loading) {
+                LoadingState(Modifier.padding(padding))
+                return@PredictivePages
             }
-            if (state.days.isEmpty()) {
-                item(key = "none", contentType = "none") { NoResults(state.filters, viewModel::clearFilters) }
+            if (state.totalInScope == 0 && state.filters.isDefault) {
+                EmptyState(
+                    stringResource(if (state.conversationId == null) R.string.activity_empty_nothing_title else R.string.activity_empty_chat_title),
+                    stringResource(R.string.activity_empty_message),
+                    Modifier.padding(padding),
+                    icon = LocusIcons.Activity,
+                )
+                return@PredictivePages
             }
-            state.days.forEach { day ->
-                item(key = "day:${day.label}", contentType = "day") { SectionLabel(day.label.asString()) }
-                day.runs.forEachIndexed { i, run ->
-                    runItems(
-                        run = run,
-                        first = i == 0,
-                        expanded = run.key in state.expanded,
-                        full = run.key in fullRuns,
-                        inChat = state.conversationId != null,
-                        onToggle = { viewModel.toggle(run.key) },
-                        onShowAll = { fullRuns = fullRuns + run.key },
-                        onOpen = { detail = it to run },
-                        onViewChat = { viewModel.showChat(run.conversationId) },
-                        onOpenChat = { onOpenConversation(run.chat.openId ?: run.conversationId) },
-                    )
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = if (shownPage == ActivityPage.Everything) everything else rememberLazyListState(),
+                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = Spacing.xxl),
+            ) {
+                item(key = "filters", contentType = "filters") {
+                    Filters(state.filters, inChat = state.conversationId != null, viewModel)
                 }
-            }
-            if (state.hasMore) {
-                item(key = "more", contentType = "more") {
-                    Box(Modifier.fillMaxWidth().padding(top = Spacing.lg), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = viewModel::loadMore) { Text(stringResource(R.string.activity_list_load_older)) }
+                if (state.days.isEmpty()) {
+                    item(key = "none", contentType = "none") { NoResults(state.filters, viewModel::clearFilters) }
+                }
+                state.days.forEach { day ->
+                    item(key = "day:${day.label}", contentType = "day") { SectionLabel(day.label.asString()) }
+                    day.runs.forEachIndexed { i, run ->
+                        runItems(
+                            run = run,
+                            first = i == 0,
+                            expanded = run.key in state.expanded,
+                            full = run.key in fullRuns,
+                            inChat = state.conversationId != null,
+                            onToggle = { viewModel.toggle(run.key) },
+                            onShowAll = { fullRuns = fullRuns + run.key },
+                            onOpen = { detail = it to run },
+                            onViewChat = { viewModel.showChat(run.conversationId) },
+                            onOpenChat = { onOpenConversation(run.chat.openId ?: run.conversationId) },
+                        )
+                    }
+                }
+                if (state.hasMore) {
+                    item(key = "more", contentType = "more") {
+                        Box(Modifier.fillMaxWidth().padding(top = Spacing.lg), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = viewModel::loadMore) { Text(stringResource(R.string.activity_list_load_older)) }
+                        }
                     }
                 }
             }

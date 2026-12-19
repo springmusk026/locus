@@ -8,6 +8,7 @@ import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.AgentRunner
+import dev.locus.core.data.agent.BackgroundRun
 import dev.locus.core.linux.EngineText
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.ConversationRepository
@@ -151,101 +152,159 @@ class ScheduledRun @Inject constructor(
     ): Result {
         val task = tasks.get(taskId) ?: return Result.FAILED
         // An event's row goes with its task; one pruned or gone has nothing left to run.
-        val event = eventId?.let { tasks.event(it) ?: return Result.SKIPPED }
-        if (!task.enabled && !runNow) {
-            eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.DISABLED, "The task was paused before the run started.") }
-            return Result.SKIPPED
-        }
-        when (val start = decideStart(tasks.marker(taskId), workId, clock())) {
-            RunStart.Busy -> {
-                eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.BUSY, "Another run of this task was still going.") }
-                return Result.SKIPPED
-            }
-            is RunStart.AlreadySent -> {
-                closeInterrupted(taskId, task.title, start.marker, notify)
-                tasks.clearMarker(taskId, workId)
-                return Result.SKIPPED
-            }
-            RunStart.Send -> Unit
-        }
-        // The claim is what decides: of two workers that both saw the task free (the schedule and Run now
-        // starting together), one gets it and the other leaves.
-        beforeClaim()
-        val claimed = tasks.claim(taskId, workId, clock())
-        afterClaim()
-        val claim = claimed ?: run {
-            eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.BUSY, "Another run of this task was still going.") }
-            return Result.SKIPPED
-        }
-        claim.abandoned?.let { closeInterrupted(taskId, task.title, it, notify = null) }
+        val event = eventId?.let { tasks.event(it) }
+        return Attempt(task, taskId, workId, runNow, stopReason, notify, fromApp, eventId, event).go()
+    }
 
-        // A scheduled workflow: its text, its plan as a note, and its project's chat (docs/design/workflows.md).
-        val (text, note) = WorkflowRender.split(task.prompt)
-        val project = note?.let(WorkflowRender::planInNote)?.project
-        val conversation = try {
+    /**
+     * Runs [body], the run itself: a cancellation is recorded by [onStop] and goes on, any other failure ends the
+     * run through [onFailure].
+     */
+    private suspend fun <T> guarded(body: suspend () -> T, onStop: suspend () -> Unit, onFailure: suspend (Exception) -> T): T = try {
+        body()
+    } catch (e: CancellationException) {
+        onStop()
+        throw e
+    } catch (e: Exception) {
+        onFailure(e)
+    }
+
+    /** Runs [body]; when it throws, nothing went out: frees [taskId]'s claim so the next run isn't held off by it, and the failure goes on. */
+    private suspend fun <T> releasingOnFailure(taskId: String, workId: String, body: suspend () -> T): T = try {
+        body()
+    } catch (e: Throwable) {
+        withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
+        throw e
+    }
+
+    /** One call of [run] for a task that exists: its start, the run itself, and how it ends. */
+    private inner class Attempt(
+        private val task: dev.locus.core.database.ScheduledTaskEntity,
+        private val taskId: String,
+        private val workId: String,
+        private val runNow: Boolean,
+        private val stopReason: () -> Int,
+        private val notify: (EngineText, String, String) -> Unit,
+        private val fromApp: String?,
+        private val eventId: String?,
+        private val event: dev.locus.core.database.TriggerEventEntity?,
+    ) {
+        private var chatId = ""
+        private var text = ""
+        private var note: String? = null
+
+        /** Set once the outcome is recorded: a stop after that (while the result goes out) doesn't record the run again. */
+        private var recorded = false
+
+        suspend fun go(): Result {
+            if (!begin()) return Result.SKIPPED
+            // Everything from here is inside the try: a failure preparing the event (its row, the vault read that scrubs it)
+            // fails the run and releases the claim, rather than holding the task until the marker goes stale.
+            return guarded(::execute, ::recordStop, ::recordFailure)
+        }
+
+        /** Takes the task and its chat for this run; false when the run leaves without sending anything. */
+        private suspend fun begin(): Boolean {
+            if (leavesBeforeClaim() || !claimTask()) return false
+
+            // A scheduled workflow: its text, its plan as a note, and its project's chat (docs/design/workflows.md).
+            val (workflowText, workflowNote) = WorkflowRender.split(task.prompt)
+            text = workflowText
+            note = workflowNote
+            val project = workflowNote?.let(WorkflowRender::planInNote)?.project
+            chatId = openChat(project)
+            // Written before the prompt goes out: from here on, a retry of this work never sends it again.
+            // False only if a run took over this claim as stale, which no live worker lets happen; leave it to that run.
+            return tasks.markSent(taskId, workId, chatId)
+        }
+
+        /** The checks before the claim that end the start: the event is gone, the task is paused, another run is going or this one already sent. */
+        private suspend fun leavesBeforeClaim(): Boolean = when {
+            eventId != null && event == null -> true
+            !task.enabled && !runNow -> {
+                eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.DISABLED, "The task was paused before the run started.") }
+                true
+            }
+            else -> when (val start = decideStart(tasks.marker(taskId), workId, clock())) {
+                RunStart.Busy -> {
+                    eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.BUSY, "Another run of this task was still going.") }
+                    true
+                }
+                is RunStart.AlreadySent -> {
+                    closeInterrupted(taskId, task.title, start.marker, notify)
+                    tasks.clearMarker(taskId, workId)
+                    true
+                }
+                RunStart.Send -> false
+            }
+        }
+
+        /** Claims the task; false when another start got it first. A run the claim found abandoned is closed. */
+        private suspend fun claimTask(): Boolean {
+            // The claim is what decides: of two workers that both saw the task free (the schedule and Run now
+            // starting together), one gets it and the other leaves.
+            beforeClaim()
+            val claimed = tasks.claim(taskId, workId, clock())
+            afterClaim()
+            if (claimed == null) {
+                eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.BUSY, "Another run of this task was still going.") }
+                return false
+            }
+            claimed.abandoned?.let { closeInterrupted(taskId, task.title, it, notify = null) }
+            return true
+        }
+
+        /** The run's chat, in [project] when the workflow has one. */
+        private suspend fun openChat(project: String?): String = releasingOnFailure(taskId, workId) {
             val chat = project?.let { id -> runCatching { conversations.create(settings.current().defaultProviderId, id) }.getOrNull() }
                 ?: conversations.create(settings.current().defaultProviderId)
             // Marked as the task's run chat with its name, so the task's retention can delete it while the user never touches it.
             val name = (if (event != null) "Event: " else "Scheduled: ") + "${task.title} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(clock()))}"
             conversations.nameRunChat(chat.id, name, taskId)
-            chat
-        } catch (e: Throwable) {
-            // Nothing went out: free the task so the next run isn't held off by this claim.
-            withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
-            throw e
+            chat.id
         }
-        // Written before the prompt goes out: from here on, a retry of this work never sends it again.
-        // False only if a run took over this claim as stale, which no live worker lets happen; leave it to that run.
-        if (!tasks.markSent(taskId, workId, conversation.id)) return Result.SKIPPED
-        // Set once the outcome is recorded: a stop after that (while the result goes out) doesn't record the run again.
-        var recorded = false
-        // Everything from here is inside the try: a failure preparing the event (its row, the vault read that scrubs it)
-        // fails the run and releases the claim, rather than holding the task until the marker goes stale.
-        try {
-            eventId?.let { tasks.recordEventRun(it, conversation.id, null, null) }
-            // The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
-            val eventNote = event?.let { e ->
-                val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
-                // A row that runs has a detail only when Locus wrote what its check left out (TriggerEngine); it goes outside the markers.
-                // Only before any run was recorded on it: setRun puts the run's own summary there, which isn't Locus's text.
-                val ran = e.decision == TriggerDecision.FIRED.name || e.decision == TriggerDecision.TEST.name
-                val locusNote = e.detail.takeIf { ran && e.conversationId == null && e.outcome == null }
-                EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()), locusNote)
-            }
+
+        private suspend fun execute(): Result {
+            eventId?.let { tasks.recordEventRun(it, chatId, null, null) }
+            val eventNote = eventNote()
             val notes = listOfNotNull(note, fromApp?.let { ModeNote.external(it, textFromApp = false) }, eventNote)
             // Its outward calls (an email, a calendar event, a new file) wait in Needs you under this task (docs/design/needs-you.md).
             val origin = dev.locus.core.data.needsyou.ProposalOrigin(taskId, task.title)
             val mode = TaskNotify.parse(task.notifyMode)
             val startedAt = clock()
-            val run = withTimeoutOrNull(budget) { runner.runInBackground(conversation.id, prompt(text, event != null, mode == TaskNotify.NEWS), notes, origin) }
-            val (outcome, answer) = when {
-                run == null -> TaskRunOutcome.STOPPED to "Stopped: it took longer than ${budget.inWholeMinutes} minutes, the limit for a scheduled run. The chat has what it found so far."
-                run.error != null -> TaskRunOutcome.FAILED to "Failed: ${run.error}"
-                // The user sent a message or tapped Stop in the chat: it stopped at a step boundary, and their message runs there as a normal turn.
-                run.takenOver -> TaskRunOutcome.STOPPED to TAKEN_OVER_SUMMARY
-                // Ended without finishing (budget, step limit, a refusal): say so, not a mid-task reply as the answer.
-                run.outcome == TaskOutcome.REFUSED -> TaskRunOutcome.FAILED to run.endLine.orEmpty()
-                run.outcome != TaskOutcome.DONE -> TaskRunOutcome.STOPPED to run.endLine.orEmpty()
-                else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
-            }
+            val run = withTimeoutOrNull(budget) { runner.runInBackground(chatId, prompt(text, event != null, mode == TaskNotify.NEWS), notes, origin) }
+            val (outcome, answer) = outcomeOf(run, budget)
             // Only a task set to "When there's news" is told about the marker; the others' answers are kept as they are.
             val reply = if (outcome == TaskRunOutcome.DONE && mode == TaskNotify.NEWS) NoNews.parse(answer) else NoNews.Reply(noNews = false, text = answer)
             val summary = reply.text
             // A run that proposed something is never "No news": it is an unread result that notifies.
-            val proposed = proposedSince(proposals, mode, outcome, conversation.id, startedAt)
+            val proposed = proposedSince(proposals, mode, outcome, chatId, startedAt)
             val quiet = reply.noNews && !proposed
             withContext(NonCancellable) {
-                tasks.recordRun(taskId, conversation.id, summary, outcome, noNews = quiet)
-                eventId?.let { tasks.recordEventRun(it, conversation.id, outcome, plain(summary)) }
+                tasks.recordRun(taskId, chatId, summary, outcome, noNews = quiet)
+                eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
             }
             recorded = true
             // From here the outcome is final: a failure of what follows is logged and changes nothing (#640).
-            announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, conversation.id, notify)
+            announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, chatId, notify)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
             withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
             prune(taskId)
             return if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
-        } catch (e: CancellationException) {
+        }
+
+        /** The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md). */
+        private suspend fun eventNote(): String? = event?.let { e ->
+            val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
+            // A row that runs has a detail only when Locus wrote what its check left out (TriggerEngine); it goes outside the markers.
+            // Only before any run was recorded on it: setRun puts the run's own summary there, which isn't Locus's text.
+            val ran = e.decision == TriggerDecision.FIRED.name || e.decision == TriggerDecision.TEST.name
+            val locusNote = e.detail.takeIf { ran && e.conversationId == null && e.outcome == null }
+            EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()), locusNote)
+        }
+
+        /** The worker was cancelled: records how, before the cancellation goes on. */
+        private suspend fun recordStop() {
             withContext(NonCancellable) {
                 val reason = stopReason()
                 if (recorded) {
@@ -255,8 +314,8 @@ class ScheduledRun @Inject constructor(
                     if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) tasks.clearMarker(taskId, workId)
                 } else if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) {
                     // Turned off or deleted: nothing will retry this work, so the marker goes too.
-                    tasks.recordRun(taskId, conversation.id, "Stopped: the task was turned off.", TaskRunOutcome.STOPPED)
-                    eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.STOPPED, "Stopped: the task was turned off.") }
+                    tasks.recordRun(taskId, chatId, "Stopped: the task was turned off.", TaskRunOutcome.STOPPED)
+                    eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.STOPPED, "Stopped: the task was turned off.") }
                     tasks.clearMarker(taskId, workId)
                 } else {
                     // An event's run isn't run again (its retry finds the prompt sent): no "next time" for it.
@@ -265,18 +324,20 @@ class ScheduledRun @Inject constructor(
                     } else {
                         "Stopped by Android (${stopReasonText(reason)}). The chat has what it found so far."
                     }
-                    tasks.recordRun(taskId, conversation.id, summary, TaskRunOutcome.STOPPED)
-                    eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.STOPPED, summary) }
-                    notify(titleText(task.title, TaskRunOutcome.STOPPED), withReceipt(summary, conversation.id), conversation.id)
+                    tasks.recordRun(taskId, chatId, summary, TaskRunOutcome.STOPPED)
+                    eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.STOPPED, summary) }
+                    notify(titleText(task.title, TaskRunOutcome.STOPPED), withReceipt(summary, chatId), chatId)
                     // The marker stays: WorkManager retries a stopped worker, and that retry must not send the prompt again.
                 }
             }
-            throw e
-        } catch (e: Exception) {
+        }
+
+        /** The run failed before its outcome was recorded: records the failure, tells the user and releases the claim. */
+        private suspend fun recordFailure(e: Exception): Result {
             val summary = "Failed: ${e.message ?: e::class.java.simpleName}"
-            tasks.recordRun(taskId, conversation.id, summary, TaskRunOutcome.FAILED)
-            eventId?.let { tasks.recordEventRun(it, conversation.id, TaskRunOutcome.FAILED, summary) }
-            notify(titleText(task.title, TaskRunOutcome.FAILED), withReceipt(summary, conversation.id), conversation.id)
+            tasks.recordRun(taskId, chatId, summary, TaskRunOutcome.FAILED)
+            eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.FAILED, summary) }
+            notify(titleText(task.title, TaskRunOutcome.FAILED), withReceipt(summary, chatId), chatId)
             tasks.clearMarker(taskId, workId)
             prune(taskId)
             return Result.FAILED
@@ -378,31 +439,6 @@ class ScheduledRun @Inject constructor(
         return "$text\n$line"
     }
 
-    private fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
-        "$text\n\n(This is a scheduled task running in the background" +
-            (if (fromEvent) ", started by the event described in the note below" else "") +
-            ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event " +
-            "or writing a file isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
-            "summary the user will see in a notification, including anything you proposed." +
-            (if (news) " $NO_NEWS_INSTRUCTION" else "") + ")"
-
-    /** The title the reach-me channels get, in English: "Weather: failed". */
-    private fun title(task: String, outcome: TaskRunOutcome) = when (outcome) {
-        TaskRunOutcome.DONE -> task
-        TaskRunOutcome.FAILED -> "$task: failed"
-        TaskRunOutcome.STOPPED -> "$task: stopped"
-    }
-
-    /**
-     * The result notification's title, worded in the app's language when posted ([title] in English). The
-     * text under it is the run's summary as recorded, which Tasks shows too, so it stays as stored.
-     */
-    private fun titleText(task: String, outcome: TaskRunOutcome): EngineText = when (outcome) {
-        TaskRunOutcome.DONE -> EngineText.Plain(task)
-        TaskRunOutcome.FAILED -> EngineText.Res(R.string.data_notif_task_failed, task)
-        TaskRunOutcome.STOPPED -> EngineText.Res(R.string.data_notif_task_stopped, task)
-    }
-
     companion object {
         private const val TAG = "ScheduledRun"
 
@@ -451,4 +487,44 @@ private suspend fun proposedSince(
     false
 } else {
     runCatching { proposals.proposedIn(conversationId, startedAt) }.getOrDefault(true)
+}
+
+/**
+ * How a run ended, as the task records it, with the text that goes with it. [run] is null when it didn't finish
+ * within [budget].
+ */
+private fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcome, String> = when {
+    run == null -> TaskRunOutcome.STOPPED to "Stopped: it took longer than ${budget.inWholeMinutes} minutes, the limit for a scheduled run. The chat has what it found so far."
+    run.error != null -> TaskRunOutcome.FAILED to "Failed: ${run.error}"
+    // The user sent a message or tapped Stop in the chat: it stopped at a step boundary, and their message runs there as a normal turn.
+    run.takenOver -> TaskRunOutcome.STOPPED to ScheduledRun.TAKEN_OVER_SUMMARY
+    // Ended without finishing (budget, step limit, a refusal): say so, not a mid-task reply as the answer.
+    run.outcome == TaskOutcome.REFUSED -> TaskRunOutcome.FAILED to run.endLine.orEmpty()
+    run.outcome != TaskOutcome.DONE -> TaskRunOutcome.STOPPED to run.endLine.orEmpty()
+    else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
+}
+
+private fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
+    "$text\n\n(This is a scheduled task running in the background" +
+        (if (fromEvent) ", started by the event described in the note below" else "") +
+        ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event " +
+        "or writing a file isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
+        "summary the user will see in a notification, including anything you proposed." +
+        (if (news) " ${ScheduledRun.NO_NEWS_INSTRUCTION}" else "") + ")"
+
+/** The title the reach-me channels get, in English: "Weather: failed". */
+private fun title(task: String, outcome: TaskRunOutcome) = when (outcome) {
+    TaskRunOutcome.DONE -> task
+    TaskRunOutcome.FAILED -> "$task: failed"
+    TaskRunOutcome.STOPPED -> "$task: stopped"
+}
+
+/**
+ * The result notification's title, worded in the app's language when posted ([title] in English). The
+ * text under it is the run's summary as recorded, which Tasks shows too, so it stays as stored.
+ */
+private fun titleText(task: String, outcome: TaskRunOutcome): EngineText = when (outcome) {
+    TaskRunOutcome.DONE -> EngineText.Plain(task)
+    TaskRunOutcome.FAILED -> EngineText.Res(R.string.data_notif_task_failed, task)
+    TaskRunOutcome.STOPPED -> EngineText.Res(R.string.data_notif_task_stopped, task)
 }
