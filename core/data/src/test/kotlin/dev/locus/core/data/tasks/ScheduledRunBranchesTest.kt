@@ -235,7 +235,7 @@ class ScheduledRunBranchesTest {
         assertEquals(ScheduledRun.Result.DONE, f.go())
         val task = f.task()
         assertEquals(TaskRunOutcome.STOPPED.name, task.lastOutcome)
-        assertTrue(task.lastSummary!!.isNotBlank())
+        assertEquals("Stopped: the model kept calling tools this task can't use, and they were refused 3 times in a row. Edit the task so it needs fewer tools, or pick a more capable model for it.", task.lastSummary)
         assertEquals(listOf("Weather: stopped"), f.notified.map { it.first })
         assertNull(task.runWorkId)
     }
@@ -255,11 +255,11 @@ class ScheduledRunBranchesTest {
     @Test
     fun `a finished run with an empty reply records what it has`() = runTest {
         val f = fixture(TaskNotify.ALWAYS, sse("{}", "stop"))
-        val result = f.go()
+        assertEquals(ScheduledRun.Result.FAILED, f.go())
         val task = f.task()
-        // Pinned as it behaves: whatever the answer was, the run is recorded once and its claim released.
-        assertEquals(if (task.lastOutcome == TaskRunOutcome.FAILED.name) ScheduledRun.Result.FAILED else ScheduledRun.Result.DONE, result)
-        assertTrue(task.lastSummary!!.isNotBlank())
+        assertEquals(TaskRunOutcome.FAILED.name, task.lastOutcome)
+        // The empty reply makes the agent ask again; the script has no second reply, so the run is recorded as that failure.
+        assertEquals("Failed: No scripted reply left for https://llm.test/v1/chat/completions", task.lastSummary)
         assertNull(task.runWorkId)
         assertEquals(1, f.notified.size)
     }
@@ -313,7 +313,19 @@ class ScheduledRunBranchesTest {
     }
 
     @Test
-    fun `a failure in the only-proposals mode notifies and a quiet finished run is not announced`() = runTest {
+    fun `a failure in the only-proposals mode notifies and reaches other devices`() = runTest {
+        val f = fixture(TaskNotify.PROBLEMS)
+        f.graph.settingsStore.updateData { it.copy(providers = emptyList(), defaultProviderId = null) }
+        assertEquals(ScheduledRun.Result.FAILED, f.go())
+        assertEquals(TaskRunOutcome.FAILED.name, f.task().lastOutcome)
+        assertEquals(listOf("Weather: failed"), f.notified.map { it.first })
+        assertTrue(f.task().lastSummary!!.startsWith("Failed:"), f.task().lastSummary)
+        assertTrue(f.reachedOtherDevices())
+        assertNull(f.task().runWorkId)
+    }
+
+    @Test
+    fun `a quiet finished run in the only-proposals mode is not announced`() = runTest {
         val f = fixture(TaskNotify.PROBLEMS, ScriptedProvider.text("Fine."))
         assertEquals(ScheduledRun.Result.DONE, f.go())
         assertTrue(f.notified.isEmpty())
@@ -499,6 +511,8 @@ class ScheduledRunBranchesTest {
         first.join()
         assertEquals(1, f.notified.size)
         assertNull(f.graph.database.scheduledTaskDao.get(TASK))
+        // The delete took the marker with the task, and nothing recorded the run again afterwards.
+        assertEquals(1, f.graph.database.taskRunRows.size)
     }
 
     @Test
