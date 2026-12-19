@@ -5,7 +5,6 @@
     <ID>ComplexCondition:AutomationRequest.kt:AutomationRequest.Companion$k.isBlank() || k.length &gt; MAX_NAME_CHARS || !k.all { it.isLetterOrDigit() || it == '_' || it == '-' }</ID>
     <ID>ComplexCondition:BackupArchive.kt:BackupArchive$name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name</ID>
     <ID>ComplexCondition:BackupCrypto.kt:BackupCrypto$header.format &lt; 1 || header.kdf != KDF || header.cipher != CIPHER || header.iterations !in MIN_ITERATIONS..MAX_ITERATIONS</ID>
-    <ID>ComplexCondition:ChatGptExport.kt:ChatGptExport$type != "text" &amp;&amp; type != "multimodal_text" &amp;&amp; text.isEmpty() &amp;&amp; images == 0 &amp;&amp; unknown == before</ID>
     <ID>ComplexCondition:ConversationRepository.kt:ConversationRepository.Companion$providerId == null &amp;&amp; model == null &amp;&amp; firstTokenMs == null &amp;&amp; totalMs == null &amp;&amp; fallbackFrom == null</ID>
     <ID>ComplexCondition:ExportReader.kt:ExportReader$b == ' '.code || b == '\n'.code || b == '\r'.code || b == '\t'.code</ID>
     <ID>ComplexCondition:ExportReader.kt:ExportReader$n == 4 &amp;&amp; head[0] == 'P'.code.toByte() &amp;&amp; head[1] == 'K'.code.toByte() &amp;&amp; head[2] == 3.toByte() &amp;&amp; head[3] == 4.toByte()</ID>
@@ -24,14 +23,11 @@
     <ID>CyclomaticComplexMethod:CalendarWriteTools.kt:internal fun parseTimes: EventTimes</ID>
     <ID>CyclomaticComplexMethod:ChangeRepository.kt:ChangeRepository$override suspend fun record</ID>
     <ID>CyclomaticComplexMethod:ChangeRepository.kt:ChangeRepository$private fun recordEdit</ID>
-    <ID>CyclomaticComplexMethod:ChatGptExport.kt:ChatGptExport$private fun readMessage: Read</ID>
     <ID>CyclomaticComplexMethod:ChatHistoryTools.kt:ChatHistoryRead$private fun entry: String?</ID>
-    <ID>CyclomaticComplexMethod:ClaudeExport.kt:ClaudeExport$fun parse: ParsedEntry</ID>
     <ID>CyclomaticComplexMethod:ConversationRepository.kt:ConversationRepository$private suspend fun buildPrompt: BuiltPrompt</ID>
     <ID>CyclomaticComplexMethod:EventSources.kt:CalendarEvents$override suspend fun poll: Poll</ID>
     <ID>CyclomaticComplexMethod:EventSources.kt:NtfyEvents$override suspend fun poll: Poll</ID>
     <ID>CyclomaticComplexMethod:ExportReader.kt:ExportReader$private suspend fun readZip: FileResult</ID>
-    <ID>CyclomaticComplexMethod:ExportTree.kt:ExportTree$fun build: Result</ID>
     <ID>CyclomaticComplexMethod:HomeAssistantSafety.kt:HomeAssistantSafety$fun title: String</ID>
     <ID>CyclomaticComplexMethod:HomeAssistantSafety.kt:HomeAssistantSafety.Call.Companion$fun of: Call</ID>
     <ID>CyclomaticComplexMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
@@ -64,9 +60,6 @@
     <ID>FunctionNaming:CalendarWriteTools.kt:CalendarWriter$fun when_: String</ID>
     <ID>LargeClass:AgentRunner.kt:AgentRunner</ID>
     <ID>LongMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
-    <ID>LongMethod:ChatGptExport.kt:ChatGptExport$private fun readMessage: Read</ID>
-    <ID>LongMethod:ClaudeExport.kt:ClaudeExport$fun parse: ParsedEntry</ID>
-    <ID>LongMethod:ExportTree.kt:ExportTree$fun build: Result</ID>
     <ID>LongMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
     <ID>LongMethod:RemoteExecution.kt:RemoteExecution$override suspend fun run: RemoteRun</ID>
     <ID>LongMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
@@ -77,7 +70,6 @@
     <ID>LoopWithTooManyJumpStatements:ChatHistoryTools.kt:ChatHistoryRead$for</ID>
     <ID>LoopWithTooManyJumpStatements:EventSources.kt:CalendarEvents$for</ID>
     <ID>LoopWithTooManyJumpStatements:ExportReader.kt:ExportReader$while</ID>
-    <ID>LoopWithTooManyJumpStatements:ExportTree.kt:ExportTree$while</ID>
     <ID>LoopWithTooManyJumpStatements:FakeStdioServer.kt:FakeStdioServer.Proc$while</ID>
     <ID>LoopWithTooManyJumpStatements:LoopbackRedirect.kt:LoopbackRedirect$while</ID>
     <ID>LoopWithTooManyJumpStatements:ReleaseSource.kt:ReleaseSource$while</ID>
@@ -292,7 +284,6 @@
     <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
     <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun write</ID>
     <ID>NestedBlockDepth:CalendarWriteTools.kt:Recurrence$fun normalize: String</ID>
-    <ID>NestedBlockDepth:ChatGptExport.kt:ChatGptExport$private fun readMessage: Read</ID>
     <ID>NestedBlockDepth:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
     <ID>ReturnCount:AndroidCalendar.kt:AndroidCalendar.Companion$fun parseDuration: Long?</ID>
     <ID>ReturnCount:AndroidPhone.kt:AndroidPhone$override suspend fun calendar: UserPick&lt;List&lt;CalendarItem&gt;&gt;</ID>
@@ -331,7 +322,6 @@
     <ID>ReturnCount:ExportReader.kt:ExportReader$private fun sniff: Kind</ID>
     <ID>ReturnCount:ExportReader.kt:ExportReader$private fun startsArray: Boolean</ID>
     <ID>ReturnCount:ExportReader.kt:ExportReader$private suspend fun readZip: FileResult</ID>
-    <ID>ReturnCount:ExportTree.kt:ExportTree$fun nearestShownAbove: String?</ID>
     <ID>ReturnCount:FakeStdioServer.kt:FakeStdioServer.Proc$private fun serve</ID>
     <ID>ReturnCount:HelperModel.kt:HelperModel$suspend fun complete: String?</ID>
     <ID>ReturnCount:HelperModel.kt:HelperModel.Companion$fun shouldTitle: Boolean</ID>
