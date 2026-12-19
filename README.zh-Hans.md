@@ -155,8 +155,8 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 
 | 文件 | 适用于 |
 |---|---|
-| `locus-v<version>-arm64-v8a.apk` | 几乎所有手机 |
-| `locus-v<version>-x86_64.apk` | x86_64 Chromebook 和模拟器 |
+| `locus-v<version>-arm64-v8a.apk` | 几乎所有手机和平板，以及 ARM Chromebook。**不确定就选这个。** |
+| `locus-v<version>-x86_64.apk` | 仅限模拟器和 Intel 或 AMD Chromebook，无法安装在 ARM 手机上。 |
 | `SHA256SUMS.txt` | 两者的校验和 |
 
 首次启动时，选择一个模型并点按**快速开始**，或者走完整设置流程，为你的智能体命名并安装 Linux 工作区。

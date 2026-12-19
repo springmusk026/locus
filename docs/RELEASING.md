@@ -31,8 +31,8 @@ Up to 0.1.3 a release was one universal APK whose versionCode was the number abo
 
 | Asset | ABI | versionCode | For |
 |---|---|---|---|
-| `locus-v<versionName>-arm64-v8a.apk` | arm64-v8a | `versionCode * 10 + 3` | nearly every phone |
-| `locus-v<versionName>-x86_64.apk` | x86_64 | `versionCode * 10 + 4` | x86_64 Chromebooks, emulators |
+| `locus-v<versionName>-arm64-v8a.apk` | arm64-v8a | `versionCode * 10 + 3` | almost every phone and tablet, ARM Chromebooks |
+| `locus-v<versionName>-x86_64.apk` | x86_64 | `versionCode * 10 + 4` | only emulators and Intel or AMD Chromebooks |
 
 So `versionCode = 5` gives 53 and 54. The number in `app/build.gradle.kts` stays the base code and still goes up by one per release; the APKs' codes are derived from it (`abiDigits` and `androidComponents.onVariants`). Why this scheme:
 
@@ -47,6 +47,26 @@ So `versionCode = 5` gives 53 and 54. The number in `app/build.gradle.kts` stays
 Sizes measured from `./gradlew :app:assembleRelease` on 2026-11-01 (0.1.3 source): arm64-v8a 17,053,000 bytes, x86_64 18,037,083 bytes, against 29,999,537 bytes for the universal APK from the same source.
 
 `./gradlew :app:assembleRelease -Plocus.abi=arm64-v8a` builds just one ABI; F-Droid's recipe does that once per build entry. Debug builds are split the same way (`app-arm64-v8a-debug.apk`); `installDebug` picks the device's ABI.
+
+## APK size
+
+IzzyOnDroid takes "up to 30 megabytes per app" per APK ([FDROID.md](FDROID.md#izzyondroid)), so the release workflow's build job runs `tools/apk_size.py` on both APKs it has just built: it prints what takes the space, and stops the release when the arm64-v8a APK is above **28 MiB** (29,360,128 bytes). Signing adds a few KB. The x86_64 APK is printed but not limited: IzzyOnDroid is asked for the arm64-v8a one.
+
+Run it yourself on any APK: `python3 tools/apk_size.py [--max-mib 28] <apk>`. Native libraries are stored compressed (`useLegacyPackaging = true`, for proot), so the compressed column is the download.
+
+v0.4.0's arm64-v8a APK, 28,334,232 bytes (27.0 MiB):
+
+| What | In the APK | Installed |
+|---|---|---|
+| LiteRT-LM (`liblitertlm_jni.so`) | 9.9 MB | 22.7 MB |
+| dex | 7.7 MB | 15.5 MB |
+| llama.cpp, ggml and libc++ | 3.2 MB | 8.4 MB |
+| ggml CPU variants (7) | 2.6 MB | 6.3 MB |
+| resources (`resources.arsc` 2.3 MB) | 2.7 MB | 3.3 MB |
+| other native (SQLite, proot, terminal, …) | 0.8 MB | 1.6 MB |
+| assets (Mermaid 0.75 MB) | 1.1 MB | 3.6 MB |
+
+From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0, so about 0.7 MiB is left below the limit. If the check fails, look at the table it prints against this one before raising the limit; IzzyOnDroid's 30 MB is the hard ceiling.
 
 ## Steps
 
