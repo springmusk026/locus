@@ -109,23 +109,24 @@ internal fun AgentAskIntents.Answer.button(optionKind: AcpOptionKind?): AskButto
 }
 
 /**
- * The receiver's decision: refused until the unlock ([NotificationAnswerGate]), nothing is answered and the request
- * waits, and [openLocus] gets its key (its notification alerts again, and its tap opens the chat). Otherwise it's
+ * The receiver's decision ([gateNotificationAnswer]): refused until the unlock, nothing is answered and the request
+ * waits, and [openLocus] gets its key (its notification is posted again, and its tap opens the chat). Otherwise it's
  * answered, and when that answered nothing [dismiss] gets the key.
  */
 internal fun agentAskFromNotification(
     answer: AgentAskIntents.Answer,
     optionKind: AcpOptionKind?,
-    state: UnlockState,
+    check: AnswerCheck,
     target: AgentAskTarget,
     openLocus: (String) -> Unit,
     dismiss: (String) -> Unit,
-) {
-    when {
-        !NotificationAnswerGate.allows(answer.button(optionKind), state) -> openLocus(answer.key)
-        !answerAgentAsk(answer, target) -> dismiss(answer.key)
-    }
-}
+) = gateNotificationAnswer(
+    answer.button(optionKind),
+    answer.chatId,
+    check,
+    act = { if (!answerAgentAsk(answer, target)) dismiss(answer.key) },
+    refuse = { openLocus(answer.key) },
+)
 
 /** A button or Reply on a coding agent's notification (docs/design/needs-you.md). */
 @AndroidEntryPoint
@@ -145,7 +146,8 @@ class AgentAskReceiver : BroadcastReceiver() {
             override fun answerQuestion(chatId: String, id: Long, answer: AcpElicitAnswer) = agents.answerQuestion(chatId, id, answer)
         }
         val kind = (answer as? AgentAskIntents.Answer.Permission)?.let { p -> agents.permission(p.chatId, p.id)?.options?.firstOrNull { it.id == p.optionId }?.kind }
-        // Answered or not, this notification is done: a request still waiting is posted again from the list.
-        agentAskFromNotification(answer, kind, UnlockState.read(context, appLock), target, openLocus = notifier::remind, dismiss = notifier::dismiss)
+        // Answered: the item leaves the list and its notification goes. Nothing answered: the notification goes and a
+        // request still waiting is posted again from the list. Refused until the unlock: it's posted again to open Locus.
+        agentAskFromNotification(answer, kind, ReceiverAnswerCheck(this, context, appLock), target, openLocus = notifier::remind, dismiss = notifier::dismiss)
     }
 }

@@ -63,6 +63,20 @@ class AskSafetyTest {
         assertFalse(AskButton.ALLOW.offered(off, sdk = 30))
         assertTrue(AskButton.DENY.offered(off, sdk = 30))
         assertTrue(AskButton.AGENT_ANSWER.offered(off, sdk = 31))
+        // With Lock Locus on they aren't offered at all (#686), Deny and Stop are; so with the lock not read yet.
+        val on = AppLockSettings(enabled = true)
+        AskButton.entries.forEach { assertEquals(!it.needsUnlock, it.offered(on, sdk = 31), "$it") }
+        assertFalse(AskButton.ALLOW.offered(AskLock.of(null).privacy, sdk = 31))
+    }
+
+    @Test
+    fun `an agent's question without its buttons lists every choice and says to open the chat`() {
+        val request = AttentionFixtures.choiceForm(custom = false)
+        val withButtons = EnglishResources.render(AttentionNotifier.agentQuestionText(request))
+        val without = EnglishResources.render(AttentionNotifier.agentQuestionText(request, buttons = false))
+        assertFalse("PostgreSQL" in withButtons, "every choice is a button: $withButtons")
+        assertTrue("1. PostgreSQL" in without && "2. SQLite" in without, without)
+        assertTrue(without.endsWith(EnglishResources.render(EngineText.Res(dev.locus.core.data.R.string.data_notif_agent_question_open))), without)
     }
 
     @Test

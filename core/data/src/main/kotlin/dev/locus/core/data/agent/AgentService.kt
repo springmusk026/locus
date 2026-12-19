@@ -22,9 +22,10 @@ import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.data.R
 import dev.locus.core.data.attention.Attention
 import dev.locus.core.data.attention.AttentionNotifier
-import dev.locus.core.data.attention.UnlockState
-import dev.locus.core.data.attention.approvalFromNotification
-import dev.locus.core.data.attention.budgetFromNotification
+import dev.locus.core.data.attention.AskButton
+import dev.locus.core.data.attention.ReceiverAnswerCheck
+import dev.locus.core.data.attention.approvalChat
+import dev.locus.core.data.attention.gateNotificationAnswer
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -329,7 +330,7 @@ class AgentService : LifecycleService() {
 
 /**
  * Allow or Deny for Locus's approval, from its notification or the Live Update. Allow needs the unlock: refused, the
- * approval keeps waiting and its notification alerts again to open the chat ([approvalFromNotification]).
+ * approval keeps waiting and its notification is posted again to open the chat ([gateNotificationAnswer]).
  */
 @AndroidEntryPoint
 class ApprovalReceiver : BroadcastReceiver() {
@@ -340,10 +341,16 @@ class ApprovalReceiver : BroadcastReceiver() {
     @Inject lateinit var attention: AttentionNotifier
 
     override fun onReceive(context: Context, intent: Intent) {
-        val callId = intent.getStringExtra(AgentService.EXTRA_CALL_ID) ?: return
-        approvalFromNotification(callId, intent.getBooleanExtra(AgentService.EXTRA_APPROVE, false), UnlockState.read(context, appLock), runner::answer) { call ->
-            attention.remindWhere { it is Attention.Approval && it.request.key == call }
-        }
+        val key = intent.getStringExtra(AgentService.EXTRA_CALL_ID) ?: return
+        val approve = intent.getBooleanExtra(AgentService.EXTRA_APPROVE, false)
+        val match = { a: Attention -> a is Attention.Approval && a.request.key == key }
+        gateNotificationAnswer(
+            AskButton.approval(approve),
+            approvalChat(key, attention.find(match)?.chatId),
+            ReceiverAnswerCheck(this, context, appLock),
+            act = { runner.answer(key, approve) },
+            refuse = { attention.remindWhere(match) },
+        )
     }
 }
 
@@ -357,10 +364,15 @@ class BudgetReceiver : BroadcastReceiver() {
     @Inject lateinit var attention: AttentionNotifier
 
     override fun onReceive(context: Context, intent: Intent) {
-        val conversationId = intent.getStringExtra(AgentService.EXTRA_CHAT_ID) ?: return
-        budgetFromNotification(conversationId, intent.getBooleanExtra(AgentService.EXTRA_CONTINUE, false), UnlockState.read(context, appLock), runner::answerBudget) { chat ->
-            attention.remindWhere { it is Attention.Budget && it.chatId == chat }
-        }
+        val chatId = intent.getStringExtra(AgentService.EXTRA_CHAT_ID) ?: return
+        val continueTask = intent.getBooleanExtra(AgentService.EXTRA_CONTINUE, false)
+        gateNotificationAnswer(
+            AskButton.budget(continueTask),
+            chatId,
+            ReceiverAnswerCheck(this, context, appLock),
+            act = { runner.answerBudget(chatId, continueTask) },
+            refuse = { attention.remindWhere { it is Attention.Budget && it.chatId == chatId } },
+        )
     }
 }
 

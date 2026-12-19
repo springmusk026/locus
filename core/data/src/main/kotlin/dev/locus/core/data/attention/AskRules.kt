@@ -27,7 +27,10 @@ internal enum class AskButton(
     /** Whether the button asks for the unlock first (`setAuthenticationRequired`). */
     fun unlock(lock: AppLockSettings): Boolean = LockedNotifications.authenticationRequired(lock, needsUnlock)
 
-    /** Whether it's offered at all: one that needs the unlock only on Android 12+, where Android can ask for it. */
+    /**
+     * Whether it's offered at all: one that needs the unlock only on Android 12+, where Android can ask for it, and
+     * never with Lock Locus on (its session would have to be open too, so the tap opens Locus instead).
+     */
     fun offered(lock: AppLockSettings, sdk: Int): Boolean = LockedNotifications.actionOffered(lock, sdk, needsUnlock)
 
     companion object {

@@ -46,14 +46,21 @@ class AttentionPoster(private val sink: AttentionSink) {
     /** Keys [remind] asked to post again: each alerts once more, quiet or not. */
     private val reminded = HashSet<String>()
 
+    /** Keys [remind] alerted for already, while they wait and Locus stays off screen: a later refusal doesn't alert. */
+    private val remindedOnce = HashSet<String>()
+
     /** Brings the notifications in line with [items]; [force] re-posts every shown one (the lock's settings changed). */
     @Synchronized
     fun update(items: List<AttentionItem>, appVisible: Boolean, covered: String? = null, force: Boolean = false) {
         val listed = items.mapTo(HashSet()) { it.key }
         alerted.retainAll(listed)
         reminded.retainAll(listed)
+        remindedOnce.retainAll(listed)
         // On screen, the chat itself is where it's answered: no extra alert for it later.
-        if (appVisible) reminded.clear()
+        if (appVisible) {
+            reminded.clear()
+            remindedOnce.clear()
+        }
         val posting = if (appVisible || !sink.enabled()) emptyList() else items
         val wanted = posting.filter { it.key != covered }
         val keys = wanted.mapTo(HashSet()) { it.key }
@@ -98,13 +105,16 @@ class AttentionPoster(private val sink: AttentionSink) {
 
     /**
      * [key]'s answer from its notification was refused until the unlock ([NotificationAnswerGate]): the next [update]
-     * posts it again and it alerts once more, so its tap can open the chat. The caller takes the old one down first.
+     * posts it again, so its tap can open the chat. The first time it alerts once more, and true says so: the caller
+     * takes the old one down first. A later refusal for the same key reposts it quietly (false).
      */
     @Synchronized
-    fun remind(key: String) {
+    fun remind(key: String): Boolean {
         shown.remove(key)
+        if (!remindedOnce.add(key)) return false
         brief.remove(key)
         reminded += key
+        return true
     }
 
     /** [key]'s notification was taken down from outside (its button found nothing to answer): the next [update] posts it again if it still waits. */
