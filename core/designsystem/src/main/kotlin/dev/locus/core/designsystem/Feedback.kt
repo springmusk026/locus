@@ -47,7 +47,11 @@ import kotlinx.coroutines.launch
  *
  * Get it with [Locus.feedback] and call [show]. Messages queue and show one at a time in the host's
  * snackbar. An [action] ("Undo", "Open") runs [onAction] in the host's scope, so it still runs if the
- * screen that asked has gone. A ViewModel doesn't hold this: it exposes an event and the screen shows it.
+ * screen that asked has gone. [onDismiss] runs once when the message goes away without its action being
+ * performed (it timed out, was swiped away, or a later message replaced it). It doesn't run when the host is
+ * cancelled (the activity recreated on rotation), so a deferred change, such as a delete that "Undo" can still
+ * take back, must not depend on it alone: the owner (a ViewModel) keeps its own timer, and [onDismiss] only
+ * commits sooner. A ViewModel doesn't hold this: it exposes an event and the screen shows it.
  *
  * MainActivity hosts it for the whole app ([ProvideLocusFeedback] and [LocusFeedbackHost] at the root),
  * and a screen with a bottom bar (a composer, a key bar) hosts its own inside so its messages sit above
@@ -62,7 +66,13 @@ import kotlinx.coroutines.launch
  */
 @Stable
 interface LocusFeedback {
-    fun show(message: String, tone: Tone = Tone.Neutral, action: String? = null, onAction: (() -> Unit)? = null)
+    fun show(
+        message: String,
+        tone: Tone = Tone.Neutral,
+        action: String? = null,
+        onAction: (() -> Unit)? = null,
+        onDismiss: (() -> Unit)? = null,
+    )
 }
 
 /**
@@ -88,10 +98,14 @@ class LocusFeedbackState internal constructor(
     internal val hostState: SnackbarHostState,
     private val scope: CoroutineScope,
 ) : LocusFeedback {
-    override fun show(message: String, tone: Tone, action: String?, onAction: (() -> Unit)?) {
+    override fun show(message: String, tone: Tone, action: String?, onAction: (() -> Unit)?, onDismiss: (() -> Unit)?) {
         scope.launch {
             val visuals = FeedbackVisuals(message, tone, action, feedbackDuration(tone, action != null))
-            if (hostState.showSnackbar(visuals) == SnackbarResult.ActionPerformed) onAction?.invoke()
+            // A cancelled host (the activity recreated on rotation) throws here and calls neither.
+            when (hostState.showSnackbar(visuals)) {
+                SnackbarResult.ActionPerformed -> onAction?.invoke()
+                SnackbarResult.Dismissed -> onDismiss?.invoke()
+            }
         }
     }
 }
@@ -185,11 +199,12 @@ private val FeedbackElevation = 6.dp
  */
 fun toastFeedback(context: Context): LocusFeedback = ToastFeedback(context.applicationContext)
 
-/** Used when no host is provided: a Toast, without the action. */
+/** Used when no host is provided: a Toast, without the action; [onDismiss] runs right after it (nothing to undo with). */
 private class ToastFeedback(private val context: Context) : LocusFeedback {
-    override fun show(message: String, tone: Tone, action: String?, onAction: (() -> Unit)?) {
+    override fun show(message: String, tone: Tone, action: String?, onAction: (() -> Unit)?, onDismiss: (() -> Unit)?) {
         val length = if (feedbackDuration(tone, hasAction = false) == SnackbarDuration.Long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
         Toast.makeText(context, message, length).show()
+        onDismiss?.invoke()
     }
 }
 

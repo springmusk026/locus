@@ -68,6 +68,20 @@ class ChatSelectionTest {
     }
 
     @Test
+    fun `a delete counts the locked chats, and only working chats need the confirm sheet`() {
+        val plan = deletePlan(listOf(row("a"), row("b", redacted = true), row("c", redacted = true, agent = true)))
+        assertEquals(2, plan.locked)
+        assertTrue(plan.needsUnlock)
+        assertFalse(plan.needsConfirm, "idle chats, locked and agent chats included, are undoable")
+        val open = deletePlan(listOf(row("d"), row("e", agent = true)))
+        assertEquals(0, open.locked)
+        assertFalse(open.needsUnlock)
+        assertFalse(open.needsConfirm)
+        assertTrue(deletePlan(listOf(row("f", running = true), row("g"))).needsConfirm)
+        assertTrue(deletePlan(listOf(row("h", approval = true))).needsConfirm)
+    }
+
+    @Test
     fun `an export leaves locked chats out and says how many`() {
         val plan = exportPlan(listOf(row("a"), row("b", redacted = true), row("c", agent = true)))
         assertEquals(listOf("a", "c"), plan.ids)
