@@ -52,6 +52,8 @@ import dev.locus.core.llm.ChatGptErrors
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ui.AzureFields
+import dev.locus.core.ui.CloudCredentialFields
+import dev.locus.core.ui.CloudFields
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
 import dev.locus.core.ui.providerName
@@ -127,6 +129,8 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
         if (!draft.signedIn) return
     } else if (draft.azure) {
         AzureFields(draft.azureForm, onChange = { f -> viewModel.editProvider { it.withAzure(f) } })
+    } else if (draft.cloudForm != null) {
+        CloudFields(draft.cloudForm, onChange = { f -> viewModel.editProvider { it.withCloud(f) } })
     } else {
         OutlinedTextField(
             draft.baseUrl,
@@ -138,7 +142,13 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
         )
         LocalNetworkNote(draft.baseUrl, localNetwork)
     }
-    if (draft.preset.requiresKey) {
+    val cloudKind = draft.cloudForm?.kind
+    if (cloudKind != null) {
+        CloudCredentialFields(
+            cloudKind, draft.key, { v -> viewModel.editProvider { it.copy(key = v.trim()) } }, saved = false, scope = draft.id,
+            onServiceAccountProject = { p -> viewModel.editProvider { d -> d.cloudForm?.takeIf { it.project.isBlank() }?.let { d.withCloud(it.copy(project = p)) } ?: d } },
+        )
+    } else if (draft.preset.requiresKey) {
         val host = draft.baseUrl.substringAfter("://").substringBefore('/')
         // Trimmed as it's typed or pasted: a key copied with a trailing space or line break fails every request.
         PasswordField(

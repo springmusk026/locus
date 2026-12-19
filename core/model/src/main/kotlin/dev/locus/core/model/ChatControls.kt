@@ -88,7 +88,8 @@ enum class Effort(val label: String, val description: String) {
         fun modelDefault(format: ApiFormat, baseUrl: String, model: String): Effort? {
             val id = model.trim().lowercase().substringAfterLast('/')
             return when (format) {
-                ApiFormat.ANTHROPIC_MESSAGES -> if (MEDIUM_DEFAULT_CLAUDE.any { id == it || id.startsWith("$it-") }) MEDIUM else HIGH
+                // Bedrock and Vertex ids (`anthropic.claude-opus-5-5`, `claude-haiku-4-5@20251001`) by their Claude API id.
+                ApiFormat.ANTHROPIC_MESSAGES -> AnthropicCloud.canonicalModel(id).let { c -> if (MEDIUM_DEFAULT_CLAUDE.any { c == it || c.startsWith("$it-") }) MEDIUM else HIGH }
                 ApiFormat.OPENAI_RESPONSES, ApiFormat.CHATGPT -> MEDIUM
                 ApiFormat.OPENAI_CHAT -> if (chatEffortHost(baseUrl) == "api.openai.com") MEDIUM else null
                 ApiFormat.GEMINI -> GEMINI_DEFAULTS.entries.firstOrNull { (prefix, _) -> id == prefix || id.startsWith("$prefix-") }?.value

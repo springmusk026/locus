@@ -2502,7 +2502,7 @@ internal fun compactionSetup(
             threshold = Double.POSITIVE_INFINITY,
         )
     }
-    val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model)
+    val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)
     return dev.locus.core.agent.CompactionSetup(
         contextWindow = provider.contextWindow.takeUnless { serverCompacts },
         prompt = dev.locus.core.model.HelperPrompts.compaction(settings),

@@ -77,6 +77,9 @@ import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.AzureForm
 import dev.locus.core.ui.AzureFields
+import dev.locus.core.ui.CloudCredentialFields
+import dev.locus.core.ui.CloudFields
+import dev.locus.core.model.CloudForm
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
@@ -506,13 +509,16 @@ private fun ProviderEditor(
     val azure = remember(initial.id) { ProviderPresets.editsAsAzure(initial, editing.isNew) }
     var azureEndpoint by rememberSaveable { mutableStateOf(initial.baseUrl) }
     val azureForm = AzureForm(azureEndpoint, model)
+    // Claude on Bedrock or Vertex: a region, or a project and location, instead of an address; its own credential fields.
+    val cloud = remember(initial.id) { ProviderPresets.editsAsCloud(initial, editing.isNew) }
+    var cloudForm by rememberSaveable(stateSaver = CloudFormSaver) { mutableStateOf(cloud?.let { CloudForm.of(it, initial.baseUrl) }) }
 
     val urlWarning = remember(baseUrl) { insecureUrlWarning(baseUrl) }
     val onDevice = initial.format == ApiFormat.ON_DEVICE
     val signsIn = initial.signsIn
     val hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey || key.isNotBlank()
     val canSave = name.isNotBlank() && (onDevice || (if (azure) azureForm.baseUrl else baseUrl).isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null) &&
-        (!azure || azureForm.valid)
+        (!azure || azureForm.valid) && cloudForm.let { f -> f == null || (f.valid && f.credentialOk(key)) }
     val localNetwork = rememberLocalNetworkGate()
 
     // Which of its models the model sheet lists (docs/design/model-picker.md); for a saved provider, beside its model.
@@ -572,8 +578,9 @@ private fun ProviderEditor(
             if (azure) {
                 AzureFields(azureForm, onChange = { f -> azureEndpoint = f.endpoint; model = f.deployment; baseUrl = f.baseUrl })
             }
+            cloudForm?.let { f -> CloudFields(f, onChange = { cloudForm = it; baseUrl = it.baseUrl }) }
             // A ChatGPT provider's address is fixed: its tokens are only for api.openai.com.
-            if (!signsIn && !azure) OutlinedTextField(
+            if (!signsIn && !azure && cloud == null) OutlinedTextField(
                 baseUrl,
                 { baseUrl = it.trim() },
                 label = { Text(stringResource(R.string.settings_models_base_url)) },
@@ -588,15 +595,25 @@ private fun ProviderEditor(
                     }
                     )?.let { { Text(it.asString(), color = Locus.colors.caution) } },
             )
-            if (!signsIn && !azure) LocalNetworkNote(baseUrl, localNetwork)
+            if (!signsIn && !azure && cloud == null) LocalNetworkNote(baseUrl, localNetwork)
             if (initial.requiresKey) {
-                PasswordField(
-                    key,
-                    { key = it },
-                    label = stringResource(if (editing.hasKey) R.string.settings_models_api_key_saved else R.string.settings_models_api_key),
-                )
+                if (cloud != null) {
+                    CloudCredentialFields(
+                        cloud, key, { key = it }, saved = editing.hasKey, scope = initial.id,
+                        onServiceAccountProject = { p ->
+                            cloudForm?.takeIf { it.project.isBlank() }?.copy(project = p)?.let { f -> cloudForm = f; baseUrl = f.baseUrl }
+                        },
+                    )
+                } else {
+                    PasswordField(
+                        key,
+                        { key = it },
+                        label = stringResource(if (editing.hasKey) R.string.settings_models_api_key_saved else R.string.settings_models_api_key),
+                    )
+                }
                 val backupsSaved = editing.hasBackupKeys && !clearBackupKeys
-                PasswordField(
+                // Backup keys rotate plain API keys; a cloud credential (signed or minted) has one.
+                if (cloud == null) PasswordField(
                     backupKeys,
                     { backupKeys = it },
                     label = stringResource(if (backupsSaved) R.string.settings_models_backup_keys_saved else R.string.settings_models_backup_keys),

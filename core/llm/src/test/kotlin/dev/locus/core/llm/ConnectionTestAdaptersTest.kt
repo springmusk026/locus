@@ -110,6 +110,29 @@ class ConnectionTestAdaptersTest {
         toolsRefused = 400 to """{"type":"error","error":{"type":"invalid_request_error","message":"tools: this model does not support tool use"}}""",
     )
 
+    private val bedrock = Adapter(
+        "Claude on Amazon Bedrock",
+        { AnthropicChatModel(it, ProviderConfig("b", "Bedrock", ApiFormat.ANTHROPIC_MESSAGES, "https://bedrock-mantle.us-east-1.api.aws/anthropic", "anthropic.claude-opus-5-5"), "fake-bedrock-key") },
+        pass = anthropicSse(withCall = true, withUsage = true),
+        noUsage = anthropicSse(withCall = true, withUsage = false),
+        textOnly = anthropicSse(withCall = false, withUsage = true),
+        modelMissing = 404 to """{"type":"error","error":{"type":"not_found_error","message":"model: anthropic.claude-nope"}}""",
+        toolsRefused = 400 to """{"type":"error","error":{"type":"invalid_request_error","message":"tools: this model does not support tool use"}}""",
+    )
+
+    private val vertex = Adapter(
+        "Claude on Google Vertex AI",
+        {
+            val config = ProviderConfig("v", "Vertex", ApiFormat.ANTHROPIC_MESSAGES, "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models", "claude-opus-5-5")
+            AnthropicChatModel(it, config, "fake-access-token")
+        },
+        pass = anthropicSse(withCall = true, withUsage = true),
+        noUsage = anthropicSse(withCall = true, withUsage = false),
+        textOnly = anthropicSse(withCall = false, withUsage = true),
+        modelMissing = 404 to """{"error":{"code":404,"message":"Publisher Model `projects/my-project/locations/global/publishers/anthropic/models/claude-nope` was not found or your project does not have access to it.","status":"NOT_FOUND"}}""",
+        toolsRefused = 400 to """{"type":"error","error":{"type":"invalid_request_error","message":"tools: this model does not support tool use"}}""",
+    )
+
     private fun geminiSse(withCall: Boolean, withUsage: Boolean): String {
         val part = if (withCall) """{"functionCall":{"name":"ping","args":{"echo":"ok"}}}""" else """{"text":"ok"}"""
         val usage = if (withUsage) ""","usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":5,"totalTokenCount":55}""" else ""
@@ -149,7 +172,7 @@ class ConnectionTestAdaptersTest {
         toolsRefused = 400 to """{"error":{"message":"Tools are not supported with this model.","type":"invalid_request_error","param":"tools","code":null}}""",
     )
 
-    private val adapters = listOf(openAiChat, azure, anthropic, gemini, responses)
+    private val adapters = listOf(openAiChat, azure, anthropic, bedrock, vertex, gemini, responses)
 
     private suspend fun Adapter.run(body: String, status: HttpStatusCode = HttpStatusCode.OK): Pair<ConnectionReport, RecordingEngine> {
         val engine = RecordingEngine(status, body)
