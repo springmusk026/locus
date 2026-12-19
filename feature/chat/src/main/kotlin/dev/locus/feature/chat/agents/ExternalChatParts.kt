@@ -149,12 +149,15 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
     val modes = state.modePicker
     when {
         option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
-        sheet == USAGE_SHEET && (usage != null || plan.view != null) -> UsageSheet(
+        (sheet == USAGE_SHEET || sheet == CONTEXT_SHEET) && (usage != null || plan.view != null) -> UsageSheet(
             header.spec.name, usage, onDismiss = close,
             plan = plan,
             onRefreshQuota = actions.onRefreshQuota,
             onTerminal = { command -> close(); actions.onOpenTerminal(command) },
+            // `/context`: what the agent reports is all there is; Locus doesn't build its requests.
+            noSplit = sheet == CONTEXT_SHEET,
         )
+        sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
     }
     if (sessions != null) {

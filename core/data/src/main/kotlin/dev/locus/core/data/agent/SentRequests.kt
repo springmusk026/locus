@@ -1,6 +1,7 @@
 package dev.locus.core.data.agent
 
 import dev.locus.core.agent.ColdClearing
+import dev.locus.core.agent.ContextBreakdown
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.SentRequest
 import dev.locus.core.agent.SentRequestLog
@@ -41,6 +42,23 @@ class SentRequests @Inject constructor(
     suspend fun view(conversationId: String, replyId: String?): SentView? {
         val sent = (if (replyId == null) log.latest(conversationId) else log.forReply(conversationId, replyId)) ?: return null
         return build(conversationId, sent)
+    }
+
+    /**
+     * What filled the context in the chat's latest request (`/context`), from the exact request kept in the log and
+     * the usage its reply reported; null when no request is kept (none sent yet, or the app restarted since).
+     * [window] is the chat model's context window, when known. Worked out off the main thread.
+     */
+    suspend fun breakdown(conversationId: String, window: Int?): ContextBreakdown? {
+        val sent = log.latest(conversationId) ?: return null
+        return withContext(Dispatchers.IO) {
+            val reported = sent.replyId?.let { id -> conversations.history(conversationId).firstOrNull { it.id == id }?.usage }
+            val onDevice = sent.provider.format == ApiFormat.ON_DEVICE
+            // On device the engine is given only the tools the model can take (OnDeviceText), as "What was sent" shows.
+            val tools = if (onDevice) OnDeviceText.declaredTools(sent.model, sent.request) else sent.request.tools
+            // A summary written on the server inside the request is billed beside it, not part of its prompt.
+            ContextBreakdown.of(sent.request, reported?.withoutCompaction, window, tools, onDevice)
+        }
     }
 
     private suspend fun build(conversationId: String, sent: SentRequest): SentView = withContext(Dispatchers.IO) {

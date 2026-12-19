@@ -51,7 +51,7 @@ internal class ExternalUi(
     var signInOpen by signInOpen
     var outputOpen by outputOpen
     var confirmDelete by confirmDelete
-    /** The agent's own sheets: [MODE_SHEET], [USAGE_SHEET] or [OPTION_SHEET] and an option's id. */
+    /** The agent's own sheets: [MODE_SHEET], [USAGE_SHEET], [CONTEXT_SHEET] or [OPTION_SHEET] and an option's id. */
     var sheet by sheet
     var focus by focus
     var flashKey by flashKey
@@ -78,6 +78,9 @@ internal fun rememberExternalUi(state: ExternalChatState, signInSheet: Boolean, 
 
 internal const val MODE_SHEET = "mode"
 internal const val USAGE_SHEET = "usage"
+
+/** `/context`: the usage sheet with a word on the missing split by part, or that the agent hasn't reported yet. */
+internal const val CONTEXT_SHEET = "context"
 internal const val OPTION_SHEET = "option:"
 
 /**
