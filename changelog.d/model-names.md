@@ -1,2 +1,0 @@
-### Changed
-- **Models by name, not id.** The composer's model pill, Home's "Ready" line and the other screens that name a model now show the name the model sheet shows ("Claude Opus 5.5", not `claude-opus-5-5`). Without a name from the provider or models.dev, the id is written as words ("GPT-5.2", "Llama 3.1 70B"). The "What was sent" and error details sheets still show the exact id on a line of its own. A long name ends in "…" rather than pushing the other buttons off. Not yet tried on a phone.

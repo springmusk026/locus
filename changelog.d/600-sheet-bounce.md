@@ -1,2 +1,0 @@
-### Fixed
-- **Tall sheets no longer bounce in a loop after a fling.** A sheet whose content was nearly as tall as the screen, such as Settings → Models → "Add a model provider", could bounce up and down without stopping after a fling up its list or its title (seen on an OPPO A3x, Android 14). Sheets now stay below the status bar, so their height no longer changes as they move. Swiping down from the top of a sheet's list still closes it. (#600)

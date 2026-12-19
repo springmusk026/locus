@@ -1,2 +1,0 @@
-### Fixed
-- **A chat and its helpers can no longer overwrite each other's change to the same file.** Two runs that had read the same version of a file and then wrote it at the same moment could both succeed, so the second silently replaced the first one's change; two runs creating the same new file could do the same. `write_file`, `edit_file` and `multi_edit` now check and write a file as one step, so the second is told the file changed since it read it and to read it again. (#613)

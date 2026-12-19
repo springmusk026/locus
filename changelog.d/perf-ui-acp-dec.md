@@ -1,3 +1,0 @@
-### Fixed
-- **Long chats stay smoother while the agent works.** A state change the transcript's messages don't show (the context meter, the step running, the progress line) no longer redraws every message on screen. Not yet measured on a phone. (#549)
-- **Coding-agent chats do less work per streamed word.** The agent's reply and thoughts are joined about 15 times a second instead of copying the whole transcript for every chunk, the chat's screen state is worked out off the main thread, a running terminal (`npm install`, a Gradle build) updates the chat at most every 100 ms instead of copying up to 1 MiB per read, and at most 64 of an agent's output lines wait in memory for Locus to read them. Not yet measured on a phone. (#559)

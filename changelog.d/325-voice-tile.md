@@ -1,2 +1,0 @@
-### Added
-- **Talk to Locus quick settings tile.** A tile next to Ask Locus that opens a new chat in voice mode, like the Voice launcher shortcut. On a locked phone it unlocks first, and with Lock Locus on, Locus's lock screen comes first and voice mode opens after the unlock. With no model set up yet it opens setup, and voice mode follows once setup is done. Its second line says "Needs microphone" until the microphone is allowed; a tap still opens voice mode, which asks for it. In English, Spanish, Portuguese and Chinese. Not yet tried on a phone. (#325)
