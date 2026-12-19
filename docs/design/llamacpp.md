@@ -360,7 +360,12 @@ reaches through its **Manage models** row. It opens the on-device screens, which
   (Q4_K_M when it fits) pre-selected; Download, then Use in a new chat, Set as default, Unload and
   Delete once installed. A gated repo says why and what to do instead.
   The pick is the catalogue's pinned file when it fits, else Q4_K_M, else the largest quantised file
-  that fits (16-bit files only when nothing else does), else the smallest. A search result's memory
+  that fits (16-bit files, or files whose quantisation the name doesn't say, only when nothing else
+  does), else the smallest, preselected but not marked recommended when it is too large to load. With
+  the phone's memory unknown and no Q4_K_M, the middle-sized quantised file is picked. A search
+  result's file isn't preselected until its header has been read; tapping the "rough figures" note
+  reads it again. A repo holding several model sizes takes the smallest model's shape, so its larger
+  models' KV cache is undercounted. A search result's memory
   figures count the KV cache from the header of its smallest file (every quantisation shares the
   model's shape), with a 160 KiB-per-token stand-in until it is read; if it can't be read, a note says
   the figures are rough. Sliding-window models (Gemma 3) are overcounted, the safe direction.

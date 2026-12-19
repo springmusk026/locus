@@ -365,7 +365,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             options = options,
             optionsLoading = r.filesLoading,
             optionsProblem = r.filesProblem,
-            selected = sel ?: options.firstOrNull { it.recommended }?.path ?: e.file,
+            selected = sel ?: preselect(options) ?: e.file,
             download = ggufDownload(l, options, ModelKey.Catalog(e.id)),
             installed = installed?.let(::installedInfo),
         )
@@ -389,7 +389,8 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             options = withPick,
             estimateLoading = r.shapeLoading,
             estimateRough = r.shapeFailed || (r.shape != null && r.shape.kvBytesPerToken == null),
-            selected = sel ?: withPick.firstOrNull { it.recommended }?.path,
+            // Until the header says the model's KV cache, the figures use a stand-in: don't preselect on them.
+            selected = sel ?: if (r.shapeLoading) null else preselect(withPick),
             download = ggufDownload(l, options, null),
             installed = installed?.let(::installedInfo),
         )
@@ -439,7 +440,12 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
          * 3. the largest file that fits, skipping unquantised F16/BF16/F32 files while a quantised one fits (token
          *    generation on a phone is memory-bandwidth-bound, so a 16-bit file is about twice as slow as Q8_0 for no
          *    practical quality gain);
-         * 4. the smallest usable file, when nothing fits.
+         * 4. the smallest usable file, when nothing fits (preselected by [preselect], but not marked
+         *    recommended when it is too large to load).
+         *
+         * With the phone's memory unknown every file is [Fit.Unknown]; without a Q4_K_M the middle-sized quantised
+         * file is picked rather than the largest. A file whose quantisation can't be told from its name counts as
+         * unquantised for step 3 (it may be F16).
          *
          * The fit comes from [GgufMemory]: the weights are about the file's size (llama.cpp memory-maps it), and the
          * F16 KV cache is `2 × n_layer × n_ctx × n_embd_k_gqa × 2` bytes. Sliding-window models (Gemma 3) need less
@@ -448,14 +454,21 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         fun recommend(options: List<QuantOption>, preferred: String? = null): List<QuantOption> {
             val usable = options.filter { it.usable }
             val fits = usable.filter { it.fit == Fit.Fits || it.fit == Fit.Unknown }
-            val quantised = fits.filter { o -> UNQUANTISED.none { it.equals(o.quant, ignoreCase = true) } }
+            val quantised = fits.filter { o -> o.quant != null && UNQUANTISED.none { it.equals(o.quant, ignoreCase = true) } }
+            val memoryUnknown = usable.isNotEmpty() && usable.all { it.fit == Fit.Unknown }
             val pick = fits.firstOrNull { preferred != null && it.path == preferred }
                 ?: fits.firstOrNull { it.quant.equals("Q4_K_M", ignoreCase = true) }
-                ?: (quantised.ifEmpty { fits }).maxByOrNull { it.sizeBytes }
-                ?: usable.minByOrNull { it.sizeBytes }
+                ?: (if (memoryUnknown) quantised.ifEmpty { fits }.middleBySize() else quantised.ifEmpty { fits }.maxByOrNull { it.sizeBytes })
+                ?: usable.minByOrNull { it.sizeBytes }?.takeIf { it.fit != Fit.TooLarge }
             return options.map { it.copy(recommended = it.path == pick?.path) }
                 .sortedWith(compareBy({ !it.usable }, { it.sizeBytes }))
         }
+
+        /** The file to preselect: the recommended one, else the smallest usable one (so its too-large note shows). */
+        fun preselect(options: List<QuantOption>): String? =
+            (options.firstOrNull { it.recommended } ?: options.filter { it.usable }.minByOrNull { it.sizeBytes })?.path
+
+        private fun List<QuantOption>.middleBySize(): QuantOption? = sortedBy { it.sizeBytes }.getOrNull((size - 1) / 2)
 
         private val UNQUANTISED = listOf("F16", "BF16", "F32")
     }

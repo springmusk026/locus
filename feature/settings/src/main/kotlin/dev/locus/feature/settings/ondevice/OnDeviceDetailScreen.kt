@@ -213,7 +213,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                 item { EngineFacts(state, installed) }
             } else {
                 item { SectionLabel(stringResource(R.string.settings_ondevice_detail_files)) }
-                item { Files(state, actions.select) }
+                item { Files(state, actions.select, actions.retry) }
                 val hidden = state.options.count { !it.usable }
                 if (hidden > 0) {
                     item { SectionNote(hiddenFilesNote(hidden), Modifier.padding(top = Spacing.sm)) }
@@ -276,7 +276,7 @@ private fun Header(state: DetailUiState, info: ModelInfo) {
 }
 
 @Composable
-private fun Files(state: DetailUiState, onSelect: (String) -> Unit) {
+private fun Files(state: DetailUiState, onSelect: (String) -> Unit, onRetry: () -> Unit) {
     CardGroup {
         state.options.filter { it.usable }.forEachIndexed { i, o ->
             if (i > 0) GroupDivider(inset = Insets.iconRow)
@@ -319,7 +319,7 @@ private fun Files(state: DetailUiState, onSelect: (String) -> Unit) {
                 trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
             )
         }
-        EstimateRows(state)
+        EstimateRows(state, onRetry)
         state.optionsProblem?.let {
             GroupDivider(inset = Insets.iconRow)
             ListRow(title = stringResource(R.string.settings_ondevice_detail_listing_failed), subtitle = it.message.asString(), subtitleMaxLines = 3, leading = { IconTile(LocusIcons.Alert) })
@@ -328,9 +328,9 @@ private fun Files(state: DetailUiState, onSelect: (String) -> Unit) {
     }
 }
 
-/** What's being worked out about the memory figures: the header being read, or the fallback in use. */
+/** What's being worked out about the memory figures: the header being read, or the fallback in use (tap to read it again). */
 @Composable
-private fun EstimateRows(state: DetailUiState) {
+private fun EstimateRows(state: DetailUiState, onRetry: () -> Unit) {
     if (state.estimateLoading) {
         GroupDivider(inset = Insets.iconRow)
         ListRow(
@@ -342,7 +342,13 @@ private fun EstimateRows(state: DetailUiState) {
     }
     if (state.estimateRough) {
         GroupDivider(inset = Insets.iconRow)
-        ListRow(title = stringResource(R.string.settings_ondevice_detail_estimate_rough), titleMaxLines = 3, leading = { IconTile(LocusIcons.Info) })
+        ListRow(
+            title = stringResource(R.string.settings_ondevice_detail_estimate_rough),
+            subtitle = stringResource(R.string.settings_ondevice_try_again),
+            titleMaxLines = 3,
+            onClick = onRetry,
+            leading = { IconTile(LocusIcons.Info) },
+        )
     }
 }
 

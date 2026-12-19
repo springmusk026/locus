@@ -180,11 +180,28 @@ class OnDeviceViewModelsTest {
     }
 
     @Test
-    fun whenNothingFitsTheSmallestUsableFileIsRecommended() {
+    fun whenNothingFitsTheSmallestUsableFileIsPreselectedButNotRecommended() {
         val tiny = DeviceMemory(gib, null, gib / 2, false)
         val picked = OnDeviceDetailViewModel.recommend(opts(tiny, hf("m-Q8_0.gguf", 4_000_000_000), hf("m-Q4_K_M.gguf", 2_400_000_000)), preferred = "m-Q8_0.gguf")
-        assertTrue(picked.none { it.fit == Fit.Fits || it.fit == Fit.Unknown })
-        assertEquals(listOf("m-Q4_K_M.gguf"), recommended(picked))
+        assertTrue(picked.all { it.fit == Fit.TooLarge })
+        assertEquals(emptyList(), recommended(picked))
+        assertEquals("m-Q4_K_M.gguf", OnDeviceDetailViewModel.preselect(picked))
+    }
+
+    @Test
+    fun unknownMemoryWithoutQ4KMPicksTheMiddleQuantNotTheLargest() {
+        val unknown = DeviceMemory(0, null, 0, false)
+        val picked = OnDeviceDetailViewModel.recommend(
+            opts(unknown, hf("m-Q8_0.gguf", 2_000_000_000), hf("m-Q5_K_M.gguf", 1_400_000_000), hf("m-Q3_K_M.gguf", 1_000_000_000)),
+        )
+        assertEquals(listOf("m-Q5_K_M.gguf"), recommended(picked))
+    }
+
+    @Test
+    fun aFileWithoutAQuantInItsNameDoesNotWinTheLargestFileRule() {
+        val big = DeviceMemory(24 * gib, null, 12 * gib, false)
+        val picked = OnDeviceDetailViewModel.recommend(opts(big, hf("model.gguf", 8_000_000_000), hf("m-Q6_K.gguf", 3_300_000_000)))
+        assertEquals(listOf("m-Q6_K.gguf"), recommended(picked))
     }
 
     @Test
