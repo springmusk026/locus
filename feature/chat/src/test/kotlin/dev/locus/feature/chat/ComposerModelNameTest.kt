@@ -6,6 +6,7 @@ import dev.locus.core.llm.CatalogProvider
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ModelNames
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.ProviderConfig
 import org.junit.Test
@@ -61,6 +62,39 @@ class ComposerModelNameTest {
             assertEquals(row.title, modelDisplayName(p, id, lists, catalog))
             assertEquals(row.title, composerModelName(ChatControls(model = id, modelName = modelDisplayName(p, id, lists, catalog)), p))
         }
+    }
+
+    @Test
+    fun `a model with no listed name is titled as the pill names it`() {
+        listOf(anthropic to "claude-sonnet-5-5-20260301", anthropic to "anthropic/claude-opus-4-1", openAi to "openai/gpt-oss-120b").forEach { (p, id) ->
+            val row = currentPickerRow(p, lists, ChatControls(model = id), emptyList())!!
+            val name = modelDisplayName(p, id, lists)
+            assertNull(name)
+            assertEquals(row.title, composerModelName(ChatControls(model = id, modelName = name), p))
+            assertEquals(ModelNames.display(id), row.title)
+        }
+        // A list that only repeats the short id (without its vendor) is no name either.
+        val repeated = mapOf("o" to ModelList.Loaded(listOf(RemoteModel("openai/gpt-oss-120b", "gpt-oss-120b"))))
+        assertNull(modelDisplayName(openAi, "openai/gpt-oss-120b", repeated))
+        assertEquals("GPT OSS 120B", currentPickerRow(openAi, repeated, ChatControls(model = "openai/gpt-oss-120b"), emptyList())!!.title)
+    }
+
+    @Test
+    fun `search still finds a model by its id, and titles stay unambiguous per provider`() {
+        val providers = listOf(anthropic, openAi)
+        val raw = mapOf("o" to ModelList.Loaded(listOf(RemoteModel("openai/gpt-oss-120b"))), "a" to ModelList.Loaded(listOf(RemoteModel("claude-opus-5-5"))))
+        val sections = buildModelPicker(providers, raw, "o", ChatControls(model = "gpt-5.2"), emptyList(), emptyList(), query = "openai/gpt-oss")
+        val found = sections.flatMap { it.rows }.filter { it.id == "openai/gpt-oss-120b" }
+        assertEquals(listOf("GPT OSS 120B"), found.map { it.title })
+        assertEquals(emptySet(), ambiguousTitles(found))
+        val twice = found + found.map { it.copy(ref = ModelRef("a", it.id)) }
+        assertEquals(setOf("gpt oss 120b"), ambiguousTitles(twice))
+    }
+
+    @Test
+    fun `an unnamed on-device model never falls back to its key`() {
+        assertEquals("On this phone", composerModelName(ChatControls(model = "gguf:"), phone))
+        assertEquals("On this phone", composerModelName(ChatControls(model = "gguf:", modelName = "  "), phone))
     }
 
     @Test

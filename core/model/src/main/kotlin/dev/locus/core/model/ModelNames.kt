@@ -12,14 +12,15 @@ package dev.locus.core.model
  * The name the provider's list or the models.dev catalogue gives the model wins. Without one, [short] is
  * split on `-`, `_` and spaces, and each part is written by these rules:
  * - A run of 1–2 digit whole numbers is one version: `5-5` is "5.5", `3-1` is "3.1". A `v` part may start
- *   it (`v3-2` is "V3.2"). Longer numbers (dates, `0613`, `001`) are never joined, and a part that already
+ *   it (`v3-2` is "V3.2"). A part with a leading zero (`05-20`, `0613`) or more digits (dates, `001`) is never joined, and a part that already
  *   holds a dot ("5.2", "qwen3.5") is left alone.
- * - A size is upper-case: `70b` "70B", `8x7b` "8x7B", `e2b` "E2B", `32k` "32K".
- * - `gpt` is "GPT" and joins a following version without a space, as OpenAI writes it: `gpt-5-2` and
+ * - A size is upper-case: `70b` "70B", `8x7b` "8x7B", `e2b` "E2B", `32k` "32K", `128e` (experts) "128E".
+ * - `gpt` and `chatgpt` ("ChatGPT") join a following version without a space, as OpenAI writes it: `gpt-5-2` and
  *   `gpt-5.2` are "GPT-5.2", `gpt-4o-mini` is "GPT-4o Mini". `gpt-oss` is "GPT OSS".
  * - The o-series keeps its lower-case "o" and joins a following `mini` or `pro`: `o3-mini` is "o3-mini".
- * - Brand casing: GLM, DeepSeek, OSS, VL. Every other word is title-cased ("Claude Opus", "Flash Lite").
+ * - Brand casing: GLM, DeepSeek, MiniMax, QwQ, OSS, TTS, VL. Every other word is title-cased ("Claude Opus", "Flash Lite").
  * - A part that already has an upper-case letter is kept as written, so a name passes through unchanged.
+ * - An Ollama size tag stays (`qwen3:8b` is "Qwen3 8B"); a Bedrock id loses its `anthropic.` prefix and `-v1:0`.
  * - An imported GGUF id keeps the tidied [gguf] name.
  */
 object ModelNames {
@@ -32,7 +33,9 @@ object ModelNames {
     fun short(id: String): String {
         val trimmed = id.trim()
         if (trimmed.startsWith(GGUF_MODEL_PREFIX)) {
-            return gguf(trimmed.removePrefix(GGUF_MODEL_PREFIX)).ifBlank { trimmed }
+            // A key with no name after it ("gguf:") has nothing to show: never the raw key.
+            val stem = trimmed.removePrefix(GGUF_MODEL_PREFIX)
+            return if (stem.isBlank()) "" else gguf(stem).ifBlank { trimmed }
         }
         val base = trimmed.substringAfterLast('/').substringBefore(':')
         return base.replace(dateStamp, "").ifBlank { base }
@@ -40,20 +43,38 @@ object ModelNames {
 
     /**
      * The name to show for [id]: [known] (the provider list's or the catalogue's name, as the model sheet
-     * shows it) when it is not blank and not just the id, else a humanised [short] (see the class notes).
+     * shows it) when it is not blank and not just the id (or its [short] form, in any case), else a
+     * humanised id (see the class notes). Blank only for a `gguf:` key with no name after it.
      */
-    fun display(id: String, known: String? = null): String =
-        known?.let(::withoutVendor)?.takeIf { it.isNotEmpty() && it != id.trim() }
-            ?: if (isGgufModel(id.trim())) short(id) else humanise(short(id))
+    fun display(id: String, known: String? = null): String {
+        val trimmed = id.trim()
+        val listed = known?.let(::withoutVendor)
+            ?.takeIf { it.isNotEmpty() && !it.equals(trimmed, ignoreCase = true) && !it.equals(short(id), ignoreCase = true) }
+        return listed ?: if (isGgufModel(trimmed)) short(id) else ModelWords.humanise(readableId(trimmed))
+    }
+
+    /**
+     * [id] as words are cut from it: no path, no Bedrock `vendor.` prefix and `-v1:0` suffix, no date stamp. An
+     * Ollama size tag (`qwen3:8b`) is kept as a last part, since the size tells two models apart.
+     */
+    private fun readableId(id: String): String {
+        val leaf = id.substringAfterLast('/')
+        val bare = leaf.replace(bedrockVendor, "")
+        val named = if (bare != leaf) bare.replace(bedrockVersion, "") else leaf
+        val base = named.substringBefore(':').let { b -> b.replace(dateStamp, "").ifBlank { b } }
+        val size = ModelWords.leadingSize(named.substringAfter(':', ""))
+        return if (size == null) base else "$base-$size"
+    }
 
     /**
      * A listed name without the vendor an aggregator puts before it ("Anthropic: Claude Opus 5.5" from
-     * OpenRouter is "Claude Opus 5.5"): the provider's logo and the sheet already say whose model it is.
+     * OpenRouter is "Claude Opus 5.5"): the provider's logo and the sheet already say whose model it is. Only a
+     * short, digit-free prefix counts, so "Llama 3: Instruct" stays whole.
      */
     private fun withoutVendor(name: String): String {
         val trimmed = name.trim()
-        val rest = trimmed.substringAfter(": ", "").trim()
-        return if (trimmed.indexOf(": ") in 1..VENDOR_MAX && rest.isNotEmpty()) rest else trimmed
+        val vendor = vendorPrefix.find(trimmed) ?: return trimmed
+        return trimmed.removeRange(vendor.range).trim().ifEmpty { trimmed }
     }
 
     /**
@@ -87,59 +108,9 @@ object ModelNames {
     fun quantInFileName(name: String): String? =
         quantInName.findAll(name.removeSuffix(".gguf")).lastOrNull()?.groupValues?.get(1)?.uppercase()
 
-    /** [short] read as words, by the rules in the class notes. */
-    private fun humanise(short: String): String {
-        val parts = short.split(separators).filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return short
-        val words = ArrayList<String>()
-        var i = 0
-        while (i < parts.size) {
-            val run = versionRun(parts, i)
-            words += if (run > 1) parts.subList(i, i + run).joinToString(".").replaceFirstChar { it.uppercaseChar() } else word(parts[i])
-            i += run
-        }
-        return joinBrands(words).joinToString(" ")
-    }
-
-    /** How many parts from [from] form one version ("5", "5" → 2); 1 when it isn't a run of whole numbers. */
-    private fun versionRun(parts: List<String>, from: Int): Int {
-        if (!versionPart.matches(parts[from])) return 1
-        var end = from + 1
-        while (end < parts.size && wholeNumber.matches(parts[end])) end++
-        return end - from
-    }
-
-    /** One part that isn't a version: a size, a brand or a word. */
-    private fun word(part: String): String = when {
-        part.any { it.isUpperCase() } -> part
-        sizeWord.matches(part) -> part.uppercase().replace("X", "x")
-        part in brands -> brands.getValue(part)
-        part[0].isLetter() && !oSeries.matches(part) -> part.replaceFirstChar { it.uppercaseChar() }
-        else -> part
-    }
-
-    /** "GPT" takes a following version ("GPT-5.2"); an o-series name takes "mini"/"pro" ("o3-mini"). */
-    private fun joinBrands(words: List<String>): List<String> {
-        val out = ArrayList<String>()
-        for (w in words) {
-            val prev = out.lastOrNull()
-            when {
-                prev == "GPT" && w[0].isDigit() -> out[out.lastIndex] = "GPT-$w"
-                prev != null && oSeries.matches(prev) && w.lowercase() in oSuffixes -> out[out.lastIndex] = "$prev-${w.lowercase()}"
-                else -> out += w
-            }
-        }
-        return out
-    }
-
-    private const val VENDOR_MAX = 24
-    private val separators = Regex("""[-_\s]+""")
-    private val versionPart = Regex("""(?i)v?\d{1,2}""")
-    private val wholeNumber = Regex("""\d{1,2}""")
-    private val sizeWord = Regex("""(?i)((e|a)?\d+(\.\d+)?|\d+x\d+(\.\d+)?)[bmk]""")
-    private val oSeries = Regex("""o\d+""")
-    private val oSuffixes = setOf("mini", "pro")
-    private val brands = mapOf("gpt" to "GPT", "glm" to "GLM", "deepseek" to "DeepSeek", "oss" to "OSS", "vl" to "VL", "it" to "IT")
+    private val vendorPrefix = Regex("""^[A-Za-z][A-Za-z .-]{0,22}: """)
+    private val bedrockVendor = Regex("""^(?:(?:us|eu|apac|global)\.)?(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.""")
+    private val bedrockVersion = Regex("""-v\d+(?::\d+)?$""")
     private val dateStamp = Regex("""[-_@]?(20\d{2}-?\d{2}-?\d{2}|latest)$""")
     private val size = Regex("""(?i)(e|a)?\d+(\.\d+)?[bm]""")
     private val quantInName = Regex("""(?i)(?:^|[-_.])((?:IQ|Q|TQ)\d(?:_[0-9A-Z]{1,3}){0,2}|BF16|F16|F32|MXFP4(?:_MOE)?)(?=[-_.]|$)""")

@@ -145,4 +145,64 @@ class ModelNamesTest {
         assertEquals("Anthropic:", ModelNames.display("x", "Anthropic:"))
         assertEquals("Claude Opus 5.5", ModelNames.display("claude-opus-5-5", "Claude Opus 5.5"))
     }
+
+    @Test
+    fun `a date's zero-padded parts are never joined as a version`() {
+        assertEquals("Gemini 2.5 Flash Preview 05 20", ModelNames.display("gemini-2.5-flash-preview-05-20"))
+        assertEquals("Gemini 2.5 Pro Exp 03 25", ModelNames.display("gemini-2.5-pro-exp-03-25"))
+        assertEquals("Claude Opus 5.5", ModelNames.display("claude-opus-5-5"))
+        assertEquals("DeepSeek V3.2", ModelNames.display("deepseek-v3-2"))
+    }
+
+    @Test
+    fun `more brands and expert counts are written as their makers write them`() {
+        assertEquals("ChatGPT-4o", ModelNames.display("chatgpt-4o-latest"))
+        assertEquals("GPT-4o Mini TTS", ModelNames.display("gpt-4o-mini-tts"))
+        assertEquals("QwQ 32B", ModelNames.display("qwq-32b"))
+        assertEquals("MiniMax M2", ModelNames.display("minimax-m2"))
+        assertEquals("Llama 4 Maverick 17B 128E Instruct", ModelNames.display("llama-4-maverick-17b-128e-instruct"))
+    }
+
+    @Test
+    fun `an Ollama size tag is kept in the display name only`() {
+        assertEquals("Qwen3 8B", ModelNames.display("qwen3:8b"))
+        assertEquals("Llama3.1 70B", ModelNames.display("llama3.1:70b"))
+        assertEquals("Llama3.1 70B", ModelNames.display("llama3.1:70b-instruct-q4_k_m"))
+        assertEquals("Llama3.2", ModelNames.display("llama3.2:latest"))
+        // short() still drops the tag: logs and exports keep their ids.
+        assertEquals("qwen3", ModelNames.short("qwen3:8b"))
+    }
+
+    @Test
+    fun `a Bedrock id loses its vendor and version`() {
+        assertEquals("Claude 3.5 Sonnet", ModelNames.display("anthropic.claude-3-5-sonnet-20240620-v1:0"))
+        assertEquals("Claude 3.5 Sonnet", ModelNames.display("us.anthropic.claude-3-5-sonnet-20240620-v1:0"))
+        assertEquals("Llama3 70B Instruct", ModelNames.display("meta.llama3-70b-instruct-v1:0"))
+        // Without a vendor prefix a trailing version is part of the name.
+        assertEquals("DeepSeek V3", ModelNames.display("deepseek-v3"))
+    }
+
+    @Test
+    fun `a listed name that is the id or the short id is humanised instead`() {
+        assertEquals("GPT OSS 120B", ModelNames.display("openai/gpt-oss-120b", "gpt-oss-120b"))
+        assertEquals("GPT OSS 120B", ModelNames.display("openai/gpt-oss-120b", "GPT-OSS-120B".lowercase()))
+        assertEquals("GPT OSS 120B", ModelNames.display("openai/gpt-oss-120b", "openai/gpt-oss-120b"))
+        assertEquals("Claude Opus 5.5", ModelNames.display("claude-opus-5-5", "Claude Opus 5.5"))
+    }
+
+    @Test
+    fun `only a short vendor without digits is dropped from a listed name`() {
+        assertEquals("Llama 3: Instruct", ModelNames.display("x", "Llama 3: Instruct"))
+        assertEquals("Instruct", ModelNames.display("x", "Llama: Instruct"))
+        assertEquals("Claude Opus 5.5", ModelNames.display("x", "Anthropic: Claude Opus 5.5"))
+        assertEquals("A very long vendor name that goes on and on: Model", ModelNames.display("x", "A very long vendor name that goes on and on: Model"))
+    }
+
+    @Test
+    fun `a GGUF key with no name is never shown`() {
+        assertEquals("", ModelNames.short("gguf:"))
+        assertEquals("", ModelNames.display("gguf:"))
+        assertEquals("", ModelNames.display(" gguf: "))
+        assertEquals("Model", ModelNames.display("gguf:model"))
+    }
 }

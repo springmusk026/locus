@@ -8,6 +8,8 @@ import dev.locus.core.llm.ModelCapabilityResolver
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.RemoteModel
+import dev.locus.core.model.ModelNames
+import dev.locus.core.model.isGgufModel
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.PickerChoice
 import dev.locus.core.model.PickerModels
@@ -23,10 +25,13 @@ internal fun modelDisplayName(provider: ChatProvider?, model: String, lists: Map
     return listedName(lists, provider.id, model) ?: catalog?.lookup(provider.baseUrl, provider.format, model)?.name?.trim()?.takeIf { it.isNotEmpty() }
 }
 
-/** The name [providerId]'s loaded list gives [model], when it gives one that isn't just the id. */
+/**
+ * The name [providerId]'s loaded list gives [model], when it gives one that isn't just the id or its short form
+ * (an imported GGUF model's list name is its short form, and is the name).
+ */
 internal fun listedName(lists: Map<String, ModelList>, providerId: String, model: String): String? =
     (lists[providerId] as? ModelList.Loaded)?.models?.firstOrNull { it.id == model }
-        ?.displayName?.trim()?.takeIf { it.isNotEmpty() && it != model }
+        ?.displayName?.trim()?.takeIf { it.isNotEmpty() && !it.equals(model, ignoreCase = true) && (isGgufModel(model) || !it.equals(ModelNames.short(model), ignoreCase = true)) }
 
 /**
  * One model row under a provider in the model sheet. [inUseOnly] marks the chat's model when the
@@ -49,7 +54,7 @@ internal fun providerRows(p: ChatProvider, listed: List<String>?, currentProvide
 }
 
 /**
- * A row as the sheet draws it. [title] is the display name where one is known, else the id. [caps] is
+ * A row as the sheet draws it. [title] is [ModelNames.display] of the id and the name known for it, as the composer's pill shows it. [caps] is
  * what's known of the model ([capabilitiesOf]); [fit] how it serves the chat the sheet is for (always
  * [Fit.OK] when the sheet isn't for a chat).
  */
@@ -243,7 +248,7 @@ private class PickerRows(
         val caps = ModelCapabilityResolver.resolve(p.format, p.baseUrl, id, listed, known, p.contextWindow?.takeIf { id == p.model })
         return PickerRow(
             ref = ref,
-            title = name ?: id,
+            title = ModelNames.display(id, name),
             providerName = p.name,
             isDefault = isDefault,
             selected = p.id == currentProviderId && id == controls.model,

@@ -544,19 +544,28 @@ class ConversationsViewModel @Inject constructor(
         .debounce { if (it.isNullOrBlank()) 0L else 200L }
         .mapLatest { q -> q?.takeIf { it.isNotBlank() }?.let { q to conversations.searchListed(it) } }
 
+    /**
+     * The default model's name for the ready line, in its own flow: the model lists and catalogue change on
+     * every list load, and only this name depends on them, so the whole Ready state isn't rebuilt for them.
+     */
+    private val defaultModelName: Flow<String?> =
+        combine(settings.settings, directory.lists, directory.catalog) { s, lists, catalog ->
+            val default = s.provider(s.defaultProviderId) ?: s.providers.firstOrNull()
+            default?.let { modelDisplayName(chatProvider(it), it.model, lists, catalog.takeIf { s.modelCatalog }) }
+        }.distinctUntilChanged()
+
     val uiState: StateFlow<ConversationsUiState> = combine(
         // Chats with no messages (a "New chat" opened and left) are hidden, unless a run just started in one.
         combine(chats, empties, matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
         combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), conversations.agentOfChat, ::Triple),
-        // The model lists and catalogue only name the default model on the ready line.
-        combine(settings.settings, directory.lists, directory.catalog, ::Triple),
+        combine(settings.settings, defaultModelName, ::Pair),
         combine(
             counts,
             checklist?.pending ?: kotlinx.coroutines.flow.flowOf(emptyList()),
             appLock?.status ?: kotlinx.coroutines.flow.flowOf(null),
             ::Triple,
         ),
-    ) { (everything, empty, ids, q), (states, unsent, agents), (s, lists, catalog), (counts, setup, lockStatus) ->
+    ) { (everything, empty, ids, q), (states, unsent, agents), (s, defaultName), (counts, setup, lockStatus) ->
         val lock = lockStatus ?: dev.locus.core.model.AppLockStatus()
         // An empty chat holding a draft (one moved to a new chat, docs/design/move-draft.md) is listed with it.
         val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true || it.id in unsent }
@@ -595,10 +604,7 @@ class ConversationsViewModel @Inject constructor(
             hits = hits.associateBy { it.conversation.id },
             searchPending = pending,
             hasProvider = s.providers.isNotEmpty(),
-            defaultModel = default?.let {
-                val name = modelDisplayName(chatProvider(it), it.model, lists, catalog.takeIf { s.modelCatalog })
-                DefaultModel(it.name, it.baseUrl, it.model, it.format == ApiFormat.ON_DEVICE, name)
-            },
+            defaultModel = default?.let { DefaultModel(it.name, it.baseUrl, it.model, it.format == ApiFormat.ON_DEVICE, defaultName) },
             counts = counts,
             setup = setup,
             chatLockAvailable = lock.available,

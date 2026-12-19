@@ -851,7 +851,7 @@ internal fun barTint(active: Boolean, enabled: Boolean): Color = when {
  * [ModelNames.display], which humanises the id when no name is known; the provider's name with no model.
  */
 internal fun composerModelName(controls: ChatControls, provider: ChatProvider): String =
-    if (controls.model.isBlank()) provider.name else ModelNames.display(controls.model, controls.modelName)
+    controls.model.takeIf { it.isNotBlank() }?.let { ModelNames.display(it, controls.modelName) }.orEmpty().ifBlank { provider.name }
 
 /** An image attachment's thumbnail, decoded small off the main thread; null for other files or until decoded. */
 @Composable
