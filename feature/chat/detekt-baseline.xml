@@ -15,6 +15,7 @@
     <ID>CompositionLocalAllowlist:LinkGuardUi.kt:internal val LocalLinkContext = compositionLocalOf { LinkContext() }</ID>
     <ID>CompositionLocalAllowlist:MemoryReadUi.kt:internal val LocalMemoryReads = compositionLocalOf { MemoryReadActions() }</ID>
     <ID>CompositionLocalAllowlist:ProviderDraftCard.kt:/** This chat's [ProviderDraftStatus]; empty in previews, where every card reads as waiting on nothing. */ internal val LocalProviderDrafts = compositionLocalOf { ProviderDraftStatus() }</ID>
+    <ID>CompositionLocalAllowlist:TaskDraftCard.kt:internal val LocalTaskDrafts = compositionLocalOf { TaskDraftActions() }</ID>
     <ID>CompositionLocalAllowlist:SentFileCard.kt:/** * Opens a workspace file (its path relative to the workspace) in Locus's own viewer, the Workspace's; * back returns to the chat. Null where there's nowhere to go (previews); Open then uses another app. */ internal val LocalOpenWorkspaceFile = staticCompositionLocalOf&lt;((String) -&gt; Unit)?&gt; { null }</ID>
     <ID>CompositionLocalAllowlist:ReplyReportViewModel.kt:/** This chat's report and hide for reply rows; null where they aren't offered (an imported archive, previews). */ internal val LocalReplyReporting = compositionLocalOf&lt;ReplyReporting?&gt; { null }</ID>
     <ID>CyclomaticComplexMethod:ChangesCard.kt:@Composable internal fun ChangesCard</ID>

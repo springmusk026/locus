@@ -388,4 +388,7 @@
         <item quantity="other">%1$s (e mais %2$d)</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
+    <string name="tasks_sheet_from_message">Da sua mensagem em um chat. Escolha com que frequência e quando ela roda e toque em Criar.</string>
+    <string name="tasks_sheet_from_agent_title">Preparada pelo agente em um chat</string>
+    <string name="tasks_sheet_from_agent">Leia o que ela deve fazer antes de criar: cada execução segue o texto como está escrito. Nada é salvo até você tocar em Criar.</string>
 </resources>

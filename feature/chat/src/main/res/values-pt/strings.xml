@@ -2638,4 +2638,21 @@
     <string name="chat_home_screen_add">Adicionar à tela inicial</string>
     <string name="chat_home_screen_unsupported">Seu app de tela inicial não pode adicionar atalhos</string>
     <string name="chat_home_screen_failed">Não foi possível adicionar o chat à tela inicial</string>
+    <string name="chat_screen_repeat_as_task">Repetir como tarefa</string>
+    <string name="chat_taskdraft_needs_review">Para revisar</string>
+    <string name="chat_taskdraft_dismissed">Descartada</string>
+    <string name="chat_taskdraft_saved">Salva</string>
+    <string name="chat_taskdraft_kind">Rascunho de tarefa · %1$s</string>
+    <string name="chat_taskdraft_schedule_at">%1$s às %2$s</string>
+    <string name="chat_taskdraft_waiting_note">Nada é agendado até você revisar e salvar em Tarefas.</string>
+    <string name="chat_taskdraft_dismissed_note">Nada foi agendado.</string>
+    <string name="chat_taskdraft_saved_note">Salva em Tarefas.</string>
+    <string name="chat_taskdraft_review">Revisar</string>
+    <string name="chat_taskdraft_dismiss">Descartar</string>
+    <string name="chat_taskdraft_review_anyway">Revisar mesmo assim</string>
+    <string name="chat_taskdraft_open_tasks">Abrir Tarefas</string>
+    <string name="chat_export_task_draft">Preparou a tarefa %1$s para você revisar em Tarefas</string>
+    <string name="chat_taskdraft_removed">Tarefa removida</string>
+    <string name="chat_taskdraft_removed_note">A tarefa foi excluída de Tarefas.</string>
+    <string name="chat_taskdraft_review_again">Revisar de novo</string>
 </resources>

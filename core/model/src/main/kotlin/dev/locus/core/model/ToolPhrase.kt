@@ -109,6 +109,7 @@ enum class ToolPhrase(val past: String, val present: String, val pastOne: String
     DRAFT_CONNECTOR("Drafted a connector for your review", "Draft a connector"),
     DRAFT_PROVIDER("Drafted provider “%1\$s” for your review", "Draft provider “%1\$s” for your review"),
     DRAFT_PROVIDER_UNNAMED("Drafted provider “provider” for your review", "Draft provider “provider” for your review"),
+    DRAFT_TASK("Drafted task “%1\$s” for your review", "Draft task “%1\$s” for your review"),
     DRAFT_EVENT("Drafted event “%1\$s”", "Draft event “%1\$s”"),
     OPEN_CLOCK("Opened the clock", "Open the clock"),
     DRAFT_EMAIL("Drafted email to %1\$s", "Draft email to %1\$s"),

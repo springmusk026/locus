@@ -89,6 +89,10 @@ internal object ChatExport {
                     speak(words.locus)
                     step(words.providerDraft.format(code(item.name), item.host, words.modelsPage))
                 }
+                is ChatItem.TaskDraft -> {
+                    speak(words.locus)
+                    step(words.taskDraft.format(code(item.proposal.name)))
+                }
                 is ChatItem.Verification -> {
                     speak(words.locus)
                     step(words.field.format(stepLabel(item.call, words), words.check(item.outcome)))
@@ -215,6 +219,8 @@ internal class ExportWords(
     /** The provider's name, its host and [modelsPage]. */
     val providerDraft: String = "Drafted provider %1\$s (%2\$s) for review in %3\$s",
     val modelsPage: String = "Settings → Models",
+    /** The proposed task's name. */
+    val taskDraft: String = "Drafted the task %1\$s for review in Tasks",
     /** The file and its change ("+12 −3"). */
     val changed: String = "Changed %1\$s (%2\$s)",
     val changedUndone: String = "Changed %1\$s (%2\$s, undone)",
