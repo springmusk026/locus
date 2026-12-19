@@ -245,6 +245,8 @@
     <string name="designsystem_tool_draft_provider_present">Draft provider “%1$s” for your review</string>
     <string name="designsystem_tool_draft_provider_unnamed_past">Drafted provider “provider” for your review</string>
     <string name="designsystem_tool_draft_provider_unnamed_present">Draft provider “provider” for your review</string>
+    <string name="designsystem_tool_draft_task_past">Drafted task “%1$s” for your review</string>
+    <string name="designsystem_tool_draft_task_present">Draft task “%1$s” for your review</string>
     <string name="designsystem_tool_draft_event_past">Drafted event “%1$s”</string>
     <string name="designsystem_tool_draft_event_present">Draft event “%1$s”</string>
     <string name="designsystem_tool_open_clock_past">Opened the clock</string>

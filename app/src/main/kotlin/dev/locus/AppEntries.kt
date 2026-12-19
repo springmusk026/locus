@@ -263,6 +263,8 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = 
     onOpenAgents = { backStack.add(AgentsRoute(it)) },
     // A "Noted" row's Edit: Library → Memory at that note, or at About you (docs/design/learning.md).
     onOpenMemory = { memory -> backStack.add(LibraryRoute(tab = 0, memory = memory)) },
+    // "Repeat as a task" and a task_draft card's Review: Tasks opens a new task's sheet on what the chat left for it.
+    onOpenTasks = { AppNavigation.openTasks(backStack) },
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */

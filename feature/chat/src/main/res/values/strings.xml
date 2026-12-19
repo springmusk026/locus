@@ -2571,4 +2571,21 @@
     <string name="chat_home_screen_add">Add to home screen</string>
     <string name="chat_home_screen_unsupported">Your home screen app can\'t add shortcuts</string>
     <string name="chat_home_screen_failed">Couldn\'t add the chat to your home screen</string>
+    <string name="chat_screen_repeat_as_task">Repeat as a task</string>
+    <string name="chat_taskdraft_needs_review">Needs review</string>
+    <string name="chat_taskdraft_dismissed">Dismissed</string>
+    <string name="chat_taskdraft_saved">Saved</string>
+    <string name="chat_taskdraft_kind">Task draft · %1$s</string>
+    <string name="chat_taskdraft_schedule_at">%1$s at %2$s</string>
+    <string name="chat_taskdraft_waiting_note">Nothing is scheduled until you review it and save it in Tasks.</string>
+    <string name="chat_taskdraft_dismissed_note">Nothing was scheduled.</string>
+    <string name="chat_taskdraft_saved_note">Saved to Tasks.</string>
+    <string name="chat_taskdraft_review">Review</string>
+    <string name="chat_taskdraft_dismiss">Dismiss</string>
+    <string name="chat_taskdraft_review_anyway">Review anyway</string>
+    <string name="chat_taskdraft_open_tasks">Open Tasks</string>
+    <string name="chat_export_task_draft">Drafted the task %1$s for review in Tasks</string>
+    <string name="chat_taskdraft_removed">Task removed</string>
+    <string name="chat_taskdraft_removed_note">The task was deleted from Tasks.</string>
+    <string name="chat_taskdraft_review_again">Review again</string>
 </resources>

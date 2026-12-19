@@ -234,6 +234,8 @@
     <string name="designsystem_tool_draft_provider_present">起草提供商“%1$s”，供你审阅</string>
     <string name="designsystem_tool_draft_provider_unnamed_past">已起草一个提供商，等你审阅</string>
     <string name="designsystem_tool_draft_provider_unnamed_present">起草一个提供商，供你审阅</string>
+    <string name="designsystem_tool_draft_task_past">已起草任务“%1$s”，等你审阅</string>
+    <string name="designsystem_tool_draft_task_present">起草任务“%1$s”，供你审阅</string>
     <string name="designsystem_tool_draft_event_past">已起草日程“%1$s”</string>
     <string name="designsystem_tool_draft_event_present">起草日程“%1$s”</string>
     <string name="designsystem_tool_open_clock_past">已打开时钟</string>

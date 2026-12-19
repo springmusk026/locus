@@ -346,4 +346,7 @@
         <item quantity="other">%1$s（另有 %2$d 个）</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s…%2$s</string>
+    <string name="tasks_sheet_from_message">来自你在聊天中的消息。选择运行频率和时间，然后点按“创建”。</string>
+    <string name="tasks_sheet_from_agent_title">由智能体在聊天中起草</string>
+    <string name="tasks_sheet_from_agent">创建前请先读一遍要做的事：每次运行都会照原文执行。点按“创建”之前不会保存任何内容。</string>
 </resources>

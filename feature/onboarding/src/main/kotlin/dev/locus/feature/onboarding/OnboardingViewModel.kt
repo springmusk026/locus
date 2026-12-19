@@ -757,7 +757,7 @@ class OnboardingViewModel @Inject constructor(
             // The reply is shown as the model wrote it, in quotes; "(empty reply)" is ours.
             UiText.Res(
                 R.string.onboarding_test_model_reply,
-                dev.locus.core.model.ModelNames.short(provider.model),
+                dev.locus.core.model.ModelNames.display(provider.model),
                 if (reply.isBlank()) UiText.Res(R.string.onboarding_test_empty_reply) else UiText.Plain(reply),
                 (System.currentTimeMillis() - started) / 100 / 10.0,
             )

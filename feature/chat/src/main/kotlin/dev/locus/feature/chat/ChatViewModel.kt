@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -181,6 +182,14 @@ sealed interface ChatItem {
     data class ProviderDraft(override val key: String, val name: String, val host: String) : ChatItem
 
     /**
+     * A scheduled task the agent proposed (task_draft), shown as a card at the end of its turn with Review, which
+     * opens the task sheet filled in, and Dismiss (docs/design/scheduled-runs.md, "From a chat"). [callId] is
+     * `<message id>:<call id>`, what its mark in [dev.locus.core.data.tasks.TaskDraftMarks] is keyed by;
+     * [proposal] is what the call asked for, read back from the transcript.
+     */
+    data class TaskDraft(override val key: String, val callId: String, val proposal: dev.locus.core.model.TaskProposal) : ChatItem
+
+    /**
      * What the turn saved to memory or the profile, as a quiet "Noted: …" row under its reply with Undo and Edit
      * (docs/design/learning.md). Worked out from the turn's memory_save calls as stored; UI only.
      */
@@ -261,7 +270,7 @@ data class ChatProvider(
 data class ChatControls(
     /** The model this chat uses (the provider's, or the chat's own choice). */
     val model: String = "",
-    /** An on-device [model]'s name from its list ("Qwen3.5 0.8B"), as the model sheet shows it; null to shorten the id ([onDeviceModelName]). */
+    /** [model]'s name as the model sheet shows it ("Claude Opus 5.5", [modelDisplayName]); null to humanise the id ([dev.locus.core.model.ModelNames.display]). */
     val modelName: String? = null,
     val modelOverridden: Boolean = false,
     val effort: Effort = Effort.HIGH,
@@ -448,11 +457,44 @@ class ChatViewModel @AssistedInject constructor(
     private val external: dev.locus.core.data.acp.ExternalAgents? = null,
     /** Locked chats, named or not in "Move draft to…" (docs/design/app-lock.md); null in tests that don't need it. */
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
+    /** What the user did with task_draft cards (docs/design/scheduled-runs.md, "From a chat"); null in tests that don't need it. */
+    private val taskDrafts: dev.locus.core.data.tasks.TaskDraftMarks? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
 
     fun stopServicesForHeat() = linuxHeat?.stopAll()
+
+    /** What the user did with this chat's task_draft cards, by call (docs/design/scheduled-runs.md, "From a chat"). */
+    val taskDraftMarks: StateFlow<Map<String, dev.locus.core.data.tasks.TaskDraftMark>> =
+        (taskDrafts?.forChat(conversationId) ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
+            // The first read loads the marks file.
+            .flowOn(compute)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /**
+     * The ids of the tasks that exist, for a card whose draft was saved: one whose task is gone reads as removed.
+     * Null until the task list has loaded, and when there's nothing to check (no saved card, no repository), so a
+     * card never reads as removed on a guess. The list is only watched while this chat has a saved card, and is
+     * forgotten when the screen stops being watched, so a list left from before a save can't flag its new task.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val taskDraftTaskIds: StateFlow<Set<String>?> = taskDraftMarks
+        .map { marks -> marks.values.any { it is dev.locus.core.data.tasks.TaskDraftMark.Saved } }
+        .distinctUntilChanged()
+        .flatMapLatest { saved ->
+            val repository = tasks
+            if (saved && repository != null) repository.tasks.map { list -> list.mapTo(HashSet()) { it.id } as Set<String>? } else flowOf(null)
+        }
+        .catch { emit(null) }
+        .flowOn(compute)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+
+    /** Dismiss on a task_draft card: it stays in the chat as dismissed. */
+    fun dismissTaskDraft(callId: String) {
+        val marks = taskDrafts ?: return
+        viewModelScope.launch(compute) { marks.dismiss(conversationId, callId) }
+    }
 
     /** Where this chat's provider drafts stand, for their cards (docs/design/provider-drafts.md). */
     val providerDrafts: StateFlow<ProviderDraftStatus> = settings.settings
@@ -1022,7 +1064,7 @@ class ChatViewModel @AssistedInject constructor(
             providers = s.providers.map(::chatProvider),
             controls = ChatControls(
                 model = model,
-                modelName = onDeviceModelName(provider?.let(::chatProvider), model, extras.models),
+                modelName = modelDisplayName(provider?.let(::chatProvider), model, extras.models, extras.catalog.takeIf { s.modelCatalog }),
                 modelOverridden = provider != null && model != provider.model,
                 effort = conversation?.effort ?: provider?.let { Effort.ofProvider(it.effort, it.format, it.baseUrl, model) } ?: Effort.HIGH,
                 effortOverridden = conversation?.effort != null,
@@ -1648,7 +1690,7 @@ internal fun transcriptItems(
         if (onReply != null) items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = onReply) else item }
         out += when {
             info == null -> items
-            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
+            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.TaskDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
                 items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(turn = info, model = if (info.branch != null) replyModel(turn, item.key) else null) else item }
             info.branch != null || info.last -> items + ChatItem.TurnEnd("${start}:end", info)
             else -> items
@@ -1770,6 +1812,13 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                         // The step stays in the steps card; the card joins the end of the turn, like a sent file.
                         add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                         if (drafted != null && result != null && !result.isError) sent += ChatItem.ProviderDraft("$key:draft", drafted.name, drafted.host)
+                    }
+                    dev.locus.core.model.TaskDrafts.TOOL -> {
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
+                        val proposal = dev.locus.core.model.TaskDrafts.call(call.argumentsJson)
+                        // Like a provider draft: the step stays, and a card that the call went through joins the end of the turn.
+                        add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
+                        if (proposal != null && result != null && !result.isError) sent += ChatItem.TaskDraft("$key:task", key, proposal)
                     }
                     dev.locus.core.agent.tools.SendFile.NAME -> {
                         val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]

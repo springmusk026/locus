@@ -251,10 +251,10 @@ class OnboardingViewModelTest {
         val vm = vm(g)
         vm.testModel()
         settle { !vm.modelTest.running }
-        // "test-model: “Ready when you are!” · 0.4 s": the model, its reply as written, and how long it took.
+        // "Test Model: “Ready when you are!” · 0.4 s": the model by name, its reply as written, and how long it took.
         val result = assertIs<UiText.Res>(vm.modelTest.result, vm.modelTest.toString())
         assertEquals(R.string.onboarding_test_model_reply, result.id)
-        assertEquals(listOf("test-model", UiText.Plain("Ready when you are!")), result.args.take(2))
+        assertEquals(listOf("Test Model", UiText.Plain("Ready when you are!")), result.args.take(2))
         assertIs<Double>(result.args[2])
         assertEquals(1, g.requests.size)
     }

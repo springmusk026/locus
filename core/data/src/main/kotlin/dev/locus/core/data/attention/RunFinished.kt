@@ -215,7 +215,7 @@ class RunFinishedWatch @Inject constructor(
         scope.launch { pairs(agents.turns).collect { (before, after) -> after.forEach { (chatId, now) -> before[chatId]?.let { agentTurn(chatId, it, now) } } } }
         scope.launch { pairs(agents.install).collect { (before, after) -> installEnd(before, after)?.let { install(after!!, it) } } }
         scope.launch { pairs(linux.state).collect { (before, after) -> linuxEnd(before, after)?.let { linuxDone(linuxEndTitle(before.operation, after, it), it) } } }
-        scope.launch { pairs(models.states).collect { (before, after) -> modelEnds(before, after).forEach { (id, end) -> job("model:$id", end, models.model(id)?.name ?: id) } } }
+        scope.launch { pairs(models.states).collect { (before, after) -> modelEnds(before, after).forEach { (id, end) -> job("model:$id", end, dev.locus.core.model.ModelNames.display(id, models.model(id)?.name)) } } }
         scope.launch { pairs(gguf.downloads).collect { (before, after) -> ggufEnds(before, after).forEach { (d, end) -> job("gguf:${d.id}", end, d.offer.name) } } }
     }
 
