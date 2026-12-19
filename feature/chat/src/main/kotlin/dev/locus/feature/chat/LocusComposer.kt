@@ -847,11 +847,11 @@ internal fun barTint(active: Boolean, enabled: Boolean): Color = when {
 }
 
 /**
- * The model pill's name: an on-device model's name from its list, as the model sheet shows it
- * ([ChatControls.modelName]), else [ModelNames.short] of the model id, or the provider's name with no model.
+ * The model pill's name: the model sheet's name for it ([ChatControls.modelName], [modelDisplayName]) through
+ * [ModelNames.display], which humanises the id when no name is known; the provider's name with no model.
  */
 internal fun composerModelName(controls: ChatControls, provider: ChatProvider): String =
-    controls.modelName ?: ModelNames.short(controls.model.ifBlank { provider.name })
+    if (controls.model.isBlank()) provider.name else ModelNames.display(controls.model, controls.modelName)
 
 /** An image attachment's thumbnail, decoded small off the main thread; null for other files or until decoded. */
 @Composable

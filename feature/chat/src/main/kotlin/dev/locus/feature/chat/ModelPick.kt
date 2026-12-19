@@ -5,6 +5,7 @@ import dev.locus.core.llm.CatalogModel
 import dev.locus.core.llm.Fit
 import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelCapabilityResolver
+import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ModelRef
@@ -12,16 +13,20 @@ import dev.locus.core.model.PickerChoice
 import dev.locus.core.model.PickerModels
 
 /**
- * An on-device model's name from [provider]'s list ("Qwen3.5 0.8B" for `gguf:qwen3.5-0.8b-q4_k_m`), the
- * title the model sheet gives its row; null for a hosted provider, or while the list doesn't have the
- * model. Hosted models keep their short id in the composer ([dev.locus.core.model.ModelNames.short]): their list names can be
- * long, and the id is what their provider's docs use.
+ * [model]'s name as the model sheet titles its row: the name [provider]'s list gives it ("Qwen3.5 0.8B" for
+ * `gguf:qwen3.5-0.8b-q4_k_m`, "Claude Opus 5.5"), else the models.dev [catalog]'s; null when neither has one
+ * (the list not loaded yet, the catalogue off). Screens show it through [dev.locus.core.model.ModelNames.display],
+ * which humanises the id when this is null, so the composer, Home and the sheet name a model alike.
  */
-internal fun onDeviceModelName(provider: ChatProvider?, model: String, lists: Map<String, ModelList>): String? {
-    if (provider?.onDevice != true || model.isBlank()) return null
-    return (lists[provider.id] as? ModelList.Loaded)?.models?.firstOrNull { it.id == model }
-        ?.displayName?.trim()?.takeIf { it.isNotEmpty() && it != model }
+internal fun modelDisplayName(provider: ChatProvider?, model: String, lists: Map<String, ModelList>, catalog: ModelCatalogIndex? = null): String? {
+    if (provider == null || model.isBlank()) return null
+    return listedName(lists, provider.id, model) ?: catalog?.lookup(provider.baseUrl, provider.format, model)?.name?.trim()?.takeIf { it.isNotEmpty() }
 }
+
+/** The name [providerId]'s loaded list gives [model], when it gives one that isn't just the id. */
+internal fun listedName(lists: Map<String, ModelList>, providerId: String, model: String): String? =
+    (lists[providerId] as? ModelList.Loaded)?.models?.firstOrNull { it.id == model }
+        ?.displayName?.trim()?.takeIf { it.isNotEmpty() && it != model }
 
 /**
  * One model row under a provider in the model sheet. [inUseOnly] marks the chat's model when the
