@@ -117,6 +117,44 @@ class ActivityPagesTest {
     }
 
     @Test
+    fun `back right after View all in this chat widens the view, it doesn't leave the screen`() {
+        val vm = viewModel()
+        var left = 0
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent { LocusTheme(darkTheme = false) { ActivityRoute(onBack = { left++ }, viewModel = vm) } }
+        }
+        compose.waitUntil(10_000) { !vm.uiState.value.loading && shows(everything) }
+
+        // Back at once, without waiting for the chat's entries.
+        scenario!!.onActivity { vm.showChat("c1") }
+        compose.waitForIdle()
+        scenario!!.onActivity { assertTrue(it.onBackPressedDispatcher.hasEnabledCallbacks(), "back is the screen's from the moment the chat's view is asked for") }
+        back { it.onBackPressed() }
+        assertEquals(0, left)
+        assertFalse(vm.backToEverything.value)
+        compose.waitUntil(10_000) { !vm.uiState.value.scopedHere && shows(everything) && !shows(oneChat) }
+        // Back to everything: back is the app's again (Nav3's predictive pop), not this screen's.
+        scenario!!.onActivity { assertFalse(it.onBackPressedDispatcher.hasEnabledCallbacks()) }
+    }
+
+    @Test
+    fun `back is the screen's as soon as a chat's view is asked for, before its entries arrive`() = runBlocking {
+        val vm = viewModel()
+        val collecting = scope.launch { vm.uiState.collect {} }
+        withTimeout(10_000) { vm.uiState.first { !it.loading && it.days.isNotEmpty() } }
+        assertFalse(vm.backToEverything.value)
+        vm.showChat("c1")
+        // The chat's entries are read on another thread; the request is known at once.
+        assertTrue(vm.backToEverything.value)
+        assertFalse(vm.uiState.value.scopedHere, "the page still shows everything until c1's entries arrive")
+        withTimeout(10_000) { vm.uiState.first { it.scopedHere } }
+        assertTrue(vm.backToEverything.value)
+        vm.showEverything()
+        assertFalse(vm.backToEverything.value)
+        collecting.cancel()
+    }
+
+    @Test
     fun `a chat's view never shows another chat's runs, even while it loads`() = runBlocking {
         val vm = viewModel()
         val seen = java.util.Collections.synchronizedList(mutableListOf<ActivityUiState>())

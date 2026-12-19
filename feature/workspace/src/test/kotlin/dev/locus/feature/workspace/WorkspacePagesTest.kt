@@ -5,6 +5,7 @@ import dev.locus.core.model.ConnectedFolder
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -136,6 +137,69 @@ class WorkspacePagesTest {
         assertEquals(2, WorkspacePage("garden/notes").depth)
         assertEquals(3, WorkspacePage("garden/notes", file = "garden/notes/plan.md").depth)
         assertEquals(2, WorkspacePage("folders/receipts").depth)
+    }
+
+    @Test
+    fun `disconnecting the open connected folder shows the workspace's listing, not the folder's files`() = kotlinx.coroutines.runBlocking {
+        // IO runs in place, as in ConnectedFolderScreenshots: the folder's provider reads aren't on the test scheduler.
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        try {
+            val g = TestGraph(scope, dispatcher = kotlinx.coroutines.Dispatchers.Unconfined)
+            g.workspace.resolve("top.txt").apply { parentFile?.mkdirs() }.writeText("top")
+            val dir = java.io.File(g.root, "phone/Download/Receipts").apply { mkdirs() }
+            java.io.File(dir, "march.pdf").writeText("%PDF-1.7")
+            g.connectedFolders.connect(g.folderGrants.uriOf(dir), "receipts", readOnly = false, source = "Phone storage › Download/Receipts")
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io, folders = g.connectedFolders))
+            val root = vm.uiState.await { s -> !s.loading && s.connected.any { it.folder.name == "receipts" } && s.entries.any { it.name == "top.txt" } }
+            vm.openConnected(root.connected.first().folder)
+            vm.uiState.await { s -> !s.loading && s.entries.any { it.name == "march.pdf" } }
+
+            vm.disconnect(root.connected.first().folder.id)
+            val left = vm.uiState.await { it.folder == "." }
+            assertFalse(left.loading, "the workspace was listed: its listing at once")
+            assertEquals(setOf("top.txt"), left.paths())
+        } finally {
+            host.clear()
+            scope.cancel()
+        }
+    }
+
+    private suspend fun <T> kotlinx.coroutines.flow.StateFlow<T>.await(until: (T) -> Boolean): T =
+        kotlinx.coroutines.withTimeout(10_000) { first(until) }
+
+    @Test
+    fun `restoring from Trash forgets earlier listings, so back peeks loading rather than a stale list`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            g.workspace.resolve("garden/a.txt").apply { parentFile?.mkdirs() }.writeText("a")
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            val root = vm.uiState.first { s -> !s.loading && s.entries.any { it.name == "garden" } }
+            vm.open(root.entries.first { it.name == "garden" })
+            vm.uiState.first { s -> !s.loading && s.entries.any { it.name == "a.txt" } }
+            assertFalse(assertNotNull(vm.upState()).loading, "the workspace's top was listed")
+
+            vm.delete("garden/a.txt")
+            val undo = assertNotNull(vm.uiState.first { it.undoTrashId != null }.undoTrashId)
+            vm.restore(undo)
+            vm.uiState.first { it.message == dev.locus.core.designsystem.UiText.Res(R.string.workspace_files_restored, "garden/a.txt") }
+            assertTrue(assertNotNull(vm.upState()).loading, "the top's listing from before the restore is gone")
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a connected folder's listings go with it, and only its`() {
+        val listings = FolderListings()
+        listOf(".", "folders/receipts", "folders/receipts/2025", "folders/receipts-old", "garden").forEach { listings.record(it, emptyList()) }
+        listings.dropUnder("folders/receipts")
+        assertNull(listings["folders/receipts"])
+        assertNull(listings["folders/receipts/2025"])
+        assertNotNull(listings["folders/receipts-old"], "a folder whose name only starts the same stays")
+        assertNotNull(listings["."])
+        assertNotNull(listings["garden"])
+        listings.clear()
+        assertNull(listings["."])
     }
 
     @Test

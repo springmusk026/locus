@@ -10,7 +10,6 @@ import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -55,17 +55,22 @@ class PredictivePagesTest {
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
-    /** Two pages, "list" under "file"; each shows the state it's given ("under" is what the peek shows). */
-    private fun show(animatorScale: Float = 1f) {
+    /** The page showing; a test can change it, as data arriving would. */
+    private var page by mutableStateOf("file")
+
+    /**
+     * "list" under "file" (and under "other"); each shows the state it's given ("under" is what the peek
+     * shows). Without [peek] there's no page underneath yet, but back is still the screen's.
+     */
+    private fun show(animatorScale: Float = 1f, peek: Boolean = true) {
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, animatorScale)
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    var page by remember { mutableStateOf("file") }
-                    val previous = "list".takeIf { page == "file" }
-                    val transition = rememberPredictivePages(page, previous) { backs++; page = "list" }
+                    val previous = "list".takeIf { peek && page != "list" }
+                    val transition = rememberPredictivePages(page, previous, enabled = page != "list") { backs++; page = "list" }
                     pages = transition
-                    PredictivePages(transition, page, live = "live $page", depth = { if (it == "list") 0 else 1 }, previous = previous, under = "under") { p, shown ->
+                    PredictivePages(transition, page, live = "live $page", depth = { listOf("list", "file", "other").indexOf(it) }, previous = previous, under = "under") { p, shown ->
                         Text("$p: $shown")
                     }
                 }
@@ -129,6 +134,44 @@ class PredictivePagesTest {
         back { it.onBackPressed() }
         assertEquals(1, backs)
         compose.onNodeWithText("list: live list").assertExists()
+    }
+
+    @Test
+    fun `a page that changes mid-gesture is where a cancel leaves it`() {
+        show()
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.4f)) }
+        assertEquals("list", pages!!.targetState)
+        // The page's data arrives while the finger is down: the transition goes to the new page.
+        scenario!!.onActivity { page = "other" }
+        compose.waitForIdle()
+        back { it.dispatchOnBackProgressed(event(0.6f)) }
+        assertEquals("other", pages!!.targetState, "the gesture no longer seeks once the page has changed")
+        back { it.dispatchOnBackCancelled() }
+        assertEquals(0, backs)
+        assertEquals("other", pages!!.currentState, "not back to the page the gesture started on")
+        assertEquals("other", pages!!.targetState)
+        compose.onNodeWithText("other: live other").assertExists()
+        compose.onNodeWithText("file: live file").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with no page to peek at yet, back is still the screen's`() {
+        show(peek = false)
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.5f)) }
+        assertEquals("file", pages!!.targetState, "nothing to peek at")
+        back { it.onBackPressed() }
+        assertEquals(1, backs)
+        compose.onNodeWithText("list: live list").assertExists()
+    }
+
+    @Test
+    fun `a cancel settles back only while the transition still heads for the page underneath`() {
+        assertTrue(settlesBack(seeked = true, target = "list", to = "list"))
+        assertFalse(settlesBack(seeked = true, target = "other", to = "list"), "the page changed mid-gesture")
+        assertFalse(settlesBack(seeked = false, target = "file", to = "list"), "never peeked (reduced motion)")
+        assertFalse(settlesBack(seeked = true, target = "file", to = null))
     }
 
     @Test

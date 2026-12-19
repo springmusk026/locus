@@ -111,10 +111,12 @@ fun ActivityRoute(
     // Runs whose whole timeline is showing, past the first [RUN_PREVIEW] calls.
     var fullRuns by remember { mutableStateOf(emptySet<String>()) }
     // A chat's view opened here ("View all in this chat") is a page over everything: the back gesture peeks
-    // at everything as it was and widens it on release (docs/design/design-system.md, "Page motion").
+    // at everything as it was and widens it on release (docs/design/design-system.md, "Page motion"). Back
+    // is the screen's from the moment the chat's view is asked for; the page moves once its entries arrive.
+    val backHere by viewModel.backToEverything.collectAsStateWithLifecycle()
     val page = ActivityPage.of(live)
-    val previous = ActivityPage.Everything.takeIf { page != it }
-    val pages = rememberPredictivePages(page, previous) { viewModel.showEverything() }
+    val previous = ActivityPage.Everything.takeIf { backHere && page != it }
+    val pages = rememberPredictivePages(page, previous, enabled = backHere) { viewModel.showEverything() }
     // Everything keeps its place while a chat's view is over it.
     val everything = rememberLazyListState()
 
@@ -123,7 +125,7 @@ fun ActivityRoute(
         topBar = {
             LocusTopBar(
                 live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
-                onBack = if (live.scopedHere) viewModel::showEverything else onBack,
+                onBack = if (backHere) viewModel::showEverything else onBack,
                 status = { TopStatus(live) },
                 actions = {
                     val id = live.conversationId

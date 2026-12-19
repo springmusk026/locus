@@ -7,6 +7,8 @@ import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -20,31 +22,50 @@ import kotlinx.coroutines.launch
  * should make [previous] the [page]; cancelling settles back. With [previous] null the handler is off, so
  * the app's own (Nav3) predictive pop takes the gesture. With reduced motion there is no peek: letting go
  * still calls [onBack], cancelling leaves things as they were.
+ *
+ * [enabled] turns the handler on without a page to peek at, for back that's asked for before the page
+ * under it has arrived (Activity right after "View all in this chat"): letting go still calls [onBack].
+ * If [page] changes during the gesture (its data arrived), the gesture stops seeking and cancelling
+ * leaves the transition with the new page.
  */
 @Composable
-fun <T : Any> rememberPredictivePages(page: T, previous: T?, onBack: () -> Unit): SeekableTransitionState<T> {
+fun <T : Any> rememberPredictivePages(
+    page: T,
+    previous: T?,
+    enabled: Boolean = previous != null,
+    onBack: () -> Unit,
+): SeekableTransitionState<T> {
     val transition = remember { SeekableTransitionState(page) }
     LaunchedEffect(page) { transition.animateTo(page) }
+    val currentPage by rememberUpdatedState(page)
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
-    PredictiveBackHandler(enabled = previous != null) { progress ->
-        val to = previous ?: return@PredictiveBackHandler
+    PredictiveBackHandler(enabled = enabled) { progress ->
+        val from = currentPage
+        val to = previous
         var seeked = false
         try {
             progress.collect { event ->
-                peekFraction(event.progress, reduceMotion)?.let {
+                val fraction = peekFraction(event.progress, reduceMotion)
+                if (to != null && fraction != null && currentPage == from) {
                     seeked = true
-                    transition.seekTo(it, to)
+                    transition.seekTo(fraction, to)
                 }
             }
             onBack()
         } catch (e: CancellationException) {
-            if (seeked) scope.launch { transition.animateTo(page) }
+            if (settlesBack(seeked, transition.targetState, to)) scope.launch { transition.animateTo(currentPage) }
             throw e
         }
     }
     return transition
 }
+
+/**
+ * Whether a cancelled gesture animates back to the current page: only when it [seeked] and the
+ * transition still heads for [to]; a page that changed meanwhile has already animated to itself.
+ */
+fun <T : Any> settlesBack(seeked: Boolean, target: T, to: T?): Boolean = seeked && to != null && target == to
 
 /**
  * How far the back gesture's [progress] seeks towards the page underneath, or null for no peek (with
@@ -68,15 +89,17 @@ fun <T : Any, S : Any> PredictivePages(
     previous: T? = null,
     under: S? = null,
     label: String = "pages",
+    /** How many pages' last states are kept; keep it small when a state holds a lot (a file's text). */
+    snapshots: Int = PageSnapshots.DEFAULT_SIZE,
     content: @Composable (page: T, shown: S?) -> Unit,
 ) {
-    val snapshots = remember { PageSnapshots<T, S>() }
-    SideEffect { snapshots.record(current, live) }
+    val kept = remember(snapshots) { PageSnapshots<T, S>(snapshots) }
+    SideEffect { kept.record(current, live) }
     rememberTransition(pages, label = label).AnimatedContent(
         modifier,
         transitionSpec = { PageMotion.byDepth(depth(initialState), depth(targetState)) },
     ) { page ->
-        content(page, snapshots.shown(page, current, live, previous, under))
+        content(page, kept.shown(page, current, live, previous, under))
     }
 }
 
@@ -102,7 +125,8 @@ class PageSnapshots<T : Any, S : Any>(private val size: Int = DEFAULT_SIZE) {
         else -> last[page]
     }
 
-    private companion object {
+    companion object {
+        /** Enough for a few pages back and forth. */
         const val DEFAULT_SIZE = 8
     }
 }

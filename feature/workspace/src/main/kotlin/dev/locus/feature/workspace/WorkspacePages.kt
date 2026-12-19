@@ -56,22 +56,34 @@ internal class FolderListings(private val size: Int = DEFAULT_SIZE) {
         while (listings.size > size) listings.remove(listings.keys.first())
     }
 
+    /** Forgets [folder]'s listing and those of every folder in it (a connected folder disconnected or moved). */
+    fun dropUnder(folder: String) {
+        listings.keys.removeAll { it == folder || it.startsWith("$folder/") }
+    }
+
+    fun clear() = listings.clear()
+
     private companion object {
         const val DEFAULT_SIZE = 16
     }
 }
 
 /**
- * What a page shows: the [state], and for an open file the viewer's choices ([showSource], the PDF's
- * [pdfPassword], the marked [line]), so a page animating out keeps showing what it showed. A plain class,
- * so the password never prints.
+ * What a page shows: the [state], and for an open file the viewer's choices ([showSource], the marked
+ * [line]), so a page animating out keeps showing what it showed. Kept as a page's snapshot, so a PDF's
+ * password isn't in it: only the file on screen gets that.
  */
 internal class WorkspaceView(
     val state: WorkspaceUiState,
     val showSource: Boolean = false,
-    val pdfPassword: String? = null,
     val line: Int? = null,
 )
+
+/**
+ * How many pages' last views the Workspace keeps (PageSnapshots): the page on screen, the one under it and
+ * one animating out. A view can hold a whole file's text, so no more.
+ */
+internal const val WORKSPACE_SNAPSHOTS = 3
 
 /** What a folder's list does when tapped: open an entry, and at the top Linux's card and the connected folders. */
 internal class FolderListActions(

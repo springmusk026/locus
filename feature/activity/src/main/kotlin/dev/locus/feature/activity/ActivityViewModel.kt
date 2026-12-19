@@ -141,6 +141,13 @@ class ActivityViewModel @Inject constructor(
         limit.value = PAGE
     }
 
+    /**
+     * Whether back widens a chat's view opened inside this screen, from the moment it's asked for:
+     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "View all in this chat"
+     * back would otherwise leave the screen.
+     */
+    val backToEverything: StateFlow<Boolean> = scope.map { it.here }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** Back from a chat view opened inside this screen. */
     fun showEverything() {
         scope.value = Scope(null, here = false)

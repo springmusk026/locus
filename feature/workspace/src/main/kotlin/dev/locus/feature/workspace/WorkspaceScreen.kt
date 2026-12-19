@@ -258,8 +258,10 @@ fun WorkspaceRoute(
             )
         },
     ) { padding ->
-        val live = WorkspaceView(state, showSource, state.openFile?.let { viewModel.pdfPasswordFor(it, pdfPassword) }, atLine)
-        PredictivePages(pages, page, live, depth = { it.depth }, previous = previous, under = under?.let(::WorkspaceView)) { shownPage, view ->
+        val live = WorkspaceView(state, showSource, atLine)
+        PredictivePages(
+            pages, page, live, depth = { it.depth }, previous = previous, under = under?.let(::WorkspaceView), snapshots = WORKSPACE_SNAPSHOTS,
+        ) { shownPage, view ->
             val shown = view?.state ?: return@PredictivePages LoadingState(Modifier.padding(padding))
             val open = shown.openFile
             val connected = shown.connectedFolder
@@ -272,7 +274,8 @@ fun WorkspaceRoute(
                         // Only the file on screen sets the top bar's fact, not one animating out.
                         onDetail = { if (shownPage == page) detail = it },
                         modifier = Modifier.padding(padding),
-                        pdfPassword = view.pdfPassword,
+                        // Only the file on screen has its password; a snapshot never holds it.
+                        pdfPassword = if (shownPage == page) viewModel.pdfPasswordFor(open, pdfPassword) else null,
                         onPdfPassword = { viewModel.givePdfPassword(open, it) },
                     )
                 }

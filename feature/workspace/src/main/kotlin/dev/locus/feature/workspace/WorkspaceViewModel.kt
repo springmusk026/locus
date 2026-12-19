@@ -194,6 +194,8 @@ class WorkspaceViewModel @Inject constructor(
         val repo = folders ?: return@launchSafely
         if (reconnectId != null) {
             repo.reconnect(reconnectId, uri)
+            // It may now point at another folder: what was listed under it is no longer what's there.
+            forgetListingsOf(reconnectId)
             _uiState.update { it.copy(message = UiText.Res(R.string.workspace_files_reconnected)) }
             checkFolders()
             refresh()
@@ -218,13 +220,25 @@ class WorkspaceViewModel @Inject constructor(
     /** Saves a connected folder's switches and project links. */
     fun saveFolder(folder: dev.locus.core.model.ConnectedFolder) = launchSafely { folders?.save(folder) }
 
+    /** Drops the listings of connected folder [id] and everything in it ([FolderListings.dropUnder]). */
+    private fun forgetListingsOf(id: String) {
+        _uiState.value.connected.firstOrNull { it.folder.id == id }?.let { listings.dropUnder(dev.locus.core.model.ConnectedFolders.pathOf(it.folder)) }
+    }
+
     /** Disconnects [id]: Locus loses access; the files stay. */
     fun disconnect(id: String) = launchSafely {
         val name = _uiState.value.connected.firstOrNull { it.folder.id == id }?.folder?.name
-        folders?.remove(id)
+        // Before removing it: once it's gone from [WorkspaceUiState.connected], connectedFolder no longer finds it.
         val leaving = _uiState.value.connectedFolder?.id == id
-        _uiState.update { it.copy(managing = null, message = UiText.Res(R.string.workspace_files_disconnected_message, name.orEmpty()), folder = if (leaving) "." else it.folder) }
-        if (leaving) refresh()
+        forgetListingsOf(id)
+        folders?.remove(id)
+        val disconnected = UiText.Res(R.string.workspace_files_disconnected_message, name.orEmpty())
+        _uiState.update { it.copy(managing = null, message = disconnected) }
+        if (!leaving) return@launchSafely
+        // Back to the workspace's top: its listing from earlier at once (loading if none), never the folder's files.
+        val top = listings["."]
+        _uiState.update { it.copy(folder = ".", entries = top.orEmpty(), loading = top == null, folderError = null, openFile = null, showTrash = false) }
+        refresh()
     }
 
     fun open(entry: WorkspaceEntry) {
@@ -357,6 +371,8 @@ class WorkspaceViewModel @Inject constructor(
 
     fun restore(id: String) = launchSafely {
         val path = repository.restore(id)
+        // The file is back in its folder, which may have been made again on the way: earlier listings are stale.
+        listings.clear()
         _uiState.update { it.copy(message = UiText.Res(R.string.workspace_files_restored, path), undoTrashId = null) }
         refresh()
     }

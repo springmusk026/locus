@@ -11,4 +11,4 @@ import dev.locus.core.designsystem.rememberPredictivePages
  */
 @Composable
 internal fun rememberStepTransition(step: Step, onBack: () -> Unit): SeekableTransitionState<Step> =
-    rememberPredictivePages(step, Step.entries.getOrNull(step.ordinal - 1), onBack)
+    rememberPredictivePages(step, Step.entries.getOrNull(step.ordinal - 1), onBack = onBack)
