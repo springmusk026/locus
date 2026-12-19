@@ -71,25 +71,36 @@ internal object DraftMoves {
 
     /**
      * The target's box after Undo, from what it holds ([box]): its draft from [before] the move when it's just that
-     * plus the [moved] text, else the box without the (last) moved text and the blank line joining it, else the box as
-     * it is (the moved text was edited away). The moved text goes back to its chat either way, so at worst it's in both.
+     * plus the [moved] text, else the box without the moved text and the blank line joining it, when it's still a whole
+     * block there (where the move put it, after [before], else the last one), else the box as it is (the moved text
+     * was edited, or typed straight on from). The moved text goes back to its chat either way, so at worst it's in both.
      */
     fun withoutMoved(box: String, before: String?, moved: String): String {
-        val at = if (moved.isBlank()) -1 else box.lastIndexOf(moved)
-        return when {
-            moved.isBlank() -> box
-            box == merged(before, moved) -> before.orEmpty()
-            at < 0 -> box
-            else -> {
-                val head = box.substring(0, at)
-                val tail = box.substring(at + moved.length)
-                when {
-                    head.endsWith(JOIN) -> head.removeSuffix(JOIN) + tail
-                    tail.startsWith(JOIN) -> head + tail.removePrefix(JOIN)
-                    else -> head + tail
-                }
-            }
+        val after = before?.takeIf { it.isNotBlank() }?.let { it.trimEnd() + JOIN }.orEmpty()
+        val at = when {
+            moved.isBlank() -> -1
+            box.startsWith(after) && box.startsWith(moved, after.length) && isBlock(box, after.length, moved.length) -> after.length
+            else -> lastBlock(box, moved)
         }
+        return when {
+            at < 0 -> box
+            box == merged(before, moved) -> before.orEmpty()
+            // A block after another goes with the blank line before it; the first one, with the one after it.
+            at > 0 -> box.substring(0, at).removeSuffix(JOIN) + box.substring(at + moved.length)
+            else -> box.substring(moved.length).removePrefix(JOIN)
+        }
+    }
+
+    /** Where [moved] last stands in [box] as a whole block (the box's start or a blank line, then its end or one); -1 if nowhere. */
+    private fun lastBlock(box: String, moved: String): Int {
+        var at = box.lastIndexOf(moved)
+        while (at >= 0 && !isBlock(box, at, moved.length)) at = if (at == 0) -1 else box.lastIndexOf(moved, at - 1)
+        return at
+    }
+
+    private fun isBlock(box: String, at: Int, length: Int): Boolean {
+        val end = at + length
+        return (at == 0 || (at >= JOIN.length && box.startsWith(JOIN, at - JOIN.length))) && (end == box.length || box.startsWith(JOIN, end))
     }
 
     /** What [merged] puts between two drafts. */
@@ -135,8 +146,9 @@ internal class DraftMover(
     /** Returns the target chat's id. The move is kept for Undo ([ChatDrafts.moves]) once the target holds it. */
     suspend fun move(from: String, text: String, attachments: List<Part.Attachment>, to: String?): String {
         require(to != from) { "A draft can't move to its own chat." }
+        val source = chats(from)
         val target = if (to == null) {
-            create(chats(from)?.takeUnless { it.temporary }?.projectId)
+            create(source?.takeUnless { it.temporary }?.projectId)
         } else {
             chats(to)?.takeIf { !it.external && !it.temporary && !ImportedChats.isImported(it.id) } ?: throw DraftTargetGone()
         }
@@ -151,7 +163,9 @@ internal class DraftMover(
         // the same writer, so a process killed in between leaves the draft in both chats, never in neither.
         val before = drafts.get(target.id)
         if (text.isNotBlank()) drafts.set(target.id, DraftMoves.merged(before, text))
-        drafts.moves.record(DraftMoveRecord(from, target.id, text, files.orEmpty(), attachments, before, createdChat = to == null))
+        drafts.moves.record(
+            DraftMoveRecord(from, target.id, text, files.orEmpty(), attachments, before, createdChat = to == null, fromTemporary = source?.temporary == true),
+        )
         // A composer already open on the target adds it to what it shows; one opened later reads the draft.
         drafts.hand(target.id, text, files.orEmpty())
         return target.id

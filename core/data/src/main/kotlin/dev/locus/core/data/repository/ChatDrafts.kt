@@ -69,13 +69,17 @@ class ChatDrafts(
      * reads the text from the saved draft and takes only the attachments. In memory only, as a composer's unsent
      * attachments always are: the files are in the workspace, only the composer's list of them is here.
      * [undone] is set when this hands a move back to the chat it came from (Undo): that arrival offers no Undo itself.
+     * One joined with a real move's is a move again (Undo is offered for that one), so [undone] stays only while every
+     * arrival joined is a hand-back. [discard] names a chat made for the undone move, to delete once this chat shows
+     * the draft again; it's kept through joins.
      */
-    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>, undone: DraftMoveRecord? = null) {
+    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>, undone: DraftMoveRecord? = null, discard: List<String> = emptyList()) {
         if (text.isBlank() && attachments.isEmpty()) return
         arrived.update { all ->
             val before = all[chatId]
             val joined = listOfNotNull(before?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n")
-            all + (chatId to DraftArrival(joined, before?.attachments.orEmpty() + attachments, undone ?: before?.undone))
+            val handBack = undone?.takeIf { before == null || before.undone != null }
+            all + (chatId to DraftArrival(joined, before?.attachments.orEmpty() + attachments, handBack, before?.discard.orEmpty() + discard))
         }
     }
 
@@ -133,15 +137,22 @@ class ChatDrafts(
 
 /**
  * A draft moved to a chat from another ([ChatDrafts.hand]): the text added to its draft, and the attached files.
- * [undone] is the move this hands back (Undo), or null for a move.
+ * [undone] is the move this hands back (Undo), or null when it is, or includes, a move. [discard]: chats made for
+ * undone moves, deleted once this chat shows the draft again if they're still empty.
  */
-data class DraftArrival(val text: String, val attachments: List<Part.Attachment>, val undone: DraftMoveRecord? = null)
+data class DraftArrival(
+    val text: String,
+    val attachments: List<Part.Attachment>,
+    val undone: DraftMoveRecord? = null,
+    val discard: List<String> = emptyList(),
+)
 
 /**
  * A draft moved from chat [from] into chat [to] ("Move draft to…", docs/design/move-draft.md), kept so Undo can put
  * it back: the moved [text], the files as [placed] in the target (a copy in its project's inbox, or the same file)
- * and as they were in the source ([originals]), the target's draft before it arrived ([targetBefore]), and whether
- * [to] was made for the move ([createdChat]).
+ * and as they were in the source ([originals]), the target's draft before it arrived ([targetBefore]), whether
+ * [to] was made for the move ([createdChat]), and whether [from] is a temporary chat, whose draft stays in memory
+ * ([fromTemporary]).
  */
 data class DraftMoveRecord(
     val from: String,
@@ -151,6 +162,7 @@ data class DraftMoveRecord(
     val originals: List<Part.Attachment>,
     val targetBefore: String?,
     val createdChat: Boolean,
+    val fromTemporary: Boolean = false,
 )
 
 /** The last move into each chat ([DraftMoveRecord]), in memory only: Undo is offered only while its message shows. */

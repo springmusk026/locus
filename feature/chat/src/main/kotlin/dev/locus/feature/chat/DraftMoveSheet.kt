@@ -30,7 +30,8 @@ import dev.locus.core.ui.rememberUnlock
 internal fun MoveDraftSheet(actions: DraftMoveActions, onDismiss: () -> Unit) {
     val targets by actions.targets.collectAsStateWithLifecycle(initialValue = null)
     val shown by rememberUpdatedState(targets)
-    var unlocking by remember { mutableStateOf<String?>(null) }
+    // Saved: the phone's lock may answer after the activity was recreated, and the draft still moves then.
+    var unlocking by rememberSaveable { mutableStateOf<String?>(null) }
     val move = { to: String? -> onDismiss(); actions.move(to) }
     val unlock = actions.appLock?.let { lock ->
         rememberUnlock(

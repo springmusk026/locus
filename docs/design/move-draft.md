@@ -36,12 +36,18 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
 - **Undo.** The chat the draft went to says "Draft moved here from <chat>" ("from another chat" when that chat is
   untitled or locked and unnamed) with **Undo**, for as long as the message shows. Undo puts the box back as it was:
   the target's own draft from before when the box is just that plus the moved text, else the box without the moved
-  text and the blank line joining it, else (the moved text was edited) the box as it is (`DraftMoves.withoutMoved`).
+  text and the blank line joining it while the moved text is still a whole block there (it starts the box or follows
+  a blank line, and ends the box or a blank line follows it; where the move put it first, else the last such block),
+  else the box as it is: the moved text was edited, or typed straight on from ("Call Ana" became "Call Ana
+  tomorrow"), and a short moved text inside a word ("a" in "banana") is never cut out (`DraftMoves.withoutMoved`).
   The moved files leave its composer; the text and the files as they were in the source go back to the source as a
-  move does (saved draft, then `ChatDrafts.hand`), and the source opens (back to it, normally further down). That
-  hand-back offers no Undo of its own. A new chat made for the move, still without messages or a draft, is deleted
-  once the source shows the draft again (the target has been left by then). A second Undo, or one after the message
-  went or the draft was sent, does nothing.
+  move does (saved draft, in memory only for a temporary source, then `ChatDrafts.hand`), and the source opens (back
+  to it, normally further down). That hand-back offers no Undo of its own; joined with a real move into the source
+  that hasn't shown yet, the real move's Undo is still offered. A new chat made for the move is deleted once the source
+  shows the draft again (the target has been left by then) when the source was open further back, the normal case,
+  and the new chat holds nothing beyond what moved: no messages, no draft, no other files, no text left in its box
+  after Undo. Otherwise it's kept; left empty, it's hidden from home like any empty chat. A second Undo, or one after
+  the message went or the draft was sent (even before the message showed), does nothing.
 - **If it fails** (a chat deleted meanwhile, a file that can't be copied into a project's folder), nothing moves, a
   new chat made for it is deleted again, and the chat says "That chat was deleted, so the draft is still here." or
   "Couldn't move the draft. It's still here, with its files."
@@ -64,7 +70,7 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
   isn't hinted at.
 - **Undo is kept in memory, per target.** `DraftMover.move` records the last move into each chat
   (`ChatDrafts.moves`, a `DraftMoveRecord`: source, target, text, the files as placed in the target and as they were
-  in the source, the target's draft before, and whether the chat was made for it). It's forgotten when the message
+  in the source, the target's draft before, whether the chat was made for it, and whether the source is temporary). It's forgotten when the message
   goes without Undo, when the target's draft is sent, and when Undo takes it (once). A target opened later (its
   draft read from disk) still offers Undo once, from the record. A rotation while the message shows ends the offer.
 - **Undo never loses text.** When the box can't be put back exactly, the moved text stays there and goes back to
@@ -93,11 +99,15 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
 
 `DraftMoveTest` (feature/chat: which chats are offered, all of them, newest first, locked ones unnamed until the
 session is unlocked; search: blank shows the newest 30, title and project match in any case, an unnamed locked chat
-never matches, matches capped at 30; the move record; Undo's box text; merging; text and files to an existing chat; a new chat in the project; nothing moves on failure and a
+never matches, matches capped at 30; the move record, a temporary source marked in it; Undo's box text, only a whole
+block taken out (text typed straight on, a short text inside a word, the block where the move put it); merging; text and files to an existing chat; a new chat in the project; nothing moves on failure and a
 chat made for it is deleted; a chat that's gone or the same chat refused), `ChatViewModelTest` (the source is
-cleared and told to open the target; a target open further back gets the text; a deleted target leaves the draft; Undo puts the box, the files and the source's draft back, a second Undo does
-nothing and the hand-back offers none; Undo of a move into a new chat deletes it; the message going keeps the move),
+cleared and told to open the target; a target open further back gets the text; a deleted target leaves the draft; Undo puts the box, the files and the source's draft back (a file
+from outside the workspace: the inbox copy leaves the target, the original goes back), a second Undo does nothing and
+the hand-back offers none; Undo of a move into a new chat deletes it, and keeps it when a file was added there; a
+moved draft sent at once can't be undone; the message going keeps the move),
 `ConversationsViewModelTest` (an empty chat with a draft is listed), `AppNavigationTest` (back to a chat open
 further down), `ChatDraftsTest` (core/data: what's handed is taken once; the move record is
-kept per target and taken once; a hand-back says it's one), and the `chat-sheet-move-draft*` screenshots (the sheet
+kept per target and taken once; a hand-back says it's one, joined with another it still is, joined with a real
+move it isn't, and the chats to delete add up), and the `chat-sheet-move-draft*` screenshots (the sheet
 with chats, a locked one, loading, none, a matching search, a search matching nothing; the + sheet's row).

@@ -100,8 +100,26 @@ class ChatDraftsTest {
     fun `a move handed back by Undo says so`() = kotlinx.coroutines.test.runTest {
         val drafts = ChatDrafts(null)
         val move = DraftMoveRecord("a", "b", "text", emptyList(), emptyList(), targetBefore = null, createdChat = true)
-        drafts.hand("a", "text", emptyList(), undone = move)
+        drafts.hand("a", "text", emptyList(), undone = move, discard = listOf("b"))
+        assertEquals(DraftArrival("text", emptyList(), undone = move, discard = listOf("b")), drafts.take("a"))
+        // Two hand-backs joined are still one; the chats to delete add up.
+        val other = move.copy(to = "c", text = "other")
+        drafts.hand("a", "text", emptyList(), undone = move, discard = listOf("b"))
+        drafts.hand("a", "other", emptyList(), undone = other, discard = listOf("c"))
+        assertEquals(DraftArrival("text\n\nother", emptyList(), undone = other, discard = listOf("b", "c")), drafts.take("a"))
+    }
+
+    @Test
+    fun `a hand-back joined with a real move is a move, so its Undo is still offered`() {
+        val drafts = ChatDrafts(null)
+        val move = DraftMoveRecord("a", "b", "text", emptyList(), emptyList(), targetBefore = null, createdChat = true)
+        // The hand-back first, then a move from elsewhere: the chat to delete is kept, the hand-back mark isn't.
+        drafts.hand("a", "text", emptyList(), undone = move, discard = listOf("b"))
         drafts.hand("a", "more", emptyList())
-        assertEquals(DraftArrival("text\n\nmore", emptyList(), undone = move), drafts.take("a"))
+        assertEquals(DraftArrival("text\n\nmore", emptyList(), undone = null, discard = listOf("b")), drafts.take("a"))
+        // A move first, then a hand-back.
+        drafts.hand("a", "more", emptyList())
+        drafts.hand("a", "text", emptyList(), undone = move)
+        assertEquals(DraftArrival("more\n\ntext", emptyList()), drafts.take("a"))
     }
 }

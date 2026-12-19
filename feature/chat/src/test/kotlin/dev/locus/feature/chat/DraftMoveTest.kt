@@ -11,6 +11,7 @@ import org.junit.Test
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -188,5 +189,33 @@ class DraftMoveTest {
         assertEquals("mine\n\nmoved, but changed", DraftMoves.withoutMoved("mine\n\nmoved, but changed", "mine", "moved?"))
         // Files only: the box isn't touched.
         assertEquals("mine", DraftMoves.withoutMoved("mine", "mine", ""))
+    }
+
+    @Test
+    fun `Undo takes the moved text out only as a whole block`() {
+        // Typed straight on from the moved text: it's no longer a block of its own, so the box stays.
+        assertEquals("mine\n\nCall Ana tomorrow", DraftMoves.withoutMoved("mine\n\nCall Ana tomorrow", "mine", "Call Ana"))
+        assertEquals("Call Ana tomorrow", DraftMoves.withoutMoved("Call Ana tomorrow", null, "Call Ana"))
+        // A short moved text inside a later word isn't touched.
+        assertEquals("mine\n\nbanana", DraftMoves.withoutMoved("mine\n\nbanana", "mine", "a"))
+        assertEquals("banana, edited", DraftMoves.withoutMoved("banana, edited\n\na", "banana", "a"))
+        // Exactly as moved: the draft before comes back, exactly.
+        assertEquals("banana ", DraftMoves.withoutMoved("banana\n\na", "banana ", "a"))
+        // Where the move put it, right after the draft before, rather than a later copy.
+        assertEquals("mine\n\nmoved", DraftMoves.withoutMoved("mine\n\nmoved\n\nmoved", "mine", "moved"))
+        // The draft before edited: the last whole block that's the moved text goes.
+        assertEquals("mine, edited\n\nmoved again", DraftMoves.withoutMoved("mine, edited\n\nmoved\n\nmoved again", "mine", "moved"))
+    }
+
+    @Test
+    fun `a move from a temporary chat says so in its record`() = runTest {
+        val drafts = ChatDrafts(null)
+        val mover = DraftMover(
+            drafts, chats = { id -> chat(id, 1).copy(hidden = id == "temp") }, create = { chat("fresh", 2) }, delete = {}, place = { a, _ -> a },
+        )
+        mover.move(from = "temp", text = "kept in memory", attachments = emptyList(), to = "target")
+        assertTrue(drafts.moves.undoRecord("target")!!.fromTemporary)
+        mover.move(from = "here", text = "on disk", attachments = emptyList(), to = "target")
+        assertFalse(drafts.moves.undoRecord("target")!!.fromTemporary)
     }
 }

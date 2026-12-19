@@ -150,7 +150,11 @@ class ChatViewModelTest {
         }
     }
 
-    private val movedFile = Part.Attachment("plan.pdf", "application/pdf", "/nowhere/plan.pdf", "inbox/plan.pdf", 10)
+    /** A real file outside the workspace: moving it copies it into the target's inbox, so what's placed isn't the original. */
+    private fun outsideFile(g: TestGraph, name: String = "plan.pdf"): Part.Attachment {
+        val file = java.io.File(g.root, "outside/$name").apply { parentFile!!.mkdirs(); writeText("plan") }
+        return Part.Attachment(name, "application/pdf", file.path, "", file.length())
+    }
 
     @Test
     fun `Undo puts a moved draft back where it came from, and the target's own draft back as it was`() = runTest {
@@ -161,6 +165,7 @@ class ChatViewModelTest {
         drafts.set(here, "typed in the wrong chat")
         drafts.set(there, "already there")
         // A file in this chat's composer (handed in, as a composer's attachments are kept in memory).
+        val movedFile = outsideFile(f.graph)
         drafts.hand(here, "", listOf(movedFile))
         val source = f.vm(here)
         val target = f.vm(there)
@@ -175,7 +180,10 @@ class ChatViewModelTest {
         val offer = target.draftUndo.first { it != null }!!
         assertNull(offer.fromTitle)
         target.draftUndoShown(offer)
-        assertEquals(listOf(movedFile), target.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments)
+        // The target holds a copy in its workspace inbox, not the file outside it.
+        val placed = target.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments.single()
+        assertTrue(placed.path != movedFile.path && placed.workspacePath.startsWith("inbox/"))
+        assertEquals(listOf(placed), drafts.moves.undoRecord(there)!!.placed)
 
         target.undoDraftMove("already there\n\ntyped in the wrong chat")
         assertEquals(DraftEvent.Replaced("already there", back = here), target.draftEvent.first { it != null })
@@ -225,6 +233,56 @@ class ChatViewModelTest {
         source.draftEventDone(back!!)
         runCurrent()
         assertNull(f.graph.conversations.get(made))
+    }
+
+    @Test
+    fun `Undo of a move into a new chat keeps that chat when it holds more than what moved`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "start over")
+        val source = f.vm(here)
+        source.moveDraft("start over", null)
+        val made = (source.draftEvent.first { it != null } as DraftEvent.MovedAway).to
+        source.draftEventDone(source.draftEvent.value!!)
+        // A file added in the new chat since (handed in, as a composer's attachments are kept in memory).
+        val extra = outsideFile(f.graph, "notes.pdf")
+        drafts.hand(made, "", listOf(extra))
+        val target = f.vm(made)
+        target.draftUndoShown(target.draftUndo.first { it != null }!!)
+        assertEquals(listOf(extra), target.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments)
+        target.undoDraftMove("start over")
+        assertEquals(DraftEvent.Replaced("", back = here), target.draftEvent.first { it != null })
+        // The file stays in the new chat's composer, and the chat stays once the source shows the draft again.
+        assertEquals(listOf(extra), target.uiState.first { !it.loading }.pendingAttachments)
+        val back = source.draftEvent.first { it != null }
+        assertEquals(DraftEvent.Arrived("start over"), back)
+        source.draftEventDone(back!!)
+        runCurrent()
+        assertNotNull(f.graph.conversations.get(made))
+    }
+
+    @Test
+    fun `a moved draft sent before its message shows can't be undone`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        val there = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "send this")
+        val source = f.vm(here)
+        val target = f.vm(there)
+        source.moveDraft("send this", there)
+        source.draftEvent.first { it != null }
+        assertNotNull(drafts.moves.undoRecord(there))
+        // Sent at once, before the offer's chat name was read: the record goes, and no offer follows.
+        target.send("send this")
+        assertNull(drafts.moves.undoRecord(there))
+        runCurrent()
+        assertNull(target.draftUndo.value)
+        target.undoDraftMove("")
+        runCurrent()
+        assertNull(drafts.get(here))
+        assertTrue(target.draftEvent.value !is DraftEvent.Replaced)
     }
 
     @Test
