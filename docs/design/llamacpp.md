@@ -110,12 +110,22 @@ pinned tag `b12066` (2026-11-03) and upstream on 2026-12-19 (Termux ships upstre
 | 8 Elite CPU (OnePlus 13), 6 threads | Llama 2 7B Q4_0 | not given | 12.5–13.2 | [Hugging Face model card](https://huggingface.co/imi2/llama-2-7b-chat-pure-Q4_0-gguf), undated | Low confidence: build and backend not stated |
 | Adreno 740, Vulkan | Qwen3.5 2B Q4_K | "reading is also a lot worse" | **6–10, "slower than CPU"** | [#20603](https://github.com/ggml-org/llama.cpp/issues/20603), 2026-03 | Unknown; closed as stale, not fixed |
 | Adreno and Mali, Vulkan | various | CPU 1.5–1.7 s vs Vulkan 24–25 s for the same reply | | [Discussion #9464](https://github.com/ggml-org/llama.cpp/discussions/9464), 2024-09; a contributor in [#12462](https://github.com/ggml-org/llama.cpp/issues/12462): "in Android, Vulkan usually slower than CPU" (2025-03) | Old; the 2026 reports below say the same |
-| Xclipse (Exynos, Galaxy S) | | | | Nothing: no llama.cpp issue, discussion or benchmark mentions Xclipse | Unknown |
+| Adreno 740, OpenCL, upstream after the pin | Qwen3-4B Q4_0 | pp128 40 | 11.2 (after a fix; 1.8 for the four weeks before it) | [#34339](https://github.com/ggml-org/llama.cpp/pull/34339), 2026-12-11 | Upstream only; no CPU figure |
+| Adreno 840, OpenCL, upstream after the pin | Qwen3-4B Q4_K_M | 176 / no CPU figure | | [#34528](https://github.com/ggml-org/llama.cpp/pull/34528), 2026-12-17 | Upstream only |
 
-Read across sources: on Adreno 7xx/8xx, OpenCL reads the prompt about 2–3× faster (the 0.5B
-measurement and Qualcomm's 7B numbers agree on the order). Generation is the same or slower: 2.3× slower
-on the 8 Gen 2, and Qualcomm's 15 t/s for a 7B on the 8 Elite is about what the same phone's CPU
-reports. Generation is memory-bound, and the GPU and CPU share the same memory. With the KV cache
+Xclipse (Exynos in Galaxy S phones): no benchmark. One user reported Vulkan working on a Galaxy S24+
+(Xclipse 940) with "excellent" speed but so much more RAM that the phone swapped
+([#7351](https://github.com/ggml-org/llama.cpp/issues/7351), 2024-05, no numbers). Searches of
+llama.cpp's issues and pull requests and of the web on 2026-12-19 found nothing newer with numbers.
+LiteRT-LM's own GPU path fails to start on the S26's Xclipse 960
+([LiteRT-LM #2114](https://github.com/google-ai-edge/LiteRT-LM/issues/2114), open since 2026-04).
+
+Read across sources: OpenCL's prompt-reading gain on Adreno comes from one independent short
+benchmark (2.8× for a 0.5B model on the 8 Gen 2); Qualcomm's own numbers are high but have no CPU
+baseline, and the one independent end-to-end test with a long prompt (S22+, 1,180 tokens) was slower
+on the GPU. Generation is the same or slower: 2.3× slower on the 8 Gen 2, and Qualcomm's 15 t/s for a
+7B on the 8 Elite is within about 20% of a CPU figure from a different 8 Elite phone (OnePlus 13,
+build unknown). Generation is memory-bound, and the GPU and CPU share the same memory. With the KV cache
 from #631, reopened chats no longer re-read the transcript, so the prompt reading that GPUs speed up
 is mostly the new turn. Vulkan has no measured Android phone where it beats the CPU.
 
@@ -129,20 +139,30 @@ is mostly the new turn. Vulkan has no measured Android phone where it beats the 
 | Adreno 740 | SIGSEGV binding a null pipeline after the driver fails to link a shader | [#19746](https://github.com/ggml-org/llama.cpp/issues/19746) | Closed 2026-02 |
 | Mali-G715 (Pixel 10a) | Vulkan **hangs when the app is in the background or the screen is off** during a long prompt; ART then aborts the process | [#23359](https://github.com/ggml-org/llama.cpp/issues/23359) | Closed as not planned (stale), 2026-07 |
 | Mali-G925 (Dimensity 9400) | All-NaN logits for Qwen3.5 prompts | [#26921](https://github.com/ggml-org/llama.cpp/issues/26921) | Fixed 2026-08 (before `b12066`) |
-| Adreno X2 (Windows), OpenCL | A driver update made generation **7× slower** (26.8 → 3.6 t/s) with no error | [#31960](https://github.com/ggml-org/llama.cpp/issues/31960) | Open; laptop, but the same driver-family quirks apply to Adreno 850 |
+| Adreno X2 (Windows), OpenCL | A driver update made generation **7× slower** (26.8 → 3.6 t/s) with no error | [#31960](https://github.com/ggml-org/llama.cpp/issues/31960) | Upstream turned those quirks off by default on 2026-11-25 ([#33013](https://github.com/ggml-org/llama.cpp/pull/33013)). Laptop; that the same compiler family reaches Adreno 850 phones is our inference |
 | Adreno 6xx phones, OpenCL | "likely not supported due to the outdated driver and compiler" | [OPENCL.md at b12066](https://github.com/ggml-org/llama.cpp/blob/b12066/docs/backend/OPENCL.md) | Upstream's own statement |
 
-Two of these matter more than their count. Wrong output (Adreno 840) and silent slowdowns (driver
-updates) can't be caught by an init check or a crash marker: the user just gets garbage or a slower
+Two failure types matter most: wrong output (Adreno 840) and silent slowdowns (driver updates and
+upstream regressions) can't be caught by an init check or a crash marker: the user just gets garbage or a slower
 chat. And Locus generates in a foreground service, often with the screen off, which is the case that
-hangs Mali (#23359).
+hangs Mali (llama.cpp #23359).
+
+The OpenCL backend is also moving fast. Between the pin (2026-11-03) and 2026-12-19 upstream merged
+at least 60 commits touching the OpenCL backend, among them: a change that cut Adreno 740 generation about 6× for four weeks
+until its fix ([#34339](https://github.com/ggml-org/llama.cpp/pull/34339)); pinning the driver's
+threads to fast cores, which took Adreno 850 generation from 8.6 to 59.6 t/s for Llama 3.2 1B
+([#26437](https://github.com/ggml-org/llama.cpp/pull/26437), 2026-12-09, not in `b12066`); and a
+flash-attention fix for Adreno 7xx ([#34836](https://github.com/ggml-org/llama.cpp/pull/34836)).
+So numbers measured on the pin say little about upstream, and the reverse.
 
 #### Build and size cost
 
 - **Vulkan**: `ggml-vulkan`'s CMake needs `find_package(Vulkan COMPONENTS glslc)` and
   `find_package(SPIRV-Headers CONFIG)` ([CMakeLists at b12066](https://github.com/ggml-org/llama.cpp/blob/b12066/ggml/src/ggml-vulkan/CMakeLists.txt)).
-  NDK r29 has `glslc` (`shader-tools/`) and the C headers (`vulkan_core.h`), but not `vulkan.hpp` or
-  SPIRV-Headers (checked in the local NDK). That is two new pinned sources and two F-Droid srclibs.
+  NDK r29 has `glslc` (`shader-tools/`) and the C headers (`vulkan_core.h`), but not `vulkan.hpp`, and no
+  SPIRV-Headers CMake package: a copy of the headers sits only inside the NDK's shaderc sources
+  (`sources/third_party/shaderc/third_party/spirv-tools/external/spirv-headers`), not as the
+  `find_package(SPIRV-Headers CONFIG)` target ggml asks for (checked in the local NDK). That is two new pinned sources and two F-Droid srclibs.
   The shaders are compiled with the NDK's `glslc`, which is the exact variable #28635 points at.
 - **OpenCL**: needs Khronos's OpenCL headers and ICD loader (not in the NDK;
   [build.md § OpenCL/Android](https://github.com/ggml-org/llama.cpp/blob/b12066/docs/build.md#android-1)),
@@ -162,16 +182,17 @@ hangs Mali (#23359).
 | Conclusion | Confidence | Why |
 |---|---|---|
 | Vulkan is no faster than the CPU on phones and has open correctness bugs on current Adreno | High | Several independent reports 2024–2026, the maintainer's own comment, upstream's docs |
-| OpenCL reads prompts 2–3× faster on Adreno 7xx/8xx | Medium | Qualcomm's own numbers plus one independent 0.5B measurement; no same-phone 8 Elite CPU comparison |
+| OpenCL reads short prompts faster on Adreno 7xx/8xx | Low–medium | One independent 0.5B benchmark (2.8×) and Qualcomm's numbers without a CPU baseline; the only independent long-prompt test was slower on the GPU |
 | OpenCL generation is no faster, sometimes much slower | Medium | Two independent measurements (8 Gen 2, 8 Gen 1) and Qualcomm's 7B figure against a CPU figure of unknown build |
 | Xclipse behaviour | Unknown | No data at all |
 
 #### What would reopen it
 
-1. A same-phone `llama-bench` on the owner's phone and one Adreno 8xx, CPU against OpenCL, for the
+1. On a llama.cpp tag that has the December 2026 Adreno fixes above: a same-phone `llama-bench` on
+   the owner's phone and one Adreno 8xx, CPU against OpenCL, for the
    recommended GGUF models in their recommended quants, with a 1–2k token prompt, plus the first-load
    compile time. Offload only if both the time to first token and generation improve.
-2. #28635 and the Adreno 840 wrong-result bug fixed upstream, or a per-op self-test at load that
+2. llama.cpp #28635 and the Adreno 840 wrong-result bug fixed upstream, or a per-op self-test at load that
    compares a small `MUL_MAT` against the CPU and refuses the GPU when it differs.
 3. The owner's yes for the new pinned sources (Vulkan-Hpp and SPIRV-Headers, or the OpenCL headers and
    ICD loader) and the manifest entry.
