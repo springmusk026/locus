@@ -427,7 +427,7 @@ What was in progress on 2026-12-08 (haptics, plan progress in the Live Update, a
 13. [ ] **Approval card as one split button** (M; a BOM bump **needs the owner's yes**, or hand-built) ([20](research/2026-12-opportunities.md#features-and-design)).
 14. [x] **Privacy map** (S–M): what leaves the phone, per provider, connector and channel ([21](research/2026-12-opportunities.md#features-and-design)). *Shipped in 0.3.0: Settings → About & privacy → Where your data goes.*
 15. [ ] **TalkBack custom actions and turn headings** (M) ([22](research/2026-12-opportunities.md#features-and-design)).
-16. [ ] **APK size check and "which file?" in the release notes** (S) ([12–13](research/2026-12-opportunities.md#distribution-and-growth)).
+16. [x] **APK size check and "which file?" in the release notes** (S) ([12–13](research/2026-12-opportunities.md#distribution-and-growth)). *Done 2026-12-19: the release job stops above 28 MiB ([APK size](RELEASING.md#apk-size), `tools/apk_size.py`); one duplicate ggml CPU variant dropped ([CPU variants](design/llamacpp.md#cpu-variants)); release notes and README say which file. Asset names kept: F-Droid's recipe and older installs' update check match `-<abi>.apk`.*
 17. [ ] **Record and transcribe** (M; on-device Whisper **needs the owner's yes**) and **image generation with your key** (M), both as deferred tools ([30–31](research/2026-12-opportunities.md#features-and-design)).
 
 Needing the owner's yes before any work: screen reading through the assist screenshot, notification reading, Health Connect, Wear OS, a local server library, dynamic colour and expressive motion theming ([list](research/2026-12-opportunities.md#needs-the-owners-yes)).
