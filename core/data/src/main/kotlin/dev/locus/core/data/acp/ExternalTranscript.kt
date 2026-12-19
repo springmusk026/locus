@@ -9,6 +9,9 @@ import kotlinx.serialization.json.Json
 sealed interface ExternalItem {
     val key: String
 
+    /** Its text was shortened to keep the stored transcript small ([ExternalTranscriptCap]); null when it's whole. */
+    val shortened: ExternalShortened? get() = null
+
     /**
      * What the user sent: the text, and the files and pictures that went with it ([attachments]). [notSent]: it never
      * reached the agent ([ExternalChatState.unsent]), kept with the transcript so it still says so after a restart.
@@ -21,20 +24,27 @@ sealed interface ExternalItem {
         val at: Long,
         val attachments: List<ExternalAttachment> = emptyList(),
         val notSent: Boolean = false,
+        override val shortened: ExternalShortened? = null,
     ) : ExternalItem
 
     /** The agent's reply, Markdown, grown chunk by chunk, and the files and pictures it handed over ([files]). */
     @Serializable
     @SerialName("agent")
-    data class Agent(override val key: String, val text: String, val messageId: String? = null, val files: List<ExternalFile> = emptyList()) : ExternalItem
+    data class Agent(
+        override val key: String,
+        val text: String,
+        val messageId: String? = null,
+        val files: List<ExternalFile> = emptyList(),
+        override val shortened: ExternalShortened? = null,
+    ) : ExternalItem
 
     @Serializable
     @SerialName("thought")
-    data class Thought(override val key: String, val text: String) : ExternalItem
+    data class Thought(override val key: String, val text: String, override val shortened: ExternalShortened? = null) : ExternalItem
 
     @Serializable
     @SerialName("tool")
-    data class Tool(override val key: String, val call: AcpToolCall) : ExternalItem
+    data class Tool(override val key: String, val call: AcpToolCall, override val shortened: ExternalShortened? = null) : ExternalItem
 
     /** Something that happened to the session, in Locus's words ([Kind]); [detail] is the agent's or the system's text. */
     @Serializable
@@ -67,6 +77,13 @@ sealed interface ExternalItem {
         }
     }
 }
+
+/**
+ * How an item was shortened for storage ([ExternalTranscriptCap]): [file] names the full text's copy in the chat's
+ * own folder ([ExternalFullTexts]), null when it couldn't be kept.
+ */
+@Serializable
+data class ExternalShortened(val file: String? = null)
 
 /**
  * A file or picture sent with a message. [path]: a picture's copy in Locus's own storage (absolute), or a
@@ -183,7 +200,10 @@ data class ExternalTranscript(
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
         /** A stored transcript; an unreadable one (from a newer version) starts empty rather than failing. */
-        fun decode(text: String): ExternalTranscript = runCatching { JSON.decodeFromString(serializer(), text) }.getOrDefault(ExternalTranscript())
+        fun decode(text: String): ExternalTranscript = read(text) ?: ExternalTranscript()
+
+        /** A stored transcript, or null when it can't be read: whatever stores a transcript must never replace such a one. */
+        fun read(text: String): ExternalTranscript? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()
 
         /**
          * Whether stored [text] is a transcript the user never wrote in. One that can't be read (from a newer version)

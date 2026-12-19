@@ -67,11 +67,14 @@ internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
         ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, parts.agentName), Modifier.fillMaxWidth())
         is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, parts.agentName) }, Modifier.fillMaxWidth(), maxLines = 2)
         is ExternalRow.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), parts.changeActions)
-        is ExternalRow.User -> UserLine(row)
+        is ExternalRow.User -> UserLine(row, parts.extras.fullTexts)
         is ExternalRow.Reply -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) { ReplyLine(row, parts) }
-        is ExternalRow.Thought -> LiveThought(row.item, parts.live, inSteps = false)
+        is ExternalRow.Thought -> Column {
+            LiveThought(row.item, parts.live, inSteps = false)
+            ShortenedNote(row.item, parts.extras.fullTexts)
+        }
         is ExternalRow.Steps -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) {
-            ExternalSteps(row, parts.live, parts.extras.files, parts.extras.tools)
+            ExternalSteps(row, parts.live, parts.extras)
         }
         is ExternalRow.Notice -> NoticeLine(row.item)
         is ExternalRow.Queued -> QueuedLine(row, parts.agentName, parts.queue)
@@ -81,9 +84,10 @@ internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
 
 /** The normal chat's bubble, as in an imported archive: copy, no edit or fork (the agent keeps its own history). */
 @Composable
-private fun UserLine(row: ExternalRow.User) {
+private fun UserLine(row: ExternalRow.User, fullTexts: Map<String, java.io.File>) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         UserBubble(row.item.text, row.item.attachments.map { it.asPart() }, onEdit = {}, archive = true)
+        ShortenedNote(row.item, fullTexts)
         // It never reached the agent: the dock's banner offers Send again and Discard.
         if (row.notSent) Text(stringResource(R.string.external_not_sent), style = LocusType.chip, color = Locus.colors.critical)
     }
@@ -101,6 +105,7 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
                 row.text, reading = parts.readAloud.reading == row.key, onReadAloud = { parts.readAloud.toggle(row.key, row.text) },
                 report = ReplyRef(row.key, parts.reportModel, prompt = { externalPromptBefore(parts.rows, row.key) }),
             )
+            ShortenedNote(row.item, parts.extras.fullTexts)
         }
         ReplyFiles(row, parts.extras.files)
     }

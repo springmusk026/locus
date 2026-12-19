@@ -126,7 +126,7 @@ fun ExternalChatRoute(
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
             others = others,
             attachNotice = attachNotice,
-            files = files,
+            files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
             attachments = attachments,
             mentions = mentions,
             sessions = sessions,
@@ -236,6 +236,8 @@ internal fun ExternalChatScreen(
     /** False: a chat that needs a sign-in opens with its sheet closed, to show the banner (screenshots). */
     signInSheet: Boolean = true,
     files: Map<String, ExternalFileView> = emptyMap(),
+    /** The full text of items shortened for storage, by item key, while it's on the phone. */
+    fullTexts: Map<String, java.io.File> = emptyMap(),
     attachments: List<Part.Attachment> = emptyList(),
     mentions: ComposerMentions? = null,
     /** The earlier sessions sheet; null while closed. */
@@ -324,7 +326,7 @@ internal fun ExternalChatScreen(
         // A hardware keyboard's Esc is the stop button while the agent works (docs/design/adaptive-layout.md).
         modifier = Modifier.stopOnEscape(running = { shown.busy }, onStop = actions.onStop),
     ) { padding ->
-        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile))
+        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val queueRow = queueRowActions(edit, text, setText, actions.queue)
         val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)

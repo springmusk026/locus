@@ -2167,6 +2167,10 @@
     <string name="external_file_looking">正在查找文件…</string>
     <string name="external_tool_open_file">打开文件</string>
     <string name="external_terminal_truncated">较早的输出已被截断</string>
+    <string name="external_shortened">已缩短以节省空间</string>
+    <string name="external_shortened_not_kept">已缩短以节省空间。完整文本不在本机上。</string>
+    <string name="external_shortened_share">分享完整文本</string>
+    <string name="external_shortened_share_failed">无法分享完整文本。</string>
     <string name="external_terminal_running">正在运行</string>
     <string name="external_terminal_signal">已停止（%1$s）</string>
     <string name="external_terminal_exit">退出代码 %1$d</string>
