@@ -51,6 +51,7 @@ import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.KeyValueRow
+import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -67,6 +68,7 @@ import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxStatus
 import dev.locus.feature.workspace.R
+import dev.locus.feature.workspace.linux.MeteredQuestion
 import dev.locus.feature.workspace.linux.asString
 
 /**
@@ -124,6 +126,11 @@ fun LinuxPackagesRoute(
                 item(key = "controls", contentType = "controls") {
                     Controls(state, viewModel::setQuery, viewModel::showAll)
                 }
+                if (state.missing.packages.isNotEmpty()) {
+                    item(key = "missing", contentType = "missing") {
+                        MissingPackagesSection(state.missing, viewModel::reinstall, viewModel::reinstallAll, Modifier.padding(bottom = Spacing.sm))
+                    }
+                }
                 item(key = "updates", contentType = "updates") {
                     Updates(state, viewModel::checkUpgrades, onOpenTerminal, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
                 }
@@ -149,7 +156,7 @@ fun LinuxPackagesRoute(
                             modifier = Modifier.padding(horizontal = Spacing.lg).cardSegment(i, count),
                             expanded = expanded == p.name,
                             removing = state.uninstalling == p.name,
-                            removeEnabled = state.uninstalling == null,
+                            removeEnabled = !state.apkBusy,
                             onToggle = { expanded = if (expanded == p.name) null else p.name },
                             onRemove = { confirmRemove = p.name },
                         )
@@ -158,6 +165,11 @@ fun LinuxPackagesRoute(
             }
         }
     }
+
+    // Reinstall downloads: on a metered connection it asks first, then the install notice (docs/design/linux-setup.md).
+    MeteredQuestion(viewModel.metered)
+    val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
+    consent?.let { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
 
     confirmRemove?.let { name ->
         ConfirmSheet(
@@ -209,13 +221,13 @@ private fun Updates(state: LinuxPackagesUiState, onCheck: () -> Unit, onOpenTerm
             SupportingText(stringResource(R.string.workspace_packages_checking_updates))
         }
         state.upgradesError != null -> Banner(state.upgradesError.asString(), Tone.Caution, modifier, title = stringResource(R.string.workspace_packages_updates_error_title), actionsBelow = true) {
-            TextButton(onClick = onCheck) { Text(stringResource(R.string.workspace_packages_try_again)) }
+            TextButton(onClick = onCheck, enabled = !state.apkBusy) { Text(stringResource(R.string.workspace_packages_try_again)) }
         }
         // The button goes under the note when beside it the note would be a one-word column.
         upgrades == null -> SideOrBelow(modifier.fillMaxWidth(), main = {
             SupportingText(stringResource(R.string.workspace_packages_updates_note))
         }) {
-            OutlinedButton(onClick = onCheck, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_packages_check_updates)) }
+            OutlinedButton(onClick = onCheck, enabled = !state.apkBusy, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_packages_check_updates)) }
         }
         upgrades.isEmpty() -> SupportingText(stringResource(R.string.workspace_packages_up_to_date), modifier)
         else -> LocusCard(modifier) {
