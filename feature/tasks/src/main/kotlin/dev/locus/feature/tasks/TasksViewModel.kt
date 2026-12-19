@@ -11,6 +11,8 @@ import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.mailboxReadable
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.outbox.DeliveryStatus
+import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.data.tasks.KeepRuns
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.TaskRepository
@@ -57,10 +59,17 @@ import javax.inject.Inject
 
 /**
  * A task as its row shows it: the task, its Run now while that is waiting or running, a run an event
- * started while that is waiting or running, and the time of day it runs at (minutes after local midnight;
- * null for a task on a plain period or one events start).
+ * started while that is waiting or running, the time of day it runs at (minutes after local midnight;
+ * null for a task on a plain period or one events start), and where its results stand with the reach-me channels.
  */
-data class TaskItem(val task: ScheduledTask, val run: RunNowStatus? = null, val eventRun: RunNowStatus? = null, val timeOfDay: Int? = null) {
+data class TaskItem(
+    val task: ScheduledTask,
+    val run: RunNowStatus? = null,
+    val eventRun: RunNowStatus? = null,
+    val timeOfDay: Int? = null,
+    /** Its results the reach-me channels didn't take at first (the outbox); null when there are none to show. */
+    val delivery: DeliveryStatus? = null,
+) {
     val running: Boolean get() = run?.active == true
 
     /** Whatever run is under way, Run now first. */
@@ -86,6 +95,9 @@ sealed interface TaskEvent {
 
     /** A change didn't save. */
     data class Failed(val message: UiText) : TaskEvent
+
+    /** Retry of [title]'s undelivered results ended with [result]. */
+    data class DeliveryRetried(val title: String, val result: RetryResult) : TaskEvent
 
     /** A repeating reminder's next time was skipped: [next] is the time after it, null when the series ended. */
     data class ReminderSkipped(val next: Long?) : TaskEvent
@@ -450,6 +462,25 @@ class TasksViewModel @Inject constructor(
         events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull(), outcome.mismatches.firstOrNull()))
     }
 
+    /** Tasks whose Retry delivery is going: a second tap meanwhile does nothing. */
+    private val retrying = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /**
+     * Sends [id]'s results the reach-me channels didn't take, now; [eventFlow] says how it went. Null (nothing started)
+     * while a retry of [id] is still going.
+     */
+    fun retryDelivery(id: String): kotlinx.coroutines.Job? {
+        if (!retrying.add(id)) return null
+        return mutate(UiText.Res(R.string.tasks_failure_retry_delivery)) {
+            try {
+                val title = repository.tasks.first().firstOrNull { it.id == id }?.title.orEmpty()
+                events.send(TaskEvent.DeliveryRetried(title, repository.retryDelivery(id)))
+            } finally {
+                retrying.remove(id)
+            }
+        }
+    }
+
     /** Checks [id]'s trigger source now (after allowing calendar access, say). */
     fun checkNow(id: String) = mutate(UiText.Res(R.string.tasks_failure_check_source)) { repository.checkSoon(id, 0) }
 
@@ -483,11 +514,15 @@ class TasksViewModel @Inject constructor(
             flowOf(TasksUiState.Ready(emptyList()))
         } else {
             combine(
-                tasks.map { (task, at) ->
-                    val eventRuns = if (task.eventTriggered) repository.eventRuns(task.id) else flowOf(null)
-                    combine(repository.runNowStatus(task.id), eventRuns) { run, event -> TaskItem(task, run?.takeIf(RunNowStatus::active), event, at) }
-                },
-            ) { TasksUiState.Ready(it.toList()) }
+                combine(
+                    tasks.map { (task, at) ->
+                        val eventRuns = if (task.eventTriggered) repository.eventRuns(task.id) else flowOf(null)
+                        combine(repository.runNowStatus(task.id), eventRuns) { run, event -> TaskItem(task, run?.takeIf(RunNowStatus::active), event, at) }
+                    },
+                ) { it.toList() },
+                // A problem reading the outbox leaves the list as it is, without delivery states.
+                repository.deliveries().catch { emit(emptyMap()) },
+            ) { items, deliveries -> TasksUiState.Ready(items.map { it.copy(delivery = deliveries[it.task.id]) }) }
         }
 
     /** [localized]: show [failure] even for a refusal, whose own message is English for the model. */

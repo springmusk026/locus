@@ -68,6 +68,7 @@ class BackupManager @Inject constructor(
     private val databaseCheck = RestoredDatabaseCheck()
     private val restoredProposals = RestoredProposals()
     private val restoredTriggers = RestoredTriggers()
+    private val restoredOutbox = RestoredOutbox()
 
     /** A verified backup waiting for the user to confirm; the vault stays in memory only. */
     private var verified: ExtractedBackup? = null
@@ -269,6 +270,8 @@ class BackupManager @Inject constructor(
                 restoredProposals.retire(File(pending.staged, BackupArchive.DATABASE_ENTRY))
                 // Likewise its trigger cursors: events handled since the backup was made mustn't start runs again.
                 restoredTriggers.restart(File(pending.staged, BackupArchive.DATABASE_ENTRY), System.currentTimeMillis())
+                // And its reach-me outbox: results waiting on the phone the backup came from aren't sent from this one.
+                restoredOutbox.clear(File(pending.staged, BackupArchive.DATABASE_ENTRY))
                 // The backup's permissions and connector approvals were sealed with the key of the
                 // phone it came from; seal them with this phone's, or they'd be reset at the next start.
                 integrity.sealRestored(File(pending.staged, BackupArchive.SETTINGS_ENTRY), File(pending.staged, BackupArchive.AGENT_HOME))

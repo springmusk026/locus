@@ -24,7 +24,7 @@ class ScheduledRunAfterRecordTest {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Weather", "Will it rain?", 60, true, 0, null, null, null, notifyMode = TaskNotify.ALWAYS.name))
         g.script(ScriptedProvider.text("Rain after 3 pm."))
-        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets)
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
         var notified = 0
 
         val result = run.run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ ->

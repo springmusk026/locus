@@ -99,6 +99,8 @@ However it ends, the chat's run state stops saying it's a scheduled run's (`RunS
 widget, waiting chats and the chat itself treat it as the user's chat again (#341).
 Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and over its last result.
 
+**Reach-me channels.** The result goes to them through `TaskRepository.deliver`: every channel at once, as before, and a channel that fails gets it again later from the outbox, with backoff, a digest when results bunch up and the task's quiet hours honoured; Tasks shows "Not delivered · Retry" meanwhile ([reach-me-channels.md, "Outbox"](reach-me-channels.md#outbox)).
+
 ### Following a run
 
 - **The notification opens the run's chat.** `TaskWorker` wraps the app's own launcher intent

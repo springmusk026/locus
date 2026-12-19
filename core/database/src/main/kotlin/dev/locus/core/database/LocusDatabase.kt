@@ -9,8 +9,8 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [ConversationEntity::class, MessageEntity::class, MessageFtsEntity::class, AuditEntity::class, AuditFtsEntity::class, ScheduledTaskEntity::class, UsageEventEntity::class, FileChangeEntity::class, TaskRunEntity::class, ProjectEntity::class, TriggerEventEntity::class, ProposalEntity::class, ExternalAgentChatEntity::class],
-    version = 26,
+    entities = [ConversationEntity::class, MessageEntity::class, MessageFtsEntity::class, AuditEntity::class, AuditFtsEntity::class, ScheduledTaskEntity::class, UsageEventEntity::class, FileChangeEntity::class, TaskRunEntity::class, ProjectEntity::class, TriggerEventEntity::class, ProposalEntity::class, ExternalAgentChatEntity::class, ReachMeOutboxEntity::class],
+    version = 27,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7, spec = BranchesMigration::class), AutoMigration(from = 7, to = 8, spec = SearchMigration::class), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19), AutoMigration(from = 19, to = 20, spec = NeedsYouMigration::class), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24)],
 )
 // Room wants one abstract getter per DAO: the count follows the tables, not the class's responsibilities.
@@ -28,6 +28,7 @@ abstract class LocusDatabase : RoomDatabase() {
     abstract fun triggerEventDao(): TriggerEventDao
     abstract fun proposalDao(): ProposalDao
     abstract fun externalAgentChatDao(): ExternalAgentChatDao
+    abstract fun reachMeOutboxDao(): ReachMeOutboxDao
 }
 
 /**
@@ -121,6 +122,30 @@ object QuietRunsMigration : Migration(QUIET_RUNS_FROM, QUIET_RUNS_TO) {
 
 private const val QUIET_RUNS_FROM = 25
 private const val QUIET_RUNS_TO = 26
+
+/**
+ * v27 adds the reach-me outbox (docs/design/reach-me-channels.md, "Outbox"): the `reach_me_outbox` table and its two
+ * indices. A new table only, so AutoMigration would do; a manual one like [QuietRunsMigration] keeps the statements in
+ * one place, where the migration test runs them too. Nothing existing changes. Registered in [DatabaseModule].
+ */
+object ReachMeOutboxMigration : Migration(OUTBOX_FROM, OUTBOX_TO) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        STATEMENTS.forEach(connection::execSQL)
+    }
+
+    /** What the migration runs, in order; the tests run the same statements. */
+    val STATEMENTS = listOf(
+        "CREATE TABLE IF NOT EXISTS `reach_me_outbox` (`id` TEXT NOT NULL, `taskId` TEXT NOT NULL, `conversationId` TEXT NOT NULL, " +
+            "`channel` TEXT NOT NULL, `title` TEXT, `body` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `expiresAt` INTEGER NOT NULL, " +
+            "`attempts` INTEGER NOT NULL, `nextAttemptAt` INTEGER NOT NULL, `state` TEXT NOT NULL, `lastError` TEXT, " +
+            "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "CREATE INDEX IF NOT EXISTS `index_reach_me_outbox_taskId` ON `reach_me_outbox` (`taskId`)",
+        "CREATE INDEX IF NOT EXISTS `index_reach_me_outbox_state_nextAttemptAt` ON `reach_me_outbox` (`state`, `nextAttemptAt`)",
+    )
+}
+
+private const val OUTBOX_FROM = 26
+private const val OUTBOX_TO = 27
 
 /**
  * v20 adds Needs you (docs/design/needs-you.md): the `proposals` table and `scheduled_tasks.lastSeenRunAt`. Every

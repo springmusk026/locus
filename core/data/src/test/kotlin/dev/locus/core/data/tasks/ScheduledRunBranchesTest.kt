@@ -83,7 +83,7 @@ class ScheduledRunBranchesTest {
     private suspend fun TestScope.fixture(
         mode: TaskNotify = TaskNotify.ALWAYS,
         vararg script: String,
-        build: (TestGraph) -> ScheduledRun = { g -> ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets, proposals = g.proposals) },
+        build: (TestGraph) -> ScheduledRun = { g -> ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, proposals = g.proposals) },
     ): Fixture {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, null, null, null, notifyMode = mode.name))
@@ -190,7 +190,7 @@ class ScheduledRunBranchesTest {
                 browserPages = g.browserPages,
                 externalChats = g.database.externalAgentChatDao,
             )
-            ScheduledRun(g.tasks, conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets)
+            ScheduledRun(g.tasks, conversations, g.settingsRepository, g.runner, g.secrets)
         })
         val e = assertFailsWith<IllegalStateException> { f.go() }
         assertEquals("cannot name", e.message)
@@ -294,7 +294,7 @@ class ScheduledRunBranchesTest {
             val failing = object : ProposalDao by g.database.proposalDao {
                 override fun observeOpen() = flow<List<dev.locus.core.database.ProposalEntity>> { throw IllegalStateException("cannot read proposals") }
             }
-            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets, proposals = ProposalRepository(failing, { g.proposalClock }, { "id" }))
+            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, proposals = ProposalRepository(failing, { g.proposalClock }, { "id" }))
         })
         f.go()
         assertEquals(1, f.notified.size)
@@ -305,7 +305,7 @@ class ScheduledRunBranchesTest {
     @Test
     fun `a run without a proposals repository is quiet on no news`() = runTest {
         val f = fixture(TaskNotify.NEWS, ScriptedProvider.text("Same as before.\nNO_NEWS"), build = { g ->
-            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets)
+            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
         })
         f.go()
         assertTrue(f.notified.isEmpty())
@@ -380,7 +380,7 @@ class ScheduledRunBranchesTest {
     @Test
     fun `a failure preparing the event fails the run, tells the event and the user and frees the task`() = runTest {
         val f = fixture(TaskNotify.PROBLEMS, build = { g ->
-            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, SecretStore(failingStore()))
+            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, SecretStore(failingStore()))
         })
         f.event()
         assertEquals(ScheduledRun.Result.FAILED, f.go(eventId = "e1"))

@@ -23,7 +23,17 @@ object ReachMe {
     /** One channel's result; [error] is null when it was delivered. Errors never contain the channel's secret. */
     data class Outcome(val channel: String, val error: String?)
 
-    /** Sends to every configured channel; an empty list means none is set up. */
+    /** The channel names [Outcome.channel] uses; the outbox stores these, never a channel's credentials. */
+    const val NTFY = "ntfy"
+    const val TELEGRAM = "Telegram"
+    const val GOTIFY = "Gotify"
+    const val MATRIX = "Matrix"
+    const val WEBHOOK = "Webhook"
+
+    /**
+     * Sends to every configured channel; an empty list means none is set up. [only] limits it to those channel names
+     * (the outbox retrying one channel); null sends to all of them.
+     */
     suspend fun send(
         http: HttpClient,
         secrets: SecretResolver,
@@ -33,26 +43,39 @@ object ReachMe {
         click: String? = null,
         pause: suspend (Long) -> Unit = Telegram.realPause,
         now: () -> Long = System::currentTimeMillis,
+        only: Set<String>? = null,
     ): List<Outcome> {
         val outcomes = mutableListOf<Outcome>()
-        secrets.resolve(Integrations.ntfy.secret)?.let(Ntfy::parse)?.let { target ->
-            outcomes += attempt("ntfy", listOfNotNull(target.url, target.token)) { Ntfy.publish(http, target, title, message, priority, click) }
-        }
-        secrets.resolve(Integrations.telegram.secret)?.let(Telegram::parse)?.let { target ->
-            outcomes += attempt("Telegram", listOf(target.token)) {
-                Telegram.send(http, target, title, message, silent = priority != null && priority <= 2, click = click, pause = pause)
+        fun wanted(channel: String) = only == null || channel in only
+        val silent = priority != null && priority <= 2
+        if (wanted(NTFY)) {
+            secrets.resolve(Integrations.ntfy.secret)?.let(Ntfy::parse)?.let { target ->
+                outcomes += attempt(NTFY, listOfNotNull(target.url, target.token)) { Ntfy.publish(http, target, title, message, priority, click) }
             }
         }
-        secrets.resolve(Integrations.gotify.secret)?.let(Gotify::parse)?.let { target ->
-            outcomes += attempt("Gotify", listOf(target.url, target.token)) { Gotify.publish(http, target, title, message, priority, click) }
-        }
-        secrets.resolve(Integrations.matrix.secret)?.let(Matrix::parse)?.let { target ->
-            outcomes += attempt("Matrix", listOf(target.url, target.token, target.roomId)) {
-                Matrix.send(http, target, title, message, silent = priority != null && priority <= 2, click = click, pause = pause)
+        if (wanted(TELEGRAM)) {
+            secrets.resolve(Integrations.telegram.secret)?.let(Telegram::parse)?.let { target ->
+                outcomes += attempt(TELEGRAM, listOf(target.token)) {
+                    Telegram.send(http, target, title, message, silent = silent, click = click, pause = pause)
+                }
             }
         }
-        secrets.resolve(Integrations.webhook.secret)?.let(Webhook::parse)?.let { target ->
-            outcomes += attempt("Webhook", listOfNotNull(target.url, target.secret)) { Webhook.send(http, target, title, message, priority, click, now) }
+        if (wanted(GOTIFY)) {
+            secrets.resolve(Integrations.gotify.secret)?.let(Gotify::parse)?.let { target ->
+                outcomes += attempt(GOTIFY, listOf(target.url, target.token)) { Gotify.publish(http, target, title, message, priority, click) }
+            }
+        }
+        if (wanted(MATRIX)) {
+            secrets.resolve(Integrations.matrix.secret)?.let(Matrix::parse)?.let { target ->
+                outcomes += attempt(MATRIX, listOf(target.url, target.token, target.roomId)) {
+                    Matrix.send(http, target, title, message, silent = silent, click = click, pause = pause)
+                }
+            }
+        }
+        if (wanted(WEBHOOK)) {
+            secrets.resolve(Integrations.webhook.secret)?.let(Webhook::parse)?.let { target ->
+                outcomes += attempt(WEBHOOK, listOfNotNull(target.url, target.secret)) { Webhook.send(http, target, title, message, priority, click, now) }
+            }
         }
         return outcomes
     }
