@@ -1,5 +1,7 @@
 package dev.locus.feature.tasks
 
+import android.content.Context
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.data.outbox.DeliveryState
 import dev.locus.core.data.outbox.DeliveryStatus
+import dev.locus.core.data.outbox.OutboxError
 import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -30,6 +33,8 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.onContainer
+import java.time.Instant
+import java.time.ZoneId
 
 /*
  * A task's results that didn't reach the user's reach-me channels at first (docs/design/reach-me-channels.md,
@@ -75,10 +80,30 @@ internal fun deliveryTone(state: DeliveryState): Tone = when (state) {
     DeliveryState.DELIVERED -> Tone.Live
 }
 
+/** A row's error: Locus's own ([OutboxError]) in the app's language; a channel's words as they came. */
+internal fun deliveryErrorText(error: String): UiText = when (OutboxError.of(error)) {
+    OutboxError.CHANNEL_REMOVED -> UiText.Res(R.string.tasks_delivery_error_channel_removed)
+    OutboxError.SEND_FAILED -> UiText.Res(R.string.tasks_delivery_error_send_failed)
+    null -> UiText.Plain(error)
+}
+
+/**
+ * How the retry time at [at] is formatted ([DateUtils] flags): the time alone today, with the weekday on another day
+ * ("Tue 09:00"), as the sheet's next runs are.
+ */
+internal fun retryTimeFlags(at: Long, now: Long, zone: ZoneId): Int {
+    val sameDay = Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return DateUtils.FORMAT_SHOW_TIME or if (sameDay) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+}
+
+/** [at] as the delivery line and box say it, in the phone's 12- or 24-hour format ([retryTimeFlags]). */
+internal fun retryTimeText(context: Context, at: Long, now: Long, zone: ZoneId): String =
+    DateUtils.formatDateTime(context, at, retryTimeFlags(at, now, zone))
+
 /** The message after Retry, and its tone. */
 internal fun deliveryRetryMessage(event: TaskEvent.DeliveryRetried): Pair<UiText, Tone> = when (val result = event.result) {
     RetryResult.Delivered -> UiText.Res(R.string.tasks_delivery_retry_delivered, event.title) to Tone.Live
-    is RetryResult.Failed -> UiText.Res(R.string.tasks_delivery_retry_failed, result.error) to Tone.Critical
+    is RetryResult.Failed -> UiText.Res(R.string.tasks_delivery_retry_failed, deliveryErrorText(result.error)) to Tone.Critical
     RetryResult.Offline -> UiText.Res(R.string.tasks_delivery_retry_offline) to Tone.Neutral
     RetryResult.Nothing -> UiText.Res(R.string.tasks_delivery_retry_nothing) to Tone.Neutral
 }
@@ -126,7 +151,9 @@ internal fun DeliveryBlock(status: DeliveryStatus, at: String?, onRetry: () -> U
             color = if (tone == Tone.Brand || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else tone.onContainer(),
         )
         if (status.state == DeliveryState.QUEUED && at != null) SupportingText(stringResource(R.string.tasks_delivery_next, at))
-        status.lastError?.takeIf { it.isNotBlank() && status.state != DeliveryState.DELIVERED }?.let { SupportingText(it, maxLines = 3) }
+        status.lastError?.takeIf { it.isNotBlank() && status.state != DeliveryState.DELIVERED }?.let {
+            SupportingText(deliveryErrorText(it).asString(), maxLines = 3)
+        }
         if (status.state != DeliveryState.DELIVERED) {
             val sending = status.state == DeliveryState.SENDING
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

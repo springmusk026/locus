@@ -444,10 +444,23 @@ class TasksViewModel @Inject constructor(
         events.send(TaskEvent.TestSent(title, outcome.decision, outcome.unmatched.firstOrNull(), outcome.mismatches.firstOrNull()))
     }
 
-    /** Sends [id]'s results the reach-me channels didn't take, now; [eventFlow] says how it went. */
-    fun retryDelivery(id: String) = mutate(UiText.Res(R.string.tasks_failure_retry_delivery)) {
-        val title = repository.tasks.first().firstOrNull { it.id == id }?.title.orEmpty()
-        events.send(TaskEvent.DeliveryRetried(title, repository.retryDelivery(id)))
+    /** Tasks whose Retry delivery is going: a second tap meanwhile does nothing. */
+    private val retrying = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /**
+     * Sends [id]'s results the reach-me channels didn't take, now; [eventFlow] says how it went. Null (nothing started)
+     * while a retry of [id] is still going.
+     */
+    fun retryDelivery(id: String): kotlinx.coroutines.Job? {
+        if (!retrying.add(id)) return null
+        return mutate(UiText.Res(R.string.tasks_failure_retry_delivery)) {
+            try {
+                val title = repository.tasks.first().firstOrNull { it.id == id }?.title.orEmpty()
+                events.send(TaskEvent.DeliveryRetried(title, repository.retryDelivery(id)))
+            } finally {
+                retrying.remove(id)
+            }
+        }
     }
 
     /** Checks [id]'s trigger source now (after allowing calendar access, say). */

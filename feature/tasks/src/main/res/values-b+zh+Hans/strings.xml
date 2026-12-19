@@ -368,4 +368,6 @@
     <string name="tasks_delivery_retry_offline">你目前处于离线状态。恢复联网后会自动发送。</string>
     <string name="tasks_delivery_retry_nothing">没有待发送的内容。</string>
     <string name="tasks_failure_retry_delivery">无法重试推送。</string>
+    <string name="tasks_delivery_error_channel_removed">该渠道已从“设置 → 集成”中移除。</string>
+    <string name="tasks_delivery_error_send_failed">Locus 无法读取该渠道的设置。</string>
 </resources>

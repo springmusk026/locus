@@ -397,25 +397,53 @@ class TasksViewModelTest {
 
             // Offline: nothing is sent, the outbox waits for the network.
             g.online = false
-            vm.retryDelivery(id).join()
+            vm.retryDelivery(id)!!.join()
             advanceUntilIdle()
             assertEquals(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Offline), events.last())
 
             // Online, ntfy still refusing: it says why.
             g.online = true
             ok = false
-            vm.retryDelivery(id).join()
+            vm.retryDelivery(id)!!.join()
             advanceUntilIdle()
             val failed = events.last() as TaskEvent.DeliveryRetried
             assertIs<dev.locus.core.data.outbox.RetryResult.Failed>(failed.result)
             assertEquals(Tone.Critical, deliveryRetryMessage(failed).second)
 
             ok = true
-            vm.retryDelivery(id).join()
+            vm.retryDelivery(id)!!.join()
             advanceUntilIdle()
             assertEquals(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Delivered), events.last())
             assertEquals(dev.locus.core.data.outbox.DeliveryState.DELIVERED, ready(vm).tasks.single().delivery?.state)
             assertEquals(3, events.size)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a second tap on Retry while one is going sends nothing more`() = runTest {
+        try {
+            val g = graph()
+            val id = g.undelivered { true }
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            ready(vm)
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+            val sends = { g.requests.count { it.url.host == "ntfy.example" } }
+            val before = sends()
+
+            val first = vm.retryDelivery(id)
+            assertNull(vm.retryDelivery(id), "a retry is going")
+            first!!.join()
+            advanceUntilIdle()
+            assertEquals(before + 1, sends())
+            assertEquals(listOf<TaskEvent>(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Delivered)), events)
+            // Once it ended, Retry works again (nothing is left to send).
+            vm.retryDelivery(id)!!.join()
+            advanceUntilIdle()
+            assertEquals(TaskEvent.DeliveryRetried("Weather", dev.locus.core.data.outbox.RetryResult.Nothing), events.last())
         } finally {
             host.clear()
         }

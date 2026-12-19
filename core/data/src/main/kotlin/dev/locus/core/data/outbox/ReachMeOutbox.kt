@@ -14,10 +14,12 @@ import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.TaskTrigger
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -57,7 +59,7 @@ class ReachMeOutbox(
         http: HttpClient,
         secrets: SecretResolver,
         vault: SecretStore,
-    ) : this(dao, tasks, http, secrets, vault::valuesForScrubbing, WorkManagerOutboxWork(context), online = { validatedNetwork(context) })
+    ) : this(dao, tasks, http, secrets, vault::valuesForScrubbing, WorkManagerOutboxWork(context), online = { onInternet(context) })
 
     private val lock = Mutex()
 
@@ -101,8 +103,12 @@ class ReachMeOutbox(
             )
         }
         lock.withLock {
-            dao.insert(rows)
-            scheduleNext()
+            prune(now)
+            // Checked under the lock [forget] takes: a task deleted while its result was out gets no rows after its delete.
+            if (tasks.get(taskId) != null) {
+                dao.insert(rows)
+                scheduleNext()
+            }
         }
     }
 
@@ -113,7 +119,7 @@ class ReachMeOutbox(
      */
     suspend fun flush(): Long? = lock.withLock {
         val now = clock()
-        dao.prune(now - OutboxPolicy.KEEP_DELIVERED_MS, now - OutboxPolicy.KEEP_GAVE_UP_MS)
+        prune(now)
         val (spent, live) = dao.due(now, now - OutboxPolicy.STALE_SENDING_MS).partition { OutboxPolicy.spent(it, now) }
         if (spent.isNotEmpty()) dao.update(spent.map { it.copy(state = ReachMeOutboxEntity.GAVE_UP, updatedAt = now) })
         val quietUntil = live.map { it.taskId }.distinct().associateWith { id ->
@@ -123,51 +129,65 @@ class ReachMeOutbox(
         if (held.isNotEmpty()) {
             dao.update(held.map { it.copy(state = ReachMeOutboxEntity.QUEUED, nextAttemptAt = quietUntil.getValue(it.taskId)!!, updatedAt = now) })
         }
-        ready.groupBy { it.channel }.forEach { (channel, rows) -> send(channel, rows) }
-        scheduleNext()
+        // Once a row is marked sending, the send, its outcome and the next run are seen through even if the worker is
+        // stopped: a row left sending would wait for the stale bound. (Each send's own schedule replaces this worker.)
+        withContext(NonCancellable) {
+            ready.groupBy { it.channel }.forEach { (channel, rows) -> send(channel, rows) }
+            scheduleNext()
+        }
     }
 
     /**
      * Sends [taskId]'s waiting and given-up results now, whatever its quiet hours (the user asked), each with a new
-     * day and a full set of tries. Offline, they're queued for when the network is back instead.
+     * day and a full set of tries; a send a dead process left (stale, shown as waiting) is taken too. Offline, they're
+     * queued for when the network is back instead.
      */
     suspend fun retryNow(taskId: String): RetryResult = lock.withLock {
         val now = clock()
+        prune(now)
         val rows = dao.forTask(taskId)
-            .filter { it.state == ReachMeOutboxEntity.QUEUED || it.state == ReachMeOutboxEntity.GAVE_UP }
+            .filter { it.state == ReachMeOutboxEntity.QUEUED || it.state == ReachMeOutboxEntity.GAVE_UP || staleSending(it, now) }
             .map { it.copy(attempts = 0, expiresAt = maxOf(it.expiresAt, now + OutboxPolicy.MAX_AGE_MS)) }
-        val result = when {
-            rows.isEmpty() -> RetryResult.Nothing
-            !online() -> {
-                dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.QUEUED, nextAttemptAt = now, updatedAt = now) })
-                RetryResult.Offline
+        // The screen that asked may go away mid-send (its scope cancelled): what was started is finished and scheduled.
+        withContext(NonCancellable) {
+            val result = when {
+                rows.isEmpty() -> RetryResult.Nothing
+                !online() -> {
+                    dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.QUEUED, nextAttemptAt = now, updatedAt = now) })
+                    RetryResult.Offline
+                }
+                else -> {
+                    val failed = rows.groupBy { it.channel }.flatMap { (channel, group) -> send(channel, group) }
+                        .filter { it.state != ReachMeOutboxEntity.DELIVERED }
+                    if (failed.isEmpty()) RetryResult.Delivered else RetryResult.Failed(failed.firstNotNullOfOrNull { it.lastError }.orEmpty())
+                }
             }
-            else -> {
-                val failed = rows.groupBy { it.channel }.flatMap { (channel, group) -> send(channel, group) }
-                    .filter { it.state != ReachMeOutboxEntity.DELIVERED }
-                if (failed.isEmpty()) RetryResult.Delivered else RetryResult.Failed(failed.firstNotNullOfOrNull { it.lastError }.orEmpty())
-            }
+            scheduleNext()
+            result
         }
-        scheduleNext()
-        result
     }
 
     /** Each task's delivery as Tasks shows it ([DeliveryStatus]), as the outbox changes. */
     fun statuses(): Flow<Map<String, DeliveryStatus>> = dao.observeAll().map { deliveryStatuses(it, clock()) }
 
-    /** Drops [taskId]'s rows: the task was deleted. */
+    /** Drops [taskId]'s rows: the task was deleted. Under the lock, so a result being queued meanwhile sees it gone. */
     suspend fun forget(taskId: String) {
         lock.withLock { dao.deleteForTask(taskId) }
     }
 
-    /** Sends [rows] to [channel] as one message, marked as sending meanwhile; returns them as they ended. */
+    /**
+     * Sends [rows] to [channel] as one message, marked as sending meanwhile; returns them as they ended. A run is
+     * scheduled for when they'd go stale before they're marked, so if this process dies mid-send they're sent again.
+     */
     private suspend fun send(channel: String, rows: List<ReachMeOutboxEntity>): List<ReachMeOutboxEntity> {
-        dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.SENDING, updatedAt = clock()) })
+        val now = clock()
+        work.schedule(now + OutboxPolicy.STALE_SENDING_MS)
+        dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.SENDING, updatedAt = now) })
         val message = OutboxDigest.of(rows)
         val outcome = try {
             ReachMe.send(http, secrets, message.title, message.body, only = setOf(channel)).firstOrNull { it.channel == channel }
         } catch (e: CancellationException) {
-            // Left as sending: the next run finds it stale and sends it again.
+            // Only outside NonCancellable (never from flush or retryNow): left as sending, the run scheduled above sends it.
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
             ReachMe.Outcome(channel, OutboxPolicy.SEND_FAILED)
@@ -175,8 +195,17 @@ class ReachMeOutbox(
         return OutboxPolicy.settle(rows, outcome, clock()).also { dao.update(it) }
     }
 
-    /** Schedules the worker for the next row due, under [lock]; returns when that is. */
-    private suspend fun scheduleNext(): Long? = dao.nextDue(OutboxPolicy.STALE_SENDING_MS)?.also(work::schedule)
+    /** Deletes delivered rows after a day and given-up ones after a week. */
+    private suspend fun prune(now: Long) {
+        dao.prune(now - OutboxPolicy.KEEP_DELIVERED_MS, now - OutboxPolicy.KEEP_GAVE_UP_MS)
+    }
+
+    /** Schedules the worker for the next row due, or cancels it when none waits, under [lock]; returns when that is. */
+    private suspend fun scheduleNext(): Long? {
+        val next = dao.nextDue(OutboxPolicy.STALE_SENDING_MS)
+        if (next != null) work.schedule(next) else work.cancel()
+        return next
+    }
 
     private companion object {
         const val TAG = "ReachMeOutbox"

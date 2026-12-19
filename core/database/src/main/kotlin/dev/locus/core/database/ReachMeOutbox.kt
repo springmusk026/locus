@@ -56,18 +56,15 @@ interface ReachMeOutboxDao {
     @Update
     suspend fun update(rows: List<ReachMeOutboxEntity>)
 
-    /** Queued rows due by [now], and sending rows last touched before [staleBefore] (the process died mid-send); oldest first. */
-    @Query(
-        "SELECT * FROM reach_me_outbox WHERE (state = 'QUEUED' AND nextAttemptAt <= :now) " +
-            "OR (state = 'SENDING' AND updatedAt < :staleBefore) ORDER BY createdAt, id",
-    )
+    /** Queued rows due by [now], and sending rows last touched at or before [staleBefore] (the process died mid-send); oldest first. */
+    @Query(OUTBOX_DUE)
     suspend fun due(now: Long, staleBefore: Long): List<ReachMeOutboxEntity>
 
-    /** When the next queued row is due, or a sending one goes stale ([staleAfter] after it was touched); null when none waits. */
-    @Query(
-        "SELECT MIN(CASE WHEN state = 'QUEUED' THEN nextAttemptAt ELSE updatedAt + :staleAfter END) FROM reach_me_outbox " +
-            "WHERE state IN ('QUEUED', 'SENDING')",
-    )
+    /**
+     * When the next queued row is due, or a sending one goes stale ([staleAfter] after it was touched, the moment [due]
+     * takes it); null when none waits.
+     */
+    @Query(OUTBOX_NEXT_DUE)
     suspend fun nextDue(staleAfter: Long): Long?
 
     /** [taskId]'s rows, oldest first. */
@@ -82,16 +79,25 @@ interface ReachMeOutboxDao {
     suspend fun deleteForTask(taskId: String)
 
     /** Deletes delivered rows last changed before [deliveredBefore] and given-up ones before [gaveUpBefore]. */
-    @Query(
-        "DELETE FROM reach_me_outbox WHERE (state = 'DELIVERED' AND updatedAt < :deliveredBefore) " +
-            "OR (state = 'GAVE_UP' AND updatedAt < :gaveUpBefore)",
-    )
+    @Query(OUTBOX_PRUNE)
     suspend fun prune(deliveredBefore: Long, gaveUpBefore: Long): Int
 
     /** The task whose run chat [conversationId] is: the chat's own link, else the task that ran (or is running) in it. */
     @Query(TASK_FOR_CHAT)
     suspend fun taskForChat(conversationId: String): String?
 }
+
+/** [ReachMeOutboxDao.due]'s query; `ReachMeOutboxSqlTest` runs it on a real SQLite. */
+const val OUTBOX_DUE = "SELECT * FROM reach_me_outbox WHERE (state = 'QUEUED' AND nextAttemptAt <= :now) " +
+    "OR (state = 'SENDING' AND updatedAt <= :staleBefore) ORDER BY createdAt, id"
+
+/** [ReachMeOutboxDao.nextDue]'s query. */
+const val OUTBOX_NEXT_DUE = "SELECT MIN(CASE WHEN state = 'QUEUED' THEN nextAttemptAt ELSE updatedAt + :staleAfter END) FROM reach_me_outbox " +
+    "WHERE state IN ('QUEUED', 'SENDING')"
+
+/** [ReachMeOutboxDao.prune]'s query. */
+const val OUTBOX_PRUNE = "DELETE FROM reach_me_outbox WHERE (state = 'DELIVERED' AND updatedAt < :deliveredBefore) " +
+    "OR (state = 'GAVE_UP' AND updatedAt < :gaveUpBefore)"
 
 /** [ReachMeOutboxDao.taskForChat]'s query. */
 const val TASK_FOR_CHAT = "SELECT COALESCE((SELECT runOfTaskId FROM conversations WHERE id = :conversationId), " +

@@ -34,9 +34,9 @@ class OutboxDigestTest {
         val many = OutboxDigest.of((1..20).map { row("r$it", "Task $it", long, it.toLong()) })
         assertTrue(many.body.length <= OutboxDigest.BODY_CHARS, "${many.body.length}")
         assertEquals("Locus: 20 results", many.title)
-        val shown = Regex("""\*\*Task \d+\*\*""").findAll(many.body).count()
-        assertTrue(shown in 2..19, "$shown")
-        assertTrue(many.body.endsWith("…and ${20 - shown} more in Locus"), many.body.takeLast(80))
+        // Five 611–613-character items fit under 3,500 with the "more" line; a sixth wouldn't.
+        assertEquals(5, Regex("""\*\*Task \d+\*\*""").findAll(many.body).count())
+        assertTrue(many.body.endsWith("…and 15 more in Locus"), many.body.takeLast(80))
         assertTrue(many.body.startsWith("**Task 1**"))
     }
 }

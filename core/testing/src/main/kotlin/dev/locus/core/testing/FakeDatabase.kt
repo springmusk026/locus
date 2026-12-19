@@ -630,7 +630,7 @@ class FakeDatabase {
         }
         override suspend fun due(now: Long, staleBefore: Long) = oldestFirst(
             tables.value.outbox.values.filter {
-                (it.state == ReachMeOutboxEntity.QUEUED && it.nextAttemptAt <= now) || (it.state == ReachMeOutboxEntity.SENDING && it.updatedAt < staleBefore)
+                (it.state == ReachMeOutboxEntity.QUEUED && it.nextAttemptAt <= now) || (it.state == ReachMeOutboxEntity.SENDING && it.updatedAt <= staleBefore)
             },
         )
         override suspend fun nextDue(staleAfter: Long) = tables.value.outbox.values.mapNotNull {

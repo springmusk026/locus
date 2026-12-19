@@ -22,8 +22,10 @@ class OutboxPolicyTest {
     )
 
     @Test
-    fun `the wait starts at a minute, doubles, and stops at two hours`() {
+    fun `the wait starts at a minute, doubles, and is capped at two hours`() {
         assertEquals(listOf(1L, 2, 4, 8, 16, 32, 64, 120, 120).map { it * minute }, (1..9).map(OutboxPolicy::backoff))
+        // Within the eight tries a row gets, the seven waits top out at 64 minutes: the cap is never reached there.
+        assertEquals(64 * minute, (1 until OutboxPolicy.MAX_ATTEMPTS).maxOf(OutboxPolicy::backoff))
         assertEquals(120 * minute, OutboxPolicy.backoff(1_000))
         // A count below one (a manual retry resets it to 0) waits the first minute, never less.
         assertEquals(minute, OutboxPolicy.backoff(0))
@@ -73,6 +75,10 @@ class OutboxPolicyTest {
         val removed = OutboxPolicy.settle(listOf(row()), null, now).single()
         assertEquals(ReachMeOutboxEntity.GAVE_UP, removed.state)
         assertEquals(OutboxPolicy.CHANNEL_REMOVED, removed.lastError)
+        // The try counts, so Tasks never says "after 0 tries".
+        assertEquals(2, removed.attempts)
+        assertEquals(OutboxError.CHANNEL_REMOVED, OutboxError.of(removed.lastError))
+        assertNull(OutboxError.of("HTTP 502"))
     }
 
     @Test
@@ -93,5 +99,9 @@ class OutboxPolicyTest {
         val delivered = row().copy(state = ReachMeOutboxEntity.DELIVERED, updatedAt = now - 60 * minute)
         assertEquals(DeliveryState.DELIVERED, deliveryStatuses(listOf(delivered), now).getValue("t").state)
         assertEquals(emptyMap(), deliveryStatuses(listOf(delivered.copy(updatedAt = now - 25 * 60 * minute)), now))
+        // Given up more than a week ago: gone from Tasks, even before it's pruned.
+        assertEquals(emptyMap(), deliveryStatuses(listOf(gaveUp.copy(updatedAt = now - OutboxPolicy.KEEP_GAVE_UP_MS - 1)), now))
+        // Stale exactly at the bound, as the due query takes it.
+        assertEquals(DeliveryState.QUEUED, deliveryStatuses(listOf(sending.copy(updatedAt = now - OutboxPolicy.STALE_SENDING_MS)), now).getValue("t").state)
     }
 }

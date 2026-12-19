@@ -431,9 +431,10 @@ private fun TaskRow(
     val red = if (trigger != null) triggerHasProblem(task) else task.enabled && problem != null
     val context = androidx.compose.ui.platform.LocalContext.current
     val at = item.timeOfDay?.let { clockText(context, it) }
-    val retryAt = item.delivery?.nextAttemptAt?.let { android.text.format.DateUtils.formatDateTime(context, it, android.text.format.DateUtils.FORMAT_SHOW_TIME) }
     val delivery = item.delivery
-    val deliveryText = delivery?.let { deliveryLine(it, retryAt) }
+    val retryAt = delivery?.nextAttemptAt?.let { retryTimeText(context, it, viewModel.clock(), java.time.ZoneId.systemDefault()) }
+    // The task's own problem (a broken trigger, a failed run) comes first: its red line stays, the box says the rest.
+    val deliveryText = delivery?.takeUnless { red }?.let { deliveryLine(it, retryAt) }
     Column(Modifier.fillMaxWidth()) {
         ListRow(
             title = task.title,

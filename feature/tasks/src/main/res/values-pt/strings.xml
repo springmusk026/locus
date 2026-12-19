@@ -389,7 +389,7 @@
     </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
     <!-- Reach-me delivery: a task result the user's channels (ntfy, Telegram…) didn't take at first. %1$s in the lines below is one or more channel names. -->
-    <string name="tasks_delivery_line_queued">Não entregue · Nova tentativa às %1$s</string>
+    <string name="tasks_delivery_line_queued">Não entregue · Nova tentativa: %1$s</string>
     <string name="tasks_delivery_line_sending">Enviando para %1$s…</string>
     <string name="tasks_delivery_line_gave_up">Não entregue · Tentativas encerradas</string>
     <string name="tasks_delivery_label">Entrega do resultado</string>
@@ -400,7 +400,7 @@
         <item quantity="other">Não foi possível entregar para %1$s após %2$d tentativas. O Locus parou de tentar.</item>
     </plurals>
     <string name="tasks_delivery_title_delivered">Entregue para %1$s após nova tentativa</string>
-    <string name="tasks_delivery_next">O Locus tenta de novo às %1$s, quando o celular estiver on-line.</string>
+    <string name="tasks_delivery_next">Próxima tentativa: %1$s, quando o celular estiver on-line.</string>
     <string name="tasks_delivery_channels_two">%1$s e %2$s</string>
     <plurals name="tasks_delivery_channels_more">
         <item quantity="one">%1$s e mais %2$d</item>
@@ -414,4 +414,6 @@
     <string name="tasks_delivery_retry_offline">Você está off-line. O envio acontece quando você voltar a ficar on-line.</string>
     <string name="tasks_delivery_retry_nothing">Não há nada esperando envio.</string>
     <string name="tasks_failure_retry_delivery">Não foi possível tentar a entrega de novo.</string>
+    <string name="tasks_delivery_error_channel_removed">O canal foi removido de Configurações → Integrações.</string>
+    <string name="tasks_delivery_error_send_failed">O Locus não conseguiu ler as configurações do canal.</string>
 </resources>

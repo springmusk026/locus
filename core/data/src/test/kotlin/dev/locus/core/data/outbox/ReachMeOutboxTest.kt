@@ -17,6 +17,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -73,6 +74,18 @@ class ReachMeOutboxTest {
     private fun HttpRequestData.text() = (body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
 
     private val rows get() = db.outboxRows
+
+    init {
+        // Results are only queued for tasks that still exist.
+        kotlinx.coroutines.runBlocking { listOf("t", "u", "v").forEach { task(it) } }
+    }
+
+    private suspend fun task(id: String) = db.scheduledTaskDao.upsert(ScheduledTaskEntity(id, id, "Check", 60, true, 1, null, null, null))
+
+    private fun row(id: String, task: String, state: String, updatedAt: Long, attempts: Int = 2) = ReachMeOutboxEntity(
+        id, task, "c", ReachMe.TELEGRAM, "Weather", "Rain.", updatedAt, updatedAt + OutboxPolicy.MAX_AGE_MS, attempts, updatedAt,
+        state, "HTTP 502", updatedAt,
+    )
 
     @Test
     fun `a first send every channel takes queues nothing`() = runTest {
@@ -180,6 +193,12 @@ class ReachMeOutboxTest {
         outbox.flush()
         assertEquals(ReachMeOutboxEntity.GAVE_UP, rows.single().state)
         assertEquals(OutboxPolicy.CHANNEL_REMOVED, rows.single().lastError)
+        // The first send and this one: Tasks says "after 2 tries", never fewer than were made.
+        assertEquals(2, rows.single().attempts)
+        assertEquals(
+            DeliveryStatus(DeliveryState.GAVE_UP, listOf(ReachMe.TELEGRAM), lastError = OutboxPolicy.CHANNEL_REMOVED, attempts = 2),
+            outbox.statuses().first()["t"],
+        )
         assertEquals(emptyList(), requests)
     }
 
@@ -316,6 +335,82 @@ class ReachMeOutboxTest {
         outbox.forget("t")
         assertEquals(listOf("u"), rows.map { it.taskId })
         assertEquals(setOf("u"), outbox.statuses().first().keys)
+    }
+
+    @Test
+    fun `a retry the screen cancels mid-send is seen through, and a run was scheduled before the rows were marked`() = runTest {
+        down += telegram
+        outbox.deliver("t", "c", "Weather", "Rain after 3 pm.")
+        down.clear()
+        val entered = kotlinx.coroutines.CompletableDeferred<Long?>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val held = ReachMeOutbox(
+            db.reachMeOutboxDao, db.scheduledTaskDao,
+            HttpClient(MockEngine { entered.complete(work.next); gate.await(); respond("""{"ok":true,"result":{}}""") }) { expectSuccess = false },
+            SecretResolver { vault[it] }, { vaultValues() }, work, clock = { now }, zone = { ZoneOffset.UTC },
+        )
+        val retry = launch { held.retryNow("t") }
+        // While it sends: the rows say so, and a run is waiting for when they'd go stale.
+        assertEquals(now + OutboxPolicy.STALE_SENDING_MS, entered.await())
+        assertEquals(ReachMeOutboxEntity.SENDING, rows.single().state)
+        retry.cancel()
+        gate.complete(Unit)
+        retry.join()
+        assertEquals(ReachMeOutboxEntity.DELIVERED, rows.single().state)
+        // Nothing left: the waiting run is dropped.
+        assertNull(work.next)
+    }
+
+    @Test
+    fun `retry takes a send a dead process left, and leaves one that may still be going`() = runTest {
+        db.reachMeOutboxDao.insert(listOf(row("stale", "t", ReachMeOutboxEntity.SENDING, now - OutboxPolicy.STALE_SENDING_MS - 1)))
+        db.reachMeOutboxDao.insert(listOf(row("live", "u", ReachMeOutboxEntity.SENDING, now - minute)))
+        // Tasks shows the stale one as waiting, with Retry on.
+        assertEquals(DeliveryState.QUEUED, outbox.statuses().first().getValue("t").state)
+        assertEquals(RetryResult.Delivered, outbox.retryNow("t"))
+        assertEquals(1, sentTo(telegram).size)
+        assertEquals(RetryResult.Nothing, outbox.retryNow("u"))
+        assertEquals(1, sentTo(telegram).size)
+        assertEquals(mapOf("stale" to ReachMeOutboxEntity.DELIVERED, "live" to ReachMeOutboxEntity.SENDING), rows.associate { it.id to it.state })
+    }
+
+    @Test
+    fun `queueing and retrying prune old settled rows too`() = runTest {
+        val oldDone = row("old-done", "u", ReachMeOutboxEntity.DELIVERED, now - OutboxPolicy.KEEP_DELIVERED_MS - 1)
+        val oldGone = row("old-gone", "u", ReachMeOutboxEntity.GAVE_UP, now - OutboxPolicy.KEEP_GAVE_UP_MS - 1)
+        db.reachMeOutboxDao.insert(listOf(oldDone, oldGone))
+        down += telegram
+        outbox.deliver("t", "c", "Weather", "Rain after 3 pm.")
+        assertEquals(listOf("t"), rows.map { it.taskId })
+
+        db.reachMeOutboxDao.insert(listOf(oldDone, oldGone))
+        outbox.retryNow("v")
+        assertEquals(listOf("t"), rows.map { it.taskId })
+    }
+
+    @Test
+    fun `a task given up on more than a week ago shows nothing in Tasks`() = runTest {
+        db.reachMeOutboxDao.insert(listOf(row("old", "t", ReachMeOutboxEntity.GAVE_UP, now - OutboxPolicy.KEEP_GAVE_UP_MS - 1, attempts = 8)))
+        db.reachMeOutboxDao.insert(listOf(row("recent", "u", ReachMeOutboxEntity.GAVE_UP, now - minute, attempts = 8)))
+        assertEquals(setOf("u"), outbox.statuses().first().keys)
+    }
+
+    @Test
+    fun `a task deleted while its result was out gets no rows`() = runTest {
+        val racing = ReachMeOutbox(
+            db.reachMeOutboxDao, db.scheduledTaskDao,
+            HttpClient(
+                MockEngine {
+                    // The user deletes the task while the first send is out (TaskRepository.delete: the row, then forget).
+                    db.scheduledTaskDao.delete("t")
+                    respond("", HttpStatusCode.BadGateway)
+                },
+            ) { expectSuccess = false },
+            SecretResolver { vault[it] }, { vaultValues() }, work, clock = { now }, zone = { ZoneOffset.UTC },
+        )
+        racing.deliver("t", "c", "Weather", "Rain after 3 pm.")
+        assertEquals(emptyList(), rows)
+        assertEquals(emptyList(), work.scheduled)
     }
 
     @Test

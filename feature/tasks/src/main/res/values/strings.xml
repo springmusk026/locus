@@ -420,4 +420,6 @@
     <string name="tasks_delivery_retry_offline">You\'re offline. It sends when you\'re back online.</string>
     <string name="tasks_delivery_retry_nothing">Nothing is waiting to be sent.</string>
     <string name="tasks_failure_retry_delivery">Couldn\'t retry the delivery.</string>
+    <string name="tasks_delivery_error_channel_removed">The channel was removed from Settings → Integrations.</string>
+    <string name="tasks_delivery_error_send_failed">Locus couldn\'t read the channel\'s settings.</string>
 </resources>

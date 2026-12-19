@@ -22,7 +22,10 @@ object OutboxPolicy {
     /** The wait after the first failed send; it doubles after each one. */
     const val FIRST_BACKOFF_MS = 60_000L
 
-    /** The longest wait between two sends. */
+    /**
+     * The longest wait between two sends. Within [MAX_ATTEMPTS] the waits top out at 64 minutes (the seventh), so the cap
+     * only matters for a row whose tries were reset by Retry and that keeps failing.
+     */
     const val MAX_BACKOFF_MS = 2 * 60 * 60_000L
 
     /** A row still "sending" after this was left by a process that died mid-send: it's sent again. */
@@ -34,11 +37,11 @@ object OutboxPolicy {
     /** How long a given-up row stays, for Tasks to show it and offer Retry. */
     const val KEEP_GAVE_UP_MS = 7 * 24 * 60 * 60_000L
 
-    /** What a row of a channel the user has since removed ends with. */
-    const val CHANNEL_REMOVED = "The channel was removed."
+    /** What a row of a channel the user has since removed ends with: a code Tasks words ([OutboxError]), not text. */
+    val CHANNEL_REMOVED = OutboxError.CHANNEL_REMOVED.code
 
     /** What a row ends with when sending threw before any channel answered (its settings couldn't be read). */
-    const val SEND_FAILED = "Couldn't read the channel's settings."
+    val SEND_FAILED = OutboxError.SEND_FAILED.code
 
     /** The highest power of two the backoff reaches before its cap, so the shift can't overflow. */
     private const val MAX_SHIFT = 20
@@ -67,7 +70,8 @@ object OutboxPolicy {
     fun settle(rows: List<ReachMeOutboxEntity>, outcome: ReachMe.Outcome?, now: Long): List<ReachMeOutboxEntity> = rows.map { row ->
         val attempts = row.attempts + 1
         when {
-            outcome == null -> row.copy(state = ReachMeOutboxEntity.GAVE_UP, lastError = CHANNEL_REMOVED, updatedAt = now)
+            // Nothing went out, but it was a try: "after 1 try", never "after 0".
+            outcome == null -> row.copy(state = ReachMeOutboxEntity.GAVE_UP, attempts = attempts, lastError = CHANNEL_REMOVED, updatedAt = now)
             outcome.error == null -> row.copy(state = ReachMeOutboxEntity.DELIVERED, attempts = attempts, lastError = null, updatedAt = now)
             attempts >= MAX_ATTEMPTS -> row.copy(state = ReachMeOutboxEntity.GAVE_UP, attempts = attempts, lastError = outcome.error, updatedAt = now)
             else -> row.copy(

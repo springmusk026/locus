@@ -30,12 +30,30 @@ data class DeliveryStatus(
     val attempts: Int = 0,
 )
 
+/**
+ * The errors Locus itself records on a row, stored as these stable codes rather than English, so Tasks words them in
+ * the app's language. Anything else in [DeliveryStatus.lastError] is the channel's own words, shown as they came.
+ */
+enum class OutboxError(val code: String) {
+    /** The channel is no longer set up. */
+    CHANNEL_REMOVED("locus:channel-removed"),
+
+    /** Sending threw before the channel answered (its settings couldn't be read). */
+    SEND_FAILED("locus:send-failed"),
+    ;
+
+    companion object {
+        /** The error [text] stands for, or null for a channel's own words. */
+        fun of(text: String?): OutboxError? = entries.firstOrNull { it.code == text }
+    }
+}
+
 /** How a retry the user asked for went. */
 sealed interface RetryResult {
     /** Every channel took it. */
     data object Delivered : RetryResult
 
-    /** A channel still didn't: [error] is what it said. The outbox goes on trying. */
+    /** A channel still didn't: [error] is what it said, or an [OutboxError] code. The outbox goes on trying. */
     data class Failed(val error: String) : RetryResult
 
     /** The phone is offline: it's sent when the phone is back online. */
@@ -62,13 +80,22 @@ internal fun deliveryStatuses(rows: List<ReachMeOutboxEntity>, now: Long): Map<S
         }
 
 /**
- * How [row] counts at [now]: a send left by a process that died counts as queued, and a delivered row only for a day.
- * Every delivered row took more than one try: only a failed first send makes a row.
+ * How [row] counts at [now]: a send left by a process that died counts as queued ([staleSending]), a delivered row only
+ * for a day and a given-up one for a week (until they're pruned). Every delivered row took more than one try: only a
+ * failed first send makes a row.
  */
 private fun stateOf(row: ReachMeOutboxEntity, now: Long): DeliveryState? = when (row.state) {
-    ReachMeOutboxEntity.SENDING -> if (row.updatedAt < now - OutboxPolicy.STALE_SENDING_MS) DeliveryState.QUEUED else DeliveryState.SENDING
+    ReachMeOutboxEntity.SENDING -> if (staleSending(row, now)) DeliveryState.QUEUED else DeliveryState.SENDING
     ReachMeOutboxEntity.QUEUED -> DeliveryState.QUEUED
-    ReachMeOutboxEntity.GAVE_UP -> DeliveryState.GAVE_UP
+    ReachMeOutboxEntity.GAVE_UP -> if (row.updatedAt >= now - OutboxPolicy.KEEP_GAVE_UP_MS) DeliveryState.GAVE_UP else null
     ReachMeOutboxEntity.DELIVERED -> if (row.updatedAt >= now - OutboxPolicy.KEEP_DELIVERED_MS) DeliveryState.DELIVERED else null
     else -> null
 }
+
+/**
+ * Whether [row] was left "sending" by a process that died: untouched for [OutboxPolicy.STALE_SENDING_MS]. The same
+ * bound as [dev.locus.core.database.ReachMeOutboxDao.due]'s, so what Tasks shows as waiting is what Retry and the
+ * worker send.
+ */
+internal fun staleSending(row: ReachMeOutboxEntity, now: Long): Boolean =
+    row.state == ReachMeOutboxEntity.SENDING && row.updatedAt <= now - OutboxPolicy.STALE_SENDING_MS
