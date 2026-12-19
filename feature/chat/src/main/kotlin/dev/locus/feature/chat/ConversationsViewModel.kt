@@ -157,8 +157,11 @@ internal fun homeProjects(
     )
 }
 
-/** The default model, shown in the home status line and the ask bar. */
-data class DefaultModel(val providerName: String, val providerUrl: String, val model: String, val onDevice: Boolean)
+/**
+ * The default model, shown in the home status line and the ask bar. [name] is the model sheet's name for it
+ * ([modelDisplayName]); null to humanise the id ([dev.locus.core.model.ModelNames.display]).
+ */
+data class DefaultModel(val providerName: String, val providerUrl: String, val model: String, val onDevice: Boolean, val name: String? = null)
 
 /** Small facts for the home shortcuts, so each one says something about its state. */
 data class HomeCounts(
@@ -392,7 +395,7 @@ class ConversationsViewModel @Inject constructor(
                 providers = s.providers.map(::chatProvider),
                 controls = ChatControls(
                     model = model,
-                    modelName = onDeviceModelName(base?.let(::chatProvider), model, m),
+                    modelName = modelDisplayName(base?.let(::chatProvider), model, m, catalog.takeIf { s.modelCatalog }),
                     modelOverridden = base != null && model != base.model,
                     effort = d.effort ?: base?.let { dev.locus.core.model.Effort.ofProvider(it.effort, it.format, it.baseUrl, model) } ?: dev.locus.core.model.Effort.HIGH,
                     effortOverridden = d.effort != null,
@@ -541,18 +544,28 @@ class ConversationsViewModel @Inject constructor(
         .debounce { if (it.isNullOrBlank()) 0L else 200L }
         .mapLatest { q -> q?.takeIf { it.isNotBlank() }?.let { q to conversations.searchListed(it) } }
 
+    /**
+     * The default model's name for the ready line, in its own flow: the model lists and catalogue change on
+     * every list load, and only this name depends on them, so the whole Ready state isn't rebuilt for them.
+     */
+    private val defaultModelName: Flow<String?> =
+        combine(settings.settings, directory.lists, directory.catalog) { s, lists, catalog ->
+            val default = s.provider(s.defaultProviderId) ?: s.providers.firstOrNull()
+            default?.let { modelDisplayName(chatProvider(it), it.model, lists, catalog.takeIf { s.modelCatalog }) }
+        }.distinctUntilChanged()
+
     val uiState: StateFlow<ConversationsUiState> = combine(
         // Chats with no messages (a "New chat" opened and left) are hidden, unless a run just started in one.
         combine(chats, empties, matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
         combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), conversations.agentOfChat, ::Triple),
-        settings.settings,
+        combine(settings.settings, defaultModelName, ::Pair),
         combine(
             counts,
             checklist?.pending ?: kotlinx.coroutines.flow.flowOf(emptyList()),
             appLock?.status ?: kotlinx.coroutines.flow.flowOf(null),
             ::Triple,
         ),
-    ) { (everything, empty, ids, q), (states, unsent, agents), s, (counts, setup, lockStatus) ->
+    ) { (everything, empty, ids, q), (states, unsent, agents), (s, defaultName), (counts, setup, lockStatus) ->
         val lock = lockStatus ?: dev.locus.core.model.AppLockStatus()
         // An empty chat holding a draft (one moved to a new chat, docs/design/move-draft.md) is listed with it.
         val all = everything.filter { it.id !in empty || states[it.id]?.running == true || states[it.id]?.approval == true || it.id in unsent }
@@ -591,7 +604,7 @@ class ConversationsViewModel @Inject constructor(
             hits = hits.associateBy { it.conversation.id },
             searchPending = pending,
             hasProvider = s.providers.isNotEmpty(),
-            defaultModel = default?.let { DefaultModel(it.name, it.baseUrl, it.model, it.format == ApiFormat.ON_DEVICE) },
+            defaultModel = default?.let { DefaultModel(it.name, it.baseUrl, it.model, it.format == ApiFormat.ON_DEVICE, defaultName) },
             counts = counts,
             setup = setup,
             chatLockAvailable = lock.available,

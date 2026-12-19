@@ -261,7 +261,7 @@ data class ChatProvider(
 data class ChatControls(
     /** The model this chat uses (the provider's, or the chat's own choice). */
     val model: String = "",
-    /** An on-device [model]'s name from its list ("Qwen3.5 0.8B"), as the model sheet shows it; null to shorten the id ([onDeviceModelName]). */
+    /** [model]'s name as the model sheet shows it ("Claude Opus 5.5", [modelDisplayName]); null to humanise the id ([dev.locus.core.model.ModelNames.display]). */
     val modelName: String? = null,
     val modelOverridden: Boolean = false,
     val effort: Effort = Effort.HIGH,
@@ -1022,7 +1022,7 @@ class ChatViewModel @AssistedInject constructor(
             providers = s.providers.map(::chatProvider),
             controls = ChatControls(
                 model = model,
-                modelName = onDeviceModelName(provider?.let(::chatProvider), model, extras.models),
+                modelName = modelDisplayName(provider?.let(::chatProvider), model, extras.models, extras.catalog.takeIf { s.modelCatalog }),
                 modelOverridden = provider != null && model != provider.model,
                 effort = conversation?.effort ?: provider?.let { Effort.ofProvider(it.effort, it.format, it.baseUrl, model) } ?: Effort.HIGH,
                 effortOverridden = conversation?.effort != null,

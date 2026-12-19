@@ -247,7 +247,7 @@ private fun reviewerHelper(state: SettingsUiState) = state.providers.firstOrNull
 /** The model that does the reviewing: the helper model, or each chat's own. */
 internal fun reviewerModelLabel(res: Resources, state: SettingsUiState): String {
     val helper = reviewerHelper(state) ?: return res.getString(R.string.settings_permissions_reviewer_own_model)
-    return res.getString(R.string.settings_summary_join, helper.name, dev.locus.core.model.ModelNames.short(state.helperModel.ifBlank { helper.model }))
+    return res.getString(R.string.settings_summary_join, helper.name, dev.locus.core.model.ModelNames.display(state.helperModel.ifBlank { helper.model }))
 }
 
 @Composable
