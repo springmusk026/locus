@@ -2354,6 +2354,10 @@
     <string name="external_file_looking">Buscando el archivo…</string>
     <string name="external_tool_open_file">Abrir el archivo</string>
     <string name="external_terminal_truncated">Se recortó la salida anterior</string>
+    <string name="external_shortened">Acortado para ahorrar espacio</string>
+    <string name="external_shortened_not_kept">Acortado para ahorrar espacio. El texto completo no está en este teléfono.</string>
+    <string name="external_shortened_share">Compartir texto completo</string>
+    <string name="external_shortened_share_failed">No se pudo compartir el texto completo.</string>
     <string name="external_terminal_running">En ejecución</string>
     <string name="external_terminal_signal">Detenido (%1$s)</string>
     <string name="external_terminal_exit">Código de salida %1$d</string>
