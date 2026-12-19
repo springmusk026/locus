@@ -1,0 +1,101 @@
+package dev.locus.core.data.acp
+
+import dev.locus.core.model.AppSettings
+import dev.locus.core.model.CustomAgent
+import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * A transcript stored before the cap, larger than Android's CursorWindow takes in one row (docs/design/external-agents.md,
+ * "Storage"). The test database's whole-row read fails past 2 MB as the framework's SQLite does, so these pass only
+ * when nothing reads such a row whole: the chat opens, and is stored small from then on.
+ */
+class OversizedTranscriptTest {
+    private val agent = CustomAgent("fake-agent", "Fake", "fake-acp")
+
+    private fun TestScope.graph(): TestGraph = TestGraph(backgroundScope, AppSettings(customAgents = listOf(agent))).also { g ->
+        g.externalAgents.launcher = ExternalLauncher { _, _, scope: CoroutineScope -> FakeAcpAgent(scope) }
+    }
+
+    /** About 2.8 MB as stored, in two- and three-byte characters too, from a long session: as no save writes any more. */
+    private fun huge(): ExternalTranscript {
+        var t = ExternalTranscript()
+        repeat(100) { i ->
+            t = t.user("Step $i: tidy the café's 菜单", i.toLong())
+            t = t.add({ ExternalItem.Tool(it, AcpToolCall("call$i", "Read menu $i", AcpToolKind.READ, AcpToolStatus.COMPLETED, listOf(AcpToolContent.Text("é菜".repeat(5_000) + " end $i")))) }, "c")
+            t = t.add({ ExternalItem.Agent(it, "Done with step $i. " + "ok ".repeat(1_000)) }, "a")
+        }
+        return t.add({ ExternalItem.Agent(it, "START " + "long reply ".repeat(5_000) + " END") }, "a")
+    }
+
+    @Test
+    fun `a chat stored over the CursorWindow opens, shows its whole history, and is stored under the cap after`() = runTest {
+        val g = graph()
+        val dao = g.database.externalAgentChatDao
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val saved = huge()
+        // Straight into the row, past the cap, as a save before it did.
+        dao.setTranscript(id, saved.encode(), 7)
+        val stored = assertNotNull(dao.transcriptBytes(id))
+        assertTrue(stored > 2 * 1024 * 1024, "stored $stored bytes")
+        assertFailsWith<IllegalStateException> { dao.get(id) }
+
+        // What the chat screen calls: it must not throw, and shows every item.
+        val session = assertNotNull(g.externalAgents.show(id))
+        val shown = session.state.value.transcript.items
+        assertEquals(saved.items.map { it.key }, shown.map { it.key })
+        assertEquals(saved.items.filterIsInstance<ExternalItem.User>(), shown.filterIsInstance<ExternalItem.User>())
+
+        // Stored small, before the agent's start can save anything: read whole again, as shown.
+        assertTrue(assertNotNull(dao.transcriptBytes(id)) <= ExternalTranscriptCap.BUDGET_BYTES)
+        assertEquals(shown, ExternalTranscript.decode(assertNotNull(dao.get(id)).transcript).items)
+
+        // The newest are whole; the oldest say they were shortened, with their full text kept.
+        assertEquals(saved.items.takeLast(ExternalTranscriptCap.RECENT_ITEMS).dropLast(1), shown.takeLast(ExternalTranscriptCap.RECENT_ITEMS).dropLast(1))
+        val last = shown.last() as ExternalItem.Agent
+        assertTrue(last.text.startsWith("START") && last.text.endsWith("END") && ExternalTranscriptCap.MARKER in last.text)
+        val oldest = shown[1] as ExternalItem.Tool
+        val full = assertNotNull(g.externalAgents.fullText(id, assertNotNull(oldest.shortened)))
+        assertTrue(full.readText().endsWith("é菜".repeat(5_000) + " end 0"))
+        assertNotNull(g.externalAgents.fullText(id, assertNotNull(last.shortened)))
+
+        // The agent starts as usual, and what it saves stays under the cap.
+        session.state.first { it.phase == ExternalPhase.Ready }
+        assertTrue(assertNotNull(dao.transcriptBytes(id)) <= ExternalTranscriptCap.BUDGET_BYTES)
+    }
+
+    @Test
+    fun `search and export read an oversized transcript without reading it whole`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        g.database.externalAgentChatDao.setTranscript(id, huge().encode(), 7)
+
+        val exported = assertNotNull(g.externalAgents.transcript(id))
+        assertEquals(huge().items.size, exported.items.size)
+        val hits = g.conversations.searchListed("café")
+        assertEquals(listOf(id), hits.map { it.conversation.id })
+    }
+
+    @Test
+    fun `deleting the chat deletes its full texts`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        g.database.externalAgentChatDao.setTranscript(id, huge().encode(), 7)
+        val session = assertNotNull(g.externalAgents.open(id))
+        val kept = assertNotNull(g.externalAgents.fullText(id, assertNotNull(session.state.value.transcript.items.last().shortened)))
+        assertTrue(kept.isFile)
+        // Rewritten small in its place in the lists: the rewrite isn't news.
+        assertEquals(7, assertNotNull(g.database.externalAgentChatDao.get(id)).updatedAt)
+
+        g.externalAgents.delete(id)
+        assertTrue(!kept.exists() && kept.parentFile?.exists() != true)
+    }
+}

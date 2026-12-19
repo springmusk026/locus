@@ -2304,6 +2304,10 @@
     <string name="external_file_looking">Looking for the file…</string>
     <string name="external_tool_open_file">Open the file</string>
     <string name="external_terminal_truncated">Earlier output was cut</string>
+    <string name="external_shortened">Shortened to save space</string>
+    <string name="external_shortened_not_kept">Shortened to save space. The full text isn\'t on this phone.</string>
+    <string name="external_shortened_share">Share full text</string>
+    <string name="external_shortened_share_failed">Couldn\'t share the full text.</string>
     <string name="external_terminal_running">Running</string>
     <string name="external_terminal_signal">Stopped (%1$s)</string>
     <string name="external_terminal_exit">Exit code %1$d</string>

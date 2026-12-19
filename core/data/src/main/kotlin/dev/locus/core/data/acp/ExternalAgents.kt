@@ -147,7 +147,12 @@ class ExternalAgents @Inject constructor(
     private val titles: AgentChatTitles,
     /** Each turn's receipt and reported cost (docs/design/external-agents.md, "After a turn"). */
     val turnLog: AgentTurns,
+    /** The full text of items shortened for storage (docs/design/external-agents.md, "Storage"). */
+    fullTexts: ExternalFullTexts,
 ) {
+    /** Transcripts stored within their cap, and their full texts. */
+    private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
+
     /** The work around each chat's turns: title, receipt, project recency. */
     private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
 
@@ -596,6 +601,7 @@ class ExternalAgents @Inject constructor(
             leaving.remove(chatId)?.cancel()
             opened.value = sessions.toMap()
             runs.busy(chatId, false)
+            transcripts.forget(chatId)
         }
         return given
     }
@@ -632,7 +638,8 @@ class ExternalAgents @Inject constructor(
         // Back in the chat before its agent was stopped: it keeps running.
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
-        val row = dao.get(chatId) ?: return@withLock null
+        transcripts.sweepOnce()
+        val row = dao.load(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
         val where = row.hostId?.let { hostId ->
@@ -640,9 +647,7 @@ class ExternalAgents @Inject constructor(
             ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
         } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
         val projectId = conversations.get(chatId)?.projectId
-        // A long chat's transcript (megabytes of JSON) is decoded off the main thread; a short one isn't worth the hop.
-        val decode = { AcpTimings.time(chatId, "decode", { t -> "chars=${row.transcript.length} items=${t.items.size}" }) { ExternalTranscript.decode(row.transcript) } }
-        val initial = if (row.transcript.length > DECODE_INLINE_CHARS) withContext(Dispatchers.Default) { decode() } else decode()
+        val initial = transcripts.initial(chatId, row)
         val session = ExternalAgentSession(
             chatId = chatId,
             spec = spec,
@@ -674,6 +679,9 @@ class ExternalAgents @Inject constructor(
         session
     }
 
+    /** The file with the full text of [chatId]'s item shortened as [shortened], when it's still on the phone. */
+    suspend fun fullText(chatId: String, shortened: ExternalShortened): java.io.File? = transcripts.fullText(chatId, shortened)
+
     /**
      * The chat screen opened: its session as [open] gives it (the saved transcript, there before anything starts),
      * with its agent starting in the background ([ExternalAgentSession.connectOnOpen]).
@@ -700,7 +708,7 @@ class ExternalAgents @Inject constructor(
      * Opens nothing and starts no agent; null when the chat is gone.
      */
     suspend fun transcript(chatId: String): ExternalTranscript? =
-        sessions[chatId]?.state?.value?.transcript ?: dao.get(chatId)?.transcript?.let { json ->
+        sessions[chatId]?.state?.value?.transcript ?: dao.load(chatId)?.transcript?.let { json ->
             if (json.length > DECODE_INLINE_CHARS) withContext(Dispatchers.Default) { ExternalTranscript.decode(json) } else ExternalTranscript.decode(json)
         }
 
@@ -716,6 +724,7 @@ class ExternalAgents @Inject constructor(
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
+        transcripts.forget(chatId)
     }
 
 
@@ -732,7 +741,7 @@ class ExternalAgents @Inject constructor(
      * transcript. Returns the new chat's id; an existing chat with that session is returned instead.
      */
     suspend fun openSession(fromChatId: String, sessionId: String, title: String?): String? {
-        val from = dao.get(fromChatId) ?: return null
+        val from = dao.head(fromChatId) ?: return null
         return openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title)
     }
 
@@ -804,9 +813,9 @@ class ExternalAgents @Inject constructor(
                 if (open != null) {
                     titles.agentGave(open, title)
                 } else {
-                    val row = dao.get(chatId) ?: return@withLock
+                    val row = dao.load(chatId) ?: return@withLock
                     val spec = AgentCatalog.find(row.agentId, settings.current().customAgents) ?: return@withLock
-                    titles.listedTitle(chatId, spec.name, ExternalTranscript.decode(row.transcript), title)?.let { dao.setTranscript(chatId, it.encode(), row.updatedAt) }
+                    titles.listedTitle(chatId, spec.name, ExternalTranscript.decode(row.transcript), title)?.let { transcripts.store(chatId, it, row.updatedAt) }
                 }
             }
         }
@@ -847,7 +856,7 @@ class ExternalAgents @Inject constructor(
     private inner class Store : ExternalChatStore {
         override suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript) {
             val now = System.currentTimeMillis()
-            dao.setTranscript(chatId, transcript.encode(), now)
+            transcripts.store(chatId, transcript, now)
             conversations.touch(chatId, now)
         }
 

@@ -314,6 +314,20 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /**
+     * The full text of the items shortened for storage ([ExternalItem.shortened]), by item key, for those whose file
+     * is still on the phone: looked up again when the shortened items change, which is only when the chat opens.
+     */
+    val fullTexts: StateFlow<Map<String, java.io.File>> = session.flatMapLatest { s ->
+        if (s == null) {
+            emptyFlow()
+        } else {
+            s.state.map { it.forScreen() }.distinctUntilChanged().map { st -> st.transcript.items.mapNotNull { i -> i.shortened?.let { i.key to it } } }.distinctUntilChanged().flowOn(Dispatchers.Default).mapLatest { list ->
+                list.mapNotNull { (key, shortened) -> external.fullText(chatId, shortened)?.let { key to it } }.toMap()
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     /** The workspace path of a file the agent names on the phone (`/workspace/…`), for Locus's viewer; null for anything else. */
     fun workspacePathOf(path: String): String? {
         val onPhone = session.value?.where is ExternalWhere.Phone

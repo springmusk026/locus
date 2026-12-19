@@ -1,0 +1,96 @@
+package dev.locus.core.data.acp
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.di.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The full text of agent-chat items shortened for storage ([ExternalTranscriptCap]): one file per item in a folder per
+ * chat, in no-backup storage like [ExternalQueueStore]. Deleting the chat deletes its folder; folders of chats that are
+ * gone some other way (a restored backup, a delete cut short) go at the next [sweep]. A restored backup doesn't bring
+ * them back: its chats show their items as shortened, with nothing to share. [dir] null keeps nothing (tests).
+ */
+@Singleton
+class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatcher = Dispatchers.IO) {
+    @Inject constructor(@ApplicationContext context: Context, @IoDispatcher io: CoroutineDispatcher) : this(File(context.noBackupFilesDir, DIR), io)
+
+    /**
+     * What each file last got (its text's length and hash), by path: an open chat keeps its items whole and is saved
+     * every few seconds, so the same long text would otherwise be written again at each save.
+     */
+    private val written = ConcurrentHashMap<String, Long>()
+
+    /** A [ExternalTranscriptCap.Keeper] for one save of chat [chatId]: names the files at once, writes them in [Batch.write]. */
+    internal fun batch(chatId: String): Batch = Batch(folderOf(chatId))
+
+    /**
+     * The full texts one save keeps. Named while the transcript is capped (any thread), written after (on [io]) and
+     * before the row that names them is stored: a file that couldn't be written shows as not kept.
+     */
+    internal inner class Batch(private val folder: File?) : ExternalTranscriptCap.Keeper {
+        private val pending = ArrayList<Triple<File, String, Long>>()
+
+        override fun keep(key: String, text: String): String? {
+            val folder = folder?.takeIf { SAFE.matches(key) } ?: return null
+            val file = File(folder, key + SUFFIX)
+            val stamp = (text.length.toLong() shl Int.SIZE_BITS) or (text.hashCode().toLong() and LOW_BITS)
+            if (written[file.path] != stamp) pending += Triple(file, text, stamp)
+            return file.name
+        }
+
+        suspend fun write() {
+            if (pending.isEmpty()) return
+            withContext(io) {
+                for ((file, text, stamp) in pending) runCatching { write(file, text) }.onSuccess { written[file.path] = stamp }
+            }
+            pending.clear()
+        }
+    }
+
+    private fun write(file: File, text: String) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            check(tmp.renameTo(file))
+        }
+    }
+
+    /** The full text [name] of chat [chatId] ([ExternalShortened.file]), when it's still on the phone. */
+    suspend fun file(chatId: String, name: String): File? = withContext(io) {
+        folderOf(chatId)?.takeIf { SAFE_FILE.matches(name) }?.let { File(it, name) }?.takeIf { it.isFile }
+    }
+
+    /** Deletes chat [chatId]'s full texts. */
+    suspend fun delete(chatId: String) {
+        val folder = folderOf(chatId) ?: return
+        withContext(io) { folder.deleteRecursively() }
+        written.keys.removeIf { it.startsWith(folder.path + File.separator) }
+    }
+
+    /** Deletes the folders of chats [exists] says are gone. */
+    suspend fun sweep(exists: suspend (String) -> Boolean) {
+        val folders = withContext(io) { dir?.listFiles()?.filter { it.isDirectory }.orEmpty() }
+        for (folder in folders) if (!exists(folder.name)) delete(folder.name)
+    }
+
+    private fun folderOf(chatId: String): File? = dir?.takeIf { SAFE.matches(chatId) }?.let { File(it, chatId) }
+
+    private companion object {
+        const val DIR = "agent-full-texts"
+        const val SUFFIX = ".txt"
+        const val LOW_BITS = 0xffffffffL
+
+        /** Chat ids are UUIDs and item keys Locus's own ("a12"); anything else never becomes a path. */
+        val SAFE = Regex("[A-Za-z0-9_-]{1,80}")
+        val SAFE_FILE = Regex("[A-Za-z0-9_-]{1,80}\\.txt")
+    }
+}

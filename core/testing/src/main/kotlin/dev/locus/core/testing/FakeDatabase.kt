@@ -295,8 +295,21 @@ class FakeDatabase {
         }
     }
 
+    // One override per query of the DAO it stands in for.
+    @Suppress("TooManyFunctions")
     val externalAgentChatDao: ExternalAgentChatDao = object : ExternalAgentChatDao {
-        override suspend fun get(id: String) = tables.value.externalChats[id]
+        // As Android's own SQLite would fail on a row past its CursorWindow (the bundled driver Room uses has no such
+        // limit): code that reads a transcript whole when it may be large fails here too, not only on some phones.
+        override suspend fun get(id: String) = tables.value.externalChats[id]?.also { row ->
+            check(row.transcript.toByteArray().size <= CURSOR_WINDOW_BYTES) { "Row too big to fit into CursorWindow" }
+        }
+        override suspend fun transcriptBytes(id: String) = tables.value.externalChats[id]?.transcript?.toByteArray()?.size?.toLong()
+        override suspend fun transcriptPart(id: String, start: Long, count: Int): ByteArray? {
+            val bytes = tables.value.externalChats[id]?.transcript?.toByteArray() ?: return null
+            val from = (start - 1).toInt().coerceIn(0, bytes.size)
+            return bytes.copyOfRange(from, (from + count).coerceAtMost(bytes.size))
+        }
+        override suspend fun head(id: String) = tables.value.externalChats[id]?.copy(transcript = "")
         override suspend fun upsert(chat: ExternalAgentChatEntity) = write { t ->
             require(t.conversations.containsKey(chat.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${chat.conversationId}" }
             t.copy(externalChats = t.externalChats + (chat.conversationId to chat))
@@ -319,7 +332,7 @@ class FakeDatabase {
         // EXTERNAL_EMPTY_IDS: no item of type "user" in the transcript's items (JSON1 in the real query).
         override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
         override suspend fun searchText(lowered: String, limit: Int) =
-            tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit)
+            tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit).map { it.conversationId }
     }
 
     val messageDao: MessageDao = object : MessageDao {
@@ -709,6 +722,9 @@ class FakeDatabase {
 
     private companion object {
         val ORDER = compareByDescending<ConversationEntity> { it.pinned }.thenByDescending { it.updatedAt }
+
+        /** The most one row may take in Android's CursorWindow (`config_cursorWindowSize`, 2 MB). */
+        const val CURSOR_WINDOW_BYTES = 2 * 1024 * 1024
 
         private fun hasUserItem(transcript: String): Boolean = runCatching {
             val items = kotlinx.serialization.json.Json.parseToJsonElement(transcript).jsonObject["items"]?.jsonArray.orEmpty()

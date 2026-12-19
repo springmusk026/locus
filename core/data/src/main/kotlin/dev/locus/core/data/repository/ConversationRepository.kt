@@ -570,8 +570,9 @@ class ConversationRepository @Inject constructor(
         val found = hits.mapTo(HashSet()) { it.conversation.id }
         val chats = listed.first().associateBy { it.id }
         val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
-            .mapNotNull { row ->
-                val chat = chats[row.conversationId]?.takeIf { row.conversationId !in found } ?: return@mapNotNull null
+            .mapNotNull { id ->
+                val chat = chats[id]?.takeIf { id !in found } ?: return@mapNotNull null
+                val row = dao.load(id) ?: return@mapNotNull null
                 val items = dev.locus.core.data.acp.ExternalTranscript.decode(row.transcript).items
                 if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
                 ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
@@ -655,7 +656,7 @@ class ConversationRepository @Inject constructor(
     suspend fun unadoptAgent(id: String): Boolean = writes.withLock {
         val dao = externalChats ?: return@withLock false
         val chat = conversations.get(id) ?: return@withLock false
-        val row = dao.get(id) ?: return@withLock false
+        val row = dao.load(id) ?: return@withLock false
         val adopted = chat.agentType == Conversation.EXTERNAL_AGENT && chat.parentConversationId == null && chat.systemPrompt.isNotBlank()
         if (!adopted || !dev.locus.core.data.acp.ExternalTranscript.unwritten(row.transcript)) return@withLock false
         dao.delete(id)

@@ -5,6 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -46,10 +47,39 @@ data class ExternalAgentChatRow(
     val updatedAt: Long,
 )
 
+// One function per query on the table, and [load] that joins three of them.
+@Suppress("TooManyFunctions")
 @Dao
 interface ExternalAgentChatDao {
+    /** The row with its whole transcript in one value: only for one known to be small. Anything else reads it with [load]. */
     @Query("SELECT * FROM external_agent_chats WHERE conversationId = :id")
     suspend fun get(id: String): ExternalAgentChatEntity?
+
+    /**
+     * The row, its transcript read in parts of [TRANSCRIPT_PART_BYTES] when it's larger, in one transaction so the parts are of one
+     * value. Android's CursorWindow takes at most 2 MB a row, and a transcript saved before Locus capped them may be
+     * larger: read this way, it opens whatever SQLite driver reads it.
+     */
+    @Transaction
+    suspend fun load(id: String): ExternalAgentChatEntity? {
+        val size = transcriptBytes(id) ?: return null
+        return if (size <= TRANSCRIPT_PART_BYTES) get(id) else head(id)?.copy(transcript = readParts(id, size, TRANSCRIPT_PART_BYTES).decodeToString())
+    }
+
+    /** The transcript's size in bytes as stored (UTF-8: `length()` of TEXT counts characters, of a BLOB bytes); null when the chat is gone. */
+    @Query(EXTERNAL_TRANSCRIPT_BYTES)
+    suspend fun transcriptBytes(id: String): Long?
+
+    /**
+     * [count] bytes of the stored transcript from byte [start] (1-based). Counted in bytes, so a part never passes
+     * [count] whatever the text; a part may end inside a character, and [load] joins the bytes before decoding.
+     */
+    @Query(EXTERNAL_TRANSCRIPT_PART)
+    suspend fun transcriptPart(id: String, start: Long, count: Int): ByteArray?
+
+    /** The row with an empty transcript, for [load]. */
+    @Query("SELECT conversationId, agentId, hostId, cwd, acpSessionId, '' AS transcript, createdAt, updatedAt FROM external_agent_chats WHERE conversationId = :id")
+    suspend fun head(id: String): ExternalAgentChatEntity?
 
     @Upsert
     suspend fun upsert(chat: ExternalAgentChatEntity)
@@ -85,9 +115,23 @@ interface ExternalAgentChatDao {
     /**
      * Chats whose transcript contains [lowered] (already lower case), as a first cut for search: the caller
      * matches the words in the transcript's text, since this also sees the JSON around it. At most [limit].
+     * Ids only: the caller reads each with [load], so no transcript has to fit in one value.
      */
     @Query(EXTERNAL_SEARCH_TEXT)
-    suspend fun searchText(lowered: String, limit: Int): List<ExternalAgentChatEntity>
+    suspend fun searchText(lowered: String, limit: Int): List<String>
+}
+
+/** [size] bytes of [id]'s transcript, [partBytes] at a time. */
+private suspend fun ExternalAgentChatDao.readParts(id: String, size: Long, partBytes: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream(size.toInt())
+    var start = 1L
+    while (start <= size) {
+        val part = transcriptPart(id, start, partBytes)
+        if (part == null || part.isEmpty()) break
+        out.write(part)
+        start += part.size
+    }
+    return out.toByteArray()
 }
 
 /** [ExternalAgentChatDao.observeEmptyIds]; a constant so its SQL is tested on a real SQLite. */
@@ -95,4 +139,13 @@ const val EXTERNAL_EMPTY_IDS = "SELECT conversationId FROM external_agent_chats 
     "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') = 'user')"
 
 /** [ExternalAgentChatDao.searchText], newest first. */
-const val EXTERNAL_SEARCH_TEXT = "SELECT * FROM external_agent_chats WHERE instr(lower(transcript), :lowered) > 0 ORDER BY updatedAt DESC LIMIT :limit"
+const val EXTERNAL_SEARCH_TEXT = "SELECT conversationId FROM external_agent_chats WHERE instr(lower(transcript), :lowered) > 0 ORDER BY updatedAt DESC LIMIT :limit"
+
+/** [ExternalAgentChatDao.transcriptBytes]: CAST to BLOB, so `length()` counts the UTF-8 bytes SQLite keeps. */
+const val EXTERNAL_TRANSCRIPT_BYTES = "SELECT length(CAST(transcript AS BLOB)) FROM external_agent_chats WHERE conversationId = :id"
+
+/** [ExternalAgentChatDao.transcriptPart]: `substr()` of a BLOB counts bytes. */
+const val EXTERNAL_TRANSCRIPT_PART = "SELECT substr(CAST(transcript AS BLOB), :start, :count) FROM external_agent_chats WHERE conversationId = :id"
+
+/** [ExternalAgentChatDao.load]'s part: 512 KB, a quarter of a CursorWindow. */
+const val TRANSCRIPT_PART_BYTES = 512 * 1024
