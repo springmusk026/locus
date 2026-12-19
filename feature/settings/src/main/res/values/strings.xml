@@ -1470,6 +1470,10 @@
         <item quantity="one">%1$d image</item>
         <item quantity="other">%1$d images</item>
     </plurals>
+    <plurals name="settings_import_unnamed_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
     <plurals name="settings_import_reading_found">
         <item quantity="one">%1$s chat found so far</item>
         <item quantity="other">%1$s chats found so far</item>

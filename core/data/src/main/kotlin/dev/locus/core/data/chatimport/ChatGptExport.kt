@@ -3,6 +3,7 @@ package dev.locus.core.data.chatimport
 import dev.locus.core.model.ChatImportSource
 import dev.locus.core.model.Role
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -105,8 +106,11 @@ internal object ChatGptExport {
         val fallback = metadata?.obj("model_dil_v2")?.text("fallbackMarkdown")?.takeIf { it.isNotBlank() }
         if (fallback != null) body.add(unescape(fallback)) else body.readContent(content, content.text("content_type"))
         val files = metadata?.arr("attachments").orEmpty().mapNotNull { (it as? JsonObject)?.text("name")?.trim()?.takeIf(String::isNotEmpty) }
-        // Named image attachments are listed by name; only the rest are counted as images.
-        val namedImages = metadata?.arr("attachments").orEmpty().count { (it as? JsonObject)?.text("mime_type")?.startsWith("image/") == true }
+        // Named image attachments are listed by name (in `files`); only the other images are counted.
+        val namedImages = metadata?.arr("attachments").orEmpty().count {
+            val a = it as? JsonObject
+            a?.text("mime_type")?.startsWith("image/") == true && !a.text("name")?.trim().isNullOrEmpty()
+        }
         val unnamed = (body.images - namedImages).coerceAtLeast(0)
         val shown = body.text.isNotEmpty() || files.isNotEmpty() || unnamed > 0
         return Read(
@@ -149,7 +153,7 @@ internal object ChatGptExport {
             when (type) {
                 "code" -> addCode(content)
                 "tether_quote" -> addQuote(content)
-                "execution_output" -> add(content.text("text")?.let { "```\n${it.trimEnd()}\n```" })
+                "execution_output" -> add(content.text("text")?.takeIf { it.isNotBlank() }?.let { "```\n${it.trimEnd()}\n```" })
                 else -> readParts(content, type)
             }
         }
@@ -185,7 +189,8 @@ internal object ChatGptExport {
 
         private fun readPart(part: JsonElement) {
             when (part) {
-                is JsonPrimitive -> if (part.isString) add(part.content)
+                is JsonNull -> Unit
+                is JsonPrimitive -> if (part.isString) add(part.content) else unknown++
                 is JsonObject -> when (part.text("content_type")) {
                     "image_asset_pointer" -> images++
                     "audio_transcription", "text" -> add(part.text("text"))

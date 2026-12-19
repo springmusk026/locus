@@ -39,7 +39,7 @@ class SyntheticExportTest {
         "manifest-acc00000-1795000000-ab12cd-2026-11-20T10-00-00.json", "conversations-000.zip", "projects-000.zip", "memories-000.zip",
     ).map { export("claude-2026-11-download/$it") }
 
-    private val texts = ImportTexts(notImported = { names, images -> "NOT: ${names.joinToString()} +$images" })
+    private val texts = ImportTexts(notImported = { names, images, files -> "NOT: ${names.joinToString()} +$images" + " F$files".takeIf { files > 0 }.orEmpty() })
 
     @Test
     fun `the zips are built from the readable trees next to them`() {

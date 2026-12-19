@@ -36,12 +36,21 @@ internal data class DeletePlan(
     val working: Int,
     /** Coding-agent chats: deleting closes their agent's session. */
     val agents: Int,
-)
+    /** Locked chats this session hasn't unlocked: the device unlock comes first. */
+    val locked: Int = 0,
+) {
+    /** Working chats keep the confirm sheet and an immediate delete; any other delete is undoable instead. */
+    val needsConfirm: Boolean get() = working > 0
+
+    /** A locked chat's delete (as its export) asks for the screen lock first. */
+    val needsUnlock: Boolean get() = locked > 0
+}
 
 internal fun deletePlan(rows: List<ConversationRow>): DeletePlan = DeletePlan(
     ids = rows.map { it.conversation.id },
     working = rows.count { it.running || it.needsApproval },
     agents = rows.count { it.agent != null },
+    locked = rows.count { it.redacted },
 )
 
 /**

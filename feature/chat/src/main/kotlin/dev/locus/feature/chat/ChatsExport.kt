@@ -30,6 +30,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WrappingStatusLine
+import dev.locus.core.ui.rememberUnlock
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -48,6 +49,8 @@ internal fun ExportChatsSheet(
     onSave: (suspend (name: String, file: File) -> String)?,
     onDone: () -> Unit,
     onDismiss: () -> Unit,
+    /** Asks for the device unlock so the locked chats can be included; null where that isn't possible. */
+    onUnlock: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -77,6 +80,10 @@ internal fun ExportChatsSheet(
                 Tone.Caution,
                 maxLines = 4,
             )
+            if (onUnlock != null) {
+                // Pulled back by the button's own padding, like the format buttons below.
+                TextButton(onClick = onUnlock, enabled = !busy, modifier = Modifier.offset(x = -Spacing.md)) { Text(stringResource(R.string.chat_select_export_unlock)) }
+            }
         }
         ExportFormat.entries.forEach { format ->
             Column {
@@ -92,6 +99,26 @@ internal fun ExportChatsSheet(
             }
         }
     }
+}
+
+/**
+ * [ExportChatsSheet] for the selection, with an Unlock button while locked chats are left out: after the device
+ * unlock those chats read as open, so [plan] (made from the rows as they are) takes them in. The view model checks
+ * the lock again when the files are made and handed on, so nothing is exported while a chat is locked.
+ */
+@Composable
+internal fun ExportSelectedChats(plan: ExportPlan, actions: HomeActions, canUnlock: Boolean, onDone: () -> Unit, onDismiss: () -> Unit) {
+    val lock = actions.appLock
+    val unlock = lock?.let { rememberUnlock(it, stringResource(R.string.chat_select_unlock_export)) }
+    ExportChatsSheet(
+        plan,
+        load = actions.exportChats,
+        allowed = actions.exportable,
+        onSave = actions.onSaveExport,
+        onDone = onDone,
+        onDismiss = onDismiss,
+        onUnlock = if (canUnlock && unlock != null) ({ unlock.launcher.launch() }) else null,
+    )
 }
 
 /**

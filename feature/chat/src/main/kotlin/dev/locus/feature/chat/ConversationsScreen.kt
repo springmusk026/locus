@@ -248,6 +248,11 @@ fun ConversationsRoute(
             onPin = viewModel::setPinned,
             // One chat or a selection; a chat open beside home closes as it goes.
             onDeleteChats = { ids -> onCloseChats(ids.toSet()); viewModel.deleteAll(ids) },
+            onStageDelete = { ids -> viewModel.stageDelete(ids).also { onCloseChats(it.toSet()) } },
+            onUndoDelete = viewModel::undoDelete,
+            onCommitDelete = viewModel::commitDelete,
+            deleteOutcomes = viewModel.deleteOutcomes,
+            appLock = chatLock.appLock,
             onPinChats = viewModel::setPinned,
             exportChats = viewModel::exportChats,
             exportable = viewModel::exportable,
@@ -318,6 +323,20 @@ internal class HomeActions(
     val onDismissImport: () -> Unit = {},
     /** All chats' selection (docs/design/chat-selection.md): delete these chats, each as [onDelete] does one; completes with how many went. */
     val onDeleteChats: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
+    /**
+     * An undoable delete (docs/design/chat-selection.md): hides these chats and returns those hidden; a chat open
+     * beside home closes. The view model commits them when the message goes away ([onCommitDelete]), or after a minute if it was lost;
+     * [onUndoDelete] brings them back.
+     */
+    val onStageDelete: (Collection<String>) -> List<String> = { it.toList() },
+    /** Brings staged chats back, untouched; returns those that came back (none if they were deleted already). */
+    val onUndoDelete: (Collection<String>) -> Set<String> = { it.toSet() },
+    /** Commits staged chats that were not undone now; completes with how many went. */
+    val onCommitDelete: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
+    /** Commits that kept chats (they started working) or failed some, for a message. */
+    val deleteOutcomes: kotlinx.coroutines.flow.Flow<DeleteOutcome> = kotlinx.coroutines.flow.emptyFlow(),
+    /** Asks for the device unlock before a locked chat is deleted or exported; null where that isn't offered (previews, tests). */
+    val appLock: dev.locus.core.data.lock.AppLock? = null,
     /** Pin (true) or unpin these chats. */
     val onPinChats: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** The chats to export, as files are made from them; locked ones this session hasn't unlocked never come back. */
@@ -345,7 +364,7 @@ private val ConversationRow.isScheduledRun get() = conversation.title.startsWith
 
 /** The chat's title (Locus's own stored ones in the app's language), or "Locked chat" while it's hidden (docs/design/app-lock.md). */
 @Composable
-private fun ConversationRow.shownTitle(): String = if (redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(conversation.title)
+internal fun ConversationRow.shownTitle(): String = if (redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(conversation.title)
 
 /** A locked chat leads with the padlock instead of its model's logo. */
 @Composable
@@ -394,23 +413,21 @@ internal fun ConversationsScreen(
     /** The tool a running chat is using right now, by chat id, for the featured card; null when none. */
     activeTool: (String) -> String? = { null },
 ) {
-    var pendingDelete by remember { mutableStateOf<ConversationRow?>(null) }
     var pendingRename by remember { mutableStateOf<ConversationRow?>(null) }
     var allChats by rememberSaveable { mutableStateOf(false) }
     var focusSearch by rememberSaveable { mutableStateOf(false) }
     // All chats' selection (docs/design/chat-selection.md), kept across rotation and process death.
     var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(emptySet<String>()) }
-    var pendingBulkDelete by remember { mutableStateOf<DeletePlan?>(null) }
-    var pendingExport by remember { mutableStateOf<ExportPlan?>(null) }
-    // Outlives the delete sheet, which closes before its delete ends.
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // The chats to export, not their plan: the plan is made from the rows as they are, so it follows an unlock.
+    var pendingExport by remember { mutableStateOf<List<String>?>(null) }
+    val deletion = rememberChatDeletion(actions, onStart = { selected = emptySet() })
     val ready = state as? ConversationsUiState.Ready
     val rowActions = RowActions(
         open = { actions.onOpenConversation(it.conversation.id) },
         openAt = { row, messageId -> actions.onOpenMessage(row.conversation.id, messageId) },
         pin = { actions.onPin(it.conversation.id, !it.conversation.pinned) },
         rename = { pendingRename = it },
-        delete = { pendingDelete = it },
+        delete = { deletion.request(deletePlan(listOf(it)), it) },
         // Only where the phone has a screen lock to ask with; a locked chat can always have its lock removed.
         lock = { row -> if (ready?.chatLockAvailable == true || row.locked) actions.onSetLocked(row, !row.locked) },
         lockAvailable = ready?.chatLockAvailable == true,
@@ -437,8 +454,8 @@ internal fun ConversationsScreen(
                 feedback.show(resources.getQuantityString(if (pin) R.plurals.chat_select_pinned else R.plurals.chat_select_unpinned, rows.size, rows.size))
                 selected = emptySet()
             },
-            onExport = { rows -> pendingExport = exportPlan(rows) },
-            onDelete = { rows -> pendingBulkDelete = deletePlan(rows) },
+            onExport = { rows -> pendingExport = rows.map { it.conversation.id } },
+            onDelete = { rows -> deletion.request(deletePlan(rows), null) },
         )
         AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project }, selection = selection)
     } else {
@@ -479,47 +496,11 @@ internal fun ConversationsScreen(
         }
     }
 
-    val feedback = Locus.feedback
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    // One chat or a selection: the same delete, and the same message when it's done or failed (#555).
-    val deleteChats: (DeletePlan) -> Unit = { plan ->
-        val done = actions.onDeleteChats(plan.ids)
-        // The delete runs in the view model; the message waits for how it went.
-        scope.launch {
-            val gone = done.await()
-            val failed = plan.ids.size - gone
-            if (failed > 0) {
-                feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, failed, failed), Tone.Critical)
-            } else {
-                feedback.show(resources.getQuantityString(R.plurals.chat_select_deleted, gone, gone))
-            }
-        }
-    }
-    pendingDelete?.let { row ->
-        DeleteChatsSheet(
-            deletePlan(listOf(row)),
-            onConfirm = { pendingDelete = null; deleteChats(deletePlan(listOf(row))) },
-            onDismiss = { pendingDelete = null },
-            chatTitle = row.shownTitle(),
-        )
-    }
-    pendingBulkDelete?.let { plan ->
-        DeleteChatsSheet(
-            plan,
-            onConfirm = {
-                selected = emptySet()
-                pendingBulkDelete = null
-                deleteChats(plan)
-            },
-            onDismiss = { pendingBulkDelete = null },
-        )
-    }
-    pendingExport?.let { plan ->
-        ExportChatsSheet(
-            plan,
-            load = actions.exportChats,
-            allowed = actions.exportable,
-            onSave = actions.onSaveExport,
+    pendingExport?.let { ids ->
+        ExportSelectedChats(
+            plan = exportPlan(ready?.rows.orEmpty().selectedOf(ids.toSet())),
+            actions = actions,
+            canUnlock = ready?.chatLockAvailable == true,
             onDone = { selected = emptySet() },
             onDismiss = { pendingExport = null },
         )

@@ -2547,6 +2547,15 @@
         <item quantity="many">%1$d chats eliminados</item>
         <item quantity="other">%1$d chats eliminados</item>
     </plurals>
+    <plurals name="chat_select_deleted_undo">
+        <item quantity="one">%1$d chat eliminado</item>
+        <item quantity="many">%1$d chats eliminados</item>
+        <item quantity="other">%1$d chats eliminados</item>
+    </plurals>
+    <string name="chat_select_undo_too_late">Ya eliminado</string>
+    <string name="chat_select_unlock_delete">Desbloquea para eliminar los chats bloqueados</string>
+    <string name="chat_select_unlock_export">Desbloquea para exportar los chats bloqueados</string>
+    <string name="chat_select_export_unlock">Desbloquear</string>
     <plurals name="chat_select_export_title">
         <item quantity="one">Exportar %1$d chat</item>
         <item quantity="many">Exportar %1$d chats</item>
@@ -2576,6 +2585,11 @@
         <item quantity="one">No se pudo eliminar %1$d chat. Inténtalo de nuevo.</item>
         <item quantity="many">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
         <item quantity="other">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_working">
+        <item quantity="one">Se conservó %1$d chat que empezó a trabajar</item>
+        <item quantity="many">Se conservaron %1$d chats que empezaron a trabajar</item>
+        <item quantity="other">Se conservaron %1$d chats que empezaron a trabajar</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
     <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>

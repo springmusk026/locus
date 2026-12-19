@@ -190,7 +190,7 @@ class ExportBranchesTest {
 
         val blankName = claudeChat("""{"name":"  ","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
         assertNull(blankName.title)
-        assertEquals(ExportIds.derived("  ", null, "hello"), blankName.sourceId)
+        assertEquals(ExportIds.derived(null, null, "hello"), blankName.sourceId)
         val created = claudeChat("""{"name":"N","created_at":1700000000050,"chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
         assertEquals(ExportIds.derived("N", "1700000000050", "hello"), created.sourceId)
     }
@@ -220,9 +220,53 @@ class ExportBranchesTest {
         assertEquals("Hello\n\nNote\nspoken\n\nT2\n\nextra", m.text)
         assertEquals(listOf("pic.png", "Tt", "doc.pdf"), m.notImported)
         assertEquals(1, m.imagesNotImported)
-        assertEquals(4, chat.unknownParts)
+        assertEquals(1, m.filesNotImported)
+        assertEquals(3, chat.unknownParts)
         assertEquals(listOf("pic.png", "Tt", "doc.pdf"), chat.notImported)
         assertEquals(1, chat.imagesNotImported)
+        assertEquals(1, chat.filesNotImported)
+    }
+
+    @Test
+    fun `claude - an unnamed document is a file that wasn't imported, not an image or an unknown part`() {
+        val chat = claudeChat("""{"chat_messages":[{"uuid":"a","sender":"human","content":[{"type":"document"},{"type":"image"}]}]}""")
+        val m = chat.messages.single()
+        assertEquals(1, m.filesNotImported)
+        assertEquals(1, chat.filesNotImported)
+        assertEquals(1, m.imagesNotImported)
+        assertEquals(1, chat.imagesNotImported)
+        assertEquals(0, chat.unknownParts)
+        // A message with only an unnamed document still shows.
+        assertEquals(1, claudeChat("""{"chat_messages":[{"uuid":"a","sender":"human","content":[{"type":"document"}]}]}""").messages.size)
+    }
+
+    @Test
+    fun `claude - an unnamed file of a merged assistant reply is carried to the message it merges into`() {
+        val chat = claudeChat(
+            """{"chat_messages":[{"uuid":"q","sender":"human","text":"hi"},""" +
+                """{"uuid":"a","sender":"assistant","parent_message_uuid":"q","text":"one"},""" +
+                """{"uuid":"b","sender":"assistant","parent_message_uuid":"a","content":[{"type":"document"}]}]}""",
+        )
+        assertEquals(listOf("q", "a"), chat.messages.map { it.nodeId })
+        assertEquals(1, chat.messages.last().filesNotImported)
+        assertEquals(1, chat.filesNotImported)
+    }
+
+    @Test
+    fun `claude - the note of a message with an unnamed file includes the file count`() {
+        val chat = claudeChat("""{"chat_messages":[{"uuid":"a","sender":"human","text":"hi","content":[{"type":"document"}]}]}""")
+        val texts = ImportTexts(notImported = { names, images, files -> "NOT: ${names.size} $images $files" })
+        val (_, rows) = ChatImporter.entities(chat, "c1", texts)
+        assertTrue("hi\\n\\nNOT: 0 0 1" in rows.single().partsJson, rows.single().partsJson)
+    }
+
+    @Test
+    fun `claude - the fallback sourceId uses the trimmed name, like the title`() {
+        val chat = claudeChat("""{"name":"  Bread  ","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
+        assertEquals("Bread", chat.title)
+        assertEquals(ExportIds.derived("Bread", null, "hello"), chat.sourceId)
+        val padded = claudeChat("""{"name":"Bread","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
+        assertEquals(padded.sourceId, chat.sourceId)
     }
 
     @Test
@@ -330,7 +374,6 @@ class ExportBranchesTest {
         assertNull(quote(""","text":" ","title":"T""""))
 
         assertEquals("```\nout\n```", gptReply("""{"content_type":"execution_output","text":"out\n"}""")?.text)
-        assertEquals("```\n\n```", gptReply("""{"content_type":"execution_output","text":""}""")?.text)
         assertNull(gptReply("""{"content_type":"execution_output"}"""))
         assertEquals(0, gptChat(gptNode("x", "u0", "assistant", """{"content_type":"code","text":" "}""")).unknownParts)
     }
@@ -345,7 +388,7 @@ class ExportBranchesTest {
         val m = chat.messages.last()
         assertEquals("a\n\nt1\n\nt2\n\nt3", m.text)
         assertEquals(1, m.imagesNotImported)
-        assertEquals(2, chat.unknownParts)
+        assertEquals(4, chat.unknownParts)
     }
 
     @Test
@@ -371,12 +414,42 @@ class ExportBranchesTest {
         val m = gptReply(three, attachments)!!
         assertEquals("see", m.text)
         assertEquals(listOf("a.pdf", "p.png"), m.notImported)
-        assertEquals(1, m.imagesNotImported)
+        // Three images, one of them named: the unnamed jpeg attachment is not a named match.
+        assertEquals(2, m.imagesNotImported)
 
         val one = gptReply("""{"content_type":"multimodal_text","parts":[{"content_type":"image_asset_pointer"}]}""", attachments)!!
         assertEquals("", one.text)
         assertEquals(listOf("a.pdf", "p.png"), one.notImported)
         assertEquals(0, one.imagesNotImported)
+    }
+
+    @Test
+    fun `chatgpt - an unnamed image attachment doesn't hide a real image from the count`() {
+        val attachments = ""","metadata":{"attachments":[{"mime_type":"image/jpeg"},{"name":"p.png","mime_type":"image/png"}]}"""
+        val image = """{"content_type":"image_asset_pointer"}"""
+        val m = gptReply("""{"content_type":"multimodal_text","parts":["see",$image,$image]}""", attachments)!!
+        assertEquals(listOf("p.png"), m.notImported)
+        assertEquals(1, m.imagesNotImported)
+        // Every image is counted once: by name or as unnamed.
+        assertEquals(2, m.notImported.size + m.imagesNotImported)
+    }
+
+    @Test
+    fun `chatgpt - blank execution output adds nothing`() {
+        assertNull(gptReply("""{"content_type":"execution_output","text":""}"""))
+        assertNull(gptReply("""{"content_type":"execution_output","text":" \n "}"""))
+        assertEquals(0, gptChat(gptNode("x", "u0", "assistant", """{"content_type":"execution_output","text":""}""")).unknownParts)
+    }
+
+    @Test
+    fun `chatgpt - numbers, booleans and arrays in parts count as unknown, null is ignored`() {
+        fun unknown(part: String) = gptChat(gptNode("x", "u0", "assistant", """{"content_type":"text","parts":["a",$part]}""")).unknownParts
+        assertEquals(0, unknown("null"))
+        assertEquals(1, unknown("5"))
+        assertEquals(1, unknown("1.5"))
+        assertEquals(1, unknown("true"))
+        assertEquals(1, unknown("false"))
+        assertEquals(1, unknown("[\"arr\"]"))
     }
 
     @Test

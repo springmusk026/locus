@@ -36,12 +36,13 @@ internal object ClaudeExport {
         val tree = ExportTree.build(nodes, obj.text("current_leaf_message_uuid"), start)
         if (tree.messages.isEmpty()) return ParsedEntry.Empty(ChatImportSource.CLAUDE)
         val end = maxOf(updated ?: 0L, tree.messages.maxOf { it.createdAt }, start)
-        val sourceId = obj.text("uuid") ?: ExportIds.derived(obj.text("name"), created?.toString(), tree.messages.first().text.take(200))
+        val title = obj.text("name")?.trim()?.takeIf { it.isNotEmpty() }
+        val sourceId = obj.text("uuid") ?: ExportIds.derived(title, created?.toString(), tree.messages.first().text.take(200))
         return ParsedEntry.Chat(
             ImportedChat(
                 source = ChatImportSource.CLAUDE,
                 sourceId = sourceId,
-                title = obj.text("name")?.trim()?.takeIf { it.isNotEmpty() },
+                title = title,
                 createdAt = start,
                 updatedAt = end,
                 messages = tree.messages,
@@ -49,6 +50,7 @@ internal object ClaudeExport {
                 unknownParts = unknown,
                 notImported = tree.messages.flatMap { it.notImported },
                 imagesNotImported = tree.messages.sumOf { it.imagesNotImported },
+                filesNotImported = tree.messages.sumOf { it.filesNotImported },
                 model = obj.text("model"),
             ),
         )
@@ -85,8 +87,8 @@ internal object ClaudeExport {
         val files = body.files(m)
         return Read(
             RawNode(
-                id, parent, shown = body.text.isNotEmpty() || files.isNotEmpty() || body.images > 0, role = role, text = body.text.toString(), createdAt = time,
-                notImported = files, imagesNotImported = body.images,
+                id, parent, shown = body.text.isNotEmpty() || files.isNotEmpty() || body.images > 0 || body.unnamedFiles > 0, role = role, text = body.text.toString(), createdAt = time,
+                notImported = files, imagesNotImported = body.images, filesNotImported = body.unnamedFiles,
             ),
             body.unknown,
         )
@@ -111,9 +113,11 @@ internal object ClaudeExport {
     private class MessageBody(private val attachedLabel: (String) -> String) {
         val text = StringBuilder()
 
-        // Image and document blocks name files whose bytes the export doesn't have.
+        // Image and document blocks name files whose bytes the export doesn't have; unnamed ones are only counted.
         private val blockFiles = ArrayList<String>()
         var images = 0
+            private set
+        var unnamedFiles = 0
             private set
         var unknown = 0
             private set
@@ -145,7 +149,7 @@ internal object ClaudeExport {
                 "voice_note" -> add(listOfNotNull(block.text("title"), block.text("text")).joinToString("\n"))
                 in HIDDEN_BLOCKS -> Unit
                 "image" -> block.fileName().let { name -> if (name != null) blockFiles += name else images++ }
-                "document" -> block.fileName().let { name -> if (name != null) blockFiles += name else unknown++ }
+                "document" -> block.fileName().let { name -> if (name != null) blockFiles += name else unnamedFiles++ }
                 else -> if (type != null && block.text("text") != null) add(block.text("text")) else unknown++
             }
         }

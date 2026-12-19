@@ -238,6 +238,8 @@ class ConversationsViewModel @Inject constructor(
     private val notices: dev.locus.core.data.attention.ChatNotices? = null,
     /** The workspace, where a selection's export can be saved; null in tests that don't need it (Save is then not offered). */
     private val files: dev.locus.core.agent.tools.Workspace? = null,
+    /** Where staged deletes run, so leaving the screen neither commits nor cancels one (see [StagedDeletes]); null in tests that don't need it (the model's scope is used, and a cleared model commits nothing). */
+    @dev.locus.core.data.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -313,10 +315,31 @@ class ConversationsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
-     * The user's chats with agent chats ([ConversationRepository.listed]), only when they changed: Room re-emits equal
-     * lists on unrelated writes (helper chats).
+     * Undoable deletes (docs/design/chat-selection.md): staged chats are hidden from every list here, still in the
+     * database until their window ends or the screen's message goes. On the application scope where there is one, so
+     * leaving the screen doesn't cancel a window; in tests without one, a cleared model commits nothing.
      */
-    private val chats = conversations.listed.distinctUntilChanged()
+    private val staged = StagedDeletes(
+        appScope ?: viewModelScope,
+        listed = { conversations.listed.first().mapTo(HashSet()) { it.id } },
+        // As deletePlan counts working chats: running, or waiting for an approval, a coding agent's included.
+        working = { runs.first().filterValues { it.running || it.approval }.keys },
+        delete = { deleteNow(it) },
+    )
+
+    /** A committed delete that kept chats (they started working) or failed some, for the screen's message. */
+    internal val deleteOutcomes: kotlinx.coroutines.flow.SharedFlow<DeleteOutcome> = staged.outcomes
+
+    /**
+     * The user's chats with agent chats ([ConversationRepository.listed]), only when they changed: Room re-emits equal
+     * lists on unrelated writes (helper chats). Staged deletes are left out.
+     */
+    private val chats = combine(conversations.listed.distinctUntilChanged(), staged.hidden) { list, hidden ->
+        if (hidden.isEmpty()) list else list.filter { it.id !in hidden }
+    }.distinctUntilChanged()
+
+    /** The listed chats as last seen, for [stageDelete]'s check that a chat is listed; the rows themselves come from [chats]. */
+    private val listedNow = conversations.listed.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Listed chats nobody wrote in yet: home hides them. */
     private val empties = conversations.listedEmptyIds.distinctUntilChanged()
@@ -644,6 +667,23 @@ class ConversationsViewModel @Inject constructor(
      * Completes with how many were deleted.
      */
     fun deleteAll(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = viewModelScope.async { deleteNow(ids) }
+
+    /**
+     * Hides [ids] from the lists without deleting anything, for a delete the user can still undo, and starts its
+     * window: it is committed when the screen's message goes away, or after a minute if that message was lost, unless undone. Returns the chats staged: those listed now and
+     * not staged already.
+     */
+    fun stageDelete(ids: Collection<String>): List<String> = staged.stage(ids, listedNow.value.mapTo(HashSet()) { it.id })
+
+    /** Brings the staged chats [ids] back, untouched, and stops their window. Returns those brought back; a chat whose commit has begun can't come back. */
+    fun undoDelete(ids: Collection<String>): Set<String> = staged.undo(ids)
+
+    /**
+     * Commits the staged chats [ids] now, before their window ends (the screen's message went), as [deleteAll] does,
+     * except a chat that started working meanwhile, which is kept ([deleteOutcomes]). Once per chat: a second call
+     * joins the first. Completes with how many of [ids] were deleted.
+     */
+    fun commitDelete(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = staged.commit(ids)
 
     /**
      * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop

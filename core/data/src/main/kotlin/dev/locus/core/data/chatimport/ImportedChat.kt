@@ -27,6 +27,8 @@ data class ImportedChat(
     val notImported: List<String> = emptyList(),
     /** Images without a name that weren't imported. */
     val imagesNotImported: Int = 0,
+    /** Files (documents) without a name that weren't imported. */
+    val filesNotImported: Int = 0,
     /** The model the export names for the conversation, e.g. "gpt-4o", when it gives one. */
     val model: String? = null,
 ) {
@@ -45,6 +47,8 @@ data class ImportedMessage(
     val notImported: List<String> = emptyList(),
     /** Unnamed images in this message that weren't imported. */
     val imagesNotImported: Int = 0,
+    /** Unnamed files (documents) in this message that weren't imported. */
+    val filesNotImported: Int = 0,
 )
 
 /** What one entry of an export's conversation list turned out to be. */
