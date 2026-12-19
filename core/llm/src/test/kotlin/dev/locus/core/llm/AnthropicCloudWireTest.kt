@@ -6,15 +6,25 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -131,5 +141,121 @@ class AnthropicCloudWireTest {
         val e = runCatching { AnthropicChatModel(engine.client, bedrock, """{"accessKeyId":"AKIDFAKE"}""").stream(request).toList() }.exceptionOrNull()
         assertTrue(e is LlmException && "access keys" in e.message.orEmpty(), e.toString())
         assertTrue(engine.requests.isEmpty())
+    }
+
+    // ---- A Vertex 401 and a new token (#326) -------------------------------------------------------
+
+    /** Google's token endpoint mints `tok-1`, `tok-2`, …; Vertex answers [vertexStatuses] in turn, then 200. */
+    private inner class CloudEngine(vararg vertexStatuses: Int) {
+        private val statuses = vertexStatuses.toMutableList()
+        val requests = mutableListOf<HttpRequestData>()
+        val modelRequests get() = requests.filter { it.url.host != "oauth2.googleapis.com" }
+        val tokenRequests get() = requests.filter { it.url.host == "oauth2.googleapis.com" }
+        val client = HttpClient(
+            MockEngine { r ->
+                requests += r
+                if (r.url.host == "oauth2.googleapis.com") {
+                    respond("""{"access_token":"tok-${tokenRequests.size}","expires_in":3599}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                } else {
+                    val status = statuses.removeFirstOrNull() ?: 200
+                    if (status == 200) {
+                        respond(ByteReadChannel(done), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                    } else {
+                        respond("""{"error":{"code":$status,"message":"Request had invalid authentication credentials.","status":"UNAUTHENTICATED"}}""", HttpStatusCode.fromValue(status))
+                    }
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `a 401 from Vertex drops the minted token and tries once more with a new one`() = runTest {
+        val engine = CloudEngine(401)
+        AnthropicChatModel(engine.client, vertex, Keys.serviceAccount).stream(request).toList()
+        assertEquals(listOf("Bearer tok-1", "Bearer tok-2"), engine.modelRequests.map { it.headers[HttpHeaders.Authorization] })
+        assertEquals(2, engine.tokenRequests.size)
+    }
+
+    @Test
+    fun `a second 401 is the error, without a third try`() = runTest {
+        val engine = CloudEngine(401, 401, 401)
+        val e = runCatching { AnthropicChatModel(engine.client, vertex, Keys.serviceAccount).stream(request).toList() }.exceptionOrNull()
+        assertIs<LlmException>(e)
+        assertEquals(401, e.httpStatus)
+        assertEquals(2, engine.modelRequests.size)
+        assertEquals(2, engine.tokenRequests.size)
+    }
+
+    @Test
+    fun `a 401 for a pasted token or a Bedrock key isn't tried again`() = runTest {
+        for ((config, key) in listOf(vertex to "fake-access-token", bedrock to "fake-bedrock-key")) {
+            val engine = CloudEngine(401, 401)
+            val e = runCatching { AnthropicChatModel(engine.client, config, key).stream(request).toList() }.exceptionOrNull()
+            assertIs<LlmException>(e)
+            assertEquals(1, engine.modelRequests.size, config.name)
+            assertTrue(engine.tokenRequests.isEmpty())
+        }
+    }
+
+    // ---- Credentials that can't go in a header (#326) ----------------------------------------------
+
+    /** Neither [parts] nor the whole value is in any message or string of [e] and its causes. */
+    private fun assertNotQuoted(e: Throwable?, vararg parts: String) {
+        assertIs<LlmException>(e)
+        assertEquals(LlmFailure.AUTH, e.kind)
+        for (t in generateSequence<Throwable>(e) { it.cause }) {
+            for (p in parts.toList() + parts.joinToString("\n")) {
+                assertFalse(p in t.message.orEmpty(), "quoted in ${t::class.simpleName}: ${t.message}")
+                assertFalse(p in t.toString(), "quoted in ${t::class.simpleName}: $t")
+            }
+        }
+    }
+
+    @Test
+    fun `a Bedrock key or session token with a line break in it is refused without being quoted`() = runTest {
+        val key = listOf("ABSKfakeFirstHalfOfTheKey0123", "fakeSecondHalfOfTheKey4567")
+        val token = listOf("IQoJfakeSessionFirstHalf0123", "fakeSessionSecondHalf4567")
+        val stored = buildJsonObject {
+            put(CloudSecrets.ACCESS_KEY_ID, "AKIAFAKEFAKEFAKEFAKE")
+            put(CloudSecrets.SECRET_ACCESS_KEY, "fakeSecretAccessKey0123456789")
+            put(CloudSecrets.SESSION_TOKEN, token.joinToString("\n"))
+        }.toString()
+        val cases = listOf(
+            Triple(bedrock, key.joinToString("\n"), key),
+            Triple(bedrock, stored, token),
+            Triple(vertex, "ya29.fakeFirstHalfOfTheToken\r\nfakeSecondHalf0123", listOf("ya29.fakeFirstHalfOfTheToken", "fakeSecondHalf0123")),
+            Triple(bedrock, "ABSKfake\u00e9key0123456789", listOf("ABSKfake\u00e9key0123456789")),
+        )
+        for ((config, secret, parts) in cases) {
+            val engine = RecordingEngine(body = done)
+            val e = runCatching { AnthropicChatModel(engine.client, config, secret).stream(request).toList() }.exceptionOrNull()
+            assertNotQuoted(e, *parts.toTypedArray())
+            assertTrue(engine.requests.isEmpty(), "nothing was sent")
+        }
+    }
+
+    @Test
+    fun `only printable ASCII header values pass`() {
+        val cloud = dev.locus.core.model.AnthropicCloud.Bedrock("us-east-1")
+        val ok = mapOf("Authorization" to "Bearer fake ~!", "x-amz-date" to "20261219T000000Z")
+        assertEquals(ok, AnthropicCloudAuth.sendable(cloud, ok))
+        for (bad in listOf("a\nb", "a\tb", "a\u007fb", "a\u00a0b", "a\u200bb")) {
+            runCatching { AnthropicCloudAuth.sendable(cloud, mapOf("x-amz-security-token" to bad)) }.exceptionOrNull().let { assertNotQuoted(it, bad) }
+        }
+    }
+
+    private object Keys {
+        val serviceAccount: String by lazy {
+            val pair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val pem = "-----BEGIN PRIVATE KEY-----\n" + java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(pair.private.encoded) + "\n-----END PRIVATE KEY-----\n"
+            buildJsonObject {
+                put("type", "service_account")
+                put("project_id", "my-project")
+                put("private_key_id", "kid-1")
+                put("private_key", pem)
+                put("client_email", "locus@my-project.iam.gserviceaccount.com")
+                put("token_uri", GoogleServiceAccount.TOKEN_URI)
+            }.toString()
+        }
     }
 }

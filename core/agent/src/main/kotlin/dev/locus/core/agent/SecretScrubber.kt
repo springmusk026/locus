@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.model.CloudSecrets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -14,7 +15,7 @@ import kotlinx.serialization.json.contentOrNull
  * Two layers: the exact values the vault holds ([known], plus the parts of structured values such as
  * an MCP session's tokens or the password in an email URL), and patterns for credentials whatever
  * their source (`Bearer …`, `x-api-key: …`, `sk-…`, Telegram, Slack, Google, GitLab, Hugging Face and Groq tokens, JWTs, AWS key ids,
- * private key blocks). Every scrubber in Locus (the viewer, the Activity log, Diagnostics, the publish page)
+ * labelled AWS secret keys and session tokens, Bedrock API keys, private key blocks, whole or cut off). Every scrubber in Locus (the viewer, the Activity log, Diagnostics, the publish page)
  * uses this one list, so a format added here is covered everywhere. Attachment bytes and other base64 blobs become a
  * short label such as `[image, 1.2 MB]`.
  */
@@ -82,10 +83,22 @@ class SecretScrubber(
         private val DATA_URL = Regex("""data:([\w.+-]+/[\w.+-]+);base64,([A-Za-z0-9+/=\s]*)""")
         private val BASE64 = Regex("""[A-Za-z0-9+/=_\-\r\n]+""")
 
+        /**
+         * AWS secret access keys and session tokens by their labels: `aws_secret_access_key = …` (~/.aws/credentials),
+         * `"secretAccessKey":"…"` (SDKs, and Locus's own stored keys), `aws_session_token`, `sessionToken`, and the
+         * `x-amz-security-token: …` header. The value is a base64-alphabet run of 16 or more with a digit in it, ending
+         * where a word does: a variable name or a call (`sessionToken = creds.sessionToken`) isn't a value.
+         */
+        internal val AWS_LABELLED = Regex(
+            """(?i)\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)(["']?\s*[:=]\s*["']?)""" +
+                """(?=[A-Za-z+/=]*\d)[A-Za-z0-9+/=]{16,}(?![A-Za-z0-9+/=_(\-]|\.\w)""",
+        )
+
         /** Credentials found by the words around them; the value after the label is replaced. */
         private val LABELLED: List<Pair<Regex, String>> = listOf(
             Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}""") to "$1 $SECRET",
             Regex("""(?i)\b(x-api-key|x-goog-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)(["']?\s*[:=]\s*["']?)(?!\[secret|\[redacted|(?:bearer|basic)\s)[^\s"',;&]{6,}""") to "$1$2$SECRET",
+            AWS_LABELLED to "$1$2$SECRET",
         )
 
         // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
@@ -97,6 +110,26 @@ class SecretScrubber(
         internal val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}""")
         internal val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}""")
         internal val JWT = Regex("""\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}""")
+
+        /** AWS access key IDs: long-term (`AKIA`), temporary from STS (`ASIA`), and the `ABIA`/`ACCA` service kinds. */
+        internal val AWS_KEY_ID = Regex("""\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b""")
+
+        /**
+         * Amazon Bedrock API keys on their own (after `Bearer` the label pattern already takes them): long-term keys are
+         * `ABSK` and standard base64 (about 132 characters in all), short-term ones `bedrock-api-key-` and the base64
+         * of a presigned URL. 60 base64 characters at least, so words (`ABSKILL`) don't match; not inside another
+         * base64 run (a font in a data URL).
+         */
+        internal val BEDROCK_API_KEY = Regex("""(?<![A-Za-z0-9+/])(?:ABSK|bedrock-api-key-)[A-Za-z0-9+/]{60,}={0,2}""")
+
+        /**
+         * A private key block cut off before its END line (a `take(2000)`, a truncated log line): from BEGIN through
+         * the end of the base64 run, its lines broken by real or JSON-escaped (`\n`) line breaks.
+         */
+        internal val TRUNCATED_PRIVATE_KEY = Regex(
+            """-----BEGIN [A-Z ]*PRIVATE KEY-----(?:$PEM_BREAK)?[A-Za-z0-9+/=]+(?:$PEM_BREAK[A-Za-z0-9+/=]+)*""",
+        )
+        private const val PEM_BREAK = """[ \t]*(?:\r?\n|\\r\\n|\\n)[ \t]*"""
 
         /**
          * The shapes of well-known keys and tokens, where the whole match is the secret. Public so a scrubber
@@ -116,10 +149,12 @@ class SecretScrubber(
             Regex("""\bhf_[A-Za-z0-9]{20,}"""),
             Regex("""\bglpat-[A-Za-z0-9_\-]{20,}"""),
             PK_RK,
-            // Private key blocks, JWTs and AWS access key ids.
+            // Private key blocks (whole, then cut off), JWTs, AWS access key ids and Bedrock API keys.
             Regex("""(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"""),
+            TRUNCATED_PRIVATE_KEY,
             JWT,
-            Regex("""\bAKIA[0-9A-Z]{16}\b"""),
+            AWS_KEY_ID,
+            BEDROCK_API_KEY,
         )
 
         private val PATTERNS: List<Pair<Regex, String>> = LABELLED + TOKEN_SHAPES.map { it to SECRET }
@@ -127,14 +162,32 @@ class SecretScrubber(
         /**
          * What to look for in the transcript for one vault value: the value itself and, for structured
          * values, the parts a tool might echo on their own (JSON string fields, whitespace-separated
-         * tokens, the password in a `scheme://user:password@host` URL).
+         * tokens, the password in a `scheme://user:password@host` URL). A cloud credential
+         * ([CloudSecrets.secretParts]: AWS access keys, a Google service-account key file) counts only its
+         * secret parts, never its public fields (`googleapis.com`, the project ID, the client email).
          */
         internal fun candidates(value: String): List<String> {
+            val v = value.trim()
+            val cloud = if (v.length < MIN_VALUE) null else CloudSecrets.secretParts(v)
+            return when {
+                v.length < MIN_VALUE -> emptyList()
+                cloud != null -> cloud.flatMap(::plainCandidates).distinct()
+                else -> plainCandidates(v)
+            }
+        }
+
+        /**
+         * [candidates] of a value that isn't a cloud credential. A PEM block's BEGIN and END lines are left out
+         * (`-----BEGIN` and `KEY-----` are in every key); its base64 body, whole and line by line, is kept.
+         */
+        private fun plainCandidates(value: String): List<String> {
             val v = value.trim()
             if (v.length < MIN_VALUE) return emptyList()
             val parts = mutableListOf<String>()
             runCatching { Json.parseToJsonElement(v) }.getOrNull()?.let { collectStrings(it, parts) }
-            v.split(Regex("\\s+")).forEach { token ->
+            val unmarked = PEM_MARKER.replace(v, " ")
+            if (unmarked != v) parts += unmarked.filterNot(Char::isWhitespace)
+            unmarked.split(Regex("\\s+")).forEach { token ->
                 parts += token
                 USERINFO.find(token)?.let { m ->
                     val password = m.groupValues[1]
@@ -146,6 +199,7 @@ class SecretScrubber(
         }
 
         private val USERINFO = Regex("""://[^/\s:]*:([^@\s/]+)@""")
+        private val PEM_MARKER = Regex("""-----(?:BEGIN|END) [A-Z0-9 ]+-----""")
 
         private fun collectStrings(e: JsonElement, into: MutableList<String>) {
             when (e) {

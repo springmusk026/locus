@@ -1,6 +1,8 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.CloudSecrets
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -19,6 +21,7 @@ import java.security.PrivateKey
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A Google Cloud service-account key (the JSON file the console downloads), used to mint OAuth access tokens for
@@ -33,6 +36,9 @@ class GoogleServiceAccount private constructor(
     private val privateKey: PrivateKey,
 ) {
     override fun toString(): String = "GoogleServiceAccount($clientEmail)"
+
+    /** The account's tokens and lock are kept under this: the key file's identity, not the key. */
+    internal val cacheId: String get() = "$clientEmail/$privateKeyId"
 
     /** The signed JWT assertion for the token request, issued at [nowSeconds] and good for an hour. */
     fun assertion(nowSeconds: Long): String {
@@ -50,7 +56,7 @@ class GoogleServiceAccount private constructor(
     }
 
     companion object {
-        const val TOKEN_URI = "https://oauth2.googleapis.com/token"
+        const val TOKEN_URI = CloudSecrets.GOOGLE_TOKEN_URI
         const val SCOPE = "https://www.googleapis.com/auth/cloud-platform"
         private const val LIFETIME_SECONDS = 3600L
         private const val GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
@@ -58,8 +64,14 @@ class GoogleServiceAccount private constructor(
         /** Refresh this long before a token runs out, so a long stream never starts on an expiring token. */
         internal const val REFRESH_MARGIN_SECONDS = 300L
 
-        private val cache = mutableMapOf<String, Pair<String, Long>>()
-        private val lock = Mutex()
+        /** How long a token request may take in all: a stalled one fails instead of holding its account's lock. */
+        internal const val TOKEN_TIMEOUT_MS = 30_000L
+
+        /** Minted tokens and when they expire (epoch seconds), by [cacheId]. */
+        private val cache = ConcurrentHashMap<String, Pair<String, Long>>()
+
+        /** One lock per account: a slow sign-in for one key never holds up another provider's. */
+        private val locks = ConcurrentHashMap<String, Mutex>()
 
         /** Whether [secret] looks like JSON (a key file) rather than a pasted access token. */
         fun looksLikeJson(secret: String): Boolean = secret.trimStart().startsWith("{")
@@ -84,13 +96,20 @@ class GoogleServiceAccount private constructor(
 
         /**
          * An access token for [account], from the cache while it has more than [REFRESH_MARGIN_SECONDS] left, else
-         * minted at Google's token endpoint. [nowSeconds] is the clock (tests pass their own).
+         * minted at Google's token endpoint. [clock] gives epoch seconds (tests pass their own); it is read after the
+         * account's lock is taken, so a wait for another request's token doesn't leave a stale time behind.
+         *
+         * The request has its own [TOKEN_TIMEOUT_MS] limit and carries [NoProviderHeaders]: a provider's extra headers
+         * (a gateway's `Authorization` among them) are for the provider, never for Google.
          */
-        suspend fun accessToken(http: HttpClient, account: GoogleServiceAccount, nowSeconds: Long = System.currentTimeMillis() / MILLIS): String =
-            lock.withLock {
-                val id = "${account.clientEmail}/${account.privateKeyId}"
+        suspend fun accessToken(http: HttpClient, account: GoogleServiceAccount, clock: () -> Long = ::epochSeconds): String =
+            locks.getOrPut(account.cacheId) { Mutex() }.withLock {
+                val id = account.cacheId
+                val nowSeconds = clock()
                 cache[id]?.takeIf { it.second - nowSeconds > REFRESH_MARGIN_SECONDS }?.let { return@withLock it.first }
                 val response = http.post(TOKEN_URI) {
+                    timeout { requestTimeoutMillis = TOKEN_TIMEOUT_MS }
+                    attributes.put(NoProviderHeaders, Unit)
                     setBody(FormDataContent(Parameters.build { append("grant_type", GRANT_TYPE); append("assertion", account.assertion(nowSeconds)) }))
                 }
                 val text = response.bodyAsText()
@@ -104,8 +123,21 @@ class GoogleServiceAccount private constructor(
                 token
             }
 
+        /**
+         * Forgets [account]'s minted token after Vertex refused it (401: revoked, or the key was disabled), so the next
+         * [accessToken] mints a new one. With [token], only when that is still the cached one: a token another request
+         * has just minted stays.
+         */
+        fun invalidate(account: GoogleServiceAccount, token: String? = null) {
+            val id = account.cacheId
+            val cached = cache[id] ?: return
+            if (token == null || cached.first == token) cache.remove(id, cached)
+        }
+
         /** Forgets minted tokens (tests). */
         internal fun clearCache() = cache.clear()
+
+        private fun epochSeconds(): Long = System.currentTimeMillis() / MILLIS
 
         private fun rsaKey(pem: String): PrivateKey =
             KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(pemBody(pem))))

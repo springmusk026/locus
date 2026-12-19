@@ -23,8 +23,15 @@ internal object AnthropicCloudAuth {
         is AnthropicCloud.Vertex -> "${cloud.baseUrl}/$model:streamRawPredict"
     }
 
-    /** The headers that carry [secret] for a POST of [body] to [cloud], at [now] (SigV4's clock). */
+    /**
+     * The headers that carry [secret] for a POST of [body] to [cloud], at [now] (SigV4's clock). A value with a
+     * character outside printable ASCII (a line break where a pasted key wrapped) is refused with an [LlmException]
+     * that doesn't quote it: Ktor's own header error would put the whole value in the message the chat shows.
+     */
     suspend fun headers(http: HttpClient, cloud: AnthropicCloud, secret: String, body: ByteArray, now: Instant = Instant.now()): Map<String, String> =
+        sendable(cloud, credentialHeaders(http, cloud, secret, body, now))
+
+    private suspend fun credentialHeaders(http: HttpClient, cloud: AnthropicCloud, secret: String, body: ByteArray, now: Instant): Map<String, String> =
         when (cloud) {
             is AnthropicCloud.Bedrock -> {
                 val keys = awsKeys(secret)
@@ -45,6 +52,30 @@ internal object AnthropicCloudAuth {
             }
         }
 
+    /** [headers] when every value is printable ASCII (0x20 to 0x7E), else an error that names the platform, never the value. */
+    internal fun sendable(cloud: AnthropicCloud, headers: Map<String, String>): Map<String, String> {
+        if (headers.values.all { v -> v.all { it in PRINTABLE } }) return headers
+        val platform = if (cloud is AnthropicCloud.Bedrock) "Amazon Bedrock" else "Vertex AI"
+        throw LlmException(
+            "The saved $platform credential has a line break or another character that can't be sent. " +
+                "Paste it again in Settings → Models (on one line, with nothing around it).",
+            kind = LlmFailure.AUTH,
+        )
+    }
+
+    /** Whether a 401 from [cloud] may only mean a stale minted token, worth one more try: Vertex with a service-account key. */
+    fun mintsTokens(cloud: AnthropicCloud, secret: String): Boolean = cloud is AnthropicCloud.Vertex && GoogleServiceAccount.looksLikeJson(secret)
+
+    /**
+     * After [cloud] refused the request sent with [sent] headers (401): forgets the token minted for [secret], so the
+     * next [headers] mints a new one. Nothing to forget for any other credential.
+     */
+    fun invalidate(cloud: AnthropicCloud, secret: String, sent: Map<String, String>?) {
+        if (!mintsTokens(cloud, secret)) return
+        val token = sent?.get("Authorization")?.removePrefix("Bearer ")
+        GoogleServiceAccount.invalidate(GoogleServiceAccount.parse(secret), token)
+    }
+
     /** AWS access keys stored as JSON, or null when [secret] is a Bedrock API key. A JSON object without both keys is an error. */
     fun awsKeys(secret: String): AwsCredentials? {
         if (!secret.trimStart().startsWith("{")) return null
@@ -55,6 +86,7 @@ internal object AnthropicCloudAuth {
         return AwsCredentials(id, key, o?.string(SESSION_TOKEN)?.trim()?.takeIf { it.isNotEmpty() })
     }
 
+    private val PRINTABLE = ' '..'~'
     private const val ACCESS_KEY_ID = CloudSecrets.ACCESS_KEY_ID
     private const val SECRET_ACCESS_KEY = CloudSecrets.SECRET_ACCESS_KEY
     private const val SESSION_TOKEN = CloudSecrets.SESSION_TOKEN

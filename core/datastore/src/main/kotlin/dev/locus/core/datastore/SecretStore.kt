@@ -2,6 +2,7 @@ package dev.locus.core.datastore
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import dev.locus.core.model.CloudSecrets
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -180,13 +181,15 @@ class SecretStore @Inject constructor(
          * What [valuesForScrubbing] returns for the vault's entries. A saved site login is stored whole (its
          * origin, username and label next to its secrets), and only its password and TOTP secret are secret:
          * scrubbing the record itself would hide every mention of its origin or username. The sites the user
-         * said never to offer saving for hold no secret at all.
+         * said never to offer saving for hold no secret at all. A cloud credential (AWS access keys, a Google
+         * service-account key file) gives only its secret parts ([CloudSecrets.secretParts]): a key file's project ID,
+         * client email and `googleapis.com` addresses are public, and scrubbing them would hide every mention of them.
          */
         internal fun scrubbable(entries: Map<String, String>): Collection<String> = entries.flatMap { (name, value) ->
             when {
                 name.startsWith(SITE_LOGIN_PREFIX) -> SiteLoginCodec.decode(value)?.let { listOfNotNull(it.password, it.totpSecret) }.orEmpty()
                 name.startsWith(SITE_LOGIN_NEVER_PREFIX) -> emptyList()
-                else -> listOf(value)
+                else -> CloudSecrets.secretParts(value) ?: listOf(value)
             }
         }
 

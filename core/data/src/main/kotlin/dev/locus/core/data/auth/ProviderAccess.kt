@@ -21,6 +21,7 @@ import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.ModelLister
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.runCatchingCancellable
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -105,7 +106,9 @@ class ProviderAccess @Inject constructor(
             val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
             dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
         }
-        val scrubbed = if (client.secretValues.isEmpty()) model else ScrubbingChatModel(model, client.secretValues)
+        // The provider's own key too (#326): nothing from it while the vault is closed, when no request can send it either.
+        val secretValues = dev.locus.core.data.network.errorSecretValues(client.secretValues, runCatchingCancellable { apiKey(provider.id) }.getOrNull())
+        val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
         return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
     }
 

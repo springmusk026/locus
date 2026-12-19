@@ -7,6 +7,7 @@ import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.LlmException
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.CloudSecrets
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProxyType
@@ -182,13 +183,34 @@ class ProviderHttpClients internal constructor(
     }
 }
 
+/**
+ * What a provider's errors must never show ([ScrubbingChatModel]): [clientValues] (its extra headers, its proxy's
+ * password) and its own saved [key]. A cloud credential gives only its secret parts ([CloudSecrets.secretParts]: a
+ * key file's project ID is no secret), and every value also gives its whitespace-separated pieces: a key that wrapped
+ * across lines when it was pasted may be quoted with the break shown any way at all.
+ */
+internal fun errorSecretValues(clientValues: List<String>, key: String?): List<String> {
+    if (key.isNullOrBlank()) return clientValues
+    val parts = (CloudSecrets.secretParts(key) ?: listOf(key)).map(String::trim)
+    val pieces = parts.flatMap { it.split(WHITESPACE) }.filter { it.length >= MIN_KEY_PIECE }
+    return (clientValues + parts + pieces).filter { it.isNotEmpty() }.distinct()
+}
+
+private val WHITESPACE = Regex("\\s+")
+
+/** How far down an exception's causes [ScrubbingChatModel] looks for a secret. */
+private const val MAX_CAUSES = 8
+
+/** Shorter pieces of a broken key are too common to replace in an error (and too little of the key to matter). */
+private const val MIN_KEY_PIECE = 8
+
 /** [text] with every one of [secrets] replaced by `[secret]`. */
 internal fun scrubSecrets(text: String, secrets: Collection<String>): String =
     secrets.filter { it.length >= 4 }.sortedByDescending { it.length }.fold(text) { acc, s -> acc.replace(s, "[secret]") }
 
 /**
- * A model whose errors can't show a provider's extra header or proxy password: a gateway that
- * echoes request headers in its error body would otherwise put them in the chat.
+ * A model whose errors can't show a provider's key, extra header or proxy password ([errorSecretValues]): a gateway
+ * that echoes request headers in its error body would otherwise put them in the chat.
  */
 internal class ScrubbingChatModel(private val inner: ChatModel, private val secrets: List<String>) : ChatModel {
     override val format: ApiFormat get() = inner.format
@@ -197,7 +219,8 @@ internal class ScrubbingChatModel(private val inner: ChatModel, private val secr
         val message = e.message
         val llm = e as? LlmException
         fun leaks(text: String?) = text != null && secrets.any { it.length >= 4 && text.contains(it) }
-        if (leaks(message) || leaks(llm?.rawBody)) {
+        // A cause's message counts too: the exception is rethrown with its causes when nothing leaks.
+        if (generateSequence(e) { it.cause }.take(MAX_CAUSES).any { leaks(it.message) } || leaks(llm?.rawBody)) {
             // The cause is dropped: its message may hold the same text. What decides retries and fallback is
             // kept, and so are the code and ids the details sheet shows.
             throw LlmException(

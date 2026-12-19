@@ -79,6 +79,11 @@ data class SimSequence(
     val observedSummaryTokens: Int? = null,
     /** What was estimated rather than read, in words ([RecordedChats] fills it in). Shown with every table. */
     val approximations: List<String> = emptyList(),
+    /**
+     * The provider's address: who compacts depends on it (no server-side compaction on Bedrock or Vertex). Anthropic's
+     * own API when a recording doesn't say, as before it was kept.
+     */
+    val baseUrl: String = AnthropicChatModel.DEFAULT_BASE_URL,
 ) {
     /**
      * What the app's own accounting priced this sequence at: [ModelPrice.cost] of every recorded usage, as
@@ -202,18 +207,19 @@ data class CachePolicy(
             model: String,
             firstParty: Boolean = true,
             label: String = "Locus today",
+            baseUrl: String = AnthropicChatModel.DEFAULT_BASE_URL,
         ): CachePolicy = CachePolicy(
             label = label,
             firstParty = firstParty,
             conversationTtl = if (firstParty) CacheTtl.ONE_HOUR else CacheTtl.FIVE_MINUTES,
             prefixTtl = if (firstParty) CacheTtl.ONE_HOUR else CacheTtl.FIVE_MINUTES,
-            compaction = defaultCompaction(format, model),
+            compaction = defaultCompaction(format, model, baseUrl),
         )
 
-        /** Who compacts when a policy doesn't say. */
-        fun defaultCompaction(format: ApiFormat, model: String): CompactionKind = when {
+        /** Who compacts when a policy doesn't say, for [model] at [baseUrl]: never the server on Bedrock or Vertex. */
+        fun defaultCompaction(format: ApiFormat, model: String, baseUrl: String): CompactionKind = when {
             format == ApiFormat.ON_DEVICE -> CompactionKind.NONE
-            format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(model) -> CompactionKind.SERVER
+            format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(model, baseUrl) -> CompactionKind.SERVER
             else -> CompactionKind.LOCUS
         }
     }

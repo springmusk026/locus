@@ -28,7 +28,7 @@ object PolicyReport {
         }
         if (sequence.format != ApiFormat.ON_DEVICE) {
             out += base.copy(label = "No compaction", compaction = CompactionKind.NONE)
-            val kind = base.compaction ?: CachePolicy.defaultCompaction(sequence.format, sequence.model)
+            val kind = base.compaction ?: CachePolicy.defaultCompaction(sequence.format, sequence.model, sequence.baseUrl)
             if (kind == CompactionKind.LOCUS) {
                 out += base.copy(label = "Compact at 50% of the window", compactionThreshold = 0.5, compactBelowPriceStep = false)
                 if (sequence.price.priceStep != null || dev.locus.core.model.PriceSteps.documented(sequence.model) != null) {

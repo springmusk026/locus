@@ -158,7 +158,7 @@ class TrialRunner(
                 price = { _, _ -> model.price },
                 costKnown = model.price != null,
             )
-            val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(provider.model)
+            val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)
             var chats = 0
             // Each chat is new, created exactly as the app creates one (so it sees memory saved by the chats before it).
             suspend fun chat(text: String): Outcome? {
@@ -205,7 +205,10 @@ class TrialRunner(
                 if (traceDir != null && price != null) {
                     // The chat as stored, priced under the policy this run had (as the app's own chats run): a cache the
                     // fake model doesn't report is [CacheMode.NONE].
-                    val recorded = CachePolicy.today(provider.format, provider.model, firstParty = provider.baseUrl.trimEnd('/').equals(AnthropicChatModel.DEFAULT_BASE_URL, ignoreCase = true))
+                    val recorded = CachePolicy.today(
+                        provider.format, provider.model,
+                        firstParty = provider.baseUrl.trimEnd('/').equals(AnthropicChatModel.DEFAULT_BASE_URL, ignoreCase = true), baseUrl = provider.baseUrl,
+                    )
                         .copy(
                             mode = CacheMode.NONE.takeIf { model.fake },
                             compaction = if (serverCompacts) CompactionKind.SERVER else CompactionKind.LOCUS,
@@ -215,7 +218,7 @@ class TrialRunner(
                         label = "${task.id}, trial $trial, chat $chats (${provider.model})",
                         messages = graph.conversations.history(conversation.id),
                         model = provider.model, format = provider.format, price = price, contextWindow = provider.contextWindow,
-                        recordedPolicy = recorded, summaries = summaries,
+                        recordedPolicy = recorded, summaries = summaries, baseUrl = provider.baseUrl,
                     )
                     traceDir.mkdirs()
                     File(traceDir, "${task.id.replace('/', '_')}-trial$trial-chat$chats.json").writeText(SimJson.encode(sequence))
