@@ -1148,6 +1148,8 @@
     <string name="settings_ondevice_detail_listing">Listando otras cuantizaciones</string>
     <string name="settings_ondevice_detail_loading">Cargando</string>
     <string name="settings_ondevice_detail_listing_failed">No se pudieron listar otras cuantizaciones</string>
+    <string name="settings_ondevice_detail_estimating">Comprobando cuánta memoria necesita cada archivo</string>
+    <string name="settings_ondevice_detail_estimate_rough">Las cifras de memoria son aproximadas: Locus no pudo leer los detalles de este modelo</string>
     <string name="settings_ondevice_detail_no_file">Aquí no hay ningún archivo que Locus pueda ejecutar</string>
     <string name="settings_ondevice_detail_pick_file">Elige un archivo</string>
     <string name="settings_ondevice_detail_download_size">Descargar %1$s</string>

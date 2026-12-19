@@ -7,6 +7,7 @@ import dev.locus.core.ondevice.OnDeviceCatalog
 import dev.locus.core.ondevice.gguf.GgufCatalog
 import dev.locus.core.ondevice.gguf.GgufDownload
 import dev.locus.core.ondevice.gguf.GgufDownloadState
+import dev.locus.core.ondevice.gguf.GgufMemory
 import dev.locus.core.ondevice.gguf.GgufModel
 import dev.locus.core.ondevice.gguf.GgufOffer
 import dev.locus.core.ondevice.gguf.HfFile
@@ -132,5 +133,87 @@ class OnDeviceViewModelsTest {
             listOf(file("m-Q4_K_M.gguf", 1_200_000_000), file("m-Q2_K.gguf", 500_000_000)).map { OnDeviceDetailViewModel.option(it, 49_152, 32_768, tiny) },
         )
         assertEquals("Q2_K", onTiny.single { it.recommended }.quant)
+    }
+
+    private fun hf(name: String, size: Long) = HfFile(name, size, "a".repeat(64), HfFileKind.Model)
+
+    private fun opts(memory: DeviceMemory, vararg files: HfFile) = files.map { OnDeviceDetailViewModel.option(it, 49_152, 32_768, memory) }
+
+    private fun recommended(options: List<QuantOption>) = options.filter { it.recommended }.map { it.fileName }
+
+    @Test
+    fun aPinnedFileThatIsTooLargeLosesTheRecommendationToAQuantThatFits() {
+        val tiny = DeviceMemory(2 * gib, null, gib, false)
+        val options = opts(tiny, hf("m-Q8_0.gguf", 3_000_000_000), hf("m-Q4_K_M.gguf", 1_200_000_000), hf("m-Q2_K.gguf", 500_000_000))
+        assertEquals(Fit.TooLarge, options.first { it.fileName == "m-Q8_0.gguf" }.fit)
+        val picked = OnDeviceDetailViewModel.recommend(options, preferred = "m-Q8_0.gguf")
+        assertEquals(listOf("m-Q2_K.gguf"), recommended(picked))
+    }
+
+    @Test
+    fun aPinnedFileThatFitsStaysRecommended() {
+        val options = opts(phone, hf("m-Q8_0.gguf", 2_000_000_000), hf("m-Q4_K_M.gguf", 1_200_000_000))
+        assertEquals(listOf("m-Q8_0.gguf"), recommended(OnDeviceDetailViewModel.recommend(options, preferred = "m-Q8_0.gguf")))
+        assertEquals(listOf("m-Q4_K_M.gguf"), recommended(OnDeviceDetailViewModel.recommend(options)))
+    }
+
+    @Test
+    fun anUnquantisedFileIsSkippedWhileAQuantisedOneFits() {
+        val big = DeviceMemory(24 * gib, null, 12 * gib, false)
+        val options = opts(big, hf("m-F16.gguf", 8_000_000_000), hf("m-Q8_0.gguf", 4_300_000_000))
+        assertEquals(listOf("m-Q8_0.gguf"), recommended(OnDeviceDetailViewModel.recommend(options)))
+        val only16 = opts(big, hf("m-BF16.gguf", 8_000_000_000))
+        assertEquals(listOf("m-BF16.gguf"), recommended(OnDeviceDetailViewModel.recommend(only16)))
+    }
+
+    @Test
+    fun aSingleQuantIsRecommended() {
+        assertEquals(listOf("m-Q6_K.gguf"), recommended(OnDeviceDetailViewModel.recommend(opts(phone, hf("m-Q6_K.gguf", 1_500_000_000)))))
+    }
+
+    @Test
+    fun unknownMemoryRecommendsQ4KMAndEverythingIsUnknown() {
+        val unknown = DeviceMemory(0, null, 0, false)
+        val picked = OnDeviceDetailViewModel.recommend(opts(unknown, hf("m-Q8_0.gguf", 2_000_000_000), hf("m-Q4_K_M.gguf", 1_200_000_000), hf("m-Q2_K.gguf", 700_000_000)))
+        assertTrue(picked.all { it.fit == Fit.Unknown })
+        assertEquals(listOf("m-Q4_K_M.gguf"), recommended(picked))
+    }
+
+    @Test
+    fun whenNothingFitsTheSmallestUsableFileIsPreselectedButNotRecommended() {
+        val tiny = DeviceMemory(gib, null, gib / 2, false)
+        val picked = OnDeviceDetailViewModel.recommend(opts(tiny, hf("m-Q8_0.gguf", 4_000_000_000), hf("m-Q4_K_M.gguf", 2_400_000_000)), preferred = "m-Q8_0.gguf")
+        assertTrue(picked.all { it.fit == Fit.TooLarge })
+        assertEquals(emptyList(), recommended(picked))
+        assertEquals("m-Q4_K_M.gguf", OnDeviceDetailViewModel.preselect(picked))
+    }
+
+    @Test
+    fun unknownMemoryWithoutQ4KMPicksTheMiddleQuantNotTheLargest() {
+        val unknown = DeviceMemory(0, null, 0, false)
+        val picked = OnDeviceDetailViewModel.recommend(
+            opts(unknown, hf("m-Q8_0.gguf", 2_000_000_000), hf("m-Q5_K_M.gguf", 1_400_000_000), hf("m-Q3_K_M.gguf", 1_000_000_000)),
+        )
+        assertEquals(listOf("m-Q5_K_M.gguf"), recommended(picked))
+    }
+
+    @Test
+    fun aFileWithoutAQuantInItsNameDoesNotWinTheLargestFileRule() {
+        val big = DeviceMemory(24 * gib, null, 12 * gib, false)
+        val picked = OnDeviceDetailViewModel.recommend(opts(big, hf("model.gguf", 8_000_000_000), hf("m-Q6_K.gguf", 3_300_000_000)))
+        assertEquals(listOf("m-Q6_K.gguf"), recommended(picked))
+    }
+
+    @Test
+    fun aSearchResultCountsTheKvCacheWithAFallbackUntilItsShapeIsKnown() {
+        val f = hf("m-Q4_K_M.gguf", 1_200_000_000)
+        val overhead = GgufMemory.estimate(f.sizeBytes, null, 0)
+        val fallback = OnDeviceDetailViewModel.option(f, null, null, phone).ramBytes!!
+        assertTrue(fallback > overhead, "the KV cache is counted")
+        assertEquals(GgufMemory.estimate(f.sizeBytes, GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN, 16_384), fallback)
+        // A small model (Gemma 3 1B: 26 KiB per token) needs less than the fallback assumes.
+        val known = OnDeviceDetailViewModel.option(f, 26L * 1024, 32_768, phone).ramBytes!!
+        assertTrue(known < fallback)
+        assertEquals(GgufMemory.estimate(f.sizeBytes, 26L * 1024, 16_384), known)
     }
 }

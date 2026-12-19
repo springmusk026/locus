@@ -87,6 +87,27 @@ class GgufImportTest {
     }
 
     @Test
+    fun kvFormulaMatchesLlamaCppsLog() {
+        // llama.cpp, Qwen1.5-14B at n_ctx 32768: "KV self size = 25600.00 MiB, K (f16): 12800.00 MiB, V (f16): 12800.00 MiB"
+        // (github.com/ggml-org/llama.cpp/issues/9241).
+        assertEquals(25_600L * 1024 * 1024, GgufMemory.kvBytesPerToken(40, 40, 128, 128)!! * 32_768)
+    }
+
+    @Test
+    fun theFallbackKvCoversModernGqaModels() {
+        assertEquals(160L * 1024, GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN)
+        val kib = 1024L
+        listOf(
+            GgufMemory.kvBytesPerToken(32, 8, 128, 128), // Llama 3 8B: 128 KiB
+            GgufMemory.kvBytesPerToken(36, 8, 128, 128), // Qwen3 8B: 144 KiB
+            GgufMemory.kvBytesPerToken(40, 8, 128, 128), // Qwen3 14B: 160 KiB
+        ).forEach { assertTrue(it!! <= GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN) }
+        assertEquals(128 * kib, GgufMemory.kvBytesPerToken(32, 8, 128, 128))
+        val file = 2_000_000_000L
+        assertTrue(GgufMemory.estimate(file, GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN, 16_384) > GgufMemory.estimate(file, null, 16_384))
+    }
+
+    @Test
     fun memoryWarnings() {
         val need = 3L * gib
         assertNull(GgufMemory.warning("M", need, phone(12)))

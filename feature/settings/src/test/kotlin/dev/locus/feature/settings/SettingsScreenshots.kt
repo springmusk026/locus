@@ -345,6 +345,45 @@ class SettingsScreenshots : ScreenshotTest() {
         )
     }
 
+    private fun quantOption(name: String, quant: String, size: Long, fit: dev.locus.feature.settings.ondevice.Fit, ram: Long, recommended: Boolean = false) =
+        dev.locus.feature.settings.ondevice.QuantOption(name, name, quant, size, ram, fit, "a".repeat(64), null, recommended = recommended)
+
+    private val quantState = dev.locus.feature.settings.ondevice.DetailUiState(
+        loading = false,
+        info = dev.locus.feature.settings.ondevice.ModelInfo(
+            "Qwen3 8B", UiText.Plain("unsloth"), null, dev.locus.feature.settings.ondevice.Engine.LlamaCpp, "apache-2.0", "https://huggingface.co/unsloth/Qwen3-8B-GGUF",
+            null, null, null, UiText.Plain("unsloth/Qwen3-8B-GGUF at f6d5376"),
+        ),
+        options = listOf(
+            quantOption("Qwen3-8B-Q2_K.gguf", "Q2_K", 3_280_000_000, dev.locus.feature.settings.ondevice.Fit.Fits, 5_900_000_000),
+            quantOption("Qwen3-8B-Q4_K_M.gguf", "Q4_K_M", 5_030_000_000, dev.locus.feature.settings.ondevice.Fit.Fits, 7_900_000_000, recommended = true),
+            quantOption("Qwen3-8B-Q6_K.gguf", "Q6_K", 6_730_000_000, dev.locus.feature.settings.ondevice.Fit.Tight, 9_700_000_000),
+            quantOption("Qwen3-8B-Q8_0.gguf", "Q8_0", 8_710_000_000, dev.locus.feature.settings.ondevice.Fit.TooLarge, 11_800_000_000),
+        ),
+        selected = "Qwen3-8B-Q4_K_M.gguf",
+        memory = dev.locus.core.ondevice.DeviceMemory(12L * 1024 * 1024 * 1024, null, 6L * 1024 * 1024 * 1024, false),
+    )
+
+    /** A search result whose header couldn't be read: every chip, the recommended file, and the "rough figures" note. */
+    @Test
+    fun onDeviceQuantFit() = snap("settings-ondevice-quant-fit", heightDp = 1400) {
+        dev.locus.feature.settings.ondevice.OnDeviceModelDetail(
+            quantState.copy(estimateRough = true),
+            onBack = {},
+            actions = dev.locus.feature.settings.ondevice.DetailActions(),
+        )
+    }
+
+    /** The header is being read: the files show fallback figures and a "checking" row. */
+    @Test
+    fun onDeviceQuantEstimating() = snap("settings-ondevice-quant-estimating", heightDp = 1400) {
+        dev.locus.feature.settings.ondevice.OnDeviceModelDetail(
+            quantState.copy(estimateLoading = true),
+            onBack = {},
+            actions = dev.locus.feature.settings.ondevice.DetailActions(),
+        )
+    }
+
     @Test
     fun voice() {
         // The shadow's flag outlives a test: say which recognizer this phone has.
