@@ -44,19 +44,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** What "Share as Markdown" does for [text]: the menu's item and TalkBack's action both call it. */
+@Composable
+internal fun rememberShareReplyMarkdown(text: String): () -> Unit {
+    val context = LocalContext.current
+    val feedback = Locus.feedback
+    return androidx.compose.runtime.remember(context, text, feedback) { { shareReplyMarkdown(context, text, feedback) } }
+}
+
 /** Share as Markdown and Share as image, in a reply's More menu; [onImage] opens the picture's sheet. */
 // Menu entries: both go straight into the reply menu's own column, as HistoryMenuItems does.
 @Suppress("MultipleEmitters")
 @Composable
 internal fun ShareReplyMenuItems(text: String, close: () -> Unit, onImage: () -> Unit) {
-    val context = LocalContext.current
-    val feedback = Locus.feedback
+    val shareMarkdown = rememberShareReplyMarkdown(text)
     val enabled = text.isNotBlank()
     DropdownMenuItem(
         text = { Text(stringResource(R.string.chat_share_reply_markdown)) },
         leadingIcon = { Icon(LocusIcons.Share, null) },
         enabled = enabled,
-        onClick = { close(); shareReplyMarkdown(context, text, feedback) },
+        onClick = { close(); shareMarkdown() },
     )
     DropdownMenuItem(
         text = { Text(stringResource(R.string.chat_share_reply_image)) },

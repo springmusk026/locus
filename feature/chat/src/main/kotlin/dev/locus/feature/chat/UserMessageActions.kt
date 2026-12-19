@@ -5,6 +5,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.LocusIcons
 
@@ -42,6 +43,34 @@ internal fun ColumnScope.UserMessageMenuItems(
             DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_repeat_as_task)) }, leadingIcon = { Icon(LocusIcons.Clock, null) }, onClick = { close(); repeat() })
         }
         historyMenu(close)
+    }
+}
+
+/**
+ * TalkBack's Actions menu for a user message. Mirrors [UserMessageMenuItems], same items, same order: Copy, and (not
+ * in an [archive]) Edit while [branchEnabled] (the menu greys it otherwise), Fork, Repeat as a task when [actions] has
+ * it, and [history]'s Rewind and Summarise.
+ */
+@Composable
+internal fun userMessageCustomActions(
+    archive: Boolean,
+    branchEnabled: Boolean,
+    actions: UserMessageActions,
+    history: HistoryA11y?,
+): List<CustomAccessibilityAction> {
+    val copy = stringResource(R.string.chat_screen_copy)
+    val edit = stringResource(R.string.chat_screen_edit)
+    val fork = stringResource(R.string.chat_screen_fork)
+    val repeat = stringResource(R.string.chat_screen_repeat_as_task)
+    val historyActions = historyCustomActions(history)
+    return buildList {
+        add(CustomAccessibilityAction(copy) { actions.copy(); true })
+        if (!archive) {
+            if (branchEnabled) add(CustomAccessibilityAction(edit) { actions.edit(); true })
+            add(CustomAccessibilityAction(fork) { actions.fork(); true })
+            actions.repeatAsTask?.let { run -> add(CustomAccessibilityAction(repeat) { run(); true }) }
+            addAll(historyActions)
+        }
     }
 }
 
