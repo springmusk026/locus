@@ -3,14 +3,12 @@ package dev.locus.feature.workspace
 import androidx.compose.runtime.getValue
 import dev.locus.core.designsystem.relativeTime
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,9 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.SectionNote
-import dev.locus.feature.workspace.linux.LinuxCard
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Tone
@@ -67,6 +62,8 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.cardSegment
+import dev.locus.core.designsystem.PredictivePages
+import dev.locus.core.designsystem.rememberPredictivePages
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,9 +137,14 @@ fun WorkspaceRoute(
         feedback.show(message, action = undo?.let { undoLabel }, onAction = undo?.let { id -> { viewModel.restore(id) } })
         viewModel.messageShown()
     }
-    // Only while back stays in the Workspace (a file, the trash, a folder): at the top, back is the app's,
-    // whose predictive back shows the screen underneath as the finger moves.
-    BackHandler(enabled = viewModel.canGoUp(state)) { if (!viewModel.up()) onBack() }
+    // Predictive back between the Workspace's pages (docs/design/design-system.md, "Page motion"): a file
+    // peeks at its folder, the trash at its folder, a folder at its parent. Only while back stays in the
+    // Workspace ([WorkspaceViewModel.canGoUp]): at the top, back is the app's, whose predictive back shows
+    // the screen underneath as the finger moves.
+    val page = WorkspacePage.of(state)
+    val under = viewModel.upState(state)
+    val previous = under?.let(WorkspacePage::of)?.takeIf { it != page }
+    val pages = rememberPredictivePages(page, previous) { if (!viewModel.up()) onBack() }
     state.confirmingDelete?.let { pending -> ConfirmConnectedDelete(pending, viewModel::confirmDelete, viewModel::cancelDelete) }
 
     // Per-file viewer state: source/preview toggle and the top bar's fact (pages, dimensions, language).
@@ -153,6 +155,14 @@ fun WorkspaceRoute(
     var detail by remember(openPath) { mutableStateOf<String?>(null) }
     var menuOpen by remember(openPath) { mutableStateOf(false) }
 
+    val folderActions = FolderListActions(
+        onOpen = viewModel::open,
+        onOpenTerminal = onOpenTerminal,
+        onOpenHealth = onOpenHealth,
+        onConnect = { pickFolder(null) },
+        onOpenConnected = viewModel::openConnected,
+        onManage = { viewModel.manage(it) },
+    )
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
     val pdfPassword by viewModel.pdfPassword.collectAsStateWithLifecycle()
     ProvideLocusFeedback(feedback) {
@@ -248,88 +258,48 @@ fun WorkspaceRoute(
             )
         },
     ) { padding ->
-        val open = state.openFile
-        when {
-            open != null -> androidx.compose.runtime.CompositionLocalProvider(dev.locus.feature.workspace.preview.LocalCodeLine provides atLine) {
-                FilePreview(
-                    open,
-                    showSource = showSource,
-                    onExport = { exportLauncher.launch(open.name) },
-                    onDetail = { detail = it },
-                    modifier = Modifier.padding(padding),
-                    pdfPassword = viewModel.pdfPasswordFor(open, pdfPassword),
-                    onPdfPassword = { viewModel.givePdfPassword(open, it) },
-                )
-            }
-            // Opened on a file from elsewhere: its viewer is on the way, not the folder list.
-            state.opening != null -> LoadingState(Modifier.padding(padding))
-            state.showTrash -> TrashList(state, viewModel::restore, viewModel::purge, Modifier.padding(padding))
-            state.loading -> LoadingState(Modifier.padding(padding))
-            state.folderError != null -> dev.locus.core.designsystem.ErrorState(
-                title = stringResource(R.string.workspace_files_folder_error_title),
-                message = state.folderError?.asString().orEmpty(),
-                onRetry = viewModel::refresh,
-                modifier = Modifier.padding(padding),
-                action = if (inConnected != null) ({ TextButton(onClick = { pickFolder(inConnected.id) }) { Text(stringResource(R.string.workspace_files_reconnect)) } }) else null,
-            )
-            state.entries.isEmpty() && inConnected != null -> EmptyState(
-                title = stringResource(R.string.workspace_files_folder_empty_title),
-                body = stringResource(R.string.workspace_files_connected_empty_body, inConnected.name),
-                modifier = Modifier.padding(padding),
-                icon = LocusIcons.Folder,
-            )
-            state.entries.isEmpty() && state.folder != "." -> EmptyState(
-                title = stringResource(R.string.workspace_files_folder_empty_title),
-                body = stringResource(R.string.workspace_files_empty_body),
-                modifier = Modifier.padding(padding),
-                icon = LocusIcons.Folder,
-            )
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding() + Spacing.sm, bottom = Spacing.xxl),
-            ) {
-                // A connected folder says once, above its files, that Linux can't see it (docs/design/connected-folders.md).
-                if (inConnected != null) {
-                    item(key = "connected-linux-note") {
-                        SectionNote(stringResource(R.string.workspace_files_connected_linux_note), Modifier.padding(bottom = Spacing.sm))
-                    }
-                }
-                // The workspace's root has Linux's card first (docs/design/linux-setup.md), then the files.
-                if (state.folder == ".") {
-                    item(key = "linux") { LinuxCard(onOpenTerminal, Modifier.padding(bottom = Spacing.lg), onOpenHealth = onOpenHealth) }
-                    connectedFolders(state.connected, onConnect = { pickFolder(null) }, onOpen = viewModel::openConnected, onManage = { viewModel.manage(it) })
-                    item(key = "connected-gap") { androidx.compose.foundation.layout.Spacer(Modifier.height(Spacing.lg)) }
-                    item(key = "files-label") { SectionLabel(stringResource(R.string.workspace_files_label), Modifier.padding(bottom = Spacing.sm)) }
-                    if (state.entries.isEmpty()) {
-                        item(key = "files-empty") {
-                            EmptyState(
-                                title = stringResource(R.string.workspace_files_workspace_empty_title),
-                                body = stringResource(R.string.workspace_files_empty_body),
-                                icon = LocusIcons.Folder,
-                            )
-                        }
-                    }
-                }
-                val count = state.entries.size
-                items(count, key = { state.entries[it].path }) { i ->
-                    val entry = state.entries[i]
-                    ListRow(
-                        title = entry.name,
-                        modifier = Modifier.cardSegment(i, count),
-                        onClick = { viewModel.open(entry) },
-                        leading = {
-                            FileTypeIcon(entry.name, entry.isDirectory)
-                        },
-                        meta = {
-                            val modified = relativeTime(entry.modified)
-                            SupportingText(
-                                if (entry.isDirectory) modified else stringResource(R.string.workspace_files_row_meta, Formatter.formatShortFileSize(context, entry.size), modified),
-                                style = LocusType.mono,
-                            )
-                        },
-                        trailing = { if (entry.isDirectory) Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        val live = WorkspaceView(state, showSource, state.openFile?.let { viewModel.pdfPasswordFor(it, pdfPassword) }, atLine)
+        PredictivePages(pages, page, live, depth = { it.depth }, previous = previous, under = under?.let(::WorkspaceView)) { shownPage, view ->
+            val shown = view?.state ?: return@PredictivePages LoadingState(Modifier.padding(padding))
+            val open = shown.openFile
+            val connected = shown.connectedFolder
+            when {
+                open != null -> androidx.compose.runtime.CompositionLocalProvider(dev.locus.feature.workspace.preview.LocalCodeLine provides view.line) {
+                    FilePreview(
+                        open,
+                        showSource = view.showSource,
+                        onExport = { exportLauncher.launch(open.name) },
+                        // Only the file on screen sets the top bar's fact, not one animating out.
+                        onDetail = { if (shownPage == page) detail = it },
+                        modifier = Modifier.padding(padding),
+                        pdfPassword = view.pdfPassword,
+                        onPdfPassword = { viewModel.givePdfPassword(open, it) },
                     )
                 }
+                // Opened on a file from elsewhere: its viewer is on the way, not the folder list.
+                shown.opening != null -> LoadingState(Modifier.padding(padding))
+                shown.showTrash -> TrashList(shown, viewModel::restore, viewModel::purge, Modifier.padding(padding))
+                shown.loading -> LoadingState(Modifier.padding(padding))
+                shown.folderError != null -> dev.locus.core.designsystem.ErrorState(
+                    title = stringResource(R.string.workspace_files_folder_error_title),
+                    message = shown.folderError?.asString().orEmpty(),
+                    onRetry = viewModel::refresh,
+                    modifier = Modifier.padding(padding),
+                    action = if (connected != null) ({ TextButton(onClick = { pickFolder(connected.id) }) { Text(stringResource(R.string.workspace_files_reconnect)) } }) else null,
+                )
+                shown.entries.isEmpty() && connected != null -> EmptyState(
+                    title = stringResource(R.string.workspace_files_folder_empty_title),
+                    body = stringResource(R.string.workspace_files_connected_empty_body, connected.name),
+                    modifier = Modifier.padding(padding),
+                    icon = LocusIcons.Folder,
+                )
+                shown.entries.isEmpty() && shown.folder != "." -> EmptyState(
+                    title = stringResource(R.string.workspace_files_folder_empty_title),
+                    body = stringResource(R.string.workspace_files_empty_body),
+                    modifier = Modifier.padding(padding),
+                    icon = LocusIcons.Folder,
+                )
+                else -> FolderList(shown, padding, folderActions)
             }
         }
     }

@@ -1,0 +1,137 @@
+package dev.locus.feature.activity
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.repository.ActivityRepository
+import dev.locus.core.database.AuditEntity
+import dev.locus.core.database.ConversationEntity
+import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.ApprovalDecision
+import dev.locus.core.testing.MainDispatcherRule
+import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * "View all in this chat" is a page over everything (docs/design/design-system.md, "Page motion"): the
+ * back gesture peeks at everything as it was, cancelling stays on the chat, letting go widens it once.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
+class ActivityPagesTest {
+
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @get:Rule val main = MainDispatcherRule()
+
+    private val scope = CoroutineScope(SupervisorJob())
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private val everything = "Search actions and chats"
+    private val oneChat = "Search this chat's actions"
+
+    @Before
+    fun registerHost() {
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+    }
+
+    @After
+    fun closeHost() {
+        scenario?.close()
+        scope.cancel()
+    }
+
+    private fun viewModel(): ActivityViewModel {
+        val g = TestGraph(scope)
+        runBlocking {
+            val now = System.currentTimeMillis()
+            g.database.conversationDao.upsert(ConversationEntity("c1", "Invoice parser", "", "", now, now))
+            g.database.conversationDao.upsert(ConversationEntity("c2", "Lisbon trip", "", "", now, now))
+            listOf("c1", "c2", "c1").forEachIndexed { i, chat ->
+                g.database.auditDao.insert(AuditEntity("a$i", chat, "call$i", "read_file", """{"path":"notes.md"}""", ApprovalDecision.AUTO_ALLOWED.name, "ok", false, now - i * 60_000L, now - i * 60_000L + 10))
+            }
+        }
+        return ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository).also { it.start(null) }
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun back(step: (OnBackPressedDispatcher) -> Unit) {
+        scenario!!.onActivity { step(it.onBackPressedDispatcher) }
+        compose.waitForIdle()
+    }
+
+    private fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+
+    @Test
+    fun `back from a chat's view peeks at everything, cancels, then widens once`() {
+        val vm = viewModel()
+        var left = 0
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent { LocusTheme(darkTheme = false) { ActivityRoute(onBack = { left++ }, viewModel = vm) } }
+        }
+        compose.waitUntil(10_000) { !vm.uiState.value.loading && vm.uiState.value.days.isNotEmpty() && shows(everything) }
+
+        scenario!!.onActivity { vm.showChat("c1") }
+        compose.waitUntil(10_000) { vm.uiState.value.scopedHere && shows(oneChat) && !shows(everything) }
+
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.5f)) }
+        assertTrue(shows(everything), "the gesture peeks at everything as it was")
+        assertTrue(shows(oneChat))
+        back { it.dispatchOnBackCancelled() }
+        assertTrue(vm.uiState.value.scopedHere, "cancelled: still the chat's view")
+        assertTrue(shows(oneChat))
+        assertFalse(shows(everything))
+
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.5f)) }
+        back { it.onBackPressed() }
+        compose.waitUntil(10_000) { !vm.uiState.value.scopedHere && shows(everything) && !shows(oneChat) }
+        assertEquals(0, left, "back widened the view; it didn't leave the screen")
+    }
+
+    @Test
+    fun `a chat's view never shows another chat's runs, even while it loads`() = runBlocking {
+        val vm = viewModel()
+        val seen = java.util.Collections.synchronizedList(mutableListOf<ActivityUiState>())
+        val collecting = scope.launch { vm.uiState.collect { seen += it } }
+        withTimeout(10_000) { vm.uiState.first { !it.loading && it.days.isNotEmpty() } }
+        vm.showChat("c1")
+        withTimeout(10_000) { vm.uiState.first { it.scopedHere } }
+        collecting.cancel()
+        val chatViews = synchronized(seen) { seen.filter { it.scopedHere } }
+        assertTrue(chatViews.isNotEmpty())
+        chatViews.forEach { s ->
+            assertEquals("c1", s.conversationId)
+            assertTrue(s.days.flatMap { it.runs }.all { it.conversationId == "c1" }, "only c1's runs under c1's title")
+        }
+        assertEquals(ActivityPage("c1"), ActivityPage.of(chatViews.last()))
+        assertEquals(ActivityPage.Everything, ActivityPage.of(seen.first { !it.loading }))
+    }
+}

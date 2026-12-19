@@ -103,6 +103,12 @@ class WorkspaceViewModel @Inject constructor(
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
 
     /**
+     * The listings of folders seen this session, for [upState] and for [up] to show before they're read
+     * again. Before `init`, whose first refresh records the root's.
+     */
+    private val listings = FolderListings()
+
+    /**
      * The password given for the PDF on screen, with the very file it was given for: kept while that file stays open,
      * so leaving the screen and coming back (another screen on top) doesn't ask again, as a rotation never did. In
      * memory only, never in saved state (#595): a process death asks again. A file opened anew, even the same one,
@@ -172,6 +178,7 @@ class WorkspaceViewModel @Inject constructor(
         val trash = repository.trash()
         // Replaced while reading: the newer refresh writes.
         currentCoroutineContext().ensureActive()
+        listings.record(folder, entries)
         _uiState.update { it.copy(entries = entries, trash = trash, loading = false, folderError = null) }
     }
 
@@ -224,7 +231,9 @@ class WorkspaceViewModel @Inject constructor(
         // A file picked from the list closes back to the list, whatever opened the screen.
         openedFromOutside = false
         if (entry.isDirectory) {
-            _uiState.update { it.copy(folder = entry.path) }
+            // Its listing from earlier this session, or loading: never the folder it was opened from.
+            val cached = listings[entry.path]
+            _uiState.update { it.copy(folder = entry.path, entries = cached.orEmpty(), loading = cached == null, folderError = null) }
             refresh()
         } else if (repository.isConnected(entry.path)) {
             // A connected folder's file: the viewers read a copy; Open with… and Share use the provider's address.
@@ -268,7 +277,6 @@ class WorkspaceViewModel @Inject constructor(
         }
     }
 
-    /** Returns false when already at the root (or closing a file opened from outside), so the screen can pop instead. */
     /**
      * Whether [up] stays in the Workspace. When it doesn't, the screen leaves its back to the app, so the
      * back gesture peeks at the screen underneath (predictive back) instead of being caught here.
@@ -278,6 +286,7 @@ class WorkspaceViewModel @Inject constructor(
         else -> state.showTrash || state.folder != "."
     }
 
+    /** Returns false when already at the root (or closing a file opened from outside), so the screen can pop instead. */
     fun up(): Boolean {
         val state = _uiState.value
         when {
@@ -285,18 +294,23 @@ class WorkspaceViewModel @Inject constructor(
                 openedFromOutside = false
                 return false
             }
-            state.openFile != null -> _uiState.update { it.copy(openFile = null) }
-            state.showTrash -> _uiState.update { it.copy(showTrash = false) }
+            state.openFile != null || state.showTrash -> _uiState.update { pageUnder(it, listings) ?: it }
             state.folder != "." -> {
-                // Up from a connected folder's top goes back to the workspace, where it's listed.
-                val parent = state.folder.substringBeforeLast('/', ".").let { if (it == dev.locus.core.model.ConnectedFolders.PREFIX && state.connectedFolder != null) "." else it }
-                _uiState.update { it.copy(folder = parent, folderError = null) }
+                // The parent's listing from earlier at once (what back peeked at), refreshed.
+                _uiState.update { pageUnder(it, listings) ?: it }
                 refresh()
             }
             else -> return false
         }
         return true
     }
+
+    /**
+     * What [up] would show from [state], for back to peek at (docs/design/design-system.md, "Page motion"):
+     * the folder under a file or the trash, or the parent folder with its listing from earlier this session
+     * (loading when it hasn't been listed). Null when back leaves the screen ([canGoUp]).
+     */
+    fun upState(state: WorkspaceUiState = _uiState.value): WorkspaceUiState? = if (canGoUp(state)) pageUnder(state, listings) else null
 
     fun showTrash(show: Boolean) = _uiState.update { it.copy(showTrash = show) }
 
