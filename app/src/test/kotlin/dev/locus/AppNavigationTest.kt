@@ -92,6 +92,17 @@ class AppNavigationTest {
     }
 
     @Test
+    fun `a chat opens Tasks on top, or goes back to the Tasks it was opened from`() {
+        val backStack = stack(ConversationsRoute, ChatRoute("a"))
+        AppNavigation.openTasks(backStack)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), TasksRoute), backStack)
+        // Tasks → a run's chat → Review: back to that Tasks, so one screen takes the hand-off.
+        val fromTasks = stack(ConversationsRoute, TasksRoute, ChatRoute("run"))
+        AppNavigation.openTasks(fromTasks)
+        assertEquals(listOf(ConversationsRoute, TasksRoute), fromTasks)
+    }
+
+    @Test
     fun `settings links open their page, and on-device models as its own screen`() {
         assertEquals(SettingsRoute(SettingsDestination.Logins), AppNavigation.settingsLink(SettingsDestination.Logins))
         assertEquals(OnDeviceModelsRoute, AppNavigation.settingsLink(SettingsDestination.OnDeviceModels))

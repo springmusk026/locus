@@ -52,7 +52,7 @@ internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss
     val rows = remember(failure, resources) { failureRows(failure).map { it.shown(resources) } }
     LocusSheet(
         title = stringResource(R.string.chat_failure_title),
-        subtitle = "${providerName(failure.provider)} · ${ModelNames.short(failure.model)}",
+        subtitle = "${providerName(failure.provider)} · ${ModelNames.display(failure.model)}",
         onDismiss = onDismiss,
         action = stringResource(if (copied) R.string.chat_failure_copied else R.string.chat_failure_copy),
         onAction = {
@@ -156,9 +156,9 @@ internal fun failureRows(
     timeFormat: (Long) -> String = ::formatFailureTime,
 ): List<FailureRow> = listOfNotNull(
     FailureRow(FailureField.PROVIDER, failure.provider),
-    // The model by name; its exact id too when that reads differently, since a bug report needs it.
-    FailureRow(FailureField.MODEL, ModelNames.short(failure.model)),
-    ModelNames.idIfDifferent(failure.model, forReport)?.let { FailureRow(FailureField.MODEL_ID, it) },
+    // The model by name (the report keeps the plain short id); its exact id too when that reads differently.
+    modelName(failure.model, forReport).let { FailureRow(FailureField.MODEL, it) },
+    ModelNames.idIfDifferent(failure.model, forReport, shown = modelName(failure.model, forReport))?.let { FailureRow(FailureField.MODEL_ID, it) },
     FailureRow(FailureField.HTTP_STATUS, failure.httpStatus?.toString()),
     FailureRow(FailureField.ERROR_CODE, failure.errorCode),
     // A Cloudflare ray id ("8f2a1c9e4b7d03a1-FRA") names the gateway's log line, not the provider's request.
@@ -167,6 +167,9 @@ internal fun failureRows(
     FailureRow(FailureField.TIME, timeFormat(failure.at)),
     FailureRow(FailureField.TIMES, failure.occurrences.toString()),
 )
+
+/** The model as the sheet names it ([ModelNames.display]), or as a copied bug report does ([ModelNames.short]). */
+private fun modelName(model: String, forReport: Boolean): String = if (forReport) ModelNames.short(model) else ModelNames.display(model)
 
 /** What Copy puts on the clipboard: the chat's message, the rows and the scrubbed payload. English, for bug reports. */
 internal fun failureReport(failure: RunFailure, message: String, timeFormat: (Long) -> String = ::formatFailureTime): String = buildString {

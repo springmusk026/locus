@@ -77,6 +77,19 @@ internal object AppNavigation {
     }
 
     /**
+     * Tasks from a chat's "Repeat as a task" or a task_draft card (docs/design/scheduled-runs.md, "From a chat"): on top,
+     * or back to it when it's open further down (a run's chat opened from Tasks), so one Tasks screen takes the hand-off.
+     */
+    fun openTasks(backStack: MutableList<NavKey>) {
+        val open = backStack.lastIndexOf(TasksRoute)
+        if (open < 0) {
+            backStack.add(TasksRoute)
+            return
+        }
+        while (backStack.size > open + 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    /**
      * What a [LaunchActions] action opens. [newChat] creates a chat and calls back with its id (it
      * needs the data layer); [focusAsk] asks home's ask bar to take focus. They only open screens.
      */

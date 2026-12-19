@@ -422,4 +422,7 @@
     <string name="tasks_failure_retry_delivery">Couldn\'t retry the delivery.</string>
     <string name="tasks_delivery_error_channel_removed">The channel was removed from Settings → Integrations.</string>
     <string name="tasks_delivery_error_send_failed">Locus couldn\'t read the channel\'s settings.</string>
+    <string name="tasks_sheet_from_message">From your message in a chat. Pick how often and when it runs, then tap Create.</string>
+    <string name="tasks_sheet_from_agent_title">Drafted by the agent in a chat</string>
+    <string name="tasks_sheet_from_agent">Read what it should do before you create it: every run follows it as written. Nothing is saved until you tap Create.</string>
 </resources>

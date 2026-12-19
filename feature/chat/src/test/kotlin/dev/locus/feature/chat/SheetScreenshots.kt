@@ -172,7 +172,7 @@ class SheetScreenshots : ScreenshotTest() {
         val settings = onPhone(Fx.controls.copy(model = model, modelOverridden = true))
         LocusComposer(
             text = "", onTextChange = {},
-            settings = settings.copy(controls = settings.controls.copy(modelName = onDeviceModelName(phone, model, settings.picker.lists))),
+            settings = settings.copy(controls = settings.controls.copy(modelName = modelDisplayName(phone, model, settings.picker.lists))),
             actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
         )
     }

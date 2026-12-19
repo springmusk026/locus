@@ -247,7 +247,7 @@ private fun SubagentTranscriptSheet(
     val status = stringResource(helper.status.labelRes)
     val subtitle = buildString {
         append(if (partialNote != null) partialResult else status)
-        append(" · ${dev.locus.core.model.ModelNames.short(helper.model)}")
+        append(" · ${dev.locus.core.model.ModelNames.display(helper.model)}")
         if (helper.tokens > 0) append(" · " + stringResource(R.string.chat_helper_tokens, compactCount(helper.tokens)))
         // What this helper cost, at models.dev prices; left out when no price is known.
         helper.spend.label?.let { append(" · $it") }

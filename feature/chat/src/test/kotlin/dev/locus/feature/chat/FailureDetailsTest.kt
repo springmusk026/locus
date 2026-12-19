@@ -23,7 +23,12 @@ class FailureDetailsTest {
     @Test fun everyFieldIsShownWithWhatItsAbsenceMeans() {
         val rows = reportRows(failure).toMap()
         assertEquals("ChatGPT", rows["Provider"])
-        assertEquals("gpt-6.1-sol", rows["Model"])
+        // On screen the model's name, with its exact id beside it; Copy keeps the id as the model.
+        assertEquals("GPT-6.1 Sol", rows["Model"])
+        assertEquals("gpt-6.1-sol", rows["Model id"])
+        val copied = reportRows(failure, forReport = true).toMap()
+        assertEquals("gpt-6.1-sol", copied["Model"])
+        assertEquals(null, copied["Model id"])
         assertEquals("None (the stream had started)", rows["HTTP status"])
         assertEquals("None given", rows["Error code"])
         assertEquals("req_42", rows["Request id"])
@@ -44,7 +49,8 @@ class FailureDetailsTest {
         assertEquals(listOf("Provider", "Model", "Model id"), hosted.take(3).map { it.first })
         assertEquals("anthropic/claude-sonnet-5-5-20260301", hosted.toMap()["Model id"])
         // A model whose id is already its name gets no second row.
-        assertEquals(null, reportRows(failure).toMap()["Model id"])
+        assertEquals(null, reportRows(failure.copy(model = "Claude Opus 5.5")).toMap()["Model id"])
+        assertEquals(null, reportRows(failure, forReport = true).toMap()["Model id"])
     }
 
     @Test fun aCloudflareRayIsLabelledAsTheGatewaysId() {
@@ -67,7 +73,7 @@ class FailureDetailsTest {
         assertEquals(reportRows(failure), shown)
         assertEquals("None (the stream had started)", shown.toMap()["HTTP status"])
         assertEquals(
-            listOf(FailureField.PROVIDER, FailureField.MODEL, FailureField.HTTP_STATUS, FailureField.ERROR_CODE, FailureField.REQUEST_ID, FailureField.RESPONSE_ID, FailureField.TIME, FailureField.TIMES),
+            listOf(FailureField.PROVIDER, FailureField.MODEL, FailureField.MODEL_ID, FailureField.HTTP_STATUS, FailureField.ERROR_CODE, FailureField.REQUEST_ID, FailureField.RESPONSE_ID, FailureField.TIME, FailureField.TIMES),
             failureRows(failure) { "T" }.map { it.field },
         )
     }

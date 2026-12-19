@@ -150,7 +150,7 @@ internal fun BudgetSheet(
 /** Thinking effort for this chat. */
 @Composable
 internal fun EffortSheet(provider: ChatProvider?, controls: ChatControls, onPick: (Effort?) -> Unit, onDismiss: () -> Unit) {
-    val model = provider?.model?.ifBlank { null }?.let(dev.locus.core.model.ModelNames::short)
+    val model = provider?.model?.ifBlank { null }?.let { id -> dev.locus.core.model.ModelNames.display(id, controls.modelName.takeIf { id == controls.model }) }
     LocusSheet(
         title = stringResource(R.string.chat_effort_title),
         subtitle = if (model != null) stringResource(R.string.chat_effort_subtitle_model, model) else stringResource(R.string.chat_effort_subtitle),

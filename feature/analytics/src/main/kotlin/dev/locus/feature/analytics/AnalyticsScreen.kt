@@ -420,7 +420,7 @@ private fun costModelTitle(
     providerName: (String) -> String,
 ): String =
     report.models.firstOrNull { it.providerId == m.providerId && it.model == m.model }?.let { modelTitle(it, catalog, listed, providerName) }
-        ?: m.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(m.providerName)
+        ?: m.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: providerName(m.providerName)
 
 @Composable
 private fun ModelsCard(
@@ -759,7 +759,7 @@ internal fun slowToolTitle(resources: android.content.res.Resources, name: Strin
 
 /**
  * The name the model picker shows: the provider's own name for the model, else the models.dev
- * catalogue's, else its id as every screen shortens it ([dev.locus.core.model.ModelNames.short]).
+ * catalogue's, else its id as every screen names it ([dev.locus.core.model.ModelNames.display]).
  */
 internal fun modelTitle(
     m: ModelUsage,
@@ -769,9 +769,9 @@ internal fun modelTitle(
 ): String {
     if (m.model.isBlank()) return providerName(m.providerName)
     val fromProvider = m.providerId?.let { (listed[it] as? ModelList.Loaded)?.models?.firstOrNull { r -> r.id == m.model }?.displayName }
-    return fromProvider?.takeIf { it.isNotBlank() && it != m.model }
+    val known = fromProvider?.takeIf { it.isNotBlank() && it != m.model }
         ?: m.format?.let { catalog?.lookup(m.providerUrl, it, m.model)?.name?.takeIf(String::isNotBlank) }
-        ?: dev.locus.core.model.ModelNames.short(m.model)
+    return dev.locus.core.model.ModelNames.display(m.model, known)
 }
 
 /**
@@ -783,8 +783,8 @@ private fun PicksCard(picks: List<dev.locus.core.model.ModelPickTally>, modifier
     CardGroup(modifier) {
         picks.forEachIndexed { i, p ->
             if (i > 0) GroupDivider()
-            val first = dev.locus.core.model.ModelNames.short(p.first.model)
-            val second = dev.locus.core.model.ModelNames.short(p.second.model)
+            val first = dev.locus.core.model.ModelNames.display(p.first.model)
+            val second = dev.locus.core.model.ModelNames.display(p.second.model)
             val said = stringResource(R.string.analytics_picks_row_description, first, p.firstKept, second, p.secondKept)
             // One line per model of the pair, its count at the end, so long names never squeeze the figures.
             Column(

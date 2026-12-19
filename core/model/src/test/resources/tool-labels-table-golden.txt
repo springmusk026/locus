@@ -1062,6 +1062,14 @@ task_budget | <every argument> | true => Phrase(TASK_BUDGET, done=true, args=[],
 task_budget | <every argument> | false => Phrase(TASK_BUDGET, done=false, args=[], count=null) => Task budget => Task budget
 task_budget | <every flag> | true => Phrase(TASK_BUDGET, done=true, args=[], count=null) => Task budget => Task budget
 task_budget | <every flag> | false => Phrase(TASK_BUDGET, done=false, args=[], count=null) => Task budget => Task budget
+task_draft | {} | true => Phrase(DRAFT_TASK, done=true, args=[String:…], count=null) => Drafted task “…” for your review => Drafted task “…” for your review
+task_draft | {} | false => Phrase(DRAFT_TASK, done=false, args=[String:…], count=null) => Draft task “…” for your review => Draft task “…” for your review
+task_draft | not json | true => Phrase(DRAFT_TASK, done=true, args=[String:…], count=null) => Drafted task “…” for your review => Drafted task “…” for your review
+task_draft | not json | false => Phrase(DRAFT_TASK, done=false, args=[String:…], count=null) => Draft task “…” for your review => Draft task “…” for your review
+task_draft | <every argument> | true => Phrase(DRAFT_TASK, done=true, args=[String:v_name], count=null) => Drafted task “v_name” for your review => Drafted task “v_name” for your review
+task_draft | <every argument> | false => Phrase(DRAFT_TASK, done=false, args=[String:v_name], count=null) => Draft task “v_name” for your review => Draft task “v_name” for your review
+task_draft | <every flag> | true => Phrase(DRAFT_TASK, done=true, args=[String:true], count=null) => Drafted task “true” for your review => Drafted task “true” for your review
+task_draft | <every flag> | false => Phrase(DRAFT_TASK, done=false, args=[String:true], count=null) => Draft task “true” for your review => Draft task “true” for your review
 vercel_deploy | {} | true => Phrase(VERCEL_DEPLOY, done=true, args=[String:…, String:…], count=null) => Deployed … to Vercel … => Deployed … to Vercel …
 vercel_deploy | {} | false => Phrase(VERCEL_DEPLOY, done=false, args=[String:…, String:…], count=null) => Deploy … to Vercel … => Deploy … to Vercel …
 vercel_deploy | not json | true => Phrase(VERCEL_DEPLOY, done=true, args=[String:…, String:…], count=null) => Deployed … to Vercel … => Deployed … to Vercel …
@@ -1376,6 +1384,10 @@ provider_draft | {} | true => Phrase(DRAFT_PROVIDER_UNNAMED, done=true, args=[],
 provider_draft | {} | false => Phrase(DRAFT_PROVIDER_UNNAMED, done=false, args=[], count=null) => Draft provider “provider” for your review => Draft provider “provider” for your review
 provider_draft | {"name": "Groq"} | true => Phrase(DRAFT_PROVIDER, done=true, args=[String:Groq], count=null) => Drafted provider “Groq” for your review => Drafted provider “Groq” for your review
 provider_draft | {"name": "Groq"} | false => Phrase(DRAFT_PROVIDER, done=false, args=[String:Groq], count=null) => Draft provider “Groq” for your review => Draft provider “Groq” for your review
+task_draft | {} | true => Phrase(DRAFT_TASK, done=true, args=[String:…], count=null) => Drafted task “…” for your review => Drafted task “…” for your review
+task_draft | {} | false => Phrase(DRAFT_TASK, done=false, args=[String:…], count=null) => Draft task “…” for your review => Draft task “…” for your review
+task_draft | {"name": "Morning weather"} | true => Phrase(DRAFT_TASK, done=true, args=[String:Morning weather], count=null) => Drafted task “Morning weather” for your review => Drafted task “Morning weather” for your review
+task_draft | {"name": "Morning weather"} | false => Phrase(DRAFT_TASK, done=false, args=[String:Morning weather], count=null) => Draft task “Morning weather” for your review => Draft task “Morning weather” for your review
 device_calendar_event | {} | true => Phrase(DRAFT_EVENT, done=true, args=[String:…], count=null) => Drafted event “…” => Drafted event “…”
 device_calendar_event | {} | false => Phrase(DRAFT_EVENT, done=false, args=[String:…], count=null) => Draft event “…” => Draft event “…”
 device_calendar_event | {"title": "Lunch"} | true => Phrase(DRAFT_EVENT, done=true, args=[String:Lunch], count=null) => Drafted event “Lunch” => Drafted event “Lunch”

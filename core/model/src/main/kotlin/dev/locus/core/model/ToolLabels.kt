@@ -144,7 +144,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on(ProjectRules.ENTRY) { say(ToolPhrase.PROJECT_RULE, arg("rule")) }
     on("run_command") { say(ToolPhrase.RUN_COMMAND, firstLine(arg("command"), QUOTE_LONG)) }
 
-    // Memory, skills, connectors and providers.
+    // Memory, skills, connectors, providers and task drafts.
     // The profile's reserved topic reads as what it is, not as a note's name (docs/design/learning.md).
     on("memory_save") { if (MemoryLink.isProfileTopic(opt("topic"))) say(ToolPhrase.REMEMBER_PROFILE) else say(ToolPhrase.REMEMBER, arg("topic")) }
     on("memory_read") { if (MemoryLink.isProfileTopic(opt("topic"))) say(ToolPhrase.RECALL_PROFILE) else say(ToolPhrase.RECALL, arg("topic")) }
@@ -156,6 +156,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("connector_call") { ToolLabelText.Verbatim("${arg("connector")} · ${arg("operation")}") }
     on("connector_create") { say(ToolPhrase.DRAFT_CONNECTOR) }
     on(ProviderDrafts.TOOL) { opt("name")?.let { say(ToolPhrase.DRAFT_PROVIDER, it) } ?: say(ToolPhrase.DRAFT_PROVIDER_UNNAMED) }
+    on(TaskDrafts.TOOL) { say(ToolPhrase.DRAFT_TASK, arg("name").take(QUOTE_LONG)) }
 
     // The phone's own apps.
     on("device_calendar_event") { say(ToolPhrase.DRAFT_EVENT, arg("title")) }

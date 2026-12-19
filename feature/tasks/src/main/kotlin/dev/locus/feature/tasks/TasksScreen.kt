@@ -173,6 +173,12 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val resources = LocalResources.current
     val openChatLabel by rememberUpdatedState(stringResource(R.string.tasks_feedback_open_chat))
+    // A task filled in from a chat (Repeat as a task, a task_draft card's Review): opens a new task's sheet on it, once.
+    var origin by rememberSaveable(stateSaver = TaskOriginSaver) { mutableStateOf<dev.locus.core.data.tasks.TaskOrigin?>(null) }
+    TakeChatPrefill(defaults = viewModel::loadedDefaultConditions) { p, conditions ->
+        sheet = SheetTarget.New(TaskDraft.prefilled(p, conditions))
+        origin = p.origin
+    }
     LaunchedEffect(viewModel) {
         viewModel.eventFlow.collect { event ->
             when (event) {
@@ -304,8 +310,9 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 initial = target.draft ?: TaskDraft(conditions = defaults),
                 editing = null,
                 viewModel = viewModel,
-                onDismiss = { sheet = null },
-                onSave = { viewModel.create(it); sheet = null },
+                onDismiss = { sheet = null; origin = null },
+                onSave = { viewModel.create(it, origin); sheet = null; origin = null },
+                fromChat = origin,
             )
         }
         is SheetTarget.Edit -> TaskSheet(
@@ -549,7 +556,15 @@ internal fun lastRunProblem(task: ScheduledTask): UiText? = when (task.lastOutco
  * for a new task, filled in to edit one ([editing] is its current name), or a template's.
  */
 @Composable
-internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksViewModel, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
+internal fun TaskSheet(
+    initial: TaskDraft,
+    editing: String?,
+    viewModel: TasksViewModel,
+    onDismiss: () -> Unit,
+    onSave: (TaskDraft) -> Unit,
+    /** The chat a new task was filled in from (docs/design/scheduled-runs.md, "From a chat"): a note atop the sheet says so. */
+    fromChat: dev.locus.core.data.tasks.TaskOrigin? = null,
+) {
     var saved by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
     // The access token being typed stays in memory only: [TaskDraftSaver] leaves it out (#595).
     var token by rememberTypedSecret("task-ntfy-token:${editing.orEmpty()}:${initial.hashCode()}", initial.token)
@@ -564,7 +579,8 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
     val setup by viewModel.setup.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
-    val digest = editing == null && initial.firstRunAt != null
+    // A template with a start time (the digests); a task from a chat may have a time too, but it's the user's own.
+    val digest = editing == null && initial.firstRunAt != null && fromChat == null
     LocusSheet(
         title = editing?.let { stringResource(R.string.tasks_sheet_title_edit, it) } ?: if (digest) initial.title else stringResource(R.string.tasks_sheet_title_new),
         subtitle = stringResource(R.string.tasks_sheet_subtitle),
@@ -575,6 +591,7 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
         actionEnabled = draft.valid && (editing == null || draft != initial),
         onAction = { onSave(draft) },
     ) {
+        fromChat?.let { FromChatNote(it) }
         OutlinedTextField(draft.title, { update(current().copy(title = it)) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)

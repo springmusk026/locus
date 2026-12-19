@@ -138,6 +138,7 @@ private val phraseRes: Map<ToolPhrase, PhraseRes> = EnumMap<ToolPhrase, PhraseRe
             ToolPhrase.DRAFT_CONNECTOR to PhraseRes(past = R.string.designsystem_tool_draft_connector_past, present = R.string.designsystem_tool_draft_connector_present),
             ToolPhrase.DRAFT_PROVIDER to PhraseRes(past = R.string.designsystem_tool_draft_provider_past, present = R.string.designsystem_tool_draft_provider_present),
             ToolPhrase.DRAFT_PROVIDER_UNNAMED to PhraseRes(past = R.string.designsystem_tool_draft_provider_unnamed_past, present = R.string.designsystem_tool_draft_provider_unnamed_present),
+            ToolPhrase.DRAFT_TASK to PhraseRes(past = R.string.designsystem_tool_draft_task_past, present = R.string.designsystem_tool_draft_task_present),
             ToolPhrase.DRAFT_EVENT to PhraseRes(past = R.string.designsystem_tool_draft_event_past, present = R.string.designsystem_tool_draft_event_present),
             ToolPhrase.OPEN_CLOCK to PhraseRes(past = R.string.designsystem_tool_open_clock_past, present = R.string.designsystem_tool_open_clock_present),
             ToolPhrase.DRAFT_EMAIL to PhraseRes(past = R.string.designsystem_tool_draft_email_past, present = R.string.designsystem_tool_draft_email_present),

@@ -416,4 +416,7 @@
     <string name="tasks_failure_retry_delivery">Não foi possível tentar a entrega de novo.</string>
     <string name="tasks_delivery_error_channel_removed">O canal foi removido de Configurações → Integrações.</string>
     <string name="tasks_delivery_error_send_failed">O Locus não conseguiu ler as configurações do canal.</string>
+    <string name="tasks_sheet_from_message">Da sua mensagem em um chat. Escolha com que frequência e quando ela roda e toque em Criar.</string>
+    <string name="tasks_sheet_from_agent_title">Preparada pelo agente em um chat</string>
+    <string name="tasks_sheet_from_agent">Leia o que ela deve fazer antes de criar: cada execução segue o texto como está escrito. Nada é salvo até você tocar em Criar.</string>
 </resources>

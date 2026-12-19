@@ -416,4 +416,7 @@
     <string name="tasks_failure_retry_delivery">No se pudo reintentar la entrega.</string>
     <string name="tasks_delivery_error_channel_removed">El canal se quitó de Ajustes → Integraciones.</string>
     <string name="tasks_delivery_error_send_failed">Locus no pudo leer los ajustes del canal.</string>
+    <string name="tasks_sheet_from_message">De tu mensaje en un chat. Elige cada cuánto y cuándo se ejecuta, y toca Crear.</string>
+    <string name="tasks_sheet_from_agent_title">Preparada por el agente en un chat</string>
+    <string name="tasks_sheet_from_agent">Lee lo que debe hacer antes de crearla: cada ejecución lo sigue tal como está escrito. No se guarda nada hasta que toques Crear.</string>
 </resources>
