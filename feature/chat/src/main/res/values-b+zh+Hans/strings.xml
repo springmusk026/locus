@@ -2319,6 +2319,13 @@
     <plurals name="chat_select_deleted">
         <item quantity="other">已删除 %1$d 个对话</item>
     </plurals>
+    <plurals name="chat_select_deleted_undo">
+        <item quantity="other">已删除 %1$d 个对话</item>
+    </plurals>
+    <string name="chat_select_undo_too_late">已删除</string>
+    <string name="chat_select_unlock_delete">解锁以删除已锁定的对话</string>
+    <string name="chat_select_unlock_export">解锁以导出已锁定的对话</string>
+    <string name="chat_select_export_unlock">解锁</string>
     <plurals name="chat_select_export_title">
         <item quantity="other">导出 %1$d 个对话</item>
     </plurals>
@@ -2336,6 +2343,9 @@
     </plurals>
     <plurals name="chat_select_delete_failed">
         <item quantity="other">有 %1$d 个对话无法删除。请重试。</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_working">
+        <item quantity="other">已保留 %1$d 个开始运行的对话</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s（%2$s）</string>
     <string name="chat_home_screen_add">添加到主屏幕</string>

@@ -363,6 +363,15 @@ class HomeScreenshots : ScreenshotTest() {
         ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {})
     }
 
+    /** The export sheet with a locked chat in the selection: the caution line and its Unlock button. */
+    @Test
+    fun selectExportUnlock() = snap("home-select-export-unlock", heightDp = 1000) {
+        ExportChatsSheet(
+            ExportPlan(listOf("c2", "x1"), lockedOut = 1),
+            load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {}, onUnlock = {},
+        )
+    }
+
     // ---- Needs you (docs/design/needs-you.md)
 
     private fun proposal(

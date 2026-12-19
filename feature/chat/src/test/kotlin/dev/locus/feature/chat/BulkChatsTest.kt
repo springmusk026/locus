@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Rule
@@ -55,7 +56,7 @@ class BulkChatsTest {
 
     private class Fixture(val graph: TestGraph, val drafts: ChatDrafts, val lock: AppLock, val cleared: MutableList<String>, val vm: ConversationsViewModel)
 
-    private fun TestScope.fixture(): Fixture {
+    private fun TestScope.fixture(appScope: kotlinx.coroutines.CoroutineScope? = null): Fixture {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
@@ -64,7 +65,7 @@ class BulkChatsTest {
             ConversationsViewModel(
                 g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository,
                 appLock = lock, browser = g.browser, drafts = drafts, external = g.externalAgents,
-                notices = { ids -> cleared += ids },
+                notices = { ids -> cleared += ids }, appScope = appScope,
             ),
         )
         backgroundScope.launch { vm.uiState.collect {} }
@@ -202,5 +203,225 @@ class BulkChatsTest {
         f.lock.unlocked()
         f.vm.ready { s -> s.rows.none { it.redacted } }
         assertEquals(listOf("My diary"), f.vm.exportChats(listOf(diary)).map { it.title }, "once unlocked it can be exported")
+    }
+
+    // ---- An undoable delete: staged (hidden), then undone or committed
+
+    @Test
+    fun `a staged delete hides the chats from the list but keeps them, and undo brings them back untouched`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        val b = f.graph.chat("B", "two")
+        val kept = f.graph.chat("C", "three")
+        f.drafts.set(a, "half a thought")
+        f.vm.ready { it.rows.size == 3 }
+        runCurrent()
+
+        assertEquals(setOf(a, b), f.vm.stageDelete(listOf(a, b)).toSet())
+
+        assertEquals(listOf(kept), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
+        assertNotNull(f.graph.conversations.get(a), "the rows are still in the database")
+        assertNotNull(f.graph.conversations.get(b))
+        assertEquals("half a thought", f.drafts.get(a))
+        assertTrue(f.cleared.isEmpty(), "nothing was cleaned yet")
+
+        f.vm.undoDelete(listOf(a, b))
+        assertEquals(setOf(a, b, kept), f.vm.ready { it.rows.size == 3 }.rows.map { it.conversation.id }.toSet())
+        assertEquals("half a thought", f.drafts.get(a), "the draft is kept")
+        assertTrue(f.cleared.isEmpty())
+    }
+
+    @Test
+    fun `committing a staged delete deletes the chats and clears their drafts, lock entries and notices`() = runTest {
+        val f = fixture()
+        val diary = f.graph.chat("My diary", "dear diary")
+        f.lock.setChatLocked(diary, true)
+        val other = f.graph.chat("Trip", "lisbon")
+        val kept = f.graph.chat("Groceries", "milk")
+        f.drafts.set(other, "and the hotel")
+        f.vm.ready { it.rows.size == 3 }
+        runCurrent()
+        assertEquals(2, f.vm.stageDelete(listOf(diary, other)).size)
+
+        val done = f.vm.commitDelete(listOf(diary, other))
+        advanceUntilIdle()
+
+        assertEquals(2, done.await())
+        assertNull(f.graph.conversations.get(diary))
+        assertNull(f.graph.conversations.get(other))
+        assertNotNull(f.graph.conversations.get(kept))
+        assertNull(f.drafts.get(other))
+        assertFalse(diary in f.lock.status.value!!.settings.lockedChats)
+        assertEquals(setOf(diary, other), f.cleared.toSet())
+        assertEquals(listOf(kept), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
+    }
+
+    @Test
+    fun `a commit after an undo deletes nothing`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+        f.vm.undoDelete(listOf(a))
+
+        val done = f.vm.commitDelete(listOf(a))
+        advanceUntilIdle()
+
+        assertEquals(0, done.await())
+        assertNotNull(f.graph.conversations.get(a))
+        assertEquals(listOf(a), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
+    }
+
+    @Test
+    fun `staging ignores chats that aren't listed and chats already staged`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+
+        assertEquals(listOf(a), f.vm.stageDelete(listOf("not-a-chat", a, a)))
+        assertEquals(emptyList(), f.vm.stageDelete(listOf(a)), "already staged")
+        assertEquals(0, f.vm.commitDelete(listOf("not-a-chat")).await())
+        assertNotNull(f.graph.conversations.get(a))
+    }
+
+    @Test
+    fun `a staged delete is committed by the backstop when its message was lost, with no commit asked for, even after the model is cleared`() = runTest {
+        val f = fixture(appScope = backgroundScope)
+        val a = f.graph.chat("A", "one")
+        val kept = f.graph.chat("B", "two")
+        f.drafts.set(a, "unsent")
+        f.vm.ready { it.rows.size == 2 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+
+        // Leaving the screen (or a rotation's lost snackbar) neither commits early nor cancels the window.
+        host.clear()
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS - 1_000)
+        runCurrent()
+        assertNotNull(f.graph.conversations.get(a), "not before the window ends")
+
+        advanceTimeBy(2_000)
+        runCurrent()
+        // The delete runs on the application scope, partly on real threads: wait for the list to lose the chat.
+        f.graph.conversations.listed.first { list -> list.none { it.id == a } }
+        assertNull(f.graph.conversations.get(a))
+        assertNotNull(f.graph.conversations.get(kept))
+        assertNull(f.drafts.get(a))
+    }
+
+    @Test
+    fun `an undo after the commit brings back nothing`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+        val done = f.vm.commitDelete(listOf(a))
+        advanceUntilIdle()
+        assertEquals(1, done.await())
+
+        assertEquals(emptySet(), f.vm.undoDelete(listOf(a)))
+        assertNull(f.graph.conversations.get(a))
+    }
+
+    @Test
+    fun `a delete that throws lists the chats again and says they failed`() = runTest {
+        val staged = StagedDeletes(
+            scope = backgroundScope,
+            listed = { setOf("a", "b") },
+            working = { emptySet() },
+            delete = { error("database is locked") },
+        )
+        val outcomes = mutableListOf<DeleteOutcome>()
+        backgroundScope.launch { staged.outcomes.collect { outcomes += it } }
+        runCurrent()
+        assertEquals(listOf("a", "b"), staged.stage(listOf("a", "b"), setOf("a", "b")))
+
+        val done = staged.commit(listOf("a", "b"))
+        advanceUntilIdle()
+
+        assertEquals(0, done.await())
+        assertEquals(emptySet(), staged.hidden.value)
+        assertEquals(listOf(DeleteOutcome(failed = 2, keptWorking = 0)), outcomes)
+        // Not stuck as committed: they can be staged and deleted again.
+        assertEquals(listOf("a", "b"), staged.stage(listOf("a", "b"), setOf("a", "b")))
+    }
+
+    @Test
+    fun `an undo before the window ends keeps the chats after it`() = runTest {
+        val f = fixture(appScope = backgroundScope)
+        val a = f.graph.chat("A", "one")
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+        advanceTimeBy(5_000)
+
+        f.vm.undoDelete(listOf(a))
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS * 2)
+        advanceUntilIdle()
+
+        assertNotNull(f.graph.conversations.get(a))
+        assertEquals(listOf(a), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
+        assertTrue(f.cleared.isEmpty(), "nothing was cleaned")
+    }
+
+    @Test
+    fun `the message's commit and the window's share one delete, and both count the chat as deleted`() = runTest {
+        val f = fixture(appScope = backgroundScope)
+        val a = f.graph.chat("A", "one")
+        val outcomes = mutableListOf<DeleteOutcome>()
+        backgroundScope.launch { f.vm.deleteOutcomes.collect { outcomes += it } }
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+
+        val dismissed = f.vm.commitDelete(listOf(a))
+        val again = f.vm.commitDelete(listOf(a))
+        advanceUntilIdle()
+        f.graph.conversations.listed.first { list -> list.none { it.id == a } }
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS * 2)
+        advanceUntilIdle()
+
+        assertEquals(1, dismissed.await())
+        assertEquals(1, again.await())
+        assertEquals(1, f.vm.commitDelete(listOf(a)).await(), "one already deleted counts as deleted")
+        // deleteNow clears a chat's notices twice (before and after): once each means it ran once.
+        assertEquals(listOf(a, a), f.cleared)
+        assertTrue(outcomes.isEmpty(), "no failure is reported")
+        assertNull(f.graph.conversations.get(a))
+    }
+
+    @Test
+    fun `a staged chat that starts working is kept, listed again, and the message says so`() = runTest {
+        val f = fixture(appScope = backgroundScope)
+        val g = f.graph
+        g.workspace.resolve("notes.md").writeText("buy milk")
+        val a = g.chat("A", "one")
+        val b = g.chat("B", "two")
+        val outcomes = mutableListOf<DeleteOutcome>()
+        backgroundScope.launch { f.vm.deleteOutcomes.collect { outcomes += it } }
+        f.vm.ready { it.rows.size == 2 }
+        runCurrent()
+        assertEquals(setOf(a, b), f.vm.stageDelete(listOf(a, b)).toSet())
+        val hold = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        g.heldReply(hold, asked)
+        g.runner.send(a, "read my notes")
+        asked.await()
+        assertTrue(g.runner.states.value[a]?.running == true)
+
+        val done = f.vm.commitDelete(listOf(a, b))
+        runCurrent()
+        g.conversations.listed.first { list -> list.none { it.id == b } }
+        assertEquals(1, done.await(), "only the idle one went")
+
+        assertNotNull(g.conversations.get(a), "stopping its run can't be undone, so it stays")
+        assertTrue(g.runner.states.value[a]?.running == true, "its run wasn't stopped")
+        assertEquals(listOf(a), f.vm.ready { s -> s.rows.any { it.conversation.id == a } }.rows.map { it.conversation.id })
+        assertEquals(listOf(DeleteOutcome(failed = 0, keptWorking = 1)), outcomes)
+        hold.complete(Unit)
+        advanceUntilIdle()
     }
 }

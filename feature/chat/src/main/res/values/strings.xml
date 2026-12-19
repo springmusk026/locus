@@ -2492,6 +2492,14 @@
         <item quantity="one">Deleted %1$d chat</item>
         <item quantity="other">Deleted %1$d chats</item>
     </plurals>
+    <plurals name="chat_select_deleted_undo">
+        <item quantity="one">Chat deleted</item>
+        <item quantity="other">%1$d chats deleted</item>
+    </plurals>
+    <string name="chat_select_undo_too_late">Already deleted</string>
+    <string name="chat_select_unlock_delete">Unlock to delete locked chats</string>
+    <string name="chat_select_unlock_export">Unlock to export locked chats</string>
+    <string name="chat_select_export_unlock">Unlock</string>
     <plurals name="chat_select_export_title">
         <item quantity="one">Export %1$d chat</item>
         <item quantity="other">Export %1$d chats</item>
@@ -2515,6 +2523,10 @@
     <plurals name="chat_select_delete_failed">
         <item quantity="one">Couldn\'t delete %1$d chat. Try again.</item>
         <item quantity="other">Couldn\'t delete %1$d chats. Try again.</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_working">
+        <item quantity="one">Kept %1$d chat that started working</item>
+        <item quantity="other">Kept %1$d chats that started working</item>
     </plurals>
     <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
