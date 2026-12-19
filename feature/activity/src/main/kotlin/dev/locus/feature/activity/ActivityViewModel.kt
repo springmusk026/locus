@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -140,6 +141,13 @@ class ActivityViewModel @Inject constructor(
         limit.value = PAGE
     }
 
+    /**
+     * Whether back widens a chat's view opened inside this screen, from the moment it's asked for:
+     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "View all in this chat"
+     * back would otherwise leave the screen.
+     */
+    val backToEverything: StateFlow<Boolean> = scope.map { it.here }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** Back from a chat view opened inside this screen. */
     fun showEverything() {
         scope.value = Scope(null, here = false)
@@ -172,16 +180,21 @@ class ActivityViewModel @Inject constructor(
         .distinctUntilChanged()
 
     private val window: Flow<Window> = combine(debouncedFilters, scope, limit, activity.observeToolNames()) { f, s, lim, names ->
-        Triple(query(f, s.conversationId, names), lim, f)
-    }.distinctUntilChanged().flatMapLatest { (q, lim, f) ->
+        WindowQuery(query(f, s.conversationId, names), lim, f, s)
+    }.distinctUntilChanged().flatMapLatest { w ->
         // One extra row tells whether there's more to load.
-        activity.observe(q, lim + 1).map { Window(it.take(lim), it.size > lim, f) }
+        activity.observe(w.query, w.limit + 1).map { Window(it.take(w.limit), it.size > w.limit, w.filters, w.scope) }
     }
 
-    private data class Window(val entries: List<dev.locus.core.model.AuditEntry>, val hasMore: Boolean, val filters: ActivityFilters)
+    private data class WindowQuery(val query: AuditQuery, val limit: Int, val filters: ActivityFilters, val scope: Scope)
 
-    private val counts: Flow<Pair<Int, AuditCounts>> = scope.flatMapLatest { s ->
-        combine(activity.observeCounts(0L, s.conversationId), activity.observeCounts(startOfDay(0), s.conversationId)) { all, today -> all.total to today }
+    /** One scope's entries; [scope] goes with them, so the screen changes scope only once they're read. */
+    private data class Window(val entries: List<dev.locus.core.model.AuditEntry>, val hasMore: Boolean, val filters: ActivityFilters, val scope: Scope)
+
+    private data class Counts(val scope: Scope, val total: Int, val today: AuditCounts)
+
+    private val counts: Flow<Counts> = scope.flatMapLatest { s ->
+        combine(activity.observeCounts(0L, s.conversationId), activity.observeCounts(startOfDay(0), s.conversationId)) { all, today -> Counts(s, all.total, today) }
     }
 
     /** Locked chats this session hasn't unlocked (docs/design/app-lock.md): their steps aren't listed here. */
@@ -194,7 +207,11 @@ class ActivityViewModel @Inject constructor(
         w to runs.groupBy { dayLabel(it.latest.startedAt) }.map { (day, list) -> DaySection(day, list) }
     }.flowOn(Dispatchers.Default)
 
-    val uiState: StateFlow<ActivityUiState> = combine(sections, counts, scope, expanded, chats.onStart { emit(emptyMap()) }) { (w, days), (total, today), s, open, c ->
+    // The scope comes with its entries and counts: a scope just changed waits for both, so its page never
+    // shows the scope before it (docs/design/design-system.md, "Page motion").
+    val uiState: StateFlow<ActivityUiState> = combine(sections, counts, expanded, chats.onStart { emit(emptyMap()) }) { (w, days), counts, open, c ->
+        val s = w.scope
+        if (counts.scope != s) return@combine null
         ActivityUiState(
             loading = false,
             conversationId = s.conversationId,
@@ -203,11 +220,11 @@ class ActivityViewModel @Inject constructor(
             scopedHere = s.here,
             days = days,
             hasMore = w.hasMore,
-            totalInScope = total,
-            today = today,
+            totalInScope = counts.total,
+            today = counts.today,
             expanded = open,
         )
-    }.combine(filters) { state, f -> state.copy(filters = f) } // the search field follows typing at once
+    }.filterNotNull().combine(filters) { state, f -> state.copy(filters = f) } // the search field follows typing at once
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityUiState())
 
     private companion object {
