@@ -187,32 +187,14 @@ internal fun scrubSecrets(text: String, secrets: Collection<String>): String =
     secrets.filter { it.length >= 4 }.sortedByDescending { it.length }.fold(text) { acc, s -> acc.replace(s, "[secret]") }
 
 /**
- * A model whose errors can't show a provider's extra header or proxy password: a gateway that
- * echoes request headers in its error body would otherwise put them in the chat.
+ * A model whose errors can't show a provider's key, extra header or proxy password ([errorSecretValues]): a gateway
+ * that echoes request headers in its error body would otherwise put them in the chat. See [scrubbedError]
+ * (ProviderErrors.kt).
  */
 internal class ScrubbingChatModel(private val inner: ChatModel, private val secrets: List<String>) : ChatModel {
     override val format: ApiFormat get() = inner.format
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = inner.stream(request).catch { e ->
-        val message = e.message
-        val llm = e as? LlmException
-        fun leaks(text: String?) = text != null && secrets.any { it.length >= 4 && text.contains(it) }
-        if (leaks(message) || leaks(llm?.rawBody)) {
-            // The cause is dropped: its message may hold the same text. What decides retries and fallback is
-            // kept, and so are the code and ids the details sheet shows.
-            throw LlmException(
-                scrubSecrets(message.orEmpty(), secrets),
-                llm?.httpStatus,
-                llm?.retryable ?: false,
-                kind = llm?.kind ?: dev.locus.core.llm.LlmFailure.OTHER,
-                retryAfterMs = llm?.retryAfterMs,
-                rawBody = llm?.rawBody?.let { scrubSecrets(it, secrets) },
-                errorCode = llm?.errorCode,
-                requestId = llm?.requestId,
-                responseId = llm?.responseId,
-                text = llm?.text?.let { t -> t.copy(values = t.values.map { scrubSecrets(it, secrets) }) },
-            )
-        }
-        throw e
+        throw scrubbedError(e, secrets) ?: e
     }
 }

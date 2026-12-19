@@ -38,9 +38,12 @@ as Azure's does. No new wire format and no new dependency.
 - Auth: `Authorization: Bearer <token>`. The secret is either
   - a service-account key file (JSON): Locus signs an RS256 JWT (`iss` = `client_email`, `scope` = cloud-platform,
     `aud` = token endpoint, one hour) with the file's PKCS#8 key (`java.security`), exchanges it at
-    `https://oauth2.googleapis.com/token` and caches the token in memory until five minutes before it runs out. A key
-    whose `token_uri` isn't Google's is refused, so a crafted file can't send the assertion elsewhere. The key never
-    leaves the phone and is never sent to the model.
+    `https://oauth2.googleapis.com/token` and caches the token in memory until five minutes before it runs out. Each
+    account has its own lock, the token request gives up after 30 seconds, and it carries none of the provider's extra
+    headers (`NoProviderHeaders`). A 401 from Vertex drops the cached token and the request is tried once more with a
+    new one. A key whose `token_uri` isn't Google's is refused, when it's pasted (`CloudSecrets.vertexKeyProblem`) and
+    when it's used, so a crafted file can't send the assertion elsewhere. The key never leaves the phone and is never
+    sent to the model.
   - anything else: an access token used as is (`gcloud auth print-access-token`, about an hour).
 
 ## What cloud hosts don't get
@@ -53,6 +56,20 @@ Effort and the rest of the 2026-10-21 request shape are sent, with capabilities 
 (`AnthropicCloud.canonicalModel`: `us.anthropic.claude-opus-4-8` → `claude-opus-4-8`, `claude-haiku-4-5@20251001` →
 `claude-haiku-4-5-20251001`). The model list is the ids each page documents (`AnthropicCloud.BEDROCK_MODELS`,
 `VERTEX_MODELS`), without a request.
+
+## Pasted and stored credentials
+
+- Typed keys, secrets and tokens lose every space and line break (`CloudSecrets.cleanCredential`), and so do stored
+  ones when they're read, so a key saved with a line break before typed keys were cleaned works. A value that still
+  has a character outside printable ASCII is refused before the request with an error that doesn't quote it
+  (`AnthropicCloudAuth.sendable`), on Bedrock and Vertex alike.
+- Scrubbing: a stored cloud credential counts only its secret parts (`CloudSecrets.secretParts`): the three AWS values,
+  or a key file's `private_key` (whole, its base64 body and each line) and `private_key_id`. The file's project ID,
+  client email and `googleapis.com` addresses are public and stay visible. Only a provider's key is read this way;
+  any other vault entry is scrubbed whole.
+- Errors: a provider's key and backup keys are scrubbed from its errors (`errorSecretValues`), but not a key or piece
+  shorter than 8 characters or found in the provider's address (`ollama`, `none`), which would turn a network error
+  into something else. A scrubbed network error stays an `IOException` of its class (`scrubbedError`).
 
 ## UI
 

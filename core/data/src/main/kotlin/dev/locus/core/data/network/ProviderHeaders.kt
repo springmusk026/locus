@@ -1,5 +1,6 @@
 package dev.locus.core.data.network
 
+import dev.locus.core.llm.NoProviderHeaders
 import dev.locus.core.model.HeaderRules
 import io.ktor.client.plugins.api.createClientPlugin
 
@@ -27,12 +28,13 @@ internal class ProviderHeadersConfig {
  * Adds a provider's extra headers to each request after the adapter built it. A header the adapter
  * already set wins, except a credential header the user explicitly allowed to replace (a gateway with
  * its own auth). Forbidden names are checked again here, so a hand-edited settings file can't slip
- * in a Host or Content-Length.
+ * in a Host or Content-Length. A request marked [NoProviderHeaders] (Google's token endpoint, for a Vertex key) gets none.
  */
 internal val ProviderHeaders = createClientPlugin("ProviderHeaders", ::ProviderHeadersConfig) {
     val headers = pluginConfig.headers.values
     val allowAuth = pluginConfig.allowAuthOverride
     onRequest { request, _ ->
+        if (request.attributes.contains(NoProviderHeaders)) return@onRequest
         for ((name, value) in headers) {
             if (!HeaderRules.usable(name, allowAuth) || HeaderRules.checkValue(value) != null) continue
             val replace = allowAuth && HeaderRules.isCredential(name)

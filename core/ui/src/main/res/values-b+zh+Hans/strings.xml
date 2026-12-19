@@ -942,4 +942,5 @@
     <string name="ui_cloud_vertex_key_not_json">这不是完整的 JSON。请粘贴完整的密钥文件。</string>
     <string name="ui_cloud_vertex_key_not_service_account">该 JSON 不是服务账号密钥。请在 Google Cloud 控制台为服务账号创建密钥。</string>
     <string name="ui_cloud_vertex_key_incomplete">密钥文件缺少 client_email 或 private_key。</string>
+    <string name="ui_cloud_vertex_key_foreign_token_uri">该密钥文件指定的令牌地址（token_uri）不是 Google 的，Locus 不会使用它。请在 Google Cloud 控制台下载新的密钥。</string>
 </resources>

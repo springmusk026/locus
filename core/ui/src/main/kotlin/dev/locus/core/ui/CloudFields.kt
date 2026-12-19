@@ -100,7 +100,12 @@ fun CloudCredentialFields(
             val problem = CloudSecrets.vertexKeyProblem(key)
             PasswordField(
                 key,
-                { v -> onKey(v); CloudSecrets.serviceAccountProject(v)?.let(onServiceAccountProject) },
+                { typed ->
+                    // A pasted access token loses any line break it wrapped at; a key file is kept as pasted.
+                    val v = CloudSecrets.vertexCredential(typed)
+                    onKey(v)
+                    CloudSecrets.serviceAccountProject(v)?.let(onServiceAccountProject)
+                },
                 label = stringResource(if (saved) R.string.ui_cloud_vertex_key_saved else R.string.ui_cloud_vertex_key),
                 supportingText = stringResource(problem?.textRes() ?: R.string.ui_cloud_vertex_key_hint),
                 isError = problem != null,
@@ -132,15 +137,15 @@ private fun BedrockCredentialFields(key: String, onKey: (String) -> Unit, saved:
         )
         if (accessKeys) {
             AccessKeyFields(
-                keyId, { keyId = it; combine(keyId, secret, token) },
-                secret, { secret = it; combine(keyId, secret, token) },
-                token, { token = it; combine(keyId, secret, token) },
+                keyId, { keyId = CloudSecrets.cleanCredential(it); combine(keyId, secret, token) },
+                secret, { secret = CloudSecrets.cleanCredential(it); combine(keyId, secret, token) },
+                token, { token = CloudSecrets.cleanCredential(it); combine(keyId, secret, token) },
                 saved,
             )
         } else {
             PasswordField(
                 key,
-                onKey,
+                { onKey(CloudSecrets.cleanCredential(it)) },
                 label = stringResource(if (saved) R.string.ui_cloud_bedrock_api_key_saved else R.string.ui_cloud_bedrock_api_key),
                 supportingText = stringResource(R.string.ui_cloud_bedrock_api_key_hint),
                 autofill = false,
@@ -164,7 +169,7 @@ private fun AccessKeyFields(
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         OutlinedTextField(
             keyId,
-            { onKeyId(it.trim()) },
+            onKeyId,
             label = { Text(stringResource(R.string.ui_cloud_access_key_id)) },
             singleLine = true,
             isError = partial && keyId.isBlank(),
@@ -194,4 +199,5 @@ private fun CloudSecrets.VertexKeyProblem.textRes(): Int = when (this) {
     CloudSecrets.VertexKeyProblem.NOT_JSON -> R.string.ui_cloud_vertex_key_not_json
     CloudSecrets.VertexKeyProblem.NOT_SERVICE_ACCOUNT -> R.string.ui_cloud_vertex_key_not_service_account
     CloudSecrets.VertexKeyProblem.INCOMPLETE -> R.string.ui_cloud_vertex_key_incomplete
+    CloudSecrets.VertexKeyProblem.FOREIGN_TOKEN_URI -> R.string.ui_cloud_vertex_key_foreign_token_uri
 }
