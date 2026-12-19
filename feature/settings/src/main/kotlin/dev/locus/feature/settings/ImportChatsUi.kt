@@ -105,8 +105,11 @@ internal fun outcomeText(res: Resources, outcome: ImportOutcome): String {
 internal fun importTexts(res: Resources): ImportTexts = ImportTexts(
     untitled = res.getString(R.string.settings_import_untitled),
     attached = { name -> res.getString(R.string.settings_import_attached, name) },
-    notImported = { names, images ->
-        val parts = names + listOfNotNull(images.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.settings_import_images, it, it) })
+    notImported = { names, images, files ->
+        val parts = names + listOfNotNull(
+            images.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.settings_import_images, it, it) },
+            files.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.settings_import_unnamed_files, it, it) },
+        )
         res.getString(R.string.settings_import_not_imported_line, parts.joinToString(", "))
     },
 )

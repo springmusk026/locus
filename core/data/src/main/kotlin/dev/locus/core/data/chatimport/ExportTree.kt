@@ -15,6 +15,7 @@ internal data class RawNode(
     val createdAt: Long? = null,
     val notImported: List<String> = emptyList(),
     val imagesNotImported: Int = 0,
+    val filesNotImported: Int = 0,
 )
 
 /**
@@ -60,6 +61,7 @@ internal object ExportTree {
                 createdAt = time.getValue(id),
                 notImported = node.notImported + placement.extraFiles[id].orEmpty(),
                 imagesNotImported = node.imagesNotImported + (placement.extraImages[id] ?: 0),
+                filesNotImported = node.filesNotImported + (placement.extraUnnamedFiles[id] ?: 0),
             )
         }
         return Result(messages, activeLeaf(preferredLeaf, byId, shownAbove, placement, messages))
@@ -152,6 +154,7 @@ internal object ExportTree {
         val text = LinkedHashMap<String, StringBuilder>()
         val extraFiles = HashMap<String, MutableList<String>>()
         val extraImages = HashMap<String, Int>()
+        val extraUnnamedFiles = HashMap<String, Int>()
         val placedParent = LinkedHashMap<String, String?>()
 
         fun target(id: String?): String? = id?.let { into[it] ?: it }
@@ -180,6 +183,7 @@ internal object ExportTree {
             }
             if (node.notImported.isNotEmpty()) extraFiles.getOrPut(parentTarget) { mutableListOf() } += node.notImported
             if (node.imagesNotImported > 0) extraImages[parentTarget] = (extraImages[parentTarget] ?: 0) + node.imagesNotImported
+            if (node.filesNotImported > 0) extraUnnamedFiles[parentTarget] = (extraUnnamedFiles[parentTarget] ?: 0) + node.filesNotImported
         }
     }
 }

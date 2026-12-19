@@ -1407,6 +1407,9 @@
     <plurals name="settings_import_images">
         <item quantity="other">%1$d 张图片</item>
     </plurals>
+    <plurals name="settings_import_unnamed_files">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
     <plurals name="settings_import_reading_found">
         <item quantity="other">目前已找到 %1$s 个对话</item>
     </plurals>
