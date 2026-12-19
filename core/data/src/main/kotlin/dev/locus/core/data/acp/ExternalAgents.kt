@@ -639,7 +639,7 @@ class ExternalAgents @Inject constructor(
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
         transcripts.sweepOnce()
-        val row = dao.load(chatId) ?: return@withLock null
+        val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
         val where = row.hostId?.let { hostId ->
@@ -647,7 +647,8 @@ class ExternalAgents @Inject constructor(
             ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
         } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
         val projectId = conversations.get(chatId)?.projectId
-        val initial = transcripts.initial(chatId, row)
+        // Unreadable: the chat shows as not found rather than opening empty and saving that over it.
+        val initial = transcripts.initial(chatId, row) ?: return@withLock null
         val session = ExternalAgentSession(
             chatId = chatId,
             spec = spec,
@@ -705,12 +706,10 @@ class ExternalAgents @Inject constructor(
 
     /**
      * The chat's transcript as it stands, for an export from the chat list: its open session's, else what's stored.
-     * Opens nothing and starts no agent; null when the chat is gone.
+     * Opens nothing and starts no agent; null when the chat is gone or its transcript can't be read.
      */
     suspend fun transcript(chatId: String): ExternalTranscript? =
-        sessions[chatId]?.state?.value?.transcript ?: dao.load(chatId)?.transcript?.let { json ->
-            if (json.length > DECODE_INLINE_CHARS) withContext(Dispatchers.Default) { ExternalTranscript.decode(json) } else ExternalTranscript.decode(json)
-        }
+        sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
     /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
     suspend fun delete(chatId: String) = sessionLock.withLock {
@@ -813,9 +812,11 @@ class ExternalAgents @Inject constructor(
                 if (open != null) {
                     titles.agentGave(open, title)
                 } else {
-                    val row = dao.load(chatId) ?: return@withLock
+                    val row = transcripts.row(chatId) ?: return@withLock
                     val spec = AgentCatalog.find(row.agentId, settings.current().customAgents) ?: return@withLock
-                    titles.listedTitle(chatId, spec.name, ExternalTranscript.decode(row.transcript), title)?.let { transcripts.store(chatId, it, row.updatedAt) }
+                    // An unreadable transcript isn't renamed: storing the title would replace it.
+                    val stored = transcripts.read(chatId, row.transcript) ?: return@withLock
+                    titles.listedTitle(chatId, spec.name, stored, title)?.let { transcripts.store(chatId, it, row.updatedAt) }
                 }
             }
         }
@@ -879,8 +880,6 @@ class ExternalAgents @Inject constructor(
         const val MAX_EMBED = 64L * 1024
         private val LIST_TIMEOUT = 45.seconds
 
-        /** Transcripts up to this size are decoded where [open] runs (well under a millisecond); longer ones off the main thread. */
-        private const val DECODE_INLINE_CHARS = 16_384
 
         /** A program name Locus puts in a `command -v` line: no quoting surprises. */
         private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")

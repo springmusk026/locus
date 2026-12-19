@@ -50,9 +50,12 @@ internal fun ShortenedNote(item: ExternalItem, fullTexts: Map<String, File>, mod
     }
 }
 
-/** Offers [file] (in no-backup storage) to the share sheet as a copy in cache/exports, through the exports FileProvider. */
+/**
+ * Offers [file] (in no-backup storage) to the share sheet as a copy in cache/exports, through the exports FileProvider.
+ * The copy's name has the chat's id (its folder's name): items of two chats share keys.
+ */
 private suspend fun shareFullText(context: Context, file: File, feedback: LocusFeedback) {
-    val copy = withContext(Dispatchers.IO) { runCatching { file.copyTo(File(exportsDir(context), "full-text-" + file.name), overwrite = true) }.getOrNull() }
+    val copy = withContext(Dispatchers.IO) { runCatching { file.copyTo(File(exportsDir(context), "full-text-${file.parentFile?.name}-${file.name}"), overwrite = true) }.getOrNull() }
     if (copy == null) {
         feedback.show(context.getString(R.string.external_shortened_share_failed), Tone.Critical)
         return

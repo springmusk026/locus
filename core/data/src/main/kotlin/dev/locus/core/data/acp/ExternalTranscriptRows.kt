@@ -18,19 +18,40 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
     private val swept = AtomicBoolean(false)
 
     /**
-     * [row]'s transcript as the chat starts with it. A long one (megabytes of JSON) is decoded off the main thread, a
-     * short one isn't worth the hop; one over the cap is capped and stored so, keeping its place in the lists.
+     * Chat [chatId]'s row, or null when it's gone or couldn't be read whole ([ExternalAgentChatDao.load] fails rather
+     * than give cut-off JSON). Callers treat both alike: nothing opens, nothing is stored over it.
      */
-    suspend fun initial(chatId: String, row: ExternalAgentChatEntity): ExternalTranscript {
-        val decode = { AcpTimings.time(chatId, "decode", { t -> "chars=${row.transcript.length} items=${t.items.size}" }) { ExternalTranscript.decode(row.transcript) } }
-        if (row.transcript.length <= DECODE_INLINE_CHARS) return decode()
-        val (decoded, over) = withContext(Dispatchers.Default) { decode() to (ExternalTranscriptCap.utf8Bytes(row.transcript) > ExternalTranscriptCap.BUDGET_BYTES) }
-        // One that couldn't be read decodes empty: storing that would lose it.
-        return if (over && decoded.items.isNotEmpty()) store(chatId, decoded, row.updatedAt) else decoded
+    suspend fun row(chatId: String): ExternalAgentChatEntity? = try {
+        dao.load(chatId)
+    } catch (e: IllegalStateException) {
+        android.util.Log.w(TAG, "Couldn't read chat $chatId's transcript", e)
+        null
     }
 
-    /** Stores [transcript] for [chatId] within the cap, its full texts written first; returns what was stored. */
+    /** [json] decoded, off the main thread when long; null when it can't be read. */
+    suspend fun read(chatId: String, json: String): ExternalTranscript? {
+        val decode = { AcpTimings.time(chatId, "decode", { t -> "chars=${json.length} items=${t?.items?.size}" }) { ExternalTranscript.read(json) } }
+        return if (json.length <= DECODE_INLINE_CHARS) decode() else withContext(Dispatchers.Default) { decode() }
+    }
+
+    /**
+     * [row]'s transcript as the chat starts with it; one over the cap is capped and stored so, keeping its place in the
+     * lists. Null when it can't be read (a newer version's, a damaged one): the chat doesn't open, so no save replaces it.
+     */
+    suspend fun initial(chatId: String, row: ExternalAgentChatEntity): ExternalTranscript? {
+        val decoded = read(chatId, row.transcript) ?: return null
+        // Only a long one can be over: a short one isn't measured.
+        val over = row.transcript.length > DECODE_INLINE_CHARS &&
+            withContext(Dispatchers.Default) { ExternalTranscriptCap.utf8Bytes(row.transcript) > ExternalTranscriptCap.BUDGET_BYTES }
+        return if (over) store(chatId, decoded, row.updatedAt) else decoded
+    }
+
+    /**
+     * Stores [transcript] for [chatId] within the cap, its full texts written first; returns what was stored. A chat
+     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it.
+     */
     suspend fun store(chatId: String, transcript: ExternalTranscript, at: Long): ExternalTranscript {
+        if (dao.transcriptBytes(chatId) == null) return transcript
         val batch = fullTexts.batch(chatId)
         val fitted = ExternalTranscriptCap.fit(transcript, batch)
         batch.write()
@@ -51,5 +72,6 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
     private companion object {
         /** Transcripts up to this size are decoded where [initial] runs (well under a millisecond); longer ones off the main thread. */
         const val DECODE_INLINE_CHARS = 16_384
+        const val TAG = "LocusAcp"
     }
 }

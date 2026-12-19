@@ -166,6 +166,28 @@ class ExternalTranscriptCapTest {
     }
 
     @Test
+    fun `recent big edits are cut too when the older items aren't enough, user messages kept`() {
+        // Only recent items, each a diff the per-text step leaves (under AcpToolContent.MAX_DIFF): about 6 MB together.
+        val items = buildList {
+            repeat(RECENT_ITEMS) { i ->
+                if (i % 5 == 0) add(ExternalItem.User("u$i", "Edit $i", i.toLong()))
+                else add(ExternalItem.Tool("c$i", AcpToolCall("e$i", "Edit big$i.txt", AcpToolKind.EDIT, content = listOf(AcpToolContent.Diff("/workspace/big$i.txt", "a".repeat(120_000), "b".repeat(120_000))))))
+            }
+        }
+        val keeper = Recording()
+        val fitted = ExternalTranscriptCap.fit(ExternalTranscript(items = items, next = items.size), keeper)
+
+        assertTrue(fitted.bytes <= BUDGET_BYTES, "stored ${fitted.bytes} bytes")
+        assertEquals(items.map { it.key }, fitted.transcript.items.map { it.key })
+        assertEquals(items.filterIsInstance<ExternalItem.User>(), fitted.transcript.items.filterIsInstance<ExternalItem.User>())
+        // Oldest first: the first edit is its path now, with its full text kept; the newest edit wasn't needed.
+        val first = fitted.transcript.items[1] as ExternalItem.Tool
+        assertEquals("/workspace/big1.txt" + MARKER.trimEnd(), (first.call.content.single() as AcpToolContent.Text).text)
+        assertTrue(assertNotNull(keeper.kept["c1"]).endsWith("b".repeat(120_000)))
+        assertEquals(items.last(), fitted.transcript.items.last())
+    }
+
+    @Test
     fun `UTF-8 sizes are counted as SQLite stores them`() {
         listOf("plain", "é ü ß", "中文字符", "\uD83D\uDE00 emoji", "").forEach { s ->
             assertEquals(s.toByteArray().size.toLong(), ExternalTranscriptCap.utf8Bytes(s), s)

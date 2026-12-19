@@ -200,7 +200,10 @@ data class ExternalTranscript(
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
         /** A stored transcript; an unreadable one (from a newer version) starts empty rather than failing. */
-        fun decode(text: String): ExternalTranscript = runCatching { JSON.decodeFromString(serializer(), text) }.getOrDefault(ExternalTranscript())
+        fun decode(text: String): ExternalTranscript = read(text) ?: ExternalTranscript()
+
+        /** A stored transcript, or null when it can't be read: whatever stores a transcript must never replace such a one. */
+        fun read(text: String): ExternalTranscript? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()
 
         /**
          * Whether stored [text] is a transcript the user never wrote in. One that can't be read (from a newer version)

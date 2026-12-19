@@ -572,8 +572,9 @@ class ConversationRepository @Inject constructor(
         val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
             .mapNotNull { id ->
                 val chat = chats[id]?.takeIf { id !in found } ?: return@mapNotNull null
-                val row = dao.load(id) ?: return@mapNotNull null
-                val items = dev.locus.core.data.acp.ExternalTranscript.decode(row.transcript).items
+                // One that can't be read whole or decoded is left out, not shown as empty.
+                val row = runCatching { dao.load(id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull() ?: return@mapNotNull null
+                val items = dev.locus.core.data.acp.ExternalTranscript.read(row.transcript)?.items ?: return@mapNotNull null
                 if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
                 ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
             }
@@ -656,7 +657,8 @@ class ConversationRepository @Inject constructor(
     suspend fun unadoptAgent(id: String): Boolean = writes.withLock {
         val dao = externalChats ?: return@withLock false
         val chat = conversations.get(id) ?: return@withLock false
-        val row = dao.load(id) ?: return@withLock false
+        // A transcript that can't be read whole counts as written in: the chat stays the agent's.
+        val row = runCatching { dao.load(id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull() ?: return@withLock false
         val adopted = chat.agentType == Conversation.EXTERNAL_AGENT && chat.parentConversationId == null && chat.systemPrompt.isNotBlank()
         if (!adopted || !dev.locus.core.data.acp.ExternalTranscript.unwritten(row.transcript)) return@withLock false
         dao.delete(id)

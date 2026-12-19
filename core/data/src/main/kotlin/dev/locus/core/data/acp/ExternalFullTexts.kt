@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -41,26 +42,36 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
             val folder = folder?.takeIf { SAFE.matches(key) } ?: return null
             val file = File(folder, key + SUFFIX)
             val stamp = (text.length.toLong() shl Int.SIZE_BITS) or (text.hashCode().toLong() and LOW_BITS)
-            if (written[file.path] != stamp) pending += Triple(file, text, stamp)
+            // The cache only saves a write while the file is still there (a sweep or a cleared app may have removed it).
+            if (written[file.path] != stamp || !file.isFile) pending += Triple(file, text, stamp)
             return file.name
         }
 
         suspend fun write() {
             if (pending.isEmpty()) return
             withContext(io) {
-                for ((file, text, stamp) in pending) runCatching { write(file, text) }.onSuccess { written[file.path] = stamp }
+                for ((file, text, stamp) in pending) {
+                    // A save cancelled (the chat deleted) stops here rather than writing into a folder the delete removed.
+                    coroutineContext.ensureActive()
+                    runCatching { write(file, text) }.onSuccess { written[file.path] = stamp }
+                }
             }
             pending.clear()
         }
     }
 
     private fun write(file: File, text: String) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            check(tmp.renameTo(file))
+        val folder = checkNotNull(file.parentFile).apply { mkdirs() }
+        // A temp file of its own: two saves of the chat (a title from the agent's list, an open) may write the same item at once.
+        val tmp = File.createTempFile(file.name, ".tmp", folder)
+        try {
+            tmp.writeText(text)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                check(tmp.renameTo(file))
+            }
+        } finally {
+            tmp.delete()
         }
     }
 

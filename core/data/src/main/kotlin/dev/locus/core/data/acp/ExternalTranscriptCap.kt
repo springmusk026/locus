@@ -9,8 +9,9 @@ import kotlinx.serialization.json.Json
  * Two steps, both on the copy that is stored (the open chat keeps its own whole):
  * 1. Any one text of an item longer than [FIELD_CHARS] keeps its start and end around [MARKER], however recent.
  * 2. When the whole is still over [BUDGET_BYTES], the oldest items' texts go down to [OLD_CHARS] the same way, one
- *    item at a time until it fits; a diff becomes its path. The newest [RECENT_ITEMS] stay as they are, and no item
- *    is dropped: the user's messages are all still there, shortened at most.
+ *    item at a time until it fits; a diff becomes its path. The newest [RECENT_ITEMS] are left for last: only when the
+ *    older ones weren't enough (big recent edits) are they shortened too, oldest of them first. No item is dropped:
+ *    the user's messages are all still there, shortened at most.
  *
  * Each item shortened has its full text kept by a [Keeper] (a file in the chat's folder) and says so in
  * [ExternalItem.shortened]. An item shortened before keeps its file: its text now is the shortened one.
@@ -61,7 +62,8 @@ internal object ExternalTranscriptCap {
         val json = first.encode()
         var total = utf8Bytes(json)
         if (total <= BUDGET_BYTES) return Fitted(first, json)
-        for (i in 0 until (items.size - RECENT_ITEMS).coerceAtLeast(0)) {
+        // The older items first; the recent ones only when that wasn't enough.
+        for (i in items.indices) {
             if (total <= BUDGET_BYTES) break
             val before = items[i]
             val after = ItemShortening.shorten(before, OLD_CHARS, OLD_KEEP, diffs = true, keeper)

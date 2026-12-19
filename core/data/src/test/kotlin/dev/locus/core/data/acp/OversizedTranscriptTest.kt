@@ -93,7 +93,7 @@ class OversizedTranscriptTest {
         dao.setTranscript(id, huge().encode(), 7)
         val rows = ExternalTranscriptRows(dao, g.fullTexts, backgroundScope)
 
-        val shown = rows.initial(id, assertNotNull(dao.load(id)))
+        val shown = assertNotNull(rows.initial(id, assertNotNull(dao.load(id))))
 
         assertEquals(huge().items.size, shown.items.size)
         assertTrue(assertNotNull(dao.transcriptBytes(id)) <= ExternalTranscriptCap.BUDGET_BYTES)
@@ -111,5 +111,34 @@ class OversizedTranscriptTest {
 
         g.externalAgents.delete(id)
         assertTrue(!kept.exists() && kept.parentFile?.exists() != true)
+    }
+
+    @Test
+    fun `a read that comes back short fails instead of giving cut-off JSON`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        g.database.externalAgentChatDao.setTranscript(id, huge().encode(), 7)
+        val real = g.database.externalAgentChatDao
+        // The second part never comes, as a row changed or a read that failed half way.
+        val short = object : dev.locus.core.database.ExternalAgentChatDao by real {
+            override suspend fun transcriptPart(id: String, start: Long, count: Int): ByteArray? = if (start == 1L) real.transcriptPart(id, start, count) else null
+            override suspend fun load(id: String) = super<dev.locus.core.database.ExternalAgentChatDao>.load(id)
+        }
+        assertFailsWith<IllegalStateException> { short.load(id) }
+    }
+
+    @Test
+    fun `a transcript that can't be read never opens empty and is never stored over`() = runTest {
+        val g = graph()
+        val dao = g.database.externalAgentChatDao
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        // From a newer version: an item of a kind this one doesn't know.
+        val unreadable = """{"items":[{"type":"user","key":"u0","text":"Fix the café menu","at":1},{"type":"hologram","key":"x1"}],"next":2}"""
+        dao.setTranscript(id, unreadable, 7)
+
+        assertEquals(null, g.externalAgents.show(id), "shown as not found, the existing error state")
+        assertEquals(null, g.externalAgents.transcript(id))
+        assertTrue(g.conversations.searchListed("café").none { it.conversation.id == id })
+        assertEquals(unreadable, assertNotNull(dao.get(id)).transcript)
     }
 }

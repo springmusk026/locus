@@ -121,7 +121,10 @@ interface ExternalAgentChatDao {
     suspend fun searchText(lowered: String, limit: Int): List<String>
 }
 
-/** [size] bytes of [id]'s transcript, [partBytes] at a time. */
+/**
+ * [size] bytes of [id]'s transcript, [partBytes] at a time. Fewer bytes than that would be cut-off JSON, which reads
+ * as an empty transcript and its next save would replace the real one: that fails instead.
+ */
 private suspend fun ExternalAgentChatDao.readParts(id: String, size: Long, partBytes: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream(size.toInt())
     var start = 1L
@@ -131,6 +134,7 @@ private suspend fun ExternalAgentChatDao.readParts(id: String, size: Long, partB
         out.write(part)
         start += part.size
     }
+    check(out.size().toLong() == size) { "Read ${out.size()} of the transcript's $size bytes" }
     return out.toByteArray()
 }
 
