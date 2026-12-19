@@ -25,6 +25,7 @@
     <string name="tasks_row_switch_event">事件到达时运行“%1$s”</string>
     <string name="tasks_row_switch_schedule">按计划运行“%1$s”</string>
     <string name="tasks_row_last_result">上次结果</string>
+    <string name="tasks_row_no_news">没有新消息</string>
     <string name="tasks_row_no_time">未设固定时间：每次运行都从上一次算起，所以时间会漂移。在“编辑”中选择每天的时间。</string>
     <string name="tasks_row_action_open_last_run">打开上次运行</string>
     <string name="tasks_row_action_history">历史记录</string>
@@ -70,6 +71,14 @@
         <item quantity="other">保留最近 %1$d 个运行对话。你回复过的对话会一直保留。</item>
     </plurals>
     <string name="tasks_sheet_keep_runs_note_all">保留所有运行对话。</string>
+    <string name="tasks_sheet_notify">通知</string>
+    <string name="tasks_sheet_notify_always">始终</string>
+    <string name="tasks_sheet_notify_always_note">每次运行后。</string>
+    <string name="tasks_sheet_notify_news">有新消息时</string>
+    <string name="tasks_sheet_notify_news_note">仅当运行发现值得告诉你的内容时。</string>
+    <string name="tasks_sheet_notify_problems">仅提案和失败</string>
+    <string name="tasks_sheet_notify_problems_note">结果会保留在任务中。</string>
+    <string name="tasks_sheet_notify_note">提案、批准请求和失败始终会通知。静默运行仍会显示在任务中。</string>
     <string name="tasks_trigger_source_calendar">日历</string>
     <string name="tasks_trigger_source_mail">邮件</string>
     <string name="tasks_trigger_source_app">应用</string>
@@ -268,6 +277,7 @@
     <string name="tasks_status_last_failed_at">%1$s · 上次运行失败 %2$s</string>
     <string name="tasks_status_last_stopped_at">%1$s · 上次运行已停止 %2$s</string>
     <string name="tasks_status_ran">%1$s · %2$s运行过</string>
+    <string name="tasks_status_no_news">%1$s · %2$s无新消息</string>
     <string name="tasks_status_not_run">%1$s · 尚未运行</string>
     <string name="tasks_schedule_at">%1$s %2$s</string>
     <string name="tasks_status_waiting">%1$s · 等待事件</string>

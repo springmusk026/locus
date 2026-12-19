@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [ConversationEntity::class, MessageEntity::class, MessageFtsEntity::class, AuditEntity::class, AuditFtsEntity::class, ScheduledTaskEntity::class, UsageEventEntity::class, FileChangeEntity::class, TaskRunEntity::class, ProjectEntity::class, TriggerEventEntity::class, ProposalEntity::class, ExternalAgentChatEntity::class],
-    version = 25,
+    version = 26,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7, spec = BranchesMigration::class), AutoMigration(from = 7, to = 8, spec = SearchMigration::class), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19), AutoMigration(from = 19, to = 20, spec = NeedsYouMigration::class), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24)],
 )
 // Room wants one abstract getter per DAO: the count follows the tables, not the class's responsibilities.
@@ -101,6 +101,26 @@ object RunRetentionMigration : Migration(RUN_RETENTION_FROM, RUN_RETENTION_TO) {
 
 private const val RUN_RETENTION_FROM = 24
 private const val RUN_RETENTION_TO = 25
+
+/**
+ * v26 adds quiet runs (docs/design/scheduled-runs.md, "Notify"): `scheduled_tasks.notifyMode` and `lastNoNews`. Two
+ * ALTER TABLEs, so a manual migration like [RunRetentionMigration]. Tasks from before keep notifying after every run.
+ * Registered in [DatabaseModule].
+ */
+object QuietRunsMigration : Migration(QUIET_RUNS_FROM, QUIET_RUNS_TO) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        STATEMENTS.forEach(connection::execSQL)
+    }
+
+    /** What the migration runs, in order; the tests run the same statements. */
+    val STATEMENTS = listOf(
+        "ALTER TABLE `scheduled_tasks` ADD COLUMN `notifyMode` TEXT NOT NULL DEFAULT 'ALWAYS'",
+        "ALTER TABLE `scheduled_tasks` ADD COLUMN `lastNoNews` INTEGER NOT NULL DEFAULT 0",
+    )
+}
+
+private const val QUIET_RUNS_FROM = 25
+private const val QUIET_RUNS_TO = 26
 
 /**
  * v20 adds Needs you (docs/design/needs-you.md): the `proposals` table and `scheduled_tasks.lastSeenRunAt`. Every

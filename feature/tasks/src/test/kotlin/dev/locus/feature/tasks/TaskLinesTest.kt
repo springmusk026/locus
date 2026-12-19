@@ -49,6 +49,20 @@ class TaskLinesTest {
     }
 
     @Test
+    fun `a run with no news says so in the line, and a failure still says it failed`() {
+        val at: (Long) -> String = { "today" }
+        val quiet = ScheduledTask("t", "Weather", "p", 1_440, enabled = true, lastRunAt = 1, lastSummary = "Dry all week.", lastNoNews = true)
+        assertEquals("Daily · no news today", taskStatusLine(quiet, at))
+        assertEquals("Daily at 9:00 AM · no news today", taskStatusLineAt(quiet, "9:00 AM", at))
+        assertEquals("Daily · last run failed today", taskStatusLine(quiet.copy(lastOutcome = TaskRunOutcome.FAILED), at))
+        assertEquals("Daily · paused", taskStatusLine(quiet.copy(enabled = false), at))
+        val event = quiet.copy(trigger = TaskTrigger(TriggerSource.CALENDAR))
+        assertEquals("Calendar · no news today", taskStatusLine(event, at))
+        assertEquals("Calendar · last run failed", taskStatusLine(event.copy(lastOutcome = TaskRunOutcome.FAILED), at))
+        assertEquals("Calendar · ran today", taskStatusLine(event.copy(lastNoNews = false), at))
+    }
+
+    @Test
     fun `a date in the line keeps its capitals`() {
         val task = ScheduledTask("t", "Weather", "p", 1_440, enabled = true, lastRunAt = 1, lastSummary = null)
         // Was "ran nov 3": the whole time was lowercased.

@@ -29,6 +29,7 @@
     <string name="tasks_row_switch_event">Run “%1$s” when its events arrive</string>
     <string name="tasks_row_switch_schedule">Run “%1$s” on its schedule</string>
     <string name="tasks_row_last_result">Last result</string>
+    <string name="tasks_row_no_news">No news</string>
     <string name="tasks_row_no_time">No set time: each run is counted from the last one, so the hour drifts. Pick a time of day in Edit.</string>
     <string name="tasks_row_action_open_last_run">Open last run</string>
     <string name="tasks_row_action_history">History</string>
@@ -77,6 +78,14 @@
         <item quantity="other">Keeps the last %1$d run chats. Chats you reply to are kept.</item>
     </plurals>
     <string name="tasks_sheet_keep_runs_note_all">Keeps every run chat.</string>
+    <string name="tasks_sheet_notify">Notify</string>
+    <string name="tasks_sheet_notify_always">Always</string>
+    <string name="tasks_sheet_notify_always_note">After every run.</string>
+    <string name="tasks_sheet_notify_news">When there\'s news</string>
+    <string name="tasks_sheet_notify_news_note">Only when the run found something worth telling you.</string>
+    <string name="tasks_sheet_notify_problems">Only proposals and failures</string>
+    <string name="tasks_sheet_notify_problems_note">Results wait in Tasks.</string>
+    <string name="tasks_sheet_notify_note">Proposals, approvals and failures always notify. Quiet runs still show in Tasks.</string>
 
     <!-- Event triggers -->
     <string name="tasks_trigger_source_calendar">Calendar</string>
@@ -303,6 +312,7 @@
     <string name="tasks_status_last_failed_at">%1$s · last run failed %2$s</string>
     <string name="tasks_status_last_stopped_at">%1$s · last run stopped %2$s</string>
     <string name="tasks_status_ran">%1$s · ran %2$s</string>
+    <string name="tasks_status_no_news">%1$s · no news %2$s</string>
     <string name="tasks_status_not_run">%1$s · not run yet</string>
     <string name="tasks_schedule_at">%1$s at %2$s</string>
     <string name="tasks_status_waiting">%1$s · waiting for an event</string>

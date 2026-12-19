@@ -217,6 +217,10 @@ data class ScheduledTaskEntity(
      * (docs/design/scheduled-runs.md, "Run chats"). Tasks from before keep 50.
      */
     @ColumnInfo(defaultValue = "50") val keepRuns: Int = dev.locus.core.model.ScheduledTask.KEEP_RUNS_DEFAULT,
+    /** When a finished run notifies (v26): a `TaskNotify` name. Tasks from before notify always. */
+    @ColumnInfo(defaultValue = "ALWAYS") val notifyMode: String = "ALWAYS",
+    /** The last run finished and said it had no news (v26). */
+    @ColumnInfo(defaultValue = "0") val lastNoNews: Boolean = false,
 )
 
 /**
