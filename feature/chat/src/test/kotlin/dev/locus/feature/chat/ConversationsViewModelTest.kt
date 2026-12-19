@@ -224,6 +224,17 @@ class ConversationsViewModelTest {
     }
 
     @Test
+    fun `a task whose last run had no news doesn't replace a real result on the home card`() = runTest {
+        val f = fixture()
+        val now = System.currentTimeMillis()
+        f.graph.database.scheduledTaskDao.upsert(ScheduledTaskEntity("real", "Real", "p", 60, true, 0, now - 120_000, null, "Rain at 3."))
+        f.graph.database.scheduledTaskDao.upsert(ScheduledTaskEntity("quiet", "Quiet", "p", 60, true, 0, now - 60_000, null, "Nothing new.", lastNoNews = true))
+        val counts = f.vm.ready { it.counts.tasksTotal == 2 }.counts
+        assertEquals("Real", counts.latestResult?.title)
+        assertEquals("Rain at 3.", counts.latestResult?.summary)
+    }
+
+    @Test
     fun `a chat that is running shows even before its first message lands`() = runTest {
         val f = fixture()
         f.graph.script(ScriptedProvider.text("hi"))

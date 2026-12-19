@@ -2,6 +2,7 @@ package dev.locus.core.data.tasks
 
 import dev.locus.core.model.ModeNote
 
+import android.util.Log
 import androidx.work.WorkInfo
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.ReachMe
@@ -230,19 +231,21 @@ class ScheduledRun @Inject constructor(
             // Only a task set to "When there's news" is told about the marker; the others' answers are kept as they are.
             val reply = if (outcome == TaskRunOutcome.DONE && mode == TaskNotify.NEWS) NoNews.parse(answer) else NoNews.Reply(noNews = false, text = answer)
             val summary = reply.text
+            // A run that proposed something is never "No news": it is an unread result that notifies.
+            val proposed = proposed(mode, outcome, conversation.id, startedAt)
+            val quiet = reply.noNews && !proposed
             withContext(NonCancellable) {
-                tasks.recordRun(taskId, conversation.id, summary, outcome, noNews = reply.noNews)
+                tasks.recordRun(taskId, conversation.id, summary, outcome, noNews = quiet)
                 eventId?.let { tasks.recordEventRun(it, conversation.id, outcome, plain(summary)) }
             }
             recorded = true
-            // Taken over: the user is in the chat, which says so; a notification only if they've left Locus since.
-            val takenOver = run?.takenOver == true
-            // A quiet run (no news, or a finished run of an "only proposals and failures" task) tells no one: not a notification, not reach-me.
-            if (shouldNotify(mode, outcome, reply.noNews, proposed(mode, outcome, conversation.id, startedAt))) {
-                if (!takenOver || !onScreen()) notify(titleText(task.title, outcome), withReceipt(plain(summary), conversation.id), conversation.id)
-                // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
-                // ReachMe catches each channel's failure; this guards the rest, but never a stop. Not for a run the user took over: they were there.
-                if (!takenOver) reachMe(title(task.title, outcome), summary)
+            // From here the outcome is final: a failure of what follows is logged and changes nothing (#640).
+            try {
+                announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, conversation.id, notify)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                runCatching { Log.w(TAG, "The result of the run was recorded, but telling the user failed", e) }
             }
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
             withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
@@ -287,13 +290,38 @@ class ScheduledRun @Inject constructor(
     }
 
     /**
+     * Tells the user about a recorded run: the notification (unless the user took over and is looking at the chat) and
+     * the reach-me channels. A quiet run (no news, or a finished run of an "only proposals and failures" task) tells no one.
+     */
+    private suspend fun announce(
+        taskTitle: String,
+        mode: TaskNotify,
+        outcome: TaskRunOutcome,
+        summary: String,
+        noNews: Boolean,
+        proposed: Boolean,
+        takenOver: Boolean,
+        conversationId: String,
+        notify: (EngineText, String, String) -> Unit,
+    ) {
+        if (!shouldNotify(mode, outcome, noNews, proposed)) return
+        if (!takenOver || !onScreen()) notify(titleText(taskTitle, outcome), withReceipt(plain(summary), conversationId), conversationId)
+        // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
+        // ReachMe catches each channel's failure. Not for a run the user took over: they were there.
+        if (!takenOver) reachMe(title(taskTitle, outcome), summary)
+    }
+
+    /**
      * Whether the run proposed something in its chat since [startedAt], which makes its result notify whatever the mode.
      * Only asked when it could change the answer; a failure to read counts as proposed, so unknown means notify.
      */
     private suspend fun proposed(mode: TaskNotify, outcome: TaskRunOutcome, conversationId: String, startedAt: Long): Boolean {
-        if (outcome != TaskRunOutcome.DONE || mode == TaskNotify.ALWAYS) return false
-        val repository = proposals ?: return false
-        return runCatching { repository.proposedIn(conversationId, startedAt) }.getOrDefault(true)
+        val repository = proposals
+        return if (repository == null || outcome != TaskRunOutcome.DONE || mode == TaskNotify.ALWAYS) {
+            false
+        } else {
+            runCatching { repository.proposedIn(conversationId, startedAt) }.getOrDefault(true)
+        }
     }
 
     /**
@@ -388,6 +416,8 @@ class ScheduledRun @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "ScheduledRun"
+
         /**
          * The wall-clock budget: WorkManager gives a worker at most ten minutes, and this leaves time to
          * record the outcome and notify before it would be stopped.

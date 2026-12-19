@@ -96,6 +96,9 @@ class QuietRunTest {
         assertTrue(f.reachedOtherDevices())
         // The summary is still recorded without the marker.
         assertEquals("I proposed writing notes/plan.md.", f.task().lastSummary)
+        // A run that proposed something isn't "No news": it is an unread result.
+        assertFalse(f.task().lastNoNews)
+        assertTrue(f.graph.tasks.tasks.first().single().resultUnread)
     }
 
     @Test
@@ -161,9 +164,14 @@ class QuietRunTest {
         // An earlier run's result the user never opened.
         f.graph.database.scheduledTaskDao.setLastRun(TASK, 10, "old-chat", "Rain!", "DONE", noNews = false)
         f.go()
+        // The unread news stays the task's last result; the quiet run's chat is only in the chat list.
         val task = f.task()
-        assertTrue(task.lastNoNews)
-        assertTrue(task.lastSeenRunAt == null || task.lastSeenRunAt!! < task.lastRunAt!!)
+        assertEquals("old-chat", task.lastConversationId)
+        assertEquals("Rain!", task.lastSummary)
+        assertEquals(10L, task.lastRunAt)
+        assertFalse(task.lastNoNews)
+        assertTrue(f.graph.tasks.tasks.first().single().resultUnread)
+        assertNull(task.runWorkId)
     }
 
     private companion object {

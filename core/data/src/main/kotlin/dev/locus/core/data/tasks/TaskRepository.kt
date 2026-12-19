@@ -149,8 +149,7 @@ class TaskRepository(
         // Column updates, not an upsert of the row read above: a run claiming the task meanwhile keeps its marker.
         if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return false
         // Applied after the task's next run, and at the next start-up (RunRetention).
-        keepRuns?.let { dao.setKeepRuns(id, it.coerceAtLeast(KeepRuns.ALL)) }
-        notify?.let { dao.setNotify(id, it.name) }
+        setRunSettings(id, keepRuns, notify)
         // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
         val json = trigger?.toJson()
         val changed = json != old.triggerJson
@@ -168,6 +167,12 @@ class TaskRepository(
             scheduled.update { it + 1 }
         }
         return true
+    }
+
+    /** Applies the run settings an edit sets; a null one is left as it is. */
+    private suspend fun setRunSettings(id: String, keepRuns: Int?, notify: TaskNotify?) {
+        keepRuns?.let { dao.setKeepRuns(id, it.coerceAtLeast(KeepRuns.ALL)) }
+        notify?.let { dao.setNotify(id, it.name) }
     }
 
     /** Changes when [id] may run; an enabled task is rescheduled with the new constraints, keeping its period. */

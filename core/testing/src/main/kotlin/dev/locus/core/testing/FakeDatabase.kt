@@ -525,13 +525,14 @@ class FakeDatabase {
 
         override suspend fun setNotify(id: String, mode: String) = update(id) { it.copy(notifyMode = mode) }
 
-        // Following ScheduledTaskDao.setLastRun's CASE: a no-news run is marked seen only when the result before it was.
+        // Following ScheduledTaskDao.setLastRun: a no-news run is marked seen, and doesn't replace an unread result.
         override suspend fun setLastRun(id: String, at: Long, conversationId: String, summary: String?, outcome: String, noNews: Boolean) {
             update(id) {
-                val seen = it.lastRunAt == null || (it.lastSeenRunAt != null && it.lastSeenRunAt!! >= it.lastRunAt!!)
+                val unread = it.lastRunAt != null && (it.lastSeenRunAt == null || it.lastSeenRunAt!! < it.lastRunAt!!)
+                if (noNews && unread) return@update null
                 it.copy(
                     lastRunAt = at, lastConversationId = conversationId, lastSummary = summary, lastOutcome = outcome,
-                    lastNoNews = noNews, lastSeenRunAt = if (noNews && seen) at else it.lastSeenRunAt,
+                    lastNoNews = noNews, lastSeenRunAt = if (noNews) at else it.lastSeenRunAt,
                 )
             }
         }

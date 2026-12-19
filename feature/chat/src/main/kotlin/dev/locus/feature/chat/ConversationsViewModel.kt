@@ -498,7 +498,8 @@ class ConversationsViewModel @Inject constructor(
             tasksActive = list.count { it.enabled },
             tasksTotal = list.size,
             recentFiles = files,
-            latestResult = list.filter { it.lastRunAt != null && !it.lastSummary.isNullOrBlank() }
+            // A run with no news doesn't push a real result out of the card.
+            latestResult = list.filter { it.lastRunAt != null && !it.lastSummary.isNullOrBlank() && !it.lastNoNews }
                 .maxByOrNull { it.lastRunAt!! }
                 ?.takeIf { System.currentTimeMillis() - it.lastRunAt!! < 24 * 60 * 60 * 1000L }
                 ?.let { TaskResult(it.title, it.lastSummary!!.trim(), it.lastRunAt!!) },
