@@ -11,16 +11,21 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.repository.ActivityRepository
+import dev.locus.core.database.AuditDao
 import dev.locus.core.database.AuditEntity
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -66,7 +71,8 @@ class ActivityPagesTest {
         scope.cancel()
     }
 
-    private fun viewModel(): ActivityViewModel {
+    /** [gate], when given, holds back every single-chat read until it completes. */
+    private fun viewModel(gate: CompletableDeferred<Unit>? = null): ActivityViewModel {
         val g = TestGraph(scope)
         runBlocking {
             val now = System.currentTimeMillis()
@@ -76,7 +82,28 @@ class ActivityPagesTest {
                 g.database.auditDao.insert(AuditEntity("a$i", chat, "call$i", "read_file", """{"path":"notes.md"}""", ApprovalDecision.AUTO_ALLOWED.name, "ok", false, now - i * 60_000L, now - i * 60_000L + 10))
             }
         }
-        return ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository).also { it.start(null) }
+        val base = g.database.auditDao
+        val audit = if (gate == null) {
+            base
+        } else {
+            object : AuditDao by base {
+                override fun observeBrowseChat(
+                    conversationId: String,
+                    since: Long,
+                    until: Long,
+                    allTools: Boolean,
+                    tools: List<String>,
+                    allDecisions: Boolean,
+                    decisions: List<String>,
+                    onlyErrors: Boolean,
+                    limit: Int,
+                ): Flow<List<AuditEntity>> = flow {
+                    gate.await()
+                    emitAll(base.observeBrowseChat(conversationId, since, until, allTools, tools, allDecisions, decisions, onlyErrors, limit))
+                }
+            }
+        }
+        return ActivityViewModel(ActivityRepository(audit, g.secrets), g.conversations, g.settingsRepository).also { it.start(null) }
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -139,14 +166,17 @@ class ActivityPagesTest {
 
     @Test
     fun `back is the screen's as soon as a chat's view is asked for, before its entries arrive`() = runBlocking {
-        val vm = viewModel()
+        val entries = CompletableDeferred<Unit>()
+        val vm = viewModel(entries)
         val collecting = scope.launch { vm.uiState.collect {} }
         withTimeout(10_000) { vm.uiState.first { !it.loading && it.days.isNotEmpty() } }
         assertFalse(vm.backToEverything.value)
         vm.showChat("c1")
-        // The chat's entries are read on another thread; the request is known at once.
+        // The chat's entries are read on another thread; the request is known at once. The test holds c1's entries
+        // back until it releases them, so "before they arrive" is deterministic.
         assertTrue(vm.backToEverything.value)
         assertFalse(vm.uiState.value.scopedHere, "the page still shows everything until c1's entries arrive")
+        entries.complete(Unit)
         withTimeout(10_000) { vm.uiState.first { it.scopedHere } }
         assertTrue(vm.backToEverything.value)
         vm.showEverything()
