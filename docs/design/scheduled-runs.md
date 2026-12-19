@@ -237,6 +237,22 @@ Every run makes a chat ("Scheduled: <task> · <date>" or "Event: <task> · <date
 - **Migration 24 → 25** (`RunRetentionMigration`, manual: Room's AutoMigration rebuilds `conversations` for a new index). Two ALTER TABLEs, the index, and a backfill: a chat whose title still starts with `'Scheduled: ' || title || ' · '` or `'Event: ' || title || ' · '` of a task, not pinned, not a helper or hidden chat, not a fork (a title ending in " (fork)"), becomes that task's (the longest matching title wins, then the oldest task). Chats the user renamed don't match and stay theirs.
 - **A deleted task's run chats stay.** With no task there is no retention, and its chats aren't touched.
 
+## Notify
+
+Each task has a notify mode (`scheduled_tasks.notifyMode`, a `TaskNotify` name, set on the task sheet):
+
+- **Always**: every finished run notifies. Tasks from before the setting have it (the migration's default, and any unknown stored name parses to it).
+- **When there's news**: a finished run that says it had no news is quiet. The default for a new task (`TaskRepository.create`, `TaskDraft`).
+- **Only proposals and failures**: a finished run is quiet; its result waits in Tasks.
+
+**The marker.** In "When there's news" `ScheduledRun.prompt` adds one sentence asking the run to still write its summary and, when nothing is new, changed or to act on, end with a last line that says only `NO_NEWS`. It is a marker in the answer and not a tool because the tool list stays fixed for a chat. `NoNews.parse` reads it: only the last non-blank line counts, with surrounding `*`, `_`, backticks and a trailing `.` ignored, in any case. The summary is recorded without that line ("No news." if nothing else is left). A missing or misplaced marker, or an empty answer, is news: unknown means notify. The other modes get the prompt as before and their answers are kept as they are.
+
+**The decision.** `shouldNotify(mode, outcome, noNews, proposed)` (pure, `QuietRuns.kt`): anything but a finished run (a failure, a stop, the time limit, a takeover or an interrupted run) always notifies, and so does a run that proposed something in its chat since it started (`ProposalRepository.proposedIn`; if that can't be read it counts as proposed). Otherwise Always notifies, news notifies unless the run said no news, and problems never. The reach-me channels (ntfy, Telegram, Gotify, a webhook) follow the same decision: a quiet run sends neither.
+
+**What a quiet run leaves.** `scheduled_tasks.lastNoNews` is set, and Tasks words the row "no news" in its status line and heads the summary "No news". `setLastRun` marks the result seen (`lastSeenRunAt`) when the result before it was already seen, so it doesn't appear as unread in Needs you; an earlier unread result stays unread. A "Only proposals and failures" run's result is unread as usual.
+
+**Migration 25 → 26** (`QuietRunsMigration`, manual): two `ALTER TABLE scheduled_tasks ADD COLUMN`, `notifyMode TEXT NOT NULL DEFAULT 'ALWAYS'` and `lastNoNews INTEGER NOT NULL DEFAULT 0`. Backups copy the database, so they carry both columns.
+
 ## Tests
 
 - `TaskTimingTest`: the next run across the spring and autumn changes (New York and Lisbon), a time inside the skipped hour and one inside the repeated hour, a run held for a day, a weekly task through the change, and a later extra trigger check not replacing a nearer one.
@@ -253,6 +269,7 @@ Every run makes a chat ("Scheduled: <task> · <date>" or "Event: <task> · <date
   notifies when Locus isn't on screen; a reply that arrives after the takeover has its calls answered,
   not run; without a send the run carries on.
 - Run chats: `RunRetentionRuleTest` (the rule), `RunRetentionTest` (a run marks and prunes; touched chats kept and not counted; pin, rename, send and Telegram detach; All; a chat in flight; start-up; a failing prune doesn't fail the run; a draft or an open chat kept; the prune runs after the worker returned, one at a time; a chat touched between the list and the delete kept; the choice saved), `TriggerRunTest` (an event's chat is its task's), `RunRetentionMigrationTest` (sqlite3: schema equals a fresh v25, the backfill with a fork, `RUN_CHATS` and its index, `RUN_CHATS_STILL_PRUNABLE`), and the `task-sheet-keep-runs*` renders.
+- Quiet runs: `QuietRunsTest` (the marker variants, every branch of `shouldNotify`, unknown mode), `QuietRunTest` (no news is quiet, seen, and recorded without the marker; news notifies; a proposal notifies; Only proposals and failures; a failure notifies; Always ignores the marker and its prompt has none; entity defaults are Always; create/update; an earlier unread result stays unread), `QuietRunsMigrationTest` (sqlite3: schema equals a fresh v26, rows kept, existing tasks Always), `TaskLinesTest` ("no news" lines), `TaskSheetStateTest`, and the `task-sheet-notify*` and `tasks-no-news` renders.
 
 ## Not covered
 

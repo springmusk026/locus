@@ -121,6 +121,7 @@ internal fun triggerStatusLine(task: ScheduledTask, now: (Long) -> String): UiTe
         task.triggerHealth == TriggerHealth.ERROR -> UiText.Res(R.string.tasks_status_check_failed, source)
         task.lastOutcome == TaskRunOutcome.FAILED -> UiText.Res(R.string.tasks_status_last_failed, source)
         task.lastOutcome == TaskRunOutcome.STOPPED -> UiText.Res(R.string.tasks_status_last_stopped, source)
+        task.lastRunAt != null && task.lastNoNews -> UiText.Res(R.string.tasks_status_no_news, source, now(task.lastRunAt!!))
         task.lastRunAt != null -> UiText.Res(R.string.tasks_status_ran, source, now(task.lastRunAt!!))
         trigger.source == TriggerSource.APP -> UiText.Res(R.string.tasks_status_waiting, source)
         task.triggerCheckedAt != null -> UiText.Res(R.string.tasks_status_checked, source, now(task.triggerCheckedAt!!))

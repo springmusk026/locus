@@ -15,6 +15,7 @@ import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TaskConditions
+import dev.locus.core.model.TaskNotify
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
@@ -81,6 +82,8 @@ class TaskRepository(
         firstRunMinuteOfDay: Int? = null,
         /** How many run chats it keeps ([ScheduledTask.keepRuns]; 0 keeps all). */
         keepRuns: Int = ScheduledTask.KEEP_RUNS_DEFAULT,
+        /** When a finished run notifies ([ScheduledTask.notify]); a new task is quiet when there's no news. */
+        notify: TaskNotify = TaskNotify.NEWS,
     ): String {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val task = ScheduledTaskEntity(
@@ -100,6 +103,7 @@ class TaskRepository(
             triggerJson = trigger?.toJson(),
             triggerStateJson = trigger?.let(::initialState),
             keepRuns = keepRuns.coerceAtLeast(KeepRuns.ALL),
+            notifyMode = notify.name,
         )
         if (trigger != null) setToken(task.id, token)
         dao.upsert(task)
@@ -128,6 +132,8 @@ class TaskRepository(
         timeOfDay: Int? = null,
         /** How many run chats it keeps ([ScheduledTask.keepRuns]; 0 keeps all); null leaves it as it is. */
         keepRuns: Int? = null,
+        /** When a finished run notifies ([ScheduledTask.notify]); null leaves it as it is. */
+        notify: TaskNotify? = null,
     ): Boolean {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         val old = dao.get(id) ?: return false
@@ -144,6 +150,7 @@ class TaskRepository(
         if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return false
         // Applied after the task's next run, and at the next start-up (RunRetention).
         keepRuns?.let { dao.setKeepRuns(id, it.coerceAtLeast(KeepRuns.ALL)) }
+        notify?.let { dao.setNotify(id, it.name) }
         // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
         val json = trigger?.toJson()
         val changed = json != old.triggerJson
@@ -210,8 +217,15 @@ class TaskRepository(
     /** Whether a run an event started for [id] is waiting or running (null: none). */
     fun eventRuns(id: String): Flow<RunNowStatus?> = work.eventRuns(id)
 
-    suspend fun recordRun(id: String, conversationId: String, summary: String?, outcome: TaskRunOutcome = TaskRunOutcome.DONE) {
-        dao.setLastRun(id, System.currentTimeMillis(), conversationId, summary?.take(500), outcome.name)
+    /** Records how a run ended; [noNews] says it finished with nothing to tell (see [NoNews]), which Needs you counts as seen. */
+    suspend fun recordRun(
+        id: String,
+        conversationId: String,
+        summary: String?,
+        outcome: TaskRunOutcome = TaskRunOutcome.DONE,
+        noNews: Boolean = false,
+    ) {
+        dao.setLastRun(id, System.currentTimeMillis(), conversationId, summary?.take(500), outcome.name, noNews)
     }
 
     /** The user has seen task [id]'s latest result (opened or dismissed it in Needs you). */
@@ -419,6 +433,8 @@ internal fun ScheduledTaskEntity.toModel(): ScheduledTask {
         trigger = TaskTrigger.fromJson(triggerJson),
         lastSeenRunAt = lastSeenRunAt,
         keepRuns = keepRuns,
+        notify = TaskNotify.parse(notifyMode),
+        lastNoNews = lastNoNews,
     )
     if (task.trigger == null) return task
     val state = TriggerState.fromJson(triggerStateJson)

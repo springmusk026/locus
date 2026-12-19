@@ -441,11 +441,22 @@ interface ScheduledTaskDao {
     @Query("UPDATE scheduled_tasks SET lastSeenRunAt = lastRunAt WHERE lastRunAt IS NOT NULL")
     suspend fun markAllSeen(): Int
 
-    /** Records how a run ended, leaving the marker alone. */
+    /**
+     * Records how a run ended, leaving the marker alone. [noNews] sets `lastNoNews`; a no-news run whose predecessor's
+     * result was already seen (or that has none) is marked seen too, so it isn't an unread result in Needs you. An
+     * earlier unread result stays unread. The right side of each assignment reads the row as it was before this update.
+     */
     @Query(
-        "UPDATE scheduled_tasks SET lastRunAt = :at, lastConversationId = :conversationId, lastSummary = :summary, lastOutcome = :outcome WHERE id = :id",
+        "UPDATE scheduled_tasks SET lastNoNews = :noNews, " +
+            "lastSeenRunAt = CASE WHEN :noNews = 1 AND (lastRunAt IS NULL OR (lastSeenRunAt IS NOT NULL AND lastSeenRunAt >= lastRunAt)) " +
+            "THEN :at ELSE lastSeenRunAt END, " +
+            "lastRunAt = :at, lastConversationId = :conversationId, lastSummary = :summary, lastOutcome = :outcome WHERE id = :id",
     )
-    suspend fun setLastRun(id: String, at: Long, conversationId: String, summary: String?, outcome: String)
+    suspend fun setLastRun(id: String, at: Long, conversationId: String, summary: String?, outcome: String, noNews: Boolean)
+
+    /** When a finished run notifies ([ScheduledTaskEntity.notifyMode], a `TaskNotify` name). */
+    @Query("UPDATE scheduled_tasks SET notifyMode = :mode WHERE id = :id")
+    suspend fun setNotify(id: String, mode: String): Int
 
     /** See [CLAIM_RUN]. Returns the rows changed: 1 when [workId] now holds the task, 0 when another run does. */
     @Query(CLAIM_RUN)

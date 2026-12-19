@@ -21,6 +21,7 @@ import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.data.tasks.triggers.TriggerMismatch
 import dev.locus.core.model.TaskConditions
+import dev.locus.core.model.TaskNotify
 import androidx.compose.runtime.saveable.listSaver
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
@@ -128,6 +129,8 @@ data class TaskDraft(
     val readsCalendar: Boolean = false,
     /** How many run chats the task keeps ([ScheduledTask.keepRuns]): one of [KeepRuns.CHOICES], 0 for all. */
     val keepRuns: Int = KeepRuns.DEFAULT,
+    /** When a finished run notifies ([ScheduledTask.notify]); a new task is quiet when there's no news. */
+    val notify: TaskNotify = TaskNotify.NEWS,
 ) {
     /** The quiet hours as typed, or null when they're off or not times. */
     val quietHours: QuietHours? get() = if (!quietOn) null else QuietHours.parse(quietFrom)?.let { from -> QuietHours.parse(quietTo)?.let { QuietHours(from, it) } }
@@ -177,6 +180,7 @@ data class TaskDraft(
                 hasToken = hasToken,
                 firstRunAt = timeOfDay,
                 keepRuns = task.keepRuns,
+                notify = task.notify,
             )
         }
 
@@ -224,13 +228,13 @@ data class TaskDraft(
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
-    const val SIZE = 18
+    const val SIZE = 19
 
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
-        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns,
+        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns, d.notify.name,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -250,6 +254,7 @@ internal object TaskDraftState {
         firstRunAt = (v[15] as Int).takeIf { it >= 0 },
         readsCalendar = v[16] as Boolean,
         keepRuns = v[17] as Int,
+        notify = TaskNotify.parse(v[18] as String),
     )
 }
 
@@ -401,12 +406,12 @@ class TasksViewModel @Inject constructor(
     fun create(draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
         val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, ZonedDateTime.now(zone())) } ?: 0 else 0
-        repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns)
+        repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
     }
 
     fun update(id: String, draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_save)) {
         // The time of day as the sheet has it: the repository moves the task only when it differs from the one it runs at.
-        check(repository.update(id, draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, draft.toTrigger, draft.tokenToSave, draft.firstRunAt, draft.keepRuns)) { "gone" }
+        check(repository.update(id, draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, draft.toTrigger, draft.tokenToSave, draft.firstRunAt, draft.keepRuns, draft.notify)) { "gone" }
     }
 
     fun setEnabled(id: String, enabled: Boolean) = mutate(UiText.Res(if (enabled) R.string.tasks_failure_turn_on else R.string.tasks_failure_pause)) {

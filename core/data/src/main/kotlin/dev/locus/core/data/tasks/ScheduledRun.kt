@@ -11,6 +11,7 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.model.TaskNotify
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TriggerDecision
@@ -88,7 +89,10 @@ internal fun stopReasonText(reason: Int): String = when (reason) {
 /**
  * One scheduled task's run, outside the Android worker so it can be tested: a fresh chat, read-only
  * tools, a wall-clock budget below WorkManager's ten minutes, and a recorded outcome with a
- * notification however it ends, stopped by Android included (docs/design/scheduled-runs.md).
+ * notification however it ends, stopped by Android included (docs/design/scheduled-runs.md). A run that finishes
+ * is told to say so when it has nothing new for a task set to "When there's news" ([NoNews]); such a run, and any
+ * finished run of an "Only proposals and failures" task, is recorded without a notification or a reach-me message
+ * ([shouldNotify]). Failures, stops and runs that proposed something always notify.
  */
 @Singleton
 class ScheduledRun @Inject constructor(
@@ -102,6 +106,8 @@ class ScheduledRun @Inject constructor(
     private val vault: SecretStore,
     /** The task's run-chat retention, applied after each run (docs/design/scheduled-runs.md, "Run chats"); null in tests without it. */
     private val retention: RunRetention? = null,
+    /** Tells whether the run proposed something, which always notifies (docs/design/scheduled-runs.md, "Notify"); null in tests without it. */
+    private val proposals: dev.locus.core.data.needsyou.ProposalRepository? = null,
 ) {
     /** How long a run may take; tests shorten it. */
     internal var budget: Duration = RUN_BUDGET
@@ -208,8 +214,10 @@ class ScheduledRun @Inject constructor(
             val notes = listOfNotNull(note, fromApp?.let { ModeNote.external(it, textFromApp = false) }, eventNote)
             // Its outward calls (an email, a calendar event, a new file) wait in Needs you under this task (docs/design/needs-you.md).
             val origin = dev.locus.core.data.needsyou.ProposalOrigin(taskId, task.title)
-            val run = withTimeoutOrNull(budget) { runner.runInBackground(conversation.id, prompt(text, event != null), notes, origin) }
-            val (outcome, summary) = when {
+            val mode = TaskNotify.parse(task.notifyMode)
+            val startedAt = clock()
+            val run = withTimeoutOrNull(budget) { runner.runInBackground(conversation.id, prompt(text, event != null, mode == TaskNotify.NEWS), notes, origin) }
+            val (outcome, answer) = when {
                 run == null -> TaskRunOutcome.STOPPED to "Stopped: it took longer than ${budget.inWholeMinutes} minutes, the limit for a scheduled run. The chat has what it found so far."
                 run.error != null -> TaskRunOutcome.FAILED to "Failed: ${run.error}"
                 // The user sent a message or tapped Stop in the chat: it stopped at a step boundary, and their message runs there as a normal turn.
@@ -219,17 +227,23 @@ class ScheduledRun @Inject constructor(
                 run.outcome != TaskOutcome.DONE -> TaskRunOutcome.STOPPED to run.endLine.orEmpty()
                 else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
             }
+            // Only a task set to "When there's news" is told about the marker; the others' answers are kept as they are.
+            val reply = if (outcome == TaskRunOutcome.DONE && mode == TaskNotify.NEWS) NoNews.parse(answer) else NoNews.Reply(noNews = false, text = answer)
+            val summary = reply.text
             withContext(NonCancellable) {
-                tasks.recordRun(taskId, conversation.id, summary, outcome)
+                tasks.recordRun(taskId, conversation.id, summary, outcome, noNews = reply.noNews)
                 eventId?.let { tasks.recordEventRun(it, conversation.id, outcome, plain(summary)) }
             }
             recorded = true
             // Taken over: the user is in the chat, which says so; a notification only if they've left Locus since.
             val takenOver = run?.takenOver == true
-            if (!takenOver || !onScreen()) notify(titleText(task.title, outcome), withReceipt(plain(summary), conversation.id), conversation.id)
-            // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
-            // ReachMe catches each channel's failure; this guards the rest, but never a stop. Not for a run the user took over: they were there.
-            if (!takenOver) reachMe(title(task.title, outcome), summary)
+            // A quiet run (no news, or a finished run of an "only proposals and failures" task) tells no one: not a notification, not reach-me.
+            if (shouldNotify(mode, outcome, reply.noNews, proposed(mode, outcome, conversation.id, startedAt))) {
+                if (!takenOver || !onScreen()) notify(titleText(task.title, outcome), withReceipt(plain(summary), conversation.id), conversation.id)
+                // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
+                // ReachMe catches each channel's failure; this guards the rest, but never a stop. Not for a run the user took over: they were there.
+                if (!takenOver) reachMe(title(task.title, outcome), summary)
+            }
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
             withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
             prune(taskId)
@@ -270,6 +284,16 @@ class ScheduledRun @Inject constructor(
             prune(taskId)
             return Result.FAILED
         }
+    }
+
+    /**
+     * Whether the run proposed something in its chat since [startedAt], which makes its result notify whatever the mode.
+     * Only asked when it could change the answer; a failure to read counts as proposed, so unknown means notify.
+     */
+    private suspend fun proposed(mode: TaskNotify, outcome: TaskRunOutcome, conversationId: String, startedAt: Long): Boolean {
+        if (outcome != TaskRunOutcome.DONE || mode == TaskNotify.ALWAYS) return false
+        val repository = proposals ?: return false
+        return runCatching { repository.proposedIn(conversationId, startedAt) }.getOrDefault(true)
     }
 
     /**
@@ -338,12 +362,13 @@ class ScheduledRun @Inject constructor(
         return "$text\n$line"
     }
 
-    private fun prompt(text: String, fromEvent: Boolean = false) =
+    private fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
         "$text\n\n(This is a scheduled task running in the background" +
             (if (fromEvent) ", started by the event described in the note below" else "") +
             ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event " +
             "or writing a file isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
-            "summary the user will see in a notification, including anything you proposed.)"
+            "summary the user will see in a notification, including anything you proposed." +
+            (if (news) " $NO_NEWS_INSTRUCTION" else "") + ")"
 
     /** The title the reach-me channels get, in English: "Weather: failed". */
     private fun title(task: String, outcome: TaskRunOutcome) = when (outcome) {
@@ -377,6 +402,10 @@ class ScheduledRun @Inject constructor(
 
         /** [INTERRUPTED_SUMMARY] for a run an event started: an event doesn't come again, so there's no next time. */
         const val INTERRUPTED_EVENT_SUMMARY = "Stopped: Locus was closed before the run finished. The chat has what it found so far."
+
+        /** Added to the prompt of a task set to "When there's news" (see [NoNews]). */
+        const val NO_NEWS_INSTRUCTION = "If you found nothing the user needs to know about (nothing new, changed or to act on), still write the summary, " +
+            "then end with a last line that says only ${NoNews.MARKER}; otherwise never write ${NoNews.MARKER}."
 
         /** A marker older than this was left by a run that died: no worker lives past ten minutes. */
         val MARKER_STALE: Duration = 15.minutes
