@@ -115,7 +115,7 @@ From the roadmap ("Recommended next (after 0.2.0)"), roughly in order of value:
 3. F-Droid: resubmit on or after 2027-01-31 (MR !55897 was closed as too new); meanwhile, optionally, a self-hosted F-Droid repo or Obtainium (documented, not started); register for developer verification; IzzyOnDroid if wanted (similar newness bar).
 4. Engineering: the unit-test task, coverage floor, detekt and sleep-free tests are done (#330, #332, most of #331); left are a baseline profile and startup benchmark (a plan for a decision: docs/design/baseline-profile.md) and splitting the most complex functions (#359).
 5. Benchmarks: a real-model run of the hard tier, the held-out tasks, and runs of more models.
-6. More local models (#327: a saved KV cache, GPU offload; KleidiAI, images), a native Gemini adapter (#326), and scheduled backups and Argon2id (#328).
+6. More local models (#327: a saved KV cache and quant suggestions shipped, GPU offload deferred; KleidiAI, images), a native Gemini adapter (#326), and scheduled backups and Argon2id (#328).
 7. Linux under its own uid (a companion APK) stays deferred; the in-uid hardening shipped in 0.1.6 (docs/design/linux-isolation.md).
 8. Google Play: researched, not started; the owner decides (docs/research/google-play.md).
 

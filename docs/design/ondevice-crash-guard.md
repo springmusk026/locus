@@ -80,9 +80,9 @@ Android's own record of the exit also goes to Settings → About & privacy → D
 
 ## GGUF models (llama.cpp)
 
-They run on the CPU only (GPU offload is planned, #327), so there is no backend to fall back to; the
+They run on the CPU only (GPU offload is deferred: docs/design/llamacpp.md, "GPU offload"), so there is no backend to fall back to; the
 GPU-specific risk doesn't apply. Their loads already have their own marker (`files/gguf/loading`), which
-marks the model "the last load didn't finish" (docs/design/llamacpp.md). When GPU offload lands it should
+marks the model "the last load didn't finish" (docs/design/llamacpp.md). If GPU offload is ever built it should
 use this guard around its load, reply and free.
 
 ## A separate process for the engine: not now
