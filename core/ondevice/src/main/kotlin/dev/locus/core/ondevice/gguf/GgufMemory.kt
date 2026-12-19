@@ -9,8 +9,12 @@ import dev.locus.core.ondevice.MemoryGate
  * - **Weights**: the file. llama.cpp memory-maps it, so the pages are file-backed (Android can drop and
  *   re-read them under pressure instead of killing the app), but every page is touched each token, so
  *   in practice the whole file is resident while it runs.
- * - **KV cache**: `layers × context × kv_heads × (key_length + value_length) × 2 bytes` (F16, llama.cpp's
- *   default cache type). Models with per-layer head counts or a sliding window use less; this overcounts.
+ * - **KV cache**: `2 × n_layer × n_ctx × n_embd_k_gqa × 2 bytes` for F16, llama.cpp's default cache type
+ *   (written here as `layers × context × kv_heads × (key_length + value_length) × 2`). Models with
+ *   per-layer head counts or a sliding window use less, so this overcounts, the safe direction: Gemma 3 4B
+ *   at 8K is 1088 MiB by the formula, while llama.cpp logs 160 + 174 = 334 MiB with its sliding-window
+ *   cache (github.com/ggml-org/llama.cpp/issues/15387). The formula matches llama.cpp for full-attention
+ *   models: Qwen1.5-14B at 32768 logs "KV self size = 25600.00 MiB" (issue 9241).
  * - **Compute buffers and runtime**: a fixed [OVERHEAD_BYTES] plus [OVERHEAD_SHARE] of the weights, a
  *   deliberately round figure: llama.cpp's CPU compute buffer for a 512-token batch is a few hundred MB
  *   on 1–8B models (it logs the exact size at load).
@@ -26,6 +30,15 @@ object GgufMemory {
     const val OVERHEAD_SHARE = 0.05
     /** Android, the launcher and other apps keep running: a model should leave a third of the memory to them. */
     const val BUDGET_SHARE = 0.65
+
+    /**
+     * KV cache bytes per token assumed while a model's header hasn't been read (or couldn't be): 160 KiB.
+     * F16 KV per token is `2 × n_layer × n_embd_k_gqa × 2 bytes`, and modern GQA models cluster at
+     * 100–160 KiB: Llama 3 8B 32 × 1024 × 4 = 128 KiB, Qwen3 4B/8B 36 × 1024 × 4 = 144 KiB, Qwen3 14B
+     * 40 × 1024 × 4 = 160 KiB, Llama 3.2 3B 112 KiB, Gemma 3 1B 26 KiB. Old full-attention models are
+     * under-counted (Phi-3 mini is 384 KiB); the header read replaces this figure when it succeeds.
+     */
+    const val FALLBACK_KV_BYTES_PER_TOKEN = 160L * 1024
 
     /** Bytes of KV cache per token of context, or null when the header doesn't give the shape. */
     fun kvBytesPerToken(layers: Int?, kvHeads: Int?, keyLength: Int?, valueLength: Int?): Long? {

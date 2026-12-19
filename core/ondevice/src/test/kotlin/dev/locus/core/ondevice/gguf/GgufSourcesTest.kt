@@ -117,6 +117,23 @@ class GgufSourcesTest {
     }
 
     @Test
+    fun aFilesHeaderGivesTheModelsShape() = runTest {
+        val shape = sources(::hub).shape(HfFileRef("unsloth/Qwen3.5-2B-GGUF", commit, "Qwen3.5-2B-Q4_K_M.gguf"))
+        // 24 layers × 2 KV heads × (key + value length 2048 / 8 = 256 each) × 2 bytes
+        assertEquals(24L * 2 * (256 + 256) * 2, shape.kvBytesPerToken)
+        assertEquals(262_144, shape.trainedContext)
+        assertEquals("/unsloth/Qwen3.5-2B-GGUF/resolve/$commit/Qwen3.5-2B-Q4_K_M.gguf", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun aShapeReadFailsLikeAHeaderRead() = runTest {
+        val ref = HfFileRef("unsloth/Qwen3.5-2B-GGUF", commit, "x.gguf")
+        assertFailsWith<HfError.NotFound> { sources({ 404 to ByteArray(0) }).shape(ref) }
+        assertFailsWith<DownloadException> { sources({ 500 to ByteArray(0) }).shape(ref) }
+        assertFailsWith<DownloadException> { sources({ 200 to "<html>login</html>".toByteArray() }).shape(ref) }
+    }
+
+    @Test
     fun plainHttpAndPrivateAddressesAreRefused() = runTest {
         val s = sources({ 200 to header })
         listOf("http://files.example/m.gguf", "https://192.168.1.1/m.gguf", "https://localhost/m.gguf", "ftp://x/m.gguf", "m.gguf").forEach { url ->

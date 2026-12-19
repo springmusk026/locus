@@ -102,6 +102,49 @@ class OnDeviceScreensViewModelTest {
         assertEquals(Problem.Kind.Offline, s.problem!!.kind)
     }
 
+    /** A Hub repo whose listing loads but whose files' headers can't be read (the file host is down). */
+    private val listingOnly = object : ModelNetwork {
+        private val sha = "f6d5376be1edb4d416d56da11e5397a961aca8ae"
+        private fun file(path: String, size: Long) =
+            """{"type":"file","oid":"0","size":$size,"lfs":{"oid":"${"a".repeat(64)}","size":$size,"pointerSize":135},"path":"$path"}"""
+        private val tree = "[" + listOf(file("m-Q8_0.gguf", 2_000_000_000), file("m-Q4_K_M.gguf", 1_200_000_000)).joinToString(",") + "]"
+
+        override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T {
+            val path = url.encodedPath
+            val body = when {
+                path == "/api/models/acme/M-GGUF" -> """{"id":"acme/M-GGUF","gated":false,"sha":"$sha"}"""
+                path.startsWith("/api/models/acme/M-GGUF/revision/") -> """{"id":"acme/M-GGUF","sha":"$sha"}"""
+                path.startsWith("/api/models/acme/M-GGUF/tree/") -> tree
+                else -> throw java.net.UnknownHostException(url.host)
+            }
+            return block(
+                object : ModelNetwork.Response {
+                    override val status = 200
+                    override fun header(name: String): String? = null
+                    override val body = body.byteInputStream()
+                },
+            )
+        }
+
+        override suspend fun refusal(url: Url): String? = null
+    }
+
+    @Test
+    fun aRepoWhoseHeaderCantBeReadSaysTheFiguresAreRough() = runTest {
+        val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+        val a = OnDeviceActions(g.onDeviceModels, g.onDevice, g.ggufModels, GgufDownloads(g.context, listingOnly, g.ggufModels), g.settingsRepository, g.conversations)
+        val vm = host.add(OnDeviceDetailViewModel(a))
+        val seen = mutableListOf<DetailUiState>()
+        backgroundScope.launch { vm.uiState.collect { seen += it } }
+        vm.load(ModelKey.Repo("acme/M-GGUF"))
+        runCurrent()
+        val s = vm.uiState.first { it.estimateRough }
+        assertNull(s.problem, "an unreadable header is a note, not an error")
+        assertEquals(2, s.options.size)
+        assertEquals("m-Q4_K_M.gguf", s.selected)
+        assertTrue(seen.filter { it.estimateLoading }.all { it.selected == null }, "nothing is preselected on stand-in figures")
+    }
+
     @Test
     fun aCatalogueDetailWorksOfflineWithItsPinnedFile() = runTest {
         val (_, a) = actions()

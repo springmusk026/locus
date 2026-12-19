@@ -16,6 +16,7 @@ import dev.locus.core.ondevice.gguf.GgufDownload
 import dev.locus.core.ondevice.gguf.GgufDownloadState
 import dev.locus.core.ondevice.gguf.GgufMemory
 import dev.locus.core.ondevice.gguf.GgufModel
+import dev.locus.core.ondevice.gguf.GgufShape
 import dev.locus.core.ondevice.gguf.GgufSources
 import dev.locus.core.ondevice.gguf.HfFile
 import dev.locus.core.ondevice.gguf.HfFileKind
@@ -93,6 +94,10 @@ data class DetailUiState(
     /** More files are being listed from the Hub (a catalogue entry's other quantisations). */
     val optionsLoading: Boolean = false,
     val optionsProblem: Problem? = null,
+    /** The model's header is being read, so the files' memory figures use a fallback for now. */
+    val estimateLoading: Boolean = false,
+    /** The header couldn't be read: the memory figures use a fallback KV cache size and are rough. */
+    val estimateRough: Boolean = false,
     val selected: String? = null,
     val download: ActiveDownload? = null,
     val installed: InstalledInfo? = null,
@@ -131,6 +136,10 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         val files: List<HfFile>? = null,
         val filesLoading: Boolean = false,
         val filesProblem: Problem? = null,
+        /** A search result's shape (KV cache per token, trained context), read from one of its files. */
+        val shape: GgufShape? = null,
+        val shapeLoading: Boolean = false,
+        val shapeFailed: Boolean = false,
     )
 
     private data class Extra(val defaultModel: String? = null, val notice: UiText? = null, val gone: Boolean = false)
@@ -165,16 +174,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             when (value) {
-                is ModelKey.Repo -> {
-                    remote.value = Remote(loading = true)
-                    remote.value = try {
-                        val (info, files) = actions.downloads.sources.files(value.repo)
-                        if (info.gated) Remote(problem = Problem.of(dev.locus.core.ondevice.gguf.HfError.Gated(value.repo)), repo = info) else Remote(repo = info, files = files)
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        Remote(problem = Problem.of(e))
-                    }
-                }
+                is ModelKey.Repo -> loadRepo(value.repo)
                 is ModelKey.Catalog -> {
                     val entry = GgufCatalog.models.firstOrNull { it.id == value.id } ?: return@launch
                     remote.value = Remote(filesLoading = true)
@@ -187,6 +187,35 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
                 }
                 else -> Unit
             }
+        }
+    }
+
+    /**
+     * A search result: its files, then the header of the smallest usable one. Every quantisation of a model shares
+     * its shape, and the KV cache is a large part of what a file needs, so the memory figures wait for it.
+     * A header that can't be read leaves the fallback KV size and a note, not an error.
+     */
+    private suspend fun loadRepo(repo: String) {
+        remote.value = Remote(loading = true)
+        val loaded = try {
+            val (info, files) = actions.downloads.sources.files(repo)
+            if (info.gated) Remote(problem = Problem.of(dev.locus.core.ondevice.gguf.HfError.Gated(repo)), repo = info) else Remote(repo = info, files = files)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Remote(problem = Problem.of(e))
+        }
+        val probe = loaded.files?.filter { it.usable }?.minByOrNull { it.sizeBytes }
+        if (probe == null) {
+            remote.value = loaded
+            return
+        }
+        remote.value = loaded.copy(shapeLoading = true)
+        val ref = HfFileRef(repo, loaded.repo?.sha ?: "main", probe.path)
+        remote.value = try {
+            loaded.copy(shape = actions.downloads.sources.shape(ref))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            loaded.copy(shapeFailed = true)
         }
     }
 
@@ -326,9 +355,9 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     }
 
     private fun catalogDetail(e: GgufCatalogEntry, r: Remote, l: Local, sel: String?, memory: DeviceMemory): DetailUiState {
-        val pinned = QuantOption(e.file, e.file, e.quant, e.sizeBytes, e.ramBytes(memory), ggufFit(e.ramBytes(memory), memory), e.sha256, null, recommended = true)
+        val pinned = QuantOption(e.file, e.file, e.quant, e.sizeBytes, e.ramBytes(memory), ggufFit(e.ramBytes(memory), memory), e.sha256, null)
         val others = r.files.orEmpty().filter { it.path != e.file }.map { option(it, e.kvBytesPerToken, e.contextLength, memory) }
-        val options = listOf(pinned) + others.sortedWith(compareBy({ !it.usable }, { it.sizeBytes }))
+        val options = recommend(listOf(pinned) + others, preferred = e.file)
         val installed = l.gguf.firstOrNull { m -> m.sha256 != null && options.any { it.sha256 == m.sha256 } }
         return DetailUiState(
             loading = false,
@@ -336,7 +365,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             options = options,
             optionsLoading = r.filesLoading,
             optionsProblem = r.filesProblem,
-            selected = sel ?: e.file,
+            selected = sel ?: preselect(options) ?: e.file,
             download = ggufDownload(l, options, ModelKey.Catalog(e.id)),
             installed = installed?.let(::installedInfo),
         )
@@ -350,7 +379,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     )
 
     private fun repoDetail(k: ModelKey.Repo, r: Remote, l: Local, sel: String?, memory: DeviceMemory): DetailUiState {
-        val options = r.files.orEmpty().map { option(it, null, null, memory) }
+        val options = r.files.orEmpty().map { option(it, r.shape?.kvBytesPerToken, r.shape?.trainedContext, memory) }
         val withPick = recommend(options)
         val installed = l.gguf.firstOrNull { m -> m.sha256 != null && options.any { it.sha256 == m.sha256 } }
         return DetailUiState(
@@ -358,7 +387,10 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             problem = r.problem,
             info = ModelInfo(repoDisplayName(k.repo), UiText.Plain(k.repo.substringBefore('/')), null, Engine.LlamaCpp, r.repo?.license, "https://huggingface.co/${k.repo}", null, null, null, r.repo?.sha?.let { UiText.Res(R.string.settings_ondevice_detail_source_at, k.repo, it.take(7)) }),
             options = withPick,
-            selected = sel ?: withPick.firstOrNull { it.recommended }?.path,
+            estimateLoading = r.shapeLoading,
+            estimateRough = r.shapeFailed || (r.shape != null && r.shape.kvBytesPerToken == null),
+            // Until the header says the model's KV cache, the figures use a stand-in: don't preselect on them.
+            selected = sel ?: if (r.shapeLoading) null else preselect(withPick),
             download = ggufDownload(l, options, null),
             installed = installed?.let(::installedInfo),
         )
@@ -376,9 +408,15 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     )
 
     companion object {
-        /** A Hub file as a choice. The KV cache depends on the model, not the file, so a catalogue entry's applies to all its files. */
+        /**
+         * A Hub file as a choice. The KV cache depends on the model, not the file, so a catalogue entry's (or the
+         * header's) applies to all its files. A null [kvPerToken] means it isn't known yet: [GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN]
+         * stands in, with an unknown [trained] context taken as the largest context Locus gives (16K).
+         */
         fun option(f: HfFile, kvPerToken: Long?, trained: Int?, memory: DeviceMemory): QuantOption {
-            val ram = GgufMemory.estimate(f.sizeBytes, kvPerToken, GgufMemory.chooseContext(trained, f.sizeBytes, kvPerToken, memory))
+            val kv = kvPerToken ?: GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN
+            val context = trained ?: GgufMemory.CONTEXTS.first()
+            val ram = GgufMemory.estimate(f.sizeBytes, kv, GgufMemory.chooseContext(context, f.sizeBytes, kv, memory))
             // The kind's problem is core's, in English.
             val problem = GgufSources.kindProblem(f.kind)?.let(UiText::Plain)
                 ?: if (f.sha256 == null) UiText.Res(R.string.settings_ondevice_detail_no_checksum) else null
@@ -394,17 +432,44 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         }
 
         /**
-         * Marks the pre-selected file: Q4_K_M when it fits (llama.cpp's usual balance of size and
-         * quality), else the largest usable file that fits, else the smallest usable one.
+         * Marks the pre-selected file and lists the usable ones first, smallest to largest. A file "fits" when its
+         * verdict is [Fit.Fits] or [Fit.Unknown] (memory not known). The pick is, in order:
+         *
+         * 1. [preferred] (a catalogue entry's pinned file), when usable and it fits;
+         * 2. Q4_K_M, llama.cpp's usual balance of size and quality, when it fits;
+         * 3. the largest file that fits, skipping unquantised F16/BF16/F32 files while a quantised one fits (token
+         *    generation on a phone is memory-bandwidth-bound, so a 16-bit file is about twice as slow as Q8_0 for no
+         *    practical quality gain);
+         * 4. the smallest usable file, when nothing fits (preselected by [preselect], but not marked
+         *    recommended when it is too large to load).
+         *
+         * With the phone's memory unknown every file is [Fit.Unknown]; without a Q4_K_M the middle-sized quantised
+         * file is picked rather than the largest. A file whose quantisation can't be told from its name counts as
+         * unquantised for step 3 (it may be F16).
+         *
+         * The fit comes from [GgufMemory]: the weights are about the file's size (llama.cpp memory-maps it), and the
+         * F16 KV cache is `2 × n_layer × n_ctx × n_embd_k_gqa × 2` bytes. Sliding-window models (Gemma 3) need less
+         * than that, so their figures overcount, which is the safe direction.
          */
-        fun recommend(options: List<QuantOption>): List<QuantOption> {
+        fun recommend(options: List<QuantOption>, preferred: String? = null): List<QuantOption> {
             val usable = options.filter { it.usable }
             val fits = usable.filter { it.fit == Fit.Fits || it.fit == Fit.Unknown }
-            val pick = fits.firstOrNull { it.quant.equals("Q4_K_M", ignoreCase = true) }
-                ?: fits.maxByOrNull { it.sizeBytes }
-                ?: usable.minByOrNull { it.sizeBytes }
-            return options.map { if (it.path == pick?.path) it.copy(recommended = true) else it }
+            val quantised = fits.filter { o -> o.quant != null && UNQUANTISED.none { it.equals(o.quant, ignoreCase = true) } }
+            val memoryUnknown = usable.isNotEmpty() && usable.all { it.fit == Fit.Unknown }
+            val pick = fits.firstOrNull { preferred != null && it.path == preferred }
+                ?: fits.firstOrNull { it.quant.equals("Q4_K_M", ignoreCase = true) }
+                ?: (if (memoryUnknown) quantised.ifEmpty { fits }.middleBySize() else quantised.ifEmpty { fits }.maxByOrNull { it.sizeBytes })
+                ?: usable.minByOrNull { it.sizeBytes }?.takeIf { it.fit != Fit.TooLarge }
+            return options.map { it.copy(recommended = it.path == pick?.path) }
                 .sortedWith(compareBy({ !it.usable }, { it.sizeBytes }))
         }
+
+        /** The file to preselect: the recommended one, else the smallest usable one (so its too-large note shows). */
+        fun preselect(options: List<QuantOption>): String? =
+            (options.firstOrNull { it.recommended } ?: options.filter { it.usable }.minByOrNull { it.sizeBytes })?.path
+
+        private fun List<QuantOption>.middleBySize(): QuantOption? = sortedBy { it.sizeBytes }.getOrNull((size - 1) / 2)
+
+        private val UNQUANTISED = listOf("F16", "BF16", "F32")
     }
 }

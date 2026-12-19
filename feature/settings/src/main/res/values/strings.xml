@@ -1130,6 +1130,8 @@
     <string name="settings_ondevice_detail_listing">Listing other quantisations</string>
     <string name="settings_ondevice_detail_loading">Loading</string>
     <string name="settings_ondevice_detail_listing_failed">Other quantisations couldn\'t be listed</string>
+    <string name="settings_ondevice_detail_estimating">Checking how much memory each file needs</string>
+    <string name="settings_ondevice_detail_estimate_rough">Memory figures are rough: Locus couldn\'t read this model\'s details</string>
     <string name="settings_ondevice_detail_no_file">No file here that Locus can run</string>
     <string name="settings_ondevice_detail_pick_file">Pick a file</string>
     <string name="settings_ondevice_detail_download_size">Download %1$s</string>
