@@ -37,6 +37,15 @@ class LinuxInventoryTest {
     }
 
     @Test
+    fun `provides are read without their versions`() {
+        val text = "P:pkgconf\nV:2.3.0-r0\np:pkgconfig=2.3.0 cmd:pkg-config=2.3.0-r0 cmd:pkgconf\n\nP:zlib\nV:1.3.2-r1\n"
+        val pkgs = LinuxInventory.parseInstalledDb(text)
+        assertEquals(listOf("pkgconfig", "cmd:pkg-config", "cmd:pkgconf"), pkgs.first { it.name == "pkgconf" }.provides)
+        assertEquals(emptyList(), pkgs.first { it.name == "zlib" }.provides)
+        assertEquals(emptyList(), LinuxInventory.parseProvides("  "))
+    }
+
+    @Test
     fun `world entries lose their constraints and tags`() {
         assertEquals(setOf("python3", "foo", "bar", "baz", "nodejs"), LinuxInventory.parseWorld("python3>=3.12 foo=1.0\nbar~2 baz@edge\n!nodejs\n"))
     }

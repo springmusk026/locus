@@ -12,11 +12,10 @@
     <string name="ui_approval_reason_denying">操作</string>
     <string name="ui_approval_reason_label">原因</string>
     <string name="ui_approval_reason_placeholder">别发邮件给他们，用 Slack</string>
-    <string name="ui_approval_this_chat">本次对话</string>
-    <string name="ui_approval_always">始终</string>
-    <string name="ui_approval_allow_site">允许网站</string>
+    <string name="ui_approval_allow_in_chat">在本次对话中允许 %1$s</string>
+    <string name="ui_approval_always_allow">始终允许 %1$s</string>
+    <string name="ui_approval_more_choices">更多允许方式</string>
     <string name="ui_approval_asked_by">请求方：%1$s</string>
-    <string name="ui_approval_dont_ask_again">不再询问 %1$s</string>
     <string name="ui_approval_site_for_task">在此任务的剩余时间内允许 %1$s</string>
     <string name="ui_approval_memory_label">记忆</string>
     <string name="ui_approval_memory_general">通用记忆</string>

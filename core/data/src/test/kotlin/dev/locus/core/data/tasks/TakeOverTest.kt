@@ -61,7 +61,7 @@ class TakeOverTest {
     private suspend fun TestScope.fixture(vararg replies: String): Fixture {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, null, null, null))
-        val f = Fixture(g, ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secretResolver, g.httpClient, g.secrets))
+        val f = Fixture(g, ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets))
         f.replies.addAll(replies)
         g.http = { request ->
             if (request.url.host == "llm.test") {

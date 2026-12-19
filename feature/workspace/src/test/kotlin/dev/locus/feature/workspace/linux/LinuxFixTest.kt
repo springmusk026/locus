@@ -1,6 +1,8 @@
 package dev.locus.feature.workspace.linux
 
 import dev.locus.core.data.linux.LinuxPackage
+import dev.locus.core.data.linux.PackageReinstallRun
+import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.FixRequest
 import dev.locus.feature.workspace.linux.health.serviceFixRequest
@@ -31,6 +33,22 @@ class LinuxFixTest {
         assertEquals("apk add --no-progress nodejs npm", r.command)
         assertTrue("Node.js: apk exited with code 1\nERROR: unable to select packages: nodejs" in r.log)
         assertTrue(r.log.startsWith("1 of 2 tools didn't install"))
+    }
+
+    @Test
+    fun `a package reinstall that went wrong names the apk packages that didn't come back`() {
+        val partial = PackageReinstallRun(listOf("ripgrep", "postgresql15", "htop"), running = false, done = setOf("ripgrep"), failed = mapOf("postgresql15" to "missing", "htop" to "ERROR: htop: BAD signature"))
+        val r = LinuxFix.packagesFailed("Couldn't install again", "2 of 3 packages couldn't be installed again.", LinuxFix.notBack(partial))
+        assertEquals(FixRequest.Kind.PACKAGES, r.kind)
+        assertEquals("apk add --no-progress postgresql15 htop", r.command)
+        assertTrue("postgresql15: no such package in this Alpine release" in r.log)
+        assertTrue("htop: ERROR: htop: BAD signature" in r.log)
+
+        // Offline: nothing was tried, so every package not back is named.
+        val offline = PackageReinstallRun(listOf("ripgrep", "htop"), running = false, error = EngineText.Plain("unreachable"))
+        assertEquals("apk add --no-progress ripgrep htop", LinuxFix.packagesFailed("x", "Couldn't reach Alpine", LinuxFix.notBack(offline)).command)
+        assertEquals(emptyMap(), LinuxFix.notBack(PackageReinstallRun(listOf("a"), running = false, done = setOf("a"))))
+        assertEquals(emptyMap(), LinuxFix.notBack(PackageReinstallRun(listOf("a"))), "nothing while it runs")
     }
 
     @Test

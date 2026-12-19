@@ -243,6 +243,12 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
     /** Records how the update's reinstall went, or forgets the update when [journal] is null. */
     fun saveUpdateJournal(journal: SystemCarry.Journal?) = if (journal == null) SystemCarry.Journal.delete(base) else SystemCarry.Journal.write(base, journal)
 
+    /** A finished update's journal kept after its summary was dismissed, or null ([SystemCarry.Journal.readKept]). */
+    fun keptUpdateJournal(): SystemCarry.Journal? = SystemCarry.Journal.readKept(base)
+
+    /** Keeps a dismissed update's journal for the packages screen, or forgets it when [journal] is null. */
+    fun saveKeptUpdateJournal(journal: SystemCarry.Journal?) = SystemCarry.Journal.writeKept(base, journal)
+
     /**
      * Repairs an installed system without touching its packages or the workspace: rewrites the files
      * Locus manages (DNS servers, hosts, the fake /proc files), re-creates its folders and re-links

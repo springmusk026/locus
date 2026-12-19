@@ -40,6 +40,11 @@
         <item quantity="many">No se pudieron instalar %1$d de %2$d. Mira abajo; puedes volver a intentarlo.</item>
         <item quantity="other">No se pudieron instalar %1$d de %2$d. Mira abajo; puedes volver a intentarlo.</item>
     </plurals>
+    <plurals name="data_linux_packages_again_failed">
+        <item quantity="one">No se pudo reinstalar %1$d de %2$d paquetes. Paquetes dice por qué; puedes volver a intentarlo.</item>
+        <item quantity="many">No se pudieron reinstalar %1$d de %2$d paquetes. Paquetes dice por qué; puedes volver a intentarlo.</item>
+        <item quantity="other">No se pudieron reinstalar %1$d de %2$d paquetes. Paquetes dice por qué; puedes volver a intentarlo.</item>
+    </plurals>
     <string name="data_linux_estimate_under_a_minute">Unos %1$d MB de descarga y %2$d MB en el teléfono. Con Wi-Fi suele tardar menos de un minuto.</string>
     <plurals name="data_linux_estimate_minutes">
         <item quantity="one">Unos %1$d MB de descarga y %2$d MB en el teléfono. Con Wi-Fi suele tardar unos %3$d minuto.</item>
@@ -283,6 +288,7 @@
     <string name="data_notif_action_continue">Continuar</string>
     <string name="data_notif_action_reply">Responder</string>
     <string name="data_notif_reply_hint">Tu respuesta</string>
+    <string name="data_notif_open_to_answer">Abre Locus para responder</string>
     <string name="data_notif_continue_helper">Un ayudante terminó</string>
     <string name="data_notif_continue_queued">Tu mensaje está esperando</string>
     <string name="data_notif_continue_text">Toca para continuar.</string>
@@ -388,4 +394,12 @@
     <string name="data_auto_backup_password_needed">No hay ninguna contraseña de copia guardada. Escríbela en Ajustes → Copia de seguridad y restauración.</string>
     <string name="data_auto_backup_failed_text">No se pudo escribir la última copia automática.</string>
     <string name="data_auto_backup_key_unavailable">El almacén de claves del teléfono no estaba listo, así que la copia automática no se hizo. Locus lo intentará en la próxima copia.</string>
+    <string name="data_notif_packages_done">Paquetes reinstalados</string>
+    <plurals name="data_notif_packages_failed">
+        <item quantity="one">No se pudo instalar %1$d paquete</item>
+        <item quantity="many">No se pudieron instalar %1$d paquetes</item>
+        <item quantity="other">No se pudieron instalar %1$d paquetes</item>
+    </plurals>
+    <string name="data_linux_packages_cancelled">Detenido. Los paquetes ya reinstalados siguen instalados.</string>
+    <string name="data_linux_apk_locked">apk está ocupado con otro comando. Vuelve a intentarlo cuando termine.</string>
 </resources>

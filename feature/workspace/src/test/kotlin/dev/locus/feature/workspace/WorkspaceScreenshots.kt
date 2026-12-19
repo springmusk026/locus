@@ -454,7 +454,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     }
 
     private fun packagesVm(g: TestGraph, source: LinuxPackagesSource, until: (LinuxPackagesUiState) -> Boolean): LinuxPackagesViewModel {
-        val vm = LinuxPackagesViewModel(g.linux, source, filtering = Dispatchers.Unconfined)
+        val vm = LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, dev.locus.core.data.network.NetworkMetering.Unmetered, filtering = Dispatchers.Unconfined)
         vm.uiState.await(until)
         return vm
     }

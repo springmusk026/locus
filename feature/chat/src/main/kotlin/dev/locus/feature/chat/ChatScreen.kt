@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.expandVertically
@@ -1602,6 +1604,12 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
         },
         archive = state.importedFrom != null,
         onRepeatAsTask = repeatAsTaskOffer(item.text, state.importedFrom != null, LocalTaskDrafts.current.repeat),
+        historyActions = HistoryA11y(
+            messageActions,
+            running = state.running,
+            onRewind = { actions.history.prepareRewind(item.key) },
+            onSummarise = { ui.summariseFrom = item.key },
+        ),
     )
 }
 
@@ -1634,6 +1642,12 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
                     onSummarise = { close(); ui.summariseFrom = item.key },
                 )
             },
+            historyActions = HistoryA11y(
+                own.messageActions,
+                running = state.running,
+                onRewind = { actions.history.prepareRewind(item.key) },
+                onSummarise = { ui.summariseFrom = item.key },
+            ),
             archive = state.importedFrom != null,
             onWhatWasSent = { actions.showSent(item.key) },
             whatWasSentKept = { actions.sentKept(item.key) },
@@ -2213,10 +2227,19 @@ internal fun UserBubble(
     picked: String? = null,
     /** "Repeat as a task": Tasks opens a new task's sheet with this message as its prompt; null where it isn't offered. */
     onRepeatAsTask: (() -> Unit)? = null,
+    /** Rewind and Summarise for TalkBack's Actions menu ([userMessageCustomActions]); null where there are none. */
+    historyActions: HistoryA11y? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val messageActions = UserMessageActions(
+        copy = { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text))) } },
+        edit = onEdit,
+        fork = onFork,
+        repeatAsTask = onRepeatAsTask,
+    )
+    val a11yActions = userMessageCustomActions(archive, branchEnabled, messageActions, historyActions)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SentAttachments(attachments)
         picked?.let { PickedElementChip(it) }
@@ -2244,7 +2267,12 @@ internal fun UserBubble(
                                     menu = true
                                 })
                             }
-                            .semantics { onLongClick(actionsLabel) { menu = true; true } }
+                            .semantics {
+                                onLongClick(actionsLabel) { menu = true; true }
+                                customActions = a11yActions
+                                // Each user turn starts a section for TalkBack's heading navigation; a mid-task note is inside one.
+                                if (!midTask) heading()
+                            }
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
                         // The transcript's text size (Settings → Appearance), as the replies are.
                         style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),
@@ -2253,12 +2281,7 @@ internal fun UserBubble(
                         UserMessageMenuItems(
                             archive = archive,
                             branchEnabled = branchEnabled,
-                            actions = UserMessageActions(
-                                copy = { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text))) } },
-                                edit = onEdit,
-                                fork = onFork,
-                                repeatAsTask = onRepeatAsTask,
-                            ),
+                            actions = messageActions,
                             historyMenu = historyMenu,
                             close = { menu = false },
                         )
@@ -2333,7 +2356,7 @@ internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -
  * long-press on the reply itself selects text), and the ‹ i/n › switcher when the turn has alternatives.
  */
 @Composable
-private fun AssistantText(
+internal fun AssistantText(
     text: String,
     usage: TurnUsage? = null,
     /** The task this reply finished: its time and cost join the meta line, which opens it. */
@@ -2365,6 +2388,8 @@ private fun AssistantText(
     onKeep: () -> Unit = {},
     /** Report and hide ([LocalReplyReporting]): the reply's id, the message it answered and its model; null where not offered. */
     report: ReplyRef? = null,
+    /** Rewind and Summarise for TalkBack's Actions menu ([replyCustomActions]); null where there are none. */
+    historyActions: HistoryA11y? = null,
 ) {
     val reporting = LocalReplyReporting.current?.takeIf { report != null }
     if (reporting != null && report != null && reporting.isHidden(report.replyId)) {
@@ -2379,6 +2404,31 @@ private fun AssistantText(
     var shareImage by rememberSaveable { mutableStateOf(false) }
     var showReceipt by rememberSaveable { mutableStateOf(false) }
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    val copyReply: () -> Unit = {
+        scope.launch {
+            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text)))
+            copied.copied()
+        }
+    }
+    val shareMarkdown = rememberShareReplyMarkdown(text)
+    val a11yActions = replyCustomActions(
+        ReplyA11y(
+            text = text,
+            archive = archive,
+            copy = copyReply,
+            regenerate = if (turn != null && branchEnabled) ({ onRegenerate(turn.from) }) else null,
+            reading = reading,
+            readAloud = onReadAloud,
+            shareMarkdown = shareMarkdown,
+            shareImage = { shareImage = true },
+            fork = onFork,
+            history = historyActions,
+            saveWorkflow = onSaveWorkflow,
+            receipt = if (receipt != null) ({ showReceipt = true }) else null,
+            whatWasSent = onWhatWasSent,
+            report = if (reporting != null && report != null) ({ reporting.report(report.target(reporting.conversationId, text)) }) else null,
+        ),
+    )
     // Compact buttons, pulled left so the first icon lines up with the reply's text.
     val action = Modifier.offset(x = -Spacing.lg)
     // One quiet fact (the task's cost when known, else its time; an on-device reply's speed; the turn's
@@ -2417,12 +2467,7 @@ private fun AssistantText(
             CompactIconButton(
                 if (copied.shown) LocusIcons.Check else LocusIcons.Copy,
                 stringResource(if (copied.shown) R.string.chat_screen_copied else R.string.chat_screen_copy_reply),
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Locus", text)))
-                        copied.copied()
-                    }
-                },
+                onClick = copyReply,
                 modifier = action,
                 tint = tint,
             )
@@ -2430,7 +2475,9 @@ private fun AssistantText(
                 CompactIconButton(LocusIcons.Regenerate, stringResource(R.string.chat_screen_regenerate), onClick = { onRegenerate(turn.from) }, modifier = action, tint = tint)
             }
             Box {
-                CompactIconButton(LocusIcons.More, stringResource(R.string.chat_screen_more_reply), onClick = { menu = true }, modifier = action, tint = tint)
+                // TalkBack's Actions menu for the reply sits on its own options button: the reply's text isn't one focusable
+                // node (Markdown blocks, links and code controls each get focus), and merging it would hide those.
+                CompactIconButton(LocusIcons.More, stringResource(R.string.chat_screen_more_reply), onClick = { menu = true }, modifier = action.semantics { customActions = a11yActions }, tint = tint)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },

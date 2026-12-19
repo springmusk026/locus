@@ -12,11 +12,10 @@
     <string name="ui_approval_reason_denying">Ação</string>
     <string name="ui_approval_reason_label">Motivo</string>
     <string name="ui_approval_reason_placeholder">Não mande e-mail, use o Slack</string>
-    <string name="ui_approval_this_chat">Este chat</string>
-    <string name="ui_approval_always">Sempre</string>
-    <string name="ui_approval_allow_site">Permitir site</string>
+    <string name="ui_approval_allow_in_chat">Permitir %1$s neste chat</string>
+    <string name="ui_approval_always_allow">Sempre permitir %1$s</string>
+    <string name="ui_approval_more_choices">Mais formas de permitir</string>
     <string name="ui_approval_asked_by">Pedido por %1$s</string>
-    <string name="ui_approval_dont_ask_again">Não perguntar de novo sobre %1$s</string>
     <string name="ui_approval_site_for_task">Permitir %1$s no resto desta tarefa</string>
     <string name="ui_approval_memory_label">Memória</string>
     <string name="ui_approval_memory_general">Memória geral</string>

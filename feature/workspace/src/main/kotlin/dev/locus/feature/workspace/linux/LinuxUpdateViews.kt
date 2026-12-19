@@ -3,8 +3,11 @@ package dev.locus.feature.workspace.linux
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.LinuxUpdatePreview
 import dev.locus.core.data.linux.LinuxUpdateReport
@@ -110,10 +113,11 @@ private fun PreviewRows(preview: LinuxUpdatePreview) {
 
 /**
  * After an update or reinstall: what came back, what didn't and why, and where the old settings are
- * (dismissable); or, while some wait (offline, stopped), what's left with Finish. [busy] while something runs.
+ * (dismissable, with Try again for the packages that failed); or, while some wait (offline, stopped),
+ * what's left with Finish. [busy] while something runs.
  */
 @Composable
-internal fun UpdateReportBanner(report: LinuxUpdateReport, busy: Boolean, onFinish: () -> Unit, onDismiss: () -> Unit) {
+internal fun UpdateReportBanner(report: LinuxUpdateReport, busy: Boolean, onFinish: () -> Unit, onDismiss: () -> Unit, onTryAgain: () -> Unit = {}) {
     val lines = buildList {
         add(stringResource(R.string.workspace_linux_report_kept))
         if (report.reinstalled.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_back, report.reinstalled.joinToString(LIST_SEPARATOR)))
@@ -121,19 +125,34 @@ internal fun UpdateReportBanner(report: LinuxUpdateReport, busy: Boolean, onFini
         if (!report.finished && report.pending.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_pending, report.pending.joinToString(LIST_SEPARATOR)))
         if (report.backup != null && report.backedUp.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_backup, paths(report.backedUp), report.backup.orEmpty()))
     }
-    val title = when {
-        !report.finished -> stringResource(R.string.workspace_linux_report_pending_title)
-        report.isUpdate -> stringResource(R.string.workspace_linux_report_updated_title, report.to)
-        else -> stringResource(R.string.workspace_linux_report_reinstalled_title)
-    }
     Banner(
         lines.joinToString("\n"),
         if (report.finished && report.failed.isEmpty()) Tone.Live else Tone.Caution,
-        title = title,
+        title = reportTitle(report),
         actionsBelow = true,
         onDismiss = onDismiss.takeIf { report.finished && !busy },
-        actions = if (report.finished) null else ({ TextButton(onClick = onFinish, enabled = !busy) { Text(stringResource(R.string.workspace_linux_report_finish)) } }),
+        actions = when {
+            !report.finished -> ({ TextButton(onClick = onFinish, enabled = !busy) { Text(stringResource(R.string.workspace_linux_report_finish)) } })
+            report.failedPackages.isNotEmpty() -> ({ TryAgainButton(report.failedPackages.size, busy, onTryAgain) })
+            else -> null
+        },
     )
+}
+
+@Composable
+private fun reportTitle(report: LinuxUpdateReport): String = when {
+    !report.finished -> stringResource(R.string.workspace_linux_report_pending_title)
+    report.isUpdate -> stringResource(R.string.workspace_linux_report_updated_title, report.to)
+    else -> stringResource(R.string.workspace_linux_report_reinstalled_title)
+}
+
+/** Installs the failed packages again; TalkBack says how many. */
+@Composable
+private fun TryAgainButton(count: Int, busy: Boolean, onClick: () -> Unit) {
+    val description = pluralStringResource(R.plurals.workspace_linux_report_try_again_description, count, count)
+    TextButton(onClick = onClick, enabled = !busy, modifier = Modifier.semantics { contentDescription = description }) {
+        Text(stringResource(R.string.workspace_linux_report_try_again))
+    }
 }
 
 @Composable
@@ -141,6 +160,7 @@ private fun failure(f: ReinstallFailure, release: String): String = when (f.prob
     ReinstallProblem.Missing -> stringResource(R.string.workspace_linux_report_missing, f.name, release)
     ReinstallProblem.TimedOut -> stringResource(R.string.workspace_linux_report_timed_out, f.name)
     ReinstallProblem.UnknownAgent -> stringResource(R.string.workspace_linux_report_unknown_agent, f.name)
+    ReinstallProblem.Locked -> stringResource(R.string.workspace_linux_report_locked, f.name)
     ReinstallProblem.Failed -> if (f.detail.isEmpty()) f.name else stringResource(R.string.workspace_linux_report_failed_detail, f.name, f.detail)
 }
 
@@ -155,7 +175,7 @@ private const val MAX_LINES = 12
 /** Above the card's facts: the last update's report, and the newer release this build brings once that's done. */
 @Composable
 internal fun UpdateNotices(panel: LinuxPanel.Installed, report: LinuxUpdateReport?, control: LinuxUpdateControl) {
-    report?.let { UpdateReportBanner(it, busy = false, onFinish = control::finish, onDismiss = control::dismiss) }
+    report?.let { UpdateReportBanner(it, busy = false, onFinish = control::finish, onDismiss = control::dismiss, onTryAgain = control::tryAgain) }
     val to = panel.updateTo
     if (to != null && report?.finished != false) UpdateAvailableBanner(panel.version, to, onUpdate = { control.ask(update = true) })
 }

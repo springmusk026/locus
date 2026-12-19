@@ -133,12 +133,32 @@ fun installEnd(before: AgentInstall?, after: AgentInstall?): RunEnd? {
     }
 }
 
-/** How a Linux install, reinstall or update ended; null while it runs, for other operations, or when cancelled. Pure. */
+/**
+ * How a Linux install, reinstall, update or package reinstall ended; null while it runs, for repair and
+ * remove, or when cancelled. A package reinstall failed when any package didn't come back, even though
+ * the card shows no error for that (the Packages screen lists them). Pure.
+ */
 fun linuxEnd(before: LinuxSetupState, after: LinuxSetupState): RunEnd? {
-    val installing = before.operation in setOf(LinuxOperation.Install, LinuxOperation.Reinstall, LinuxOperation.Update)
+    val installing = before.operation in LinuxSetupState.DOWNLOADS
     val ended = before.running && !after.running && !after.cancelled
     if (!installing || !ended) return null
-    return if (after.error != null) RunEnd.FAILED else RunEnd.DONE
+    val packagesFailed = before.operation == LinuxOperation.Packages && after.reinstall?.failed?.isNotEmpty() == true
+    return if (after.error != null || packagesFailed) RunEnd.FAILED else RunEnd.DONE
+}
+
+/**
+ * The notification's title for [end] of a Linux run of [operation]: "Linux is ready" and "Linux didn't
+ * install", or for a package reinstall "Packages installed again" and "2 packages couldn't be installed"
+ * (all of them when apk update failed and nothing was tried). Pure.
+ */
+fun linuxEndTitle(operation: LinuxOperation?, after: LinuxSetupState, end: RunEnd): EngineText = when {
+    operation != LinuxOperation.Packages -> EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_linux_done else R.string.data_notif_linux_failed, "")
+    end == RunEnd.DONE -> EngineText.Res(R.string.data_notif_packages_done)
+    else -> {
+        val run = after.reinstall
+        val n = run?.failed?.size?.takeIf { it > 0 } ?: run?.names?.size ?: 0
+        EngineText.Plural(R.plurals.data_notif_packages_failed, n, n)
+    }
 }
 
 /** Each on-device model download that ended between [before] and [after], by model id. Pure. */
@@ -194,7 +214,7 @@ class RunFinishedWatch @Inject constructor(
         if (!started.compareAndSet(false, true)) return
         scope.launch { pairs(agents.turns).collect { (before, after) -> after.forEach { (chatId, now) -> before[chatId]?.let { agentTurn(chatId, it, now) } } } }
         scope.launch { pairs(agents.install).collect { (before, after) -> installEnd(before, after)?.let { install(after!!, it) } } }
-        scope.launch { pairs(linux.state).collect { (before, after) -> linuxEnd(before, after)?.let(::linuxDone) } }
+        scope.launch { pairs(linux.state).collect { (before, after) -> linuxEnd(before, after)?.let { linuxDone(linuxEndTitle(before.operation, after, it), it) } } }
         scope.launch { pairs(models.states).collect { (before, after) -> modelEnds(before, after).forEach { (id, end) -> job("model:$id", end, dev.locus.core.model.ModelNames.display(id, models.model(id)?.name)) } } }
         scope.launch { pairs(gguf.downloads).collect { (before, after) -> ggufEnds(before, after).forEach { (d, end) -> job("gguf:${d.id}", end, d.offer.name) } } }
     }
@@ -218,11 +238,13 @@ class RunFinishedWatch @Inject constructor(
         job("install:${after.agentId}", end, name, done = R.string.data_notif_install_done, failed = R.string.data_notif_install_failed)
     }
 
-    private fun linuxDone(end: RunEnd) = job("linux", end, "", done = R.string.data_notif_linux_done, failed = R.string.data_notif_linux_failed)
+    private fun linuxDone(title: EngineText, end: RunEnd) = job("linux", end, title)
 
-    private fun job(key: String, end: RunEnd, name: String, done: Int = R.string.data_notif_download_done, failed: Int = R.string.data_notif_download_failed) {
+    private fun job(key: String, end: RunEnd, name: String, done: Int = R.string.data_notif_download_done, failed: Int = R.string.data_notif_download_failed) =
+        job(key, end, EngineText.Res(if (end == RunEnd.DONE) done else failed, name))
+
+    private fun job(key: String, end: RunEnd, title: EngineText) {
         if (appVisible()) return
-        val title = EngineText.Res(if (end == RunEnd.DONE) done else failed, name)
         FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open), AskLock.of(appLock.status.value?.settings))
     }
 

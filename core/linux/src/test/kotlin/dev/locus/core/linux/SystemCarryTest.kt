@@ -264,6 +264,18 @@ class SystemCarryTest {
     }
 
     @Test
+    fun `a dismissed update's journal is kept apart from the live one, and recovery leaves it alone`() {
+        val j = journal.copy(step = Step.DONE, done = listOf("git"), failed = mapOf("htop" to "missing"))
+        assertNull(Journal.readKept(base))
+        Journal.writeKept(base, j)
+        assertNull(Journal.read(base), "kept isn't the live journal")
+        assertNull(SystemCarry.recover(base))
+        assertEquals(j, Journal.readKept(base))
+        Journal.writeKept(base, null)
+        assertNull(Journal.readKept(base))
+    }
+
+    @Test
     fun `a system set aside next to a current one is refused rather than overwritten`() {
         oldSystem()
         stagedSystem()

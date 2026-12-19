@@ -22,12 +22,12 @@ import dev.locus.core.model.AppLockSettings
 /**
  * The buttons on Locus's "needs you" notifications and the Live Update (docs/design/needs-you.md), and the tap that
  * opens a chat. Allow, Continue and an agent's answers need the phone unlocked; with Lock Locus on every action does
- * ([AskButton]). A coding agent's "always" options are never offered here: they change what the agent
+ * ([AskButton]). Their receivers check that again when the answer arrives ([NotificationAnswerGate]). A coding agent's "always" options are never offered here: they change what the agent
  * may do from now on, so they stay in the chat.
  */
 internal class AttentionActions(private val context: Context) {
 
-    /** Deny, then Allow for Locus's approval [callId] (its key, [dev.locus.core.agent.ApprovalRequest.key]); Allow needs the phone unlocked, so it is offered only on Android 12+. */
+    /** Deny, then Allow for Locus's approval [callId] (its key, [dev.locus.core.agent.ApprovalRequest.key]); Allow needs the phone unlocked, so it is offered only on Android 12+, and not with Lock Locus on. */
     fun approval(callId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
         fun action(approve: Boolean, label: String) = NotificationCompat.Action.Builder(
             0,
@@ -39,11 +39,11 @@ internal class AttentionActions(private val context: Context) {
                     .putExtra(AgentService.EXTRA_CALL_ID, callId).putExtra(AgentService.EXTRA_APPROVE, approve),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
-        ).setAuthenticationRequired(button(approve).unlock(lock)).build()
+        ).setAuthenticationRequired(AskButton.approval(approve).unlock(lock)).build()
         return allowDeny(lock) { approve, label -> action(approve, label) }
     }
 
-    /** Stop, then Continue for a task paused at its budget; Continue spends more, so it needs the phone unlocked. */
+    /** Stop, then Continue for a task paused at its budget; Continue spends more, so it needs the phone unlocked (and isn't offered with Lock Locus on). */
     fun budget(conversationId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
         fun action(continueTask: Boolean, label: String) = NotificationCompat.Action.Builder(
             0,
@@ -55,9 +55,9 @@ internal class AttentionActions(private val context: Context) {
                     .putExtra(AgentService.EXTRA_CHAT_ID, conversationId).putExtra(AgentService.EXTRA_CONTINUE, continueTask),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
-        ).setAuthenticationRequired((if (continueTask) AskButton.CONTINUE else AskButton.STOP).unlock(lock)).build()
+        ).setAuthenticationRequired(AskButton.budget(continueTask).unlock(lock)).build()
         return listOf(false to context.getString(R.string.data_notif_action_stop), true to context.getString(R.string.data_notif_action_continue))
-            .filter { (continueTask, _) -> (if (continueTask) AskButton.CONTINUE else AskButton.STOP).offered(lock, Build.VERSION.SDK_INT) }
+            .filter { (continueTask, _) -> AskButton.budget(continueTask).offered(lock, Build.VERSION.SDK_INT) }
             .map { (continueTask, label) -> action(continueTask, label) }
     }
 
@@ -86,13 +86,14 @@ internal class AttentionActions(private val context: Context) {
             val data = NotificationIntents.data(AgentAskIntents.PERMISSION, ask.chatId, ask.permission.id.toString(), option)
             val intent = Intent(context, AgentAskReceiver::class.java).setData(data)
             NotificationCompat.Action.Builder(0, label, PendingIntent.getBroadcast(context, data.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-                .setAuthenticationRequired(button(approve).unlock(lock))
+                .setAuthenticationRequired(AskButton.approval(approve).unlock(lock))
                 .build()
         }
 
     /**
      * A coding agent's question: its choices as buttons and Reply, as [QuestionReplies] allows. Each needs the phone
-     * unlocked (the agent acts on the answer at once), so below Android 12 there are none and the tap opens the chat.
+     * unlocked (the agent acts on the answer at once), so below Android 12, or with Lock Locus on, there are none and the
+     * tap opens the chat.
      */
     fun agentQuestion(ask: Attention.AgentQuestion, replies: QuestionReplies, lock: AppLockSettings): List<NotificationCompat.Action> {
         val actions = mutableListOf<NotificationCompat.Action>()
@@ -118,10 +119,10 @@ internal class AttentionActions(private val context: Context) {
         PendingIntent.getActivity(context, chatId?.let { id -> (id + if (kind == "open") "" else "#$kind").hashCode() } ?: 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    /** Deny then Allow, each built by [build] (null: not offered); Allow only where Android can ask for the unlock. */
+    /** Deny then Allow, each built by [build] (null: not offered); Allow only where Android can ask for the unlock, and not with Lock Locus on. */
     private fun allowDeny(lock: AppLockSettings, build: (approve: Boolean, label: String) -> NotificationCompat.Action?): List<NotificationCompat.Action> =
         listOf(false to context.getString(R.string.data_notif_action_deny), true to context.getString(R.string.data_notif_action_allow))
-            .filter { (approve, _) -> button(approve).offered(lock, Build.VERSION.SDK_INT) }
+            .filter { (approve, _) -> AskButton.approval(approve).offered(lock, Build.VERSION.SDK_INT) }
             .mapNotNull { (approve, label) -> build(approve, label) }
 
     /**
@@ -139,8 +140,6 @@ internal class AttentionActions(private val context: Context) {
             .setAuthenticationRequired(unlock)
             .build()
     }
-
-    private fun button(approve: Boolean): AskButton = if (approve) AskButton.ALLOW else AskButton.DENY
 
     private companion object {
         /** An action's label is cut to this length. */

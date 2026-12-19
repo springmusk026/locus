@@ -249,6 +249,8 @@ fun LinuxHealthRoute(
     if (phantomHelp) PhantomHelpSheet(report?.phantom, onDismiss = { phantomHelp = false })
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
     consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
+    // On a metered connection, Reinstall asks first (docs/design/linux-setup.md, "Updates keep your home").
+    dev.locus.feature.workspace.linux.MeteredQuestion(viewModel.metered)
 }
 
 /** How the checks' buttons run and show progress; one fix at a time. */

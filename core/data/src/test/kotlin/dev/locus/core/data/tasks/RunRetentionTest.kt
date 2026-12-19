@@ -47,7 +47,7 @@ class RunRetentionTest {
 
         /** The chats "on screen". */
         @Volatile var shown: Set<String> = emptySet()
-        val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secretResolver, graph.httpClient, graph.secrets, retention)
+        val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secrets, retention)
 
         private var stamp = 0L
 
@@ -253,6 +253,59 @@ class RunRetentionTest {
         g.database.scheduledTaskDao.setKeepRuns(TASK, 1)
         assertEquals(1, f.retention.prune(TASK))
         // The oldest has the user's reply now (counted in the delete's own check): it stays; the middle one goes.
+        assertEquals(listOf(true, false, true), chats.map(f::exists))
+    }
+
+    /** Points the task's last result at [chat], as a no-news run leaves it (it doesn't replace an unread result). */
+    private suspend fun Fixture.lastResultIs(chat: String) {
+        val dao = graph.database.scheduledTaskDao
+        dao.upsert(dao.get(TASK)!!.copy(lastConversationId = chat))
+    }
+
+    @Test
+    fun `the chat of an unread result survives later quiet runs, the untouched extras go`() = runTest {
+        val f = fixture(keep = 0)
+        val unread = f.go()
+        val quiet = List(3) { f.go() }
+        // Quiet runs don't replace the unread result: the task still points at the first chat.
+        f.lastResultIs(unread)
+        f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        assertEquals(2, f.retention.prune(TASK))
+        assertEquals(listOf(true, false, false, true), (listOf(unread) + quiet).map(f::exists))
+    }
+
+    @Test
+    fun `a proposal Needs you still shows keeps its chat, a settled or dismissed one doesn't`() = runTest {
+        val f = fixture(keep = 0)
+        val shown = listOf("FAILED", "INTERRUPTED", "STALE").map { status -> status to f.go() }
+        val gone = listOf("DONE", "DECLINED", "DISMISSED").map { status -> status to f.go() }
+        val newest = f.go()
+        (shown + gone).forEach { (status, chat) ->
+            val base = proposal(chat)
+            f.graph.database.proposalDao.insert(if (status == "DISMISSED") base.copy(status = "FAILED", dismissed = true) else base.copy(status = status))
+        }
+        f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        assertEquals(3, f.retention.prune(TASK))
+        assertEquals(listOf(true, true, true), shown.map { f.exists(it.second) })
+        assertEquals(listOf(false, false, false), gone.map { f.exists(it.second) })
+        assertTrue(f.exists(newest))
+    }
+
+    @Test
+    fun `a chat that became a task's last result after the list was read stays`() = runTest {
+        lateinit var f: Fixture
+        val f0 = fixture(keep = 0) { dao ->
+            object : ConversationDao by dao {
+                override suspend fun runChats(taskId: String) = dao.runChats(taskId).also { rows ->
+                    // A run records the oldest chat as the task's last result right after retention read the list.
+                    rows.lastOrNull()?.let { f.lastResultIs(it.id) }
+                }
+            }
+        }
+        f = f0
+        val chats = List(3) { f.go() }
+        f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        assertEquals(1, f.retention.prune(TASK))
         assertEquals(listOf(true, false, true), chats.map(f::exists))
     }
 

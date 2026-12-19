@@ -470,4 +470,50 @@
     <!-- A terminal tab's name when its shell set none (TerminalTab.label is the English) -->
     <string name="workspace_terminal_tab_shell">Shell %1$d</string>
     <string name="workspace_terminal_fix_what">Un comando que ejecuté en la terminal (salida abajo)</string>
+    <string name="workspace_linux_metered_title">Estás en una conexión medida</string>
+    <string name="workspace_linux_metered_continue">Continuar</string>
+    <string name="workspace_linux_metered_update_only">Actualizar descarga Alpine Linux (unos %1$d MB) por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_metered_reinstall_only">Reinstalar descarga Alpine Linux (unos %1$d MB) por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_report_try_again">Reintentar</string>
+    <plurals name="workspace_linux_report_try_again_description">
+        <item quantity="one">Instalar de nuevo %1$d paquete que falló</item>
+        <item quantity="many">Instalar de nuevo %1$d paquetes que fallaron</item>
+        <item quantity="other">Instalar de nuevo %1$d paquetes que fallaron</item>
+    </plurals>
+    <plurals name="workspace_packages_missing_title">
+        <item quantity="one">Faltan (%1$d)</item>
+        <item quantity="many">Faltan (%1$d)</item>
+        <item quantity="other">Faltan (%1$d)</item>
+    </plurals>
+    <string name="workspace_packages_missing_note">Tuyos, pero no instalados ahora: tras una actualización o un apk add que se detuvo.</string>
+    <string name="workspace_packages_reinstall_all">Reinstalar todos</string>
+    <string name="workspace_packages_reinstall">Reinstalar</string>
+    <string name="workspace_packages_reinstall_description">Reinstalar %1$s</string>
+    <string name="workspace_packages_missing_installing">Instalando…</string>
+    <string name="workspace_packages_missing_installing_description">Instalando %1$s</string>
+    <string name="workspace_packages_missing_not_installed">No instalado</string>
+    <string name="workspace_packages_missing_removed">No está en Alpine %1$s: renombrado o retirado</string>
+    <string name="workspace_packages_missing_timed_out">Tardó demasiado</string>
+    <string name="workspace_packages_missing_failed">No se pudo instalar</string>
+    <string name="workspace_packages_missing_offline_title">No se pudo reinstalar</string>
+    <string name="workspace_packages_missing_offline">%1$s Comprueba la conexión a internet y vuelve a intentarlo.</string>
+    <string name="workspace_linux_metered_put_back">Reinstalar %1$s los descarga por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_metered_put_back_unknown">Reinstalar tus paquetes los descarga por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_metered_update_with">Actualizar descarga Alpine Linux (unos %1$d MB) y reinstala %2$s por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_metered_reinstall_with">Reinstalar descarga Alpine Linux (unos %1$d MB) y reinstala %2$s por esta conexión, lo que puede consumir datos de pago.</string>
+    <string name="workspace_linux_metered_and">%1$s y %2$s</string>
+    <string name="workspace_linux_working_packages">Instalando paquetes</string>
+    <string name="workspace_linux_report_locked">%1$s (apk estaba ocupado; vuelve a intentarlo)</string>
+    <string name="workspace_packages_missing_locked">apk estaba ocupado con otro comando</string>
+    <string name="workspace_packages_busy_note">Hay otro comando de apk en marcha. Espera a que termine.</string>
+    <plurals name="workspace_linux_metered_count_packages">
+        <item quantity="one">%1$d paquete</item>
+        <item quantity="many">%1$d paquetes</item>
+        <item quantity="other">%1$d paquetes</item>
+    </plurals>
+    <plurals name="workspace_linux_metered_count_agents">
+        <item quantity="one">%1$d agente de programación</item>
+        <item quantity="many">%1$d agentes de programación</item>
+        <item quantity="other">%1$d agentes de programación</item>
+    </plurals>
 </resources>
