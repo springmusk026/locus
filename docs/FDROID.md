@@ -30,7 +30,7 @@ Sources, read on 2026-10-31 and checked again on 2026-11-03:
 |---|---|---|
 | `core/linux/src/main/jniLibs/{arm64-v8a,x86_64}/libproot.so` | proot (GPL-2.0-or-later, [termux/proot](https://github.com/termux/proot) at `4dba3afb…`) with talloc 2.4.3 (LGPL-3.0-or-later) linked in statically; an executable named like a library so Android extracts it | **Would be rejected as a prebuilt.** The recipe's `rm` deletes it and `build` runs `tools/build-proot.sh`, which rebuilds it from the `termux-proot` srclib and the talloc tarball (SHA-256 pinned in the script). |
 | `core/linux/src/main/jniLibs/{arm64-v8a,x86_64}/libproot-loader.so` | proot's loader, from the same build | Same: deleted and rebuilt. |
-| `core/ondevice/src/main/jniLibs/{arm64-v8a,x86_64}/lib*.so` | llama.cpp (MIT, [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) tag `b12066`, `713319e2…`): `libllama.so`, `libggml*.so` (arm64: seven CPU variants loaded at run time), Locus's JNI bridge `liblocusllama.so` (AGPL, `core/ondevice/src/main/cpp`), and the NDK's `libc++_shared.so` | **Would be rejected as prebuilts.** The recipe's `rm` deletes the folder and `build` runs `tools/build-llama.sh`, which rebuilds them from the `llama-cpp` srclib ([design](design/llamacpp.md#reproducible-and-from-source-on-f-droid)). |
+| `core/ondevice/src/main/jniLibs/{arm64-v8a,x86_64}/lib*.so` | llama.cpp (MIT, [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) tag `b12066`, `713319e2…`): `libllama.so`, `libggml*.so` (arm64: six CPU variants loaded at run time), Locus's JNI bridge `liblocusllama.so` (AGPL, `core/ondevice/src/main/cpp`), and the NDK's `libc++_shared.so` | **Would be rejected as prebuilts.** The recipe's `rm` deletes the folder and `build` runs `tools/build-llama.sh`, which rebuilds them from the `llama-cpp` srclib ([design](design/llamacpp.md#reproducible-and-from-source-on-f-droid)). |
 | `gradle/wrapper/gradle-wrapper.jar` | Gradle wrapper | The scanner removes it itself (`scanner.py` handles `gradle-wrapper.jar`, `gradlew`); F-Droid uses its own Gradle. |
 | `bench/tasks/multi/organize-inbox/workspace/inbox/archive.tar.gz` | A benchmark fixture: 4 bytes of ASCII text, not an archive | The scanner flags any `*.gz` by name, so the recipe `scanignore`s it. |
 | `store/play/` (not a binary) | The Play build's in-app updates (`:store:play`), the only code that uses Google's `com.google.android.play:app-update` ([updates](design/updates.md#play-build)) | `settings.gradle.kts` includes it only with `-Plocus.store=play`, which neither the release workflow nor F-Droid passes, so it's never built. The scanner reads every `*.gradle.kts` line by line whether or not the build uses it, and its SUSS list has `com.google.android.play:app-update`; the recipe's `rm` deletes the folder so the scan never sees that line. CI checks the GitHub APK holds no `com.google.android.play` or `com.google.android.gms` classes (`tools/check_no_play_services.py`). |
@@ -51,7 +51,7 @@ Sources, read on 2026-10-31 and checked again on 2026-11-03:
 |---|---|---|---|
 | `libproot.so`, `libproot-loader.so` | this repo | GPL-2.0-or-later, LGPL-3.0-or-later (talloc) | Yes, by the recipe. |
 | `libtermux.so` | this repo (vendored Termux) | Apache-2.0 | Yes, by Gradle (ndk-build). |
-| `liblocusllama.so`, `libllama.so`, `libggml*.so`, `libc++_shared.so` (≈14.6 MB arm64 uncompressed) | this repo: llama.cpp `b12066` plus Locus's JNI bridge | MIT (llama.cpp), AGPL-3.0-or-later (bridge), Apache-2.0 with LLVM exception (libc++) | Yes, by the recipe (`tools/build-llama.sh`). |
+| `liblocusllama.so`, `libllama.so`, `libggml*.so`, `libc++_shared.so` (≈13.7 MB arm64 uncompressed) | this repo: llama.cpp `b12066` plus Locus's JNI bridge | MIT (llama.cpp), AGPL-3.0-or-later (bridge), Apache-2.0 with LLVM exception (libc++) | Yes, by the recipe (`tools/build-llama.sh`). |
 | `liblitertlm_jni.so` (22.7 MB arm64) | `com.google.ai.edge.litertlm:litertlm-android:0.19.0`, Google Maven | Apache-2.0 (POM and `LICENSE` in the AAR). Its `THIRD_PARTY_NOTICE.txt` lists only free licences (MIT, BSD, zlib, Apache-2.0, Unicode, GPL-3.0 with the Bison exception) | No: Google builds it with its internal Blaze (paths `third_party/odml/litert_lm/…` in the binary). The public [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) repo has the JNI target (`kotlin/java/com/google/ai/edge/litertlm/jni:litertlm_jni`) and its dependencies are public (ML Drift is Apache-2.0 at [google-ai-edge/ml-drift](https://github.com/google-ai-edge/ml-drift); Dawn is BSD-3). The public Bazel build links a prebuilt `libwebgpu_dawn.so` from the repo's `prebuilt/` folder instead of compiling Dawn in, so a from-source build wouldn't be byte-identical to the AAR. |
 | `libsqliteJni.so`, `libdatastore_shared_counter.so`, `libandroidx.graphics.path.so` | AndroidX (Google Maven) | Apache-2.0 | No; AndroidX from Google Maven is the usual accepted case. |
 
@@ -156,7 +156,7 @@ From the [App Inclusion Policy](https://izzyondroid.org/docs/general/AppInclusio
 
 | Policy | Locus |
 |---|---|
-| "up to 30 megabytes per app", also "the upper size limit for single `.apk` files" | Met: the arm64-v8a APK is about 18.5 MB, x86_64 about 19.5 MB. Ask for the arm64-v8a asset. |
+| "up to 30 megabytes per app", also "the upper size limit for single `.apk` files" | Met: the arm64-v8a APK was 28,334,232 bytes (27.0 MiB) in v0.4.0, x86_64 27,317,815. The release workflow stops above 28 MiB ([RELEASING.md](RELEASING.md#apk-size)). Ask for the arm64-v8a asset. |
 | APK "signed by its developer(s) using a release key", no `android:debuggable`/`android:testOnly` | Met: release key, not debuggable; debug builds are a separate app id and aren't published. |
 | APKs from GitHub tagged releases | Met. |
 | "no proprietary components", no trackers | No trackers or analytics; LiteRT-LM as [above](#binaries-in-the-apk). |
@@ -184,7 +184,7 @@ Open an issue at <https://codeberg.org/IzzyOnDroid/repodata/issues/new> with the
   ```
   Locus is a local-first AI agent for Android. You bring your own model: an API key for a hosted provider, any OpenAI-compatible server (Ollama, llama.cpp, LM Studio, vLLM), or an on-device model (LiteRT-LM). The agent works with files in a workspace folder, an optional Alpine Linux shell (proot), a browser it can read and act in, and Android features such as notifications, the calendar and alarms. Every tool is set to Allow, Ask or Deny, and an activity log shows everything it did. There is no analytics, telemetry or crash reporting.
 
-  Please use the arm64-v8a APK from each release (locus-v<version>-arm64-v8a.apk, about 18.5 MB); an x86_64 APK is also attached for Chromebooks and emulators. Fastlane metadata is in fastlane/metadata/android/en-US.
+  Please use the arm64-v8a APK from each release (locus-v<version>-arm64-v8a.apk, about 28 MB); an x86_64 APK is also attached for Chromebooks and emulators. Fastlane metadata is in fastlane/metadata/android/en-US.
   ```
 - **Build instructions**:
 

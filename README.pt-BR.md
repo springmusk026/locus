@@ -155,8 +155,8 @@ Baixe o APK mais recente em [**Releases**](https://github.com/springmusk026/locu
 
 | Arquivo | Para |
 |---|---|
-| `locus-v<version>-arm64-v8a.apk` | Quase todos os telefones |
-| `locus-v<version>-x86_64.apk` | Chromebooks x86_64 e emuladores |
+| `locus-v<version>-arm64-v8a.apk` | Quase todos os telefones e tablets, e Chromebooks ARM. **Na dúvida, use este.** |
+| `locus-v<version>-x86_64.apk` | Só emuladores e Chromebooks Intel ou AMD. Não instala em telefone ARM. |
 | `SHA256SUMS.txt` | Somas de verificação dos dois |
 
 Na primeira vez que abrir, escolha um modelo e toque em **Início rápido**, ou siga a configuração completa para dar um nome ao seu agente e instalar o espaço de trabalho Linux.
