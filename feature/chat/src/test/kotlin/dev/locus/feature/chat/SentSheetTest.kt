@@ -20,8 +20,11 @@ class SentSheetTest {
     @Test
     fun `request rows name the endpoint and list settings once`() {
         val rows = requestRows(testResources, view("api.anthropic.com", ApiFormat.ANTHROPIC_MESSAGES, listOf("model" to "claude-opus-5-5", "max_tokens" to "64000"), 12_345))
-        assertEquals(listOf("Provider", "Model", "Endpoint", "Format", "max_tokens", "Prompt tokens"), rows.map { it.first })
-        assertEquals("api.anthropic.com", rows[2].second)
+        assertEquals(listOf("Provider", "Model", "Model id", "Endpoint", "Format", "max_tokens", "Prompt tokens"), rows.map { it.first })
+        // The model by name, its exact id (what the request carried) on the next row.
+        assertEquals("Claude Opus 5.5", rows[1].second)
+        assertEquals("claude-opus-5-5", rows[2].second)
+        assertEquals("api.anthropic.com", rows[3].second)
         assertTrue(rows.last().second.startsWith("12"))
     }
 

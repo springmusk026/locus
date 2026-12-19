@@ -131,7 +131,8 @@ class ModelPickerTest {
         assertEquals("Gemini 3 Pro", gemini.title)
         // The catalogue doesn't say whether it reasons; the built-in rule for Gemini 3 does.
         assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_048_576), gemini.caps)
-        assertEquals("openai/gpt-5", rows.getValue(ModelRef("r", "openai/gpt-5")).title)
+        // No listed name: the sheet humanises the id as the pill does, with no vendor path.
+        assertEquals("GPT-5", rows.getValue(ModelRef("r", "openai/gpt-5")).title)
     }
 
     @Test

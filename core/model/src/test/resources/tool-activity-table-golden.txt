@@ -386,6 +386,7 @@
 [supabase_sql] => SUPABASE => Working on Supabase => Working on Supabase
 [supabase_x] => SUPABASE => Working on Supabase => Working on Supabase
 [task_budget] => FILES => Working with files => Working with files
+[task_draft] => FILES => Working with files => Working with files
 [vercel] => FILES => Working with files => Working with files
 [vercel_] => VERCEL => Working on Vercel => Working on Vercel
 [vercel_deploy] => VERCEL => Working on Vercel => Working on Vercel

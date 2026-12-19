@@ -290,12 +290,14 @@ internal fun delayUntil(minuteOfDay: Int, now: ZonedDateTime): Long {
 @HiltViewModel
 class TasksViewModel @Inject constructor(
     private val repository: TaskRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val secrets: SecretResolver,
     private val calendar: CalendarReader,
     private val reminderStore: dev.locus.core.data.device.Reminders,
     /** Where the setup (calendar access, mailbox, ntfy) is read: Dispatchers.IO in the app, the test's dispatcher in tests. */
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    /** Marks a chat's task_draft card saved once its task is created (docs/design/scheduled-runs.md, "From a chat"); null in tests that don't need it. */
+    private val draftMarks: dev.locus.core.data.tasks.TaskDraftMarks? = null,
 ) : ViewModel() {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -332,6 +334,9 @@ class TasksViewModel @Inject constructor(
     /** What a new task starts with (Settings → Battery & heat). */
     val defaultConditions: StateFlow<TaskConditions> = settings.settings.map { it.power.taskDefaults }
         .stateIn(viewModelScope, SharingStarted.Eagerly, TaskConditions())
+
+    /** What a new task starts with, once the settings have loaded ([defaultConditions] is the empty set until they have). */
+    suspend fun loadedDefaultConditions(): TaskConditions = settings.settings.first().power.taskDefaults
 
     /** What the trigger sheet needs to know about the phone: calendar access and names, the mailbox, the reach-me topic. */
     data class Setup(
@@ -406,10 +411,23 @@ class TasksViewModel @Inject constructor(
     private fun timeOfDay(task: ScheduledTask): Int? =
         if (task.trigger == null && runsOnDays(task.intervalMinutes)) repository.dailySlot(task.id)?.minuteOfDay else null
 
-    fun create(draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_create)) {
+    /**
+     * Creates the task [draft] describes. [origin]: the chat it was filled in from; when that was a task_draft card,
+     * the card is marked saved once the task exists (a chat deleted meanwhile only leaves an unread mark).
+     */
+    fun create(draft: TaskDraft, origin: dev.locus.core.data.tasks.TaskOrigin? = null) = mutate(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
         val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, ZonedDateTime.now(zone())) } ?: 0 else 0
-        repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
+        val id = repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
+        val callId = origin?.callId ?: return@mutate
+        // The task exists either way: a mark that can't be written only leaves the card waiting. The marks file is read off Main.
+        try {
+            withContext(io) { draftMarks?.saved(origin.conversationId, callId, id) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Left waiting.
+        }
     }
 
     fun update(id: String, draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_save)) {

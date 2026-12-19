@@ -17,10 +17,10 @@ class ModelTitleTest {
     }
 
     @Test
-    fun `falls back to the id when nothing names it`() {
+    fun `falls back to the id, written as words, when nothing names it`() {
         val listed = mapOf("p1" to ModelList.Loaded(listOf(RemoteModel("raw-model"))))
-        assertEquals("raw-model", modelTitle(usage("raw-model"), null, listed))
-        assertEquals("raw-model", modelTitle(usage("raw-model", providerId = null), null, emptyMap()))
+        assertEquals("Raw Model", modelTitle(usage("raw-model"), null, listed))
+        assertEquals("Raw Model", modelTitle(usage("raw-model", providerId = null), null, emptyMap()))
         // An imported GGUF model nothing names reads as its tidied name, never its gguf: id.
         assertEquals("Qwen3.5 0.8B", modelTitle(usage("gguf:qwen3.5-0.8b-q4_k_m", providerId = null), null, emptyMap()))
     }
@@ -36,6 +36,6 @@ class ModelTitleTest {
         val spanish = { name: String -> if (name == "My proxy") "Mi proxy" else name }
         assertEquals("Mi proxy", modelTitle(usage(""), null, emptyMap(), spanish))
         // A row with a model still shows the model, whatever the provider is called.
-        assertEquals("raw-model", modelTitle(usage("raw-model"), null, emptyMap(), spanish))
+        assertEquals("Raw Model", modelTitle(usage("raw-model"), null, emptyMap(), spanish))
     }
 }

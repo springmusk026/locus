@@ -550,7 +550,7 @@ class OpenAiResponsesModel(
             if (name in DISCOVERY_TOOL_NAMES) return "discovery"
             // The phone integrations share the phone apps' namespace, whose one-line description stays as it was.
             if (dev.locus.core.model.DeviceIntegrations.isIntegration(name)) return "device"
-            // provider_draft and view_image sit with connector_create; the namespace's line still counts only the
+            // provider_draft, view_image and task_draft sit with connector_create; the namespace's line still counts only the
             // tools it had, so a chat's up-front namespaces (and its cached prefix) don't change.
             if (name in QUIET_IN_CONNECTOR) return "connector"
             // calculate sits with weather and Wikipedia, whose one-line description has no count, so it doesn't change.
@@ -579,7 +579,7 @@ class OpenAiResponsesModel(
          * The git and GitHub tools ([dev.locus.core.model.GitTools]) stay in their own family's namespace (git, github) and
          * aren't counted in its line either.
          */
-        private val QUIET_IN_CONNECTOR = setOf(dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.ViewImages.TOOL)
+        private val QUIET_IN_CONNECTOR = setOf(dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.ViewImages.TOOL, dev.locus.core.model.TaskDrafts.TOOL)
     }
 }
 

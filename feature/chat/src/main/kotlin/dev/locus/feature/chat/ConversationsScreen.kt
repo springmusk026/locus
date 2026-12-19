@@ -553,7 +553,7 @@ private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
         !state.hasProvider -> StatusLine(stringResource(R.string.chat_home_no_model), Tone.Neutral)
         else -> {
             val model = state.defaultModel
-            StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let(dev.locus.core.model.ModelNames::short) ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
+            StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it, model.name) } ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
         }
     }
 }

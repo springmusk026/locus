@@ -53,8 +53,11 @@ object ComposerSizes {
     /** The widest a file attachment's name gets in the strip before it's cut short. */
     val attachmentName = 140.dp
 
-    /** The widest a bar pill's label (a model name) gets before it's cut short, at the default font size. */
-    val pillLabel = 104.dp
+    /**
+     * The widest a bar pill's label (a model name) gets before it's cut short, at the default font size: room
+     * for a name such as "Claude Opus 5.5" or "Gemini 3.1 Pro" whole.
+     */
+    val pillLabel = 128.dp
 
     /**
      * [pillLabel] at the current font scale: it grows with the font up to [PILL_LABEL_MAX_SCALE] times, so at
@@ -73,8 +76,11 @@ object ComposerSizes {
     /** How far the composer's shadow lifts it off the chat scrolling underneath: the shadow's blur. */
     val elevation = 8.dp
 
-    /** How much wider than [pillLabel] a pill's label may grow with a large font. */
-    const val PILL_LABEL_MAX_SCALE = 1.5f
+    /**
+     * How much wider than [pillLabel] a pill's label may grow with a large font: about 154 dp, so at 200% the
+     * pill, + and send still fit a 360 dp bar.
+     */
+    const val PILL_LABEL_MAX_SCALE = 1.2f
 }
 
 /** The composer's shadow: soft black in both themes (the one colour literal the design system allows a screen). */

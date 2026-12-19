@@ -29,7 +29,7 @@ class ToolLabelTableTest {
         "remind_me", "reminder_cancel", "reminders_list", "render_deploy", "render_deploys", "render_env", "render_env_set", "render_logs",
         "render_services", "render_suspend", "reply_report", "run_command", "search_files", "send_file", "sftp_download", "sftp_upload", "skill_create", "skill_read_file",
         "skill_use", "ssh_exec", "ssh_hosts", "ssh_job_start", "ssh_job_status", "ssh_job_stop", "supabase_api_keys", "supabase_branches",
-        "supabase_function_deploy", "supabase_functions", "supabase_projects", "supabase_query", "supabase_sql", "task_budget", "vercel_deploy",
+        "supabase_function_deploy", "supabase_functions", "supabase_projects", "supabase_query", "supabase_sql", "task_budget", "task_draft", "vercel_deploy",
         "vercel_deployments", "vercel_env", "vercel_env_set", "vercel_projects", "view_image", "weather", "web_read", "web_search", "wikipedia",
         "write_file",
     )
