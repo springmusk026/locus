@@ -400,6 +400,7 @@ fun ChatRoute(
         moveDraft = moveDraft.takeIf { state.importedFrom == null },
         draftEvent = draftEvent,
         onDraftEvent = rememberDraftEvents(viewModel, onOpenMovedDraft),
+        draftUndo = remember(viewModel) { viewModel.draftUndoActions() },
     )
     }
     if (voiceOpen) {
@@ -700,6 +701,8 @@ internal fun ChatScreen(
     /** What the box has to do after a draft moved away or arrived; [onDraftEvent] once it's done. */
     draftEvent: DraftEvent? = null,
     onDraftEvent: (DraftEvent) -> Unit = {},
+    /** Undo for a draft just moved here, as the chat's message (docs/design/move-draft.md). */
+    draftUndo: DraftUndoActions? = null,
 ) {
     val ui = ChatScreenState(
         // Opening at a search result: until it's been shown, keep the list where we put it.
@@ -737,8 +740,7 @@ internal fun ChatScreen(
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
-    val draftEventDone by androidx.compose.runtime.rememberUpdatedState(onDraftEvent)
-    LaunchedEffect(draftEvent) { draftEvent?.let { ui.apply(it); draftEventDone(it) } }
+    DraftEffects(ui, draftEvent, onDraftEvent, draftUndo, feedbackState)
     // Back leaves an edit (restoring the draft) or the Aside switch before it leaves the chat (#319).
     androidx.activity.compose.BackHandler(enabled = ui.editingAny || ui.asideOn) {
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
@@ -777,6 +779,14 @@ internal fun ChatScreen(
             val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) }
             ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
     }
+}
+
+/** A moved draft's events applied to the box, and Undo for one moved here as the chat's message (docs/design/move-draft.md). */
+@Composable
+private fun DraftEffects(ui: ChatScreenState, event: DraftEvent?, onDone: (DraftEvent) -> Unit, undo: DraftUndoActions?, feedback: LocusFeedbackState) {
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    LaunchedEffect(event) { event?.let { ui.apply(it); done(it) } }
+    undo?.let { DraftUndoMessage(it, feedback) { ui.composerDraft } }
 }
 
 /**
@@ -830,11 +840,19 @@ private data class ChatScreenState(
     /** The draft is what the user typed for a new message; while an edit is open, it's the text set aside. */
     val composerDraft: String get() = if (editingAny) stashed.orEmpty() else text
 
-    /** A moved draft: what moved away leaves the box (unless it was typed over meanwhile), what arrived goes after it. */
+    /**
+     * A moved draft: what moved away leaves the box (unless it was typed over meanwhile), what arrived goes after it,
+     * and Undo puts back what the box held before.
+     */
     fun apply(event: DraftEvent) {
         when (event) {
             is DraftEvent.MovedAway -> if (text == event.text) text = ""
-            is DraftEvent.Arrived -> if (editingAny) stashed = DraftMoves.merged(stashed, event.text) else text = DraftMoves.merged(text, event.text)
+            is DraftEvent.Arrived -> when {
+                event.text.isBlank() -> Unit
+                editingAny -> stashed = DraftMoves.merged(stashed, event.text)
+                else -> text = DraftMoves.merged(text, event.text)
+            }
+            is DraftEvent.Replaced -> if (editingAny) stashed = event.text else text = event.text
         }
     }
 

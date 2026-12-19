@@ -135,6 +135,177 @@ class ChatViewModelTest {
         assertNull(source.draftEvent.value)
     }
 
+    private class MoveFixture(val graph: TestGraph, val drafts: dev.locus.core.data.repository.ChatDrafts, val vm: (String) -> ChatViewModel)
+
+    private fun TestScope.moveFixture(): MoveFixture {
+        val g = TestGraph(backgroundScope, quiet, dispatcher = StandardTestDispatcher(testScheduler))
+        val drafts = dev.locus.core.data.repository.ChatDrafts(null)
+        return MoveFixture(g, drafts) { id ->
+            host.add(
+                ChatViewModel(
+                    id, g.conversations, g.settingsRepository, g.directory, g.runner, g.browser, g.workspaceRepository, g.library, g.workspace,
+                    g.onDevice, g.sentRequests, g.sideQuestions, g.changes, g.compute, g.receipts, drafts = drafts,
+                ),
+            )
+        }
+    }
+
+    /** A real file outside the workspace: moving it copies it into the target's inbox, so what's placed isn't the original. */
+    private fun outsideFile(g: TestGraph, name: String = "plan.pdf"): Part.Attachment {
+        val file = java.io.File(g.root, "outside/$name").apply { parentFile!!.mkdirs(); writeText("plan") }
+        return Part.Attachment(name, "application/pdf", file.path, "", file.length())
+    }
+
+    @Test
+    fun `Undo puts a moved draft back where it came from, and the target's own draft back as it was`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        val there = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "typed in the wrong chat")
+        drafts.set(there, "already there")
+        // A file in this chat's composer (handed in, as a composer's attachments are kept in memory).
+        val movedFile = outsideFile(f.graph)
+        drafts.hand(here, "", listOf(movedFile))
+        val source = f.vm(here)
+        val target = f.vm(there)
+        assertEquals(listOf(movedFile), source.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments)
+
+        source.moveDraft("typed in the wrong chat", there)
+        assertEquals(DraftEvent.MovedAway(there, "typed in the wrong chat"), source.draftEvent.first { it != null })
+        source.draftEventDone(source.draftEvent.value!!)
+        assertEquals(DraftEvent.Arrived("typed in the wrong chat"), target.draftEvent.first { it != null })
+        target.draftEventDone(target.draftEvent.value!!)
+        // The target offers Undo, naming the chat it came from (untitled here).
+        val offer = target.draftUndo.first { it != null }!!
+        assertNull(offer.fromTitle)
+        target.draftUndoShown(offer)
+        // The target holds a copy in its workspace inbox, not the file outside it.
+        val placed = target.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments.single()
+        assertTrue(placed.path != movedFile.path && placed.workspacePath.startsWith("inbox/"))
+        assertEquals(listOf(placed), drafts.moves.undoRecord(there)!!.placed)
+
+        target.undoDraftMove("already there\n\ntyped in the wrong chat")
+        assertEquals(DraftEvent.Replaced("already there", back = here), target.draftEvent.first { it != null })
+        assertEquals("already there", drafts.get(there))
+        assertTrue(target.uiState.first { !it.loading && it.pendingAttachments.isEmpty() }.pendingAttachments.isEmpty())
+        // The source has its text and files back, as an arrival, and offers no Undo of its own.
+        assertEquals("typed in the wrong chat", drafts.get(here))
+        assertEquals(DraftEvent.Arrived("typed in the wrong chat"), source.draftEvent.first { it != null })
+        assertEquals(listOf(movedFile), source.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments)
+        runCurrent()
+        assertNull(source.draftUndo.value)
+        assertNull(drafts.moves.undoRecord(there))
+
+        // A second Undo does nothing.
+        target.draftEventDone(target.draftEvent.value!!)
+        target.undoDraftMove("already there")
+        runCurrent()
+        assertNull(target.draftEvent.value)
+        assertEquals("already there", drafts.get(there))
+        assertEquals("typed in the wrong chat", drafts.get(here))
+    }
+
+    @Test
+    fun `Undo of a move into a new chat deletes that chat once the source shows again`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "start over")
+        val source = f.vm(here)
+        source.moveDraft("start over", null)
+        val made = (source.draftEvent.first { it != null } as DraftEvent.MovedAway).to
+        source.draftEventDone(source.draftEvent.value!!)
+        assertNotNull(f.graph.conversations.get(made))
+
+        // The new chat opens later, reading its draft from disk: it offers Undo too.
+        val target = f.vm(made)
+        val offer = target.draftUndo.first { it != null }!!
+        target.draftUndoShown(offer)
+        target.undoDraftMove("start over")
+        assertEquals(DraftEvent.Replaced("", back = here), target.draftEvent.first { it != null })
+        assertNull(drafts.get(made))
+        assertEquals("start over", drafts.get(here))
+        // The chat made for it stays until the source shows the draft again (the target has been left by then).
+        val back = source.draftEvent.first { it != null }
+        assertEquals(DraftEvent.Arrived("start over"), back)
+        assertNotNull(f.graph.conversations.get(made))
+        source.draftEventDone(back!!)
+        runCurrent()
+        assertNull(f.graph.conversations.get(made))
+    }
+
+    @Test
+    fun `Undo of a move into a new chat keeps that chat when it holds more than what moved`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "start over")
+        val source = f.vm(here)
+        source.moveDraft("start over", null)
+        val made = (source.draftEvent.first { it != null } as DraftEvent.MovedAway).to
+        source.draftEventDone(source.draftEvent.value!!)
+        // A file added in the new chat since (handed in, as a composer's attachments are kept in memory).
+        val extra = outsideFile(f.graph, "notes.pdf")
+        drafts.hand(made, "", listOf(extra))
+        val target = f.vm(made)
+        target.draftUndoShown(target.draftUndo.first { it != null }!!)
+        assertEquals(listOf(extra), target.uiState.first { !it.loading && it.pendingAttachments.isNotEmpty() }.pendingAttachments)
+        target.undoDraftMove("start over")
+        assertEquals(DraftEvent.Replaced("", back = here), target.draftEvent.first { it != null })
+        // The file stays in the new chat's composer, and the chat stays once the source shows the draft again.
+        assertEquals(listOf(extra), target.uiState.first { !it.loading }.pendingAttachments)
+        val back = source.draftEvent.first { it != null }
+        assertEquals(DraftEvent.Arrived("start over"), back)
+        source.draftEventDone(back!!)
+        runCurrent()
+        assertNotNull(f.graph.conversations.get(made))
+    }
+
+    @Test
+    fun `a moved draft sent before its message shows can't be undone`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        val there = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "send this")
+        val source = f.vm(here)
+        val target = f.vm(there)
+        source.moveDraft("send this", there)
+        source.draftEvent.first { it != null }
+        assertNotNull(drafts.moves.undoRecord(there))
+        // Sent at once, before the offer's chat name was read: the record goes, and no offer follows.
+        target.send("send this")
+        assertNull(drafts.moves.undoRecord(there))
+        runCurrent()
+        assertNull(target.draftUndo.value)
+        target.undoDraftMove("")
+        runCurrent()
+        assertNull(drafts.get(here))
+        assertTrue(target.draftEvent.value !is DraftEvent.Replaced)
+    }
+
+    @Test
+    fun `once the Undo message goes, the move stays`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        val there = f.graph.conversations.create(quiet.defaultProviderId).id
+        f.graph.conversations.rename(here, "Garden plans")
+        drafts.set(here, "moved")
+        val source = f.vm(here)
+        val target = f.vm(there)
+        source.moveDraft("moved", there)
+        // A titled chat is named in the message.
+        assertEquals(DraftUndoOffer("Garden plans"), target.draftUndo.first { it != null })
+        target.draftUndoDismissed()
+        assertNull(drafts.moves.undoRecord(there))
+        target.undoDraftMove("moved")
+        runCurrent()
+        assertEquals("moved", drafts.get(there))
+        assertNull(drafts.get(here))
+    }
+
     @Test
     fun `effort, plan mode and switched-off tools are saved on the chat`() = runTest {
         val f = fixture()
