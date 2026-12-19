@@ -42,4 +42,17 @@ class CloudScrubbableTest {
             SecretStore.scrubbable(mapOf(SecretStore.providerKey("b") to keys, SecretStore.providerKey("k") to "ABSKfakebedrockkey0123456789")).toList(),
         )
     }
+
+    @Test
+    fun `only a provider's key is read as a cloud credential, any other entry stays whole`() {
+        val keys = CloudSecrets.awsKeys("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789")
+        val entries = mapOf(
+            SecretStore.connectorSecret("gcp") to serviceAccount,
+            SecretStore.providerHeader("p", "X-Creds") to keys,
+            SecretStore.providerBackupKeys("p") to keys,
+        )
+        assertEquals(listOf(serviceAccount, keys, keys), SecretStore.scrubbable(entries).toList())
+        // The provider's own key still gives only its parts.
+        assertEquals(listOf("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789"), SecretStore.scrubbable(mapOf(SecretStore.providerKey("p") to keys)).toList())
+    }
 }

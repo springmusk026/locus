@@ -59,12 +59,17 @@ Effort and the rest of the 2026-10-21 request shape are sent, with capabilities 
 
 ## Pasted and stored credentials
 
-- Typed keys, secrets and tokens lose every space and line break (`CloudSecrets.cleanCredential`). A stored value that
-  still has a character outside printable ASCII is refused before the request with an error that doesn't quote it
+- Typed keys, secrets and tokens lose every space and line break (`CloudSecrets.cleanCredential`), and so do stored
+  ones when they're read, so a key saved with a line break before typed keys were cleaned works. A value that still
+  has a character outside printable ASCII is refused before the request with an error that doesn't quote it
   (`AnthropicCloudAuth.sendable`), on Bedrock and Vertex alike.
 - Scrubbing: a stored cloud credential counts only its secret parts (`CloudSecrets.secretParts`): the three AWS values,
   or a key file's `private_key` (whole, its base64 body and each line) and `private_key_id`. The file's project ID,
-  client email and `googleapis.com` addresses are public and stay visible.
+  client email and `googleapis.com` addresses are public and stay visible. Only a provider's key is read this way;
+  any other vault entry is scrubbed whole.
+- Errors: a provider's key and backup keys are scrubbed from its errors (`errorSecretValues`), but not a key or piece
+  shorter than 8 characters or found in the provider's address (`ollama`, `none`), which would turn a network error
+  into something else. A scrubbed network error stays an `IOException` of its class (`scrubbedError`).
 
 ## UI
 

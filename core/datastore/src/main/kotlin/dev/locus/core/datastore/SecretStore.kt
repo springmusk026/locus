@@ -181,15 +181,17 @@ class SecretStore @Inject constructor(
          * What [valuesForScrubbing] returns for the vault's entries. A saved site login is stored whole (its
          * origin, username and label next to its secrets), and only its password and TOTP secret are secret:
          * scrubbing the record itself would hide every mention of its origin or username. The sites the user
-         * said never to offer saving for hold no secret at all. A cloud credential (AWS access keys, a Google
-         * service-account key file) gives only its secret parts ([CloudSecrets.secretParts]): a key file's project ID,
-         * client email and `googleapis.com` addresses are public, and scrubbing them would hide every mention of them.
+         * said never to offer saving for hold no secret at all. A provider's key ([providerKey]) that is a cloud
+         * credential (AWS access keys, a Google service-account key file) gives only its secret parts
+         * ([CloudSecrets.secretParts]): a key file's project ID, client email and `googleapis.com` addresses are public,
+         * and scrubbing them would hide every mention of them. Any other entry is scrubbed whole, whatever it looks like.
          */
         internal fun scrubbable(entries: Map<String, String>): Collection<String> = entries.flatMap { (name, value) ->
             when {
                 name.startsWith(SITE_LOGIN_PREFIX) -> SiteLoginCodec.decode(value)?.let { listOfNotNull(it.password, it.totpSecret) }.orEmpty()
                 name.startsWith(SITE_LOGIN_NEVER_PREFIX) -> emptyList()
-                else -> CloudSecrets.secretParts(value) ?: listOf(value)
+                name.startsWith(PROVIDER_KEY_PREFIX) -> CloudSecrets.secretParts(value) ?: listOf(value)
+                else -> listOf(value)
             }
         }
 
@@ -208,7 +210,8 @@ class SecretStore @Inject constructor(
         /** The self-test's in-memory probe; never written to the vault. */
         private const val SELF_CHECK_PROBE = "locus-self-test"
 
-        fun providerKey(providerId: String) = "provider:$providerId"
+        fun providerKey(providerId: String) = "$PROVIDER_KEY_PREFIX$providerId"
+        private const val PROVIDER_KEY_PREFIX = "provider:"
 
         /**
          * A provider's backup API keys, one per line, tried in turn when a key runs out of quota or is

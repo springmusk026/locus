@@ -91,14 +91,26 @@ class SecretScrubber(
          */
         internal val AWS_LABELLED = Regex(
             """(?i)\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)(["']?\s*[:=]\s*["']?)""" +
-                """(?=[A-Za-z+/=]*\d)[A-Za-z0-9+/=]{16,}(?![A-Za-z0-9+/=_(\-]|\.\w)""",
+                """(?=[A-Za-z+/=]*\d)[A-Za-z0-9+/=]{16,}$AWS_VALUE_END""",
         )
+
+        /**
+         * A secret access key after its label even without a digit: AWS's are exactly 40 characters of `A-Za-z0-9+/`,
+         * which a name in code (`secretAccessKey = creds.secretAccessKey`) rarely is. Session tokens keep the digit rule.
+         */
+        internal val AWS_SECRET_KEY = Regex(
+            """(?i)\b((?:aws_)?secret_?access_?key)(["']?\s*[:=]\s*["']?)[A-Za-z0-9+/]{40}$AWS_VALUE_END""",
+        )
+
+        /** Where an AWS value ends: not inside a longer run, a name (`_`, `-`), a call (`(`) or a dotted name. */
+        private const val AWS_VALUE_END = """(?![A-Za-z0-9+/=_(\-]|\.\w)"""
 
         /** Credentials found by the words around them; the value after the label is replaced. */
         private val LABELLED: List<Pair<Regex, String>> = listOf(
             Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}""") to "$1 $SECRET",
             Regex("""(?i)\b(x-api-key|x-goog-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)(["']?\s*[:=]\s*["']?)(?!\[secret|\[redacted|(?:bearer|basic)\s)[^\s"',;&]{6,}""") to "$1$2$SECRET",
             AWS_LABELLED to "$1$2$SECRET",
+            AWS_SECRET_KEY to "$1$2$SECRET",
         )
 
         // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.

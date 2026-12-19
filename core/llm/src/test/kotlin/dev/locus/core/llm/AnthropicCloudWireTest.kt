@@ -212,19 +212,47 @@ class AnthropicCloudWireTest {
     }
 
     @Test
-    fun `a Bedrock key or session token with a line break in it is refused without being quoted`() = runTest {
-        val key = listOf("ABSKfakeFirstHalfOfTheKey0123", "fakeSecondHalfOfTheKey4567")
+    fun `keys saved with a line break, before typed keys were cleaned, are sent on one line`() = runTest {
         val token = listOf("IQoJfakeSessionFirstHalf0123", "fakeSessionSecondHalf4567")
+        val stored = buildJsonObject {
+            put(CloudSecrets.ACCESS_KEY_ID, " AKIAFAKE\nFAKEFAKEFAKE ")
+            put(CloudSecrets.SECRET_ACCESS_KEY, "fakeSecretAccess\r\nKey0123456789")
+            put(CloudSecrets.SESSION_TOKEN, token.joinToString("\n"))
+        }.toString()
+        val signed = RecordingEngine(body = done)
+        AnthropicChatModel(signed.client, bedrock, stored).stream(request).toList()
+        assertEquals(token.joinToString(""), signed.requests.single().headers["x-amz-security-token"])
+        assertTrue(signed.requests.single().headers[HttpHeaders.Authorization].orEmpty().startsWith("AWS4-HMAC-SHA256 Credential=AKIAFAKEFAKEFAKEFAKE/"))
+        // Signed with the cleaned secret: the same request as with keys saved on one line.
+        val clean = CloudSecrets.awsKeys("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789", token.joinToString(""))
+        val now = java.time.Instant.parse("2026-12-19T00:00:00Z")
+        val cloud = dev.locus.core.model.AnthropicCloud.Bedrock("eu-central-1")
+        assertEquals(
+            AnthropicCloudAuth.headers(signed.client, cloud, clean, byteArrayOf(1), now),
+            AnthropicCloudAuth.headers(signed.client, cloud, stored, byteArrayOf(1), now),
+        )
+
+        for ((config, secret, sent) in listOf(
+            Triple(bedrock, "ABSKfakeFirstHalfOfTheKey0123\nfakeSecondHalfOfTheKey4567\n", "Bearer ABSKfakeFirstHalfOfTheKey0123fakeSecondHalfOfTheKey4567"),
+            Triple(vertex, "ya29.fakeFirstHalfOfTheToken\r\nfakeSecondHalf0123", "Bearer ya29.fakeFirstHalfOfTheTokenfakeSecondHalf0123"),
+        )) {
+            val engine = RecordingEngine(body = done)
+            AnthropicChatModel(engine.client, config, secret).stream(request).toList()
+            assertEquals(sent, engine.requests.single().headers[HttpHeaders.Authorization])
+        }
+    }
+
+    @Test
+    fun `a saved key with a character cleaning can't remove is refused without being quoted`() = runTest {
         val stored = buildJsonObject {
             put(CloudSecrets.ACCESS_KEY_ID, "AKIAFAKEFAKEFAKEFAKE")
             put(CloudSecrets.SECRET_ACCESS_KEY, "fakeSecretAccessKey0123456789")
-            put(CloudSecrets.SESSION_TOKEN, token.joinToString("\n"))
+            put(CloudSecrets.SESSION_TOKEN, "IQoJfakeSession\u200bHalf0123")
         }.toString()
         val cases = listOf(
-            Triple(bedrock, key.joinToString("\n"), key),
-            Triple(bedrock, stored, token),
-            Triple(vertex, "ya29.fakeFirstHalfOfTheToken\r\nfakeSecondHalf0123", listOf("ya29.fakeFirstHalfOfTheToken", "fakeSecondHalf0123")),
             Triple(bedrock, "ABSKfake\u00e9key0123456789", listOf("ABSKfake\u00e9key0123456789")),
+            Triple(bedrock, stored, listOf("IQoJfakeSession\u200bHalf0123", "IQoJfakeSession")),
+            Triple(vertex, "ya29.fake\u200btoken0123", listOf("ya29.fake\u200btoken0123")),
         )
         for ((config, secret, parts) in cases) {
             val engine = RecordingEngine(body = done)

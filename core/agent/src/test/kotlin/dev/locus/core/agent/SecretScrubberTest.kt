@@ -137,4 +137,25 @@ class SecretScrubberTest {
         )
         for (text in texts) assertEquals(text, scrubber.scrub(text))
     }
+
+    @Test
+    fun `a 40-character secret access key needs no digit, a session token still does`() {
+        // Built from pieces so a secret scanner doesn't flag the test file.
+        val noDigit = "wJalrXUtnFEMI/K+MDEN" + "G/bPxRfiCYFAKEFAKEKE"
+        assertEquals(40, noDigit.length)
+        assertRemoved(
+            listOf(
+                "aws_secret_access_key = $noDigit" to noDigit,
+                "{\"secretAccessKey\":\"$noDigit\"}" to noDigit,
+                "AWS_SECRET_ACCESS_KEY=$noDigit" to noDigit,
+            ),
+        )
+        val left = listOf(
+            "aws_secret_access_key = ${noDigit.dropLast(1)}",
+            "aws_secret_access_key = ${noDigit}X",
+            "aws_session_token = $noDigit",
+            "secretAccessKey = credentials.secretAccessKey",
+        )
+        for (text in left) assertEquals(text, scrubber.scrub(text))
+    }
 }
