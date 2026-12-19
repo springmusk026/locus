@@ -244,9 +244,9 @@ fun taskBudget(states: Map<String, RunState>): TaskBudgetFigures? {
     }
 }
 
-/** The most recently run scheduled task, or null before any task has run. */
+/** The most recently run scheduled task, or null before any task has run. A task whose last run had no news is skipped, so it doesn't push a real result out. */
 fun latestTaskRun(tasks: List<ScheduledTask>): LatestTaskRun? =
-    tasks.filter { it.lastRunAt != null }.maxByOrNull { it.lastRunAt!! }
+    tasks.filter { it.lastRunAt != null && !it.lastNoNews }.maxByOrNull { it.lastRunAt!! }
         ?.let { LatestTaskRun(it.title, it.lastSummary, it.lastOutcome, it.lastRunAt!!) }
 
 /**

@@ -27,6 +27,7 @@
     <string name="tasks_row_switch_event">Executar “%1$s” quando chegarem seus eventos</string>
     <string name="tasks_row_switch_schedule">Executar “%1$s” no horário programado</string>
     <string name="tasks_row_last_result">Último resultado</string>
+    <string name="tasks_row_no_news">Sem novidades</string>
     <string name="tasks_row_no_time">Sem horário fixo: cada execução é contada a partir da anterior, então o horário vai mudando. Escolha um horário do dia em Editar.</string>
     <string name="tasks_row_action_open_last_run">Abrir última execução</string>
     <string name="tasks_row_action_history">Histórico</string>
@@ -74,6 +75,14 @@
         <item quantity="other">Mantém os últimos %1$d chats de execução. Chats em que você responde são mantidos.</item>
     </plurals>
     <string name="tasks_sheet_keep_runs_note_all">Mantém todos os chats de execução.</string>
+    <string name="tasks_sheet_notify">Notificar</string>
+    <string name="tasks_sheet_notify_always">Sempre</string>
+    <string name="tasks_sheet_notify_always_note">Após cada execução.</string>
+    <string name="tasks_sheet_notify_news">Quando houver novidades</string>
+    <string name="tasks_sheet_notify_news_note">Somente quando a execução encontrou algo que valha te avisar.</string>
+    <string name="tasks_sheet_notify_problems">Somente propostas e falhas</string>
+    <string name="tasks_sheet_notify_problems_note">Os resultados ficam esperando em Tarefas.</string>
+    <string name="tasks_sheet_notify_note">Propostas, aprovações e falhas sempre notificam. As execuções silenciosas continuam aparecendo em Tarefas.</string>
     <string name="tasks_trigger_source_calendar">Agenda</string>
     <string name="tasks_trigger_source_mail">E-mail</string>
     <string name="tasks_trigger_source_app">App</string>
@@ -294,6 +303,7 @@
     <string name="tasks_status_last_failed_at">%1$s · última execução com falha %2$s</string>
     <string name="tasks_status_last_stopped_at">%1$s · última execução interrompida %2$s</string>
     <string name="tasks_status_ran">%1$s · executada %2$s</string>
+    <string name="tasks_status_no_news">%1$s · sem novidades %2$s</string>
     <string name="tasks_status_not_run">%1$s · ainda não executada</string>
     <string name="tasks_schedule_at">%1$s às %2$s</string>
     <string name="tasks_status_waiting">%1$s · aguardando um evento</string>

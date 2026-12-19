@@ -386,6 +386,7 @@ internal fun taskStatusLine(task: ScheduledTask, at: String? = null, now: (Long)
             if (at != null) UiText.Res(R.string.tasks_status_last_failed_at, schedule, at) else UiText.Res(R.string.tasks_status_last_failed, schedule)
         task.lastOutcome == TaskRunOutcome.STOPPED ->
             if (at != null) UiText.Res(R.string.tasks_status_last_stopped_at, schedule, at) else UiText.Res(R.string.tasks_status_last_stopped, schedule)
+        at != null && task.lastNoNews -> UiText.Res(R.string.tasks_status_no_news, schedule, at)
         at != null -> UiText.Res(R.string.tasks_status_ran, schedule, at)
         else -> UiText.Res(R.string.tasks_status_not_run, schedule)
     }
@@ -484,7 +485,7 @@ private fun TaskRow(
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
                         Text(
-                            problem?.asString() ?: stringResource(R.string.tasks_row_last_result),
+                            problem?.asString() ?: stringResource(if (task.lastNoNews) R.string.tasks_row_no_news else R.string.tasks_row_last_result),
                             style = LocusType.chip,
                             color = if (problem != null) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -607,6 +608,7 @@ internal fun TaskSheet(initial: TaskDraft, editing: String?, viewModel: TasksVie
         }
         Text(stringResource(R.string.tasks_sheet_only_run), style = LocusType.cardTitle)
         CardGroup { ConditionSwitches(draft.conditions) { update(current().copy(conditions = it)) } }
+        NotifyChoice(draft.notify, onChange = { update(current().copy(notify = it)) })
         KeepRunsChoice(draft.keepRuns, onChange = { update(current().copy(keepRuns = it)) })
     }
     if (pickingStart) {

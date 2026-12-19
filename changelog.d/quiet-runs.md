@@ -1,0 +1,2 @@
+### Added
+- **Quiet runs.** Each scheduled or event-triggered task has a Notify setting on its sheet: Always, When there's news, or Only proposals and failures. New tasks start on When there's news, where the run ends its summary with a NO_NEWS line when it found nothing, and Locus records that run without a notification or a reach-me message. Existing tasks stay on Always. Proposals, approvals and failures always notify. A quiet run still shows in Tasks as "No news" and isn't counted as unread in Needs you.
