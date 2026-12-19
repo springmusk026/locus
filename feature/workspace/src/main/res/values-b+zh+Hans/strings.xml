@@ -432,4 +432,42 @@
     <!-- A terminal tab's name when its shell set none (TerminalTab.label is the English) -->
     <string name="workspace_terminal_tab_shell">Shell %1$d</string>
     <string name="workspace_terminal_fix_what">我在终端里运行的一条命令（输出见下）</string>
+    <string name="workspace_linux_metered_title">你正在使用按流量计费的网络</string>
+    <string name="workspace_linux_metered_continue">继续</string>
+    <string name="workspace_linux_metered_update_only">更新会通过此网络下载 Alpine Linux（约 %1$d MB），可能产生流量费用。</string>
+    <string name="workspace_linux_metered_reinstall_only">重新安装会通过此网络下载 Alpine Linux（约 %1$d MB），可能产生流量费用。</string>
+    <string name="workspace_linux_report_try_again">重试</string>
+    <plurals name="workspace_linux_report_try_again_description">
+        <item quantity="other">重新安装 %1$d 个失败的软件包</item>
+    </plurals>
+    <plurals name="workspace_packages_missing_title">
+        <item quantity="other">缺失（%1$d）</item>
+    </plurals>
+    <string name="workspace_packages_missing_note">属于你但现在未安装：可能是更新后，或 apk add 中途停止。</string>
+    <string name="workspace_packages_reinstall_all">全部重新安装</string>
+    <string name="workspace_packages_reinstall">重新安装</string>
+    <string name="workspace_packages_reinstall_description">重新安装 %1$s</string>
+    <string name="workspace_packages_missing_installing">正在安装…</string>
+    <string name="workspace_packages_missing_installing_description">正在安装 %1$s</string>
+    <string name="workspace_packages_missing_not_installed">未安装</string>
+    <string name="workspace_packages_missing_removed">Alpine %1$s 中没有：已改名或移除</string>
+    <string name="workspace_packages_missing_timed_out">耗时过长</string>
+    <string name="workspace_packages_missing_failed">无法安装</string>
+    <string name="workspace_packages_missing_offline_title">无法重新安装</string>
+    <string name="workspace_packages_missing_offline">%1$s 请检查网络连接后重试。</string>
+    <string name="workspace_linux_metered_put_back">重新安装%1$s会通过此网络下载，可能产生流量费用。</string>
+    <string name="workspace_linux_metered_put_back_unknown">重新安装你的软件包会通过此网络下载，可能产生流量费用。</string>
+    <string name="workspace_linux_metered_update_with">更新会通过此网络下载 Alpine Linux（约 %1$d MB），并重新安装%2$s，可能产生流量费用。</string>
+    <string name="workspace_linux_metered_reinstall_with">重新安装会通过此网络下载 Alpine Linux（约 %1$d MB），并重新安装%2$s，可能产生流量费用。</string>
+    <string name="workspace_linux_metered_and">%1$s和%2$s</string>
+    <string name="workspace_linux_working_packages">正在安装软件包</string>
+    <string name="workspace_linux_report_locked">%1$s（apk 正忙，请重试）</string>
+    <string name="workspace_packages_missing_locked">apk 正在执行另一个命令</string>
+    <string name="workspace_packages_busy_note">另一个 apk 命令正在运行。请等它完成。</string>
+    <plurals name="workspace_linux_metered_count_packages">
+        <item quantity="other"> %1$d 个软件包</item>
+    </plurals>
+    <plurals name="workspace_linux_metered_count_agents">
+        <item quantity="other"> %1$d 个编程代理</item>
+    </plurals>
 </resources>

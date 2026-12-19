@@ -41,6 +41,10 @@
         <item quantity="one">%1$d of %2$d couldn\'t be installed. See below; you can retry.</item>
         <item quantity="other">%1$d of %2$d couldn\'t be installed. See below; you can retry.</item>
     </plurals>
+    <plurals name="data_linux_packages_again_failed">
+        <item quantity="one">%1$d of %2$d packages couldn\'t be installed again. Packages says why; you can retry.</item>
+        <item quantity="other">%1$d of %2$d packages couldn\'t be installed again. Packages says why; you can retry.</item>
+    </plurals>
     <string name="data_linux_with_output" translatable="false">%1$s\n%2$s</string>
     <string name="data_linux_estimate_under_a_minute">About %1$d MB to download, %2$d MB on the phone. Usually under a minute on Wi-Fi.</string>
     <plurals name="data_linux_estimate_minutes">
@@ -393,4 +397,11 @@
     <string name="data_auto_backup_password_needed">No backup password is saved. Enter it in Settings → Backup &amp; restore.</string>
     <string name="data_auto_backup_failed_text">The last automatic backup couldn\'t be written.</string>
     <string name="data_auto_backup_key_unavailable">The phone\'s key store wasn\'t ready, so the automatic backup didn\'t run. Locus tries again at the next backup.</string>
+    <string name="data_notif_packages_done">Packages installed again</string>
+    <plurals name="data_notif_packages_failed">
+        <item quantity="one">%1$d package couldn\'t be installed</item>
+        <item quantity="other">%1$d packages couldn\'t be installed</item>
+    </plurals>
+    <string name="data_linux_packages_cancelled">Stopped. Packages already installed again stay installed.</string>
+    <string name="data_linux_apk_locked">apk is busy with another command. Try again when it\'s done.</string>
 </resources>

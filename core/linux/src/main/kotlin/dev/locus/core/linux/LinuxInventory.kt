@@ -16,6 +16,11 @@ object LinuxInventory {
         val arch: String = "",
         /** Named in `/etc/apk/world`: the user (or the agent) asked for it, rather than it coming as a dependency. */
         val explicit: Boolean = false,
+        /**
+         * What it provides besides its name (apk's `p:` line, names only): `pkgconfig` for pkgconf,
+         * `cmd:rg` for ripgrep. A world entry can name a package by one of these.
+         */
+        val provides: List<String> = emptyList(),
     ) {
         /**
          * In world, but not one of the packages Alpine's own image puts there ([BASE_SYSTEM]): what the
@@ -48,33 +53,51 @@ object LinuxInventory {
      */
     fun parseInstalledDb(text: String, world: Set<String> = emptySet()): List<Package> {
         val out = ArrayList<Package>()
-        var name: String? = null
-        var version: String? = null
-        var description = ""
-        var size = 0L
-        var arch = ""
+        var record = DbRecord()
         fun flush() {
-            val n = name
-            val v = version
-            if (n != null && v != null) out += Package(n, v, description, size, arch, explicit = n in world)
-            name = null; version = null; description = ""; size = 0L; arch = ""
+            record.toPackage(world)?.let(out::add)
+            record = DbRecord()
         }
         text.lineSequence().forEach { raw ->
             val line = raw.trimEnd('\r')
-            if (line.isBlank()) { flush(); return@forEach }
-            if (line.length < 2 || line[1] != ':') return@forEach
-            val value = line.substring(2)
-            when (line[0]) {
-                'P' -> name = value
-                'V' -> version = value
-                'T' -> description = value
-                'I' -> size = value.toLongOrNull() ?: 0L
-                'A' -> arch = value
+            when {
+                line.isBlank() -> flush()
+                line.length >= 2 && line[1] == ':' -> record.read(line[0], line.substring(2))
             }
         }
         flush()
         return out.sortedBy { it.name }
     }
+
+    /** One record of apk's installed database while it's read; only the fields shown are kept. */
+    private class DbRecord {
+        var name: String? = null
+        var version: String? = null
+        var description = ""
+        var size = 0L
+        var arch = ""
+        var provides = emptyList<String>()
+
+        fun read(field: Char, value: String) {
+            when (field) {
+                'P' -> name = value
+                'V' -> version = value
+                'T' -> description = value
+                'I' -> size = value.toLongOrNull() ?: 0L
+                'A' -> arch = value
+                'p' -> provides = parseProvides(value)
+            }
+        }
+
+        fun toPackage(world: Set<String>): Package? {
+            val n = name
+            val v = version
+            return if (n != null && v != null) Package(n, v, description, size, arch, explicit = n in world, provides = provides) else null
+        }
+    }
+
+    /** apk's `p:` value, `so:libz.so.1=1.3.1 pc:zlib=1.3.1 cmd:rg`: the names, without their versions. */
+    fun parseProvides(value: String): List<String> = value.split(' ').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
 
     /**
      * Names in `/etc/apk/world`, one dependency per line or space separated, with any version

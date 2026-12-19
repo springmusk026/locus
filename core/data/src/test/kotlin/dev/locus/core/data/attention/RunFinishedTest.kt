@@ -4,7 +4,9 @@ import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalProblem
 import dev.locus.core.data.linux.LinuxOperation
+import dev.locus.core.data.R
 import dev.locus.core.data.linux.LinuxSetupState
+import dev.locus.core.data.linux.PackageReinstallRun
 import dev.locus.core.linux.EngineText
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.gguf.GgufDownload
@@ -61,6 +63,19 @@ class RunFinishedTest {
         assertEquals(RunEnd.DONE, linuxEnd(installing, LinuxSetupState()))
         assertEquals(RunEnd.FAILED, linuxEnd(installing, LinuxSetupState(error = EngineText.Plain("No space"))))
         assertNull(linuxEnd(installing, LinuxSetupState(cancelled = true)))
+
+        // Putting packages back: one that didn't come back fails the run, though the card shows no error for it.
+        val packages = LinuxSetupState(running = true, operation = LinuxOperation.Packages)
+        val partial = LinuxSetupState(operation = LinuxOperation.Packages, reinstall = PackageReinstallRun(listOf("a", "b"), running = false, done = setOf("a"), failed = mapOf("b" to "missing")))
+        assertEquals(RunEnd.FAILED, linuxEnd(packages, partial))
+        assertEquals(EngineText.Plural(R.plurals.data_notif_packages_failed, 1, 1), linuxEndTitle(LinuxOperation.Packages, partial, RunEnd.FAILED))
+        val offline = LinuxSetupState(operation = LinuxOperation.Packages, error = EngineText.Plain("offline"), reinstall = PackageReinstallRun(listOf("a", "b"), running = false))
+        assertEquals(EngineText.Plural(R.plurals.data_notif_packages_failed, 2, 2), linuxEndTitle(LinuxOperation.Packages, offline, linuxEnd(packages, offline)!!))
+        val back = LinuxSetupState(operation = LinuxOperation.Packages, reinstall = PackageReinstallRun(listOf("a"), running = false, done = setOf("a")))
+        assertEquals(RunEnd.DONE, linuxEnd(packages, back))
+        assertEquals(EngineText.Res(R.string.data_notif_packages_done), linuxEndTitle(LinuxOperation.Packages, back, RunEnd.DONE))
+        assertNull(linuxEnd(packages, back.copy(cancelled = true)))
+        assertEquals(EngineText.Res(R.string.data_notif_linux_done, ""), linuxEndTitle(LinuxOperation.Install, LinuxSetupState(), RunEnd.DONE))
 
         val models = modelEnds(
             mapOf("a" to ModelState.Downloading(1, 2), "b" to ModelState.Verifying, "c" to ModelState.Ready, "d" to ModelState.Downloading(1, 2)),

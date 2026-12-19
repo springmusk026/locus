@@ -9,6 +9,11 @@ import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.LinuxSetup
 import dev.locus.core.data.linux.LinuxUpdatePreview
 import dev.locus.core.data.linux.LinuxUpdateReport
+import dev.locus.core.data.linux.MeteredDownload
+import dev.locus.core.data.linux.MeteredGate
+import dev.locus.core.data.linux.PackageReinstallRun
+import dev.locus.core.data.linux.LinuxOperation
+import dev.locus.core.data.network.NetworkMetering
 import dev.locus.core.data.linux.PackageState
 import dev.locus.core.data.linux.linuxPanel
 import dev.locus.core.linux.EngineText
@@ -47,6 +52,8 @@ data class LinuxUiState(
     val update: LinuxUpdateReport? = null,
     /** The sheet that says what an update or reinstall keeps and puts back, while it's open. */
     val updateSheet: UpdateSheet? = null,
+    /** The last package reinstall when it was the last operation, so its error's "Fix with …" names the packages. */
+    val packagesRun: PackageReinstallRun? = null,
 )
 
 /**
@@ -68,12 +75,20 @@ class LinuxViewModel(
     settings: dev.locus.core.data.repository.SettingsRepository,
     /** Where the services are read (Dispatchers.IO in the app); a test passes its graph's dispatcher. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Whether the network costs per byte, asked before packages are downloaded again. */
+    metering: NetworkMetering = NetworkMetering.Unmetered,
     /** Closes every terminal tab, before Linux is removed or reinstalled from under them. */
     private val closeTerminals: () -> Unit,
 ) : ViewModel() {
 
-    @Inject constructor(setup: LinuxSetup, linux: LinuxEnvironment, settings: dev.locus.core.data.repository.SettingsRepository, terminals: TerminalSessions, @IoDispatcher io: CoroutineDispatcher) :
-        this(setup, linux, settings, io, { terminals.closeAll() })
+    @Inject constructor(
+        setup: LinuxSetup,
+        linux: LinuxEnvironment,
+        settings: dev.locus.core.data.repository.SettingsRepository,
+        terminals: TerminalSessions,
+        @IoDispatcher io: CoroutineDispatcher,
+        metering: NetworkMetering,
+    ) : this(setup, linux, settings, io, metering, { terminals.closeAll() })
 
     /** The Linux install notice: every download of Linux asks through it first (docs/design/linux-setup.md, "Consent"). */
     val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
@@ -81,8 +96,11 @@ class LinuxViewModel(
     private val selected = MutableStateFlow(DEFAULT_PACKAGES)
     private val facts = MutableStateFlow(versionFacts(LinuxFacts()))
 
+    /** On a metered connection, the question before an update, reinstall or Finish downloads packages again. */
+    val metered = MeteredGate(metering)
+
     /** The update and reinstall sheet and the report's actions. */
-    val updates = LinuxUpdateControl(setup, consent, viewModelScope, io)
+    val updates = LinuxUpdateControl(setup, consent, metered, viewModelScope, io)
 
     /** The installed release, and the newer one this build brings, if any. */
     private fun versionFacts(f: LinuxFacts) = f.copy(version = linux.installedVersion ?: linux.version, updateTo = linux.version.takeIf { linux.updateAvailable })
@@ -109,6 +127,7 @@ class LinuxViewModel(
             message = run.message,
             update = run.update,
             updateSheet = open,
+            packagesRun = run.reinstall.takeIf { run.operation == LinuxOperation.Packages },
         )
     }.stateIn(
         viewModelScope,
@@ -156,11 +175,16 @@ class LinuxViewModel(
      * build brings a newer release). It downloads, so it asks through the install notice first.
      */
     fun reinstall() {
+        val sheet = updates.sheet.value
         updates.close()
         val packages = setup.state.value.installedPackages
-        consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
-            closeTerminals()
-            setup.install(packages, reinstall = true)
+        val kind = if (sheet?.update ?: linux.updateAvailable) MeteredDownload.Kind.Update else MeteredDownload.Kind.Reinstall
+        val preview = sheet?.preview
+        metered.run(MeteredDownload(kind, preview?.packages?.size ?: packages.sumOf { it.apk.size }, preview?.agents?.size ?: 0)) {
+            consent.run(dev.locus.core.data.linux.InstallEstimate.of(packages)) {
+                closeTerminals()
+                setup.install(packages, reinstall = true)
+            }
         }
     }
 
