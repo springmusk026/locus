@@ -103,7 +103,7 @@ class TaskDraftCardTest {
         TaskDraftLinks.clear()
         var opened = 0
         val dismissed = mutableListOf<String>()
-        val actions = taskDraftActions("c1", emptyMap(), dismiss = { dismissed += it }, openTasks = { opened++ })
+        val actions = taskDraftActions("c1", emptyMap(), null, dismiss = { dismissed += it }, openTasks = { opened++ })
         val card = ChatItem.TaskDraft("a1:t1:task", "a1:t1", TaskProposal("Weekly review", "Summarise my week.", ScheduleIntervals.WEEKLY.minutes, 450))
 
         actions.review!!(card)
@@ -119,6 +119,10 @@ class TaskDraftCardTest {
         assertNull(TaskDraftLinks.take(), "Dismiss leaves nothing for Tasks")
         // Where Tasks can't be opened, nothing is offered.
         assertTrue(TaskDraftActions().review == null && TaskDraftActions().repeat == null && TaskDraftActions().openTasks == null)
+        val none = taskDraftActions("c1", mapOf("a1:t1" to TaskDraftMark.Dismissed), setOf("t"), dismiss = { dismissed += it }, openTasks = null)
+        assertTrue(none.review == null && none.repeat == null && none.openTasks == null, "no Tasks link: only the states")
+        assertEquals(TaskDraftState.Dismissed, none.stateOf(card))
+        assertEquals(listOf("a1:t1"), dismissed, "and nothing more was dismissed")
     }
 
     @Test

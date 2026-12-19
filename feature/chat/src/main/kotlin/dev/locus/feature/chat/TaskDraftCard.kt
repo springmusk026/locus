@@ -86,29 +86,33 @@ internal val LocalTaskDrafts = compositionLocalOf { TaskDraftActions() }
 
 /**
  * [TaskDraftActions] for [conversationId]: Review and Repeat leave the task's fields for Tasks ([TaskDraftLinks],
- * taken once when it opens) and then open it with [openTasks]. Nothing is created until the sheet's Save.
+ * taken once when it opens) and then open it with [openTasks]. Nothing is created until the sheet's Save. With no
+ * [openTasks] (an imported archive, a screen with no Tasks link) there is nothing to do: only the cards' states.
  */
 internal fun taskDraftActions(
     conversationId: String,
     marks: Map<String, TaskDraftMark>,
     taskIds: Set<String>?,
     dismiss: (String) -> Unit,
-    openTasks: () -> Unit,
-) = TaskDraftActions(
-    marks = marks,
-    taskIds = taskIds,
-    review = { item ->
-        val p = item.proposal
-        TaskDraftLinks.open(TaskPrefill(p.name, p.prompt, p.intervalMinutes, p.timeOfDay, TaskOrigin(conversationId, item.callId)))
-        openTasks()
-    },
-    dismiss = { item -> dismiss(item.callId) },
-    openTasks = openTasks,
-    repeat = { text ->
-        TaskDraftLinks.open(TaskPrefill("", text, origin = TaskOrigin(conversationId)))
-        openTasks()
-    },
-)
+    openTasks: (() -> Unit)?,
+): TaskDraftActions {
+    val open = openTasks ?: return TaskDraftActions(marks = marks, taskIds = taskIds)
+    return TaskDraftActions(
+        marks = marks,
+        taskIds = taskIds,
+        review = { item ->
+            val p = item.proposal
+            TaskDraftLinks.open(TaskPrefill(p.name, p.prompt, p.intervalMinutes, p.timeOfDay, TaskOrigin(conversationId, item.callId)))
+            open()
+        },
+        dismiss = { item -> dismiss(item.callId) },
+        openTasks = open,
+        repeat = { text ->
+            TaskDraftLinks.open(TaskPrefill("", text, origin = TaskOrigin(conversationId)))
+            open()
+        },
+    )
+}
 
 /**
  * The card under a turn that proposed a scheduled task (task_draft): its name, schedule and the start of its

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -22,7 +23,7 @@ internal class UserMessageActions(
  * something Robolectric finishes drawing.
  */
 @Composable
-internal fun UserMessageMenuItems(
+internal fun ColumnScope.UserMessageMenuItems(
     archive: Boolean,
     branchEnabled: Boolean,
     actions: UserMessageActions,

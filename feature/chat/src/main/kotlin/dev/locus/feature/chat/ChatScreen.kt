@@ -285,8 +285,7 @@ fun ChatRoute(
     // Only in a chat that can open Tasks, and never in an imported archive: its cards and messages are read-only there.
     val archived = state.importedFrom != null
     val taskDrafts = remember(viewModel, taskDraftMarks, taskDraftTaskIds, onOpenTasks, conversationId, archived) {
-        onOpenTasks?.takeIf { !archived }?.let { open -> taskDraftActions(conversationId, taskDraftMarks, taskDraftTaskIds, viewModel::dismissTaskDraft, open) }
-            ?: TaskDraftActions(marks = taskDraftMarks, taskIds = taskDraftTaskIds)
+        taskDraftActions(conversationId, taskDraftMarks, taskDraftTaskIds, viewModel::dismissTaskDraft, onOpenTasks.takeUnless { archived })
     }
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
