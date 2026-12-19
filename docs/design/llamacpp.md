@@ -55,7 +55,7 @@ with NDK r29 (`29.0.14206865`, the NDK proot and the terminal use):
   load at run time.
 - **`GGML_CPU_ALL_VARIANTS=ON`**: for Android arm64, ggml builds `armv8.0`, `armv8.2` (+dotprod,
   ±fp16), `armv8.6` (+i8mm), `armv9.0` (+SVE2) and `armv9.2` (+SME) variants
-  (`ggml/src/CMakeLists.txt`). `ggml_backend_load_all_from_path(nativeLibraryDir)` loads the best
+  (`ggml/src/CMakeLists.txt`); the script drops one duplicate ([CPU variants](#cpu-variants)). `ggml_backend_load_all_from_path(nativeLibraryDir)` loads the best
   one the CPU supports, so a 2018 Cortex-A53 phone and a 2026 phone with SME2 both get their fastest
   kernels. x86_64 (emulators, Chromebooks) gets one SSE4.2 build instead: its 14
   variants would add 20 MB for devices that barely run Locus. The APK already extracts native libraries (`useLegacyPackaging = true`, for proot), which
@@ -72,11 +72,39 @@ with NDK r29 (`29.0.14206865`, the NDK proot and the terminal use):
 | `liblocusllama.so` (bridge + llama.cpp `common`) | 2,258,736 |
 | `libllama.so` | 3,911,200 |
 | `libggml-base.so`, `libggml.so` | 829,720 |
-| `libggml-cpu-android_*.so` (7 variants) | 6,267,360 |
+| `libggml-cpu-android_*.so` (6 variants) | 5,361,192 |
 | `libc++_shared.so` (from the NDK) | 1,373,744 |
-| **Total** | **≈14.6 MB** uncompressed |
+| **Total** | **≈13.7 MB** uncompressed |
 
 APK impact is in [APK size](#apk-size) below.
+
+### CPU variants
+
+What each arm64 variant needs, from `ggml/src/CMakeLists.txt` and `ggml-cpu/arch/arm/cpu-feats.cpp`
+at `b12066`. At load ggml scores every `libggml-cpu-*.so` in the folder: a variant scores 0 when the
+CPU lacks one of its features, otherwise higher the more it uses, and the best one wins. The SoC
+examples are typical, not measured.
+
+| Variant | Needs | Typical CPUs | Shipped |
+|---|---|---|---|
+| `android_armv8.0_1` | nothing (the fallback) | Cortex-A53/A73 phones | yes |
+| `android_armv8.2_1` | dotprod | dotprod without fp16 vector arithmetic | yes |
+| `android_armv8.2_2` | dotprod, fp16 | Cortex-A55/A76/A78 | yes |
+| `android_armv8.6_1` | + i8mm | i8mm without SVE exposed | yes |
+| `android_armv9.0_1` | + SVE2 | Armv9 cores with SVE2 | yes |
+| `android_armv9.2_1` | + SVE, SME (no SVE2 check) | none: see below | **no** |
+| `android_armv9.2_2` | + SVE, SVE2, SME | Armv9.2 cores with SME | yes |
+
+`android_armv9.2_1` is dropped by `tools/build-llama.sh` (since 2026-12-19). The SME variants are
+compiled with `-march=armv9.2-a`, which turns on SVE2, so it compiles to the same code as
+`android_armv9.0_1`: the two files differ in 38 bytes (the name and the score check). Its score check
+asks for SVE and SME but not SVE2, so the only CPU that would pick it over `android_armv9.0_1` or
+`android_armv9.2_2` has SME and SVE without SVE2, and there it could run SVE2 instructions. Without
+it, such a CPU gets `android_armv8.6_1`. It saved 373,763 bytes of APK (906,168 installed).
+
+The others stay: each is the best fit for a real class of CPUs and the only one with its exact
+feature set, and none duplicates another (each pair differs in over 400 KB). Dropping one would only
+move its CPUs to a slower variant to save about 0.36 MB each.
 
 ### arm64 CPU features and GPU offload
 
@@ -206,7 +234,7 @@ undated, single-thread only), and the KV cache and quant choice already shipped 
 One `assembleDebug` arm64-v8a APK built from this branch, compared with `main`:
 see the PR description for the measured numbers. Native libraries are stored compressed, because
 `useLegacyPackaging = true` extracts them at install. So the download grows by the compressed size,
-and the installed size by the uncompressed ≈14.6 MB. The x86_64 libraries total ≈9.9 MB.
+and the installed size by the uncompressed ≈13.7 MB. `tools/apk_size.py <apk>` prints the breakdown. The x86_64 libraries total ≈9.9 MB.
 
 ### Reproducible and from source on F-Droid
 

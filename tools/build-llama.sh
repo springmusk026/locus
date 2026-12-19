@@ -149,7 +149,8 @@ export GIT_CEILING_DIRECTORIES="$BUILD_DIR"
 FLAGS="-ffile-prefix-map=$ROOT=. -ffile-prefix-map=$NDK=ndk"
 LDFLAGS="-Wl,--build-id=none -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
-# arm64: every Android CPU level ggml knows (armv8.0 to armv9.2 with SME), picked at run time. x86_64
+# arm64: the Android CPU levels ggml knows (armv8.0 to armv9.2 with SME), picked at run time, less one
+# duplicate removed in build_abi. x86_64
 # runs on emulators and Chromebooks: one SSE4.2 build, since its 14 variants would add 20 MB for them.
 cpu_flags() {
     case "$1" in
@@ -184,6 +185,12 @@ build_abi() {
 
     rm -f "$out"/lib*.so
     find "$dir" -name 'lib*.so' -type f | while read -r lib; do cp "$lib" "$out/"; done
+    # android_armv9.2_1 (SVE + SME) is built with -march=armv9.2-a, which turns on SVE2, so it compiles to
+    # the same code as android_armv9.0_1 (SVE2): the two files differ in 38 bytes, the name and the score
+    # check. It only checks for SVE and SME, so the one CPU it would be picked for (SME and SVE, no SVE2)
+    # could hit SVE2 instructions; without it that CPU gets android_armv8.6_1. About 0.9 MB uncompressed
+    # (docs/design/llamacpp.md, "CPU variants").
+    rm -f "$out/libggml-cpu-android_armv9.2_1.so"
     local triple
     case "$abi" in arm64-v8a) triple=aarch64-linux-android ;; x86_64) triple=x86_64-linux-android ;; *) echo "unsupported ABI $abi" >&2; exit 1 ;; esac
     cp "$TOOLCHAIN/sysroot/usr/lib/$triple/libc++_shared.so" "$out/"
