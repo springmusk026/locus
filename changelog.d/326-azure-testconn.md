@@ -1,3 +1,0 @@
-### Added
-- **Azure OpenAI.** A new "Azure OpenAI" preset uses your resource's v1 API: enter the resource name (or endpoint) and the deployment name, and the key is sent the way Azure expects. Pasting an older deployment URL from the Azure portal fills in both fields. Agent-drafted providers accept Azure addresses too. Checked against Microsoft's documented request format, not yet against a live resource. (#326)
-- **Test connection.** Each saved provider's settings have a Test connection button that sends one small request with your saved key and says, check by check, whether the address and key work, the reply streams, token usage is reported and the model calls tools, with a plain reason for each problem. (#326)

@@ -1,2 +1,0 @@
-### Fixed
-- **Long coding-agent chats stay small.** A chat's stored transcript is capped at 1 MB: very long texts keep their start and end, and past the cap the oldest items are shortened first. The newest items and every message you sent stay. A shortened item says so, and Share full text hands over its full text, kept on the phone until the chat is deleted. A chat saved larger before this opens as usual and is stored small from then on.

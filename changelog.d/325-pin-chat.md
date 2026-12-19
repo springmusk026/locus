@@ -1,2 +1,0 @@
-### Added
-- **Add a chat to the home screen.** A chat's menu on home and All chats, and a coding agent's chat's menu, has Add to home screen; the launcher's own dialog confirms. The shortcut opens the chat through the app lock and the chat's lock. A locked chat, and every chat while Lock Locus is on, is labelled "Locus chat" on the home screen, and an existing shortcut is renamed that way when its chat is locked; a deleted chat's shortcut is disabled. Where the launcher can't add shortcuts the entry is greyed with the reason. Not yet tried on a phone. (#325)

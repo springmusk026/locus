@@ -1,2 +1,0 @@
-### Security
-- **Saved keys and the backup password are never used with an unencrypted key.** When the Android Keystore couldn't make its key, the encryption library quietly kept the key for saved keys (or for the automatic-backup password) unencrypted in Locus's files. Locus now refuses that: saved keys or the backup password stay unavailable and are tried again later. A key an older version stored unencrypted is treated as lost, so Locus asks to reset saved keys and enter them again, or to enter the backup password again. Not yet tried on a phone.

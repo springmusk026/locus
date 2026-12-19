@@ -1,2 +1,0 @@
-### Changed
-- **Attachment thumbnails decode at the size they're drawn.** The composer's thumbnail and the pictures in a message, a tool's step or a saved page are decoded for the tile they fill, rather than at a fixed quarter of the original, so a large picture passed through unchanged (a GIF, a browser pick) no longer takes megabytes of memory for a small thumbnail, and a small picture or a tall screenshot is no longer blurred. (#562)

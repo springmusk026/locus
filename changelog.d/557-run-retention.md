@@ -1,2 +1,0 @@
-### Added
-- **Keep task run chats.** Each scheduled or event-triggered task now keeps only its newest run chats: Last 10, Last 50 (the default, also for existing tasks), Last 200 or All, on the task's sheet. Older run chats are deleted after each run and when Locus starts. A run chat you reply in, pin, rename or lock becomes a normal chat and is never deleted, and so is one waiting for you (an approval, a question or a proposal in Needs you). Existing run chats that still have the title the run gave them count as run chats; ones you renamed stay. (#557)
