@@ -12,9 +12,9 @@ import java.util.Locale
 
 /**
  * The composer's built-in `/` commands (docs/design/saved-prompts.md, "Built-in commands"), listed after
- * the saved prompts and `/btw`. The first three open what the chat already has (its changes, Rewind
- * here, Summarise); the last three put a fixed prompt in the box for the user to send or change. None
- * sends anything by itself, and none changes the tools or the prompt the chat started with.
+ * the saved prompts and `/btw`. The first four open what the chat already has (its changes, Rewind
+ * here, the context sheet, Summarise); the last three put a fixed prompt in the box for the user to send
+ * or change. None sends anything by itself, and none changes the tools or the prompt the chat started with.
  */
 internal enum class SlashCommand(val word: String, val aliases: List<String> = emptyList()) {
     /** Opens the chat's changes: every turn's changes card, newest first. */
@@ -22,6 +22,9 @@ internal enum class SlashCommand(val word: String, val aliases: List<String> = e
 
     /** Opens Rewind here's confirm sheet on the last message the user sent. */
     REWIND("rewind"),
+
+    /** Opens the context sheet: what filled the model's context in the last request, part by part. */
+    CONTEXT("context"),
 
     /** Summarises the conversation now, as + → Summarise does. */
     SUMMARISE("summarise", listOf("summarize", "compact")),
@@ -58,6 +61,8 @@ internal object SlashCommands {
     fun available(context: CommandContext): List<SlashCommand> = buildList {
         if (context.hasChanges) add(SlashCommand.DIFF)
         if (context.rewindTo != null) add(SlashCommand.REWIND)
+        // Every chat: before anything is sent it says so, and the header's meter is hidden until then.
+        add(SlashCommand.CONTEXT)
         if (context.canSummarise) add(SlashCommand.SUMMARISE)
         // Code review, tests and a project's instructions are about a project's folder: a chat outside
         // projects has the whole workspace, which is no one codebase.
@@ -92,6 +97,7 @@ internal fun SlashCommand.prompt(): Int? = when (this) {
 internal fun SlashCommand.description(): Int = when (this) {
     SlashCommand.DIFF -> R.string.chat_command_diff
     SlashCommand.REWIND -> R.string.chat_command_rewind
+    SlashCommand.CONTEXT -> R.string.chat_command_context
     SlashCommand.SUMMARISE -> R.string.chat_command_summarise
     SlashCommand.REVIEW -> R.string.chat_command_review
     SlashCommand.TEST -> R.string.chat_command_test
@@ -101,6 +107,7 @@ internal fun SlashCommand.description(): Int = when (this) {
 internal fun SlashCommand.icon(): ImageVector = when (this) {
     SlashCommand.DIFF -> LocusIcons.Code
     SlashCommand.REWIND -> LocusIcons.Restore
+    SlashCommand.CONTEXT -> LocusIcons.Gauge
     SlashCommand.SUMMARISE -> LocusIcons.Compact
     SlashCommand.REVIEW -> LocusIcons.Search
     SlashCommand.TEST -> LocusIcons.Play

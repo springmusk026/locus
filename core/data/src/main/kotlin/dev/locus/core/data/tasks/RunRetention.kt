@@ -74,8 +74,11 @@ class RunRetention @Inject constructor(
         return job
     }
 
-    /** Waits for the prunes [pruneSoon] started (tests). */
-    internal suspend fun settle() = pending.toList().joinAll()
+    /**
+     * Waits for the prunes [pruneSoon] started (tests). Snapshots with [ArrayList], which copies through the set's
+     * own toArray: Kotlin's toList reads the size, then calls first(), and throws if a prune finished in between.
+     */
+    internal suspend fun settle() = ArrayList(pending).joinAll()
 
     /** Applies task [taskId]'s retention; returns how many chats went. Nothing for a task that's gone. */
     suspend fun prune(taskId: String): Int = lock.withLock {

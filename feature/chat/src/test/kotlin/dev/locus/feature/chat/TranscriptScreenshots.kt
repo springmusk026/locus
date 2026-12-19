@@ -374,22 +374,22 @@ class TranscriptScreenshots : ScreenshotTest() {
 
     @Test
     fun tokensSheet() = snap("sheet-tokens", heightDp = 1000) {
-        PrivateComposable("dev.locus.feature.chat.ChatScreenKt", "TokensSheet", tokens, Fx.anthropic, true, {}, {}, {})
+        ContextSheet(tokens, Fx.anthropic, BreakdownState.NotKept, ContextSheetActions(onCompact = {}))
     }
 
     @Test
     fun tokensNearlyFull() = snap("sheet-tokens-nearly-full", heightDp = 900) {
-        PrivateComposable(
-            "dev.locus.feature.chat.ChatScreenKt", "TokensSheet",
-            ChatTokens(context = 176_000, window = 200_000, requests = 31, totalInput = 3_840_000, totalOutput = 61_200), Fx.router, true, {}, {}, {},
+        ContextSheet(
+            ChatTokens(context = 176_000, window = 200_000, requests = 31, totalInput = 3_840_000, totalOutput = 61_200), Fx.router,
+            BreakdownState.NotKept, ContextSheetActions(onCompact = {}),
         )
     }
 
     @Test
     fun tokensUnknownWindow() = snap("sheet-tokens-unknown-window", heightDp = 800) {
-        PrivateComposable(
-            "dev.locus.feature.chat.ChatScreenKt", "TokensSheet",
-            ChatTokens(context = 12_400, window = null, requests = 2, totalInput = 18_900, totalOutput = 1_100), Fx.router, false, {}, {}, {},
+        ContextSheet(
+            ChatTokens(context = 12_400, window = null, requests = 2, totalInput = 18_900, totalOutput = 1_100), Fx.router,
+            BreakdownState.NotKept, ContextSheetActions(),
         )
     }
 
