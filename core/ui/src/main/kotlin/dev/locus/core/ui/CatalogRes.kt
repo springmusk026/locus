@@ -283,6 +283,8 @@ internal object CatalogRes {
         "OpenAI" to R.string.ui_catalog_preset_openai_note,
         "Google Gemini" to R.string.ui_catalog_preset_gemini_note,
         dev.locus.core.model.ProviderPresets.AZURE to R.string.ui_catalog_preset_azure_note,
+        dev.locus.core.model.ProviderPresets.BEDROCK to R.string.ui_catalog_preset_bedrock_note,
+        dev.locus.core.model.ProviderPresets.VERTEX to R.string.ui_catalog_preset_vertex_note,
         "OpenRouter" to R.string.ui_catalog_preset_openrouter_note,
         "Groq" to R.string.ui_catalog_preset_groq_note,
         "Ollama (your network)" to R.string.ui_catalog_preset_ollama_note,

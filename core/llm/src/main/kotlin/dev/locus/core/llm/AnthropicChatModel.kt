@@ -1,11 +1,13 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
@@ -47,7 +49,14 @@ class AnthropicChatModel(
 
     override val format = ApiFormat.ANTHROPIC_MESSAGES
 
-    private val model = config.model.trim()
+    /** Claude on Amazon Bedrock or Google Vertex AI ([AnthropicCloud]), or null for Anthropic's API and other hosts. */
+    private val cloud = AnthropicCloud.parse(config.baseUrl)
+
+    /** The model id as the host takes it (`anthropic.claude-opus-5-5` on Bedrock, `claude-haiku-4-5@20251001` on Vertex). */
+    private val wireModel = config.model.trim()
+
+    /** The Claude API's id for [wireModel], which the capability tables below are keyed on. */
+    private val model = if (cloud != null) AnthropicCloud.canonicalModel(wireModel) else wireModel
     private val firstParty = config.baseUrl.trimEnd('/').equals(DEFAULT_BASE_URL, ignoreCase = true)
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
@@ -71,12 +80,13 @@ class AnthropicChatModel(
             val strictSent = !loose && StrictFallback.sent(body)
             var retryOldWay = false
             var retryLoose = false
-            http.preparePost("${config.baseUrl.trimEnd('/')}/v1/messages") {
-                header("x-api-key", apiKey)
-                header("anthropic-version", API_VERSION)
-                if (betas.isNotEmpty()) header("anthropic-beta", betas.joinToString(","))
+            val text = LlmJson.encodeToString(JsonObject.serializer(), body)
+            // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
+            val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray()) }
+            http.preparePost(cloud?.let { AnthropicCloudAuth.url(it, wireModel) } ?: "${config.baseUrl.trimEnd('/')}/v1/messages") {
+                messageHeaders(cloudHeaders, betas)
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), body))
+                setBody(text)
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 // Refused per-message effort (no beta here, a model without it): once more the old way, and
@@ -118,6 +128,13 @@ class AnthropicChatModel(
         }
     }
 
+    /** The key (or [cloudHeaders] on Bedrock and Vertex), the API version and the betas; Vertex takes the version in the body. */
+    private fun HttpRequestBuilder.messageHeaders(cloudHeaders: Map<String, String>?, betas: List<String>) {
+        if (cloudHeaders == null) header("x-api-key", apiKey) else cloudHeaders.forEach { (k, v) -> header(k, v) }
+        if (cloud !is AnthropicCloud.Vertex) header("anthropic-version", API_VERSION)
+        if (betas.isNotEmpty()) header("anthropic-beta", betas.joinToString(","))
+    }
+
     /**
      * This request's per-message effort plan, or null for the old request (top-level effort only): a model
      * the per-message effort page lists, on Anthropic's own API, not refused since the app started.
@@ -140,7 +157,8 @@ class AnthropicChatModel(
     }
 
     internal fun buildBody(request: ChatRequest, plan: MidChatEffort.Plan? = null): JsonObject = buildJsonObject {
-        put("model", model)
+        // Vertex names the model in the URL and takes the API version in the body.
+        if (cloud is AnthropicCloud.Vertex) put("anthropic_version", API_VERSION) else put("model", wireModel)
         put("max_tokens", config.maxOutputTokens)
         put("stream", true)
         // Prompt caching (see the companion's CACHE notes): one breakpoint ends the frozen prefix
@@ -403,10 +421,11 @@ class AnthropicChatModel(
 
     // Capability tables from the Claude API docs (bundled claude-api skill, cached 2026-10-06).
     // Unknown model IDs get the conservative request: no betas, no effort.
-    private fun supportsProgressUpdates() = PROGRESS_UPDATE_MODELS.any { model == it }
+    // Bedrock and Vertex get no beta features their pages don't list (thinking progress updates, server compaction).
+    private fun supportsProgressUpdates() = cloud == null && PROGRESS_UPDATE_MODELS.any { model == it }
     private fun supportsDefaultFallback() = DEFAULT_FALLBACK_MODELS.any { model == it }
     private fun supportsEffort() = EFFORT_MODEL_PREFIXES.any { model.startsWith(it) }
-    private fun supportsCompaction() = AnthropicCapabilities.compaction(model)
+    private fun supportsCompaction() = compactsOnServer(model, config.baseUrl)
 
     /** The task budget to send, or null: first-party API, a model the docs list, and at least the documented minimum. */
     internal fun taskBudgetFor(request: ChatRequest): Long? =
@@ -642,6 +661,12 @@ class AnthropicChatModel(
 
         /** Whether this model compacts long chats itself (server-side), so Locus needn't. */
         fun compactsOnServer(model: String) = AnthropicCapabilities.compaction(model)
+
+        /**
+         * The same for a provider at [baseUrl]: never on Bedrock or Vertex ([AnthropicCloud]), whose pages don't list
+         * server-side compaction, so the agent compacts on the phone there.
+         */
+        fun compactsOnServer(model: String, baseUrl: String) = AnthropicCloud.parse(baseUrl) == null && AnthropicCapabilities.compaction(model)
 
         /**
          * The server-side compaction `trigger` for [model], or null for the API's default (150,000): below

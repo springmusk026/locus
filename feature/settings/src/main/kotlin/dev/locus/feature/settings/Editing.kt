@@ -38,3 +38,11 @@ internal val EditingSaver = androidx.compose.runtime.saveable.listSaver<Editing?
         }
     },
 )
+
+/** A provider editor's cloud fields ([dev.locus.core.model.CloudForm]) across recreation; null for other providers. */
+internal val CloudFormSaver = androidx.compose.runtime.saveable.listSaver<dev.locus.core.model.CloudForm?, String>(
+    save = { f -> if (f == null) emptyList() else listOf(f.kind.name, f.region, f.project, f.location) },
+    restore = { v -> if (v.size < CLOUD_FORM_FIELDS) null else dev.locus.core.model.CloudForm(dev.locus.core.model.CloudKind.valueOf(v[0]), v[1], v[2], v[3]) },
+)
+
+private const val CLOUD_FORM_FIELDS = 4

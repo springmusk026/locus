@@ -152,6 +152,26 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `Bedrock and Vertex drafts save the cloud address, and only with valid fields and key`() {
+        val bedrock = ProviderDraft(ProviderPresets.all.single { it.name == ProviderPresets.BEDROCK }, key = "fake-bedrock-key")
+        assertEquals(dev.locus.core.model.CloudKind.BEDROCK, bedrock.cloudForm?.kind)
+        assertFalse(bedrock.canSave)
+        val typed = bedrock.withCloud(bedrock.cloudForm!!.copy(region = "us-west-2"))
+        assertTrue(typed.canSave)
+        assertEquals("https://bedrock-mantle.us-west-2.api.aws/anthropic", typed.config().baseUrl)
+        assertEquals("anthropic.claude-opus-5-5", typed.config().model)
+        assertFalse(typed.withCloud(typed.cloudForm!!.copy(region = "oregon")).canSave)
+
+        val vertex = ProviderDraft(ProviderPresets.all.single { it.name == ProviderPresets.VERTEX }, key = "fake-access-token")
+        val filled = vertex.withCloud(vertex.cloudForm!!.copy(project = "my-project"))
+        assertTrue(filled.canSave)
+        assertEquals(dev.locus.core.model.AnthropicCloud.Vertex("my-project", "global").baseUrl, filled.config().baseUrl)
+        // A paste that looks like a key file but isn't one can't be saved.
+        assertFalse(filled.copy(key = "{\"type\":\"authorized_user\"}").canSave)
+        assertNull(ProviderDraft(ProviderPresets.all.single { it.name == "Anthropic" }).cloudForm)
+    }
+
+    @Test
     fun `an Azure draft saves the v1 address and the deployment, and only once both are valid`() {
         val azure = ProviderDraft(ProviderPresets.all.single { it.name == ProviderPresets.AZURE }, key = "fake-key")
         assertTrue(azure.azure)
