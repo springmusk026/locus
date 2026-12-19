@@ -396,4 +396,7 @@
         <item quantity="other">%1$s (+%2$d more)</item>
     </plurals>
     <string name="tasks_reminder_number_field">%1$s … %2$s</string>
+    <string name="tasks_sheet_from_message">From your message in a chat. Pick how often and when it runs, then tap Create.</string>
+    <string name="tasks_sheet_from_agent_title">Drafted by the agent in a chat</string>
+    <string name="tasks_sheet_from_agent">Read what it should do before you create it: every run follows it as written. Nothing is saved until you tap Create.</string>
 </resources>

@@ -22,7 +22,7 @@
     <ID>TooManyFunctions:TasksViewModel.kt:TasksViewModel : ViewModel</ID>
     <ID>TooManyFunctions:TriggerUi.kt:dev.locus.feature.tasks.TriggerUi.kt</ID>
     <ID>ViewModelForwarding:TasksScreen.kt:TaskRow( item, viewModel, onEdit = { edit(item.task) }, onTest = { sheet = SheetTarget.Test(item.task.id) }, onHistory = { sheet = SheetTarget.History(item.task.id) }, onOpenChat = onOpenChat, )</ID>
-    <ID>ViewModelForwarding:TasksScreen.kt:TaskSheet( initial = target.draft ?: TaskDraft(conditions = defaults), editing = null, viewModel = viewModel, onDismiss = { sheet = null }, onSave = { viewModel.create(it); sheet = null }, )</ID>
+    <ID>ViewModelForwarding:TasksScreen.kt:TaskSheet( initial = target.draft ?: TaskDraft(conditions = defaults), editing = null, viewModel = viewModel, onDismiss = { sheet = null; origin = null }, onSave = { viewModel.create(it, origin); sheet = null; origin = null }, fromChat = origin, )</ID>
     <ID>ViewModelForwarding:TasksScreen.kt:TaskSheet( initial = target.draft, editing = target.title, viewModel = viewModel, onDismiss = { sheet = null }, onSave = { viewModel.update(target.taskId, it); sheet = null }, )</ID>
     <ID>ViewModelForwarding:TasksScreen.kt:TasksScreen(onBack, onOpenChat, viewModel, snackbarHost = { LocusFeedbackHost(feedbackState) })</ID>
   </CurrentIssues>

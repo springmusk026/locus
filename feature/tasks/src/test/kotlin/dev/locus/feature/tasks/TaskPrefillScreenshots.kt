@@ -1,0 +1,60 @@
+package dev.locus.feature.tasks
+
+import dev.locus.core.data.tasks.TaskOrigin
+import dev.locus.core.data.tasks.TaskPrefill
+import dev.locus.core.model.ScheduleIntervals
+import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.testing.FakeCalendarReader
+import dev.locus.core.testing.MainDispatcherRule
+import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+
+/** A new task's sheet filled in from a chat (docs/design/scheduled-runs.md, "From a chat"). */
+class TaskPrefillScreenshots : ScreenshotTest() {
+
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val scope = CoroutineScope(SupervisorJob())
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    /** Thursday 3 December 2026, 10:00 in Lisbon: the next runs read the same every time. */
+    private fun vm() = TestGraph(scope).let { g -> TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io) }.also {
+        val zone = java.time.ZoneId.of("Europe/Lisbon")
+        it.zone = { zone }
+        it.clock = { java.time.LocalDateTime.of(2026, 12, 3, 10, 0).atZone(zone).toInstant().toEpochMilli() }
+    }
+
+    /** "Repeat as a task" on a user message: its first line the name, the message the prompt, the sheet's defaults. */
+    @Test
+    fun fromMessage() {
+        val vm = vm()
+        val origin = TaskOrigin("c1")
+        val draft = TaskDraft.prefilled(TaskPrefill("", "Summarise the five most discussed Hacker News stories about Kotlin or Android, with a link each.", origin = origin))
+        snap("task-sheet-from-message", heightDp = 1600) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}, fromChat = origin) }
+    }
+
+    /** Review on a task_draft card: the agent's weekly task at 07:30, with the note to read its prompt. */
+    @Test
+    fun fromAgentWeekly() {
+        val vm = vm()
+        val origin = TaskOrigin("c1", "m1:t1")
+        val draft = TaskDraft.prefilled(
+            TaskPrefill(
+                "Weekly spending review",
+                "Every Monday, read last week's receipts in the workspace's receipts folder, total them by category and tell me what changed from the week before.",
+                ScheduleIntervals.WEEKLY.minutes,
+                7 * 60 + 30,
+                origin,
+            ),
+        )
+        snap("task-sheet-from-agent-weekly", heightDp = 1800) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}, fromChat = origin) }
+    }
+}

@@ -99,6 +99,8 @@ class ChatGateNavigation(
     val onOpenAgents: (projectId: String?) -> Unit = {},
     /** Library → Memory at what a "Noted" row saved (docs/design/learning.md). */
     val onOpenMemory: (String) -> Unit = {},
+    /** Tasks, opening a new task's sheet on what the chat left for it (docs/design/scheduled-runs.md, "From a chat"). */
+    val onOpenTasks: (() -> Unit)? = null,
 )
 
 /**
@@ -133,6 +135,7 @@ fun UnifiedChatRoute(
             onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },
             onOpenActivity = navigation.onOpenActivity,
             onOpenMemory = navigation.onOpenMemory,
+            onOpenTasks = navigation.onOpenTasks,
             agentLinks = AgentPickActions(
                 openAgents = { navigation.onOpenAgents(null) },
                 openLinux = navigation.onOpenLinux,

@@ -250,6 +250,8 @@
     <string name="designsystem_tool_draft_provider_present">Preparar el proveedor “%1$s” para que lo revises</string>
     <string name="designsystem_tool_draft_provider_unnamed_past">Preparó un proveedor para que lo revises</string>
     <string name="designsystem_tool_draft_provider_unnamed_present">Preparar un proveedor para que lo revises</string>
+    <string name="designsystem_tool_draft_task_past">Preparó la tarea “%1$s” para que la revises</string>
+    <string name="designsystem_tool_draft_task_present">Preparar la tarea “%1$s” para que la revises</string>
     <string name="designsystem_tool_draft_event_past">Preparó el evento “%1$s”</string>
     <string name="designsystem_tool_draft_event_present">Preparar el evento “%1$s”</string>
     <string name="designsystem_tool_open_clock_past">Abrió el reloj</string>

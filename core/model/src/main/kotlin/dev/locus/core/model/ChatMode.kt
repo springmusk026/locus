@@ -83,6 +83,8 @@ enum class ToolCapability {
             classify(LOCAL, "memory_save", "memory_forget", "skill_create", "connector_create")
             // A provider draft only waits in Settings → Models; nothing is sent until the user approves it there.
             classify(LOCAL, ProviderDrafts.TOOL)
+            // A task draft only shows a card in the chat; the user creates the task, if at all, on the task sheet.
+            classify(READ, TaskDrafts.TOOL)
             classify(OUTWARD, "connector_call", "mcp_call")
             classify(READ, "mcp_list_tools")
             // Integrations.
