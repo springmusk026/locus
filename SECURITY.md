@@ -163,6 +163,10 @@ Reports in scope: a Linux program reaching Locus's private files, memory or Keys
 
 The long-term fix is to run Linux under a different uid. The design doc compares a companion APK, an isolated process, `sharedUserId`, in-uid hardening and the Android Virtualization Framework, and recommends staying in one uid for now, with the conditions that would change that.
 
+## Notification actions
+
+Locus's "needs you" notifications carry buttons (docs/design/needs-you.md). Apps with notification access, and devices the phone's notifications are bridged to (a watch, a car), can press those buttons too, also while the phone is locked. They can answer Deny, Stop, a coding agent's Reject and Locus's own questions. Allow, Continue and a coding agent's answers (its Allow, a choice, Reply) act only after the phone is unlocked, never for a locked chat, and, with Lock Locus on (where those buttons aren't shown), only while Locus's own session is unlocked; otherwise nothing is answered, the request keeps waiting, and its notification alerts again so its tap opens Locus on the chat. See docs/design/app-lock.md, "Notifications".
+
 ## Out of scope
 
 - Problems in the model providers themselves.

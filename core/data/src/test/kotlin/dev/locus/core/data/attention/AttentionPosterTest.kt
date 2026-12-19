@@ -5,6 +5,7 @@ import dev.locus.core.data.attention.AttentionFixtures.pause
 import dev.locus.core.data.attention.AttentionFixtures.permission
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** One notification per waiting item (docs/design/needs-you.md, "Notifications"), against a fake notification manager. */
@@ -153,5 +154,63 @@ class AttentionPosterTest {
         poster.forget(b.key)
         poster.update(see(b), appVisible = false)
         assertEquals(mapOf(b.key to false), sink.shown)
+    }
+
+    @Test
+    fun `an answer refused until the unlock posts its notification again, alerting once more`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a, c), appVisible = false)
+        sink.log.clear()
+        // Allow came while the phone was locked (#686): a still waits, and its notification alerts again to open Locus.
+        sink.cancel(a.key)
+        poster.remind(a.key)
+        poster.update(see(a, c), appVisible = false)
+        assertEquals(listOf("cancel ${a.key}", "show ${a.key} alert"), sink.log)
+        // Only once: the next update leaves it, and a later one doesn't alert.
+        poster.update(see(a, c), appVisible = false, force = true)
+        assertEquals(false, sink.shown[a.key])
+        // A parked (quiet) approval alerts too when reminded; covered by the Live Update, briefly.
+        // (Another request: a's later refusals no longer alert.)
+        val parked = Attention.Approval(approval("chat-p"), parked = true)
+        poster.remind(parked.key)
+        poster.update(see(parked, c), appVisible = false, covered = parked.key)
+        assertEquals(setOf(parked.key), sink.brief)
+        assertEquals(true, sink.shown[parked.key])
+        // Locus came to the screen meanwhile: no extra alert afterwards.
+        poster.remind(c.key)
+        poster.update(see(parked, c), appVisible = true)
+        poster.update(see(parked, c), appVisible = false)
+        assertEquals(false, sink.shown[c.key])
+    }
+
+    @Test
+    fun `only the first refusal for a request alerts, later ones repost it quietly`() {
+        val sink = FakeSink()
+        val poster = AttentionPoster(sink)
+        poster.update(see(a, b), appVisible = false)
+        sink.log.clear()
+        // First refusal: true, so the caller takes it down and it alerts again.
+        assertTrue(poster.remind(a.key))
+        sink.cancel(a.key)
+        poster.update(see(a, b), appVisible = false)
+        assertEquals(listOf("cancel ${a.key}", "show ${a.key} alert"), sink.log)
+        // Pressed again (a watch, an app with notification access): false, it's posted again in place without alerting.
+        sink.log.clear()
+        assertFalse(poster.remind(a.key))
+        poster.update(see(a, b), appVisible = false)
+        assertEquals(listOf("show ${a.key} quiet"), sink.log)
+        // Covered by the Live Update: a second refusal doesn't bring back the brief alert.
+        assertTrue(poster.remind(b.key))
+        poster.update(see(a, b), appVisible = false, covered = b.key)
+        sink.log.clear()
+        assertFalse(poster.remind(b.key))
+        poster.update(see(a, b), appVisible = false, covered = b.key)
+        assertTrue(sink.log.none { it.endsWith("alert") }, sink.log.toString())
+        // Once Locus has been on screen, or the request left the list, a refusal alerts once more.
+        poster.update(see(a, b), appVisible = true)
+        assertTrue(poster.remind(a.key))
+        poster.update(see(b), appVisible = false)
+        assertTrue(poster.remind(a.key))
     }
 }

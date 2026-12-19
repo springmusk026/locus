@@ -127,7 +127,8 @@ class AppLockTest {
         assertFalse(LockedNotifications.actionOffered(on, sdk = 30, default = true))
         assertFalse(LockedNotifications.actionOffered(off, sdk = 26, default = true))
         assertTrue(LockedNotifications.actionOffered(off, sdk = 31, default = true))
-        assertTrue(LockedNotifications.actionOffered(on, sdk = 31, default = true))
+        // With the lock on they also need Locus's session open, so they aren't offered at all: the tap opens Locus (#686).
+        assertFalse(LockedNotifications.actionOffered(on, sdk = 31, default = true))
         // Deny, Stop and answers (default = false): kept with the lock off; with it on below 31 the whole set is dropped.
         assertTrue(LockedNotifications.actionOffered(off, sdk = 30, default = false))
         assertFalse(LockedNotifications.actionOffered(on, sdk = 30, default = false))
