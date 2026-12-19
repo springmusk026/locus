@@ -43,10 +43,17 @@ class AttentionPoster(private val sink: AttentionSink) {
     /** Keys posted only to alert, while the Live Update covers them. */
     private val brief = HashSet<String>()
 
+    /** Keys [remind] asked to post again: each alerts once more, quiet or not. */
+    private val reminded = HashSet<String>()
+
     /** Brings the notifications in line with [items]; [force] re-posts every shown one (the lock's settings changed). */
     @Synchronized
     fun update(items: List<AttentionItem>, appVisible: Boolean, covered: String? = null, force: Boolean = false) {
-        alerted.retainAll(items.mapTo(HashSet()) { it.key })
+        val listed = items.mapTo(HashSet()) { it.key }
+        alerted.retainAll(listed)
+        reminded.retainAll(listed)
+        // On screen, the chat itself is where it's answered: no extra alert for it later.
+        if (appVisible) reminded.clear()
         val posting = if (appVisible || !sink.enabled()) emptyList() else items
         val wanted = posting.filter { it.key != covered }
         val keys = wanted.mapTo(HashSet()) { it.key }
@@ -57,8 +64,9 @@ class AttentionPoster(private val sink: AttentionSink) {
         alertCovered(posting.firstOrNull { it.key == covered }, keys)
         for (item in wanted) {
             if (!force && shown[item.key] == item.attention) continue
-            sink.show(item, alert = item.key !in alerted && !item.attention.quiet)
+            sink.show(item, alert = alerts(item))
             alerted += item.key
+            reminded -= item.key
             shown[item.key] = item.attention
         }
         val summary = if (wanted.size >= 2) wanted else emptyList()
@@ -78,10 +86,25 @@ class AttentionPoster(private val sink: AttentionSink) {
             if (key !in keys) sink.cancel(key)
             brief.remove(key)
         }
-        if (item == null || item.key in alerted || item.attention.quiet) return
+        if (item == null || !alerts(item)) return
         sink.show(item, alert = true, brief = true)
         alerted += item.key
+        reminded -= item.key
         brief += item.key
+    }
+
+    /** Whether posting [item] now sounds and peeks: the first time (unless it's quiet), or once more after [remind]. */
+    private fun alerts(item: AttentionItem): Boolean = item.key in reminded || (item.key !in alerted && !item.attention.quiet)
+
+    /**
+     * [key]'s answer from its notification was refused until the unlock ([NotificationAnswerGate]): the next [update]
+     * posts it again and it alerts once more, so its tap can open the chat. The caller takes the old one down first.
+     */
+    @Synchronized
+    fun remind(key: String) {
+        shown.remove(key)
+        brief.remove(key)
+        reminded += key
     }
 
     /** [key]'s notification was taken down from outside (its button found nothing to answer): the next [update] posts it again if it still waits. */

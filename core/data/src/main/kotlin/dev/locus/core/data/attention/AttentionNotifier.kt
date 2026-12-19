@@ -54,6 +54,9 @@ class AttentionNotifier @Inject constructor(
     private val again = MutableStateFlow(0)
     private val _covered = MutableStateFlow<String?>(null)
 
+    /** Items whose answer from the notification waited for the unlock ([remind]): their notification says so. */
+    private val unlockAsked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The item the Live Update offers buttons for now ([cover]); it gets no notification of its own. */
     val covered: StateFlow<String?> = _covered.asStateFlow()
 
@@ -78,6 +81,8 @@ class AttentionNotifier @Inject constructor(
                 .collect { (items, view, lockNow) ->
                     val force = lastLock != null && lastLock != lockNow
                     lastLock = lockNow
+                    // "Open Locus to answer" lasts while the item waits and Locus stays off screen.
+                    unlockAsked.retainAll(if (view.first) emptySet() else items.mapTo(HashSet()) { it.key })
                     poster.update(items, appVisible = view.first, covered = view.second, force = force)
                 }
         }
@@ -95,6 +100,23 @@ class AttentionNotifier @Inject constructor(
         again.value++
     }
 
+    /**
+     * [key]'s answer from its notification needs the unlock first ([NotificationAnswerGate]) and was left waiting: its
+     * notification is posted again so it alerts, with "Open Locus to answer", and its tap opens the chat, where Locus's
+     * own lock applies and the card answers it. Nothing is posted while Locus is on screen.
+     */
+    fun remind(key: String) {
+        unlockAsked += key
+        sink.cancel(key)
+        poster.remind(key)
+        again.value++
+    }
+
+    /** [remind] for the first waiting item [match] picks; none: nothing waits, so there's nothing to answer. */
+    fun remindWhere(match: (Attention) -> Boolean) {
+        list.items.value.firstOrNull { match(it.attention) }?.let { remind(it.key) }
+    }
+
     private fun words(text: EngineText): String = text.asString(context.resources)
 
     private inner class Sink : AttentionSink {
@@ -109,6 +131,7 @@ class AttentionNotifier @Inject constructor(
             val builder = if (lock.locked(a.chatId)) lockedChat(channel, a.chatId) else describe(a, channel, lock.privacy)
             // Only to alert: the Live Update has the buttons, so this goes once it has peeked.
             if (brief) builder.setTimeoutAfter(BRIEF_MILLIS)
+            if (item.key in unlockAsked) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
             val notification = builder
                 .setSmallIcon(R.drawable.ic_stat_agent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

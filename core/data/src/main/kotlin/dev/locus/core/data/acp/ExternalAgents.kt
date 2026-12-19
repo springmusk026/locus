@@ -259,6 +259,9 @@ class ExternalAgents @Inject constructor(
      */
     fun answerPermission(chatId: String, id: Long, optionId: String?): Boolean = sessions[chatId]?.answer(id, optionId) ?: false
 
+    /** Chat [chatId]'s permission request [id] while it waits; null when it doesn't (or the chat's session is gone). */
+    fun permission(chatId: String, id: Long): ExternalPermission? = sessions[chatId]?.state?.value?.permissions?.firstOrNull { it.id == id }
+
     /** Chat [chatId]'s question [id] while it waits; null when it doesn't (or the chat's session is gone). */
     fun question(chatId: String, id: Long): ExternalQuestion? = sessions[chatId]?.state?.value?.questions?.firstOrNull { it.id == id && it.waiting }
 

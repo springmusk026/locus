@@ -7,9 +7,13 @@ import dev.locus.core.model.AppLockSettings
  * A button on a "needs you" notification or the Live Update, and whether it needs the phone unlocked
  * (docs/design/needs-you.md, docs/design/app-lock.md). Allow and Continue do, and so does any answer to a coding
  * agent's question: the agent acts on it at once, so it isn't given from a lock screen. With Lock Locus on every
- * button does ([LockedNotifications.authenticationRequired]).
+ * button does ([LockedNotifications.authenticationRequired]). The receivers check [needsUnlock] again when the answer
+ * arrives ([NotificationAnswerGate]).
  */
-internal enum class AskButton(private val needsUnlock: Boolean) {
+internal enum class AskButton(
+    /** Acts only with the phone unlocked, and Lock Locus's session too when it's on. */
+    val needsUnlock: Boolean,
+) {
     ALLOW(true),
     DENY(false),
     CONTINUE(true),
@@ -25,6 +29,14 @@ internal enum class AskButton(private val needsUnlock: Boolean) {
 
     /** Whether it's offered at all: one that needs the unlock only on Android 12+, where Android can ask for it. */
     fun offered(lock: AppLockSettings, sdk: Int): Boolean = LockedNotifications.actionOffered(lock, sdk, needsUnlock)
+
+    companion object {
+        /** Allow or Deny on an approval (Locus's or a coding agent's permission). */
+        fun approval(approve: Boolean): AskButton = if (approve) ALLOW else DENY
+
+        /** Continue or Stop on a budget pause. */
+        fun budget(continueTask: Boolean): AskButton = if (continueTask) CONTINUE else STOP
+    }
 }
 
 /**

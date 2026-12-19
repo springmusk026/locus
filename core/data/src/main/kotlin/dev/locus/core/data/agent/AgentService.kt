@@ -20,7 +20,11 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.Attention
 import dev.locus.core.data.attention.AttentionNotifier
+import dev.locus.core.data.attention.UnlockState
+import dev.locus.core.data.attention.approvalFromNotification
+import dev.locus.core.data.attention.budgetFromNotification
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -323,24 +327,40 @@ class AgentService : LifecycleService() {
     }
 }
 
+/**
+ * Allow or Deny for Locus's approval, from its notification or the Live Update. Allow needs the unlock: refused, the
+ * approval keeps waiting and its notification alerts again to open the chat ([approvalFromNotification]).
+ */
 @AndroidEntryPoint
 class ApprovalReceiver : BroadcastReceiver() {
     @Inject lateinit var runner: AgentRunner
 
+    @Inject lateinit var appLock: AppLock
+
+    @Inject lateinit var attention: AttentionNotifier
+
     override fun onReceive(context: Context, intent: Intent) {
         val callId = intent.getStringExtra(AgentService.EXTRA_CALL_ID) ?: return
-        runner.answer(callId, intent.getBooleanExtra(AgentService.EXTRA_APPROVE, false))
+        approvalFromNotification(callId, intent.getBooleanExtra(AgentService.EXTRA_APPROVE, false), UnlockState.read(context, appLock), runner::answer) { call ->
+            attention.remindWhere { it is Attention.Approval && it.request.key == call }
+        }
     }
 }
 
-/** Continue or Stop for a task paused at its budget, from the status notification. */
+/** Continue or Stop for a task paused at its budget, from its notification; Continue needs the unlock, as Allow. */
 @AndroidEntryPoint
 class BudgetReceiver : BroadcastReceiver() {
     @Inject lateinit var runner: AgentRunner
 
+    @Inject lateinit var appLock: AppLock
+
+    @Inject lateinit var attention: AttentionNotifier
+
     override fun onReceive(context: Context, intent: Intent) {
         val conversationId = intent.getStringExtra(AgentService.EXTRA_CHAT_ID) ?: return
-        runner.answerBudget(conversationId, intent.getBooleanExtra(AgentService.EXTRA_CONTINUE, false))
+        budgetFromNotification(conversationId, intent.getBooleanExtra(AgentService.EXTRA_CONTINUE, false), UnlockState.read(context, appLock), runner::answerBudget) { chat ->
+            attention.remindWhere { it is Attention.Budget && it.chatId == chat }
+        }
     }
 }
 
