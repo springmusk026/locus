@@ -1137,6 +1137,16 @@
     <string name="chat_share_save">Save to workspace</string>
     <string name="chat_share_no_app">No app here can take a %1$s file.</string>
     <string name="chat_share_no_app_picture">No app here can take a picture.</string>
+    <string name="chat_share_reply_markdown">Share as Markdown</string>
+    <string name="chat_share_reply_image">Share as image</string>
+    <string name="chat_share_reply_image_note">A picture of this reply. Nothing leaves your phone until you pick an app.</string>
+    <string name="chat_share_reply_share">Share</string>
+    <string name="chat_share_reply_too_long">Long reply: too tall for a picture. Share it as Markdown instead.</string>
+    <string name="chat_share_reply_failed">Couldn\'t make the picture.</string>
+    <string name="chat_share_reply_failed_note">Couldn\'t make the picture. Share it as Markdown instead.</string>
+    <string name="chat_share_reply_footer">Shared from Locus</string>
+    <string name="chat_share_reply_image_skipped">Image not included</string>
+    <string name="chat_share_reply_image_skipped_alt">Image not included: %1$s</string>
     <!-- SideQuestionUi -->
     <string name="chat_side_title">Side question</string>
     <string name="chat_side_caption_running">Not added to the chat. The task keeps going.</string>
@@ -2508,4 +2518,9 @@
     </plurals>
     <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
+
+    <!-- A chat's menu: Add to home screen (HomeShortcut.kt); the reason under it where the launcher can't, and the message when the launcher refused. -->
+    <string name="chat_home_screen_add">Add to home screen</string>
+    <string name="chat_home_screen_unsupported">Your home screen app can\'t add shortcuts</string>
+    <string name="chat_home_screen_failed">Couldn\'t add the chat to your home screen</string>
 </resources>

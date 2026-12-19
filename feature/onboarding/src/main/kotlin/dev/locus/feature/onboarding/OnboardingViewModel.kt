@@ -40,6 +40,7 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
+import dev.locus.core.model.AzureForm
 import dev.locus.core.model.Role
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
@@ -113,12 +114,23 @@ data class ProviderDraft(
     val contextWindow: Int? = null,
     /** A ChatGPT draft has finished "Continue with ChatGPT". */
     val signedIn: Boolean = false,
+    /** An Azure draft's resource name or endpoint as typed; [baseUrl] is its v1 address once it's one. */
+    val endpoint: String = "",
 ) {
     val onDevice get() = preset.format == ApiFormat.ON_DEVICE
     val signsIn get() = preset.format == ApiFormat.CHATGPT
+
+    /** The Azure OpenAI preset: a resource and a deployment instead of an address and a model id. */
+    val azure get() = preset.name == ProviderPresets.AZURE
+    val azureForm get() = AzureForm(endpoint, model)
     private val hasCredential get() = if (signsIn) signedIn else !preset.requiresKey || key.isNotBlank()
-    val canSave get() = model.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && hasCredential
-    val canListModels get() = !onDevice && baseUrl.isNotBlank() && hasCredential
+    val canSave get() = model.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && hasCredential && (!azure || azureForm.valid)
+
+    /** Azure's list names models, not the deployments a request needs, so it isn't offered. */
+    val canListModels get() = !onDevice && !azure && baseUrl.isNotBlank() && hasCredential
+
+    /** The draft with the Azure fields changed to [form]. */
+    fun withAzure(form: AzureForm) = copy(endpoint = form.endpoint, baseUrl = form.baseUrl, model = form.deployment, contextWindow = null)
 
     fun config() = ProviderConfig(
         id = id,

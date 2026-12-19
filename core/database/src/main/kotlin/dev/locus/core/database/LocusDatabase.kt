@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [ConversationEntity::class, MessageEntity::class, MessageFtsEntity::class, AuditEntity::class, AuditFtsEntity::class, ScheduledTaskEntity::class, UsageEventEntity::class, FileChangeEntity::class, TaskRunEntity::class, ProjectEntity::class, TriggerEventEntity::class, ProposalEntity::class, ExternalAgentChatEntity::class],
-    version = 24,
+    version = 25,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7, spec = BranchesMigration::class), AutoMigration(from = 7, to = 8, spec = SearchMigration::class), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19), AutoMigration(from = 19, to = 20, spec = NeedsYouMigration::class), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24)],
 )
 // Room wants one abstract getter per DAO: the count follows the tables, not the class's responsibilities.
@@ -65,6 +65,42 @@ object ActivitySearchMigration : Migration(20, 21) {
         "INSERT INTO audit_fts(audit_fts) VALUES('rebuild')",
     )
 }
+
+/**
+ * v25 adds run-chat retention (docs/design/scheduled-runs.md, "Run chats"): `scheduled_tasks.keepRuns` and
+ * `conversations.runOfTaskId` with its index. A manual migration: Room's AutoMigration rebuilds `conversations` for a
+ * new index (a copy of every chat with its frozen prompt, and a DROP of the table every other one points at), where
+ * two ALTER TABLEs and a CREATE INDEX give the same schema. Registered in [DatabaseModule].
+ *
+ * Run chats from before become their task's again when they still have the title the run gave them
+ * ("Scheduled: <task> · <date>" or "Event: <task> · <date>") and aren't pinned: one the user renamed or pinned stays
+ * theirs. Where task titles collide, the longest matching title wins, then the oldest task.
+ */
+object RunRetentionMigration : Migration(RUN_RETENTION_FROM, RUN_RETENTION_TO) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        STATEMENTS.forEach(connection::execSQL)
+    }
+
+    /** `substr` rather than `LIKE`, so a `%` or `_` in a task's title is matched as itself. */
+    const val BACKFILL_RUN_CHATS = "UPDATE conversations SET runOfTaskId = (SELECT t.id FROM scheduled_tasks t " +
+        "WHERE substr(conversations.title, 1, length('Scheduled: ' || t.title || ' · ')) = 'Scheduled: ' || t.title || ' · ' " +
+        "OR substr(conversations.title, 1, length('Event: ' || t.title || ' · ')) = 'Event: ' || t.title || ' · ' " +
+        "ORDER BY length(t.title) DESC, t.createdAt, t.id LIMIT 1) " +
+        "WHERE parentConversationId IS NULL AND hidden = 0 AND pinned = 0 AND (title LIKE 'Scheduled: %' OR title LIKE 'Event: %') " +
+        // A fork of a run chat ("… (fork)", ConversationRepository.forkTitle) is the user's own chat.
+        "AND title NOT LIKE '% (fork)'"
+
+    /** What the migration runs, in order; the tests run the same statements. */
+    val STATEMENTS = listOf(
+        "ALTER TABLE `scheduled_tasks` ADD COLUMN `keepRuns` INTEGER NOT NULL DEFAULT 50",
+        "ALTER TABLE `conversations` ADD COLUMN `runOfTaskId` TEXT DEFAULT NULL",
+        "CREATE INDEX IF NOT EXISTS `index_conversations_runOfTaskId` ON `conversations` (`runOfTaskId`)",
+        BACKFILL_RUN_CHATS,
+    )
+}
+
+private const val RUN_RETENTION_FROM = 24
+private const val RUN_RETENTION_TO = 25
 
 /**
  * v20 adds Needs you (docs/design/needs-you.md): the `proposals` table and `scheduled_tasks.lastSeenRunAt`. Every

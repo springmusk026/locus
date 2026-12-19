@@ -33,6 +33,15 @@ class SecretScrubberTest {
     }
 
     @Test
+    fun `an Azure api-key header's value is removed, as a header line and in JSON`() {
+        val key = "0123456789abcdef" + "0123456789abcdef"
+        for (text in listOf("api-key: $key", "API-Key=$key", "{\"api-key\":\"$key\"}")) {
+            val out = scrubber.scrub(text)
+            assertFalse(key in out, "not removed: $out")
+        }
+    }
+
+    @Test
     fun `a Telegram token inside an API address is removed`() {
         val token = formats.getValue("Telegram bot token")
         val out = scrubber.scrub("GET https://api.telegram.org/bot$token/getMe")

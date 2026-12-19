@@ -57,7 +57,7 @@ object ModelLister {
                 header("anthropic-version", AnthropicChatModel.API_VERSION)
             }
             ApiFormat.OPENAI_CHAT, ApiFormat.OPENAI_RESPONSES -> http.get("$base/models") {
-                if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
+                ProviderAuth.apply(this, base, apiKey)
             }
             ApiFormat.CHATGPT -> return chatGpt(http, config, apiKey)
             ApiFormat.GEMINI -> return GeminiModels.list(http, config, apiKey)

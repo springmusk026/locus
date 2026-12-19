@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
     /** Shares and notification taps that arrive while Locus is already open come through here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent) // getIntent() is the latest intent, which handle() clears once consumed
         shareIntents.tryEmit(intent)
     }
 

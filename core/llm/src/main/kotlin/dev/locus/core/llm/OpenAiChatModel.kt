@@ -6,7 +6,6 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import io.ktor.client.HttpClient
-import io.ktor.client.request.header
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -53,7 +52,7 @@ class OpenAiChatModel(
             val wire = buildBody(retries.sending, retries.options())
             val strictSent = !retries.loose && StrictFallback.sent(wire)
             http.preparePost("${config.baseUrl.trimEnd('/')}/chat/completions") {
-                if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
+                ProviderAuth.apply(this, config.baseUrl, apiKey)
                 contentType(ContentType.Application.Json)
                 setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
             }.execute { response ->

@@ -51,6 +51,7 @@ import dev.locus.core.designsystem.compactCount
 import dev.locus.core.llm.ChatGptErrors
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.ondevice.ModelState
+import dev.locus.core.ui.AzureFields
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
 import dev.locus.core.ui.providerName
@@ -124,6 +125,8 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
     if (draft.signsIn) {
         ChatGptSignInFields(viewModel)
         if (!draft.signedIn) return
+    } else if (draft.azure) {
+        AzureFields(draft.azureForm, onChange = { f -> viewModel.editProvider { it.withAzure(f) } })
     } else {
         OutlinedTextField(
             draft.baseUrl,
@@ -145,33 +148,41 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
             supportingText = if (host.isBlank()) stringResource(R.string.onboarding_provider_key_note_provider) else stringResource(R.string.onboarding_provider_key_note_host, host),
         )
     }
-    OutlinedTextField(
-        draft.model,
-        { v -> viewModel.editProvider { it.copy(model = v.trim(), contextWindow = null) } },
-        label = { Text(stringResource(R.string.onboarding_provider_model)) },
-        placeholder = { Text(stringResource(R.string.onboarding_provider_model_placeholder)) },
-        singleLine = true,
-        supportingText = draft.contextWindow?.let { { Text(stringResource(R.string.onboarding_provider_context_window, compactCount(it.toLong())), style = MonoCaption) } },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { localNetwork.run(draft.baseUrl, viewModel::loadModels) }, enabled = draft.canListModels && !viewModel.modelList.running) { Text(stringResource(R.string.onboarding_provider_load_models)) }
-        JobStatus(viewModel.modelList, stringResource(R.string.onboarding_shared_loading), Modifier.padding(start = Spacing.md).weight(1f))
+    // Azure's deployment, typed above, is its model; its model list names models, not deployments.
+    if (!draft.azure) {
+        OutlinedTextField(
+            draft.model,
+            { v -> viewModel.editProvider { it.copy(model = v.trim(), contextWindow = null) } },
+            label = { Text(stringResource(R.string.onboarding_provider_model)) },
+            placeholder = { Text(stringResource(R.string.onboarding_provider_model_placeholder)) },
+            singleLine = true,
+            supportingText = draft.contextWindow?.let { { Text(stringResource(R.string.onboarding_provider_context_window, compactCount(it.toLong())), style = MonoCaption) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { localNetwork.run(draft.baseUrl, viewModel::loadModels) }, enabled = draft.canListModels && !viewModel.modelList.running) { Text(stringResource(R.string.onboarding_provider_load_models)) }
+            JobStatus(viewModel.modelList, stringResource(R.string.onboarding_shared_loading), Modifier.padding(start = Spacing.md).weight(1f))
+        }
+        ModelChoices(viewModel.remoteModels, draft.model) { m -> viewModel.editProvider { it.copy(model = m.id, contextWindow = m.contextWindow) } }
     }
-    val models = viewModel.remoteModels
+}
+
+/** The provider's models, those matching what's typed in the model field first ([selected]); a tap picks one. */
+@Composable
+private fun ModelChoices(models: List<dev.locus.core.llm.RemoteModel>, selected: String, onPick: (dev.locus.core.llm.RemoteModel) -> Unit) {
     if (models.isNotEmpty()) {
-        val matches = models.filter { draft.model.isBlank() || it.id.contains(draft.model, true) || it.displayName.contains(draft.model, true) }
+        val matches = models.filter { selected.isBlank() || it.id.contains(selected, true) || it.displayName.contains(selected, true) }
             .ifEmpty { models }
             .take(30)
         CardGroup {
             matches.forEachIndexed { i, m ->
                 if (i > 0) GroupDivider()
                 Row(
-                    Modifier.fillMaxWidth().radioChoice(draft.model == m.id) { viewModel.editProvider { it.copy(model = m.id, contextWindow = m.contextWindow) } }
+                    Modifier.fillMaxWidth().radioChoice(selected == m.id) { onPick(m) }
                         .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RowRadio(draft.model == m.id)
+                    RowRadio(selected == m.id)
                     ModelLogo(m.id, Modifier.padding(end = Spacing.sm))
                     Column(Modifier.weight(1f)) {
                         Text(m.displayName, style = LocusType.rowSupporting)

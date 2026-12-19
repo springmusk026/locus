@@ -1177,6 +1177,16 @@
     <string name="chat_share_save">Guardar en el espacio de trabajo</string>
     <string name="chat_share_no_app">Ninguna app puede recibir un archivo %1$s.</string>
     <string name="chat_share_no_app_picture">Ninguna app puede recibir una imagen.</string>
+    <string name="chat_share_reply_markdown">Compartir como Markdown</string>
+    <string name="chat_share_reply_image">Compartir como imagen</string>
+    <string name="chat_share_reply_image_note">Una imagen de esta respuesta. Nada sale de tu teléfono hasta que elijas una app.</string>
+    <string name="chat_share_reply_share">Compartir</string>
+    <string name="chat_share_reply_too_long">Respuesta larga: es demasiado alta para una imagen. Compártela como Markdown.</string>
+    <string name="chat_share_reply_failed">No se pudo crear la imagen.</string>
+    <string name="chat_share_reply_failed_note">No se pudo crear la imagen. Compártela como Markdown.</string>
+    <string name="chat_share_reply_footer">Compartido desde Locus</string>
+    <string name="chat_share_reply_image_skipped">Imagen no incluida</string>
+    <string name="chat_share_reply_image_skipped_alt">Imagen no incluida: %1$s</string>
     <string name="chat_side_title">Pregunta aparte</string>
     <string name="chat_side_caption_running">No se añade al chat. La tarea sigue.</string>
     <string name="chat_side_caption">No se añade al chat.</string>
@@ -2568,4 +2578,7 @@
         <item quantity="other">No se pudieron eliminar %1$d chats. Inténtalo de nuevo.</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
+    <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>
+    <string name="chat_home_screen_unsupported">Tu app de pantalla de inicio no puede añadir accesos directos</string>
+    <string name="chat_home_screen_failed">No se pudo añadir el chat a la pantalla de inicio</string>
 </resources>

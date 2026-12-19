@@ -980,4 +980,15 @@
     <!-- %1$s: the phone's memory in GB ("7.5"); %2$s: the model's name; %3$d: the GB it is meant for. -->
     <string name="ui_ondevice_ram_below">This phone has %1$s GB of memory; %2$s is meant for %3$d GB or more. It may be slow or fail on this phone.</string>
     <string name="ui_ondevice_ram_low">Android reports this phone is low on memory right now. Close other apps first, or %1$s may be slow or fail to load.</string>
+    <string name="ui_catalog_preset_azure_note">Your Azure OpenAI or Foundry resource. Enter the resource name (or endpoint) and the deployment name.</string>
+    <string name="ui_azure_endpoint">Resource name or endpoint URL</string>
+    <string name="ui_azure_endpoint_hint">Like my-resource or https://my-resource.openai.azure.com. Pasting a deployment URL from Azure fills in both fields.</string>
+    <string name="ui_azure_endpoint_sends_to">Requests go to %1$s</string>
+    <string name="ui_azure_endpoint_empty">Enter your Azure resource name or its endpoint URL.</string>
+    <string name="ui_azure_endpoint_http">Use https. Azure doesn\'t take plain http.</string>
+    <string name="ui_azure_endpoint_invalid">That isn\'t an Azure OpenAI address. Enter the resource name, or an address ending in .openai.azure.com, .services.ai.azure.com or .cognitiveservices.azure.com.</string>
+    <string name="ui_azure_deployment">Deployment name</string>
+    <string name="ui_azure_deployment_hint">The name you gave the deployment in Azure, which can differ from the model\'s name.</string>
+    <string name="ui_azure_deployment_empty">Enter the deployment name.</string>
+    <string name="ui_azure_deployment_invalid">A deployment name has only letters, digits, hyphens, underscores and dots, up to 64.</string>
 </resources>

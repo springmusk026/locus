@@ -65,6 +65,15 @@
     <string name="tasks_sheet_wifi_subtitle">No con datos móviles ni otra red de uso medido.</string>
     <string name="tasks_sheet_battery_title">Con batería suficiente</string>
     <string name="tasks_sheet_battery_subtitle">Se omite mientras Android muestra el aviso de batería baja.</string>
+    <string name="tasks_sheet_keep_runs">Guardar chats de ejecución</string>
+    <string name="tasks_sheet_keep_runs_last">Últimos %1$d</string>
+    <string name="tasks_sheet_keep_runs_all">Todos</string>
+    <plurals name="tasks_sheet_keep_runs_note">
+        <item quantity="one">Se guarda el último chat de ejecución (%1$d). Los chats en los que respondes se guardan.</item>
+        <item quantity="many">Se guardan los últimos %1$d chats de ejecución. Los chats en los que respondes se guardan.</item>
+        <item quantity="other">Se guardan los últimos %1$d chats de ejecución. Los chats en los que respondes se guardan.</item>
+    </plurals>
+    <string name="tasks_sheet_keep_runs_note_all">Se guardan todos los chats de ejecución.</string>
     <string name="tasks_trigger_source_calendar">Calendario</string>
     <string name="tasks_trigger_source_mail">Correo</string>
     <string name="tasks_trigger_source_app">App</string>

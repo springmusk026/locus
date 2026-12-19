@@ -7,7 +7,9 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.str
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.AzureEndpoint
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.HeaderRules
 import dev.locus.core.model.HeaderVerdict
@@ -153,14 +155,17 @@ class ProviderDraftTool(
             HeaderRules.checkValue(v)?.let { throw ToolException("Header “$k”: $it") }
         }
 
-        val checked = ServiceAddress.check(rawUrl)
+        // An Azure OpenAI resource in any form its portal shows becomes its v1 address; a legacy deployment URL's
+        // deployment is the first model (docs/design/test-connection.md, "Azure OpenAI").
+        val azure = AzureEndpoint.parse(rawUrl).takeIf { api.format == ApiFormat.OPENAI_CHAT || api.format == ApiFormat.OPENAI_RESPONSES }
+        val checked = ServiceAddress.check(azure?.baseUrl ?: rawUrl)
         val url = checked.url ?: throw ToolException("base_url: ${addressProblem(checked.error.orEmpty())}")
         return ProviderDraft(
             id = ids(),
             name = name,
             api = api,
             baseUrl = url,
-            models = models,
+            models = (listOfNotNull(azure?.deployment) + models).distinct().take(ProviderDrafts.MAX_MODELS),
             headers = headers.toList().sortedBy { it.first.lowercase() }.toMap(),
             createdAt = now(),
         )
@@ -201,7 +206,8 @@ class ProviderDraftTool(
                     put(
                         "description",
                         "The API's base URL, e.g. https://api.groq.com/openai/v1 or http://192.168.1.10:11434/v1. https, or http only for this phone " +
-                            "or the local network. No user name, password, query or key in it. Optional for anthropic, openai_responses, openrouter, gemini_native and gemini.",
+                            "or the local network. No user name, password, query or key in it. Optional for anthropic, openai_responses, openrouter, gemini_native and gemini. " +
+                            "For Azure OpenAI use openai_chat with https://{resource}.openai.azure.com/openai/v1 and the deployment name as the model.",
                     )
                 }
                 putJsonObject("models") {

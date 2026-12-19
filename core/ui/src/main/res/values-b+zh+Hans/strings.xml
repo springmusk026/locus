@@ -899,4 +899,15 @@
     <string name="ui_ondevice_desc_gemma_4_e4b">更聪明但更慢。最适合 12 GB 或以上内存的手机。</string>
     <string name="ui_ondevice_ram_below">这部手机有 %1$s GB 内存；%2$s 适用于 %3$d GB 或以上的手机。在这部手机上可能会很慢或失败。</string>
     <string name="ui_ondevice_ram_low">Android 报告这部手机当前内存不足。请先关闭其他应用，否则 %1$s 可能会很慢或无法加载。</string>
+    <string name="ui_catalog_preset_azure_note">你的 Azure OpenAI 或 Foundry 资源。请输入资源名称（或终结点）和部署名称。</string>
+    <string name="ui_azure_endpoint">资源名称或终结点 URL</string>
+    <string name="ui_azure_endpoint_hint">例如 my-resource 或 https://my-resource.openai.azure.com。粘贴 Azure 中的部署 URL 会同时填好两个字段。</string>
+    <string name="ui_azure_endpoint_sends_to">请求将发送到 %1$s</string>
+    <string name="ui_azure_endpoint_empty">请输入你的 Azure 资源名称或终结点 URL。</string>
+    <string name="ui_azure_endpoint_http">请使用 https。Azure 不接受未加密的 http。</string>
+    <string name="ui_azure_endpoint_invalid">这不是 Azure OpenAI 地址。请输入资源名称，或以 .openai.azure.com、.services.ai.azure.com 或 .cognitiveservices.azure.com 结尾的地址。</string>
+    <string name="ui_azure_deployment">部署名称</string>
+    <string name="ui_azure_deployment_hint">你在 Azure 中为部署起的名称，可能与模型名称不同。</string>
+    <string name="ui_azure_deployment_empty">请输入部署名称。</string>
+    <string name="ui_azure_deployment_invalid">部署名称只能包含字母、数字、连字符、下划线和点，最多 64 个字符。</string>
 </resources>

@@ -1043,6 +1043,16 @@
     <string name="chat_share_save">保存到工作区</string>
     <string name="chat_share_no_app">没有应用可以接收 %1$s 文件。</string>
     <string name="chat_share_no_app_picture">没有应用可以接收图片。</string>
+    <string name="chat_share_reply_markdown">以 Markdown 分享</string>
+    <string name="chat_share_reply_image">以图片分享</string>
+    <string name="chat_share_reply_image_note">这条回复的图片。在你选择应用之前，不会有任何内容离开你的手机。</string>
+    <string name="chat_share_reply_share">分享</string>
+    <string name="chat_share_reply_too_long">回复太长，无法生成图片。请改为以 Markdown 分享。</string>
+    <string name="chat_share_reply_failed">无法生成图片。</string>
+    <string name="chat_share_reply_failed_note">无法生成图片。请改为以 Markdown 分享。</string>
+    <string name="chat_share_reply_footer">分享自 Locus</string>
+    <string name="chat_share_reply_image_skipped">图片未包含</string>
+    <string name="chat_share_reply_image_skipped_alt">图片未包含：%1$s</string>
     <string name="chat_side_title">插问</string>
     <string name="chat_side_caption_running">不会加入对话。任务继续进行。</string>
     <string name="chat_side_caption">不会加入对话。</string>
@@ -2328,4 +2338,7 @@
         <item quantity="other">有 %1$d 个对话无法删除。请重试。</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s（%2$s）</string>
+    <string name="chat_home_screen_add">添加到主屏幕</string>
+    <string name="chat_home_screen_unsupported">你的主屏幕应用无法添加快捷方式</string>
+    <string name="chat_home_screen_failed">无法将对话添加到主屏幕</string>
 </resources>

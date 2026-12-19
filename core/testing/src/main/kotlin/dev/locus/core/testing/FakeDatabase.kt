@@ -23,6 +23,7 @@ import dev.locus.core.database.ProjectDao
 import dev.locus.core.database.ProjectEntity
 import dev.locus.core.database.ProposalDao
 import dev.locus.core.database.ProposalEntity
+import dev.locus.core.database.RunChatRow
 import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.database.TriggerEventDao
@@ -168,6 +169,26 @@ class FakeDatabase {
     }
 
     val conversationDao: ConversationDao = object : ConversationDao {
+        /** ConversationDao.runChats, following RUN_CHATS, whose SQL the sqlite3 tests run for real. */
+        private fun Tables.runChatRows(taskId: String): List<RunChatRow> = let { t ->
+                t.conversations.values.filter { it.runOfTaskId == taskId && it.parentConversationId == null }
+                    .sortedWith(compareByDescending<ConversationEntity> { it.createdAt }.thenByDescending { it.id })
+                    .map { c ->
+                        RunChatRow(
+                            id = c.id,
+                            pinned = c.pinned,
+                            userMessages = t.messages.count { it.conversationId == c.id && it.role == "USER" && it.searchText != null },
+                            waiting = t.proposals.values.any { it.conversationId == c.id && it.status in setOf("PENDING", "RUNNING") && !it.dismissed },
+                            inFlight = t.tasks.values.any { it.runConversationId == c.id } || t.taskRuns.any { it.conversationId == c.id && it.endedAt == null },
+                        )
+                    }
+            }
+
+        /** ConversationDao.stillPrunable, following RUN_CHATS_STILL_PRUNABLE. */
+        private fun Tables.stillPrunable(taskId: String, ids: List<String>): List<String> = runChatRows(taskId)
+            .filter { it.id in ids && !it.pinned && it.userMessages <= dev.locus.core.database.RUN_OWN_USER_MESSAGES && !it.waiting && !it.inFlight }
+            .map { it.id }
+
         // LIST_COLUMNS: list queries read the system prompt as empty, as the real ones do.
         override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER).withoutPrompts() }
         override fun observeVisible() = select { t -> t.visible().withoutPrompts() }
@@ -222,6 +243,19 @@ class FakeDatabase {
         }
         override suspend fun setActiveLeaf(id: String, leafId: String?) = updateConversation(id) { it.copy(activeLeafId = leafId) }
         override suspend fun rename(id: String, title: String) = updateConversation(id) { it.copy(title = title) }
+        override suspend fun nameRunChat(id: String, title: String, taskId: String) = updateConversation(id) { it.copy(title = title, runOfTaskId = taskId) }
+        override suspend fun detachRun(id: String): Int = synchronized(this@FakeDatabase) {
+            if (tables.value.conversations[id]?.runOfTaskId == null) return 0
+            updateConversation(id) { it.copy(runOfTaskId = null) }
+            1
+        }
+        override suspend fun stillPrunable(taskId: String, ids: List<String>) = tables.value.stillPrunable(taskId, ids)
+        // One write, as Room's @Transaction commits it.
+        override suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> = synchronized(this@FakeDatabase) {
+            val t = tables.value
+            t.stillPrunable(taskId, ids).flatMap { t.chatTree(it) }.distinct().also { all -> tables.value = t.without(all.toSet()) }
+        }
+        override suspend fun runChats(taskId: String) = tables.value.runChatRows(taskId)
         override suspend fun renameIf(id: String, expected: String, title: String): Int = synchronized(this@FakeDatabase) {
             if (tables.value.conversations[id]?.title != expected) return 0
             updateConversation(id) { it.copy(title = title) }
@@ -468,6 +502,8 @@ class FakeDatabase {
         }
 
         override suspend fun setEnabled(id: String, enabled: Boolean) = update(id) { it.copy(enabled = enabled) }
+
+        override suspend fun setKeepRuns(id: String, keepRuns: Int) = update(id) { it.copy(keepRuns = keepRuns) }
 
         override suspend fun setTrigger(id: String, triggerJson: String?) = update(id) { it.copy(triggerJson = triggerJson, triggerStateJson = null) }
 

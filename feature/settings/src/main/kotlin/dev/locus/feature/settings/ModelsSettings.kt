@@ -75,6 +75,8 @@ import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
+import dev.locus.core.model.AzureForm
+import dev.locus.core.ui.AzureFields
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
@@ -117,6 +119,9 @@ internal fun ModelsSettings(
     pickerActions: PickerModelsActions = PickerModelsActions.None,
     /** The Agents screen: coding agents are picked per chat, not set here (docs/design/unified-agent-chats.md). */
     onOpenAgents: (() -> Unit)? = null,
+    /** Each saved provider's Test connection (docs/design/test-connection.md), and how to run it. */
+    connectionTests: ConnectionTests = ConnectionTests(),
+    connectionTestActions: ConnectionTestActions = ConnectionTestActions.None,
 ) {
     var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<Editing?>(null) }
     LaunchedEffect(openDraft, state.providerDrafts) {
@@ -305,11 +310,15 @@ internal fun ModelsSettings(
             pickerActions = pickerActions,
             networkDefaults = state.network,
             networkSecrets = state.networkSecrets,
+            connectionTest = ConnectionTestUi(connectionTests.of(e.config.id), connectionTests.offline) { connectionTestActions.run(e.config.id) },
             onSave = { config, key, network, backupKeys ->
+                // A test result was for the settings and key before this save.
+                connectionTestActions.clear(config.id)
                 onSaveProvider(config, key, network, backupKeys)
                 editing = null
             },
             onDelete = {
+                connectionTestActions.clear(e.config.id)
                 onDeleteProvider(e.config.id)
                 editing = null
             },
@@ -470,6 +479,7 @@ private fun ProviderEditor(
     pickerActions: PickerModelsActions,
     networkDefaults: NetworkDefaults,
     networkSecrets: SavedNetworkSecrets,
+    connectionTest: ConnectionTestUi,
     onSave: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
     onDelete: () -> Unit,
     onMakeDefault: () -> Unit,
@@ -492,12 +502,17 @@ private fun ProviderEditor(
     val network = remember(initial.id) { NetworkDraft(initial.network) }
     var editingNetwork by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
+    // An Azure OpenAI resource: its name or endpoint and the deployment instead of an address and a model id.
+    val azure = remember(initial.id) { ProviderPresets.editsAsAzure(initial, editing.isNew) }
+    var azureEndpoint by rememberSaveable { mutableStateOf(initial.baseUrl) }
+    val azureForm = AzureForm(azureEndpoint, model)
 
     val urlWarning = remember(baseUrl) { insecureUrlWarning(baseUrl) }
     val onDevice = initial.format == ApiFormat.ON_DEVICE
     val signsIn = initial.signsIn
     val hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey || key.isNotBlank()
-    val canSave = name.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null)
+    val canSave = name.isNotBlank() && (onDevice || (if (azure) azureForm.baseUrl else baseUrl).isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null) &&
+        (!azure || azureForm.valid)
     val localNetwork = rememberLocalNetworkGate()
 
     // Which of its models the model sheet lists (docs/design/model-picker.md); for a saved provider, beside its model.
@@ -526,7 +541,8 @@ private fun ProviderEditor(
         actionEnabled = canSave,
         onAction = {
             val config = initial.copy(
-                name = name.trim(), baseUrl = baseUrl.trimEnd('/'), model = model, effort = effort,
+                // Azure: the v1 address the fields show ("Requests go to …"), never an older form still in baseUrl.
+                name = name.trim(), baseUrl = if (azure) azureForm.baseUrl else baseUrl.trimEnd('/'), model = model, effort = effort,
                 // On the phone the window is the model's own: an imported GGUF model's context, LiteRT-LM's fixed one otherwise.
                 contextWindow = if (onDevice) {
                     ggufModels.firstOrNull { it.model.id == model }?.model?.contextTokens
@@ -553,8 +569,11 @@ private fun ProviderEditor(
             pickerRow()
         } else {
             if (signsIn) ChatGptAccountSection(initial.id, chatGptSignedIn, chatGptEmail, chatGpt)
+            if (azure) {
+                AzureFields(azureForm, onChange = { f -> azureEndpoint = f.endpoint; model = f.deployment; baseUrl = f.baseUrl })
+            }
             // A ChatGPT provider's address is fixed: its tokens are only for api.openai.com.
-            if (!signsIn) OutlinedTextField(
+            if (!signsIn && !azure) OutlinedTextField(
                 baseUrl,
                 { baseUrl = it.trim() },
                 label = { Text(stringResource(R.string.settings_models_base_url)) },
@@ -569,7 +588,7 @@ private fun ProviderEditor(
                     }
                     )?.let { { Text(it.asString(), color = Locus.colors.caution) } },
             )
-            if (!signsIn) LocalNetworkNote(baseUrl, localNetwork)
+            if (!signsIn && !azure) LocalNetworkNote(baseUrl, localNetwork)
             if (initial.requiresKey) {
                 PasswordField(
                     key,
@@ -588,7 +607,8 @@ private fun ProviderEditor(
                     TextButton(onClick = { clearBackupKeys = true }) { Text(stringResource(R.string.settings_models_backup_keys_remove)) }
                 }
             }
-            ModelField(
+            // Azure's model is the deployment, typed above: its model list names models, not deployments.
+            if (!azure) ModelField(
                 model = model,
                 onModel = { id, window -> model = id; if (window != null) contextWindow = window.toString() },
                 canLoad = baseUrl.isNotBlank() && hasCredential,
@@ -607,6 +627,12 @@ private fun ProviderEditor(
             )
             pickerRow()
             ProviderNetworkRow(network, networkDefaults, onOpen = { editingNetwork = true })
+            if (TestBlock.offered(initial)) ConnectionTestSection(
+                config = initial,
+                state = connectionTest.state,
+                block = TestBlock.of(initial, editing.isNew, unsaved, hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey, offline = connectionTest.offline),
+                onRun = connectionTest.onRun,
+            )
         }
         if (dev.locus.core.model.Effort.supports(initial.format, baseUrl)) {
             // Only while the control still shows the stored "high": a level picked here is the user's own.

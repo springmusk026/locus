@@ -22,7 +22,7 @@ class ListedChatsSqlTest {
     fun setUp() {
         Sqlite3.assumeAvailable()
         db = Sqlite3(tmp.newFile("locus.db"))
-        db.run(ExportedSchema(22).createAll())
+        db.run(ExportedSchema(25).createAll())
     }
 
     private fun chat(id: String, hidden: Int, updatedAt: Long, type: String? = null, parent: String? = null, pinned: Int = 0) = db.run(

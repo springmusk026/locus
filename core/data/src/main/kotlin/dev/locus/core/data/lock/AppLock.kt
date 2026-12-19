@@ -85,6 +85,12 @@ class AppLock internal constructor(
     /** The status once the settings are read. */
     suspend fun loaded(): AppLockStatus = status.filterNotNull().first()
 
+    /**
+     * The lock settings as stored right now, not as [status] last saw them: a chat locked a moment ago is already in
+     * them, so a label or shortcut decided from them never names it.
+     */
+    suspend fun storedSettings(): dev.locus.core.model.AppLockSettings = settings.current().appLock
+
     /** Whether Locus would ask for the unlock if it came to the screen now ([AppLockStatus.lockedAt]). */
     suspend fun lockedNow(): Boolean = loaded().lockedAt(clock())
 
