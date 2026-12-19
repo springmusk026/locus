@@ -156,11 +156,27 @@ class ProviderKeyErrorsTest {
     }
 
     @Test
+    fun `a key stored with a line break and echoed back joined is scrubbed whole`() = withGraph { g ->
+        val bedrock = ProviderConfig("b", "Bedrock", ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-5-5")
+        // The tail is shorter than a piece that counts on its own: only the joined form, as it was sent, catches it.
+        g.secrets.put(SecretStore.providerKey("b"), "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nbc12x")
+        g.http = { r -> respond("""{"message":"Invalid ${r.headers[HttpHeaders.Authorization]}"}""", HttpStatusCode.BadRequest) }
+        val e = runCatching { g.access.chatModel(bedrock).stream(ConnectionTest.request).toList() }.exceptionOrNull()
+        assertEquals("Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbc12x", g.requests.single().headers[HttpHeaders.Authorization])
+        assertNotNull(e)
+        for (t in generateSequence(e) { it.cause }) {
+            assertFalse("bc12x" in t.message.orEmpty(), t.message)
+            assertFalse("AAAAAAAA" in t.message.orEmpty(), t.message)
+        }
+        assertTrue("Bearer [secret]" in e.message.orEmpty(), e.message)
+    }
+
+    @Test
     fun `what errors are scrubbed of`() {
         assertEquals(listOf("h"), errorSecretValues(listOf("h"), listOf(null), ""))
         assertEquals(listOf("h"), errorSecretValues(listOf("h"), listOf(" "), ""))
         assertEquals(
-            listOf("ABSKfakeFirstHalf\nfakeSecondHalf", "ABSKfakeFirstHalf", "fakeSecondHalf"),
+            listOf("ABSKfakeFirstHalf\nfakeSecondHalf", "ABSKfakeFirstHalffakeSecondHalf", "ABSKfakeFirstHalf", "fakeSecondHalf"),
             errorSecretValues(emptyList(), listOf("ABSKfakeFirstHalf\nfakeSecondHalf\n"), "https://bedrock-mantle.us-east-1.api.aws/anthropic"),
         )
         val aws = CloudSecrets.awsKeys("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789")
@@ -168,7 +184,7 @@ class ProviderKeyErrorsTest {
         // Short keys and pieces, ones in the address (any case) and PEM marker lines are left out; extra headers stay.
         assertEquals(listOf("hdr"), errorSecretValues(listOf("hdr"), listOf("ollama", "1234", "none"), "http://OLLAMA:11434/v1"))
         assertEquals(emptyList(), errorSecretValues(emptyList(), listOf("MyGatewayHost"), "https://mygatewayhost.example/v1"))
-        assertEquals(listOf("short ab12cd34ef", "ab12cd34ef"), errorSecretValues(emptyList(), listOf("short ab12cd34ef"), ""))
+        assertEquals(listOf("short ab12cd34ef", "shortab12cd34ef", "ab12cd34ef"), errorSecretValues(emptyList(), listOf("short ab12cd34ef"), ""))
         val pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEF\n-----END PRIVATE KEY-----"
         val needles = errorSecretValues(emptyList(), listOf(pem), "")
         assertTrue("MIIEvQIBADANBgkqhkiG9w0BAQEF" in needles)

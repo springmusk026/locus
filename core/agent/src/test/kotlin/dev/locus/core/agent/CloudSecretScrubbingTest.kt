@@ -16,8 +16,9 @@ import kotlin.test.assertTrue
 
 /**
  * A saved Vertex service-account key or AWS access keys as vault values (#326): only their secret parts are scrubbed,
- * so a page loading Google Fonts can still be published and the project ID still shows. The key here is random bytes,
- * not a real key.
+ * so a page loading Google Fonts can still be published and the project ID still shows. The vault's values are what
+ * SecretStore.valuesForScrubbing gives for a provider's key: [CloudSecrets.secretParts] (core/agent can't see
+ * core/datastore, so the parts are taken the same way here). The key here is random bytes, not a real key.
  */
 class CloudSecretScrubbingTest {
     private val keyBytes = ByteArray(1_200).also { Random(326).nextBytes(it) }
@@ -42,8 +43,8 @@ class CloudSecretScrubbingTest {
     private val page = """<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet"><p>Built on my-project-123</p>"""
     private val vertexUrl = "https://aiplatform.googleapis.com/v1/projects/my-project-123/locations/global/publishers/anthropic/models/claude-opus-5-5:streamRawPredict"
 
-    /** The vault as the app holds it (SecretStore gives a key file's parts), and as a raw value someone else might pass. */
-    private val vaults = listOf(listOf(serviceAccount), CloudSecrets.secretParts(serviceAccount)!!)
+    /** The vault as SecretStore.valuesForScrubbing gives it for a provider's key file. */
+    private val vaults = listOf(CloudSecrets.secretParts(serviceAccount)!!)
 
     @Test
     fun `a page loading Google Fonts can be published and deployed after a service-account key is saved`() {
@@ -78,8 +79,19 @@ class CloudSecretScrubbingTest {
         val keys = CloudSecrets.awsKeys("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789abcdefghijk", "fakeSessionToken0123456789")
         assertEquals(
             setOf("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789abcdefghijk", "fakeSessionToken0123456789"),
-            SecretScrubber.candidates(keys).toSet(),
+            CloudSecrets.secretParts(keys)!!.flatMap(SecretScrubber::candidates).toSet(),
         )
+    }
+
+    @Test
+    fun `any other vault value holding AWS JSON or a key file is scrubbed whole`() {
+        // A connector secret, as SecretStore.valuesForScrubbing gives it: the value as stored, not split.
+        val keys = CloudSecrets.awsKeys("AKIAFAKEFAKEFAKEFAKE", "fakeSecretAccessKey0123456789abcdefghijk")
+        assertTrue(keys in SecretScrubber.candidates(keys))
+        assertEquals(SecretScrubber.SECRET, SecretScrubber(listOf(keys)).scrub(keys))
+        assertTrue(serviceAccount in SecretScrubber.candidates(serviceAccount))
+        assertTrue("my-project-123" in SecretScrubber.candidates(serviceAccount), "every field of a whole value counts")
+        assertTrue(PublishPage.leaksVaultValue(listOf("<p>$keys</p>"), listOf(keys)))
     }
 
     @Test

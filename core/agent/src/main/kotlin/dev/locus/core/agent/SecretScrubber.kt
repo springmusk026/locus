@@ -1,6 +1,5 @@
 package dev.locus.core.agent
 
-import dev.locus.core.model.CloudSecrets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -174,25 +173,14 @@ class SecretScrubber(
         /**
          * What to look for in the transcript for one vault value: the value itself and, for structured
          * values, the parts a tool might echo on their own (JSON string fields, whitespace-separated
-         * tokens, the password in a `scheme://user:password@host` URL). A cloud credential
-         * ([CloudSecrets.secretParts]: AWS access keys, a Google service-account key file) counts only its
-         * secret parts, never its public fields (`googleapis.com`, the project ID, the client email).
+         * tokens, the password in a `scheme://user:password@host` URL). A PEM block's BEGIN and END lines are
+         * left out (`-----BEGIN` and `KEY-----` are in every key); its base64 body, whole and line by line, is kept.
+         *
+         * A value is taken as it is: the vault's values come through SecretStore.valuesForScrubbing, which already
+         * gives only the secret parts of a provider's cloud credential (CloudSecrets.secretParts), so a key file's
+         * project ID and `googleapis.com` addresses never get here, while any other entry is scrubbed whole.
          */
         internal fun candidates(value: String): List<String> {
-            val v = value.trim()
-            val cloud = if (v.length < MIN_VALUE) null else CloudSecrets.secretParts(v)
-            return when {
-                v.length < MIN_VALUE -> emptyList()
-                cloud != null -> cloud.flatMap(::plainCandidates).distinct()
-                else -> plainCandidates(v)
-            }
-        }
-
-        /**
-         * [candidates] of a value that isn't a cloud credential. A PEM block's BEGIN and END lines are left out
-         * (`-----BEGIN` and `KEY-----` are in every key); its base64 body, whole and line by line, is kept.
-         */
-        private fun plainCandidates(value: String): List<String> {
             val v = value.trim()
             if (v.length < MIN_VALUE) return emptyList()
             val parts = mutableListOf<String>()

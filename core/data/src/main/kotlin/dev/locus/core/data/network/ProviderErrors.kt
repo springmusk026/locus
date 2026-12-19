@@ -18,8 +18,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * What a provider's errors must never show ([ScrubbingChatModel], [ProviderAccess]'s model lists): [clientValues] (its
  * extra headers, its proxy's password) and its credentials, [keys] (the saved key, its backup keys, a key just typed).
  * A cloud credential gives only its secret parts ([CloudSecrets.secretParts]: a key file's project ID is no secret),
- * and every value also gives its whitespace-separated pieces: a key that wrapped across lines when it was pasted may be
- * quoted with the break shown any way at all.
+ * and every value also gives its whitespace-cleaned form (what is sent, [CloudSecrets.cleanCredential]) and its
+ * whitespace-separated pieces: a key that wrapped across lines when it was pasted may be quoted joined, or with the
+ * break shown any way at all.
  *
  * A key or piece is left out when it's shorter than [MIN_KEY_PIECE] or appears in [baseUrl] (any case): a placeholder
  * key such as `ollama` or `none` is also a host name or a word in a network error ("Failed to connect to ollama/…"),
@@ -30,7 +31,9 @@ internal fun errorSecretValues(clientValues: List<String>, keys: List<String?>, 
     fun usable(s: String) = s.length >= MIN_KEY_PIECE && s.lowercase() !in address
     val parts = keys.filterNotNull().filter { it.isNotBlank() }.flatMap { CloudSecrets.secretParts(it) ?: listOf(it) }.map(String::trim)
     val pieces = parts.flatMap { it.split(WHITESPACE) }.filterNot { it.startsWith(PEM_DASHES) || it.endsWith(PEM_DASHES) }
-    return (clientValues + (parts + pieces).filter(::usable)).filter { it.isNotEmpty() }.distinct()
+    // As sent: a key stored with a line break goes out joined (AnthropicCloudAuth cleans it), and may come back so.
+    val cleaned = parts.filterNot { it.startsWith(PEM_DASHES) }.map(CloudSecrets::cleanCredential)
+    return (clientValues + (parts + cleaned + pieces).filter(::usable)).filter { it.isNotEmpty() }.distinct()
 }
 
 private val WHITESPACE = Regex("\\s+")
