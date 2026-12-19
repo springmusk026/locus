@@ -126,6 +126,8 @@ internal class ComposerOffer(
     val switchTo: dev.locus.feature.chat.ComposerAgentSlash? = null,
     /** Start dictating into the box on arrival (the Voice shortcut opened this chat), once. */
     val listenOnOpen: Boolean = false,
+    /** Locus's `/context`: what the agent reported about its context; null where the agent has a `context` command of its own. */
+    val onContext: (() -> Unit)? = null,
 )
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */

@@ -8,6 +8,7 @@ import dev.locus.core.agent.prompt.SlashQuery
 import dev.locus.core.agent.tools.FileMentions
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -15,17 +16,26 @@ import kotlin.test.assertTrue
 class ComposerCommandsTest {
 
     @Test
-    fun `a chat outside projects with nothing done offers no commands`() {
-        assertEquals(emptyList(), SlashCommands.available(CommandContext()))
+    fun `a chat outside projects with nothing done offers only context`() {
+        assertEquals(listOf(SlashCommand.CONTEXT), SlashCommands.available(CommandContext()))
+    }
+
+    @Test
+    fun `context is offered in every chat and acts at once`() {
+        val contexts = listOf(CommandContext(), CommandContext(inProject = true), CommandContext(true, true, "m1", true), CommandContext(canSummarise = true))
+        assertTrue(contexts.all { SlashCommand.CONTEXT in SlashCommands.available(it) })
+        assertFalse(SlashCommand.CONTEXT.fillsBox)
+        assertNull(SlashCommand.CONTEXT.prompt())
+        assertEquals(listOf(SlashCommand.CONTEXT), SlashCommands.matching(SlashCommands.available(CommandContext()), "CON"))
     }
 
     @Test
     fun `each command is offered only where it does something`() {
-        assertEquals(listOf(SlashCommand.DIFF), SlashCommands.available(CommandContext(hasChanges = true)))
-        assertEquals(listOf(SlashCommand.REWIND), SlashCommands.available(CommandContext(rewindTo = "m1")))
-        assertEquals(listOf(SlashCommand.SUMMARISE), SlashCommands.available(CommandContext(canSummarise = true)))
+        assertEquals(listOf(SlashCommand.DIFF, SlashCommand.CONTEXT), SlashCommands.available(CommandContext(hasChanges = true)))
+        assertEquals(listOf(SlashCommand.REWIND, SlashCommand.CONTEXT), SlashCommands.available(CommandContext(rewindTo = "m1")))
+        assertEquals(listOf(SlashCommand.CONTEXT, SlashCommand.SUMMARISE), SlashCommands.available(CommandContext(canSummarise = true)))
         assertEquals(
-            listOf(SlashCommand.REVIEW, SlashCommand.TEST, SlashCommand.INIT),
+            listOf(SlashCommand.CONTEXT, SlashCommand.REVIEW, SlashCommand.TEST, SlashCommand.INIT),
             SlashCommands.available(CommandContext(inProject = true)),
         )
         assertEquals(SlashCommand.entries.toList(), SlashCommands.available(CommandContext(true, true, "m1", true)))
