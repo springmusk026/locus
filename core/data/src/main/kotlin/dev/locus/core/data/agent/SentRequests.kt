@@ -48,9 +48,11 @@ class SentRequests @Inject constructor(
      * What filled the context in the chat's latest request (`/context`), from the exact request kept in the log and
      * the usage its reply reported; null when no request is kept (none sent yet, or the app restarted since).
      * [window] is the chat model's context window, when known. Worked out off the main thread.
+     * While the chat [running] the newest request may be one whose reply isn't saved yet, which would show as an
+     * estimate and then change: the latest request that has a reply stands in (the latest, when none has).
      */
-    suspend fun breakdown(conversationId: String, window: Int?): ContextBreakdown? {
-        val sent = log.latest(conversationId) ?: return null
+    suspend fun breakdown(conversationId: String, window: Int?, running: Boolean = false): ContextBreakdown? {
+        val sent = (if (running) log.latestReplied(conversationId) else null) ?: log.latest(conversationId) ?: return null
         return withContext(Dispatchers.IO) {
             val reported = sent.replyId?.let { id -> conversations.history(conversationId).firstOrNull { it.id == id }?.usage }
             val onDevice = sent.provider.format == ApiFormat.ON_DEVICE

@@ -70,6 +70,9 @@ internal fun rememberExternalUi(state: ExternalChatState, signInSheet: Boolean, 
     val outputOpen = rememberSaveable { mutableStateOf(initialOutput) }
     val confirmDelete = rememberSaveable { mutableStateOf(false) }
     val sheet = rememberSaveable { mutableStateOf(if (initialUsage) USAGE_SHEET else null) }
+    // The agent advertised its own `context` (its `word` has no `/`) while Locus's sheet was open: close it.
+    val ownContext = state.commands.any { it.word.equals(CONTEXT_SHEET, ignoreCase = true) }
+    androidx.compose.runtime.LaunchedEffect(ownContext) { if (ownContext && sheet.value == CONTEXT_SHEET) sheet.value = null }
     // Opening at a search result: until it's been shown, the list stays where it was put.
     val focus = rememberSaveable { mutableStateOf(focusMessageId) }
     val flashKey = remember { mutableStateOf<String?>(null) }
@@ -212,3 +215,13 @@ internal fun exportItems(items: List<ExternalItem>, streaming: String = ""): Lis
 /** The web hosts the user named in their messages: the agent's links to those open without asking, as in a Locus chat. */
 internal fun userHosts(items: List<ExternalItem>): Set<String> =
     dev.locus.core.agent.Taint.hostsIn(items.filterIsInstance<ExternalItem.User>().map { it.text })
+
+/**
+ * Sends [text] with [send], except that a lone `/context` where Locus offers it ([onContext] not null) opens the sheet
+ * instead and isn't sent to the agent. True when the box is to be cleared.
+ */
+internal fun sendOrContext(text: String, onContext: (() -> Unit)?, send: (String) -> Boolean): Boolean {
+    if (onContext == null || text.trim() != "/$CONTEXT_SHEET") return send(text)
+    onContext()
+    return true
+}

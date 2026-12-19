@@ -43,6 +43,10 @@ class SentRequestLog(private val perChat: Int = PER_CHAT, private val maxChats: 
     @Synchronized
     fun latest(conversationId: String): SentRequest? = chats[conversationId]?.lastOrNull()
 
+    /** The chat's most recent request that got a reply, if any is kept. */
+    @Synchronized
+    fun latestReplied(conversationId: String): SentRequest? = chats[conversationId]?.lastOrNull { it.replyId != null }
+
     @Synchronized
     fun size(conversationId: String): Int = chats[conversationId]?.size ?: 0
 

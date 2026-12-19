@@ -610,7 +610,7 @@ class ChatViewModel @AssistedInject constructor(
      * request kept in memory; null when none is kept. Worked out off the main thread.
      */
     suspend fun contextBreakdown(): dev.locus.core.agent.ContextBreakdown? =
-        runCatching { sentRequests.breakdown(conversationId, uiState.value.tokens.window) }
+        runCatching { sentRequests.breakdown(conversationId, uiState.value.tokens.window, uiState.value.run.running) }
             .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
 
     private val pending = MutableStateFlow<List<Part.Attachment>>(emptyList())

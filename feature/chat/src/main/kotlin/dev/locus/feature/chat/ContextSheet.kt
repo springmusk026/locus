@@ -19,8 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.ContextBreakdown
@@ -86,11 +89,14 @@ internal fun ContextSheet(tokens: ChatTokens, provider: ChatProvider?, breakdown
                 ContextTotal(tokens, ready, actions.onDismiss)
                 GroupDivider(inset = 0.dp)
             }
-            when (breakdown) {
-                BreakdownState.Loading -> SupportingText(stringResource(R.string.chat_context_loading), style = LocusType.rowSupporting)
-                BreakdownState.NotKept -> SupportingText(stringResource(R.string.chat_context_not_kept), style = LocusType.rowSupporting)
-                is BreakdownState.Ready -> BreakdownSection(breakdown.breakdown)
-                BreakdownState.NothingSent -> Unit
+            // Polite live region, so a screen reader announces the result replacing "Loading".
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                when (breakdown) {
+                    BreakdownState.Loading -> SupportingText(stringResource(R.string.chat_context_loading), style = LocusType.rowSupporting)
+                    BreakdownState.NotKept -> SupportingText(stringResource(R.string.chat_context_not_kept), style = LocusType.rowSupporting)
+                    is BreakdownState.Ready -> BreakdownSection(breakdown.breakdown)
+                    BreakdownState.NothingSent -> Unit
+                }
             }
             GroupDivider(inset = 0.dp)
             ThisChat(tokens)

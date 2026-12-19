@@ -102,7 +102,7 @@ data class ContextBreakdown(
         internal fun estimate(request: ChatRequest, tools: List<ToolSpec>): List<Share> {
             val bySystem = SystemSections.split(request.system).groupBy({ it.first }, { Compaction.estimateTokens(it.second) }).mapValues { it.value.sum() }
             val results = request.messages.sumOf { m -> Compaction.estimateTokens(listOf(m.copy(parts = m.parts.filterIsInstance<dev.locus.core.model.Part.ToolResult>()))) }
-            val history = Compaction.estimateTokens(request.messages) - results
+            val history = (Compaction.estimateTokens(request.messages) - results).coerceAtLeast(0)
             val toolTokens = tools.sumOf { Compaction.estimateTokens(it.name) + Compaction.estimateTokens(it.description) + Compaction.estimateTokens(it.inputSchema.toString()) }
             return Section.entries.map { section ->
                 Share(

@@ -1177,12 +1177,13 @@ private fun ChatInfoSheets(
 ) {
     if (ui.showTokens) {
         val load by androidx.compose.runtime.rememberUpdatedState(contextBreakdown)
-        val nothingSent = state.items.isEmpty()
-        // Worked out again when the chat moves on while the sheet is open; the last answer stays meanwhile.
+        val nothingSent = state.items.isEmpty() && state.tokens.requests == 0 && !state.loading
+        // Worked out again when the chat moves on while the sheet is open (a run ending too); the last answer stays meanwhile.
         val breakdown by androidx.compose.runtime.produceState(
             if (nothingSent) BreakdownState.NothingSent else BreakdownState.Loading,
-            state.tokens.context, state.items.size,
+            state.tokens.context, state.items.size, state.run.running, state.tokens.requests, state.loading,
         ) {
+            if (state.loading) return@produceState
             value = load()?.let { BreakdownState.Ready(it) } ?: if (nothingSent) BreakdownState.NothingSent else BreakdownState.NotKept
         }
         ContextSheet(

@@ -314,7 +314,7 @@ internal fun ExternalChatScreen(
                         // A queued message's edit: it changes before it goes (or goes as a new message if it went meanwhile).
                         actions.queue.edit(editing, text)
                         edit.end(setText)
-                    } else if (actions.onSend(text)) {
+                    } else if (sendOrContext(text, offer.onContext, actions.onSend)) {
                         // Refused (no session yet): the text stays where it was typed.
                         text = ""
                     }
