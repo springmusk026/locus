@@ -1023,4 +1023,5 @@
     <string name="ui_cloud_vertex_key_not_json">That isn\'t complete JSON. Paste the whole key file.</string>
     <string name="ui_cloud_vertex_key_not_service_account">That JSON isn\'t a service-account key. Create a key for a service account in the Google Cloud console.</string>
     <string name="ui_cloud_vertex_key_incomplete">The key file is missing client_email or private_key.</string>
+    <string name="ui_cloud_vertex_key_foreign_token_uri">The key file names a token address other than Google\'s (token_uri), so Locus won\'t use it. Download a new key from the Google Cloud console.</string>
 </resources>

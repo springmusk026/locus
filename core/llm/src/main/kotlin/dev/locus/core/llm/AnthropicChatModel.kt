@@ -11,6 +11,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -67,6 +68,8 @@ class AnthropicChatModel(
         // Strict schemas the provider refused: the request once more without them (StrictFallback).
         var sending = request
         var loose = false
+        // Vertex refused a minted token (401): one more try with a new one, never two.
+        var reauthorized = false
         while (true) {
             val perMessage = plan?.takeIf { it.any }
             val betas = buildList {
@@ -78,8 +81,7 @@ class AnthropicChatModel(
             }
             val body = buildBody(sending, plan)
             val strictSent = !loose && StrictFallback.sent(body)
-            var retryOldWay = false
-            var retryLoose = false
+            var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
             // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
             val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray()) }
@@ -89,21 +91,8 @@ class AnthropicChatModel(
                 setBody(text)
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
-                // Refused per-message effort (no beta here, a model without it): once more the old way, and
-                // the old way for this provider from now on.
-                if ((perMessage != null || strictSent) && response.status.value == 400) {
-                    val text = runCatching { response.bodyAsText() }.getOrDefault("")
-                    if (perMessage != null && refusesPerMessageEffort(text)) {
-                        MidChatEffort.reject(config)
-                        retryOldWay = true
-                        return@execute
-                    }
-                    if (strictSent && StrictFallback.refuses(text)) {
-                        retryLoose = true
-                        return@execute
-                    }
-                    throw httpError("Anthropic", 400, text.take(2000), response.retryAfterMs())
-                }
+                retry = retryFor(response, perMessage != null, strictSent, reauthorized)
+                if (retry != Retry.NONE) return@execute
                 response.throwIfFailed("Anthropic")
                 if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
@@ -117,16 +106,45 @@ class AnthropicChatModel(
                 val turn = acc.overflow()?.let { throw it } ?: acc.finish()
                 emit(ChatEvent.Completed(if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn))
             }
-            if (retryLoose) {
-                sending = StrictFallback.loose(request)
-                loose = true
-            } else if (retryOldWay) {
-                plan = null
-            } else {
-                break
+            when (retry) {
+                Retry.TOKEN -> {
+                    cloud?.let { AnthropicCloudAuth.invalidate(it, apiKey, cloudHeaders) }
+                    reauthorized = true
+                }
+                Retry.LOOSE -> {
+                    sending = StrictFallback.loose(request)
+                    loose = true
+                }
+                Retry.OLD_WAY -> plan = null
+                Retry.NONE -> break
             }
         }
     }
+
+    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, or the old way. */
+    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY }
+
+    /**
+     * Whether [response] calls for the request once more ([Retry]), else [Retry.NONE] for the caller to read or fail on.
+     * A 401 on Vertex with a service-account key, once ([reauthorized]: already tried): a new token. A 400 for
+     * per-message effort ([perMessage]; no beta here, a model without it): the old way, and the old way for this
+     * provider from now on. A 400 for strict schemas ([strictSent]): without them. Any other 400 of those requests
+     * is thrown here, its body read.
+     */
+    private suspend fun retryFor(response: HttpResponse, perMessage: Boolean, strictSent: Boolean, reauthorized: Boolean): Retry {
+        val status = response.status.value
+        val refusal = if ((perMessage || strictSent) && status == 400) runCatching { response.bodyAsText() }.getOrDefault("") else null
+        return when {
+            !reauthorized && staleToken(status) -> Retry.TOKEN
+            refusal == null -> Retry.NONE
+            perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
+            strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
+            else -> throw httpError("Anthropic", 400, refusal.take(2000), response.retryAfterMs())
+        }
+    }
+
+    /** A 401 that may only mean the minted Vertex token went stale (revoked, or the key disabled): worth a new token. */
+    private fun staleToken(status: Int) = status == HTTP_UNAUTHORIZED && cloud != null && AnthropicCloudAuth.mintsTokens(cloud, apiKey)
 
     /** The key (or [cloudHeaders] on Bedrock and Vertex), the API version and the betas; Vertex takes the version in the body. */
     private fun HttpRequestBuilder.messageHeaders(cloudHeaders: Map<String, String>?, betas: List<String>) {
@@ -659,12 +677,11 @@ class AnthropicChatModel(
         /** The stop reason of a reply that filled the context window: overflow, not the output limit ([StreamAccumulator.finish]). */
         const val CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded"
 
-        /** Whether this model compacts long chats itself (server-side), so Locus needn't. */
-        fun compactsOnServer(model: String) = AnthropicCapabilities.compaction(model)
+        private const val HTTP_UNAUTHORIZED = 401
 
         /**
-         * The same for a provider at [baseUrl]: never on Bedrock or Vertex ([AnthropicCloud]), whose pages don't list
-         * server-side compaction, so the agent compacts on the phone there.
+         * Whether [model] at [baseUrl] compacts long chats itself (server-side), so Locus needn't: never on Bedrock or
+         * Vertex ([AnthropicCloud]), whose pages don't list server-side compaction, so the agent compacts on the phone there.
          */
         fun compactsOnServer(model: String, baseUrl: String) = AnthropicCloud.parse(baseUrl) == null && AnthropicCapabilities.compaction(model)
 

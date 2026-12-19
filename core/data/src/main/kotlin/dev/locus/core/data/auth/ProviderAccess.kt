@@ -1,8 +1,12 @@
 package dev.locus.core.data.auth
 
 import dev.locus.core.agent.auth.ChatGptAuthException
+import dev.locus.core.data.network.ProviderClient
 import dev.locus.core.data.network.ProviderHttpClients
 import dev.locus.core.data.network.ScrubbingChatModel
+import dev.locus.core.data.network.errorSecretValues
+import dev.locus.core.data.network.savedProviderKeys
+import dev.locus.core.data.network.withScrubbedErrors
 import dev.locus.core.data.R
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
@@ -105,7 +109,9 @@ class ProviderAccess @Inject constructor(
             val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
             dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
         }
-        val scrubbed = if (client.secretValues.isEmpty()) model else ScrubbingChatModel(model, client.secretValues)
+        // The provider's own keys too (#326): nothing from them while the vault is closed, when no request can send them either.
+        val secretValues = errorSecretValues(client.secretValues, savedProviderKeys(secrets, provider.id), provider.baseUrl)
+        val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
         return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
     }
 
@@ -115,12 +121,7 @@ class ProviderAccess @Inject constructor(
         if (config.addressUnconfirmed && typedKey == null) throw LlmException(ProviderProblem.unconfirmed(config).english)
         val credential = if (config.signsIn) bearer(config.id).token() else typedKey ?: apiKey(config.id)
         val client = clients.clientFor(config)
-        return try {
-            ModelLister.list(client.http, config, credential)
-        } catch (e: LlmException) {
-            if (client.secretValues.isEmpty()) throw e
-            throw LlmException(dev.locus.core.data.network.scrubSecrets(e.message.orEmpty(), client.secretValues), e.httpStatus, e.retryable)
-        }
+        return withScrubbedErrors(errorsOf(secrets, config, client, listOf(credential, typedKey))) { ModelLister.list(client.http, config, credential) }
     }
 
     /**
@@ -134,13 +135,16 @@ class ProviderAccess @Inject constructor(
         // No key goes to an address the user hasn't confirmed, as for every other request; and a provider with no
         // key (or sign-in) to check isn't asked at all: that's what's wrong, not the key.
         problem(config)?.let { throw LlmException(it.english) }
-        if (isOpenRouter(config.baseUrl) && !config.signsIn) openRouterKey(config)
+        if (isOpenRouter(config.baseUrl) && !config.signsIn) {
+            val client = clients.clientFor(config)
+            withScrubbedErrors(errorsOf(secrets, config, client, emptyList())) { openRouterKey(config, client) }
+        }
         return listModels(config, null).size
     }
 
-    private suspend fun openRouterKey(config: ProviderConfig) {
+    private suspend fun openRouterKey(config: ProviderConfig, client: ProviderClient) {
         val key = apiKey(config.id).orEmpty()
-        val response = clients.clientFor(config).http.get(config.baseUrl.trimEnd('/') + "/key") { header("Authorization", "Bearer $key") }
+        val response = client.http.get(config.baseUrl.trimEnd('/') + "/key") { header("Authorization", "Bearer $key") }
         if (!response.status.isSuccess()) throw LlmException("${config.name} answered ${response.status.value} to the key check.", httpStatus = response.status.value)
     }
 
@@ -154,6 +158,13 @@ class ProviderAccess @Inject constructor(
         }
     }
 }
+
+/**
+ * What [config]'s model-list and key-check errors must not show ([withScrubbedErrors]): [client]'s secret values,
+ * [extra] keys (one just typed, a sign-in token) and the saved key and backup keys in [secrets].
+ */
+private fun errorsOf(secrets: SecretStore, config: ProviderConfig, client: ProviderClient, extra: List<String?>): suspend () -> List<String> =
+    { errorSecretValues(client.secretValues, extra + savedProviderKeys(secrets, config.id), config.baseUrl) }
 
 /**
  * Why a provider can't answer yet ([ProviderAccess.problem]): [english] is what the model, the logs and

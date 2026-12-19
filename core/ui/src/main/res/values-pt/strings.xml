@@ -968,4 +968,5 @@
     <string name="ui_cloud_vertex_key_not_json">Isso não é um JSON completo. Cole o arquivo de chave inteiro.</string>
     <string name="ui_cloud_vertex_key_not_service_account">Esse JSON não é uma chave de conta de serviço. Crie uma chave para uma conta de serviço no console do Google Cloud.</string>
     <string name="ui_cloud_vertex_key_incomplete">Falta client_email ou private_key no arquivo de chave.</string>
+    <string name="ui_cloud_vertex_key_foreign_token_uri">O arquivo de chave indica um endereço de tokens que não é o do Google (token_uri), então o Locus não vai usá-lo. Baixe uma chave nova no console do Google Cloud.</string>
 </resources>

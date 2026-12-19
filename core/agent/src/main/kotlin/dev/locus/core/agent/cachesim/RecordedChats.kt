@@ -2,6 +2,7 @@ package dev.locus.core.agent.cachesim
 
 import dev.locus.core.agent.ColdClearing
 import dev.locus.core.agent.Compaction
+import dev.locus.core.llm.AnthropicChatModel
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelPrice
@@ -44,6 +45,7 @@ object RecordedChats {
     /**
      * @param messages the chat's shown branch, oldest first, checkpoints included.
      * @param summaries Locus's own summary requests of this chat (the usage log's `compaction` entries); they aren't messages.
+     * @param baseUrl the provider's address, which decides who compacts (no server-side compaction on Bedrock or Vertex).
      */
     fun sequenceOf(
         label: String,
@@ -52,7 +54,8 @@ object RecordedChats {
         format: ApiFormat,
         price: ModelPrice,
         contextWindow: Int? = null,
-        recordedPolicy: CachePolicy = CachePolicy.today(format, model),
+        baseUrl: String = AnthropicChatModel.DEFAULT_BASE_URL,
+        recordedPolicy: CachePolicy = CachePolicy.today(format, model, baseUrl = baseUrl),
         summaries: List<SimRecordedSummary> = emptyList(),
         prefixTokens: Int? = null,
     ): SimSequence {
@@ -113,7 +116,7 @@ object RecordedChats {
         return SimSequence(
             label = label, model = model, format = format, price = price, contextWindow = contextWindow,
             prefixTokens = prefix ?: 0, steps = steps, recordedPolicy = recordedPolicy, recordedSummaries = summaries,
-            observedSummaryTokens = summaryTokens, approximations = approx,
+            observedSummaryTokens = summaryTokens, approximations = approx, baseUrl = baseUrl,
         )
     }
 

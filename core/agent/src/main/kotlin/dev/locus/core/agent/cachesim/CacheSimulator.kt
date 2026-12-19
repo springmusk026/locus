@@ -106,8 +106,8 @@ object CacheSimulator {
         private var cumulativeUserTokens = 0L
 
         init {
-            val wanted = policy.compaction ?: CachePolicy.defaultCompaction(seq.format, seq.model)
-            val serverOk = seq.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(seq.model)
+            val wanted = policy.compaction ?: CachePolicy.defaultCompaction(seq.format, seq.model, seq.baseUrl)
+            val serverOk = seq.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(seq.model, seq.baseUrl)
             kind = when {
                 seq.format == ApiFormat.ON_DEVICE -> CompactionKind.NONE.also { if (wanted != CompactionKind.NONE) notes += "On-device models don't compact; compaction is off." }
                 wanted == CompactionKind.SERVER && !serverOk -> CompactionKind.LOCUS.also { notes += "Server-side compaction isn't offered for ${seq.model}; Locus's own compaction is priced instead." }
