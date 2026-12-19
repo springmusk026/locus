@@ -49,11 +49,10 @@ internal fun approvalCommand(argumentsJson: String): String? {
  * may repeat a command but never loses words.
  */
 internal fun summaryWithoutCommand(summary: String, command: String): String {
-    if (command.isEmpty()) return summary
     val found = { from: Int -> summary.indexOf(command, from).takeIf { it >= 0 } }
     // The whole command: it starts the line or follows a space or a colon, and ends the line.
     val starts = { at: Int -> at == 0 || summary[at - 1].isWhitespace() || summary[at - 1] == ':' || summary[at - 1] == '：' }
-    val at = generateSequence(found(0)) { found(it + 1) }
+    val at = generateSequence(found(0).takeIf { command.isNotEmpty() }) { found(it + 1) }
         .takeWhile { '\n' !in summary.substring(0, it) }
         .firstOrNull { val end = it + command.length; starts(it) && (end == summary.length || summary[end] == '\n') }
         ?: return summary
