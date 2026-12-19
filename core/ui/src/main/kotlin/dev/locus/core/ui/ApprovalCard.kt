@@ -27,12 +27,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,33 +40,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.MemoryChange
 import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.LocusSplitButton
+import dev.locus.core.designsystem.SplitButtonItem
+import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SettingsLink
-import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.localizedApprovalSummary
-import dev.locus.core.model.ApprovalScopeKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -108,8 +104,8 @@ fun ApprovalCard(
     /** Colours an edit's diff by the file's language (the chat's code highlighter); null shows it plain. */
     diffHighlighter: dev.locus.core.designsystem.DiffHighlighter? = null,
 ) {
-    var showDetails by remember(request.callId) { mutableStateOf(false) }
-    var reasonSheet by remember(request.callId) { mutableStateOf(false) }
+    var showDetails by remember(request.key) { mutableStateOf(false) }
+    var reasonSheet by remember(request.key) { mutableStateOf(false) }
     // Allow confirms and Deny rejects (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     if (reasonSheet && onDenyWithReason != null) {
@@ -119,15 +115,12 @@ fun ApprovalCard(
             onDismiss = { reasonSheet = false },
         )
     }
-    val openReason: (() -> Unit)? = onDenyWithReason?.let { { reasonSheet = true } }
-    val answer: (Boolean) -> Unit = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) }
-    val rememberAnswer: (ApprovalAnswer) -> Unit = { a -> haptics.confirm(); onRemember(request.key, a) }
     val caution = Locus.colors.caution
     val large = largeFont()
+    // A command is shown on its own in the code font, so the summary's line doesn't say it again ("Run:" above it).
+    val command = remember(request.argumentsJson) { approvalCommand(request.argumentsJson) }
+    val summary = localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts).let { s -> command?.let { summaryWithoutCommand(s, it) } ?: s }
     // The caution outline marks it; no glow, which would be decoration on top.
-    // The answer buttons scroll into view in the dock when the card is taller than its room.
-    val answers = remember { BringIntoViewRequester() }
-    LaunchedEffect(request.callId) { if (bringIntoView) answers.bringIntoView() }
     LocusCard(modifier, outline = if (outlined) caution.copy(alpha = Emphasis.toneOutline) else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // At a large font the text gets the tile's width: the address is what's being decided on.
@@ -140,7 +133,8 @@ fun ApprovalCard(
                 Text(title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) } ?: stringResource(R.string.ui_approval_title), style = LocusType.cardTitle)
                 byline?.let { SupportingText(it, style = LocusType.rowSupporting, maxLines = 2) }
                 // Whole at a large font: the address or command is what's being decided on.
-                SupportingText(localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts), style = LocusType.rowSupporting, maxLines = if (large) Int.MAX_VALUE else 3)
+                if (summary.isNotBlank()) SupportingText(summary, style = LocusType.rowSupporting, maxLines = if (large) Int.MAX_VALUE else 3)
+                command?.let { ApprovalCommand(it, large) }
                 // What the safety reviewer made of it, when it was asked: read whole, in the readable caution shade.
                 request.reviewerNote?.let { note ->
                     Text(note, style = LocusType.supporting, color = Locus.colors.onCautionContainer, modifier = Modifier.padding(top = Spacing.xxs))
@@ -163,71 +157,85 @@ fun ApprovalCard(
                 Text(stringResource(if (showDetails && onDetails == null) R.string.ui_approval_hide_details else R.string.ui_approval_details))
             }
         }
-        val allow = allowLabel ?: stringResource(R.string.ui_approval_allow)
-        val deny = denyLabel ?: stringResource(R.string.ui_approval_deny)
         if (!answerable) {
             Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 details()
                 Box(Modifier.weight(1f))
                 footer?.invoke()
             }
-        } else if (large) {
-            // Stacked at a large font, full width, so no label breaks inside its button.
-            Column(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Button(onClick = { answer(true) }, modifier = Modifier.fillMaxWidth()) { Text(allow) }
-                DenyButton(onDeny = { answer(false) }, onDenyWithReason = openReason, label = deny, modifier = Modifier.fillMaxWidth())
-                details()
-            }
         } else {
-            Row(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalAlignment = Alignment.CenterVertically) {
-                details()
-                Box(Modifier.weight(1f))
-                DenyButton(onDeny = { answer(false) }, onDenyWithReason = openReason, label = deny)
-                Button(onClick = { answer(true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(allow) }
+            // A new request starts with its menu closed: one left open must not offer the next call's "Always allow".
+            key(request.key) {
+                ApprovalAnswers(
+                    request,
+                    labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny)),
+                    details = details,
+                    onAnswer = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) },
+                    onRemember = { a -> haptics.confirm(); onRemember(request.key, a) },
+                    onDenyWithReason = onDenyWithReason?.let { { reasonSheet = true } },
+                    bringIntoView = bringIntoView,
+                )
             }
+            footer?.invoke()
         }
-        if (answerable) footer?.invoke()
-        // "Don't ask again", only where Locus offers it: a scope it can name, never for payments, flagged or
-        // tainted calls, or dangerous commands (docs/design/remembered-approvals.md).
-        request.remember?.takeIf { answerable }?.let { offer ->
-            // The scope wraps whole; at a large font the buttons go under it.
-            SideOrBelow(Modifier.fillMaxWidth(), main = {
-                SupportingText(dontAskAgainText(offer.scope), modifier = Modifier.padding(start = Spacing.sm))
-            }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { rememberAnswer(ApprovalAnswer.ALLOW_FOR_CHAT) },
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    ) { Text(stringResource(R.string.ui_approval_this_chat)) }
-                    if (offer.always) {
-                        TextButton(
-                            onClick = { rememberAnswer(ApprovalAnswer.ALLOW_ALWAYS) },
-                            contentPadding = PaddingValues(horizontal = Spacing.sm),
-                        ) { Text(stringResource(R.string.ui_approval_always)) }
-                    }
-                }
-            }
-        }
-        // Where it can't be offered, one line says why, so a missing "Don't ask again" isn't a mystery.
+        // Where nothing can be remembered, one line says why, so a missing "Allow in this chat" isn't a mystery.
         if (request.remember == null) {
             request.rememberNote?.let { note ->
                 // Locus's own words, with `python3` and the like in the code font.
                 SupportingText(codeSpans(note), modifier = Modifier.padding(start = Spacing.sm, top = Spacing.xs))
             }
         }
-        // A site the address gates asked about: allow it until this task ends, never longer (docs/design/taint.md).
-        request.siteForTask?.takeIf { answerable }?.let { host ->
-            SideOrBelow(Modifier.fillMaxWidth(), main = {
-                SupportingText(siteForTaskText(host), modifier = Modifier.padding(start = Spacing.sm))
-            }) {
-                TextButton(
-                    onClick = { rememberAnswer(ApprovalAnswer.ALLOW_SITE_FOR_TASK) },
-                    contentPadding = PaddingValues(horizontal = Spacing.sm),
-                ) { Text(stringResource(R.string.ui_approval_allow_site)) }
-            }
+    }
+}
+
+/**
+ * The card's answers: Details, Deny (outlined; a long press gives a reason) and `Allow | ▾`, whose menu holds what may
+ * be remembered ([allowChoices]: this chat, always, the site for the rest of the task; docs/design/remembered-approvals.md).
+ * In a row when they fit; stacked full width otherwise ([AnswersLayout]).
+ * They scroll into view when the card appears in the dock and is taller than its room.
+ */
+@Composable
+private fun ApprovalAnswers(
+    request: ApprovalRequest,
+    labels: Pair<String, String>,
+    details: @Composable () -> Unit,
+    onAnswer: (Boolean) -> Unit,
+    onRemember: (ApprovalAnswer) -> Unit,
+    onDenyWithReason: (() -> Unit)?,
+    bringIntoView: Boolean,
+) {
+    val (allow, deny) = labels
+    val answers = remember { BringIntoViewRequester() }
+    LaunchedEffect(request.callId) { if (bringIntoView) answers.bringIntoView() }
+    val items = allowChoices(request, answerable = true).map { choice -> SplitButtonItem(allowChoiceLabel(choice, request)) { onRemember(choice) } }
+    val menuLabel = stringResource(R.string.ui_approval_more_choices)
+    AnswersLayout(
+        stack = largeFont(),
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers),
+        details = details,
+        deny = { DenyButton(onDeny = { onAnswer(false) }, onDenyWithReason = onDenyWithReason, label = deny) },
+        allow = { LocusSplitButton(allow, { onAnswer(true) }, menuLabel, items = items) },
+    )
+}
+
+/** A command the call runs, as sent: mono on the code surface, selectable; whole at a large font. */
+@Composable
+private fun ApprovalCommand(command: String, large: Boolean) {
+    CodeSurface(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
+        SelectionContainer {
+            Text(
+                command.trimEnd(),
+                Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                style = LocusType.code,
+                maxLines = if (large) Int.MAX_VALUE else COMMAND_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+/** A long script shows its first lines on the card; Details has it whole. */
+private const val COMMAND_LINES = 6
 
 /**
  * The approval card's Details as a sheet, where the card sits over something the user is looking at (the
@@ -385,29 +393,6 @@ fun MemoryChangeRows(change: MemoryChange) {
         }
     }
 }
-
-/** "Don't ask again for npm test …", a command in the code font as everywhere else it's named. */
-@Composable
-fun dontAskAgainText(scope: ApprovalScope): AnnotatedString {
-    // One string with the scope as its argument, so a translation can move it; the marker shows where it landed.
-    val text = stringResource(R.string.ui_approval_dont_ask_again, SCOPE_MARKER)
-    val at = text.indexOf(SCOPE_MARKER)
-    return buildAnnotatedString {
-        if (at < 0) {
-            append(text)
-            return@buildAnnotatedString
-        }
-        append(text.substring(0, at))
-        if (scope.kind == ApprovalScopeKind.COMMAND) withStyle(InlineCode) { append(scope.label) } else append(scope.label)
-        append(text.substring(at + SCOPE_MARKER.length))
-    }
-}
-
-private const val SCOPE_MARKER = "\uFFFC"
-
-/** The approval card's line for a site the user may allow until the task ends. */
-@Composable
-fun siteForTaskText(host: String): String = stringResource(R.string.ui_approval_site_for_task, host)
 
 private val prettyPrinter = Json { prettyPrint = true }
 
