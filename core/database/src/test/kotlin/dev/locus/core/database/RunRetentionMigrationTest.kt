@@ -141,6 +141,44 @@ class RunRetentionMigrationTest {
         assertEquals(listOf("plain"), db.rows(RUN_CHATS_STILL_PRUNABLE.replace(":taskId", "'t'").replace(":ids", ids) + ";"))
     }
 
+    private fun runOfTask(id: String, at: Long = 1, task: String = "t") =
+        chat(id, "Scheduled: Inbox · $id", createdAt = at) + "UPDATE conversations SET runOfTaskId = '$task' WHERE id = '$id';"
+
+    private fun proposalIn(id: String, chat: String, status: String, dismissed: Int = 0) =
+        "INSERT INTO proposals (id, conversationId, taskId, source, callId, toolName, argumentsJson, summary, reason, flags, taintSources, previewJson, " +
+            "createdAt, expiresAt, status, dismissed) VALUES ('$id', '$chat', 't', 'Inbox', 'call-$id', 'email_send', '{}', 's', NULL, '', '', NULL, 1, 9, '$status', $dismissed);"
+
+    @Test
+    fun `a task's last result is kept in RUN_CHATS and out of RUN_CHATS_STILL_PRUNABLE, whichever task's it is`() {
+        migrate()
+        db.run(
+            task("t", "Inbox") + task("other", "Other") + runOfTask("news", 1) + runOfTask("quiet", 2) + runOfTask("theirs", 3) +
+                "UPDATE scheduled_tasks SET lastConversationId = 'news' WHERE id = 't';" +
+                "UPDATE scheduled_tasks SET lastConversationId = 'theirs' WHERE id = 'other';",
+        )
+        // Flags: pinned, userMessages, waiting, inFlight. The pointed-at chat is never deleted but counts (inFlight).
+        assertEquals(listOf("theirs|0|0|0|1", "quiet|0|0|0|0", "news|0|0|0|1"), runChats("t"))
+        val ids = listOf("news", "quiet", "theirs").joinToString(", ") { "'$it'" }
+        assertEquals(listOf("quiet"), db.rows(RUN_CHATS_STILL_PRUNABLE.replace(":taskId", "'t'").replace(":ids", ids) + ";"))
+    }
+
+    @Test
+    fun `RUN_CHATS counts every proposal Needs you shows as waiting, and only those`() {
+        migrate()
+        val statuses = listOf("PENDING", "RUNNING", "FAILED", "INTERRUPTED", "STALE", "DONE", "DECLINED")
+        db.run(
+            task("t", "Inbox") + statuses.mapIndexed { i, s -> runOfTask("c-$s", at = i + 1L) + proposalIn("p-$s", "c-$s", s) }.joinToString("") +
+                runOfTask("c-dismissed", at = 10) + proposalIn("p-d", "c-dismissed", "FAILED", dismissed = 1),
+        )
+        val waiting = runChats("t").filter { it.split("|")[3] == "1" }.map { it.substringBefore("|") }
+        assertEquals(listOf("c-STALE", "c-INTERRUPTED", "c-FAILED", "c-RUNNING", "c-PENDING"), waiting)
+        val ids = (statuses.map { "c-$it" } + "c-dismissed").joinToString(", ") { "'$it'" }
+        assertEquals(
+            listOf("c-DONE", "c-DECLINED", "c-dismissed").sorted(),
+            db.rows(RUN_CHATS_STILL_PRUNABLE.replace(":taskId", "'t'").replace(":ids", ids) + ";").sorted(),
+        )
+    }
+
     companion object {
         val MIGRATE_24_25 = RunRetentionMigration.STATEMENTS.joinToString(";\n", postfix = ";")
     }
