@@ -19,13 +19,14 @@
     <string name="ui_approval_reason_placeholder">Don\'t email them, use Slack</string>
     <!-- Characters typed out of the most allowed: "12/300". -->
     <string name="ui_approval_reason_count" translatable="false">%1$d/%2$d</string>
-    <string name="ui_approval_this_chat">This chat</string>
-    <string name="ui_approval_always">Always</string>
-    <string name="ui_approval_allow_site">Allow site</string>
+    <!-- %1$s is what the rule covers: a command prefix (shown in the code font), a site, a folder, a recipient. -->
+    <string name="ui_approval_allow_in_chat">Allow %1$s in this chat</string>
+    <!-- %1$s as above. -->
+    <string name="ui_approval_always_allow">Always allow %1$s</string>
+    <!-- The chevron beside Allow that opens a menu of the two above and "Allow … for the rest of this task", as TalkBack reads it. -->
+    <string name="ui_approval_more_choices">More ways to allow</string>
     <!-- %1$s is the helper's name. -->
     <string name="ui_approval_asked_by">Asked by %1$s</string>
-    <!-- %1$s is a command or a tool, shown in the code font. -->
-    <string name="ui_approval_dont_ask_again">Don\'t ask again for %1$s</string>
     <!-- %1$s is a host name. -->
     <string name="ui_approval_site_for_task">Allow %1$s for the rest of this task</string>
     <!-- A memory write on the approval card (docs/design/memory-approval.md). -->
