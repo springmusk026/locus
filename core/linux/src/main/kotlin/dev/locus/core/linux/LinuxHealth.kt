@@ -133,126 +133,143 @@ object LinuxHealth {
     /** Every check for [report], worst first, OK ones last (they show what was looked at). */
     fun checks(report: LinuxReport): List<HealthCheck> {
         val out = mutableListOf<HealthCheck>()
-        val rt = report.runtime
-        if (!rt.prootPresent || !rt.prootExecutable || !rt.loaderPresent) {
-            val detail = when {
-                !rt.prootPresent -> R.string.linux_health_runtime_missing_proot
-                !rt.loaderPresent -> R.string.linux_health_runtime_missing_loader
-                else -> R.string.linux_health_runtime_not_executable
-            }
-            out += HealthCheck("runtime", res(R.string.linux_health_runtime_title), HealthLevel.Problem, res(detail))
-        }
-        report.roundTrip?.let { trip ->
-            out += when {
-                trip.timedOut -> HealthCheck(
-                    "roundtrip", res(R.string.linux_health_roundtrip_timeout_title), HealthLevel.Problem,
-                    res(R.string.linux_health_roundtrip_timeout_detail, trip.millis / 1000), LinuxFix.Repair,
-                )
-                !trip.ok -> HealthCheck(
-                    "roundtrip", res(R.string.linux_health_roundtrip_failed_title), HealthLevel.Problem,
-                    trip.detail?.let { res(R.string.linux_health_roundtrip_failed_detail_output, it.take(160)) }
-                        ?: res(R.string.linux_health_roundtrip_failed_detail),
-                    LinuxFix.Repair,
-                )
-                trip.millis > SLOW_ROUND_TRIP_MS -> HealthCheck(
-                    "roundtrip", res(R.string.linux_health_roundtrip_slow_title), HealthLevel.Warning,
-                    res(R.string.linux_health_roundtrip_slow_detail, trip.millis / 1000.0),
-                )
-                else -> HealthCheck("roundtrip", res(R.string.linux_health_roundtrip_ok_title), HealthLevel.Ok, res(R.string.linux_health_roundtrip_ok_detail, trip.millis))
-            }
-        }
-        val integrity = report.integrity
-        if (integrity.missing.isNotEmpty() || !integrity.apkDbReadable) {
-            val missing = integrity.missing.takeIf { it.isNotEmpty() }?.let { files ->
-                val named = files.take(MISSING_NAMED).joinToString(", ")
-                if (files.size > MISSING_NAMED) EngineText.Plural(R.plurals.linux_health_files_more, files.size - MISSING_NAMED, named, files.size - MISSING_NAMED) else EngineText.Plain(named)
-            }
-            val detail = when {
-                missing != null && !integrity.apkDbReadable -> res(R.string.linux_health_files_damaged_missing_and_db, missing)
-                missing != null -> res(R.string.linux_health_files_damaged_missing, missing)
-                else -> res(R.string.linux_health_files_damaged_db)
-            }
-            out += HealthCheck("files", res(R.string.linux_health_files_damaged_title), HealthLevel.Problem, detail, LinuxFix.Reinstall)
-        } else {
-            out += HealthCheck("files", res(R.string.linux_health_files_ok_title), HealthLevel.Ok, res(R.string.linux_health_files_ok_detail))
-        }
-        report.storage?.let { s ->
-            val free = bytesText(s.phoneFreeBytes)
-            val caches = bytesText(s.cacheBytes)
-            out += when {
-                s.phoneFreeBytes < STORAGE_PROBLEM_BYTES -> HealthCheck(
-                    "storage", res(R.string.linux_health_storage_full_title), HealthLevel.Problem,
-                    if (s.cacheBytes > 0) res(R.string.linux_health_storage_full_detail_caches, free, caches) else res(R.string.linux_health_storage_full_detail, free),
-                    LinuxFix.CleanCaches.takeIf { s.cacheBytes > 0 },
-                )
-                s.phoneFreeBytes < STORAGE_WARNING_BYTES -> HealthCheck(
-                    "storage", res(R.string.linux_health_storage_low_title), HealthLevel.Warning,
-                    if (s.cacheBytes > 0) res(R.string.linux_health_storage_low_detail_caches, free, caches) else res(R.string.linux_health_storage_low_detail, free),
-                    LinuxFix.CleanCaches.takeIf { s.cacheBytes > 0 },
-                )
-                s.cacheBytes >= CACHE_WARNING_BYTES -> HealthCheck(
-                    "storage", res(R.string.linux_health_caches_title, caches), HealthLevel.Warning,
-                    res(R.string.linux_health_caches_detail), LinuxFix.CleanCaches,
-                )
-                else -> HealthCheck(
-                    "storage", res(R.string.linux_health_storage_ok_title), HealthLevel.Ok,
-                    res(R.string.linux_health_storage_ok_detail, bytesText(s.linuxBytes), free),
-                )
-            }
-        }
-        report.memory?.let { m ->
-            out += if (isLowMemory(m)) {
-                HealthCheck("memory", res(R.string.linux_health_memory_low_title), HealthLevel.Warning, res(R.string.linux_health_memory_low_detail, bytesText(m.availableBytes)))
-            } else {
-                HealthCheck(
-                    "memory", res(R.string.linux_health_memory_ok_title), HealthLevel.Ok,
-                    res(R.string.linux_health_memory_ok_detail, bytesText(m.availableBytes), bytesText(m.totalBytes), bytesText(report.guestRssBytes)),
-                )
-            }
-        }
+        runtimeCheck(report.runtime)?.let { out += it }
+        report.roundTrip?.let { out += roundTripCheck(it) }
+        out += filesCheck(report.integrity)
+        report.storage?.let { out += storageCheck(it) }
+        report.memory?.let { out += memoryCheck(it, report) }
         report.services.forEach { s -> serviceCheck(s)?.let { out += it } }
-        val killed = report.services.any { it.killedByAndroid } || report.lastKill != null
-        val p = report.phantom
-        if (p.applies) {
-            out += when {
-                p.monitorOff == true -> HealthCheck("phantom", res(R.string.linux_health_phantom_off_title), HealthLevel.Ok, res(R.string.linux_health_phantom_off_detail))
-                killed || report.processes.size >= PROCESS_WARNING -> {
-                    val limit = EngineText.Plural(R.plurals.linux_health_phantom_warning_detail, report.processes.size, report.processes.size)
-                    HealthCheck(
-                        "phantom", res(R.string.linux_health_phantom_warning_title), HealthLevel.Warning,
-                        report.lastKill?.let { res(R.string.linux_health_two_sentences, it.stoppedSentence(), limit) } ?: limit,
-                        LinuxFix.PhantomHelp,
-                    )
-                }
-                else -> HealthCheck(
-                    "phantom", res(R.string.linux_health_phantom_on_title), HealthLevel.Ok,
-                    res(if (p.monitorOff == null) R.string.linux_health_phantom_on_detail_unknown else R.string.linux_health_phantom_on_detail),
-                    LinuxFix.PhantomHelp,
-                )
-            }
-        }
-        if (!integrity.resolvConfOk) {
+        if (report.phantom.applies) out += phantomCheck(report)
+        if (!report.integrity.resolvConfOk) {
             out += HealthCheck("dns-config", res(R.string.linux_health_dns_config_title), HealthLevel.Problem, res(R.string.linux_health_dns_config_detail), LinuxFix.ResetDns)
         }
-        report.network?.let { n ->
-            out += when {
-                !n.dnsOk -> HealthCheck("network", res(R.string.linux_health_network_dns_title), HealthLevel.Problem, res(R.string.linux_health_network_dns_detail), LinuxFix.ResetDns)
-                !n.httpsOk -> HealthCheck("network", res(R.string.linux_health_network_https_title), HealthLevel.Warning, res(R.string.linux_health_network_https_detail))
-                else -> HealthCheck("network", res(R.string.linux_health_network_ok_title), HealthLevel.Ok, res(R.string.linux_health_network_ok_detail, n.millis))
-            }
-        }
-        report.upgrades?.let { u ->
-            out += if (u.isEmpty()) {
-                HealthCheck("upgrades", res(R.string.linux_health_upgrades_none_title), HealthLevel.Ok, res(R.string.linux_health_upgrades_none_detail, report.alpineVersion.orEmpty()))
-            } else {
-                HealthCheck(
-                    "upgrades", EngineText.Plural(R.plurals.linux_health_upgrades_title, u.size), HealthLevel.Ok,
-                    res(R.string.linux_health_upgrades_detail), LinuxFix.OpenTerminal,
-                )
-            }
-        }
+        report.network?.let { out += networkCheck(it) }
+        report.upgrades?.let { out += upgradesCheck(it, report) }
         return out.sortedByDescending { it.level }
     }
+
+    /** The runtime's problem, or null when proot and its loader are there and run. */
+    private fun runtimeCheck(rt: LinuxReport.Runtime): HealthCheck? {
+        if (rt.prootPresent && rt.prootExecutable && rt.loaderPresent) return null
+        val detail = when {
+            !rt.prootPresent -> R.string.linux_health_runtime_missing_proot
+            !rt.loaderPresent -> R.string.linux_health_runtime_missing_loader
+            else -> R.string.linux_health_runtime_not_executable
+        }
+        return HealthCheck("runtime", res(R.string.linux_health_runtime_title), HealthLevel.Problem, res(detail))
+    }
+
+    private fun roundTripCheck(trip: LinuxReport.RoundTrip): HealthCheck = when {
+        trip.timedOut -> HealthCheck(
+            "roundtrip", res(R.string.linux_health_roundtrip_timeout_title), HealthLevel.Problem,
+            res(R.string.linux_health_roundtrip_timeout_detail, trip.millis / 1000), LinuxFix.Repair,
+        )
+        !trip.ok -> HealthCheck(
+            "roundtrip", res(R.string.linux_health_roundtrip_failed_title), HealthLevel.Problem,
+            trip.detail?.let { res(R.string.linux_health_roundtrip_failed_detail_output, it.take(160)) }
+                ?: res(R.string.linux_health_roundtrip_failed_detail),
+            LinuxFix.Repair,
+        )
+        trip.millis > SLOW_ROUND_TRIP_MS -> HealthCheck(
+            "roundtrip", res(R.string.linux_health_roundtrip_slow_title), HealthLevel.Warning,
+            res(R.string.linux_health_roundtrip_slow_detail, trip.millis / 1000.0),
+        )
+        else -> HealthCheck("roundtrip", res(R.string.linux_health_roundtrip_ok_title), HealthLevel.Ok, res(R.string.linux_health_roundtrip_ok_detail, trip.millis))
+    }
+
+    private fun filesCheck(integrity: LinuxReport.Integrity): HealthCheck =
+        if (integrity.missing.isNotEmpty() || !integrity.apkDbReadable) {
+            HealthCheck("files", res(R.string.linux_health_files_damaged_title), HealthLevel.Problem, damagedFilesDetail(integrity), LinuxFix.Reinstall)
+        } else {
+            HealthCheck("files", res(R.string.linux_health_files_ok_title), HealthLevel.Ok, res(R.string.linux_health_files_ok_detail))
+        }
+
+    private fun damagedFilesDetail(integrity: LinuxReport.Integrity): EngineText {
+        val missing = integrity.missing.takeIf { it.isNotEmpty() }?.let { files ->
+            val named = files.take(MISSING_NAMED).joinToString(", ")
+            if (files.size > MISSING_NAMED) EngineText.Plural(R.plurals.linux_health_files_more, files.size - MISSING_NAMED, named, files.size - MISSING_NAMED) else EngineText.Plain(named)
+        }
+        return when {
+            missing != null && !integrity.apkDbReadable -> res(R.string.linux_health_files_damaged_missing_and_db, missing)
+            missing != null -> res(R.string.linux_health_files_damaged_missing, missing)
+            else -> res(R.string.linux_health_files_damaged_db)
+        }
+    }
+
+    private fun storageCheck(s: LinuxReport.Storage): HealthCheck {
+        val free = bytesText(s.phoneFreeBytes)
+        val caches = bytesText(s.cacheBytes)
+        return when {
+            s.phoneFreeBytes < STORAGE_PROBLEM_BYTES -> HealthCheck(
+                "storage", res(R.string.linux_health_storage_full_title), HealthLevel.Problem,
+                if (s.cacheBytes > 0) res(R.string.linux_health_storage_full_detail_caches, free, caches) else res(R.string.linux_health_storage_full_detail, free),
+                LinuxFix.CleanCaches.takeIf { s.cacheBytes > 0 },
+            )
+            s.phoneFreeBytes < STORAGE_WARNING_BYTES -> HealthCheck(
+                "storage", res(R.string.linux_health_storage_low_title), HealthLevel.Warning,
+                if (s.cacheBytes > 0) res(R.string.linux_health_storage_low_detail_caches, free, caches) else res(R.string.linux_health_storage_low_detail, free),
+                LinuxFix.CleanCaches.takeIf { s.cacheBytes > 0 },
+            )
+            s.cacheBytes >= CACHE_WARNING_BYTES -> HealthCheck(
+                "storage", res(R.string.linux_health_caches_title, caches), HealthLevel.Warning,
+                res(R.string.linux_health_caches_detail), LinuxFix.CleanCaches,
+            )
+            else -> HealthCheck(
+                "storage", res(R.string.linux_health_storage_ok_title), HealthLevel.Ok,
+                res(R.string.linux_health_storage_ok_detail, bytesText(s.linuxBytes), free),
+            )
+        }
+    }
+
+    private fun memoryCheck(m: LinuxReport.Memory, report: LinuxReport): HealthCheck =
+        if (isLowMemory(m)) {
+            HealthCheck("memory", res(R.string.linux_health_memory_low_title), HealthLevel.Warning, res(R.string.linux_health_memory_low_detail, bytesText(m.availableBytes)))
+        } else {
+            HealthCheck(
+                "memory", res(R.string.linux_health_memory_ok_title), HealthLevel.Ok,
+                res(R.string.linux_health_memory_ok_detail, bytesText(m.availableBytes), bytesText(m.totalBytes), bytesText(report.guestRssBytes)),
+            )
+        }
+
+    /** The phantom-process limit's check, for a phone where it applies. */
+    private fun phantomCheck(report: LinuxReport): HealthCheck {
+        val killed = report.services.any { it.killedByAndroid } || report.lastKill != null
+        val p = report.phantom
+        return when {
+            p.monitorOff == true -> HealthCheck("phantom", res(R.string.linux_health_phantom_off_title), HealthLevel.Ok, res(R.string.linux_health_phantom_off_detail))
+            killed || report.processes.size >= PROCESS_WARNING -> phantomWarning(report)
+            else -> HealthCheck(
+                "phantom", res(R.string.linux_health_phantom_on_title), HealthLevel.Ok,
+                res(if (p.monitorOff == null) R.string.linux_health_phantom_on_detail_unknown else R.string.linux_health_phantom_on_detail),
+                LinuxFix.PhantomHelp,
+            )
+        }
+    }
+
+    private fun phantomWarning(report: LinuxReport): HealthCheck {
+        val limit = EngineText.Plural(R.plurals.linux_health_phantom_warning_detail, report.processes.size, report.processes.size)
+        return HealthCheck(
+            "phantom", res(R.string.linux_health_phantom_warning_title), HealthLevel.Warning,
+            report.lastKill?.let { res(R.string.linux_health_two_sentences, it.stoppedSentence(), limit) } ?: limit,
+            LinuxFix.PhantomHelp,
+        )
+    }
+
+    private fun networkCheck(n: LinuxReport.Network): HealthCheck = when {
+        !n.dnsOk -> HealthCheck("network", res(R.string.linux_health_network_dns_title), HealthLevel.Problem, res(R.string.linux_health_network_dns_detail), LinuxFix.ResetDns)
+        !n.httpsOk -> HealthCheck("network", res(R.string.linux_health_network_https_title), HealthLevel.Warning, res(R.string.linux_health_network_https_detail))
+        else -> HealthCheck("network", res(R.string.linux_health_network_ok_title), HealthLevel.Ok, res(R.string.linux_health_network_ok_detail, n.millis))
+    }
+
+    private fun upgradesCheck(u: List<LinuxInventory.Upgrade>, report: LinuxReport): HealthCheck =
+        if (u.isEmpty()) {
+            HealthCheck("upgrades", res(R.string.linux_health_upgrades_none_title), HealthLevel.Ok, res(R.string.linux_health_upgrades_none_detail, report.alpineVersion.orEmpty()))
+        } else {
+            HealthCheck(
+                "upgrades", EngineText.Plural(R.plurals.linux_health_upgrades_title, u.size), HealthLevel.Ok,
+                res(R.string.linux_health_upgrades_detail), LinuxFix.OpenTerminal,
+            )
+        }
 
     /** "Android stopped a command while Locus was in the background." */
     private fun AndroidKillNotice.stoppedSentence(): EngineText = when (kind) {

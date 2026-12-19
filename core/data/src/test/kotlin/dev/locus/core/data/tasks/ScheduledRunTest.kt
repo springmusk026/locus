@@ -2,8 +2,10 @@ package dev.locus.core.data.tasks
 
 import androidx.work.WorkInfo
 import dev.locus.core.database.ScheduledTaskEntity
+import dev.locus.core.database.TriggerEventEntity
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.TaskRunOutcome
+import dev.locus.core.model.TriggerDecision
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.engine.mock.respond
@@ -273,6 +275,149 @@ class ScheduledRunTest {
         assertTrue("workflow_plan" !in first.userText)
         assertEquals("weather", dev.locus.core.agent.workflow.WorkflowRender.active(f.graph.conversations.history(chat))?.id)
         assertEquals(1, f.chatRequests())
+    }
+
+    private suspend fun Fixture.event(id: String = "e1") =
+        graph.database.triggerEventDao.insert(TriggerEventEntity(id, TASK, "NTFY", 0, "ntfy: disk", "disk is full", TriggerDecision.FIRED.name))
+
+    private suspend fun Fixture.goEvent(workId: String, eventId: String, reason: Int = WorkInfo.STOP_REASON_UNKNOWN) =
+        run.run(
+            TASK, workId, runNow = false, stopReason = { reason }, eventId = eventId,
+            notify = { t, x, chat -> notified += dev.locus.core.data.EnglishResources.render(t) to x; chats += chat },
+        )
+
+    @Test
+    fun `an unknown task fails, a paused one is skipped unless it is run now`() = runTest {
+        val f = fixture()
+        assertEquals(ScheduledRun.Result.FAILED, f.run.run("nope", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> }))
+        assertEquals(0, f.chatRequests())
+
+        f.graph.database.scheduledTaskDao.setEnabled(TASK, false)
+        assertEquals(ScheduledRun.Result.SKIPPED, f.go("w1"))
+        assertEquals(0, f.chatRequests())
+        assertNull(f.task().runWorkId)
+        assertTrue(f.notified.isEmpty(), f.notified.toString())
+
+        val now = f.run.run(TASK, "w2", runNow = true, stopReason = { 0 }, notify = { t, x, chat -> f.notified += dev.locus.core.data.EnglishResources.render(t) to x; f.chats += chat })
+        assertEquals(ScheduledRun.Result.DONE, now)
+        assertEquals(1, f.chatRequests())
+        assertEquals(1, f.notified.size)
+    }
+
+    @Test
+    fun `an event that is gone is skipped, a paused or busy task records why the event did not run`() = runTest {
+        val f = fixture()
+        assertEquals(ScheduledRun.Result.SKIPPED, f.goEvent("w1", "missing"))
+        assertEquals(0, f.chatRequests())
+        assertNull(f.task().runWorkId)
+
+        f.event("e1")
+        f.graph.database.scheduledTaskDao.setEnabled(TASK, false)
+        assertEquals(ScheduledRun.Result.SKIPPED, f.goEvent("w1", "e1"))
+        val paused = f.graph.database.triggerEventRows.single { it.id == "e1" }
+        assertEquals(TriggerDecision.DISABLED.name, paused.decision)
+        assertEquals("The task was paused before the run started.", paused.detail)
+
+        f.graph.database.scheduledTaskDao.setEnabled(TASK, true)
+        val now = System.currentTimeMillis()
+        f.run.clock = { now }
+        f.mark(RunMarker("other", "c", startedAt = now - 60_000))
+        f.event("e2")
+        assertEquals(ScheduledRun.Result.SKIPPED, f.goEvent("w1", "e2"))
+        val busy = f.graph.database.triggerEventRows.single { it.id == "e2" }
+        assertEquals(TriggerDecision.BUSY.name, busy.decision)
+        assertEquals("Another run of this task was still going.", busy.detail)
+
+        // A claim lost to another start (the check passed, the claim didn't) says the same.
+        f.graph.tasks.clearMarker(TASK, "other")
+        f.run.beforeClaim = { f.mark(RunMarker("rival", "", startedAt = now)) }
+        f.event("e3")
+        assertEquals(ScheduledRun.Result.SKIPPED, f.goEvent("w1", "e3"))
+        assertEquals(TriggerDecision.BUSY.name, f.graph.database.triggerEventRows.single { it.id == "e3" }.decision)
+        assertEquals("rival", f.task().runWorkId)
+        assertEquals(0, f.chatRequests())
+    }
+
+    @Test
+    fun `an event's run records its chat and outcome on the event, and an app that started it taints the run`() = runTest {
+        val f = fixture()
+        f.event("e1")
+        assertEquals(ScheduledRun.Result.DONE, f.goEvent("w1", "e1"))
+        val row = f.graph.database.triggerEventRows.single()
+        assertEquals(f.task().lastConversationId, row.conversationId)
+        assertEquals(TaskRunOutcome.DONE.name, row.outcome)
+        assertEquals("No rain today.", row.detail)
+        assertTrue(f.graph.conversations.get(row.conversationId!!)!!.title.startsWith("Event: Weather"))
+        assertEquals(1, f.notified.size)
+
+        val fromApp = f.run.run(TASK, "w2", runNow = false, stopReason = { 0 }, fromApp = "com.example.caller", notify = { _, _, _ -> })
+        assertEquals(ScheduledRun.Result.DONE, fromApp)
+        val chat = f.task().lastConversationId!!
+        assertTrue(f.graph.conversations.get(chat)!!.title.startsWith("Scheduled: Weather"))
+        assertEquals("com.example.caller", dev.locus.core.model.ModeNote.externalApp(f.graph.conversations.history(chat).first()))
+    }
+
+    @Test
+    fun `stopped by Android during an event's run is worded without a next time, on the task and the event`() = runTest {
+        val f = fixture()
+        f.event("e1")
+        f.release = CompletableDeferred()
+        val first = async { runCatching { f.goEvent("w1", "e1", WorkInfo.STOP_REASON_QUOTA) } }
+        f.asked.await()
+        first.cancel()
+        first.join()
+
+        val summary = "Stopped by Android (background work quota used up). The chat has what it found so far."
+        assertEquals(summary, f.task().lastSummary)
+        val row = f.graph.database.triggerEventRows.single()
+        assertEquals(TaskRunOutcome.STOPPED.name, row.outcome)
+        assertEquals(summary, row.detail)
+        assertEquals(listOf("Weather: stopped"), f.notified.map { it.first })
+        assertEquals("w1", f.task().runWorkId)
+    }
+
+    @Test
+    fun `an event's run cancelled by the app records the turn-off on the event and frees the task`() = runTest {
+        val f = fixture()
+        f.event("e1")
+        f.release = CompletableDeferred()
+        val first = async { runCatching { f.goEvent("w1", "e1", WorkInfo.STOP_REASON_CANCELLED_BY_APP) } }
+        f.asked.await()
+        first.cancel()
+        first.join()
+
+        assertEquals("Stopped: the task was turned off.", f.task().lastSummary)
+        assertEquals("Stopped: the task was turned off.", f.graph.database.triggerEventRows.single().detail)
+        assertEquals(TaskRunOutcome.STOPPED.name, f.graph.database.triggerEventRows.single().outcome)
+        assertNull(f.task().runWorkId)
+        assertTrue(f.notified.isEmpty(), f.notified.toString())
+    }
+
+    @Test
+    fun `a run turned off while its result goes out stays done and frees the task`() = runTest {
+        val f = fixture()
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        val sending = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<Unit>()
+        val llm = f.graph.http
+        f.graph.http = { request ->
+            if (request.url.host == "ntfy.example") {
+                sending.complete(Unit)
+                never.await()
+            }
+            llm(request)
+        }
+        val first = async { runCatching { f.go("w1", WorkInfo.STOP_REASON_UNKNOWN) } }
+        sending.await()
+        f.graph.database.scheduledTaskDao.setEnabled(TASK, false)
+        first.cancel()
+        first.join()
+
+        val task = f.task()
+        assertEquals(TaskRunOutcome.DONE.name, task.lastOutcome)
+        assertEquals("No rain today.", task.lastSummary)
+        assertNull(task.runWorkId)
+        assertEquals(1, f.notified.size)
     }
 
     @Test
