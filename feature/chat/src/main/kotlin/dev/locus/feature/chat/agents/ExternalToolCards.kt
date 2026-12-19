@@ -53,12 +53,7 @@ import dev.locus.feature.chat.ToolStepRow
 
 /** A run of the agent's tool calls in the normal chat's steps card ([StepsCard]), narration and thoughts between them. */
 @Composable
-internal fun ExternalSteps(
-    row: ExternalRow.Steps,
-    live: LiveParts,
-    files: Map<String, ExternalFileView>,
-    actions: ExternalToolActions,
-) {
+internal fun ExternalSteps(row: ExternalRow.Steps, live: LiveParts, extras: TranscriptExtras) {
     val calls = row.calls
     val working = row.working
     StepsCard(
@@ -74,11 +69,12 @@ internal fun ExternalSteps(
         list = {
             row.steps.forEach { step ->
                 when (step) {
-                    is ExternalItem.Tool -> ExternalToolRow(step, working, live, files, actions)
+                    is ExternalItem.Tool -> ExternalToolRow(step, working, live, extras)
                     is ExternalItem.Agent -> NarrationNote(step.text)
                     is ExternalItem.Thought -> LiveThought(step, live, inSteps = true, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
                     else -> Unit
                 }
+                if (step !is ExternalItem.Tool) ShortenedNote(step, extras.fullTexts, Modifier.padding(horizontal = Spacing.md))
             }
         },
     )
@@ -89,13 +85,7 @@ internal fun ExternalSteps(
  * whole commands in titles: two lines show, and a tap shows the rest, with `code` drawn as code.
  */
 @Composable
-private fun ExternalToolRow(
-    item: ExternalItem.Tool,
-    working: Boolean,
-    live: LiveParts,
-    files: Map<String, ExternalFileView>,
-    actions: ExternalToolActions,
-) {
+private fun ExternalToolRow(item: ExternalItem.Tool, working: Boolean, live: LiveParts, extras: TranscriptExtras) {
     // While it runs, its output comes from [live]: only this row redraws as it grows.
     val call = live.steps().call(item)
     val terminals = live.terminals
@@ -108,7 +98,11 @@ private fun ExternalToolRow(
         label = call.title.ifBlank { stringResource(R.string.external_tool_untitled) },
         muted = false,
         status = toolStatus(call, working),
-        extras = { ToolExtras(call, working, terminals, files, actions) },
+        extras = {
+            ToolExtras(call, working, terminals, extras.files, extras.tools)
+            // Shortened for storage: said under the title, open or closed, so the cut output reads as such.
+            ShortenedNote(item, extras.fullTexts, Modifier.padding(start = IconSize.large + Spacing.sm))
+        },
         details = if (!hasDetails) null else { { ToolDetails(call, texts, diffs) } },
         labelLines = TITLE_LINES,
         expandable = call.title.length > LONG_TITLE,

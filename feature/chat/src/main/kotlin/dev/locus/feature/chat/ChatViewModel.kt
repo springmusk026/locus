@@ -605,6 +605,14 @@ class ChatViewModel @AssistedInject constructor(
         _sent.value = null
     }
 
+    /**
+     * What filled the model's context in this chat's latest request (the context sheet, `/context`), from the exact
+     * request kept in memory; null when none is kept. Worked out off the main thread.
+     */
+    suspend fun contextBreakdown(): dev.locus.core.agent.ContextBreakdown? =
+        runCatching { sentRequests.breakdown(conversationId, uiState.value.tokens.window, uiState.value.run.running) }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
     private val pending = MutableStateFlow<List<Part.Attachment>>(emptyList())
 
     /** Compare models: the second model the next message also goes to; null for a normal send. In memory only. */

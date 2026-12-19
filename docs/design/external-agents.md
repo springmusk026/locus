@@ -279,6 +279,17 @@ Locus's own after-turn work ran only in `AgentRunner`, which an agent chat never
 
 A chat is a hidden row in `conversations` (`agentType = "external-agent"`, empty system prompt), which keeps the change-tracking link and deletion, and keeps it out of `observeVisible` (what the model may read); the user's lists read `observeListed`, which adds it back ([unified agent chats](unified-agent-chats.md#2-data-model)); its own row in `external_agent_chats` (database version 22; its turns' receipts are in `task_runs` since v23) holds the agent's id, the machine, the folder, the ACP session id and the transcript as JSON. Custom agents are in settings (sealed like other settings that change what runs).
 
+### Transcript size
+
+The transcript is one JSON value in one row, written again on each save, so it is capped before it's stored (`ExternalTranscriptCap`); the open chat keeps its own copy whole until it's opened again.
+
+1. **Any one text** over 20,000 characters (a reply, a thought, the user's message, a tool call's title, input, output or terminal output) keeps 8,000 at each end around `[…]`. Several outputs of one call that pass it together are cut as one.
+2. **The whole** must fit in 1,000,000 UTF-8 bytes, counted as SQLite stores TEXT (half of the 2 MB a row may take in Android's CursorWindow). Over that, the oldest items' texts go down to 800 characters at each end, one item at a time until it fits, and an old diff becomes its path. The newest 30 items stay as they are. No item is dropped: every user message is still there, shortened at most. A chat of only small items can stay over the budget; it still opens (below).
+3. **The full text** of each shortened item (a tool call's title, input, outputs and each changed file's new text, together) is written first to `noBackupFilesDir/agent-full-texts/<chat>/<item>.txt` (`ExternalFullTexts`), and the item records it (`shortened.file`). A text already written isn't written again at the next save. Deleting the chat (or giving it back to Locus) deletes its folder; folders of chats that are gone some other way (a restored backup, a delete cut short) go the first time a chat opens after a start. Backups don't include them.
+4. **Reading.** `ExternalAgentChatDao.load` reads a transcript over 512 KB in 512 KB parts (`substr` of the column cast to a BLOB, which counts bytes, so no part passes that whatever the text) in one transaction, and joins the bytes before decoding. Every reader of the column goes through it: opening a chat, export, search (`searchText` returns ids only), titles from the agent's list, and giving a chat back. The bundled SQLite driver Room uses has no CursorWindow, so this keeps reads small whatever the driver. A chat stored over the budget before the cap is capped when it opens and stored so, keeping its place in the lists.
+
+In the chat, a shortened item says "Shortened to save space" under the user's bubble, the reply, the thought or the tool call's title, with **Share full text** (the share sheet, as a text file through the exports FileProvider) while its file is on the phone. Without it (deleted, or after a restore) it says "Shortened to save space. The full text isn't on this phone." and offers nothing. The note wraps at large text sizes; Share is a button for TalkBack.
+
 ## Not in v1
 
 - ACP v2; `session/close`, `session/delete` and `session/fork` (Claude has them; deleting a Locus chat ends the agent but doesn't delete its session); ACP `logout` (sign out uses the vendor's command instead).
