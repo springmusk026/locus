@@ -335,6 +335,7 @@ private fun EstimateRows(state: DetailUiState) {
         GroupDivider(inset = Insets.iconRow)
         ListRow(
             title = stringResource(R.string.settings_ondevice_detail_estimating),
+            titleMaxLines = 3,
             leading = { IconTile(LocusIcons.Layers) },
             trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
         )
