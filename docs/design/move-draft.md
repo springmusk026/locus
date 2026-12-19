@@ -1,8 +1,9 @@
 # Move a draft to another chat
 
-Status: built 2026-12-17. Not yet tried on the phone. Code: `DraftMove.kt` (`DraftMoves`, `DraftMover`) and
-`DraftMoveSheet.kt` (feature/chat), `ChatViewModel.moveDraft`, `ChatDrafts.handAttachments` / `takeAttachments`
-(core/data).
+Status: built 2026-12-17; search, unlock-first and Undo added 2026-12-19. Not yet tried on the phone. Code:
+`DraftMove.kt` (`DraftMoves`, `DraftMover`), `DraftMoveSheet.kt` and `DraftUndo.kt` (feature/chat),
+`ChatViewModel.moveDraft` / `undoDraftMove`, `ChatDrafts.hand` / `take` and `ChatDrafts.moves` (`DraftMoveRecord`,
+core/data).
 
 ## The problem
 
@@ -16,9 +17,13 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
   home (its draft already becomes a new chat), not on an imported archive (it takes no messages), and not while a
   sent message is being edited (the box then holds the edit).
 - **The sheet** ("Move draft to…"): **New chat** first ("Starts with this draft, in this chat's project if it has
-  one"), then **Recent chats**: up to 30 other chats, newest first, with their project and "Has a draft: this goes
+  one"), then a **Search chats** field and **Recent chats**: up to 30 other chats, newest first, with their project and "Has a draft: this goes
   after it" when they have one (rows wrap to two lines). Loading says "Loading chats…"; with no other chats, "No other chats yet. Start a
   new one with this draft."
+- **Search** narrows the list to chats whose title or project contains what's typed, in any case, newest first, at
+  most 30, under **Matching chats** (`DraftMoves.filter`). It reaches every eligible chat, not only the 30 newest.
+  A locked chat listed unnamed never matches a query (its title isn't known to the sheet); it shows only with the
+  field empty. Nothing matching says "No chats match "…"." The query survives a rotation.
 - **Picking a chat** closes the sheet, moves the text and attached files, empties this composer and opens the chat
   it went to, with the draft in its box and the files above it. Back returns to the chat it came from. When that
   chat is already open further back (home → A → B, B's draft moved to A), Locus goes back to it instead of opening
@@ -28,19 +33,46 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
   chat opened later reads it from its saved draft. Either way the files join its composer.
 - **A new chat holding a moved draft** is listed on home until it's sent or emptied, though nobody wrote in it yet
   (home otherwise hides empty chats).
+- **Undo.** The chat the draft went to says "Draft moved here from <chat>" ("from another chat" when that chat is
+  untitled or locked and unnamed) with **Undo**, for as long as the message shows. Undo puts the box back as it was:
+  the target's own draft from before when the box is just that plus the moved text, else the box without the moved
+  text and the blank line joining it, else (the moved text was edited) the box as it is (`DraftMoves.withoutMoved`).
+  The moved files leave its composer; the text and the files as they were in the source go back to the source as a
+  move does (saved draft, then `ChatDrafts.hand`), and the source opens (back to it, normally further down). That
+  hand-back offers no Undo of its own. A new chat made for the move, still without messages or a draft, is deleted
+  once the source shows the draft again (the target has been left by then). A second Undo, or one after the message
+  went or the draft was sent, does nothing.
 - **If it fails** (a chat deleted meanwhile, a file that can't be copied into a project's folder), nothing moves, a
   new chat made for it is deleted again, and the chat says "That chat was deleted, so the draft is still here." or
   "Couldn't move the draft. It's still here, with its files."
 
 ## Decisions
 
-- **Which chats.** Locus chats only: not a coding agent's (its composer sends to the agent, with its own attachment
-  rules), not an imported archive, not a temporary chat (it's gone when left), not this chat. Newest first, at most
-  `DraftMoves.MAX_TARGETS` = 30; older chats are reached by opening them and pasting.
+- **Which chats.** Locus chats only, not this chat:
+  - not a coding agent's: its composer sends to the agent, which refuses attachments with credential-like names
+    and limits their size (`attachmentFor`'s `limit`), so Locus's drafts and files don't map onto it;
+  - not an imported archive: it's read-only and takes no messages;
+  - not a temporary chat: it's gone when left, and the draft with it.
+  A chat that's running a turn is offered: the draft just waits in its box, as typed text would (`targets` never
+  looks at running state). `DraftMoves.targets` returns every eligible chat, newest first; the sheet lists
+  `DraftMoves.MAX_TARGETS` = 30 at a time, and search reaches the rest.
 - **Locked chats follow the app lock.** A locked chat this session hasn't opened is listed as "Locked chat" with a
   padlock, without its title, as home lists it (`AppLockStatus.redactInApp`). Until the lock's state is known the
-  sheet says "Loading chats…" rather than listing anything. Picking it opens it through
-  `ChatLockGate`, which asks for the phone's lock first; a note under the list says so. Its draft isn't hinted at.
+  sheet says "Loading chats…" rather than listing anything. Picking it asks for the phone's lock first
+  (`rememberUnlock`, "Unlock to move the draft into this chat"), with the sheet still open; the draft moves only once
+  it's unlocked, and backing out of the prompt leaves everything as it was. A note under the list says so. Its draft
+  isn't hinted at.
+- **Undo is kept in memory, per target.** `DraftMover.move` records the last move into each chat
+  (`ChatDrafts.moves`, a `DraftMoveRecord`: source, target, text, the files as placed in the target and as they were
+  in the source, the target's draft before, and whether the chat was made for it). It's forgotten when the message
+  goes without Undo, when the target's draft is sent, and when Undo takes it (once). A target opened later (its
+  draft read from disk) still offers Undo once, from the record. A rotation while the message shows ends the offer.
+- **Undo never loses text.** When the box can't be put back exactly, the moved text stays there and goes back to
+  the source too: in both chats, never in neither. A source deleted meanwhile leaves the draft in the target ("That
+  chat was deleted…").
+- **Nothing deletes files.** Moving copies a file into a project's `inbox/` when the target needs it there
+  (`attachmentFor` only copies); removing an attachment, Undo, and deleting a chat made for the move never touch the
+  workspace. A copy made in a project's inbox stays after Undo; the source gets its original file back.
 - **Nothing is overwritten.** A target that has its own draft keeps it; the moved text goes after it, separated by a
   blank line (`DraftMoves.merged`).
 - **The source is cleared only after the target holds it.** `DraftMover.move` creates the chat if needed, makes each
@@ -59,10 +91,13 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
 
 ## Tests
 
-`DraftMoveTest` (feature/chat: which chats are offered, newest first, locked ones unnamed until the session is
-unlocked; merging; text and files to an existing chat; a new chat in the project; nothing moves on failure and a
+`DraftMoveTest` (feature/chat: which chats are offered, all of them, newest first, locked ones unnamed until the
+session is unlocked; search: blank shows the newest 30, title and project match in any case, an unnamed locked chat
+never matches, matches capped at 30; the move record; Undo's box text; merging; text and files to an existing chat; a new chat in the project; nothing moves on failure and a
 chat made for it is deleted; a chat that's gone or the same chat refused), `ChatViewModelTest` (the source is
-cleared and told to open the target; a target open further back gets the text; a deleted target leaves the draft),
+cleared and told to open the target; a target open further back gets the text; a deleted target leaves the draft; Undo puts the box, the files and the source's draft back, a second Undo does
+nothing and the hand-back offers none; Undo of a move into a new chat deletes it; the message going keeps the move),
 `ConversationsViewModelTest` (an empty chat with a draft is listed), `AppNavigationTest` (back to a chat open
-further down), `ChatDraftsTest` (core/data: what's handed is taken once), and the
-`chat-sheet-move-draft*` screenshots (the sheet with chats, a locked one, loading, none; the + sheet's row).
+further down), `ChatDraftsTest` (core/data: what's handed is taken once; the move record is
+kept per target and taken once; a hand-back says it's one), and the `chat-sheet-move-draft*` screenshots (the sheet
+with chats, a locked one, loading, none, a matching search, a search matching nothing; the + sheet's row).

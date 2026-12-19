@@ -74,4 +74,34 @@ class ChatDraftsTest {
         assertTrue(dir.parentFile!!.listFiles().orEmpty().none { it.name == "escape.txt" })
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
+
+    @Test
+    fun `the last move into a chat is kept for Undo, and taken once`() {
+        val drafts = ChatDrafts(null)
+        val first = DraftMoveRecord("a", "b", "first", emptyList(), emptyList(), targetBefore = null, createdChat = false)
+        val second = first.copy(from = "c", text = "second", targetBefore = "first")
+        assertNull(drafts.moves.undoRecord("b"))
+        drafts.moves.record(first)
+        drafts.moves.record(second)
+        assertEquals(second, drafts.moves.undoRecord("b"))
+        assertNull(drafts.moves.undoRecord("a"))
+        // An older move's message going doesn't forget the newer one.
+        assertNull(drafts.moves.clearRecord("b", first))
+        assertEquals(second, drafts.moves.undoRecord("b"))
+        assertEquals(second, drafts.moves.clearRecord("b", second))
+        assertNull(drafts.moves.clearRecord("b", second))
+        assertNull(drafts.moves.undoRecord("b"))
+        drafts.moves.record(first)
+        assertEquals(first, drafts.moves.clearRecord("b"))
+        assertNull(drafts.moves.clearRecord("b"))
+    }
+
+    @Test
+    fun `a move handed back by Undo says so`() = kotlinx.coroutines.test.runTest {
+        val drafts = ChatDrafts(null)
+        val move = DraftMoveRecord("a", "b", "text", emptyList(), emptyList(), targetBefore = null, createdChat = true)
+        drafts.hand("a", "text", emptyList(), undone = move)
+        drafts.hand("a", "more", emptyList())
+        assertEquals(DraftArrival("text\n\nmore", emptyList(), undone = move), drafts.take("a"))
+    }
 }

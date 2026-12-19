@@ -22,6 +22,7 @@ import dev.locus.core.model.ModelRef
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.PlanRun
 import dev.locus.core.data.repository.WorkspaceRepository
+import dev.locus.core.data.repository.DraftMoveRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -842,10 +843,24 @@ class ChatViewModel @AssistedInject constructor(
 
     private var movingDraft = false
 
+    private val _draftUndo = MutableStateFlow<DraftUndoOffer?>(null)
+
+    /** Undo for the draft just moved here, for the chat's message, until [draftUndoShown]. */
+    internal val draftUndo: StateFlow<DraftUndoOffer?> = _draftUndo
+
+    /** The move this chat's message offers to undo; null once it's gone, undone or the draft sent. */
+    @Volatile private var offeredMove: DraftMoveRecord? = null
+
+    /** A chat made for a move that was undone back into this one: deleted once this screen shows the draft again. */
+    @Volatile private var discardAfterShown: String? = null
+
     init {
         drafts?.let { store ->
             // Moved here before this screen opened: the text is in the saved draft already, the files join the composer.
-            store.take(conversationId)?.let { moved -> pending.update { it + moved.attachments } }
+            store.take(conversationId)?.let { moved ->
+                pending.update { it + moved.attachments }
+                offerUndo(moved)
+            }
             // Moved here while this chat is open further back: the composer adds the text when it shows.
             viewModelScope.launch {
                 store.arrivals(conversationId).filterNotNull().collect {
@@ -853,11 +868,66 @@ class ChatViewModel @AssistedInject constructor(
                     pending.update { it + moved.attachments }
                     // What this screen's keeper had is older than the draft now saved; the composer writes the new one.
                     draft.forget()
-                    if (moved.text.isNotBlank()) {
-                        _draftEvent.update { old -> DraftEvent.Arrived(((old as? DraftEvent.Arrived)?.text?.let { "$it\n\n" }.orEmpty()) + moved.text) }
+                    // Undo of a move into a chat made for it: that chat goes once this one shows again (it's then left).
+                    moved.undone?.takeIf { it.createdChat }?.let { discardAfterShown = it.to }
+                    if (moved.text.isNotBlank() || discardAfterShown != null) {
+                        _draftEvent.update { old -> DraftEvent.Arrived(DraftMoves.joined((old as? DraftEvent.Arrived)?.text, moved.text)) }
                     }
+                    offerUndo(moved)
                 }
             }
+        }
+    }
+
+    /** Offers Undo for [arrival] when it's a move (not one handed back by Undo), naming the chat it came from. */
+    private fun offerUndo(arrival: dev.locus.core.data.repository.DraftArrival) {
+        val move = drafts?.moves?.undoRecord(conversationId)?.takeIf { arrival.undone == null } ?: return
+        viewModelScope.launch {
+            // Named only when this session may show it: a locked chat's title stays hidden, as on home. One not
+            // titled yet is "another chat".
+            val hidden = appLock != null && appLock.status.value?.redactInApp(move.from) != false
+            val untitled = setOf(dev.locus.core.designsystem.StoredChatTitles.NEW, dev.locus.core.designsystem.StoredChatTitles.UNTITLED)
+            val title = conversations.get(move.from)?.title?.takeIf { it.isNotBlank() && it !in untitled && !hidden }
+            offeredMove = move
+            _draftUndo.value = DraftUndoOffer(title)
+        }
+    }
+
+    /** The chat showed [offer]'s message. */
+    internal fun draftUndoShown(offer: DraftUndoOffer) {
+        _draftUndo.compareAndSet(offer, null)
+    }
+
+    /** The Undo message went without Undo: the move stays. */
+    fun draftUndoDismissed() {
+        offeredMove?.let { drafts?.moves?.clearRecord(conversationId, it) }
+        offeredMove = null
+    }
+
+    /**
+     * Undo for the draft moved here ([offeredMove]): the box goes back to what it held before ([DraftMoves.withoutMoved]
+     * on [box], what it holds now), the moved files leave this composer, and the text and the files as they were go
+     * back to the chat they came from, which opens ([DraftEvent.Replaced]). Nothing is deleted from the workspace; a
+     * copy made in this chat's project inbox stays. Does nothing a second time, or once the record is gone.
+     */
+    fun undoDraftMove(box: String) {
+        val store = drafts ?: return
+        val offered = offeredMove ?: return
+        viewModelScope.launch {
+            // The chat it came from was deleted meanwhile: the draft stays here rather than going nowhere.
+            if (conversations.get(offered.from) == null) {
+                _notice.value = UiText.Res(R.string.chat_draft_move_gone)
+                return@launch
+            }
+            val move = store.moves.clearRecord(conversationId, offered) ?: return@launch
+            offeredMove = null
+            val restored = DraftMoves.withoutMoved(box, move.targetBefore, move.text)
+            draft.replace(restored)
+            pending.update { it - move.placed.toSet() }
+            // Back as an arrival is: saved first, then handed to the composer there (open further back, or opened anew).
+            if (move.text.isNotBlank()) store.set(move.from, DraftMoves.merged(store.get(move.from), move.text))
+            store.hand(move.from, move.text, move.originals, undone = move)
+            _draftEvent.value = DraftEvent.Replaced(restored, back = move.from)
         }
     }
 
@@ -872,7 +942,10 @@ class ChatViewModel @AssistedInject constructor(
     }
 
     /** "Move draft to…" for the composer: [text] reads the box. */
-    internal fun draftMoveActions(text: () -> String) = DraftMoveActions(draftTargets()) { to -> moveDraft(text(), to) }
+    internal fun draftMoveActions(text: () -> String) = DraftMoveActions(draftTargets(), appLock) { to -> moveDraft(text(), to) }
+
+    /** Undo for a draft moved here, for the chat's message. */
+    internal fun draftUndoActions() = DraftUndoActions(draftUndo, ::draftUndoShown, ::undoDraftMove, ::draftUndoDismissed)
 
     /**
      * Moves the composer's [text] and attachments to chat [to] (null: a new chat in this one's project). This chat's
@@ -911,7 +984,13 @@ class ChatViewModel @AssistedInject constructor(
 
     /** The composer did what [event] asked. */
     internal fun draftEventDone(event: DraftEvent) {
-        _draftEvent.compareAndSet(event, null)
+        if (!_draftEvent.compareAndSet(event, null) || event !is DraftEvent.Arrived) return
+        // Shown again after an Undo out of a chat made for the move: that chat has been left, so it goes if still empty.
+        val made = discardAfterShown ?: return
+        discardAfterShown = null
+        viewModelScope.launch {
+            if (conversations.history(made).isEmpty() && drafts?.get(made).isNullOrBlank()) conversations.delete(made)
+        }
     }
 
     private val runState = runner.states.map { it[conversationId] ?: RunState() }
@@ -1145,6 +1224,9 @@ class ChatViewModel @AssistedInject constructor(
     fun runDeferredNow() = runner.runDeferredNow(conversationId)
 
     private fun sendNow(text: String) {
+        // The draft moved here is sent: there's nothing to undo any more.
+        offeredMove?.let { drafts?.moves?.clearRecord(conversationId, it) }
+        offeredMove = null
         // Compare models: two answers to this message, when the chat is free (a running task takes it as usual).
         compareWith.value?.let { other ->
             if (runner.states.value[conversationId]?.running != true) return compareOrConfirm(text, other)

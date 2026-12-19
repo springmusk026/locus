@@ -68,14 +68,19 @@ class ChatDrafts(
      * text was added to its saved draft. A composer open on that chat adds both to what it shows; one opened later
      * reads the text from the saved draft and takes only the attachments. In memory only, as a composer's unsent
      * attachments always are: the files are in the workspace, only the composer's list of them is here.
+     * [undone] is set when this hands a move back to the chat it came from (Undo): that arrival offers no Undo itself.
      */
-    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>) {
+    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>, undone: DraftMoveRecord? = null) {
         if (text.isBlank() && attachments.isEmpty()) return
         arrived.update { all ->
             val before = all[chatId]
-            all + (chatId to DraftArrival(listOfNotNull(before?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n"), before?.attachments.orEmpty() + attachments))
+            val joined = listOfNotNull(before?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n")
+            all + (chatId to DraftArrival(joined, before?.attachments.orEmpty() + attachments, undone ?: before?.undone))
         }
     }
+
+    /** The last draft moved into each chat, while its Undo may still be offered (docs/design/move-draft.md). */
+    val moves = DraftMoveRecords()
 
     /** What was handed to [chatId] and not taken yet, as it arrives. */
     fun arrivals(chatId: String): Flow<DraftArrival?> = arrived.map { it[chatId] }.distinctUntilChanged()
@@ -126,5 +131,54 @@ class ChatDrafts(
     }
 }
 
-/** A draft moved to a chat from another ([ChatDrafts.hand]): the text added to its draft, and the attached files. */
-data class DraftArrival(val text: String, val attachments: List<Part.Attachment>)
+/**
+ * A draft moved to a chat from another ([ChatDrafts.hand]): the text added to its draft, and the attached files.
+ * [undone] is the move this hands back (Undo), or null for a move.
+ */
+data class DraftArrival(val text: String, val attachments: List<Part.Attachment>, val undone: DraftMoveRecord? = null)
+
+/**
+ * A draft moved from chat [from] into chat [to] ("Move draft to…", docs/design/move-draft.md), kept so Undo can put
+ * it back: the moved [text], the files as [placed] in the target (a copy in its project's inbox, or the same file)
+ * and as they were in the source ([originals]), the target's draft before it arrived ([targetBefore]), and whether
+ * [to] was made for the move ([createdChat]).
+ */
+data class DraftMoveRecord(
+    val from: String,
+    val to: String,
+    val text: String,
+    val placed: List<Part.Attachment>,
+    val originals: List<Part.Attachment>,
+    val targetBefore: String?,
+    val createdChat: Boolean,
+)
+
+/** The last move into each chat ([DraftMoveRecord]), in memory only: Undo is offered only while its message shows. */
+class DraftMoveRecords {
+    private val records = MutableStateFlow<Map<String, DraftMoveRecord>>(emptyMap())
+
+    /** Keeps [move] as the last one into its target, in place of any before it. */
+    fun record(move: DraftMoveRecord) = records.update { it + (move.to to move) }
+
+    /** The last move into chat [to] that can still be undone, or null. */
+    fun undoRecord(to: String): DraftMoveRecord? = records.value[to]
+
+    /**
+     * Forgets the last move into chat [to] (only if it's still [move], when given) and returns it: null when there
+     * was none, so taking it for an Undo happens once.
+     */
+    fun clearRecord(to: String, move: DraftMoveRecord? = null): DraftMoveRecord? {
+        var taken: DraftMoveRecord? = null
+        records.update { all ->
+            val current = all[to]
+            if (current == null || (move != null && current != move)) {
+                taken = null
+                all
+            } else {
+                taken = current
+                all - to
+            }
+        }
+        return taken
+    }
+}

@@ -252,6 +252,17 @@ class SheetScreenshots : ScreenshotTest() {
     @Test
     fun moveDraftNone() = snap("sheet-move-draft-none", heightDp = 600) { MoveDraftSheetContent(emptyList(), onPick = {}, onDismiss = {}) }
 
+    /** Searching: chats whose title or project matches, under "Matching chats"; the locked one doesn't match. */
+    @Test
+    fun moveDraftSearch() = snap("sheet-move-draft-search", heightDp = 900) {
+        MoveDraftSheetContent(moveTargets, onPick = {}, onDismiss = {}, initialQuery = "tax")
+    }
+
+    @Test
+    fun moveDraftNoMatch() = snap("sheet-move-draft-no-match", heightDp = 700) {
+        MoveDraftSheetContent(moveTargets, onPick = {}, onDismiss = {}, initialQuery = "invoice")
+    }
+
     // Saved prompts in the composer (docs/design/saved-prompts.md).
 
     private val savedPrompts = listOf(

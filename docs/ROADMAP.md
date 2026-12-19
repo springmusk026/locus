@@ -457,7 +457,7 @@ Already done from this research, not repeated: #494 (empty assistant turns, #507
 
 **Chats**
 - [x] **Select several chats: delete, move to a project, export** (S–M): the top-voted request at RikkaHub ([#2298](https://github.com/rikkahub/rikkahub/issues/2298), [#1938](https://github.com/rikkahub/rikkahub/issues/1938)). Undo for deletes. Done: select, delete, pin and export in #515; Undo for deletes and unlock-before-delete/export added after it. Move to a project isn't offered: a chat with messages can't move, because its prompt is frozen (docs/design/chat-selection.md).
-- [ ] **Move a draft and its attachments to another chat** (S): OpenMinis 1.16 ([releases](https://github.com/OpenMinis/OpenMinis/releases)).
+- [x] **Move a draft and its attachments to another chat** (S): OpenMinis 1.16 ([releases](https://github.com/OpenMinis/OpenMinis/releases)).
 - [ ] **"This went wrong" as a local eval case** (S–M): a receipt action that writes a scrubbed bench skeleton the user shares by hand; nothing uploads ([evals guidance](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents): build tasks from real failures).
 
 ### Improvements
