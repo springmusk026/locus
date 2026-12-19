@@ -85,6 +85,22 @@ class OversizedTranscriptTest {
     }
 
     @Test
+    fun `capping an oversized row on open keeps its place in the lists`() = runTest {
+        // Checked on the read path alone: once a session runs, its own saves move updatedAt as they should.
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val dao = g.database.externalAgentChatDao
+        dao.setTranscript(id, huge().encode(), 7)
+        val rows = ExternalTranscriptRows(dao, g.fullTexts, backgroundScope)
+
+        val shown = rows.initial(id, assertNotNull(dao.load(id)))
+
+        assertEquals(huge().items.size, shown.items.size)
+        assertTrue(assertNotNull(dao.transcriptBytes(id)) <= ExternalTranscriptCap.BUDGET_BYTES)
+        assertEquals(7, assertNotNull(dao.get(id)).updatedAt)
+    }
+
+    @Test
     fun `deleting the chat deletes its full texts`() = runTest {
         val g = graph()
         val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
@@ -92,8 +108,6 @@ class OversizedTranscriptTest {
         val session = assertNotNull(g.externalAgents.open(id))
         val kept = assertNotNull(g.externalAgents.fullText(id, assertNotNull(session.state.value.transcript.items.last().shortened)))
         assertTrue(kept.isFile)
-        // Rewritten small in its place in the lists: the rewrite isn't news.
-        assertEquals(7, assertNotNull(g.database.externalAgentChatDao.get(id)).updatedAt)
 
         g.externalAgents.delete(id)
         assertTrue(!kept.exists() && kept.parentFile?.exists() != true)
