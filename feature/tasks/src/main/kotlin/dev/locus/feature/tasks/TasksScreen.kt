@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -438,8 +440,13 @@ private fun TaskRow(
     val context = androidx.compose.ui.platform.LocalContext.current
     val at = item.timeOfDay?.let { clockText(context, it) }
     Column(Modifier.fillMaxWidth()) {
+        val a11yActions = taskRowCustomActions(
+            item,
+            TaskRowActions(onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true }),
+        )
         ListRow(
             title = task.title,
+            modifier = Modifier.semantics { customActions = a11yActions },
             onClick = { expanded = !expanded },
             leading = { IconTile(trigger?.source?.icon() ?: LocusIcons.Clock, tint = if (task.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
             meta = {

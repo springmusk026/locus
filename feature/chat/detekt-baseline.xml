@@ -28,7 +28,7 @@
     <ID>CyclomaticComplexMethod:ChatPage.kt:ChatPage$fun build: BuiltPage</ID>
     <ID>CyclomaticComplexMethod:ChatPdf.kt:PdfLayout$fun blocks: List&lt;PdfBlock&gt;</ID>
     <ID>CyclomaticComplexMethod:ChatProjectSheet.kt:@Composable internal fun ChatProjectSheet</ID>
-    <ID>CyclomaticComplexMethod:ChatScreen.kt:@Composable private fun AssistantText</ID>
+    <ID>CyclomaticComplexMethod:ChatScreen.kt:@Composable internal fun AssistantText</ID>
     <ID>CyclomaticComplexMethod:ChatScreen.kt:@Composable private fun StepsGroup</ID>
     <ID>CyclomaticComplexMethod:ChatScreen.kt:@Composable private fun TerminalLog</ID>
     <ID>CyclomaticComplexMethod:ChatScreen.kt:@Composable private fun ToolCallRow</ID>
@@ -36,7 +36,7 @@
     <ID>CyclomaticComplexMethod:ChatViewModel.kt:internal fun turnItems: List&lt;ChatItem&gt;</ID>
     <ID>CyclomaticComplexMethod:ConversationsScreen.kt:@Composable private fun AllChats</ID>
     <ID>CyclomaticComplexMethod:ConversationsScreen.kt:@Composable private fun HomeList</ID>
-    <ID>CyclomaticComplexMethod:ConversationsScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ConversationRowItem</ID>
+    <ID>CyclomaticComplexMethod:ConversationsScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ConversationRowItem</ID>
     <ID>CyclomaticComplexMethod:ConversationsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ConversationsScreen</ID>
     <ID>CyclomaticComplexMethod:LocusComposer.kt:@Composable private fun ComposerSheets</ID>
     <ID>CyclomaticComplexMethod:ModelPick.kt:internal fun buildModelPicker: List&lt;PickerSection&gt;</ID>
@@ -76,12 +76,12 @@
     <ID>LongMethod:ChatExport.kt:ChatExport$fun markdown: String</ID>
     <ID>LongMethod:ChatPage.kt:ChatPage$fun build: BuiltPage</ID>
     <ID>LongMethod:ChatScreen.kt:@Composable fun ChatRoute</ID>
-    <ID>LongMethod:ChatScreen.kt:@Composable private fun AssistantText</ID>
+    <ID>LongMethod:ChatScreen.kt:@Composable internal fun AssistantText</ID>
     <ID>LongMethod:ChatViewModel.kt:internal fun turnItems: List&lt;ChatItem&gt;</ID>
     <ID>LongMethod:ConversationsScreen.kt:@Composable fun ConversationsRoute</ID>
     <ID>LongMethod:ConversationsScreen.kt:@Composable private fun AllChats</ID>
     <ID>LongMethod:ConversationsScreen.kt:@Composable private fun Launcher</ID>
-    <ID>LongMethod:ConversationsScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ConversationRowItem</ID>
+    <ID>LongMethod:ConversationsScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ConversationRowItem</ID>
     <ID>LongMethod:ConversationsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ConversationsScreen</ID>
     <ID>LongMethod:LocusComposer.kt:@Composable private fun MoreSheet</ID>
     <ID>LongMethod:ModelSheet.kt:@Composable internal fun ModelSheet</ID>

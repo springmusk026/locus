@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -537,7 +538,7 @@ internal class ChatsSelection(
 )
 
 /** How a row in All chats takes part in a selection. */
-private class RowSelection(val selecting: Boolean, val selected: Boolean, val toggle: () -> Unit)
+internal class RowSelection(val selecting: Boolean, val selected: Boolean, val toggle: () -> Unit)
 
 /** One line under the title answering "what's happening right now?", most urgent first. */
 @Composable
@@ -873,7 +874,7 @@ private fun Launcher(counts: HomeCounts, actions: HomeActions, modifier: Modifie
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRowItem(
+internal fun ConversationRowItem(
     row: ConversationRow,
     actions: RowActions,
     showMenuButton: Boolean = false,
@@ -892,6 +893,8 @@ private fun ConversationRowItem(
     val active = selection?.takeIf { it.selecting }
     val selecting = active != null
     val selectedText = stringResource(if (selection?.selected == true) R.string.chat_select_selected else R.string.chat_select_not_selected)
+    // Only where a menu is reachable: while selecting, or in a list whose long-press selects and that shows no ⋮, there's none.
+    val rowActions = chatRowCustomActions(row, actions, selecting = selecting || (selection != null && !showMenuButton))
     Box {
         ListRow(
             title = row.shownTitle(),
@@ -907,7 +910,10 @@ private fun ConversationRowItem(
                         onLongClick = longPress,
                         onLongClickLabel = longPressLabel,
                     )
-                    .semantics { onLongClick(label = longPressLabel) { longPress(); true } }
+                    .semantics {
+                        onLongClick(label = longPressLabel) { longPress(); true }
+                        if (rowActions.isNotEmpty()) customActions = rowActions
+                    }
             },
             // Beside home, the chat open in the other pane; while chats are being selected, their checks say what's what.
             selected = active == null && actions.openId == row.conversation.id,
