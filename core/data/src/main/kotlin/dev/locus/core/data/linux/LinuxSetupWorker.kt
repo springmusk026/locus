@@ -55,7 +55,7 @@ class LinuxSetupWorker @AssistedInject constructor(
 
     private suspend fun work(): Result {
         val packages = inputData.getStringArray(KEY_PACKAGES).orEmpty().mapNotNull { name -> LinuxPackage.entries.firstOrNull { it.name == name } }
-        val request = LinuxSetupRequest(packages, reinstall = inputData.getBoolean(KEY_REINSTALL, false), run = inputData.getString(KEY_RUN).orEmpty(), finishUpdate = inputData.getBoolean(KEY_FINISH, false))
+        val request = LinuxSetupRequest(packages, reinstall = inputData.getBoolean(KEY_REINSTALL, false), run = inputData.getString(KEY_RUN).orEmpty(), finishUpdate = inputData.getBoolean(KEY_FINISH, false), packagesAgain = inputData.getStringArray(KEY_AGAIN).orEmpty().toList())
         // Android may refuse a foreground start (the app went to the background first); the install
         // still runs, as ordinary expedited work.
         runCatching { setForeground(foregroundInfo(resources.getString(R.string.data_linux_notification_setting_up), null)) }
@@ -112,6 +112,7 @@ class LinuxSetupWorker @AssistedInject constructor(
                         KEY_REINSTALL to request.reinstall,
                         KEY_RUN to request.run,
                         KEY_FINISH to request.finishUpdate,
+                        KEY_AGAIN to request.packagesAgain.toTypedArray(),
                     ),
                 )
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -132,6 +133,7 @@ class LinuxSetupWorker @AssistedInject constructor(
         private const val KEY_REINSTALL = "reinstall"
         private const val KEY_RUN = "run"
         private const val KEY_FINISH = "finishUpdate"
+        private const val KEY_AGAIN = "packagesAgain"
         private const val CHANNEL = "linux_setup"
         private const val NOTIFICATION_ID = 8
     }

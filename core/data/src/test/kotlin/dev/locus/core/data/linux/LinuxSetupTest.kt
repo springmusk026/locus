@@ -36,6 +36,13 @@ class LinuxSetupTest {
         var world = listOf<String>()
         val missing = mutableSetOf<String>()
         var journal: SystemCarry.Journal? = null
+        var kept: SystemCarry.Journal? = null
+
+        /** apk add of these finds the database locked by another apk. */
+        val locked = mutableSetOf<String>()
+
+        /** When set, reading what an update would carry over throws it. */
+        var planError: Throwable? = null
         var replaceError: Exception? = null
         var replaced = 0
         override var updateAvailable = false
@@ -62,6 +69,7 @@ class LinuxSetupTest {
                     apkGate?.await()
                     val names = command.removePrefix("apk add --no-progress ").split(" ").map { it.removeSurrounding("'") }
                     when {
+                        names.any { it in locked } -> CommandResult(99, "ERROR: Unable to lock database: temporarily unavailable\nERROR: Failed to open apk database: temporarily unavailable", timedOut = false, truncated = false)
                         failingApk in names -> CommandResult(1, "ERROR: unable to select packages", timedOut = false, truncated = false)
                         names.any { it in missing } -> CommandResult(1, "ERROR: unable to select packages:\n  ${names.first { it in missing }} (no such package):\n    required by: world", timedOut = false, truncated = false)
                         else -> CommandResult(0, "OK", timedOut = false, truncated = false).also { installed += names }
@@ -82,7 +90,7 @@ class LinuxSetupTest {
             return "3.24.3"
         }
 
-        override suspend fun planUpdate() = UpdatePlan("3.24.3", if (updateAvailable) "3.25.0" else "3.24.3", world, listOf("etc", "usr/local"))
+        override suspend fun planUpdate() = planError?.let { throw it } ?: UpdatePlan("3.24.3", if (updateAvailable) "3.25.0" else "3.24.3", world, listOf("etc", "usr/local"))
 
         override suspend fun replaceSystem(plan: SystemCarry.Journal): SystemCarry.Journal {
             status.value = LinuxStatus.Installing("Downloading Alpine Linux 3.25.0", 0.5f)
@@ -100,6 +108,12 @@ class LinuxSetupTest {
 
         override fun saveUpdateJournal(journal: SystemCarry.Journal?) {
             this.journal = journal
+        }
+
+        override fun keptUpdateJournal() = kept
+
+        override fun saveKeptUpdateJournal(journal: SystemCarry.Journal?) {
+            kept = journal
         }
     }
 
@@ -374,6 +388,203 @@ class LinuxSetupTest {
         assertFalse(setup.state.value.running)
         assertEquals(EngineText.Res(R.string.data_linux_update_paused), setup.state.value.message)
         assertEquals(listOf("git", "htop"), setup.state.value.update?.pending)
+    }
+
+    @Test
+    fun `Reinstall from the packages screen puts missing packages back with one apk update and one apk add`() = runTest {
+        // Both are in world, but an apk add that stopped left nothing installed.
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("git", "htop") }
+        val setup = setup(linux)
+        assertEquals(listOf(MissingPackage("git"), MissingPackage("htop")), setup.missingPackages(installed = emptySet()))
+
+        setup.reinstallPackages(listOf("git", "htop"))
+        assertTrue(setup.state.value.reinstall!!.busy("git"), "the rows show busy at once")
+        runCurrent()
+        assertEquals(setOf("git", "htop"), linux.installed)
+        assertEquals(1, linux.commands.count { it == "apk update" })
+        assertEquals(listOf("apk add --no-progress 'git' 'htop'"), linux.commands.filter { it.startsWith("apk add") })
+        assertEquals(PackageReinstallRun(listOf("git", "htop"), running = false, done = setOf("git", "htop")), setup.state.value.reinstall)
+        assertEquals(EngineText.Res(R.string.data_linux_installed, "git, htop"), setup.state.value.message)
+        assertNull(setup.state.value.error)
+        assertFalse(setup.state.value.running)
+        assertEquals(emptyList(), setup.missingPackages(installed = linux.installed))
+        assertNull(linux.journal, "no update, so no journal is made")
+    }
+
+    @Test
+    fun `a partial failure says which and why, goes into the update's journal, and Try again retries only those`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply {
+            installed += "git"
+            missing += "oldpkg"
+            journal = SystemCarry.Journal("s", "3.24.3", "3.25.0", SystemCarry.Step.REINSTALLING, packages = listOf("git", "ripgrep", "oldpkg"), done = listOf("git"))
+        }
+        val setup = setup(linux)
+        runCurrent()
+        assertEquals(listOf("ripgrep", "oldpkg"), setup.missingPackages(setOf("git")).map { it.name })
+
+        setup.reinstallPackages(listOf("ripgrep", "oldpkg"))
+        runCurrent()
+        // All at once failed, so one by one: only the renamed one didn't come back.
+        assertEquals(setOf("git", "ripgrep"), linux.installed)
+        val run = setup.state.value.reinstall!!
+        assertEquals(setOf("ripgrep"), run.done)
+        assertEquals(mapOf("oldpkg" to LinuxUpdateReport.REASON_MISSING), run.failed)
+        // The Packages screen's rows explain it: a note on the card, not an error banner.
+        assertNull(setup.state.value.error)
+        assertEquals(EngineText.Plural(R.plurals.data_linux_packages_again_failed, 1, 1, 2), setup.state.value.message)
+        assertEquals(LinuxOperation.Packages, setup.state.value.operation)
+        assertEquals(listOf(MissingPackage("oldpkg", ReinstallFailure("oldpkg", ReinstallProblem.Missing))), setup.missingPackages(linux.installed))
+
+        // The card's summary agrees: every package was tried, so the update is done, with oldpkg failed.
+        val journal = linux.journal!!
+        assertEquals(SystemCarry.Step.DONE, journal.step)
+        assertEquals(listOf("git", "ripgrep"), journal.done)
+        val report = setup.state.value.update!!
+        assertTrue(report.finished)
+        assertEquals(listOf("oldpkg"), report.failedPackages)
+        assertEquals(listOf(ReinstallFailure("oldpkg", ReinstallProblem.Missing)), report.failed)
+
+        // Try again, once the release has it.
+        linux.missing.clear()
+        linux.commands.clear()
+        setup.reinstallPackages(report.failedPackages)
+        runCurrent()
+        assertEquals(listOf("apk add --no-progress 'oldpkg'"), linux.commands.filter { it.startsWith("apk add") })
+        assertEquals(emptyList(), setup.state.value.update!!.failed)
+        assertEquals(emptyList(), setup.missingPackages(linux.installed))
+    }
+
+    @Test
+    fun `offline, Reinstall keeps the missing packages and says why, and a retry installs them`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("htop"); updateFails = true }
+        val setup = setup(linux)
+        setup.reinstallPackages(listOf("htop"))
+        runCurrent()
+        val run = setup.state.value.reinstall!!
+        assertFalse(run.running)
+        assertEquals(EngineText.Res(R.string.data_linux_update_unreachable), run.error)
+        assertEquals(EngineText.Res(R.string.data_linux_update_failed, EngineText.Res(R.string.data_linux_update_unreachable)), setup.state.value.error)
+        assertTrue(linux.commands.none { it.startsWith("apk add") }, "nothing is tried without the index")
+        assertEquals(listOf(MissingPackage("htop")), setup.missingPackages(linux.installed))
+
+        linux.updateFails = false
+        setup.reinstallPackages(listOf("htop"))
+        runCurrent()
+        assertEquals(setOf("htop"), linux.installed)
+        assertNull(setup.state.value.reinstall!!.error)
+    }
+
+    @Test
+    fun `Reinstall ignores names apk couldn't have written, and does nothing while something else runs`() = runTest {
+        val linux = FakeLinux().apply { gate = CompletableDeferred() }
+        val setup = setup(linux)
+        setup.reinstallPackages(listOf("; rm -rf /", ""))
+        runCurrent()
+        assertNull(setup.state.value.reinstall)
+        assertTrue(linux.commands.isEmpty())
+
+        setup.install(emptyList())
+        runCurrent()
+        assertTrue(setup.state.value.running)
+        setup.reinstallPackages(listOf("htop"))
+        assertNull(setup.state.value.reinstall)
+        linux.gate!!.complete(Unit)
+        runCurrent()
+        assertTrue(linux.commands.none { it.startsWith("apk add") })
+    }
+
+    @Test
+    fun `a package reinstall is its own operation, cancellable, and a cancel keeps what's installed`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { installed += "git"; apkGate = CompletableDeferred() }
+        val setup = setup(linux)
+        setup.reinstallPackages(listOf("htop", "ripgrep"))
+        assertEquals(LinuxOperation.Packages, setup.state.value.operation)
+        runCurrent()
+        assertTrue(setup.state.value.cancellable)
+        setup.cancel()
+        runCurrent()
+        assertFalse(setup.state.value.running)
+        assertEquals(EngineText.Res(R.string.data_linux_packages_cancelled), setup.state.value.message)
+        assertFalse(setup.state.value.reinstall!!.running)
+        assertEquals(setOf("git"), linux.installed, "nothing is removed")
+    }
+
+    @Test
+    fun `apk's database locked by another command is never recorded as the package failing`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply {
+            locked += "htop"
+            journal = SystemCarry.Journal("s", "3.24.3", "3.25.0", SystemCarry.Step.REINSTALLING, packages = listOf("htop", "git"))
+        }
+        val setup = setup(linux)
+        runCurrent()
+        setup.reinstallPackages(listOf("htop", "git"))
+        runCurrent()
+        assertEquals(mapOf("htop" to LinuxUpdateReport.REASON_LOCKED), setup.state.value.reinstall!!.failed)
+        val journal = linux.journal!!
+        assertFalse("htop" in journal.failed, "a lock isn't the package's fault")
+        assertEquals(listOf("htop"), journal.pendingPackages)
+        assertEquals(SystemCarry.Step.REINSTALLING, journal.step, "htop is still to install")
+        assertEquals(listOf(MissingPackage("htop", ReinstallFailure("htop", ReinstallProblem.Locked))), setup.missingPackages(linux.installed))
+    }
+
+    @Test
+    fun `dismissing the summary keeps what it couldn't put back for the Missing list, and a retry updates that record`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply {
+            installed += "git"
+            missing += "oldpkg"
+            journal = SystemCarry.Journal("s", "3.24.3", "3.25.0", SystemCarry.Step.DONE, packages = listOf("git", "oldpkg"), done = listOf("git"), failed = mapOf("oldpkg" to "missing"))
+        }
+        val setup = setup(linux)
+        runCurrent()
+        setup.dismissUpdate()
+        // Before the delete has run, a reinstall is asked for: the delete goes first, under the same lock.
+        linux.missing.clear()
+        setup.reinstallPackages(listOf("oldpkg"))
+        runCurrent()
+        assertNull(linux.journal)
+        assertNull(setup.state.value.update, "the banner stays dismissed")
+        assertEquals(listOf("git", "oldpkg"), linux.kept!!.done, "the retry's result went into the kept record")
+        assertEquals(emptyList(), setup.missingPackages(linux.installed))
+
+        // Dismissed with a failure still there: it stays missing, with its reason, after a restart too.
+        linux.installed -= "oldpkg"
+        linux.kept = linux.kept!!.copy(done = listOf("git"), failed = mapOf("oldpkg" to "missing"))
+        assertEquals(listOf(MissingPackage("oldpkg", ReinstallFailure("oldpkg", ReinstallProblem.Missing))), setup(linux).missingPackages(linux.installed))
+
+        // A new reinstall replaces the record, as it did the journal.
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertNull(linux.kept)
+    }
+
+    @Test
+    fun `the last package reinstall's outcome is cleared when anything else runs`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { world = listOf("htop"); updateFails = true }
+        val setup = setup(linux)
+        setup.reinstallPackages(listOf("htop"))
+        runCurrent()
+        assertNotNull(setup.state.value.reinstall?.error)
+        setup.repair()
+        assertNull(setup.state.value.reinstall)
+        runCurrent()
+
+        setup.reinstallPackages(listOf("htop"))
+        runCurrent()
+        assertNotNull(setup.state.value.reinstall?.error)
+        linux.updateFails = false
+        setup.install(emptyList(), reinstall = true)
+        runCurrent()
+        assertTrue(setup.state.value.update!!.finished)
+        assertNull(setup.state.value.reinstall, "a reinstall from the card that worked leaves no stale offline banner")
+    }
+
+    @Test
+    fun `reading what's missing passes a cancel on`() = runTest {
+        val linux = FakeLinux(LinuxStatus.Ready).apply { planError = kotlinx.coroutines.CancellationException("screen left") }
+        val setup = setup(linux)
+        kotlin.test.assertFailsWith<kotlinx.coroutines.CancellationException> { setup.missingPackages(emptySet()) }
+        linux.planError = java.io.IOException("unreadable")
+        assertEquals(emptyList(), setup.missingPackages(emptySet()), "other failures read as nothing missing")
     }
 
     @Test

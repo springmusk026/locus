@@ -473,4 +473,46 @@
     <!-- A terminal tab's name when its shell set none (TerminalTab.label is the English) -->
     <string name="workspace_terminal_tab_shell">Shell %1$d</string>
     <string name="workspace_terminal_fix_what">A command I ran in the terminal (output below)</string>
+    <string name="workspace_linux_metered_title">You\'re on a metered connection</string>
+    <string name="workspace_linux_metered_continue">Continue</string>
+    <string name="workspace_linux_metered_update_only">Updating downloads Alpine Linux (about %1$d MB) over this connection, which may cost you data.</string>
+    <string name="workspace_linux_metered_reinstall_only">Reinstalling downloads Alpine Linux (about %1$d MB) over this connection, which may cost you data.</string>
+    <string name="workspace_linux_report_try_again">Try again</string>
+    <plurals name="workspace_linux_report_try_again_description">
+        <item quantity="one">Install %1$d failed package again</item>
+        <item quantity="other">Install %1$d failed packages again</item>
+    </plurals>
+    <plurals name="workspace_packages_missing_title">
+        <item quantity="one">Missing (%1$d)</item>
+        <item quantity="other">Missing (%1$d)</item>
+    </plurals>
+    <string name="workspace_packages_missing_note">Yours, but not installed now: after an update, or an apk add that stopped.</string>
+    <string name="workspace_packages_reinstall_all">Reinstall all</string>
+    <string name="workspace_packages_reinstall">Reinstall</string>
+    <string name="workspace_packages_reinstall_description">Reinstall %1$s</string>
+    <string name="workspace_packages_missing_installing">Installing…</string>
+    <string name="workspace_packages_missing_installing_description">Installing %1$s</string>
+    <string name="workspace_packages_missing_not_installed">Not installed</string>
+    <string name="workspace_packages_missing_removed">Not in Alpine %1$s: renamed or removed</string>
+    <string name="workspace_packages_missing_timed_out">Took too long</string>
+    <string name="workspace_packages_missing_failed">Couldn\'t install</string>
+    <string name="workspace_packages_missing_offline_title">Couldn\'t reinstall</string>
+    <string name="workspace_packages_missing_offline">%1$s Check the internet connection and try again.</string>
+    <string name="workspace_linux_metered_put_back">Putting back %1$s downloads them over this connection, which may cost you data.</string>
+    <string name="workspace_linux_metered_put_back_unknown">Putting back your packages downloads them over this connection, which may cost you data.</string>
+    <string name="workspace_linux_metered_update_with">Updating downloads Alpine Linux (about %1$d MB) and puts back %2$s over this connection, which may cost you data.</string>
+    <string name="workspace_linux_metered_reinstall_with">Reinstalling downloads Alpine Linux (about %1$d MB) and puts back %2$s over this connection, which may cost you data.</string>
+    <string name="workspace_linux_metered_and">%1$s and %2$s</string>
+    <string name="workspace_linux_working_packages">Installing packages</string>
+    <string name="workspace_linux_report_locked">%1$s (apk was busy; try again)</string>
+    <string name="workspace_packages_missing_locked">apk was busy with another command</string>
+    <string name="workspace_packages_busy_note">Another apk command is running. Wait for it to finish.</string>
+    <plurals name="workspace_linux_metered_count_packages">
+        <item quantity="one">%1$d package</item>
+        <item quantity="other">%1$d packages</item>
+    </plurals>
+    <plurals name="workspace_linux_metered_count_agents">
+        <item quantity="one">%1$d coding agent</item>
+        <item quantity="other">%1$d coding agents</item>
+    </plurals>
 </resources>

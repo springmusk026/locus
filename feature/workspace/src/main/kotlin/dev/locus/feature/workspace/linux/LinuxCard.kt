@@ -38,6 +38,7 @@ import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxPackage
 import dev.locus.core.linux.EngineText
 import dev.locus.core.data.linux.LinuxPanel
+import dev.locus.core.data.linux.PackageReinstallRun
 import dev.locus.core.data.linux.PackageState
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipVariant
@@ -90,6 +91,8 @@ fun LinuxCard(
     // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
     consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
+    // On a metered connection, before an update, reinstall or Finish downloads packages again.
+    MeteredQuestion(viewModel.metered)
     val feedback = Locus.feedback
     val resources = LocalResources.current
     LaunchedEffect(state.message) {
@@ -149,6 +152,7 @@ private fun workingLabel(operation: LinuxOperation) = stringResource(
         LinuxOperation.Update -> R.string.workspace_linux_working_update
         LinuxOperation.Repair -> R.string.workspace_linux_working_repair
         LinuxOperation.Remove -> R.string.workspace_linux_working_remove
+        LinuxOperation.Packages -> R.string.workspace_linux_working_packages
     },
 )
 
@@ -227,7 +231,7 @@ private fun Installed(
                 }
             }
         }
-        state.error?.let { OperationError(it, state.packages) }
+        state.error?.let { OperationError(it, state.packages, state.packagesRun) }
         // One focus: the terminal. Health beside it; Repair, Reinstall and Remove are rarer, so they're
         // together in Manage, each with what it does.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -283,17 +287,25 @@ private fun Installed(
     }
 }
 
-/** The last operation's error, with "Fix with …" where the app offers it (docs/design/fix-with-agent.md). */
+/**
+ * The last operation's error, with "Fix with …" where the app offers it (docs/design/fix-with-agent.md).
+ * After a package reinstall ([again]), the request names the apk packages that didn't come back.
+ */
 @Composable
-private fun OperationError(error: EngineText, packages: Map<LinuxPackage, PackageState>) {
+private fun OperationError(error: EngineText, packages: Map<LinuxPackage, PackageState>, again: PackageReinstallRun?) {
     val text = error.asString()
     val title = stringResource(R.string.workspace_linux_error_title)
     val failed = packages.mapNotNull { (p, s) -> (s as? PackageState.Failed)?.let { p to it.detail.asString() } }.toMap()
+    val apk = again?.let { LinuxFix.notBack(it) }.orEmpty()
     // Only where the app offers it, so the banner has no empty row.
-    val fix = rememberFixWithAgent(if (failed.isEmpty()) FixRequest.Kind.LINUX_SETUP else FixRequest.Kind.PACKAGES)
+    val fix = rememberFixWithAgent(if (failed.isEmpty() && apk.isEmpty()) FixRequest.Kind.LINUX_SETUP else FixRequest.Kind.PACKAGES)
+    val request = {
+        val what = text.lineSequence().first()
+        if (apk.isNotEmpty()) LinuxFix.packagesFailed(what, text, apk) else LinuxFix.operationFailed(what, text, failed)
+    }
     Banner(
         text, Tone.Critical, title = title, actionsBelow = true,
-        actions = fix?.let { f -> { FixWithAgentButton(f, { LinuxFix.operationFailed(text.lineSequence().first(), text, failed) }) } },
+        actions = fix?.let { f -> { FixWithAgentButton(f, request) } },
     )
 }
 

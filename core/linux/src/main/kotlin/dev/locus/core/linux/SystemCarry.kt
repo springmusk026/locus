@@ -43,6 +43,9 @@ object SystemCarry {
     /** The [Journal], beside the system. */
     const val JOURNAL = "update.json"
 
+    /** A finished update's journal once its summary is dismissed ([Journal.writeKept]). */
+    const val KEPT_JOURNAL = "update-kept.json"
+
     /** What's left of an old system, renamed out of the way before it's deleted (`alpine.trash-<n>`). */
     const val TRASH = "alpine.trash-"
 
@@ -149,8 +152,20 @@ object SystemCarry {
             }.getOrNull()
 
             /** The journal in [base], or null when no update is under way (or it can't be read). */
-            fun read(base: File): Journal? {
-                val file = File(base, JOURNAL)
+            fun read(base: File): Journal? = readFile(File(base, JOURNAL))
+
+            /**
+             * The last update's journal kept after its summary was dismissed ([writeKept]), so what it
+             * couldn't put back still shows as missing; null when there's none.
+             */
+            fun readKept(base: File): Journal? = readFile(File(base, KEPT_JOURNAL))
+
+            /** Keeps [journal] after its summary is dismissed, or forgets it when null. */
+            fun writeKept(base: File, journal: Journal?) {
+                if (journal == null) File(base, KEPT_JOURNAL).delete() else FileTrees.replaceFile(base, KEPT_JOURNAL, journal.toJson().toByteArray())
+            }
+
+            private fun readFile(file: File): Journal? {
                 val readable = CarryFiles.isPlainFile(file) && file.length() <= MAX_JOURNAL
                 return if (readable) runCatching { parse(file.readText()) }.getOrNull() else null
             }

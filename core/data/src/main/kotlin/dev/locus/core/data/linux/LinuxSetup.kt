@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.R
 import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.linux.ApkWorld
 import dev.locus.core.linux.CommandResult
 import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.engineText
@@ -12,6 +13,7 @@ import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxStatus
 import dev.locus.core.linux.SystemCarry
 import dev.locus.core.linux.UpdatePlan
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -54,9 +56,11 @@ sealed interface PackageState {
 /**
  * What [LinuxSetup] is doing. Install, Reinstall and Update download, so they run as a foreground job.
  * Update is a reinstall that brings a newer Alpine release; both keep the home folder and put the
- * user's packages back (docs/design/linux-setup.md, "Updates keep your home").
+ * user's packages back (docs/design/linux-setup.md, "Updates keep your home"). Packages installs the
+ * user's own apk packages again (the Packages screen's Missing list, the update summary's Try again);
+ * it's a job too, and never touches the system itself.
  */
-enum class LinuxOperation { Install, Reinstall, Update, Repair, Remove }
+enum class LinuxOperation { Install, Reinstall, Update, Repair, Remove, Packages }
 
 /**
  * Linux setup as onboarding and the Workspace's Linux card show it: whether an [operation] is
@@ -75,11 +79,18 @@ data class LinuxSetupState(
     val cancelled: Boolean = false,
     /** The last update or reinstall: its summary, or what it still has to put back; null once dismissed. */
     val update: LinuxUpdateReport? = null,
+    /** The packages screen's last reinstall of missing packages, running or ended ([reinstallPackages]). */
+    val reinstall: PackageReinstallRun? = null,
 ) {
     val installedPackages: Set<LinuxPackage> get() = packages.filterValues { it == PackageState.Installed }.keys
 
     /** An install, reinstall or update is running, which [LinuxSetup.cancel] can stop. */
-    val cancellable: Boolean get() = running && operation in setOf(LinuxOperation.Install, LinuxOperation.Reinstall, LinuxOperation.Update)
+    val cancellable: Boolean get() = running && operation in DOWNLOADS
+
+    companion object {
+        /** The operations that download, run as a job and can be cancelled. */
+        val DOWNLOADS = setOf(LinuxOperation.Install, LinuxOperation.Reinstall, LinuxOperation.Update, LinuxOperation.Packages)
+    }
 }
 
 /**
@@ -92,6 +103,8 @@ data class LinuxSetupRequest(
     val reinstall: Boolean = false,
     val run: String = "",
     val finishUpdate: Boolean = false,
+    /** apk names to install again (the packages screen's Missing list); nothing else runs then. */
+    val packagesAgain: List<String> = emptyList(),
 )
 
 /** What [LinuxSetup] needs from Linux, so the state machine can be tested without a phone. */
@@ -116,6 +129,12 @@ interface LinuxOps {
 
     /** Saves [journal], or forgets the update when null. */
     fun saveUpdateJournal(journal: SystemCarry.Journal?)
+
+    /** A finished update's journal kept after its summary was dismissed, for the Missing list; or null. */
+    fun keptUpdateJournal(): SystemCarry.Journal?
+
+    /** Keeps [journal] after its summary is dismissed, or forgets it when null. */
+    fun saveKeptUpdateJournal(journal: SystemCarry.Journal?)
 }
 
 /** [LinuxOps] on the real [LinuxEnvironment]. */
@@ -130,6 +149,8 @@ class EnvironmentLinuxOps(private val linux: LinuxEnvironment) : LinuxOps {
     override suspend fun replaceSystem(plan: SystemCarry.Journal) = linux.replaceSystem(plan)
     override fun updateJournal() = linux.updateJournal()
     override fun saveUpdateJournal(journal: SystemCarry.Journal?) = linux.saveUpdateJournal(journal)
+    override fun keptUpdateJournal() = linux.keptUpdateJournal()
+    override fun saveKeptUpdateJournal(journal: SystemCarry.Journal?) = linux.saveKeptUpdateJournal(journal)
 }
 
 /**
@@ -177,6 +198,10 @@ class LinuxSetup(
 
     private val updater = LinuxUpdater(linux, agents) { text, fraction -> _state.update { it.copy(phase = text, progress = fraction) } }
 
+    private val missing = MissingReinstaller(linux, { text, fraction -> _state.update { it.copy(phase = text, progress = fraction) } }) { run ->
+        _state.update { it.copy(reinstall = run) }
+    }
+
     init {
         // An update that stopped, or whose summary wasn't dismissed yet, shows again after a restart.
         scope.launch { runCatching { loadUpdate() } }
@@ -205,6 +230,28 @@ class LinuxSetup(
     /** Puts back what the last update couldn't (it was offline, cancelled, or the app was stopped). */
     fun finishUpdate() = start(LinuxSetupRequest(emptyList(), run = newRun(), finishUpdate = true))
 
+    /**
+     * Installs [names] again (the packages screen's Missing list, or the update summary's Try again):
+     * apk update, then all at once, or one by one to say which failed. Ignored while something else runs.
+     */
+    fun reinstallPackages(names: List<String>) {
+        val valid = names.filter(ApkWorld::isPackageName).distinct()
+        if (valid.isEmpty() || _state.value.running || pending) return
+        _state.update { it.copy(reinstall = PackageReinstallRun(valid)) }
+        start(LinuxSetupRequest(emptyList(), run = newRun(), packagesAgain = valid))
+    }
+
+    /**
+     * The packages recorded as the user's own (world, the update's journal, or the one kept after its
+     * summary was dismissed) that aren't in [installed] (apk's names and provides).
+     */
+    suspend fun missingPackages(installed: Set<String>): List<MissingPackage> {
+        val world = runCatchingCancellable { linux.planUpdate().packages }.getOrDefault(emptyList())
+        val journal = runCatchingCancellable { linux.updateJournal()?.takeIf(MissingPackages::isRecord) ?: linux.keptUpdateJournal() }.getOrNull()
+        val last = _state.value.reinstall?.takeUnless { it.running }
+        return MissingPackages.of(world, journal, installed, last?.failed.orEmpty(), last?.done.orEmpty())
+    }
+
     /** What a reinstall or update would keep, put back and back up now, for the sheet that asks first. */
     suspend fun previewUpdate(): LinuxUpdatePreview {
         val waiting = linux.updateJournal()?.takeIf { it.step == SystemCarry.Step.REINSTALLING }
@@ -216,10 +263,19 @@ class LinuxSetup(
         val report = _state.value.update ?: return
         if (!report.finished || _state.value.running) return
         _state.update { it.copy(update = null) }
-        scope.launch { runCatching { linux.saveUpdateJournal(null) } }
+        // Under the lock, as every journal write is. What it couldn't put back stays known to the Missing list.
+        scope.launch {
+            lock.withLock {
+                runCatching {
+                    linux.updateJournal()?.takeIf { it.step == SystemCarry.Step.DONE }?.let(linux::saveKeptUpdateJournal)
+                    linux.saveUpdateJournal(null)
+                }
+            }
+        }
     }
 
     private fun operationOf(request: LinuxSetupRequest): LinuxOperation = when {
+        request.packagesAgain.isNotEmpty() -> LinuxOperation.Packages
         request.finishUpdate -> if (_state.value.update?.isUpdate == true) LinuxOperation.Update else LinuxOperation.Reinstall
         request.reinstall -> if (linux.updateAvailable) LinuxOperation.Update else LinuxOperation.Reinstall
         else -> LinuxOperation.Install
@@ -238,6 +294,8 @@ class LinuxSetup(
                 error = null,
                 message = null,
                 cancelled = false,
+                // The last package reinstall's outcome is old news once anything else runs.
+                reinstall = it.reinstall.takeIf { request.packagesAgain.isNotEmpty() },
             )
         }
         if (background == null) {
@@ -314,6 +372,7 @@ class LinuxSetup(
                 error = null,
                 message = null,
                 cancelled = false,
+                reinstall = s.reinstall.takeIf { request.packagesAgain.isNotEmpty() },
                 packages = (if (request.reinstall) emptyMap() else s.packages) + chosen.associateWith { PackageState.Queued },
             )
         }
@@ -321,6 +380,10 @@ class LinuxSetup(
         try {
             if (request.reinstall || request.finishUpdate) {
                 runUpdate(request)
+                return@withLock
+            }
+            if (request.packagesAgain.isNotEmpty()) {
+                runPackagesAgain(request.packagesAgain.filter(ApkWorld::isPackageName))
                 return@withLock
             }
             if (linux.status.value != LinuxStatus.Ready) {
@@ -399,6 +462,8 @@ class LinuxSetup(
             waiting
         } else {
             updater.start(SystemCarry.Journal.newStamp(), request.packages.flatMap { it.apk } + waiting?.pendingPackages.orEmpty(), waiting?.pendingAgents.orEmpty())
+                // A new update replaces the record of a dismissed one, as its journal always did.
+                .also { runCatching { linux.saveKeptUpdateJournal(null) } }
         }
         showUpdate(journal)
         val outcome = try {
@@ -420,6 +485,25 @@ class LinuxSetup(
         }
     }
 
+    /** The packages screen's reinstall; the card says how it went, and its summary is read again from the journal. */
+    private suspend fun runPackagesAgain(names: List<String>) {
+        val run = try {
+            missing.run(names)
+        } finally {
+            runCatching { loadUpdate() }
+        }
+        runCatching { refreshInstalled() }
+        // Packages that didn't come back are the Packages screen's to explain, row by row: a note, not an error.
+        // Only an apk update that failed (nothing was tried) is one.
+        _state.update {
+            when {
+                run.error != null -> it.copy(error = EngineText.Res(R.string.data_linux_update_failed, run.error))
+                run.failed.isNotEmpty() -> it.copy(message = EngineText.Plural(R.plurals.data_linux_packages_again_failed, run.failed.size, run.failed.size, names.size))
+                else -> it.copy(message = EngineText.Res(R.string.data_linux_installed, names.joinToString()))
+            }
+        }
+    }
+
     private fun showUpdate(journal: SystemCarry.Journal) = _state.update { it.copy(update = LinuxUpdateReport.of(journal, agents)) }
 
     private fun loadUpdate() {
@@ -428,12 +512,11 @@ class LinuxSetup(
     }
 
     /** A cancelled update that already put the new system in place keeps it, and says what's left. */
-    private fun cancelledMessage(s: LinuxSetupState): EngineText =
-        if (s.operation in setOf(LinuxOperation.Update, LinuxOperation.Reinstall) && s.update?.finished == false) {
-            EngineText.Res(R.string.data_linux_update_paused)
-        } else {
-            EngineText.Res(R.string.data_linux_cancelled)
-        }
+    private fun cancelledMessage(s: LinuxSetupState): EngineText = when {
+        s.operation == LinuxOperation.Packages -> EngineText.Res(R.string.data_linux_packages_cancelled)
+        s.operation in setOf(LinuxOperation.Update, LinuxOperation.Reinstall) && s.update?.finished == false -> EngineText.Res(R.string.data_linux_update_paused)
+        else -> EngineText.Res(R.string.data_linux_cancelled)
+    }
 
     /** Ends a run: nothing running, no package left waiting. */
     private fun finish(cancelled: Boolean) {
@@ -445,6 +528,7 @@ class LinuxSetup(
                 progress = null,
                 cancelled = cancelled,
                 message = if (cancelled) cancelledMessage(s) else s.message,
+                reinstall = s.reinstall?.copy(running = false),
                 packages = s.packages.mapValues { (_, v) -> if (v == PackageState.Queued || v == PackageState.Installing) PackageState.Unknown else v },
             )
         }
@@ -478,7 +562,7 @@ class LinuxSetup(
     private fun quick(operation: LinuxOperation, @StringRes phase: Int, block: suspend () -> EngineText) {
         if (_state.value.running || pending) return
         pending = true
-        _state.update { it.copy(running = true, operation = operation, phase = EngineText.Res(phase), progress = null, error = null, message = null, cancelled = false) }
+        _state.update { it.copy(running = true, operation = operation, phase = EngineText.Res(phase), progress = null, error = null, message = null, cancelled = false, reinstall = null) }
         launchGuarded(newRun()) {
             lock.withLock {
                 try {
