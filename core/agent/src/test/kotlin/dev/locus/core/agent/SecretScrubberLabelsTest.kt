@@ -41,6 +41,9 @@ class SecretScrubberLabelsTest {
             "password: s3cr3t-value" to "password: $secret",
             "x-goog-api-key: AbCdEf0123456789" to "x-goog-api-key: $secret",
             "auth_token := \"abcdef123456\"" to "auth_token := \"$secret\"",
+            // YAML and compose files: a one-word value after `name: ` is the value (scrubbed before #684 too).
+            "password: changeme" to "password: $secret",
+            "  secret: mysupersecret" to "  secret: $secret",
         )
         for ((text, expected) in cases) assertEquals(expected, scrubber.scrub(text), text)
     }
@@ -94,6 +97,7 @@ class SecretScrubberLabelsTest {
             "private val apiKey: String by lazy { BuildConfig.API_KEY }",
             "secrets: inherit",
             "self.password = password",
+            "headers: { Authorization: `Bearer \${token}` }",
         )
         for (text in texts) assertEquals(text, scrubber.scrub(text))
     }

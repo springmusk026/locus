@@ -208,7 +208,7 @@ internal object ChatExport {
      * go), and Slack's `xoxo-` tokens, which the scrubber's shapes don't list.
      */
     private val TOKENS = listOf(
-        Regex("(-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----)(?:[^-]++|-(?!----(?:BEGIN|END) ))*+-----END [A-Z ]{0,40}?PRIVATE KEY-----"),
+        Regex("(-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----)(?:[^-]++|-(?!----(?:BEGIN|END) )){0,4096}+-----END [A-Z ]{0,40}?PRIVATE KEY-----"),
         Regex("()\\bxox[abposr]-[A-Za-z0-9-]{10,}+"),
     )
 }

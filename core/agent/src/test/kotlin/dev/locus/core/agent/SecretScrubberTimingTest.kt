@@ -13,6 +13,9 @@ import kotlin.test.assertTrue
 class SecretScrubberTimingTest {
     private val scrubber = SecretScrubber()
 
+    /** The Activity log's redactor runs the scrubber and its own URL and query patterns on every argument. */
+    private val audit = AuditRedactor()
+
     private fun repeatTo(unit: String, length: Int = SIZE) = buildString(length) { while (this.length < length) append(unit) }.take(length)
 
     /** The worst case of each pattern, old and new: runs with no end, names repeated, starts repeated. */
@@ -36,6 +39,8 @@ class SecretScrubberTimingTest {
         "bearer" to repeatTo("bearer "),
         "Telegram digits" to repeatTo("1234567890:"),
         "key body lines" to "-----BEGIN PRIVATE KEY-----\n" + repeatTo("a\n"),
+        "URL schemes without ://" to repeatTo("a-a-"),
+        "URL userinfo without @" to repeatTo("x://a:"),
     )
 
     @Test
@@ -44,6 +49,7 @@ class SecretScrubberTimingTest {
         for (text in adversarial.values) {
             runCatching {
                 scrubber.scrub(text.take(WARM_UP))
+                audit.text(text.take(WARM_UP))
                 SiteSafety.tokenAt(text.take(WARM_UP))
             }
         }
@@ -51,9 +57,9 @@ class SecretScrubberTimingTest {
         val slow = mutableListOf<String>()
         for ((name, text) in adversarial) {
             // A pattern that recurses per repetition overflows the stack instead of finishing: reported, not thrown.
-            val times = runCatching { millis { scrubber.scrub(text) } to millis { SiteSafety.tokenAt(text) } }
+            val times = runCatching { millis { scrubber.scrub(text) } to maxOf(millis { SiteSafety.tokenAt(text) }, millis { audit.text(text) }) }
             val (scrub, site) = times.getOrDefault(Long.MAX_VALUE to Long.MAX_VALUE)
-            report.append(times.fold({ "$name: scrub $scrub ms, deploy guard $site ms\n" }, { "$name: ${it::class.simpleName}\n" }))
+            report.append(times.fold({ "$name: scrub $scrub ms, deploy guard / Activity log $site ms\n" }, { "$name: ${it::class.simpleName}\n" }))
             if (scrub >= LIMIT_MS || site >= LIMIT_MS) slow += name
         }
         // Every time is reported before any is checked, so a slow run shows them all.

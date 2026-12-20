@@ -123,7 +123,7 @@ class SecretScrubber(
             """|(?<!session|session_|session-|security-)token))"""
 
         /** Between the name and the value (group 2): `=`, `:` or `:=`, spaces and quotes; never a comparison (`==`). */
-        private const val ASSIGN = """(["']?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["']?)"""
+        private const val ASSIGN = """(["'`]?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["'`]?)"""
 
         /**
          * Never a value, quoted or not: what's already scrubbed, a `Bearer` header (its own pattern), a private key
@@ -140,15 +140,21 @@ class SecretScrubber(
         private const val NOT_CODE = """(?![A-Za-z_\x24][\w\x24]{0,80}+(?:\.[A-Za-z_\x24]|[(\[<]|\?\.|!!|::))""" +
             """(?![A-Za-z_]{1,80}+\s{0,4}+[)\],;?|>{=])"""
 
-        /** After a space, a value that is one plain word (`token = response`) is code, not a password. */
+        /**
+         * After a space, a value that is one plain word (`token = response`, `self.password = password`) is code, not a
+         * password; except after a colon under any name but a token's, where it is YAML (`password: changeme`).
+         */
         private const val NOT_A_WORD = """(?![A-Za-z_]{1,200}+(?![^\s"',;&]))"""
+
+        /** A plain word after `name: `, unless the name is a token's (`token: AuthToken | null` is a type). */
+        private const val YAML_WORD = """(?<=:[ \t]{1,8})(?<!token["']?[ \t]{0,8}:[ \t]{1,8})"""
 
         /**
          * A credential's value: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
          * space when it isn't a plain word (`password: s3cr3t-value`). Six characters at least, read once (possessive).
          */
         private const val CREDENTIAL_VALUE = NOT_A_VALUE +
-            """(?:(?<=["'])|(?<=[:=])$NOT_CODE|(?<=\s)$NOT_CODE$NOT_A_WORD)[^\s"',;&]{6,}+"""
+            """(?:(?<=["'`])|(?<=[:=])$NOT_CODE|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD))[^\s"'`,;&]{6,}+"""
 
         /** `Bearer …` and `Basic …`: the credential after the scheme. */
         private val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
@@ -195,9 +201,10 @@ class SecretScrubber(
         /**
          * A whole private key block, BEGIN to END, headers (`Proc-Type:`, `DEK-Info:`) and all. Its body runs to the
          * next BEGIN or END line and no further, so a BEGIN with no END is read up to the next BEGIN only (#685); the
-         * body's loop is possessive, which Java runs without recursing, so a long key can't overflow a small stack.
+         * body's loop is possessive and bounded (a key's body has a few dashes at most), so a long key can't overflow a
+         * small stack or ICU's backtracking limit on Android.
          */
-        internal val PRIVATE_KEY = Regex("""$PEM_BEGIN(?:[^-]++|-(?!----(?:BEGIN|END) ))*+-----END [A-Z ]{0,40}?PRIVATE KEY-----""")
+        internal val PRIVATE_KEY = Regex("""$PEM_BEGIN(?:[^-]++|-(?!----(?:BEGIN|END) )){0,4096}+-----END [A-Z ]{0,40}?PRIVATE KEY-----""")
 
         /**
          * A private key block cut off before its END line (a `take(2000)`, a truncated log line): from BEGIN through
