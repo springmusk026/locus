@@ -1229,6 +1229,7 @@ private fun ChatInfoSheets(
                 onShowSent = { ui.showTokens = false; showSent(null) },
                 onDismiss = { ui.showTokens = false },
             ),
+            state.controls,
         )
     }
     sent?.let { WhatWasSentSheet(it, onDismiss = hideSent) }

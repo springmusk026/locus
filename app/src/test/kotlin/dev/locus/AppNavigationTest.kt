@@ -10,9 +10,9 @@ class AppNavigationTest {
     private fun stack(vararg keys: NavKey): MutableList<NavKey> = mutableListOf(*keys)
 
     /** A [AppNavigation.launch] whose new chat gets [id] at once, as ShareViewModel.newChat does once the chat exists. */
-    private fun launch(backStack: MutableList<NavKey>, action: String, id: String = "new"): Int {
+    private fun launch(backStack: MutableList<NavKey>, action: String, id: String = "new", twoPane: Boolean = false): Int {
         var focused = 0
-        AppNavigation.launch(backStack, action, newChat = { open -> open(id) }, focusAsk = { focused++ })
+        AppNavigation.launch(backStack, action, newChat = { open -> open(id) }, focusAsk = { focused++ }, twoPane = twoPane)
         return focused
     }
 
@@ -31,6 +31,28 @@ class AppNavigationTest {
         assertEquals(0, launch(backStack, LaunchActions.NEEDS_YOU))
         assertEquals(listOf<NavKey>(ConversationsRoute), backStack)
         assertEquals(LaunchActions.NEEDS_YOU, LaunchActions.resolve(LaunchActions.NEEDS_YOU))
+    }
+
+    @Test
+    fun `with two panes, the tile, the assist gesture and Needs you keep the chat open beside home`() {
+        val beside = stack(ConversationsRoute, ChatRoute("a", voice = true))
+        assertEquals(1, launch(beside, LaunchActions.ASK, twoPane = true))
+        assertEquals(listOf<NavKey>(ConversationsRoute, ChatRoute("a", voice = true)), beside)
+        assertEquals(0, launch(beside, LaunchActions.NEEDS_YOU, twoPane = true))
+        assertEquals(listOf<NavKey>(ConversationsRoute, ChatRoute("a", voice = true)), beside)
+
+        // Screens over the pair close; the chat beside home stays.
+        val over = stack(ConversationsRoute, ChatRoute("a"), SettingsRoute(), TerminalRoute)
+        launch(over, LaunchActions.NEEDS_YOU, twoPane = true)
+        assertEquals(listOf<NavKey>(ConversationsRoute, ChatRoute("a")), over)
+
+        // Nothing beside home to keep: home alone, as on a phone.
+        val tasks = stack(ConversationsRoute, TasksRoute, ChatRoute("a"))
+        launch(tasks, LaunchActions.ASK, twoPane = true)
+        assertEquals(listOf<NavKey>(ConversationsRoute), tasks)
+        val setup = stack(PersonaRoute, ChatRoute("a"))
+        launch(setup, LaunchActions.NEEDS_YOU, twoPane = true)
+        assertEquals(listOf<NavKey>(ConversationsRoute), setup)
     }
 
     @Test

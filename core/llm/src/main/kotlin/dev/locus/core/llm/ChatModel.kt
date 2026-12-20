@@ -46,6 +46,12 @@ data class ChatRequest(
      * prompts, which keep nothing. Never sent to a provider.
      */
     val chatId: String? = null,
+    /**
+     * A cap on this request's output for the adapter that sends none by default, Chat Completions, on the hosts that
+     * take `max_completion_tokens` (OpenAI and Azure OpenAI): the test connection's ([ConnectionTest]), the lower of it
+     * and the provider's saved cap. The other adapters always send the provider's cap. Null sends none.
+     */
+    val maxOutputTokens: Int? = null,
 )
 
 /** The names of the client-side discovery tools, which adapters with native search defer too. */

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.tasks.ScheduledRun
 import dev.locus.core.designsystem.LocusIcons
 
 /** What a user message's menu does: [repeatAsTask] is null where it isn't offered ([repeatAsTaskOffer]). */
@@ -77,7 +78,8 @@ internal fun userMessageCustomActions(
 /**
  * What "Repeat as a task" does for a message, or null when it isn't offered: the message has no text (or only
  * spaces), it is in an imported [archive], or the chat has no [repeat] action (no way to open Tasks). The
- * action it returns passes [text] on as it is.
+ * action it returns passes [text] on as it is, except that a scheduled run's own prompt loses the note Locus added
+ * for the model ([ScheduledRun.withoutRunNote]): the new task adds its own.
  */
 internal fun repeatAsTaskOffer(text: String, archive: Boolean, repeat: ((String) -> Unit)?): (() -> Unit)? =
-    repeat?.takeIf { !archive && text.isNotBlank() }?.let { action -> { action(text) } }
+    repeat?.takeIf { !archive && text.isNotBlank() }?.let { action -> { action(ScheduledRun.withoutRunNote(text)) } }

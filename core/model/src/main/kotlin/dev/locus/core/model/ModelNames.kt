@@ -109,7 +109,8 @@ object ModelNames {
         quantInName.findAll(name.removeSuffix(".gguf")).lastOrNull()?.groupValues?.get(1)?.uppercase()
 
     private val vendorPrefix = Regex("""^[A-Za-z][A-Za-z .-]{0,22}: """)
-    private val bedrockVendor = Regex("""^(?:(?:us|eu|apac|global)\.)?(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.""")
+    private val bedrockGeo = AnthropicCloud.GEO_PREFIXES.joinToString("|") { Regex.escape(it) }
+    private val bedrockVendor = Regex("""^(?:$bedrockGeo)?(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.""")
     private val bedrockVersion = Regex("""-v\d+(?::\d+)?$""")
     private val dateStamp = Regex("""[-_@]?(20\d{2}-?\d{2}-?\d{2}|latest)$""")
     private val size = Regex("""(?i)(e|a)?\d+(\.\d+)?[bm]""")

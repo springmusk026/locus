@@ -17,8 +17,18 @@ internal object AppIntents {
     /** True for the original launch intent Android replays when the task is reopened from Recents. */
     fun fromHistory(intent: Intent): Boolean = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
-    /** Handles [intent] on [backStack]; [focusAsk] asks home's ask bar to take focus (the tile). */
-    suspend fun handle(intent: Intent, backStack: MutableList<NavKey>, context: Context, share: ShareViewModel, focusAsk: () -> Unit) {
+    /**
+     * Handles [intent] on [backStack]; [focusAsk] asks home's ask bar to take focus (the tile). [twoPane] reads whether
+     * home and its chat show side by side now.
+     */
+    suspend fun handle(
+        intent: Intent,
+        backStack: MutableList<NavKey>,
+        context: Context,
+        share: ShareViewModel,
+        twoPane: () -> Boolean = { false },
+        focusAsk: () -> Unit,
+    ) {
         if (fromHistory(intent)) {
             OpenChatLink.clear(intent)
             intent.action = null
@@ -33,7 +43,7 @@ internal object AppIntents {
         share.handle(intent) { id, draft -> backStack.add(ChatRoute(id, draft)) }
         LaunchActions.resolve(intent.action)?.let { action ->
             share.reportShortcutUsed(action)
-            AppNavigation.launch(backStack, action, newChat = share::newChat, focusAsk = focusAsk)
+            AppNavigation.launch(backStack, action, newChat = share::newChat, focusAsk = focusAsk, twoPane = twoPane())
         }
         intent.action = null // handle each share once, even after recreation
     }

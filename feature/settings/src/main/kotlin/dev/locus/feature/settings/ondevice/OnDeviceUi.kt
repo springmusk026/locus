@@ -106,6 +106,11 @@ data class DiscoverItem(
     val warning: String?,
     /** A catalogue model's memory warning as data, which the screen words ([warning] is its English). */
     val ramWarning: RamWarning? = null,
+    /**
+     * [fit] without Android's momentary low-memory flag: the phone's memory as it stays (#674). The "Fits this phone"
+     * filter and the suggestions read it, so a moment of low memory warns on the rows but hides nothing.
+     */
+    val steadyFit: Fit = fit,
 ) {
     val small: Boolean get() = sizeBytes < SMALL_BYTES
 
@@ -127,6 +132,7 @@ data class DiscoverItem(
             params = null,
             warning = MemoryGate.warning(m.name, check),
             ramWarning = MemoryGate.warningOf(check),
+            steadyFit = steady(memory).let { liteRtFit(MemoryGate.check(m.minRamGb, it), it) },
         )
 
         fun of(e: GgufCatalogEntry, memory: DeviceMemory): DiscoverItem {
@@ -145,8 +151,12 @@ data class DiscoverItem(
                 quant = e.quant,
                 params = e.sizeLabel,
                 warning = GgufMemory.warning(e.name, ram, memory),
+                steadyFit = steady(memory).let { ggufFit(e.ramBytes(it), it) },
             )
         }
+
+        /** [memory] as it stays: Android's low-memory flag is a moment's state (a camera or a game was just in front). */
+        private fun steady(memory: DeviceMemory) = memory.copy(lowMemory = false)
     }
 }
 
@@ -159,7 +169,7 @@ data class DiscoverFilters(
     val engine: Engine? = null,
 ) {
     fun apply(items: List<DiscoverItem>): List<DiscoverItem> = items.filter { i ->
-        (!fitsOnly || i.fit == Fit.Fits || i.fit == Fit.Unknown) &&
+        (!fitsOnly || i.steadyFit == Fit.Fits || i.steadyFit == Fit.Unknown) &&
             (!toolsOnly || i.tools) &&
             (!smallOnly || i.small) &&
             (engine == null || i.engine == engine)
@@ -170,7 +180,7 @@ data class DiscoverFilters(
 
 /** The first [count] picks that fit, smallest first after the best fits: the empty state's suggestions. */
 fun topPicks(items: List<DiscoverItem>, count: Int = 3): List<DiscoverItem> =
-    items.filter { it.fit == Fit.Fits || it.fit == Fit.Unknown }.filter { it.tools }.sortedBy { it.sizeBytes }.let { fitting ->
+    items.filter { it.steadyFit == Fit.Fits || it.steadyFit == Fit.Unknown }.filter { it.tools }.sortedBy { it.sizeBytes }.let { fitting ->
         // Spread across sizes: smallest, middle, largest that fits.
         if (fitting.size <= count) fitting else listOf(fitting.first(), fitting[fitting.size / 2], fitting.last())
     }
