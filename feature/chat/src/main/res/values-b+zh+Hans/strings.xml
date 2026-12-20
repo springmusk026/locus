@@ -2409,4 +2409,11 @@
     <string name="chat_taskdraft_removed">任务已删除</string>
     <string name="chat_taskdraft_removed_note">该任务已从“任务”中删除。</string>
     <string name="chat_taskdraft_review_again">再次审核</string>
+    <!-- The open chat's status line, read by TalkBack (#664). -->
+    <string name="chat_status_reply_ready">回复已就绪</string>
+    <string name="chat_status_approval">Locus 需要你的批准：%1$s</string>
+    <string name="chat_status_approval_plain">Locus 需要你的批准</string>
+    <string name="chat_status_question">来自 Locus 的问题</string>
+    <string name="chat_status_failed">运行失败：%1$s</string>
+    <string name="chat_status_stopped">已停止</string>
 </resources>

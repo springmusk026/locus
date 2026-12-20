@@ -347,6 +347,7 @@ fun ChatRoute(
         onOpenTerminal = onOpenTerminal,
         onSend = send,
         onStop = viewModel::stop,
+        chatId = conversationId,
         onAnswer = viewModel::answer,
         onRemember = viewModel::answerRemembering,
         onDenyWithReason = viewModel::denyWithReason,
@@ -618,6 +619,8 @@ internal fun ChatScreen(
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     onAnswer: (String, Boolean) -> Unit,
+    /** The chat shown, so its status line (#664) starts afresh for another; null where only one is ever shown. */
+    chatId: String? = null,
     /** "Allow for this chat" or "Always allow …" on an approval card that offers them. */
     onRemember: (String, dev.locus.core.agent.ApprovalAnswer) -> Unit = { _, _ -> },
     /** Deny with the user's reason for the agent (the card's "Deny with a reason"). */
@@ -749,6 +752,8 @@ internal fun ChatScreen(
     }
     HistorySheets(state, ui, rewindPreview, history)
     val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice.rate)
+    // Reply ready, approval needed, run failed and the like, read by TalkBack wherever focus is (#664).
+    val status = rememberChatStatus(chatId, state, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
     val listState = rememberLazyListState()
     val live = rememberLiveTranscript(state, listState, streamingText, holdPosition = ui.focus != null)
@@ -761,7 +766,7 @@ internal fun ChatScreen(
             topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport) },
             dock = {
                 val dock = DockActions(
-                    onSend = onSend, onStop = onStop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
+                    onSend = onSend, onStop = status.stop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
                     onOpenBrowser = onOpenBrowser, onContinueImported = onContinueImported, onAnswer = onAnswer, onRemember = onRemember,
                     onDenyWithReason = onDenyWithReason, onAnswerQuestion = onAnswerQuestion, onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
@@ -773,13 +778,13 @@ internal fun ChatScreen(
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
             // A hardware keyboard's Esc is the stop button while the task runs (docs/design/adaptive-layout.md).
-            modifier = Modifier.stopOnEscape(running = { state.run.running }, onStop = onStop),
+            modifier = Modifier.stopOnEscape(running = { state.run.running }, onStop = status.stop),
         ) { padding ->
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
             val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) }
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters, status = status)
     }
 }
 
@@ -1419,6 +1424,8 @@ private fun ChatBody(
     actions: TranscriptActions,
     /** Opens the starter prompts from a new chat's suggestions; null where prompts aren't offered. */
     onStarters: (() -> Unit)? = null,
+    /** The chat's status line for TalkBack (#664), beside the transcript (a new chat's suggestions have nothing to report). */
+    status: ChatStatusState? = null,
 ) {
     val emptyChat = !state.loading && state.items.isEmpty()
     if (emptyChat && !state.run.running && ui.panel == null) {
@@ -1446,6 +1453,7 @@ private fun ChatBody(
                 Transcript(0.dp, padding.calculateBottomPadding(), state, ui, content, actions, Modifier.weight(1f))
             }
         }
+        status?.let { ChatStatusRegion(it, Modifier.padding(padding)) }
     }
 }
 
