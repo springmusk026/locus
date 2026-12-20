@@ -786,7 +786,7 @@
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s e mais %2$d</string>
     <string name="designsystem_approval_reason_taint_keeps">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto guardaria algo para chats futuros.</string>
-    <string name="designsystem_approval_reason_taint_schedules">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto propõe uma tarefa agendada: depois que você salvá-la, a instrução dela será executada repetidamente por conta própria.</string>
+    <string name="designsystem_approval_reason_taint_schedules">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto propõe uma tarefa agendada: depois que você a salvar, a instrução dela será executada repetidamente por conta própria.</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto abre um endereço que ela escolheu.</string>
     <string name="designsystem_approval_reason_taint_opens_host">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto abre %2$s, que você não mencionou; o próprio endereço pode levar dados para fora.</string>
     <string name="designsystem_approval_reason_taint_page_host">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. Isto age em uma página de %2$s, que você não mencionou.</string>

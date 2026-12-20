@@ -30,6 +30,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberCopyFeedback
+import java.text.BreakIterator
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -87,22 +88,35 @@ internal const val ARGUMENTS_CHUNK_CHARS = 2000
 internal fun argumentChunks(text: String, size: Int = ARGUMENTS_CHUNK_CHARS): List<String> {
     require(size > 1)
     if (text.length <= size) return listOf(text)
+    val graphemes = BreakIterator.getCharacterInstance().apply { setText(text) }
     val out = mutableListOf<String>()
     var start = 0
     while (start < text.length) {
-        var end = (start + size).coerceAtMost(text.length)
-        if (end < text.length) {
-            val newline = text.lastIndexOf('\n', end - 1)
-            end = when {
-                newline >= start + size / 2 -> newline + 1
-                Character.isHighSurrogate(text[end - 1]) -> end - 1
-                else -> end
-            }
-        }
-        out += text.substring(start, end)
-        start = end
+        val end = (start + size).coerceAtMost(text.length)
+        val cut = if (end < text.length) chunkEnd(text, start, end, graphemes) else end
+        out += text.substring(start, cut)
+        start = cut
     }
     return out
+}
+
+/**
+ * Where a piece from [start] that may run to [end] stops: after a line end in its second half (one right at [end]
+ * included, so the next piece doesn't open on an empty line), else after a space there, so the seam looks like a
+ * soft wrap, else on the last whole character (grapheme) before [end].
+ */
+private fun chunkEnd(text: String, start: Int, end: Int, graphemes: BreakIterator): Int {
+    val half = start + (end - start) / 2
+    val newline = text.lastIndexOf('\n', end)
+    val space = text.lastIndexOf(' ', end - 1)
+    val boundary = if (graphemes.isBoundary(end)) end else graphemes.preceding(end)
+    return when {
+        newline >= half -> newline + 1
+        space >= half -> space + 1
+        boundary > start -> boundary
+        Character.isHighSurrogate(text[end - 1]) -> end - 1
+        else -> end
+    }
 }
 
 /** A piece as its own text drawn under the one before: the line end it was split at is the gap between them. */
@@ -126,8 +140,9 @@ internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismi
         action = stringResource(if (copied.shown) R.string.ui_approval_arguments_copied else DesignR.string.common_copy),
         onAction = {
             // Too large for the clipboard's binder call: nothing is copied, and the pieces stay selectable.
-            val done = runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(PhoneIntents.sensitiveClip(label, arguments)) }
-            if (done.isSuccess) copied.copied()
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            val done = clipboard != null && runCatching { clipboard.setPrimaryClip(PhoneIntents.sensitiveClip(label, arguments)) }.isSuccess
+            if (done) copied.copied()
         },
         scrollable = false,
     ) {
