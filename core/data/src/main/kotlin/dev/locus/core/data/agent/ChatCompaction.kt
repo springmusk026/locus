@@ -39,6 +39,8 @@ internal class CompactionModels(
 
     suspend fun price(provider: ProviderConfig) = directory.price(provider)
 
+    suspend fun window(provider: ProviderConfig) = directory.compactionWindow(provider)
+
     suspend fun record(conversationId: String, provider: ProviderConfig, used: TokenUsage?, startedAt: Long) =
         usage.record(UsageSource.COMPACTION, conversationId, provider.id, provider.model, used, System.currentTimeMillis() - startedAt)
 }
@@ -80,7 +82,7 @@ internal class ChatCompaction(
     suspend fun needsCompaction(conversationId: String): Boolean {
         val conversation = conversations.get(conversationId) ?: return false
         val provider = settings.current().provider(conversation.providerId)?.let { chatProvider(it, conversation) }
-        val setup = provider?.let { compactionSetup(it, settings.current(), models.price(it)) }
+        val setup = provider?.let { compactionSetup(it, settings.current(), models.price(it), modelWindow = models.window(it)) }
         val used = setup?.let { conversations.history(conversationId).lastOrNull { m -> m.usage != null }?.usage }
         return if (setup == null || used == null) false else Compaction.due(used, setup)
     }

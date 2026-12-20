@@ -1,6 +1,7 @@
 package dev.locus.feature.settings
 
 import android.content.res.Resources
+import dev.locus.core.data.auth.KeyCheck
 import dev.locus.core.llm.LlmException
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
@@ -9,7 +10,8 @@ import java.io.IOException
 
 /**
  * What saving a provider in Settings → Models found when it checked the provider (#553), with no paid request:
- * the provider's model list, and OpenRouter's key endpoint ([dev.locus.core.data.auth.ProviderAccess.checkKey]).
+ * the provider's model list, and OpenRouter's key endpoint ([dev.locus.core.data.auth.ProviderAccess.checkKey]). Claude on
+ * Bedrock and Vertex can't be checked that way, and says so ([NotChecked]).
  */
 sealed interface ProviderCheck {
     /** Nothing to check: a model on this phone. */
@@ -17,6 +19,9 @@ sealed interface ProviderCheck {
 
     /** The provider answered with its model list. */
     data class Works(val models: Int) : ProviderCheck
+
+    /** Saved, but not checked: Claude on Bedrock or Vertex has no free check (#676); Test connection checks it. */
+    data object NotChecked : ProviderCheck
 
     /** The provider turned the key (or the sign-in) down: 401 or 403. */
     data object KeyRejected : ProviderCheck
@@ -33,6 +38,12 @@ sealed interface ProviderCheck {
     companion object {
         /** Whether saving [config] is checked at all: a phone model has nothing to ask. */
         fun checks(config: ProviderConfig): Boolean = config.format != ApiFormat.ON_DEVICE
+
+        /** What [check] found, when it didn't throw. */
+        fun of(check: KeyCheck): ProviderCheck = when (check) {
+            is KeyCheck.Listed -> Works(check.models)
+            KeyCheck.NotChecked -> NotChecked
+        }
 
         /** [error] from the check, as a [ProviderCheck]. Cancellation isn't a result: it's rethrown. */
         fun of(error: Throwable): ProviderCheck = when {
@@ -63,6 +74,7 @@ internal const val PROVIDER_CHECK_TIMEOUT_MS = 15_000L
 internal fun ProviderCheck.message(resources: Resources, name: String): String = when (this) {
     ProviderCheck.Saved -> resources.getString(R.string.settings_models_saved, name)
     is ProviderCheck.Works -> resources.getQuantityString(R.plurals.settings_models_saved_works, models, name, models)
+    ProviderCheck.NotChecked -> resources.getString(R.string.settings_models_saved_not_checked, name)
     ProviderCheck.KeyRejected -> resources.getString(R.string.settings_models_saved_rejected, name)
     ProviderCheck.Unreachable -> resources.getString(R.string.settings_models_saved_unreachable, name)
     is ProviderCheck.Failed -> if (status != null) {

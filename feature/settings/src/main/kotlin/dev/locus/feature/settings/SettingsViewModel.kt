@@ -360,7 +360,7 @@ class SettingsViewModel @Inject constructor(
             // A host that takes the connection and never answers isn't left spinning: that's unreachable too.
             withTimeoutOrNull(PROVIDER_CHECK_TIMEOUT_MS) {
                 // [ProviderCheck.of] rethrows cancellation, the timeout's included.
-                runCatching { ProviderCheck.Works(settings.checkProvider(saved)) }.getOrElse(ProviderCheck::of)
+                runCatching { ProviderCheck.of(settings.checkProvider(saved)) }.getOrElse(ProviderCheck::of)
             } ?: ProviderCheck.Unreachable
         }
         // Through the view model, so a rotation during the check doesn't lose the message.

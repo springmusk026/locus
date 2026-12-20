@@ -55,7 +55,16 @@ no strict tools; the agent compacts long chats on the phone instead (`AnthropicC
 Effort and the rest of the 2026-10-21 request shape are sent, with capabilities looked up by the Claude API id
 (`AnthropicCloud.canonicalModel`: `us.anthropic.claude-opus-4-8` → `claude-opus-4-8`, `claude-haiku-4-5@20251001` →
 `claude-haiku-4-5-20251001`). The model list is the ids each page documents (`AnthropicCloud.BEDROCK_MODELS`,
-`VERTEX_MODELS`), without a request.
+`VERTEX_MODELS`), without a request, each with its context window from Anthropic's models overview ("All models":
+Claude Haiku 4.5 200,000 tokens, every other listed model 1,000,000; `AnthropicCloud.documentedContextWindow`), so
+picking one stores it (#671). A provider with no saved window still compacts on the phone: `compactionSetup`, the
+header's meter and `/context` use the documented window of the model's Claude API id, or 200,000 (the smallest
+current Claude window) for an id the table doesn't have (`PlatformContextWindow`). The long-context price step is
+looked up by the Claude API id too, so `us.anthropic.claude-haiku-5-5` compacts below 100,000 as Haiku 5.5 does.
+
+Saving a Bedrock or Vertex provider doesn't check its credential (#676): the built-in list would say any key works, and
+every request these platforms take is paid. Settings says it was saved but not checked and points to Test connection;
+onboarding says the same and leaves it to the Check step (`KeyCheck.NotChecked`, `ProviderCheck.NotChecked`).
 
 ## Pasted and stored credentials
 
@@ -83,5 +92,5 @@ aren't offered for cloud providers. Test connection works through the same adapt
 ## Not verified
 
 No live AWS account or Google Cloud project was used: requests are checked against the documented formats with
-MockEngine, and signing against AWS's published vectors. Prices and context windows for `anthropic.`-prefixed ids
-aren't looked up in the catalogue yet.
+MockEngine, and signing against AWS's published vectors. Prices for `anthropic.`-prefixed ids aren't looked up in the
+catalogue yet; their context windows come from the documented table above.

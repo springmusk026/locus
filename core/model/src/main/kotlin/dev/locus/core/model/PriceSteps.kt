@@ -17,9 +17,12 @@ object PriceSteps {
         "claude-haiku-5-5" to 100_000,
     )
 
-    /** The documented step for [model], or null when none is known. Matches dated ids too ("claude-haiku-5-5-20261001"). */
+    /**
+     * The documented step for [model], or null when none is known. Matches dated ids too ("claude-haiku-5-5-20261001"),
+     * and Bedrock's and Vertex's ids by their Claude API id ([AnthropicCloud.canonicalModel]: `us.anthropic.claude-haiku-5-5`).
+     */
     fun documented(model: String): Int? {
-        val id = model.trim().lowercase().substringAfterLast('/')
+        val id = AnthropicCloud.canonicalModel(model.trim().lowercase().substringAfterLast('/'))
         return DOCUMENTED.entries.firstOrNull { (prefix, _) -> id == prefix || id.startsWith("$prefix-") }?.value
     }
 

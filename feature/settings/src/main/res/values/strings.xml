@@ -952,6 +952,7 @@
     </plurals>
     <string name="settings_models_saved_rejected">%1$s saved, but it turned the key down. Open it here and check the key.</string>
     <string name="settings_models_saved_unreachable">%1$s saved, but Locus couldn\'t reach it to check it. Check your connection or the address.</string>
+    <string name="settings_models_saved_not_checked">%1$s saved, not checked: Locus can\'t check it without a paid request. Use Test connection to check it.</string>
     <string name="settings_models_saved_failed_status">%1$s saved, but the check failed (HTTP %2$d). Check the address.</string>
     <string name="settings_models_saved_failed">%1$s saved, but the check failed. A chat will say what went wrong.</string>
     <string name="settings_models_remove_confirm">Remove</string>

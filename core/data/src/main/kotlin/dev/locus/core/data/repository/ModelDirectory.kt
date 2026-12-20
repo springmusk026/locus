@@ -9,6 +9,7 @@ import dev.locus.core.llm.ModelCapabilityResolver
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.AzureEndpoint
 import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -189,14 +190,25 @@ class ModelDirectory @Inject constructor(
         return _catalog.value != null
     }
 
-    private fun load(p: ProviderConfig) {
-        if (p.format == ApiFormat.ON_DEVICE) {
+    /** Lists [p]'s models without asking its server, where that's how they're known; false for a provider to fetch. */
+    private fun listedWithoutFetch(p: ProviderConfig): Boolean {
+        val onDevice = p.format == ApiFormat.ON_DEVICE
+        val listed = when {
             // Local and cheap: rebuilt every time, so a model imported or deleted a minute ago shows.
-            val listed = onDeviceList(p)
-            _lists.update { it + (p.id to ModelList.Loaded(listed)) }
-            scope.launch { seedPicker(p, listed.map { it.id }) }
-            return
+            onDevice -> onDeviceList(p)
+            // A request's model is the deployment name, and Azure's `GET /models` names base models, not deployments:
+            // picking one fails (DeploymentNotFound, #670). Nothing is listed, so the sheet, "your models" and the backup
+            // choices offer the saved deployment only, as the editor and onboarding do (docs/design/test-connection.md).
+            AzureEndpoint.isAzure(p.baseUrl) -> emptyList()
+            else -> return false
         }
+        _lists.update { it + (p.id to ModelList.Loaded(listed)) }
+        if (onDevice) scope.launch { seedPicker(p, listed.map { it.id }) }
+        return true
+    }
+
+    private fun load(p: ProviderConfig) {
+        if (listedWithoutFetch(p)) return
         val now = System.currentTimeMillis()
         val sameProvider = synchronized(fetched) {
             if (p.id in inFlight) return

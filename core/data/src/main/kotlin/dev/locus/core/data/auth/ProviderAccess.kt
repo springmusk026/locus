@@ -24,6 +24,8 @@ import dev.locus.core.llm.parseApiKeys
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.ModelLister
 import dev.locus.core.llm.RemoteModel
+import dev.locus.core.model.AnthropicCloud
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -130,16 +132,19 @@ class ProviderAccess @Inject constructor(
      * OpenAI, Anthropic, Gemini, Groq and most others. OpenRouter's list is public, so its key is checked with
      * `GET /api/v1/key` first (openrouter.ai/docs/api-reference/api-keys/get-current-key), which reports the
      * key's limits and spends nothing. Returns how many models the list has; throws as [listModels] does.
+     * Claude on Bedrock and Vertex is [KeyCheck.NotChecked]: their list is built in, so it would say any credential
+     * works (#676), and every request they take is a paid one.
      */
-    suspend fun checkKey(config: ProviderConfig): Int {
+    suspend fun checkKey(config: ProviderConfig): KeyCheck {
         // No key goes to an address the user hasn't confirmed, as for every other request; and a provider with no
         // key (or sign-in) to check isn't asked at all: that's what's wrong, not the key.
         problem(config)?.let { throw LlmException(it.english) }
+        if (config.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicCloud.parse(config.baseUrl) != null) return KeyCheck.NotChecked
         if (isOpenRouter(config.baseUrl) && !config.signsIn) {
             val client = clients.clientFor(config)
             withScrubbedErrors(errorsOf(secrets, config, client, emptyList())) { openRouterKey(config, client) }
         }
-        return listModels(config, null).size
+        return KeyCheck.Listed(listModels(config, null).size)
     }
 
     private suspend fun openRouterKey(config: ProviderConfig, client: ProviderClient) {

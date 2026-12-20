@@ -108,3 +108,37 @@ class CloudEffortDefaultTest {
         assertEquals(Effort.HIGH, Effort.modelDefault(ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-4-8"))
     }
 }
+
+/** #671: the context windows Bedrock and Vertex chats compact below when none is saved. */
+class CloudContextWindowsTest {
+    @Test
+    fun `every listed cloud model has its documented context window (#671)`() {
+        // Anthropic's models overview, "All models": Claude Haiku 4.5 has 200,000 tokens, the rest listed here 1,000,000.
+        (AnthropicCloud.BEDROCK_MODELS + AnthropicCloud.VERTEX_MODELS).forEach { id ->
+            val expected = if ("haiku-4-5" in id) 200_000 else 1_000_000
+            assertEquals(expected, AnthropicCloud.documentedContextWindow(id), id)
+        }
+        assertEquals(1_000_000, AnthropicCloud.documentedContextWindow("us.anthropic.claude-opus-5-5"))
+        assertEquals(200_000, AnthropicCloud.documentedContextWindow("global.anthropic.claude-haiku-4-5"))
+        assertEquals(200_000, AnthropicCloud.documentedContextWindow("claude-haiku-4-5@20251001"))
+    }
+
+    @Test
+    fun `an unknown cloud Claude id falls back to the smallest documented window`() {
+        assertNull(AnthropicCloud.documentedContextWindow("anthropic.claude-next-9"))
+        assertEquals(200_000, AnthropicCloud.contextWindow("anthropic.claude-next-9"))
+        assertEquals(1_000_000, AnthropicCloud.contextWindow("eu.anthropic.claude-sonnet-5"))
+    }
+
+    @Test
+    fun `a platform's window is resolved only on Bedrock, Vertex and Azure`() {
+        val bedrock = AnthropicCloud.Bedrock("us-east-1").baseUrl
+        assertEquals(1_000_000, PlatformContextWindow.of(bedrock, "us.anthropic.claude-opus-5-5"))
+        assertEquals(200_000, PlatformContextWindow.of(AnthropicCloud.Vertex("my-project", "us").baseUrl, "claude-next-9"))
+        val azure = "https://my-res.openai.azure.com/openai/v1"
+        assertEquals(128_000, PlatformContextWindow.of(azure, "prod-chat"))
+        assertEquals(400_000, PlatformContextWindow.of(azure, "gpt-5.6", known = 400_000))
+        assertNull(PlatformContextWindow.of("https://api.anthropic.com", "claude-opus-5-5"))
+        assertNull(PlatformContextWindow.of("https://api.openai.com/v1", "gpt-5.6", known = 400_000))
+    }
+}

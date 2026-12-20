@@ -456,8 +456,8 @@ class SettingsRepository @Inject constructor(
     /** Models the provider offers; [apiKey] null uses the saved key (or the ChatGPT sign-in). */
     suspend fun listModels(config: ProviderConfig, apiKey: String?): List<dev.locus.core.llm.RemoteModel> = access.listModels(config, apiKey)
 
-    /** Checks saved provider [config]'s key without spending anything ([ProviderAccess.checkKey]); how many models it lists. */
-    suspend fun checkProvider(config: ProviderConfig): Int = access.checkKey(config)
+    /** Checks saved provider [config]'s key without spending anything ([ProviderAccess.checkKey]): how many models it lists, or not checked. */
+    suspend fun checkProvider(config: ProviderConfig): dev.locus.core.data.auth.KeyCheck = access.checkKey(config)
 
     /**
      * Test connection on saved provider [config]: one small paid request with its saved key, checking the key, streaming,

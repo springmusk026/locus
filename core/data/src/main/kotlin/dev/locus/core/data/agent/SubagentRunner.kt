@@ -173,7 +173,7 @@ class SubagentRunner @Inject constructor(
             userDenial = { tool -> tools.routedDenial(tool, current, parentChat.projectId) },
             store = conversations,
             forkPrefix = prefix,
-            compaction = compactionSetup(provider, current, price),
+            compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider)),
             price = price,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
@@ -241,7 +241,7 @@ class SubagentRunner @Inject constructor(
             providerName = provider.name
             providerBaseUrl = provider.baseUrl
             price = directory.price(provider)
-            compaction = compactionSetup(provider, current, price)
+            compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider))
         }
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
         // running first, so Recovery marks it interrupted if Locus is killed mid-run.

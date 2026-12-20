@@ -2141,7 +2141,7 @@ class AgentRunner @Inject constructor(
             // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
             compaction = compactionSetup(
                 provider, current, directory.price(provider),
-                modelWindow = if (provider.format == ApiFormat.ON_DEVICE) directory.capabilities(provider, provider.model).contextWindow else null,
+                modelWindow = directory.compactionWindow(provider),
             ),
             // A long tool result keeps its start and end inline; all of it is saved under .locus/out/.
             spill = tools.outputSpill,
@@ -2490,7 +2490,10 @@ internal fun compactionSetup(
     provider: dev.locus.core.model.ProviderConfig,
     settings: dev.locus.core.model.AppSettings,
     price: dev.locus.core.model.ModelPrice? = null,
-    /** The chat model's own window when known (an on-device model's context, not its provider's saved default's). */
+    /**
+     * The chat model's own window when known: an on-device model's context, not its provider's saved default's; on Azure,
+     * what the catalogue or the built-in rules know of the deployment's name, used when no window is saved.
+     */
     modelWindow: Int? = null,
 ): dev.locus.core.agent.CompactionSetup {
     if (provider.format == ApiFormat.ON_DEVICE) {
@@ -2503,9 +2506,12 @@ internal fun compactionSetup(
         )
     }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)
+    // Bedrock, Vertex and Azure with no saved window: the documented one, else the platform's smallest (#671).
+    val window = provider.contextWindow ?: dev.locus.core.model.PlatformContextWindow.of(provider.baseUrl, provider.model, known = modelWindow)
     return dev.locus.core.agent.CompactionSetup(
-        contextWindow = provider.contextWindow.takeUnless { serverCompacts },
+        contextWindow = window.takeUnless { serverCompacts },
         prompt = dev.locus.core.model.HelperPrompts.compaction(settings),
+        // By the Claude API id on Bedrock and Vertex too (PriceSteps.documented): `us.anthropic.claude-haiku-5-5` steps as Haiku 5.5.
         ceiling = dev.locus.core.model.PriceSteps.ceiling(provider.model, price).takeUnless { serverCompacts },
         // Started early, beside the run, where the format allows it (docs/design/compaction.md, "Starting the summary early").
         background = true,

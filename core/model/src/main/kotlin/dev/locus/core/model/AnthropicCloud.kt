@@ -61,6 +61,29 @@ sealed interface AnthropicCloud {
             "claude-haiku-4-5@20251001",
         )
 
+        /**
+         * Each listed model's context window in tokens, by its Claude API id ([canonicalModel], without a date), so a
+         * model picked from the list stores its window and a chat on it compacts before it overflows. From Anthropic's
+         * models overview, "All models" table (https://platform.claude.com/docs/en/about-claude/models/overview), read
+         * 2026-12-20, and AWS's Opus 5.5 model card
+         * (https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html).
+         */
+        private val CONTEXT_WINDOWS = mapOf(
+            "claude-fable-5-2" to 1_000_000, "claude-fable-5-1" to 1_000_000, "claude-fable-5" to 1_000_000,
+            "claude-opus-5-5" to 1_000_000, "claude-opus-5" to 1_000_000, "claude-opus-4-8" to 1_000_000,
+            "claude-opus-4-7" to 1_000_000, "claude-opus-4-6" to 1_000_000,
+            "claude-sonnet-5-5" to 1_000_000, "claude-sonnet-5" to 1_000_000, "claude-sonnet-4-6" to 1_000_000,
+            "claude-haiku-5-5" to 1_000_000, "claude-haiku-4-5" to 200_000,
+        )
+
+        /**
+         * The window assumed for a Claude id the table doesn't have: 200,000, the smallest window of a current Claude
+         * model (Claude Haiku 4.5, same overview), so an unknown model compacts early rather than overflows.
+         */
+        const val FALLBACK_CONTEXT_WINDOW = 200_000
+
+        private val DATE_SUFFIX = Regex("-\\d{8}$")
+
         /** The platform [baseUrl] points at, or null for Anthropic's own API and any other host. */
         fun parse(baseUrl: String): AnthropicCloud? {
             val uri = runCatching { URI(baseUrl.trim().trimEnd('/')) }.getOrNull()
@@ -100,6 +123,15 @@ sealed interface AnthropicCloud {
             val bare = text.removePrefix(geo.orEmpty()).removePrefix(BEDROCK_MODEL_PREFIX)
             return bare.replace('@', '-')
         }
+
+        /**
+         * The documented context window of platform model [id] (`us.anthropic.claude-opus-5-5`, `claude-haiku-4-5@20251001`),
+         * or null when [CONTEXT_WINDOWS] doesn't have it.
+         */
+        fun documentedContextWindow(id: String): Int? = CONTEXT_WINDOWS[canonicalModel(id).lowercase().replace(DATE_SUFFIX, "")]
+
+        /** [id]'s documented window, else [FALLBACK_CONTEXT_WINDOW]: what a Bedrock or Vertex chat with no saved window uses. */
+        fun contextWindow(id: String): Int = documentedContextWindow(id) ?: FALLBACK_CONTEXT_WINDOW
     }
 }
 
