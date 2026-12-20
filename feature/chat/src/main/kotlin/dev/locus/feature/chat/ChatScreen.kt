@@ -781,7 +781,7 @@ internal fun ChatScreen(
             modifier = Modifier.stopOnEscape(running = { state.run.running }, onStop = status.stop),
         ) { padding ->
             // The transcript, beside a live panel when one is open.
-            val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText)
+            val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText, live.follower)
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
             val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) }
             ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters, status = status)
@@ -935,6 +935,8 @@ private class TranscriptContent(
     val showLive: Boolean,
     val streamed: () -> String,
     val reasoning: () -> String,
+    /** Told about a mouse wheel over the list ([followsWheel]). */
+    val follower: TranscriptFollower,
 )
 
 /** What the transcript's rows can do. */
@@ -1479,7 +1481,7 @@ private fun Transcript(
     androidx.compose.runtime.CompositionLocalProvider(LocalLinkContext provides state.links) {
         ChatTranscriptList(
             content.list, content.rows, key = { it.key }, contentType = { it.contentType },
-            top = top, bottom = bottom, modifier = modifier, flashKey = ui.flashKey,
+            top = top, bottom = bottom, modifier = modifier, flashKey = ui.flashKey, follower = content.follower,
             // Replies swap in for the streamed turn in the same frame: no fade, so nothing flashes.
             instant = { row -> row is TranscriptRow.Single && row.item is ChatItem.Assistant },
             trailing = {

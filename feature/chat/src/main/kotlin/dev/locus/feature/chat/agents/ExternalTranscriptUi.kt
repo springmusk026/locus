@@ -21,6 +21,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.WrappingStatusLine
+import dev.locus.feature.chat.TranscriptFollower
 import dev.locus.feature.chat.ArchivedReplyText
 import dev.locus.feature.chat.ReplyRef
 import dev.locus.feature.chat.ChangesCard
@@ -44,6 +45,8 @@ internal fun Transcript(
     top: Dp,
     bottom: Dp,
     flashKey: String? = null,
+    /** Told about a mouse wheel over the list. */
+    follower: TranscriptFollower? = null,
     row: @Composable (ExternalRow) -> Unit = { TranscriptLine(it, parts) },
 ) {
     val working = rows.any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
@@ -55,6 +58,7 @@ internal fun Transcript(
             // The live line and the reply being written go without fading, as the normal chat's live turn does: a
             // fading row the reply replaces while the list scrolls can be left drawn over the reply.
             instant = { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true },
+            follower = follower,
             row = row,
         )
     }

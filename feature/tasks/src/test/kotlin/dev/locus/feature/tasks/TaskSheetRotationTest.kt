@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertTrue
 
-/** A half-written task survives a rotation: the editor stays open with its name and prompt. */
+/** A half-written task survives a rotation: the editor stays open with its name and prompt. So does a test event's text. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,5 +47,17 @@ class TaskSheetRotationTest {
         assertTrue(after.shows("Morning prep"), after.texts.toString())
         // The new "Starting at" row is there for a new scheduled task.
         assertTrue(after.shows("Starting at"), after.texts.toString())
+    }
+
+    @Test
+    fun `a test event keeps its text when the phone turns`() {
+        val task = dev.locus.core.model.ScheduledTask(
+            "t", "Backup alerts", "p", 60, true, null, null,
+            trigger = dev.locus.core.model.TaskTrigger(dev.locus.core.model.TriggerSource.NTFY, topicUrl = "https://ntfy.sh/example", contains = "backup"),
+        )
+        val event = "Backup failed on homelab at 03:10"
+        val (before, after) = recreateAfter(listOf(Step.Type(event, 0))) { TestEventSheet(task, onDismiss = {}, onSend = {}) }
+        assertTrue(before.shows(event), before.texts.toString())
+        assertTrue(after.shows(event), after.texts.toString())
     }
 }

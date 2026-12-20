@@ -37,13 +37,29 @@ private const val MEDIUM_WIDTH_DP = 700
 /** A landscape tablet or a Chromebook window (1280×800): Material's expanded width. */
 private const val EXPANDED_WIDTH_DP = 1280
 
+/*
+ * Foldables, in the three shapes Google Play asks foldable screenshots in: the unfolded inner display at 1:1 and at
+ * 4:3, and the folded outer display at 10:16 portrait (developer.android.com/google/play/requirements/screenshots-android-cli,
+ * read 2026-12-20). Sizes in dp, at the ratio Play names:
+ * - 1:1 inner, 800 × 800: book-style foldables' inner displays are close to square, around 800dp a side at their
+ *   default density; medium width, so one screen at a time.
+ * - 4:3 inner in landscape, 960 × 720: expanded width and taller than 480dp, so home and a chat side by side.
+ * - 10:16 outer, 400 × 640: a phone's width, shorter than a phone; compact, as on a phone.
+ */
+private const val FOLD_SQUARE_DP = 800
+private const val FOLD_WIDE_WIDTH_DP = 960
+private const val FOLD_WIDE_HEIGHT_DP = 720
+private const val FOLD_OUTER_WIDTH_DP = 400
+private const val FOLD_OUTER_HEIGHT_DP = 640
+
 /**
  * One way a screen is looked at. Every [snap] renders the [phone] ones by default: the two common phone widths
  * in both themes, and the narrow width at 200% font, where truncation, wrapping and overlap show first. The
  * [wide] ones are a foldable or small tablet (medium width) and a landscape tablet or Chromebook (expanded),
- * for the screens that change there (docs/design/adaptive-layout.md).
+ * for the screens that change there (docs/design/adaptive-layout.md). The [foldable] ones have a height of their own
+ * ([heightDp]); the others take [ScreenshotTest.snap]'s.
  */
-enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val fontScale: Float) {
+enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val fontScale: Float, val heightDp: Int? = null) {
     Light360("360-light", 360, dark = false, fontScale = 1f),
     Dark360("360-dark", 360, dark = true, fontScale = 1f),
     Light411("411-light", 411, dark = false, fontScale = 1f),
@@ -52,6 +68,9 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
     Light700("700-light", MEDIUM_WIDTH_DP, dark = false, fontScale = 1f),
     Light1280("1280-light", EXPANDED_WIDTH_DP, dark = false, fontScale = 1f),
     Dark1280("1280-dark", EXPANDED_WIDTH_DP, dark = true, fontScale = 1f),
+    FoldSquare("fold-1x1-light", FOLD_SQUARE_DP, dark = false, fontScale = 1f, heightDp = FOLD_SQUARE_DP),
+    FoldWide("fold-4x3-light", FOLD_WIDE_WIDTH_DP, dark = false, fontScale = 1f, heightDp = FOLD_WIDE_HEIGHT_DP),
+    FoldOuter("fold-10x16-light", FOLD_OUTER_WIDTH_DP, dark = false, fontScale = 1f, heightDp = FOLD_OUTER_HEIGHT_DP),
     ;
 
     companion object {
@@ -60,6 +79,9 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
 
         /** Medium and expanded widths. */
         val wide: List<Variant> = listOf(Light700, Light1280, Dark1280)
+
+        /** A foldable's inner display at 1:1 and 4:3, and its outer display at 10:16. */
+        val foldable: List<Variant> = listOf(FoldSquare, FoldWide, FoldOuter)
     }
 }
 
@@ -110,7 +132,7 @@ abstract class ScreenshotTest {
             val shot = "${name}_${v.id}"
             val guard = RenderGuardOption(shot)
             val options = RoborazziComposeOptions {
-                size(widthDp = v.widthDp, heightDp = heightDp)
+                size(widthDp = v.widthDp, heightDp = v.heightDp ?: heightDp)
                 uiMode(if (v.dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
                 fontScale(v.fontScale)
                 addOption(DensityOption(density))
