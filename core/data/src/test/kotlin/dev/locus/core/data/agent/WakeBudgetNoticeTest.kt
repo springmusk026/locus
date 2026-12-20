@@ -33,4 +33,14 @@ class WakeBudgetNoticeTest {
         val other = RunState(running = true).withNotice(RunNote.ToolGone)
         assertSame(other, other.withoutWakeBudgetNotice())
     }
+
+    @Test
+    fun `a chat whose run ended loses the notice when the budget is noted again, and keeps any other (#711)`() {
+        val ended = RunState(running = true).withWakeBudgetNotice().copy(running = false)
+        val noted = ended.withWakeBudgetNotice()
+        assertNull(noted.notice)
+        assertNull(noted.noticeNote)
+        val done = RunState(running = false).withNotice(RunNote.PlanRunDone("a", "b"))
+        assertSame(done, done.withWakeBudgetNotice())
+    }
 }

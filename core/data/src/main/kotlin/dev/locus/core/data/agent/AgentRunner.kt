@@ -1277,7 +1277,9 @@ class AgentRunner @Inject constructor(
                 running = false, streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null,
                 approvals = st.approvals.filter { it.origin != null || it.key == st.parked?.request?.key }, budgetPause = null, planRun = null,
             )
-                // Said where the user looks next, unless the run ended with a notice of its own.
+                // The wake-budget notice is for a run that goes on (#711). The plan's notice is said where the user
+                // looks next, unless the run ended with a notice of its own.
+                .withoutWakeBudgetNotice()
                 .let { s -> if (ranPlan != null && s.notice == null) s.withNotice(RunNote.PlanRunDone(ranPlan.label, ranPlan.chatLabel)) else s }
         }
         // A run the user started that ended while its chat was out of sight says so (docs/design/needs-you.md).
@@ -1748,6 +1750,7 @@ class AgentRunner @Inject constructor(
     /**
      * The day's wake-lock budget ran out while runs still work ([RunWakeLock]): every running chat that has no
      * notice of its own gets [RunNote.WakeBudgetSpent], so the user knows it may slow down with the screen off.
+     * A chat that isn't running doesn't keep it.
      */
     fun noteWakeBudgetSpent() {
         _states.update { all -> all.mapValues { (_, s) -> s.withWakeBudgetNotice() } }

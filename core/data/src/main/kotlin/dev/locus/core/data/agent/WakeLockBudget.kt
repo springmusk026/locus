@@ -46,6 +46,14 @@ internal class PrefsLedgerStore(private val prefs: SharedPreferences) : WakeLock
  * ledger is kept in preferences so a process that dies doesn't forget the day. It stays small: a stretch
  * that starts within a minute of the last one's end joins it (the gap isn't counted), so a run's re-arms and a
  * burst of trigger checks make one entry, and it holds at most [MAX_ENTRIES] entries.
+ *
+ * Time that lies in the future never counts (#710). After the clock is put back (network time, a manual change),
+ * the total leaves out the part of any stretch after now, so a clock that was days ahead doesn't hold the budget
+ * spent for days. Reading the total only ignores that time: the stored ledger is left as it is, so a phone that
+ * starts with an old clock (before network time) or a clock set back for a moment loses none of the day's real use
+ * once the clock is right again. Only [record] rewrites the ledger, at the current clock: a stretch that ends after
+ * now is cut to end now and one that began after now is dropped. It runs at each re-arm of a run and after every
+ * job, so time recorded under a wrong clock goes away with the next use.
  */
 @Singleton
 class WakeLockBudget(
@@ -63,11 +71,16 @@ class WakeLockBudget(
     /** Wake-lock time used in the last 24 hours, as of the last [record] (and [refresh]). For the Diagnostics row. */
     val used: StateFlow<Long> = _used.asStateFlow()
 
-    /** Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds). */
+    /**
+     * Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds), and rewrites the ledger as it
+     * stands at the current clock: what left the window and the time after now go (an [endAtMs] after now included,
+     * at the next record).
+     */
     fun record(durationMs: Long, endAtMs: Long) {
         if (durationMs <= 0) return
         synchronized(lock) {
-            val kept = pruned(endAtMs.coerceAtLeast(clock()))
+            val now = clock()
+            val kept = pruned(now)
             val last = kept.lastOrNull()
             // A stretch that starts within [MERGE_GAP_MS] of the last one's end (the re-arms of one run, a burst of
             // trigger checks) joins it: the new end, and the two durations without the gap between them.
@@ -78,14 +91,14 @@ class WakeLockBudget(
             }
             entries = entries.takeLast(MAX_ENTRIES)
             store.write(encode(entries))
-            _used.value = usedMs(clock())
+            _used.value = usedMs(now)
         }
     }
 
-    /** Wake-lock time used in the 24 hours up to [now]. */
+    /** Wake-lock time used in the 24 hours up to [now], leaving out any time after [now]. Changes nothing stored. */
     fun usedMs(now: Long): Long = synchronized(lock) {
         val from = now - WINDOW_MS
-        entries.sumOf { (it.durationMs.coerceAtMost(it.endAt - from)).coerceAtLeast(0) }
+        entries.mapNotNull { it.upTo(now) }.sumOf { (it.durationMs.coerceAtMost(it.endAt - from)).coerceAtLeast(0) }
     }
 
     /** What is left of [DAILY_BUDGET_MS] at [now]. */
@@ -95,14 +108,25 @@ class WakeLockBudget(
 
     override fun record(durationMs: Long) = record(durationMs, clock())
 
-    /** Works the total out again at the current time: old entries have left the window since the last [record]. */
+    /**
+     * Works the total out again at the current time: old entries have left the window since the last [record], or the
+     * clock moved. Changes nothing stored.
+     */
     fun refresh() {
         synchronized(lock) { _used.value = usedMs(clock()) }
     }
 
-    private fun pruned(now: Long): List<Entry> = entries.filter { it.endAt > now - WINDOW_MS }
+    /** The entries at [now]: without what left the window, and with no time after [now] (a clock that was put back). */
+    private fun pruned(now: Long): List<Entry> = entries.mapNotNull { it.upTo(now) }.filter { it.endAt > now - WINDOW_MS }
 
-    private data class Entry(val endAt: Long, val durationMs: Long)
+    private data class Entry(val endAt: Long, val durationMs: Long) {
+        /** This stretch without the part after [now]: as it was if it ended by then, none if it began after. */
+        fun upTo(now: Long): Entry? = when {
+            endAt <= now -> this
+            endAt - durationMs >= now -> null
+            else -> Entry(now, now - (endAt - durationMs))
+        }
+    }
 
     companion object {
         /** The window the ledger sums over. */
