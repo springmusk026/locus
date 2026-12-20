@@ -101,6 +101,8 @@ class ChatGateNavigation(
     val onOpenMemory: (String) -> Unit = {},
     /** Tasks, opening a new task's sheet on what the chat left for it (docs/design/scheduled-runs.md, "From a chat"). */
     val onOpenTasks: (() -> Unit)? = null,
+    /** A web page in Locus's own browser, the user's own browsing: a reply's source (docs/design/web-sources.md). */
+    val onOpenWebPage: ((String) -> Unit)? = null,
 )
 
 /**
@@ -136,6 +138,7 @@ fun UnifiedChatRoute(
             onOpenActivity = navigation.onOpenActivity,
             onOpenMemory = navigation.onOpenMemory,
             onOpenTasks = navigation.onOpenTasks,
+            onOpenWebPage = navigation.onOpenWebPage,
             agentLinks = AgentPickActions(
                 openAgents = { navigation.onOpenAgents(null) },
                 openLinux = navigation.onOpenLinux,

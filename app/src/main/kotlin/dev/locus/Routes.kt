@@ -63,8 +63,11 @@ import kotlinx.serialization.Serializable
     val taskLabel: String? = null,
 ) : NavKey
 
-/** [standalone]: the user's own browsing, opened from the Workspace, rather than the chat on screen's browser. */
-@Serializable data class BrowserRoute(val standalone: Boolean = false) : NavKey
+/**
+ * [standalone]: the user's own browsing, opened from the Workspace, rather than the chat on screen's browser.
+ * [url]: a page to open there on arrival, such as a reply's source (docs/design/web-sources.md).
+ */
+@Serializable data class BrowserRoute(val standalone: Boolean = false, val url: String? = null) : NavKey
 
 /** [tab]: 0 memory, 1 skills, 2 connectors. [template]: an MCP template id to open on Connectors. */
 @Serializable data class LibraryRoute(val tab: Int = 0, val template: String? = null, val suggestMemories: Boolean = false, val memory: String? = null) : NavKey

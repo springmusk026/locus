@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -72,6 +73,7 @@ import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -219,9 +221,11 @@ private fun VoiceLoop(
         parts.mouth.rate = settings.rate
     }
     LaunchedEffect(voiceView(state, words)) { session.onAgent(voiceView(state, words)) }
+    val front = LocalAppInFront.current
     DisposableEffect(parts) {
         session.onAgent(voiceView(state, words))
         parts.mouth.rate = settings.rate
+        session.inFront(front.inFront)
         session.start()
         parts.focus.request()
         onDispose {
@@ -234,13 +238,7 @@ private fun VoiceLoop(
     // About once a second: lets a finished run whose reply never showed move on.
     LaunchedEffect(session) { while (true) { delay(1_000); session.tick() } }
     LaunchedEffect(blocked) { blocked?.let(session::needsScreen) }
-    // No microphone in the background: leaving the screen pauses it.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) session.backgrounded() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    PauseWhenAway(session)
     val phase by session.phase.collectAsStateWithLifecycle()
     val level by session.level.collectAsStateWithLifecycle()
     val engine by parts.ears.engine.collectAsStateWithLifecycle()
@@ -255,6 +253,22 @@ private fun VoiceLoop(
         onAnswer = onAnswer,
         onExit = { session.end() },
     )
+}
+
+/**
+ * No microphone in the background: leaving the screen pauses [session]. Nor while another app is in front (split
+ * screen, a desktop window): the microphone and the voice stop until Locus is in front again.
+ */
+@Composable
+private fun PauseWhenAway(session: VoiceSession) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) session.backgrounded() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val front = LocalAppInFront.current
+    LaunchedEffect(session, front) { snapshotFlow { front.inFront }.collect { session.inFront(it) } }
 }
 
 private class VoiceParts(val session: VoiceSession, val ears: SystemEars, val mouth: SystemMouth, val focus: VoiceFocus)

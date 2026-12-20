@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.designsystem.ListDetailPane
 import dev.locus.core.designsystem.ListDetailPanes
+import dev.locus.core.designsystem.windowTwoPane
 import dev.locus.core.model.Conversation
 import dev.locus.core.screenshot.FakeKeyboard
 import dev.locus.core.screenshot.ScreenshotTest
@@ -103,6 +104,21 @@ class AdaptiveScreenshots : ScreenshotTest() {
     /** A phone: the same chat as always, edge to edge. */
     @Test
     fun chatCompact() = snap("adaptive-chat-compact", variants = listOf(Variant.Light360)) { Chat() }
+
+    /**
+     * A foldable as Play's foldable screenshots show it (1:1 and 4:3 inner, 10:16 outer), laid out as the app lays out
+     * `[Home, Chat]` at that size: side by side where [windowTwoPane], otherwise the chat on its own.
+     */
+    @Test
+    fun foldableHomeAndChat() = snap("adaptive-fold-home-chat", variants = Variant.foldable) {
+        if (windowTwoPane()) ListDetailPanes(list = { Home(openChatId = "c4") }, detail = { Chat() }) else Chat()
+    }
+
+    /** Home alone on a foldable: beside the empty chat pane where two panes fit, otherwise on its own. */
+    @Test
+    fun foldableHome() = snap("adaptive-fold-home", variants = Variant.foldable) {
+        if (windowTwoPane()) ListDetailPanes(list = { Home() }, detail = { NoChatOpen() }) else Home()
+    }
 
     private val expanded = listOf(Variant.Light1280, Variant.Dark1280)
 }

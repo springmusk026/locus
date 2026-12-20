@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -358,7 +359,8 @@ private fun ProviderChoice(
     model: String,
     onChange: (String?, String) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    // The sheet and the model typed in it are kept through a rotation, a fold or a window resize.
+    var open by rememberSaveable { mutableStateOf(false) }
     val name = providers.firstOrNull { it.first == providerId }?.second
     ListRow(
         title = title,
@@ -367,7 +369,7 @@ private fun ProviderChoice(
         onClick = { open = true },
     )
     if (open) {
-        var typed by remember { mutableStateOf(model) }
+        var typed by rememberSaveable { mutableStateOf(model) }
         LocusSheet(title = title, subtitle = hint, onDismiss = { open = false }) {
             Column {
                 ListRow(title = stringResource(R.string.chat_projecteditor_same), onClick = { onChange(null, ""); open = false }, trailing = { if (providerId == null) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected)) })
