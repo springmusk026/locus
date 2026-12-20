@@ -48,10 +48,12 @@ internal class PrefsLedgerStore(private val prefs: SharedPreferences) : WakeLock
  * burst of trigger checks make one entry, and it holds at most [MAX_ENTRIES] entries.
  *
  * Time that lies in the future never counts (#710). After the clock is put back (network time, a manual change),
- * a stretch recorded while it was ahead is cut to end now, and one that began after now is dropped; the stored
- * ledger is rewritten the same way when it is loaded, read or added to, so the time doesn't come back. Cutting
- * rather than moving the stretch back keeps a clock that was days ahead from holding the budget spent for another
- * day; what it costs is at most the size of the correction left uncounted.
+ * the total leaves out the part of any stretch after now, so a clock that was days ahead doesn't hold the budget
+ * spent for days. Reading the total only ignores that time: the stored ledger is left as it is, so a phone that
+ * starts with an old clock (before network time) or a clock set back for a moment loses none of the day's real use
+ * once the clock is right again. Only [record] rewrites the ledger, at the current clock: a stretch that ends after
+ * now is cut to end now and one that began after now is dropped. It runs at each re-arm of a run and after every
+ * job, so time recorded under a wrong clock goes away with the next use.
  */
 @Singleton
 class WakeLockBudget(
@@ -64,21 +66,21 @@ class WakeLockBudget(
 
     private val lock = Any()
     private var entries: List<Entry> = decode(store.read())
-
-    init {
-        settle(clock())
-    }
-
     private val _used = MutableStateFlow(usedMs(clock()))
 
     /** Wake-lock time used in the last 24 hours, as of the last [record] (and [refresh]). For the Diagnostics row. */
     val used: StateFlow<Long> = _used.asStateFlow()
 
-    /** Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds). */
+    /**
+     * Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds), and rewrites the ledger as it
+     * stands at the current clock: what left the window and the time after now go (an [endAtMs] after now included,
+     * at the next record).
+     */
     fun record(durationMs: Long, endAtMs: Long) {
         if (durationMs <= 0) return
         synchronized(lock) {
-            val kept = pruned(endAtMs.coerceAtLeast(clock()))
+            val now = clock()
+            val kept = pruned(now)
             val last = kept.lastOrNull()
             // A stretch that starts within [MERGE_GAP_MS] of the last one's end (the re-arms of one run, a burst of
             // trigger checks) joins it: the new end, and the two durations without the gap between them.
@@ -89,11 +91,11 @@ class WakeLockBudget(
             }
             entries = entries.takeLast(MAX_ENTRIES)
             store.write(encode(entries))
-            _used.value = usedMs(clock())
+            _used.value = usedMs(now)
         }
     }
 
-    /** Wake-lock time used in the 24 hours up to [now]. */
+    /** Wake-lock time used in the 24 hours up to [now], leaving out any time after [now]. Changes nothing stored. */
     fun usedMs(now: Long): Long = synchronized(lock) {
         val from = now - WINDOW_MS
         entries.mapNotNull { it.upTo(now) }.sumOf { (it.durationMs.coerceAtMost(it.endAt - from)).coerceAtLeast(0) }
@@ -102,30 +104,16 @@ class WakeLockBudget(
     /** What is left of [DAILY_BUDGET_MS] at [now]. */
     fun remainingMs(now: Long): Long = (DAILY_BUDGET_MS - usedMs(now)).coerceAtLeast(0)
 
-    override fun remainingMs(): Long {
-        val now = clock()
-        settle(now)
-        return remainingMs(now)
-    }
+    override fun remainingMs(): Long = remainingMs(clock())
 
     override fun record(durationMs: Long) = record(durationMs, clock())
 
-    /** Works the total out again at the current time: old entries have left the window since the last [record]. */
+    /**
+     * Works the total out again at the current time: old entries have left the window since the last [record], or the
+     * clock moved. Changes nothing stored.
+     */
     fun refresh() {
-        synchronized(lock) {
-            val now = clock()
-            settle(now)
-            _used.value = usedMs(now)
-        }
-    }
-
-    /** Keeps only the [pruned] entries at [now], and writes the ledger again when that changed it. */
-    private fun settle(now: Long) = synchronized(lock) {
-        val kept = pruned(now)
-        if (kept != entries) {
-            entries = kept
-            store.write(encode(kept))
-        }
+        synchronized(lock) { _used.value = usedMs(clock()) }
     }
 
     /** The entries at [now]: without what left the window, and with no time after [now] (a clock that was put back). */
