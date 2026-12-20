@@ -2108,7 +2108,7 @@ class AgentLoop(
      */
     private suspend fun withoutHeldLinks(tool: Tool, args: JsonObject, taint: RunTaint): Unlinked? {
         val held = if (limits.readOnly) taint.heldLinks(tool, args) else emptySet()
-        val rest = if (held.isEmpty()) null else tool.withoutLinks(args, held)
+        val rest = if (held.isEmpty()) null else tool.withoutLinks(args, taint.linkRule())
         return rest?.let { Unlinked(it, Taint.linksRemovedNote(held)) }
     }
 
@@ -2781,6 +2781,12 @@ class AgentLoop(
         suspend fun disclosure(tool: Tool, args: JsonObject): String? {
             if (privateReads.isEmpty()) return null
             return Taint.disclosureReason(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
+        }
+
+        /** [Taint.holdsLink] for this run, with the hosts trusted now. */
+        suspend fun linkRule(): (String) -> Boolean {
+            val trusted = userHosts + limits.trustedHosts?.invoke().orEmpty()
+            return { link -> Taint.holdsLink(link, sources, privateReads, trusted, reached) }
         }
 
         /** [Taint.heldLinks] for this run: the links of [tool]'s call the address gates would hold back. */

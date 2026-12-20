@@ -1,69 +1,96 @@
 package dev.locus.core.agent
 
 /**
- * The addresses in text the user's reach-me channels render (Markdown, and Matrix's HTML made from it), found the
- * way those renderers end a link, for the taint and disclosure rules (docs/design/taint.md, "Notification links").
- * Every Markdown link or image destination (`[text](…)`, `![alt](…)`), link reference definition, `<…>` autolink and
- * `href`/`src` value counts, whatever it holds: a renderer may decode entities and backslash escapes in it, or open
- * a scheme other than the web's, so anything there that isn't a plain web address is "an address it chose". Bare web
- * links end at the same characters as [Taint.hostsIn]'s (space, `<>"'()[]`).
+ * The addresses in text the user's reach-me channels render (Markdown, and Matrix's HTML made from it), for the
+ * taint and disclosure rules (docs/design/taint.md, "Notification links"). Each form below is looked for over the
+ * whole text, on its own, so one form never hides another: every Markdown link or image destination (`[text](…)`,
+ * `![alt](…)`, empty ones too), link reference definition (in a quote or list item, over several lines),
+ * `<…>` autolink, `href`/`src` value, and every bare web link read both ways a renderer may end it: at a space or
+ * one of `<>"'()[]` ([Taint.URL]), and at a space or `<` (as GitHub-flavoured Markdown's autolinks do). Whatever a
+ * destination holds counts: anything there that isn't a plain web address is "an address it chose".
  */
 object TextLinks {
-    /** What stands where a link was taken out: plain text no channel shows as a link. */
-    const val REMOVED = "[link removed]"
+    /** What stands where a link was taken out: plain words, without brackets, that nothing around them can make a link. */
+    const val REMOVED = "link removed"
 
-    /**
-     * One address in a text, as written, and what [replace] puts in place of [range]: the whole construct around it
-     * where only that leaves plain text (a Markdown destination, a reference definition, an attribute).
-     */
-    data class Found(val address: String, val range: IntRange, val replacement: String = REMOVED)
+    /** One address in a text, as written, and the span [replace] takes out for it. */
+    data class Found(val address: String, val range: IntRange)
 
-    private val FORMS = Regex(
-        listOf(
-            // A Markdown link or image destination, in angle brackets or up to a space or `)`, with any title, to its `)`.
-            "(?<md>\\]\\((?<mdDest>\\s*(?:<[^<>\\n]*>|[^\\s)]*))[^)\\n]*\\)?)",
-            // A link reference definition: `[id]: destination` at the start of a line.
-            "(?<ref>^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*(?<refDest><[^<>\\n]*>|\\S+))",
-            // An autolink: `<scheme:…>` or `<someone@host>`.
-            "(?<auto><(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\\s]*|[^<>\\s@]+@[^<>\\s]+)>)",
-            // An HTML attribute that opens or loads an address.
-            "(?<attr>\\b(?:href|src)\\s*=\\s*(?:\"(?<q2>[^\"]*)\"|'(?<q1>[^']*)'|(?<q0>[^\\s\"'>]+)))",
-            // A bare web link.
-            "(?<bare>${Taint.URL.pattern})",
-        ).joinToString("|"),
+    /** A Markdown destination: `](`, then `<…>` or up to a space or `)`, and the `)` right after it, if there. */
+    private val MARKDOWN = Regex("\\]\\(\\s*(<[^<>\\n]*>|[^\\s)]*)\\)?")
+
+    /** A link reference definition: `[label]:` at a line's start (after quote or list markers), destination on the same line or the next. */
+    private val REFERENCE = Regex(
+        "^[ \\t]*(?:(?:>|[-*+]|\\d{1,9}[.)])[ \\t]*)*\\[[^\\]]+\\]:\\s*(<[^<>\\n]*>|\\S+)",
         setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
     )
 
-    /** Sentence punctuation after a bare link: not part of the address. */
-    private const val TRAILING = ".,;:!?"
+    /** An autolink: `<scheme:…>` or `<someone@host>`. */
+    private val AUTOLINK = Regex("(<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\\s]*|[^<>\\s@]+@[^<>\\s]+)>)")
 
-    /** Every address in [text], in order. Empty destinations (`[x]()`) are left out. */
-    fun find(text: String): List<Found> = FORMS.findAll(text).mapNotNull(::found).filter { it.address.isNotEmpty() }.toList()
+    /** An HTML attribute that opens or loads an address. */
+    private val ATTRIBUTE = Regex("\\b(?:href|src)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))", RegexOption.IGNORE_CASE)
 
-    private fun found(m: MatchResult): Found? {
-        val g = m.groups
-        val md = g["md"]
-        val bare = g["bare"]
-        return when {
-            // `[text] [link removed]`: two bracketed words, which no renderer links.
-            md != null -> Found(unbracket(g["mdDest"]!!.value.trim()), md.range.first + 1..md.range.last, " $REMOVED")
-            g["ref"] != null -> Found(unbracket(g["refDest"]!!.value), g["ref"]!!.range)
-            g["auto"] != null -> Found(unbracket(g["auto"]!!.value), g["auto"]!!.range)
-            g["attr"] != null -> Found((g["q2"] ?: g["q1"] ?: g["q0"])!!.value, g["attr"]!!.range)
-            bare != null -> bare.value.trimEnd(*TRAILING.toCharArray()).let { v -> Found(v, bare.range.first until bare.range.first + v.length) }
-            else -> null
-        }
+    /** A bare web link read the long way: up to a space or `<`. */
+    private val LONG_URL = Regex("https?://[^\\s<]+", RegexOption.IGNORE_CASE)
+
+    /** Sentence punctuation after a bare link, which renderers leave out of it. */
+    private const val TRAILING = ".,;:!?*_~"
+
+    /** How often [replace] looks again at what it left; text still holding a link after that is replaced whole. */
+    private const val MAX_PASSES = 5
+
+    /** Every address in [text], in order of where it starts; one span may be found by several forms. */
+    fun find(text: String): List<Found> = (
+        MARKDOWN.findAll(text).map { m -> Found(unbracket(m.groupValues[1]), m.range.first + 1..m.range.last) } +
+            REFERENCE.findAll(text).map { m -> Found(unbracket(m.groupValues[1]), m.range) } +
+            AUTOLINK.findAll(text).map { m -> Found(unbracket(m.value), m.range) } +
+            ATTRIBUTE.findAll(text).map { m -> Found(m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty(), m.range) } +
+            bare(Taint.URL, text) + bare(LONG_URL, text)
+        ).distinct().sortedBy { it.range.first }.toList()
+
+    private fun bare(pattern: Regex, text: String) = pattern.findAll(text).map { m ->
+        val link = trimEnd(m.value)
+        Found(link, m.range.first until m.range.first + link.length)
+    }
+
+    /** Without trailing punctuation, nor a closing `)` that has no `(` in the link (as GitHub-flavoured Markdown reads it). */
+    private fun trimEnd(found: String): String {
+        var link = found.trimEnd(*TRAILING.toCharArray())
+        while (link.endsWith(")") && link.count { it == ')' } > link.count { it == '(' }) link = link.dropLast(1).trimEnd(*TRAILING.toCharArray())
+        return link
     }
 
     private fun unbracket(v: String) = if (v.startsWith("<") && v.endsWith(">")) v.substring(1, v.length - 1) else v
 
-    /** [text] with each address [held] says so for replaced ([Found.replacement]). */
+    /**
+     * [text] with [REMOVED] in place of each address [held] says so for, then looked at again, since taking a link
+     * out can join what was around it into a new one; after [MAX_PASSES] the whole text is [REMOVED].
+     */
     fun replace(text: String, held: (String) -> Boolean): String {
+        var current = text
+        repeat(MAX_PASSES) {
+            val spans = find(current).filter { held(it.address) }.map { it.range }
+            if (spans.isEmpty()) return current
+            current = takeOut(current, spans)
+        }
+        return if (find(current).any { held(it.address) }) REMOVED else current
+    }
+
+    /** [text] with each of [spans] (merged where they overlap) replaced by [REMOVED], a space before it unless there is one. */
+    private fun takeOut(text: String, spans: List<IntRange>): String {
+        val merged = mutableListOf<IntRange>()
+        spans.sortedBy { it.first }.forEach { s ->
+            val last = merged.lastOrNull()
+            if (last != null && s.first <= last.last + 1) merged[merged.size - 1] = last.first..maxOf(last.last, s.last) else merged += s
+        }
         val out = StringBuilder()
         var at = 0
-        find(text).filter { held(it.address) }.forEach { f ->
-            out.append(text, at, f.range.first).append(f.replacement)
-            at = f.range.last + 1
+        merged.forEach { span ->
+            out.append(text, at, span.first)
+            if (out.isNotEmpty() && !out.last().isWhitespace()) out.append(' ')
+            out.append(REMOVED)
+            at = span.last + 1
         }
         return out.append(text, at, text.length).toString()
     }

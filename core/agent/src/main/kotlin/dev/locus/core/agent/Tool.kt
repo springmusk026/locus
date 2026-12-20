@@ -268,11 +268,11 @@ interface Tool {
     fun links(args: JsonObject): List<String> = emptyList()
 
     /**
-     * [args] with [links] (some of [links]'s) taken out, for a run that can't ask about them: the call still
+     * [args] with the [links] that [held] says so for taken out, for a run that can't ask about them: the call still
      * does its job without them (a notification goes out without the link). Null: it can't, and the gate that
      * holds a link back holds the whole call.
      */
-    fun withoutLinks(args: JsonObject, links: Set<String>): JsonObject? = null
+    fun withoutLinks(args: JsonObject, held: (String) -> Boolean): JsonObject? = null
 
     /**
      * A "don't ask again" scope this tool works out from more than its arguments, when

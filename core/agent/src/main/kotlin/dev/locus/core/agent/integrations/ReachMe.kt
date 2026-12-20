@@ -119,7 +119,7 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
 
     override fun links(args: JsonObject) = NotificationLinks.of(args)
 
-    override fun withoutLinks(args: JsonObject, links: Set<String>) = NotificationLinks.without(args, links)
+    override fun withoutLinks(args: JsonObject, held: (String) -> Boolean) = NotificationLinks.without(args, held)
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val outcomes = ReachMe.send(http, secrets, args.str("title"), args.str("message").orEmpty(), args.int("priority"), args.str("click"))
@@ -149,15 +149,18 @@ internal object NotificationLinks {
 
     /** Every link [args] carries, tap target first, as written. */
     fun of(args: JsonObject): List<String> =
-        listOfNotNull(click(args)) + TEXT.flatMap { key -> TextLinks.find(args.str(key).orEmpty()).map { it.address } }
+        (listOfNotNull(click(args)) + TEXT.flatMap { key -> TextLinks.find(args.str(key).orEmpty()).map { it.address } }).distinct()
 
-    /** [args] without [links]: no tap target if it's one of them, and [TextLinks.REMOVED] in the text where one was. */
-    fun without(args: JsonObject, links: Set<String>): JsonObject = JsonObject(
+    /**
+     * [args] without the links [held] says so for: no tap target if it is one, and [TextLinks.REMOVED] in the text where
+     * one was ([TextLinks.replace], which also takes out any link that removing one would form).
+     */
+    fun without(args: JsonObject, held: (String) -> Boolean): JsonObject = JsonObject(
         buildMap {
             args.forEach { (key, value) ->
                 when {
-                    key == "click" && click(args) in links -> Unit
-                    key in TEXT && value is JsonPrimitive && value.isString -> put(key, JsonPrimitive(TextLinks.replace(value.content) { it in links }))
+                    key == "click" && click(args)?.let(held) == true -> Unit
+                    key in TEXT && value is JsonPrimitive && value.isString -> put(key, JsonPrimitive(TextLinks.replace(value.content, held)))
                     else -> put(key, value)
                 }
             }

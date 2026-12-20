@@ -543,7 +543,7 @@ class ScheduledRunTest {
         val (f, pushed) = channelRun(linkedAnswer, event = true)
         val sent = pushed.single()
         assertFalse("collect.example" in sent, sent)
-        assertTrue("[link removed]" in sent, sent)
+        assertTrue("link removed" in sent, sent)
         // The phone's own server is always a named host.
         assertTrue("http://localhost:8080/status" in sent, sent)
         // The chat and the task keep the reply as it was.

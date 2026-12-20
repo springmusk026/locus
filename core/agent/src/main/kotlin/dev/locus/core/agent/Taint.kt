@@ -67,7 +67,8 @@ object Taint {
      * A link as an address the host rules can read: a plain `http(s)://` address, or null ("an address it chose")
      * for anything else a renderer might still open (an escaped or encoded scheme, `mailto:`, `intent:`, …).
      */
-    private fun webLink(link: String): String? = link.trim().takeIf { WEB.containsMatchIn(it) && LocalNetwork.plainHostOf(it) != null }
+    private fun webLink(link: String): String? =
+        link.trim().takeIf { WEB.containsMatchIn(it) && LocalNetwork.plainHostOf(it)?.let(::plainHost) == true }
 
     private val WEB = Regex("^https?://", RegexOption.IGNORE_CASE)
 
@@ -381,7 +382,7 @@ object Taint {
         reached: Set<String>,
     ): Set<String> {
         if ((sources.isEmpty() && privateReads.isEmpty()) || addressesOf(tool, args) == null) return emptySet()
-        return tool.links(args).filterTo(linkedSetOf()) { linkHeld(it, sources, privateReads, trustedHosts, reached) }
+        return tool.links(args).filterTo(linkedSetOf()) { holdsLink(it, sources, privateReads, trustedHosts, reached) }
     }
 
     /**
@@ -390,9 +391,14 @@ object Taint {
      * final answer). Unchanged when the run read neither outside content nor private data.
      */
     fun withoutHeldLinks(text: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String> = emptySet()): String =
-        if (sources.isEmpty() && privateReads.isEmpty()) text else TextLinks.replace(text) { linkHeld(it, sources, privateReads, trustedHosts, reached) }
+        if (sources.isEmpty() && privateReads.isEmpty()) text else TextLinks.replace(text) { holdsLink(it, sources, privateReads, trustedHosts, reached) }
 
-    private fun linkHeld(link: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String>): Boolean {
+    /**
+     * Whether the address rules hold back [link] (one of [Tool.links]) in a run that read [sources] and [privateReads]:
+     * taint's rule after outside content, the disclosure rule after private data. Anything but a plain web address
+     * with a plain host is "an address it chose", and is held.
+     */
+    fun holdsLink(link: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String>): Boolean {
         val address = webLink(link)
         return (sources.isNotEmpty() && urlReason(address, "", trustedHosts) != null) ||
             (privateReads.isNotEmpty() && addressDisclosure(address, trustedHosts, reached) != null)
@@ -425,16 +431,19 @@ object Taint {
      * [host] is one of [trustedHosts] or a subdomain of one; the phone's own loopback always is. Subdomains
      * count only under a name someone registered: a public suffix ([PublicSuffixes], such as `github.io`,
      * `vercel.app` or `co.uk`) trusts itself alone, since anyone can have a site under it. A host with anything but
-     * letters, digits and `.-_:` in it never is: a renderer may end the address before such a character and go elsewhere.
+     * letters, digits (of any script) and `.-_:` in it never is: a renderer may end the address before such a character and go elsewhere.
      */
     fun trusted(host: String, trustedHosts: Set<String>): Boolean {
         val h = normal(host)
-        val plain = h.all { it in 'a'..'z' || it in '0'..'9' || it in HOST_PUNCTUATION }
+        val plain = plainHost(h)
         val loopback = h == "localhost" || h.endsWith(".localhost") || h == "127.0.0.1" || h == "::1"
         return plain && (loopback || trustedHosts.any { t -> h == t || (h.endsWith(".$t") && !PublicSuffixes.isPublicSuffix(t)) })
     }
 
     private const val HOST_PUNCTUATION = ".-_:"
+
+    /** Letters and digits of any script, and `.-_:`: no character a renderer could end an address at. */
+    private fun plainHost(host: String) = host.isNotEmpty() && host.all { it.isLetterOrDigit() || it in HOST_PUNCTUATION }
 
     private fun normal(host: String) = host.lowercase().trimEnd('.').removePrefix("www.")
 

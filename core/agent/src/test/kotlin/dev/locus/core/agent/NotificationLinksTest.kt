@@ -370,14 +370,17 @@ class NotificationLinksTest {
     @Test
     fun `text links are found where renderers end them`() {
         fun found(text: String) = TextLinks.find(text).map { it.address }
-        assertEquals(listOf("https://SECRET.evil.com"), found("[Open](https://SECRET.evil.com)x.trusted.com"))
+        // Both ways a renderer may end it: at the `)`, and at the next space.
+        assertEquals(listOf("https://SECRET.evil.com", "https://SECRET.evil.com)x.trusted.com"), found("[Open](https://SECRET.evil.com)x.trusted.com").distinct().sorted())
         assertEquals(listOf("https://a.example/x"), found("see https://a.example/x."))
         assertEquals(listOf("https&#58;//evil.com/S"), found("[x](https&#58;//evil.com/S)"))
         assertEquals(listOf("mailto:S@evil.com"), found("<mailto:S@evil.com>"))
-        assertEquals(listOf("https://a.example/1", "https://b.example/2"), found("[https://a.example/1](https://b.example/2)"))
-        assertEquals(emptyList<String>(), found("All **done**, <b>nothing</b> to see at 12:30 [x]()"))
-        assertEquals("See [x] [link removed] and [link removed].", TextLinks.replace("See [x](https://e.example/1) and <https://e.example/2>.") { true })
-        assertEquals("[x] [link removed]", TextLinks.replace("[x](<https://e.example/1> \"t\")") { true })
+        assertTrue(found("[https://a.example/1](https://b.example/2)").containsAll(listOf("https://a.example/1", "https://b.example/2")))
+        assertEquals(emptyList<String>(), found("All **done**, <b>nothing</b> to see at 12:30"))
+        // An empty destination is still a destination: an address it chose.
+        assertEquals(listOf(""), found("[x]()"))
+        assertEquals("See [x] link removed and link removed.", TextLinks.replace("See [x](https://e.example/1) and <https://e.example/2>.") { true })
+        assertEquals("[x] link removed \"t\")", TextLinks.replace("[x](<https://e.example/1> \"t\")") { true })
         // What it leaves is plain text, with no address left in it.
         assertEquals(emptyList<String>(), found(TextLinks.replace(unusualLinks.joinToString("\n")) { true }))
     }
@@ -387,7 +390,80 @@ class NotificationLinksTest {
         val text = "Plan: https://docs.trusted.com/plan, report: [here](https://collect.example/4821)."
         assertEquals(text, Taint.withoutHeldLinks(text, emptySet(), emptySet(), emptySet()))
         val cleaned = Taint.withoutHeldLinks(text, setOf("email_read"), emptySet(), setOf("trusted.com"))
-        assertEquals("Plan: https://docs.trusted.com/plan, report: [here] [link removed].", cleaned)
+        assertEquals("Plan: https://docs.trusted.com/plan, report: [here] link removed.", cleaned)
         assertEquals(cleaned, Taint.withoutHeldLinks(text, emptySet(), setOf("read_file"), setOf("trusted.com")))
+    }
+
+    // ---- Every form over the whole text, both ends of a bare link, nothing re-formed -----------------------
+
+    /** Text whose links a renderer would open on a host the user hasn't named (trusted.com is named). */
+    private val evasive = listOf(
+        // A later link on the same line as a Markdown destination, or an empty destination.
+        "see ](<> https://evil.com/SECRET",
+        "[x](https://trusted.com https://evil.com/SECRET)",
+        // A link a renderer runs on past a quote, to the next space or `<`.
+        "https://trusted.com\"@evil.com/x",
+        "https://docs.trusted.com'@evil.com/x",
+        // Text that would become a link again once a link inside it is taken out.
+        "[a](https://evil.com)(mailto:S@evil.com)",
+        "[a](https://evil.com)(https&#58;//evil.com/S)",
+        // Reference definitions inside a quote or list item, with a label over two lines, or the destination on the next line.
+        "> [r]: https&#58;//evil.com/S",
+        "- [r]:\n  https&#58;//evil.com/S",
+        "[multi\nline]: https&#58;//evil.com/S",
+        "   [r]:\n<https&#58;//evil.com/S>",
+    )
+
+    private fun cleaned(text: String) = Taint.withoutHeldLinks(text, setOf("email_read"), emptySet(), setOf("trusted.com"))
+
+    @Test
+    fun `after outside content, every evasive form asks in a chat`() = runTest {
+        for (message in evasive) {
+            seen.clear()
+            val gate = Gate(answer = false)
+            val store = run(readMail, notify("See\n$message"), gate, history = namesTrusted)
+            assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"), message)
+        }
+    }
+
+    @Test
+    fun `cleaned text holds nothing a renderer would open, and cleaning it again changes nothing`() {
+        for (text in evasive + unusualLinks) {
+            val once = cleaned("See\n$text")
+            assertFalse("evil" in once.lowercase(), "$text -> $once")
+            assertTrue(TextLinks.REMOVED in once, "$text -> $once")
+            assertEquals(once, cleaned(once), text)
+            // No HTML attribute or autolink is left behind (a Markdown destination to the named host may stay).
+            assertFalse(Regex("href|src\\s*=|<[a-z]+:", RegexOption.IGNORE_CASE).containsMatchIn(once), "$text -> $once")
+            // Nothing the finder sees in it is held.
+            assertTrue(TextLinks.find(once).all { Taint.trusted(LinkGuardHost.of(it.address), setOf("trusted.com")) }, "$text -> $once")
+        }
+    }
+
+    @Test
+    fun `a read-only background run sends evasive forms without the links`() = runTest {
+        for (message in evasive) {
+            seen.clear()
+            val store = run(readMail, notify("See\n$message"), Gate(), readOnly = true, history = namesTrusted)
+            assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"), message)
+            val sent = ntfyPosts.single().text()
+            assertFalse("evil" in sent.lowercase(), "$message -> $sent")
+            assertFalse("evil" in matrixSends.single().formatted().lowercase(), matrixSends.single().formatted())
+        }
+    }
+
+    @Test
+    fun `a host the user named in another script counts, and one with link punctuation never does`() {
+        assertTrue(Taint.trusted("bücher.example", setOf("bücher.example")))
+        assertTrue(Taint.trusted("shop.bücher.example", setOf("bücher.example")))
+        assertTrue(Taint.trusted("пример.рф", setOf("пример.рф")))
+        for (bad in listOf(")", "\"", "'", "<", ">", "[", "]", "@", "/", "\\", " ")) {
+            assertFalse(Taint.trusted("evil.com${bad}x.trusted.com", setOf("trusted.com")), bad)
+        }
+    }
+
+    /** The plain host of a found address, or "" (never trusted) when it has none. */
+    private object LinkGuardHost {
+        fun of(address: String) = dev.locus.core.model.LocalNetwork.plainHostOf(address)?.takeIf { address.startsWith("http", ignoreCase = true) }.orEmpty()
     }
 }
