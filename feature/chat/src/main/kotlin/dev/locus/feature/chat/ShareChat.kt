@@ -67,6 +67,8 @@ internal fun ShareChatButton(
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
     /** Who wrote the replies, when not Locus (a coding agent's chat: "Claude Code"). */
     replier: String? = null,
+    /** The chat's id, for its folder in cache/exports (#713); null where the caller has none. */
+    chatId: String? = null,
     /**
      * The items as they stand when Share is tapped, the reply being written included; [items] when null. It may read
      * files (an agent chat's full texts, #677), so it suspends, and the sheet's buttons wait for it.
@@ -83,7 +85,7 @@ internal fun ShareChatButton(
             // A failure shares what the screen shows rather than leaving the buttons waiting.
             load?.let { value = runCatching { it() }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e }.getOrElse { shown } }
         }
-        ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, onDismiss = { sheet = false })
+        ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, chatId, onDismiss = { sheet = false })
     }
 }
 
@@ -95,6 +97,7 @@ private fun ShareChatSheet(
     items: List<ChatItem>?,
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
     replier: String?,
+    chatId: String?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -108,7 +111,7 @@ private fun ShareChatSheet(
         val shared = items ?: return
         busy = true
         scope.launch {
-            val file = runCatching { exportFile(context, title, startedAt, shared, format, replier) }.getOrNull()
+            val file = runCatching { exportFile(context, title, startedAt, shared, format, replier, chatId = chatId) }.getOrNull()
             when {
                 file == null -> feedback.show(resources.getString(R.string.chat_share_make_failed, format.label), Tone.Critical)
                 save -> runCatching { onSaveToWorkspace(file.name, file) }
@@ -151,8 +154,9 @@ private fun ShareChatSheet(
 }
 
 /**
- * Writes the export to cache/exports (old exports there are cleared after an hour), scrubbed with the vault's values
- * and the scrubber's patterns ([exportScrubber]). Share and Save to workspace both start here.
+ * Writes the export to cache/exports, in [chatId]'s folder there when the chat is known (old exports are cleared after
+ * an hour; deleting the chat clears its older ones, #713), scrubbed with the vault's values and the scrubber's
+ * patterns ([exportScrubber]). Share and Save to workspace both start here.
  */
 internal suspend fun exportFile(
     context: Context,
@@ -165,11 +169,13 @@ internal suspend fun exportFile(
     name: String = ChatExport.fileName(title, startedAt, format.extension),
     /** Given when several chats are exported together, so the vault is read once; otherwise read here. */
     scrubber: SecretScrubber? = null,
+    /** The chat's id, for its folder; null puts the file in cache/exports itself. */
+    chatId: String? = null,
 ): File {
     val scrub = scrubber ?: exportScrubber(context)
     return withContext(Dispatchers.IO) {
         val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier), scrubber = scrub)
-        val file = File(exportsDir(context), name)
+        val file = File(exportsDir(context, chatId), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
             ExportFormat.Pdf -> file.outputStream().use { ChatPdf.write(markdown, it) }
@@ -231,10 +237,13 @@ private fun share(context: Context, file: File, format: ExportFormat, title: Str
     }
 }
 
-/** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports (old copies there are cleared). */
-internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback) {
+/**
+ * Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports, in [chatId]'s folder there
+ * (old copies are cleared, and the chat's when it is deleted, #713).
+ */
+internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback, chatId: String? = null) {
     val file = withContext(Dispatchers.IO) {
-        File(exportsDir(context), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
+        File(exportsDir(context, chatId), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
     }
     sharePng(context, file, feedback)
 }

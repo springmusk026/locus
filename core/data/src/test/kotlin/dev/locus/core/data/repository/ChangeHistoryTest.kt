@@ -6,6 +6,9 @@ import dev.locus.core.agent.tools.FileReads
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.ConversationEntity
+import dev.locus.core.database.FileChangeDao
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import dev.locus.core.testing.FakeDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -120,5 +123,57 @@ class ChangeHistoryTest {
         val outside = File(base, "secret.json").apply { writeText("""[{"path":"x","callId":"k","toolName":"t","at":1}]""") }
         Files.createSymbolicLink(File(historyDir, "t9.json").toPath(), outside.toPath())
         assertTrue(ChangeHistory(historyDir).forTurn("t9").isEmpty())
+    }
+
+    @Test
+    fun `a write in another chat doesn't read this chat's histories again`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        db.conversationDao.upsert(ConversationEntity("other", "Other", null, "", 0, 0))
+        edit("a.txt", "one\n")
+        var between: suspend () -> Unit = {}
+        // Like Room: any write to the table runs every chat's query again, with the same rows for this chat.
+        val roomLike = object : FileChangeDao by db.fileChangeDao {
+            override fun observe(conversationId: String) = flow {
+                emit(db.fileChangeRows.filter { it.conversationId == conversationId })
+                between()
+                emit(db.fileChangeRows.filter { it.conversationId == conversationId })
+            }
+        }
+        val history = ChangeHistory(historyDir)
+        val observer = ChangeRepository(roomLike, ws, FileReads(), kotlinx.coroutines.Dispatchers.IO, history)
+        between = {
+            ws.resolve("b.txt").writeText("b\n")
+            repo.record(FileChange(ChangeOwner("other", "o1"), "k", "write_file", "b.txt", false, null))
+            // Gone from disk: reading it again would show no edits.
+            File(historyDir, "t1.json").delete()
+        }
+        val seen = observer.observe("c").toList()
+        assertEquals(1, seen.size)
+        assertEquals(1, seen.single().single().editCount)
+    }
+
+    private fun onDisk() = historyDir.listFiles().orEmpty().sumOf { it.length() }
+
+    @Test
+    fun `the history size kept in memory matches the folder, also when a delete fails`() {
+        val store = ChangeHistory(historyDir)
+        store.append("t1", FileEdit("a", "k", "write_file", 1, diff = "one"))
+        store.append("t2", FileEdit("b", "k", "write_file", 2, diff = "two"))
+        assertFalse(store.overCap())
+        store.append("t2", FileEdit("b", "k2", "edit_file", 3, diff = "more"))
+        store.deleteTurns(listOf("t1"))
+        store.clearPath("t2", "nothing")
+        assertEquals(onDisk(), store.trackedBytes)
+        store.append("t3", FileEdit("c", "k", "write_file", 4, diff = "three"))
+        // A folder that can't be written to keeps its files: they still count.
+        historyDir.setWritable(false)
+        try {
+            store.retain(setOf("t3"))
+            assertEquals(onDisk(), store.trackedBytes)
+        } finally {
+            historyDir.setWritable(true)
+        }
+        store.retain(setOf("t3"))
+        assertEquals(onDisk(), store.trackedBytes)
     }
 }
