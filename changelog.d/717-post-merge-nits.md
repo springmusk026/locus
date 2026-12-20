@@ -5,3 +5,4 @@
 - **Exporting an agent chat keeps a tool call's whole title when its end text repeats.** The title is no longer cut at an earlier copy of the same words. Not yet tried on a phone. (#701)
 - **"Reply ready" is announced when a run ends during a rotation.** The chat's status line for TalkBack now survives a screen rotation instead of treating the finished run as how the chat opened. Not yet tried on a phone. (#700)
 - **A remote folder starting with `-` is no longer read as an option.** Commands on a remote machine now change folder with `cd --`. Not yet tried on a phone. (#698)
+- **Deleting a coding agent's chat from its own screen removes everything of it.** Its share copies and its lock entry are now removed too, as when you delete it from the chat list. Not yet tried on a phone. (#702)

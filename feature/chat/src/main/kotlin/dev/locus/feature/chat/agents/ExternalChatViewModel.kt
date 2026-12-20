@@ -78,6 +78,8 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val projects: dev.locus.core.data.repository.ProjectRepository,
     /** Sends attached files the way the agent takes them (docs/design/unified-agent-chats.md, "Attachments"). */
     private val attachFiles: dev.locus.core.data.acp.AgentAttachments,
+    /** Deletes the chat with what hangs off it: the draft, the lock entry and the share copies (#702). */
+    private val deleter: dev.locus.core.data.repository.ChatDeleter,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -452,8 +454,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun delete(onDone: () -> Unit) {
         deleted = true
         viewModelScope.launch {
-            drafts.clear(chatId)
-            external.delete(chatId)
+            deleter.delete(chatId, external = true)
             onDone()
         }
     }
