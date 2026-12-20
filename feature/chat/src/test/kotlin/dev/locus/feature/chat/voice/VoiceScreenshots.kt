@@ -72,6 +72,9 @@ class VoiceScreenshots : ScreenshotTest() {
 
     @Test fun paused() = voice("voice-paused", VoicePhase.Paused("Another app is playing audio. Tap to go on."))
 
+    /** Another app in front (split screen, a desktop window): the microphone is off until Locus is in front again. */
+    @Test fun pausedBehind() = voice("voice-paused-behind", VoicePhase.Paused(VoiceWords().pausedBehind))
+
     // Failures: the phase a real session reaches for each recognizer error, so the words are the app's own.
 
     private class Ears : VoiceEars {
