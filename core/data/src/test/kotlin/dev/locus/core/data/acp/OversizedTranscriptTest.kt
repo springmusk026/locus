@@ -118,6 +118,23 @@ class OversizedTranscriptTest {
     }
 
     @Test
+    fun `a normal save when full texts can't be written still stores the capped row with its new turns`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val dao = g.database.externalAgentChatDao
+        val blocked = java.io.File.createTempFile("full-texts", ".blocked").apply { deleteOnExit() }
+        val rows = ExternalTranscriptRows(dao, ExternalFullTexts(blocked, g.io), backgroundScope)
+
+        val stored = rows.store(id, huge(), 9)
+
+        val row = assertNotNull(dao.get(id))
+        assertEquals(9, row.updatedAt)
+        assertEquals(huge().items.map { it.key }, ExternalTranscript.decode(row.transcript).items.map { it.key })
+        assertTrue(assertNotNull(dao.transcriptBytes(id)) <= ExternalTranscriptCap.BUDGET_BYTES)
+        assertEquals(stored.items, ExternalTranscript.decode(row.transcript).items)
+    }
+
+    @Test
     fun `a save that was under way when the chat was deleted leaves no full texts behind`() = runTest {
         val g = graph()
         val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)

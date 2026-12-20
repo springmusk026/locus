@@ -43,26 +43,28 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
         // Only a long one can be over: a short one isn't measured.
         val over = row.transcript.length > DECODE_INLINE_CHARS &&
             withContext(Dispatchers.Default) { ExternalTranscriptCap.utf8Bytes(row.transcript) > ExternalTranscriptCap.BUDGET_BYTES }
-        return if (over) store(chatId, decoded, row.updatedAt) else decoded
+        return if (over) store(chatId, decoded, row.updatedAt, keepWhole = true) else decoded
     }
 
     /**
      * Stores [transcript] for [chatId] within the cap, its full texts written first; returns what was stored. A chat
-     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it. When a full text
-     * couldn't be written (a full disk), the stored row stays as it was rather than lose that text for good, and
-     * [transcript] comes back whole; the next save tries again.
+     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it. With [keepWhole]
+     * (capping a row stored before the cap, as it opens), a full text that couldn't be written (a full disk) leaves the
+     * row as it was rather than lose that text for good, and [transcript] comes back whole. A normal save stores the
+     * capped row anyway, so the chat's new turns are kept; the text it couldn't write shows as not kept.
      */
-    suspend fun store(chatId: String, transcript: ExternalTranscript, at: Long): ExternalTranscript {
+    suspend fun store(chatId: String, transcript: ExternalTranscript, at: Long, keepWhole: Boolean = false): ExternalTranscript {
         if (dao.transcriptBytes(chatId) == null) return transcript
         val batch = fullTexts.batch(chatId)
         val fitted = ExternalTranscriptCap.fit(transcript, batch)
         val writes = batch.writes
-        val written = batch.write()
+        // Every full text written, or a normal save, which stores the capped row either way.
+        val stores = batch.write() || !keepWhole
         // Deleted while the files were written (a turn's last save, the chat deleted under it): its row went before
         // its full texts did, so they go now rather than wait for the next sweep.
         val gone = writes && dao.transcriptBytes(chatId) == null
-        if (gone) fullTexts.delete(chatId) else if (written) dao.setTranscript(chatId, fitted.json, at)
-        return if (!gone && written) fitted.transcript else transcript
+        if (gone) fullTexts.delete(chatId) else if (stores) dao.setTranscript(chatId, fitted.json, at)
+        return if (!gone && stores) fitted.transcript else transcript
     }
 
     suspend fun fullText(chatId: String, shortened: ExternalShortened): File? = shortened.file?.let { fullTexts.file(chatId, it) }
