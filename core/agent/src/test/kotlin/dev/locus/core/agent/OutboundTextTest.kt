@@ -80,7 +80,26 @@ class OutboundTextTest {
         "<https://evil.example/S>",
         "<a href=\"https://evil.example/S\">x</a>",
         "[r]: https://evil.example/S",
+        // A last label that goes on past its letters or digits, where renderers end the host.
+        "SECRET.go-evil.com-",
+        "d4t4.ev1l.com\u00B2",
+        "x.a1.co-",
+        "SECRET.evil.com-",
+        "https://SECRET.evil.com-/x",
+        "SECRET.evil.com2/x",
+        "1.2.3.4-/x",
+        "http://203.0.113.7-x/c",
+        // Look-alike dots next to an ASCII label, with CJK on the other side.
+        "\u4F8B\u5B50\u3002com/x",
+        "\u30C6\u30B9\u30C8\uFF0Ejp/x",
+        "evil\u3002\u4E2D\u56FD/x",
+        "evil\uFF61com/x",
     )
+
+    /** Each row: a trusted address that a client ends at a character after which an untrusted host follows. */
+    private val endsEarly = listOf(
+        "\u00A0", "\u3000", "\u2028", "\u2029", "\u2003", "\u00AB", "\u00BB", "|", "`", "{", "}", "\\", "^", "\u00E9",
+    ).flatMap { c -> listOf("https://trusted.com/x${c}evil.com/c?d=S", "trusted.com/x${c}evil.com/c?d=S") }
 
     /** Every input the link check's own tests hold back (NotificationLinksTest's unusualLinks and evasive). */
     private val linkCheckRows = listOf(
@@ -148,7 +167,7 @@ class OutboundTextTest {
 
     @Test
     fun `no untrusted address is left in any form`() {
-        for (row in untrusted + linkCheckRows) {
+        for (row in untrusted + linkCheckRows + endsEarly) {
             assertLinkSafe(OutboundText.neutralise(row, trusted), trusted, row)
             assertLinkSafe(OutboundText.neutralise(row, emptySet()), emptySet(), row)
         }
@@ -163,6 +182,17 @@ class OutboundTextTest {
         assertEquals("mailto[:]S@evil[.]example", OutboundText.neutralise("mailto:S@evil.example", trusted))
         assertEquals("203[.]0[.]113[.]7/c", OutboundText.neutralise("203.0.113.7/c", trusted))
         assertEquals("All **done**, nothing to see at 12:30. Note: fine.", OutboundText.neutralise("All **done**, nothing to see at 12:30. Note: fine.", trusted))
+        // Every dot of an untrusted host's word is broken, wherever its host ends.
+        assertEquals("SECRET[.]evil[.]com-", OutboundText.neutralise("SECRET.evil.com-", trusted))
+        assertEquals("SECRET[.]go-evil[.]com-", OutboundText.neutralise("SECRET.go-evil.com-", trusted))
+        assertEquals("1[.]2[.]3[.]4-/x", OutboundText.neutralise("1.2.3.4-/x", trusted))
+        assertEquals("evil[.]\u4E2D\u56FD/x", OutboundText.neutralise("evil\u3002\u4E2D\u56FD/x", trusted))
+        // A trusted address is kept up to where a client ends it; what follows is checked as text.
+        for (row in endsEarly) {
+            val sent = OutboundText.neutralise(row, trusted)
+            assertTrue(sent.startsWith(row.substringBefore("/x") + "/x"), "$row -> $sent")
+            assertTrue("[.]com/c?d=S" in sent && "evil.com" !in sent, "$row -> $sent")
+        }
     }
 
     @Test
@@ -185,7 +215,8 @@ class OutboundTextTest {
 
     @Test
     fun `prose in other scripts is left alone`() {
-        for (text in listOf("完成。下一步：检查结果，然后告诉我！", "版本2。接下来", "Привет, мир: всё готово.", "👨\u200D👩\u200D👧 family", "Café ½ m²")) {
+        // CJK on both sides of an ideographic full stop can't be told from prose (an all-CJK host stays as written too).
+        for (text in listOf("完成。下一步：检查结果，然后告诉我！", "版本2。接下来", "完成。下一步", "\u4F8B\u5B50\u3002\u4E2D\u56FD", "Привет, мир: всё готово.", "👨\u200D👩\u200D👧 family", "Café ½ m²")) {
             assertEquals(text, OutboundText.neutralise(text, trusted), text)
         }
     }
@@ -201,6 +232,25 @@ class OutboundTextTest {
         val once = OutboundText.neutralise(nested, trusted)
         assertEquals(once, OutboundText.neutralise(once, trusted))
         assertLinkSafe(once, trusted, nested)
+        // Nested deeper than the decoding rounds: what is left reads as no character reference, and stays put.
+        val deep = "&" + "amp;".repeat(40) + "#104;ttps://evil.example/x"
+        val deepOnce = OutboundText.neutralise(deep, trusted)
+        assertEquals(deepOnce, OutboundText.neutralise(deepOnce, trusted))
+        assertEquals(OutboundText.normalise(deep), OutboundText.normalise(OutboundText.normalise(deep)))
+        assertFalse("&amp;" in deepOnce, deepOnce)
+        assertLinkSafe(deepOnce, trusted, deep)
+    }
+
+    @Test
+    fun `long adversarial text is handled quickly`() {
+        val n = 100_000
+        for (row in listOf("[" + ":".repeat(2 * n), "a.".repeat(n), "&#".repeat(n), "\\.".repeat(n), "https://".repeat(n / 4), "[" + "0:".repeat(n))) {
+            val started = System.nanoTime()
+            OutboundText.neutralise(row, trusted)
+            OutboundText.intactHosts(row)
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue(ms < 2_000, "${row.take(10)}… (${row.length} chars) took $ms ms")
+        }
     }
 
     @Test
@@ -228,6 +278,15 @@ class OutboundTextTest {
         // Text that grows when made safe still fits.
         val dots = "a.b".repeat(100)
         assertTrue(guard.fit(dots, 100).length <= 100)
+        // Whatever the measure, what comes back fits it.
+        for (max in listOf(0, 1, 7, 50, 99, 100, 301)) {
+            val heavy = { s: String -> s.length * 4 }
+            assertTrue(heavy(guard.fit(dots, max, heavy)) <= max, "max $max")
+            val bracketed = { s: String -> s.length + 10 * s.count { it == '[' } }
+            val out = guard.fit("x " + dots, max, bracketed)
+            assertTrue(bracketed(out) <= max, "max $max: $out")
+            assertLinkSafe(out, setOf("example.com"))
+        }
     }
 
     @Test
@@ -236,6 +295,16 @@ class OutboundTextTest {
         assertEquals("https://docs.trusted.com/plan", guard.click(" https://docs.trusted.com/plan "))
         for (click in listOf("https://evil.example/r", "https://trusted.com@evil.example/", "intent://x", "javascript:alert(1)", "trusted.com/x", null)) {
             assertEquals(null, guard.click(click), click)
+        }
+        // All of it must be an address on the trusted host: a client could end it earlier and read the rest elsewhere.
+        val partly = listOf(
+            "https://trusted.com/x\u00A0evil.example/c", "https://trusted.com/x\u00ABevil.example", "https://trusted.com/x|evil.example",
+            "https://trusted.com/x'y", "https://trusted.com/(x)", "https://trusted.com/x y", "https://trusted.com:1@evil.example/",
+            "https://trusted.com\\@evil.example/", "https://trusted.com/x\u00E9", "https://trusted.com_x/", "https://trusted.com/x`y",
+        )
+        for (click in partly) assertEquals(null, guard.click(click), click)
+        for (click in listOf("https://docs.trusted.com:8443/a/b.js?x=1&y=2#frag", "http://trusted.com", "HTTPS://TRUSTED.COM/X")) {
+            assertEquals(click, guard.click(click), click)
         }
         assertFalse(OutboundGuard(emptySet()).click("https://trusted.com/") != null)
     }

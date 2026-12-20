@@ -24,9 +24,15 @@ object OutboundText {
     private const val DOT = "[.]"
     private const val COLON = "[:]"
 
+    /**
+     * The characters a kept address may hold: the plain ASCII ones of RFC 3986 that every renderer keeps in a link,
+     * without `()[]'"<>`. A kept address ends at the first other character, and what follows is checked as text.
+     */
+    internal const val URL_CHARS = "A-Za-z0-9\\-._~:/?#@!$&*+,;=%"
+
     /** A web address on a trusted host, read the short way (as [dev.locus.core.agent.Taint.URL] does), with an IPv6 literal allowed. */
     private val WEB_URL = Regex(
-        "(?<![A-Za-z0-9+.-])https?://(?:\\[[0-9A-Fa-f:.]+])?[^\\s<>\"'()\\[\\]]*",
+        "(?<![A-Za-z0-9+.-])https?://(?:\\[[0-9A-Fa-f:.]{1,64}+])?+[$URL_CHARS]*+",
         RegexOption.IGNORE_CASE,
     )
 
@@ -34,13 +40,13 @@ object OutboundText {
     private val RUN = Regex("(?<![\\p{L}\\p{N}\\p{M}-])[\\p{L}\\p{N}\\p{M}-]++(?:\\.[\\p{L}\\p{N}\\p{M}-]++)++")
 
     /** The path after a bare trusted host. */
-    private val PATH = Regex("[/?#][^\\s<>\"'()\\[\\]]*")
+    private val PATH = Regex("[/?#][$URL_CHARS]*+")
 
     /** A scheme and its colon, when something other than a space follows. */
-    private val SCHEME = Regex("(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):(?=\\S)")
+    private val SCHEME = Regex("(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}+):(?=\\S)")
 
     /** A bracketed IPv6 literal. */
-    private val IPV6 = Regex("\\[(?:[0-9A-Fa-f]{0,4}:){2,}[0-9A-Fa-f.:%]*]")
+    private val IPV6 = Regex("\\[(?:[0-9A-Fa-f]{0,4}+:){2,8}+[0-9A-Fa-f.:%]{0,48}+]")
 
     /** Schemes broken wherever they appear: web schemes, and schemes that open an app or run something. */
     private val SCHEMES = setOf(
@@ -115,9 +121,14 @@ object OutboundText {
             if (!slashes && name.lowercase() !in SCHEMES) m.value else brokenScheme(name)
         }
         val literals = IPV6.replace(schemes) { m -> if (trust(m.value.trim('[', ']'))) m.value else m.value.replace(":", COLON) }
+        // An untrusted host has every dot of its word broken; after a trusted one, the rest of the word is broken too.
         return RUN.replace(literals) { m ->
             val host = hostPart(m.value)
-            if (host == null || trust(host)) m.value else host.replace(".", DOT) + m.value.substring(host.length)
+            when {
+                host == null -> m.value
+                trust(host) -> host + m.value.substring(host.length).replace(".", DOT)
+                else -> m.value.replace(".", DOT)
+            }
         }
     }
 
@@ -129,21 +140,33 @@ object OutboundText {
 
     /**
      * The host at the start of [run]: its longest prefix of two or more labels that ends in one that could be a
-     * top-level domain (letters, or `xn--`), else its first four labels when they are an IPv4 address; null when
-     * there is none ("3.14", "e.g").
+     * top-level domain ([tldLength]), up to the end of that domain; else its first four labels when they are an IPv4
+     * address, up to the last one's digits; null when there is none ("3.14", "e.g"). Renderers end a host where its
+     * characters stop being host characters, so a label may go on after the part read as the host.
      */
     private fun hostPart(run: String): String? {
         val labels = run.split('.')
-        val last = (labels.lastIndex downTo 1).firstOrNull { tldLike(labels[it]) }
-        if (last != null) return labels.take(last + 1).joinToString(".")
+        val last = (labels.lastIndex downTo 1).firstOrNull { tldLength(labels[it]) > 0 }
+        if (last != null) return (labels.take(last) + labels[last].take(tldLength(labels[last]))).joinToString(".")
         val ip = labels.take(IPV4_PARTS)
-        return if (ip.size == IPV4_PARTS && ip.all { it.length in 1..IPV4_DIGITS && it.all(Char::isDigit) }) ip.joinToString(".") else null
+        val end = ip.lastOrNull()?.takeWhile(Char::isDigit).orEmpty()
+        val numeric = ip.size == IPV4_PARTS && ip.dropLast(1).all { it.length in 1..IPV4_DIGITS && it.all(Char::isDigit) }
+        return if (numeric && end.length in 1..IPV4_DIGITS) (ip.dropLast(1) + end).joinToString(".") else null
     }
 
-    private fun tldLike(label: String): Boolean = label.length in MIN_TLD..MAX_TLD && (
-        label.startsWith("xn--", ignoreCase = true) ||
-            (label.any(Char::isLetter) && label.all { it.isLetter() || Character.getType(it) in MARKS })
-        )
+    /**
+     * How much of [label], from its start, could be a top-level domain: its leading letters (with their combining
+     * marks) when there are 2 to 63 of them, or its leading `xn--` name; 0 when none.
+     */
+    private fun tldLength(label: String): Int {
+        val length = when {
+            label.startsWith("xn--", ignoreCase = true) ->
+                label.takeWhile { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }.trimEnd('-').length
+            label.firstOrNull()?.isLetter() == true -> label.takeWhile { it.isLetter() || Character.getType(it) in MARKS }.length
+            else -> 0
+        }
+        return if (length in MIN_TLD..MAX_TLD) length else 0
+    }
 
     /** Combining marks, which labels in many scripts carry. */
     private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()

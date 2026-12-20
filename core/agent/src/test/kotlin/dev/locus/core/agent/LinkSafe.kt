@@ -11,7 +11,8 @@ internal object LinkSafe {
         RegexOption.IGNORE_CASE,
     )
     private val hostLike = Regex("[\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+")
-    private val webUrl = Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOption.IGNORE_CASE)
+    /** A web address as the strictest client ends it: at the first character outside the plain RFC 3986 ASCII set. */
+    private val webUrl = Regex("https?://[A-Za-z0-9\\-._~:/?#@!$&*+,;=%]+", RegexOption.IGNORE_CASE)
 
     /**
      * Fails when [sent] (read as an app would, [OutboundText.normalise]) still holds a host-like word that isn't

@@ -53,7 +53,10 @@ object Telegram {
     internal const val TITLE_CHARS = 250
 
     /** Room kept at the end of the last part for the note that the rest was cut. */
-    private const val TRUNCATED_ROOM = 20
+    internal const val TRUNCATED_ROOM = 20
+
+    /** What ends the last part when the rest was cut. */
+    internal const val TRUNCATED_NOTE = "\n…(truncated)"
 
     /** At most this many messages per notification, so a runaway answer can't flood the chat. */
     internal const val MAX_PARTS = 5
@@ -111,7 +114,7 @@ object Telegram {
         val body = message.ifBlank { cleanTitle ?: "(empty)" }
         val parts = parts(guard?.text(body) ?: body, CHUNK)
         if (guard != null) {
-            val plain = Plain(cleanTitle?.let { guard.fit(it, TITLE_CHARS) }, guard.parts(parts, CHUNK, ::split), guard.click(link))
+            val plain = Plain(cleanTitle?.let { guard.fit(it, TITLE_CHARS) }, guard.parts(parts, CHUNK, MAX_PARTS, ::split), guard.shownClick(link))
             return sendPlain(http, target, plain, silent, pause)
         }
         parts.forEachIndexed { i, part ->
@@ -138,7 +141,7 @@ object Telegram {
     internal fun parts(body: String, chunk: Int): List<String> {
         val all = split(body.take(chunk * MAX_PARTS * 2), chunk)
         return if (all.size <= MAX_PARTS && body.length <= chunk * MAX_PARTS * 2) all
-        else all.take(MAX_PARTS - 1) + (all[MAX_PARTS - 1].take(chunk - TRUNCATED_ROOM).trimEnd() + "\n…(truncated)")
+        else all.take(MAX_PARTS - 1) + (all[MAX_PARTS - 1].take(chunk - TRUNCATED_ROOM).trimEnd() + TRUNCATED_NOTE)
     }
 
     /** A guarded message as sent: its link-safe title, parts and tap target. */

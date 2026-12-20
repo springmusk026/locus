@@ -92,6 +92,31 @@ class OutboundChannelsTest {
         seen.clear()
         Telegram.send(http, bot, null, "Done", click = "https://docs.example.com/plan", pause = noPause, guard = guard)
         assertTrue(telegramSends.single()["text"]!!.jsonPrimitive.content.endsWith("https://docs.example.com/plan"))
+        // A tap target that is only partly an address on the trusted host isn't printed either.
+        for (click in partlyTrusted) {
+            seen.clear()
+            Telegram.send(http, bot, null, "Done", click = click, pause = noPause, guard = guard)
+            val shown = telegramSends.single()["text"]!!.jsonPrimitive.content
+            assertEquals("Done", shown, click)
+        }
+    }
+
+    /** Tap targets that start as an address on the trusted host, but a client could end earlier and read on elsewhere. */
+    private val partlyTrusted = listOf(
+        "https://docs.example.com/plan\u00A0evil.example/c", "https://docs.example.com/plan|evil.example/c",
+        "https://docs.example.com/plan\u00ABevil.example/c", "https://docs.example.com/(plan)",
+    )
+
+    @Test
+    fun `parts checked again stay within the channel's number of messages`() {
+        val dotted = "a.bc ".repeat(58)
+        val parts = guard.parts(List(6) { dotted }, 300, Telegram.MAX_PARTS, Telegram::split)
+        assertTrue(parts.size <= Telegram.MAX_PARTS, "${parts.size} parts")
+        assertTrue(parts.all { it.length <= 300 }, parts.joinToString("\n---\n"))
+        assertTrue(parts.last().endsWith("…(truncated)"), parts.last())
+        parts.forEach { assertLinkSafe(it, trusted, "a part") }
+        // Few enough, nothing is cut.
+        assertEquals(listOf("a[.]bc"), guard.parts(listOf("a.bc"), 300, Matrix.MAX_PARTS, Telegram::split))
     }
 
     @Test
@@ -119,6 +144,14 @@ class OutboundChannelsTest {
         val body = content["body"]!!.jsonPrimitive.content
         assertLinkSafe(body, trusted)
         assertTrue("https://docs.example.com/plan" in body, body)
+        seen.clear()
+        Matrix.send(http, matrix, null, "Done", click = "https://docs.example.com/plan", pause = noPause, guard = guard)
+        assertEquals("Done\n\nhttps://docs.example.com/plan", seen.single { it.method == HttpMethod.Put }.json()["body"]!!.jsonPrimitive.content)
+        for (click in partlyTrusted) {
+            seen.clear()
+            Matrix.send(http, matrix, null, "Done", click = click, pause = noPause, guard = guard)
+            assertEquals("Done", seen.single { it.method == HttpMethod.Put }.json()["body"]!!.jsonPrimitive.content, click)
+        }
         seen.clear()
         Matrix.send(http, matrix, null, cutInsideHost(Matrix.CHUNK - 40), pause = noPause, guard = guard)
         val bodies = seen.filter { it.method == HttpMethod.Put }.map { it.json()["body"]!!.jsonPrimitive.content }

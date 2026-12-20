@@ -8,12 +8,15 @@ import java.text.Normalizer
  * fullwidth letters and digits, and look-alike dots, colons, slashes and `@` between letters or digits, as their ASCII
  * forms. The result is what is sent, so nothing hidden is left for an app to read differently.
  *
- * Prose is left alone where it can be: CJK punctuation next to CJK text, and the joiners inside emoji sequences, stay.
- * The steps repeat until nothing changes, so the result is already in this form.
+ * Prose is left alone where it can be: CJK punctuation between CJK text, and the joiners inside emoji sequences, stay.
+ * A look-alike dot next to an ASCII label (`例子。com`, `evil。中国`) is a dot, since an address can mix scripts that
+ * way; one between CJK text on both sides can't be told from prose and stays.
+ * The steps repeat until nothing changes, so the result is already in this form; text still changing after the last
+ * round has what reads as a character reference left in it replaced with U+FFFD, so it stays put too.
  */
 internal object OutboundNormal {
     /** `&#104;`, `&#x68;` (the `;` optional, as browsers read them) and `&name;`. */
-    private val ENTITY = Regex("&#(?:([0-9]{1,8})|[xX]([0-9A-Fa-f]{1,7}));?|&([A-Za-z][A-Za-z0-9]{1,31});")
+    private val ENTITY = Regex("&#(?:([0-9]{1,8}+)|[xX]([0-9A-Fa-f]{1,7}+));?|&([A-Za-z][A-Za-z0-9]{1,31}+);")
 
     /** Named references to the characters that matter in an address, and the common ones. Others stay as written. */
     private val NAMED = mapOf(
@@ -27,7 +30,7 @@ internal object OutboundNormal {
     )
 
     /** A backslash escaping address punctuation right after a letter or digit. */
-    private val ESCAPE = Regex("(?<=[\\p{L}\\p{N}\\p{M}_-])\\\\+(?=[.:/@])")
+    private val ESCAPE = Regex("(?<=[\\p{L}\\p{N}\\p{M}_-])\\\\++(?=[.:/@])")
 
     /** Invisible format characters that are always taken out, besides every other Unicode format character. */
     private val INVISIBLE = setOf(0x00AD, 0x180E, 0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0)
@@ -45,9 +48,11 @@ internal object OutboundNormal {
     private val FULLWIDTH_DIGITS = 0xFF10..0xFF19
     private val FULLWIDTH_UPPER = 0xFF21..0xFF3A
     private val FULLWIDTH_LOWER = 0xFF41..0xFF5A
+    private val FULLWIDTH = listOf(FULLWIDTH_DIGITS, FULLWIDTH_UPPER, FULLWIDTH_LOWER)
     private const val FULLWIDTH_OFFSET = 0xFEE0
     private const val ASCII_MAX = 0x7F
     private const val REPLACEMENT = 0xFFFD
+    private const val REPLACEMENT_TEXT = "\uFFFD"
     private const val MAX_ROUNDS = 16
     private const val HEX = 16
 
@@ -56,13 +61,19 @@ internal object OutboundNormal {
     )
 
     fun of(text: String): String {
+        val (decoded, settled) = settle(text, ::decode)
+        return if (settled) decoded else settle(decoded) { ENTITY.replace(it, REPLACEMENT_TEXT) }.first
+    }
+
+    /** [text] with [first] and the other steps repeated until nothing changes, and whether that happened in time. */
+    private fun settle(text: String, first: (String) -> String): Pair<String, Boolean> {
         var current = text
         repeat(MAX_ROUNDS) {
-            val next = mapForms(stripInvisible(ESCAPE.replace(decode(current), "")))
-            if (next == current) return current
+            val next = mapForms(stripInvisible(ESCAPE.replace(first(current), "")))
+            if (next == current) return current to true
             current = next
         }
-        return current
+        return current to false
     }
 
     private fun decode(text: String): String = ENTITY.replace(text) { m ->
@@ -101,10 +112,25 @@ internal object OutboundNormal {
             when {
                 cp in FULLWIDTH_DIGITS || cp in FULLWIDTH_UPPER || cp in FULLWIDTH_LOWER -> out.append((cp - FULLWIDTH_OFFSET).toChar())
                 punct != null && linkish(cps.getOrNull(i - 1)) && linkish(cps.getOrNull(i + 1)) -> out.append(punct)
+                punct == '.' && besideAsciiLabel(cps, i) -> out.append(punct)
                 else -> out.appendCodePoint(cp)
             }
         }
         return out.toString()
+    }
+
+    /**
+     * Whether the look-alike dot at [i] touches an ASCII label: a letter right after it, or a run of letters, digits
+     * and `-` right before it with a letter in it. A number alone before it (`版本2。接下来`) is prose.
+     */
+    private fun besideAsciiLabel(cps: IntArray, i: Int): Boolean {
+        val ascii = { cp: Int? ->
+            val c = cp?.let { if (FULLWIDTH.any { range -> it in range }) it - FULLWIDTH_OFFSET else it }
+            c?.takeIf { it <= ASCII_MAX }?.toChar()
+        }
+        var start = i
+        while (start > 0 && ascii(cps[start - 1])?.let { it.isLetterOrDigit() || it == '-' } == true) start--
+        return ascii(cps.getOrNull(i + 1))?.isLetter() == true || (start until i).any { ascii(cps[it])?.isLetter() == true }
     }
 
     /** The address punctuation a non-ASCII look-alike stands for (by compatibility decomposition), or null. */

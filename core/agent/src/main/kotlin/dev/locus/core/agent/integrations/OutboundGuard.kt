@@ -17,10 +17,16 @@ class OutboundGuard(val trusted: Set<String>) {
     /** [text] made link-safe. */
     fun text(text: String): String = OutboundText.neutralise(text, trusted)
 
-    /** The tap target, when it is a plain web address on a trusted host; anything else is dropped. */
+    /**
+     * The tap target, when all of it is a plain web address on a trusted host, written only in the characters a kept
+     * address may hold ([OutboundText.URL_CHARS]) and unchanged when made link-safe; anything else is dropped.
+     */
     fun click(link: String?): String? {
-        val url = link?.trim()?.takeIf { WEB.containsMatchIn(it) && it.none(Char::isWhitespace) } ?: return null
-        return url.takeIf { LocalNetwork.plainHostOf(it)?.let { host -> Taint.trusted(host, trusted) } == true }
+        val url = link?.trim() ?: return null
+        val host = CLICK.matchEntire(url)?.groupValues?.get(1)?.trim('[', ']')
+        val plain = LocalNetwork.plainHostOf(url)
+        val ok = host != null && plain != null && Taint.trusted(host, trusted) && Taint.trusted(plain, trusted) && text(url) == url
+        return url.takeIf { ok }
     }
 
     /**
@@ -29,25 +35,40 @@ class OutboundGuard(val trusted: Set<String>) {
      */
     fun fit(text: String, max: Int, size: (String) -> Int = String::length, cut: (String, Int) -> String = String::take): String {
         val safe = text(text)
-        if (size(safe) <= max) return safe
-        val once = text(cut(safe, max))
-        return if (size(once) <= max) once else text(cut(safe, max / GROWTH))
+        var out = safe
+        var room = max
+        // Each try cuts shorter, by at least as much as the last one was over, and is checked again as it would be sent.
+        while (size(out) > max && room > 0) {
+            out = text(cut(safe, room))
+            room -= maxOf(1, size(out) - max)
+        }
+        return if (size(out) <= max) out else ""
     }
 
     /**
      * Each of [parts] (a channel's messages, after it split the text) checked again as sent. A part that outgrew [limit]
-     * is split once more with [split], small enough that no piece can.
+     * is split once more with [split], and each piece fitted to [limit]. More than [maxParts] are cut back to that many
+     * the way the channel cuts ([Telegram.parts]), the last one saying so and checked again.
      */
-    fun parts(parts: List<String>, limit: Int, split: (String, Int) -> List<String>): List<String> = parts.flatMap { part ->
-        val safe = text(part)
-        if (safe.length <= limit) listOf(safe) else split(safe, limit / GROWTH).map(::text)
+    fun parts(parts: List<String>, limit: Int, maxParts: Int, split: (String, Int) -> List<String>): List<String> {
+        val all = parts.flatMap { part ->
+            val safe = text(part)
+            if (safe.length <= limit) listOf(safe) else split(safe, limit / GROWTH).map { fit(it, limit) }
+        }
+        if (all.size <= maxParts) return all
+        val last = fit(all[maxParts - 1], limit - Telegram.TRUNCATED_ROOM).trimEnd() + Telegram.TRUNCATED_NOTE
+        return all.take(maxParts - 1) + fit(last, limit)
     }
 
     companion object {
         /** How much longer link-safe text can be than what it was made from (a `.` becomes `[.]`). */
         private const val GROWTH = 3
 
-        private val WEB = Regex("^https?://", RegexOption.IGNORE_CASE)
+        /** A whole tap target: a web scheme, a host, and nothing after it but a port, path, query or fragment. */
+        private val CLICK = Regex(
+            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?:[:/?#][${OutboundText.URL_CHARS}]*+)?$",
+            RegexOption.IGNORE_CASE,
+        )
 
         /**
          * The guard for a tool call, from its run ([ToolCallContext.run]): one when the run has read outside content or
@@ -75,5 +96,8 @@ internal fun OutboundGuard?.shown(text: String): String = this?.text(text) ?: te
 /** A title already made one line and cut, as a channel sends it: link-safe within the title's length with a guard. */
 internal fun OutboundGuard?.shownTitle(title: String?): String? = if (this == null) title else title?.let { fit(it, Telegram.TITLE_CHARS) }
 
-/** A tap target already checked to be a web address, as a channel sends it: with a guard, only on a trusted host. */
-internal fun OutboundGuard?.shownClick(link: String?): String? = if (this == null) link else click(link)
+/**
+ * A tap target already checked to be a web address, as a channel sends it: with a guard, only on a trusted host, and
+ * checked as text too, since some channels print it.
+ */
+internal fun OutboundGuard?.shownClick(link: String?): String? = if (this == null) link else click(link)?.let(::text)

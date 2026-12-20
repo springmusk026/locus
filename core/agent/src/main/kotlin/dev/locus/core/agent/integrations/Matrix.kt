@@ -125,7 +125,7 @@ object Matrix {
         // Guarded: link-safe title, parts as cut and tap target, and only the plain body (no formatted_body to make links from).
         val cleanTitle = guard.shownTitle(rawTitle)
         val link = guard.shownClick(rawLink)
-        val parts = guard?.parts(cut, CHUNK, Telegram::split) ?: cut
+        val parts = guard?.parts(cut, CHUNK, MAX_PARTS, Telegram::split) ?: cut
         parts.forEachIndexed { i, part ->
             val head = cleanTitle?.takeIf { i == 0 }
             val tail = link?.takeIf { i == parts.lastIndex }
