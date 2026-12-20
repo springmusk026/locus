@@ -63,8 +63,6 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.localizedApprovalSummary
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 
 /**
  * The one decision the user has to make right now; caution-toned so it can't be missed. Shown above the
@@ -324,15 +322,6 @@ fun DenyReasonSheet(request: ApprovalRequest, onDeny: (String) -> Unit, onDismis
     }
 }
 
-/** The tool's name and its arguments, pretty-printed and selectable. */
-@Composable
-private fun ApprovalArguments(request: ApprovalRequest) {
-    SupportingText(request.toolName, style = LocusType.chip)
-    CodeSurface(Modifier.fillMaxWidth()) {
-        SelectionContainer { Text(prettyJson(request.argumentsJson).take(3000), Modifier.padding(Spacing.sm), style = LocusType.code) }
-    }
-}
-
 /** The approval card's field list ([dev.locus.core.agent.Tool.preview]): label and value, rows reaching other people in caution. */
 @Composable
 private fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: dev.locus.core.designsystem.DiffHighlighter?) {
@@ -393,8 +382,3 @@ fun MemoryChangeRows(change: MemoryChange) {
         }
     }
 }
-
-private val prettyPrinter = Json { prettyPrint = true }
-
-private fun prettyJson(json: String): String =
-    runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)

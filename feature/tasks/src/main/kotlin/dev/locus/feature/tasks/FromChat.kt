@@ -12,6 +12,7 @@ import dev.locus.core.data.tasks.TaskPrefill
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.model.ProviderDrafts
 import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.model.TaskDrafts
@@ -50,11 +51,19 @@ internal fun taskTitleFrom(text: String, max: Int = TITLE_MAX): String {
     return head.trimEnd(' ', ',', ';', ':', '.', '-', '–', '—') + "…"
 }
 
-/** Keeps a [TaskOrigin] across a rotation or the process being stopped, as the open sheet is. */
+/** Keeps a [TaskOrigin] across a rotation or the process being stopped, as the open sheet is, its taint sources too. */
 internal val TaskOriginSaver = listSaver<TaskOrigin?, String>(
-    save = { o -> o?.let { listOf(it.conversationId, it.callId.orEmpty()) }.orEmpty() },
-    restore = { v -> v.takeIf { it.size == 2 }?.let { TaskOrigin(it[0], it[1].ifEmpty { null }) } },
+    save = { o -> o?.let { listOf(it.conversationId, it.callId.orEmpty()) + it.taintSources }.orEmpty() },
+    restore = { v -> v.takeIf { it.size >= 2 }?.let { TaskOrigin(it[0], it[1].ifEmpty { null }, it.drop(2)) } },
 )
+
+/**
+ * What the sheet's untrusted-input warning names (#681): the outside content the agent's draft was written after
+ * reading, in the words a provider draft's review uses ("a web page and an email"). Null when there's nothing to
+ * warn about: a user's own message, or a draft from a chat that had read nothing from outside.
+ */
+internal fun taintWarning(origin: TaskOrigin?): String? =
+    origin?.takeIf { it.callId != null && it.taintSources.isNotEmpty() }?.let { ProviderDrafts.describeSources(it.taintSources) }
 
 /**
  * Takes the chat's hand-off ([TaskDraftLinks]) when Tasks opens, or when one is set while it shows, and clears
@@ -77,7 +86,8 @@ internal fun TakeChatPrefill(defaults: suspend () -> TaskConditions, onPrefill: 
 
 /**
  * The line atop a sheet filled in from a chat: the user's own message, or, for the agent's draft, a caution to
- * read the prompt, since every run follows it as written.
+ * read the prompt, since every run follows it as written, and a second one naming what outside content the chat
+ * had read when the draft was made from it ([taintWarning]).
  */
 @Composable
 internal fun FromChatNote(origin: TaskOrigin) {
@@ -85,6 +95,10 @@ internal fun FromChatNote(origin: TaskOrigin) {
         SupportingText(stringResource(R.string.tasks_sheet_from_message))
     } else {
         Banner(stringResource(R.string.tasks_sheet_from_agent), Tone.Caution, title = stringResource(R.string.tasks_sheet_from_agent_title))
+        // Drafted after the chat read outside content, which could have written the prompt: the provider draft's caution.
+        taintWarning(origin)?.let { read ->
+            Banner(stringResource(R.string.tasks_sheet_tainted, read), Tone.Caution, title = stringResource(R.string.tasks_sheet_tainted_title))
+        }
     }
 }
 
