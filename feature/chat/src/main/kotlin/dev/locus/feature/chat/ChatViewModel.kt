@@ -109,6 +109,8 @@ sealed interface ChatItem {
         val compare: ComparePick? = null,
         /** The model id that wrote it, as saved with the reply; null for older replies. For a report (docs/design/report-reply.md). */
         val replyModel: String? = null,
+        /** The web pages the turn read or found, for the Sources row under the reply (docs/design/web-sources.md). UI only. */
+        val sources: List<dev.locus.core.model.WebSource> = emptyList(),
     ) : ChatItem
 
     /** The end of a turn that has no reply text) (it stopped, failed or ended on a step): its branch controls. */
@@ -1870,6 +1872,8 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
     val sent = mutableListOf<ChatItem>()
     // What the turn noted in memory, as one row under the reply (docs/design/learning.md).
     val noted = mutableListOf<dev.locus.core.agent.home.NotedSave>()
+    // Every call with its result, for the reply's Sources row (docs/design/web-sources.md).
+    val calls = mutableListOf<Pair<Part.ToolCall, Part.ToolResult?>>()
     val entries = buildList<ChatItem> {
         turn.forEach { message ->
             if (message.role == Role.USER) {
@@ -1888,6 +1892,7 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                 val call = dev.locus.core.model.DiscoveryTools.unwrap(made.name, made.argumentsJson)
                     .let { (name, args) -> if (name == made.name) made else made.copy(name = name, argumentsJson = args) }
                 val key = "${message.id}:${call.id}"
+                calls += call to results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
                 when (call.name) {
                     // The checklist shows in its own card above the composer, not as a step.
                     AgentControlTools.TODO_WRITE -> Unit
@@ -1943,7 +1948,7 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
         when {
             item !is ChatItem.Assistant -> item
             i < lastTool -> ChatItem.Note(item.key, item.text)
-            i == lastText -> item.copy(usage = usage)
+            i == lastText -> item.copy(usage = usage, sources = dev.locus.core.model.WebSources.of(calls))
             else -> item
         }
     } + sent.sortedBy { it !is ChatItem.SentFile } + listOfNotNull(noted.takeIf { it.isNotEmpty() }?.let { ChatItem.Noted("${turn.first().id}:noted", it.toList()) })

@@ -2059,6 +2059,7 @@
     <string name="chat_voice_say_paused_transient">En pausa mientras otra app usa el audio. Locus seguirá cuando termine.</string>
     <string name="chat_voice_say_paused_focus">En pausa porque otra app está reproduciendo audio. Toca para seguir.</string>
     <string name="chat_voice_say_paused_background">En pausa mientras Locus estaba en segundo plano. Toca para seguir.</string>
+    <string name="chat_voice_say_paused_behind">En pausa mientras otra app está delante. Locus seguirá cuando vuelvas.</string>
     <string name="chat_voice_say_did_not_start">Locus no empezó con eso.</string>
     <string name="chat_voice_say_needs_screen">%1$s Revisa el chat y toca para volver a hablar.</string>
     <string name="chat_voice_say_recognizer_busy">Otra app está usando el reconocimiento de voz. Toca para volver a intentarlo.</string>
@@ -2671,4 +2672,18 @@
     <string name="chat_status_question">Pregunta de Locus</string>
     <string name="chat_status_failed">La ejecución falló: %1$s</string>
     <string name="chat_status_stopped">Detenido</string>
+    <string name="chat_sources_title">Fuentes</string>
+    <plurals name="chat_sources_count">
+        <item quantity="one">%1$d fuente</item>
+        <item quantity="many">%1$d fuentes</item>
+        <item quantity="other">%1$d fuentes</item>
+    </plurals>
+    <plurals name="chat_sources_summary">
+        <item quantity="one">Fuentes, %1$d página</item>
+        <item quantity="many">Fuentes, %1$d páginas</item>
+        <item quantity="other">Fuentes, %1$d páginas</item>
+    </plurals>
+    <string name="chat_sources_open">Abrir %1$s, %2$s</string>
+    <string name="chat_sources_show">Mostrar fuentes</string>
+    <string name="chat_sources_hide">Ocultar fuentes</string>
 </resources>

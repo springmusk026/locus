@@ -75,6 +75,21 @@ internal data class VoiceAgentView(
     val error: String? = null,
 )
 
+/** Why voice mode paused: what may resume it without a tap. */
+private enum class PauseCause {
+    /** A call or another app's short sound: back when audio focus is. */
+    FOCUS_TRANSIENT,
+
+    /** Another app's audio for good: a tap. */
+    FOCUS,
+
+    /** Locus left the screen: a tap. */
+    BACKGROUND,
+
+    /** Another app is in front, Locus still on screen: back when Locus is in front. */
+    BEHIND,
+}
+
 /** What voice mode is listening for. */
 internal enum class ListenFor { MESSAGE, APPROVAL, CONFIRM }
 
@@ -163,8 +178,14 @@ internal class VoiceSession(
     private var listenStartedAt = 0L
     private var lastHeardAt = 0L
 
-    /** Paused for audio focus loss that ends by itself (a call): resume when focus comes back. */
-    private var resumeOnFocus = false
+    /** Why the session is paused, while it is: which event may resume it by itself. */
+    private var pausedFor: PauseCause? = null
+
+    /** Whether Locus is the app in front ([inFront]); before the first call, it is. */
+    private var front = true
+
+    /** A tap to talk made while another app was in front: it listens when Locus is in front ([resume]). */
+    private var tappedBehind = false
 
     /** A reply interrupted by a pause, said again on resume. */
     private var interrupted: VoicePhase.Speaking? = null
@@ -183,7 +204,8 @@ internal class VoiceSession(
             sawRun = true
             baseline = view.replyKey
         }
-        next()
+        // Opened (or recreated) while another app is in front: the microphone waits for Locus to be in front.
+        if (front) next() else pause(words.pausedBehind, PauseCause.BEHIND)
     }
 
     /** The Stop button, or leaving the screen. The agent's task goes on in the chat. */
@@ -201,34 +223,86 @@ internal class VoiceSession(
         pauseForFocus(transient)
     }
 
-    private fun pauseForFocus(transient: Boolean) = pause(if (transient) words.pausedTransient else words.pausedFocus, resume = transient)
+    private fun pauseForFocus(transient: Boolean) =
+        pause(if (transient) words.pausedTransient else words.pausedFocus, if (transient) PauseCause.FOCUS_TRANSIENT else PauseCause.FOCUS)
 
     fun focusGained() {
-        if (phaseNow is VoicePhase.Paused && resumeOnFocus) resume()
+        if (phaseNow is VoicePhase.Paused && pausedFor == PauseCause.FOCUS_TRANSIENT) resume()
     }
 
     /** Locus left the screen: no listening in the background. */
-    fun backgrounded() = pause(words.pausedBackground, resume = false)
+    fun backgrounded() = pause(words.pausedBackground, PauseCause.BACKGROUND)
 
-    private fun pause(reason: String, resume: Boolean) {
-        if (phaseNow == VoicePhase.Ended || phaseNow is VoicePhase.Paused) return
+    /**
+     * Whether Locus is the app in front: the top resumed activity (docs/design/adaptive-ready-tier3.md). In split
+     * screen or a desktop window another app can be in front while Locus stays on screen and resumed; then the
+     * microphone and the voice stop, and both go on by themselves once Locus is in front again.
+     */
+    fun inFront(inFront: Boolean) {
+        front = inFront
+        if (!started) return
+        // Waiting for a tap, the microphone and the voice are off already: that wait stays as it is, and [listen] and
+        // [speak] pause instead while another app is in front (an agent update can't turn the microphone on).
+        if (!inFront) { if (!waitingForTap()) pause(words.pausedBehind, PauseCause.BEHIND) }
+        else if (phaseNow is VoicePhase.Paused && pausedFor == PauseCause.BEHIND) resume()
+    }
+
+    /** Idle, a failure or an approval only a tap answers: nothing listens or speaks until the person acts. */
+    private fun waitingForTap(): Boolean = phaseNow.let { it is VoicePhase.Idle || it is VoicePhase.Failed || it is VoicePhase.TapApproval }
+
+    /**
+     * Something was about to be said while another app is in front: pause instead, so it's said when Locus is in
+     * front again. A reply or a notice is kept and said then; an approval or a question is asked again from the start.
+     */
+    private fun pauseBeforeSpeaking(text: String, kind: SpeechKind) {
+        when {
+            kind == SpeechKind.REPLY || kind == SpeechKind.NOTICE -> interrupted = VoicePhase.Speaking(text, kind)
+            kind == SpeechKind.PROMPT && approvalId == null -> questionId = null
+            else -> Unit
+        }
+        pause(words.pausedBehind, PauseCause.BEHIND)
+    }
+
+    private fun pause(reason: String, cause: PauseCause) {
+        if (phaseNow == VoicePhase.Ended) return
+        // Paused already: only a pause for another app in front gives way, to one that says more (a call, the
+        // background), so coming back to the front doesn't go on where a tap was needed.
+        if (phaseNow is VoicePhase.Paused) {
+            if (pausedFor == PauseCause.BEHIND) {
+                pausedFor = cause
+                _phase.value = VoicePhase.Paused(reason)
+            }
+            return
+        }
         val wasSaying = speaking?.takeIf { it.kind == SpeechKind.REPLY }
         if (wasSaying != null) interrupted = wasSaying
         silence()
         // An approval prompt cut off is asked again from the start on resume.
         approvalId = null
         confirming = false
-        resumeOnFocus = resume
+        pausedFor = cause
         _phase.value = VoicePhase.Paused(reason)
     }
 
     private fun resume() {
-        resumeOnFocus = false
+        // Still behind another app (a call ended meanwhile, or a tap before Android says Locus is in front): wait for it.
+        if (!front) {
+            pausedFor = PauseCause.BEHIND
+            _phase.value = VoicePhase.Paused(words.pausedBehind)
+            return
+        }
+        pausedFor = null
         _phase.value = VoicePhase.Idle(words.tapToTalk)
         lastHeardAt = now()
         val again = interrupted
         interrupted = null
-        if (again != null && approvalId == null) speak(again.text, SpeechKind.REPLY) { next() } else next()
+        val tapped = tappedBehind
+        tappedBehind = false
+        when {
+            again != null && approvalId == null -> speak(again.text, again.kind) { next() }
+            tapped -> listen(ListenFor.MESSAGE)
+            else -> next()
+        }
     }
 
     /** Stops the microphone and the voice, and forgets what was coming next. */
@@ -255,6 +329,8 @@ internal class VoiceSession(
             is VoicePhase.Listening -> ears.stop()
             is VoicePhase.Working, is VoicePhase.Idle -> {
                 lastHeardAt = now()
+                // Tapped before Android says Locus is in front: [listen] pauses, and the tap listens once it is.
+                if (!front) tappedBehind = true
                 listen(ListenFor.MESSAGE)
             }
             is VoicePhase.Failed -> {
@@ -574,6 +650,7 @@ internal class VoiceSession(
 
     private fun listen(purpose: ListenFor) {
         if (phaseNow == VoicePhase.Ended || phaseNow is VoicePhase.Paused) return
+        if (!front) return pause(words.pausedBehind, PauseCause.BEHIND)
         _phase.value = VoicePhase.Listening("", purpose)
         _level.value = 0f
         listenStartedAt = now()
@@ -581,6 +658,7 @@ internal class VoiceSession(
     }
 
     private fun speak(text: String, kind: SpeechKind, then: () -> Unit) {
+        if (!front) return pauseBeforeSpeaking(text, kind)
         val id = ++speechId
         val phase = VoicePhase.Speaking(text, kind)
         speaking = phase
@@ -592,6 +670,7 @@ internal class VoiceSession(
     }
 
     private fun listenDuringSpeech() {
+        if (!front) return
         bargeListening = true
         listenStartedAt = now()
         ears.listen()
