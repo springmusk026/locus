@@ -43,4 +43,12 @@ class WakeBudgetNoticeTest {
         val done = RunState(running = false).withNotice(RunNote.PlanRunDone("a", "b"))
         assertSame(done, done.withWakeBudgetNotice())
     }
+
+    @Test
+    fun `a scheduled run's chat doesn't get the notice, it isn't under the run lock (#717)`() {
+        val scheduled = RunState(running = true, scheduled = true)
+        assertSame(scheduled, scheduled.withWakeBudgetNotice())
+        val user = RunState(running = true)
+        assertEquals(RunNote.WakeBudgetSpent, user.withWakeBudgetNotice().noticeNote)
+    }
 }

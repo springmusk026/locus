@@ -11,7 +11,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -32,6 +33,21 @@ internal class ChatStatusState {
     private val announcer = ChatStatusAnnouncer()
     private var fed: ChatRunMoment? = null
     private var serial = 0
+
+    /** What a rotation must keep: the announcer's memory (which has the last moment fed), the line count and the line itself. */
+    internal fun save(): HashMap<String, Any?> = hashMapOf("announcer" to announcer.save(), "serial" to serial, "text" to line?.text, "lineSerial" to line?.serial)
+
+    /** Takes back what [save] gave; false (nothing changed) when [saved] isn't that. */
+    @Suppress("UNCHECKED_CAST")
+    internal fun restore(saved: Map<String, Any?>): Boolean {
+        val ok = (saved["serial"] as? Int) != null && announcer.restore(saved["announcer"] as? Map<String, Any?> ?: emptyMap())
+        if (ok) {
+            fed = announcer.lastMoment
+            serial = saved["serial"] as Int
+            line = (saved["text"] as? String)?.let { ChatStatusLine(it, saved["lineSerial"] as Int) }
+        }
+        return ok
+    }
 
     var line by mutableStateOf<ChatStatusLine?>(null)
         private set
@@ -61,12 +77,29 @@ internal class ChatStatusState {
 }
 
 /**
+ * Keeps a [ChatStatusState] through a rotation (and the process ending) for [chatId]'s screen (#700): a run that ends
+ * meanwhile is then a change the restored state announces, not where the chat "opened". Another chat's saved state isn't taken.
+ */
+internal fun chatStatusSaver(chatId: String?): Saver<ChatStatusState, Any> = Saver(
+    save = { hashMapOf("chatId" to chatId, "state" to it.save()) },
+    restore = { saved -> restoredStatus(chatId, saved) },
+)
+
+@Suppress("UNCHECKED_CAST")
+private fun restoredStatus(chatId: String?, saved: Any): ChatStatusState? {
+    val parts = saved as? Map<String, Any?>
+    val data = parts?.get("state") as? Map<String, Any?>
+    val ours = parts != null && parts.containsKey("chatId") && parts["chatId"] == chatId && data != null
+    return if (ours) ChatStatusState().takeIf { it.restore(data.orEmpty()) } else null
+}
+
+/**
  * Follows [state]'s run for the status line, from the first loaded state on (where the chat opened is not news).
  * [chatId] starts a new line for another chat shown in the same place; [ChatStatusState.stop] calls [onStop].
  */
 @Composable
 internal fun rememberChatStatus(chatId: String?, state: ChatUiState, onStop: () -> Unit): ChatStatusState {
-    val status = remember(chatId) { ChatStatusState() }
+    val status = rememberSaveable(chatId, saver = chatStatusSaver(chatId)) { ChatStatusState() }
     val resources = LocalResources.current
     val moment = if (state.loading) null else chatRunMoment(resources, state)
     // After every composition, so no moment is skipped (an effect keyed on it could be cancelled before it ran).

@@ -230,10 +230,11 @@ fun RunState.withError(note: RunNote): RunState = copy(error = note.english, err
 
 /**
  * A running chat with no notice of its own gets [RunNote.WakeBudgetSpent], and one that isn't running loses it (#711):
- * the notice is about a run that goes on, so a chat whose run ended shows its own notices and banners instead.
+ * the notice is about a run that goes on, so a chat whose run ended shows its own notices and banners instead. A
+ * scheduled (quiet) run isn't under the run lock but under WorkManager's own, so the notice doesn't apply to it (#717).
  */
 internal fun RunState.withWakeBudgetNotice(): RunState = when {
-    !running -> withoutWakeBudgetNotice()
+    !running || scheduled -> withoutWakeBudgetNotice()
     notice == null -> withNotice(RunNote.WakeBudgetSpent)
     else -> this
 }

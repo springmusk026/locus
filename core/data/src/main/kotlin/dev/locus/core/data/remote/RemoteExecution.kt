@@ -628,7 +628,7 @@ class RemoteExecution @Inject constructor(
             val cdTo = if (dir == "~" || dir.startsWith("~/")) "\"\$HOME\"" + dir.removePrefix("~").let { if (it.isEmpty()) "" else RemoteJobs.quote(it) } else RemoteJobs.quote(dir)
             val missing = RemoteJobs.quote("Locus: the folder $dir doesn't exist on ${alias.filterNot { it.isISOControl() }}.")
             return "[ -f \"\$HOME/.profile\" ] && . \"\$HOME/.profile\" </dev/null >/dev/null 2>&1\n" +
-                "cd $cdTo || { printf '%s\\n' $missing; exit 97; }\n" +
+                "cd -- $cdTo || { printf '%s\\n' $missing; exit 97; }\n" +
                 command
         }
 

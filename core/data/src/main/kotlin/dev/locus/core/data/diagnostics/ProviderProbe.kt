@@ -68,7 +68,8 @@ private fun connection(p: ProviderConfig, c: CheckResult?): SelfTestResult {
         c == null -> ProviderError(EngineText.Res(R.string.data_selftest_provider_no_answer), null)
         c.outcome == CheckOutcome.PASS -> null
         c.problem == ConnectionProblem.TIMEOUT -> timeoutError(ConnectionTest.TIMEOUT_MS)
-        else -> ProviderError(EngineText.Plain(c.detail.orEmpty()), c.status)
+        // A host that can't be reached has no detail: say "no answer" rather than an empty reason (#699).
+        else -> ProviderError(c.detail?.takeIf { it.isNotBlank() }?.let { EngineText.Plain(it) } ?: EngineText.Res(R.string.data_selftest_provider_no_answer), c.status)
     }
     return when {
         error == null -> SelfTestRules.answered(p)

@@ -74,6 +74,17 @@ class SelfTestProviderTest {
     }
 
     @Test
+    fun `an unreachable host with no detail says no answer instead of an empty reason (#699)`() = runTest {
+        val unreachable = report(CheckResult(ConnectionCheck.CONNECTION, CheckOutcome.FAIL, ConnectionProblem.UNREACHABLE))
+        val result = checkProvider(bedrock, Probe(ConnectionTestResult.Ran(unreachable)).probe)
+        assertEquals(SelfTestLevel.Fail, result.level)
+        assertEquals(
+            EngineText.Res(R.string.data_selftest_provider_unreachable, bedrock.baseUrl, EngineText.Res(R.string.data_selftest_provider_no_answer)),
+            result.detail,
+        )
+    }
+
+    @Test
     fun `a Bedrock or Vertex server that answered but refused the model or the request says so and points to Models`() = runTest {
         val notFound = report(CheckResult(ConnectionCheck.CONNECTION, CheckOutcome.FAIL, ConnectionProblem.MODEL_NOT_FOUND, 404, "Model access not enabled."))
         val missing = checkProvider(vertex, Probe(ConnectionTestResult.Ran(notFound)).probe)
