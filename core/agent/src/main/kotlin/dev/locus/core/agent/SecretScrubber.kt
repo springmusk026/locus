@@ -126,19 +126,56 @@ class SecretScrubber(
         private const val ASSIGN = """(["'`]?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["'`]?)"""
 
         /**
-         * Never a value, quoted or not: what's already scrubbed, a `Bearer` header (its own pattern), a private key
-         * block (left whole for [TOKEN_SHAPES]), a placeholder (`${…}`, `$VAR`, `<your key>`, `{{…}}`, `%s`) or a type.
+         * A placeholder, not a password: `${…}`, `$NAME` (capitals, digits and `_`) or a template's `$name`/`$dbPass`
+         * (letters and `_`, starting lowercase), a closed `<your key>`, `{{ … }}`, `{name}` (an f-string or JSX) and a
+         * format specifier (`%s`, `%d`, `%1$s`, `%(name)s`). Each is closed or ends the value, and the `$` names are
+         * case-exact under the pattern's `(?i)`, so `$Up3rS3cret!`, `$Hunter2Pass`, `{k9#Qw7zP`, `<x9Lk!2pq` and
+         * `%Tg7&kq2Z` are values. Every repeat is bounded.
          */
-        private const val NOT_A_VALUE = """(?!\[secret|\[redacted|(?:bearer|basic)\s|-----|[\x24<{%]""" +
+        private const val PLACEHOLDER = """\x24\{[^}\s"'`]{0,80}+\}""" +
+            """|(?-i:\x24(?:[A-Z_][A-Z0-9_]{0,60}+|[a-z_][A-Za-z_]{0,60}+))(?![^\s"'`,;&)\]}])""" +
+            """|\{[A-Za-z_][\w.]{0,60}+\}(?![^\s"'`,;&)\]}/])""" +
+            """|<[^<>\r\n]{1,60}+>|\{\{[^}\r\n]{0,80}+\}\}""" +
+            """|%(?:\(\w{1,40}+\)|\d{1,2}+\x24)?[-+ #0]?\d{0,3}+(?:\.\d{1,3}+)?[sdifrxXeEgGc](?![^\s"'`,;&)\]}])"""
+
+        /**
+         * Never a value, quoted or not: what's already scrubbed, a `Bearer` header (its own pattern), a private key
+         * block (left whole for [TOKEN_SHAPES]), a [PLACEHOLDER] or a type.
+         */
+        private const val NOT_A_VALUE = """(?!\[secret|\[redacted|(?:bearer|basic)\s|-----|$PLACEHOLDER""" +
             """|(?:string|number|boolean|integer|object|undefined|optional|required|unknown)(?![A-Za-z0-9_]))"""
+
+        /**
+         * A plain name followed by `;` is a statement's end (`this.password = password;`), unless it is one `key=value`
+         * of a `key=value;key=value` run, a connection string (`Server=db;User Id=sa;Password=myPassword;`): the value
+         * follows `key=value;` or is followed by `;key=`. Bounded lookbehind and lookahead.
+         */
+        private const val CONNECTION_VALUE = """(?=[A-Za-z_]{1,80}+;)(?:(?<=[\w"']=[^;\s=]{1,60};[ ]{0,3}[A-Za-z0-9_.\-]{1,60}=)""" +
+            """|(?=[A-Za-z_]{1,80}+;[ ]{0,3}+[A-Za-z][\w .\-]{0,30}+=))"""
+
+        /** What follows a plain name when it isn't a value: a bracket, comma, `?`, `=`, `;` and the like. */
+        private const val PLAIN_NAME_THEN_CODE = """(?![A-Za-z_]{1,80}+\s{0,4}+[)\],;?|>{=])"""
 
         /**
          * Not quoted, so possibly code: never a call, a member or an index (`z.string()`, `process.env.KEY`,
          * `prefs.token`, `getToken()`), nor a plain name a bracket, comma, `?` or `=` follows (`login(password: String)`,
-         * `password = password)`).
+         * `password = password)`). A `;` after a plain name ends a statement, unless it is a `key=value;key=value` run
+         * ([CONNECTION_VALUE]: `Password=myPassword;`).
          */
         private const val NOT_CODE = """(?![A-Za-z_\x24][\w\x24]{0,80}+(?:\.[A-Za-z_\x24]|[(\[<]|\?\.|!!|::))""" +
-            """(?![A-Za-z_]{1,80}+\s{0,4}+[)\],;?|>{=])"""
+            """(?:$PLAIN_NAME_THEN_CODE|$CONNECTION_VALUE)"""
+
+        /**
+         * [NOT_CODE] for a value right after `=`: a dotted value is code only when every segment is a plain name and
+         * the last has no digits (`self.password`, `process.env.KEY`) or a call or index follows (`config.get2()`);
+         * `john.doe2024` and `my.pass1` are passwords. A dotted value is also code after `val`, `var`, `let`, `const`
+         * and `final` on the line (looked back for only when the value has a dot, which keeps the cost down).
+         */
+        private const val NOT_CODE_AFTER_EQUALS = """(?![A-Za-z_\x24][\w\x24]{0,40}+(?:\.[A-Za-z_\x24][\w\x24]{0,40}+){0,6}+""" +
+            """(?:[(\[<]|\?\.|!!|::))""" +
+            """(?!(?:[A-Za-z_\x24][\w\x24]{0,40}+\.){1,6}+[A-Za-z_\x24]++(?![\w\x24]))""" +
+            """(?:(?![\w\x24]{1,40}+\.)|(?<!\b(?:val|var|let|const|final)\s{1,4}[^\r\n]{0,80}))""" +
+            """(?:$PLAIN_NAME_THEN_CODE|$CONNECTION_VALUE)"""
 
         /**
          * After a space, a value that is one plain word (`token = response`, `self.password = password`) is code, not a
@@ -150,11 +187,24 @@ class SecretScrubber(
         private const val YAML_WORD = """(?<=:[ \t]{1,8})(?<!token["']?[ \t]{0,8}:[ \t]{1,8})"""
 
         /**
+         * A letters-only word after a spaced `=` in an INI, TOML or properties line: the line starts with the name
+         * (`self.` and `this.` members are code) and the word ends it, or a `#` comment does. Not for a token's name
+         * (`token = response`) and not a word that is itself a credential's name (`password = password`).
+         */
+        private const val INI_WORD = """(?<=(?m:^)[ \t]{0,20}+(?!(?:self|this|cls)\.)["']?[\w.\-]{1,70}["']?[ \t]{0,8}=[ \t]{1,8})""" +
+            """(?<!token["']?[ \t]{0,8}=[ \t]{1,8})""" +
+            """(?!(?:password|passwd|secret|token|apikey|key|value|string|none|null|nil|true|false|undefined)(?![A-Za-z]))""" +
+            """(?=[A-Za-z]++[ \t]*+(?:\#|\r?+(?:\n|\z)))"""
+
+        /**
          * A credential's value: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
-         * space when it isn't a plain word (`password: s3cr3t-value`). Six characters at least, read once (possessive).
+         * space when it isn't a plain word (`password: s3cr3t-value`) or is the only word of an INI line
+         * (`password = correcthorse`). Six characters at least, read once (possessive). A value that starts like a
+         * placeholder but isn't one (`$Up3rS3cret!`, `%Tg7&kq2Z`) may hold `&`.
          */
         private const val CREDENTIAL_VALUE = NOT_A_VALUE +
-            """(?:(?<=["'`])|(?<=[:=])$NOT_CODE|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD))[^\s"'`,;&]{6,}+"""
+            """(?:(?<=["'`])|(?<=:)$NOT_CODE|(?<==)$NOT_CODE_AFTER_EQUALS|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD|$INI_WORD))""" +
+            """(?:(?=[\x24<{%])[^\s"'`,;]{6,}+|[^\s"'`,;&]{6,}+)"""
 
         /** `Bearer …` and `Basic …`: the credential after the scheme. */
         private val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
