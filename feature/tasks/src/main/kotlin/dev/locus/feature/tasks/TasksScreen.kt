@@ -447,7 +447,10 @@ private fun TaskRow(
     Column(Modifier.fillMaxWidth()) {
         val a11yActions = taskRowCustomActions(
             item,
-            TaskRowActions(onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true }),
+            TaskRowActions(
+                onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true },
+                onRetryDelivery = { viewModel.retryDelivery(task.id) },
+            ),
         )
         ListRow(
             title = task.title,

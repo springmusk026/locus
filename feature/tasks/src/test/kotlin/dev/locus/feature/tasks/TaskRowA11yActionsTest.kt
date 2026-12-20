@@ -13,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.outbox.DeliveryState
+import dev.locus.core.data.outbox.DeliveryStatus
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusTheme
@@ -55,6 +57,7 @@ class TaskRowA11yActionsTest {
         onRunNow = { calls += "run" },
         onEdit = { calls += "edit" },
         onDelete = { calls += "delete" },
+        onRetryDelivery = { calls += "retry" },
     )
 
     private fun show(item: TaskItem) {
@@ -104,5 +107,33 @@ class TaskRowA11yActionsTest {
             compose.runOnUiThread { action.action() }
         }
         assertEquals(listOf("open:chat-1", "run", "edit", "delete"), calls)
+    }
+
+    private fun delivery(state: DeliveryState) = DeliveryStatus(state, listOf("Telegram"), nextAttemptAt = 1, lastError = "HTTP 502", attempts = 1)
+
+    @Test
+    fun `a queued or given-up delivery offers Retry delivery first, as the opened row's box shows it`() {
+        for (state in listOf(DeliveryState.QUEUED, DeliveryState.GAVE_UP)) {
+            show(TaskItem(task(), delivery = delivery(state)))
+            assertEquals(listOf("Retry delivery", "Run now", "Edit", "Delete"), actions().map { it.label }, "$state")
+            scenario?.close()
+        }
+    }
+
+    @Test
+    fun `no Retry delivery while it sends or once delivered, where the box's button is off or gone`() {
+        for (state in listOf(DeliveryState.SENDING, DeliveryState.DELIVERED)) {
+            show(TaskItem(task(), delivery = delivery(state)))
+            assertEquals(listOf("Run now", "Edit", "Delete"), actions().map { it.label }, "$state")
+            scenario?.close()
+        }
+    }
+
+    @Test
+    fun `Retry delivery calls the retry handler`() {
+        show(TaskItem(task(), delivery = delivery(DeliveryState.GAVE_UP)))
+        val action = actions().first { it.label == "Retry delivery" }
+        compose.runOnUiThread { action.action() }
+        assertEquals(listOf("retry"), calls)
     }
 }

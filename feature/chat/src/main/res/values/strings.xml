@@ -2594,4 +2594,11 @@
     <string name="chat_taskdraft_removed">Task removed</string>
     <string name="chat_taskdraft_removed_note">The task was deleted from Tasks.</string>
     <string name="chat_taskdraft_review_again">Review again</string>
+    <!-- The open chat's status line, read by TalkBack (#664). -->
+    <string name="chat_status_reply_ready">Reply ready</string>
+    <string name="chat_status_approval">Locus needs your approval: %1$s</string>
+    <string name="chat_status_approval_plain">Locus needs your approval</string>
+    <string name="chat_status_question">Question from Locus</string>
+    <string name="chat_status_failed">Run failed: %1$s</string>
+    <string name="chat_status_stopped">Stopped</string>
 </resources>
