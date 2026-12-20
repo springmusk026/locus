@@ -1,0 +1,135 @@
+package dev.locus.core.data.agent
+
+import android.content.Context
+import android.content.SharedPreferences
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** What [RunWakeLock] needs of the day's wake-lock time: how much is left, and a place to record what was held. */
+interface WakeTimeAllowance {
+    /** Milliseconds of wake-lock time left in today's budget; 0 when it is spent. */
+    fun remainingMs(): Long
+
+    /** Records [durationMs] of wake-lock time that ended just now. */
+    fun record(durationMs: Long)
+}
+
+/** Where the ledger's one string is kept between process starts. */
+interface WakeLockLedgerStore {
+    fun read(): String
+    fun write(value: String)
+}
+
+internal class PrefsLedgerStore(private val prefs: SharedPreferences) : WakeLockLedgerStore {
+    override fun read(): String = prefs.getString(KEY, null).orEmpty()
+
+    override fun write(value: String) {
+        prefs.edit().putString(KEY, value).apply()
+    }
+
+    private companion object {
+        const val KEY = "ledger"
+    }
+}
+
+/**
+ * A rolling 24-hour ledger of the wake-lock time Locus holds or causes (docs/design/stay-awake.md): the
+ * `Locus:AgentRun` lock of [RunWakeLock], and the run time of every [dev.locus.core.data.tasks.TaskWorker]
+ * and trigger check, since WorkManager holds a wake lock for the whole of a job.
+ *
+ * Each entry is one stretch: when it ended and how long it lasted. Entries that ended more than 24 hours
+ * ago are dropped, a stretch that began before the window counts only for the part inside it, and the
+ * ledger is kept in preferences so a process that dies doesn't forget the day. It stays small: it holds
+ * at most [MAX_ENTRIES] entries, and a stretch that ends where the last one ended joins it.
+ */
+@Singleton
+class WakeLockBudget(
+    private val store: WakeLockLedgerStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : WakeTimeAllowance {
+    @Inject constructor(@ApplicationContext context: Context) : this(
+        PrefsLedgerStore(context.applicationContext.getSharedPreferences("wake_lock_budget", Context.MODE_PRIVATE)),
+    )
+
+    private val lock = Any()
+    private var entries: List<Entry> = decode(store.read())
+    private val _used = MutableStateFlow(usedMs(clock()))
+
+    /** Wake-lock time used in the last 24 hours, as of the last [record] (and [refresh]). For the Diagnostics row. */
+    val used: StateFlow<Long> = _used.asStateFlow()
+
+    /** Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds). */
+    fun record(durationMs: Long, endAtMs: Long) {
+        if (durationMs <= 0) return
+        synchronized(lock) {
+            val kept = pruned(endAtMs.coerceAtLeast(clock()))
+            val last = kept.lastOrNull()
+            // A stretch that ends where the last one ended (a re-arm in the same instant) joins it.
+            entries = if (last != null && last.endAt == endAtMs) kept.dropLast(1) + Entry(endAtMs, last.durationMs + durationMs) else kept + Entry(endAtMs, durationMs)
+            entries = entries.takeLast(MAX_ENTRIES)
+            store.write(encode(entries))
+            _used.value = usedMs(clock())
+        }
+    }
+
+    /** Wake-lock time used in the 24 hours up to [now]. */
+    fun usedMs(now: Long): Long = synchronized(lock) {
+        val from = now - WINDOW_MS
+        entries.sumOf { (it.durationMs.coerceAtMost(it.endAt - from)).coerceAtLeast(0) }
+    }
+
+    /** What is left of [DAILY_BUDGET_MS] at [now]. */
+    fun remainingMs(now: Long): Long = (DAILY_BUDGET_MS - usedMs(now)).coerceAtLeast(0)
+
+    override fun remainingMs(): Long = remainingMs(clock())
+
+    override fun record(durationMs: Long) = record(durationMs, clock())
+
+    /** Works the total out again at the current time: old entries have left the window since the last [record]. */
+    fun refresh() {
+        synchronized(lock) { _used.value = usedMs(clock()) }
+    }
+
+    private fun pruned(now: Long): List<Entry> = entries.filter { it.endAt > now - WINDOW_MS }
+
+    private data class Entry(val endAt: Long, val durationMs: Long)
+
+    companion object {
+        /** The window the ledger sums over. */
+        const val WINDOW_MS = 24 * 60 * 60 * 1000L
+
+        /**
+         * What Locus lets itself record in 24 hours: 90 minutes. Android vitals reports partial wake lock use as
+         * excessive "when all of the partial wake locks, added together, run for 2 or more hours in a 24-hour
+         * period", counted only "if the wake lock is held when the app is in the background or is running a
+         * foreground service", and "currently, Android vitals exempts wake locks created by audio, location,
+         * and JobScheduler user-initiated APIs"
+         * (https://developer.android.com/google/play/vitals/excessive-wakelock). It is a core vital: more than
+         * 5 % of sessions over 28 days is bad behaviour, with Play visibility affected from 1 March 2026
+         * (https://developer.android.com/blog/posts/raising-the-bar-on-battery-performance-excessive-partial-wake-locks-metric-is-now-out-of-beta).
+         * Ninety minutes for what Locus records leaves 30 minutes of headroom for job wake locks it doesn't
+         * count: downloads, backups and update checks.
+         *
+         * WorkManager's workers "acquire wake locks while executing tasks in the background. The wake locks are
+         * attributed to the app that created the workers", and only user-initiated jobs are exempt
+         * (https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/identify-wls),
+         * so scheduled and event-triggered runs count like the run lock does.
+         */
+        const val DAILY_BUDGET_MS = 90 * 60 * 1000L
+
+        private const val MAX_ENTRIES = 600
+
+        private fun encode(entries: List<Entry>): String = entries.joinToString(";") { "${it.endAt}:${it.durationMs}" }
+
+        private fun decode(text: String): List<Entry> = text.split(';').mapNotNull { part ->
+            val (end, duration) = part.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            val endAt = end.toLongOrNull() ?: return@mapNotNull null
+            val ms = duration.toLongOrNull() ?: return@mapNotNull null
+            Entry(endAt, ms).takeIf { ms > 0 }
+        }
+    }
+}

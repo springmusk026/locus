@@ -459,6 +459,9 @@
     <string name="settings_diagnostics_self_test_subtitle">检查密钥、数据库、存储、通知和 Linux</string>
     <string name="settings_diagnostics_storage_title">存储空间</string>
     <string name="settings_diagnostics_storage_subtitle">Locus 各部分的占用情况与清理</string>
+    <string name="settings_diagnostics_battery_section">电池</string>
+    <string name="settings_diagnostics_wake_title">今天的息屏运行时间</string>
+    <string name="settings_diagnostics_wake_subtitle">%1$d / %2$d 分钟</string>
     <string name="settings_diagnostics_problems_section">近期问题</string>
     <string name="settings_diagnostics_problems_note">崩溃、Android 关闭 Locus 的情况以及存储问题，仅保存在这部手机上。除非你主动分享，否则不会发送任何内容。显示或分享之前，会先移除密钥和密码。</string>
     <string name="settings_diagnostics_empty_title">没有问题记录</string>

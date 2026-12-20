@@ -23,6 +23,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.data.diagnostics.DiagnosticEntry
 import dev.locus.core.data.diagnostics.DiagnosticKind
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
@@ -48,10 +49,18 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-internal class DiagnosticsViewModel @Inject constructor(private val diagnostics: DiagnosticsRepository) : ViewModel() {
+internal class DiagnosticsViewModel @Inject constructor(
+    private val diagnostics: DiagnosticsRepository,
+    private val wakeBudget: WakeLockBudget,
+) : ViewModel() {
     val entries = diagnostics.entries
 
+    /** Wake-lock time Locus used in the last 24 hours (docs/design/stay-awake.md). */
+    val wakeUsedMs = wakeBudget.used
+
     init {
+        // Entries that left the 24-hour window since the last run are dropped from the total.
+        wakeBudget.refresh()
         viewModelScope.launch(Dispatchers.IO) { diagnostics.refresh() }
     }
 
@@ -73,12 +82,14 @@ internal fun DiagnosticsRoute(
     viewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val wakeUsedMs by viewModel.wakeUsedMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Read here, since the share callback runs outside composition.
     val shareSubject = stringResource(R.string.settings_diagnostics_share_subject)
     val shareTitle = stringResource(R.string.settings_diagnostics_share_title)
     DiagnosticsSettings(
         entries = entries,
+        wakeUsedMs = wakeUsedMs,
         onBack = onBack,
         onShare = {
             viewModel.share { text ->
@@ -100,6 +111,7 @@ internal fun DiagnosticsSettings(
     onClear: () -> Unit,
     onOpenSelfTest: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
+    wakeUsedMs: Long = 0,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_diagnostics_title), onBack) {
@@ -122,6 +134,18 @@ internal fun DiagnosticsSettings(
                     onClick = onOpenStorage,
                     leading = { IconTile(LocusIcons.Folder) },
                     trailing = { RowChevron() },
+                )
+            }
+        }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_battery_section), SectionPadding) }
+        item {
+            CardGroup {
+                val (used, total) = wakeBudgetMinutes(wakeUsedMs)
+                ListRow(
+                    title = stringResource(R.string.settings_diagnostics_wake_title),
+                    subtitle = stringResource(R.string.settings_diagnostics_wake_subtitle, used, total),
+                    subtitleMaxLines = 2,
+                    leading = { IconTile(LocusIcons.Clock) },
                 )
             }
         }
@@ -217,3 +241,9 @@ private fun DiagnosticKind.icon() = when (this) {
     DiagnosticKind.ERROR -> LocusIcons.Info
     DiagnosticKind.STORAGE -> LocusIcons.Folder
 }
+
+/** Today's screen-off (wake-lock) time and its limit, both in whole minutes, for "42 min of 90 min". */
+internal fun wakeBudgetMinutes(usedMs: Long): Pair<Int, Int> =
+    (usedMs.coerceAtLeast(0) / MS_PER_MINUTE).toInt() to (WakeLockBudget.DAILY_BUDGET_MS / MS_PER_MINUTE).toInt()
+
+private const val MS_PER_MINUTE = 60_000L

@@ -1745,6 +1745,14 @@ class AgentRunner @Inject constructor(
     fun dismissReviewerBlock(conversationId: String, callId: String) =
         update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.filterNot { it.callId == callId && !it.queued }) }
 
+    /**
+     * The day's wake-lock budget ran out while runs still work ([RunWakeLock]): every running chat that has no
+     * notice of its own gets [RunNote.WakeBudgetSpent], so the user knows it may slow down with the screen off.
+     */
+    fun noteWakeBudgetSpent() {
+        _states.update { all -> all.mapValues { (_, s) -> if (s.running && s.notice == null) s.withNotice(RunNote.WakeBudgetSpent) else s } }
+    }
+
     fun dismissMessages(conversationId: String) = update(conversationId) { it.copy(error = null, failure = null, notice = null, interrupted = false) }
 
     /**

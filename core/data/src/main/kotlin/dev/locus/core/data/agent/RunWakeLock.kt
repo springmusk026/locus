@@ -24,36 +24,79 @@ interface WakeLockHandle {
  * once another arm would pass [maxHoldMs], whatever the flow says, so a run that never says "done" can't
  * keep the phone awake for hours. It is released the moment the flow says no, when the collecting
  * coroutine is cancelled (the service ends) and when the flow fails.
+ *
+ * The day's total is capped too: Android vitals counts all partial wake locks added together, "2 or more
+ * hours in a 24-hour period" as excessive (https://developer.android.com/google/play/vitals/excessive-wakelock).
+ * Each arm needs time left in [budget] and is clamped to it (`min(timeoutMs, remaining)`), so the lock can't
+ * run past the budget; the time it was actually held is recorded at the next re-arm, release or end. When the
+ * budget is spent the run goes on in the foreground service without the lock, as after [maxHoldMs], and
+ * [onBudgetSpent] says so (true while a run needs the CPU and the budget has none left, false after).
  */
 class RunWakeLock(
     private val handle: WakeLockHandle,
     private val timeoutMs: Long = TIMEOUT_MS,
     private val refreshMs: Long = REFRESH_MS,
     private val maxHoldMs: Long = MAX_HOLD_MS,
+    private val budget: WakeTimeAllowance = Unlimited,
+    /** Milliseconds from a clock that only goes forward, to measure how long the lock was held. */
+    private val elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MS },
+    private val onBudgetSpent: (Boolean) -> Unit = {},
 ) {
+    private var spent = false
+
     suspend fun holdWhile(needed: Flow<Boolean>, stillNeeded: () -> Boolean = { true }) {
-        needed.distinctUntilChanged().collectLatest { on -> if (on) hold(stillNeeded) }
+        try {
+            needed.distinctUntilChanged().collectLatest { on -> if (on) hold(stillNeeded) }
+        } finally {
+            setSpent(false)
+        }
+    }
+
+    private fun setSpent(value: Boolean) {
+        if (spent == value) return
+        spent = value
+        runCatching { onBudgetSpent(value) }
     }
 
     /**
      * One stretch of need. Before each arm the need is checked afresh: while it's gone the lock is let go
-     * (and taken again if it comes back), and once [maxHoldMs] of holding is used up it isn't armed again
-     * until the flow says no and then yes.
+     * (and taken again if it comes back), and once [maxHoldMs] of holding is used up, or the day's budget,
+     * it isn't armed again until the flow says no and then yes (the budget: until it has time left).
      */
     private suspend fun hold(stillNeeded: () -> Boolean) {
+        // When the lock was last armed and for how long at most (its timeout), or null while it isn't held.
+        var armedAt: Long? = null
+        var armedFor = 0L
+        fun settle() {
+            armedAt?.let { runCatching { budget.record((elapsedMs() - it).coerceIn(0, armedFor)) } }
+            armedAt = null
+        }
         try {
             var held = 0L
             while (true) {
-                if (held + timeoutMs <= maxHoldMs && stillNeeded()) {
-                    handle.acquire(timeoutMs)
+                settle()
+                var pause = refreshMs
+                val needed = stillNeeded()
+                val remaining = budget.remainingMs()
+                if (held + timeoutMs <= maxHoldMs && needed && remaining > 0) {
+                    val timeout = minOf(timeoutMs, remaining)
+                    handle.acquire(timeout)
+                    armedAt = elapsedMs()
+                    armedFor = timeout
                     held += refreshMs
+                    // Looks again when a clamped lock runs out, to say the budget is spent.
+                    pause = minOf(refreshMs, timeout)
+                    setSpent(false)
                 } else {
                     runCatching { handle.release() }
+                    setSpent(needed && remaining <= 0 && held + timeoutMs <= maxHoldMs)
                 }
-                delay(refreshMs)
+                delay(pause)
             }
         } finally {
+            settle()
             runCatching { handle.release() }
+            setSpent(false)
         }
     }
 
@@ -69,6 +112,14 @@ class RunWakeLock(
          * in a day as excessive, foreground service or not (docs/design/stay-awake.md).
          */
         const val MAX_HOLD_MS = 60 * 60 * 1000L
+
+        private const val NANOS_PER_MS = 1_000_000L
+
+        /** No daily budget: the default, for callers and tests that don't track one. */
+        private val Unlimited = object : WakeTimeAllowance {
+            override fun remainingMs(): Long = Long.MAX_VALUE
+            override fun record(durationMs: Long) = Unit
+        }
     }
 }
 

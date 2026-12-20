@@ -531,7 +531,7 @@ class SettingsScreenshots : ScreenshotTest() {
         DiagnosticEntry("d4", DiagnosticKind.STORAGE, now - 5 * day, "Database grew past 500 MB", "Chats and history use 512 MB."),
     )
 
-    @Test fun diagnosticsPopulated() = snap("settings-diagnostics", heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsPopulated() = snap("settings-diagnostics", heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}, wakeUsedMs = 42 * 60_000L) }
     @Test fun diagnosticsEmpty() = snap("settings-diagnostics-empty") { DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}) }
 
     private val checks = listOf(

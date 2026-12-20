@@ -483,6 +483,9 @@
     <string name="settings_diagnostics_self_test_subtitle">Verifica chaves, banco de dados, armazenamento, notificações e Linux</string>
     <string name="settings_diagnostics_storage_title">Armazenamento</string>
     <string name="settings_diagnostics_storage_subtitle">O que cada parte do Locus usa, e limpeza</string>
+    <string name="settings_diagnostics_battery_section">Bateria</string>
+    <string name="settings_diagnostics_wake_title">Tempo com a tela desligada hoje</string>
+    <string name="settings_diagnostics_wake_subtitle">%1$d min de %2$d min</string>
     <string name="settings_diagnostics_problems_section">Problemas recentes</string>
     <string name="settings_diagnostics_problems_note">Falhas, vezes em que o Android encerrou o Locus e problemas de armazenamento, guardados somente neste telefone. Nada é enviado, a menos que você compartilhe. Chaves e senhas são removidas antes de qualquer coisa ser exibida ou compartilhada.</string>
     <string name="settings_diagnostics_empty_title">Nenhum problema registrado</string>

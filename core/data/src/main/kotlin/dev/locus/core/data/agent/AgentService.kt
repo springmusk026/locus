@@ -63,6 +63,12 @@ class AgentService : LifecycleService() {
     /** The "needs you" notifications, and the buttons the Live Update shares with them. */
     @Inject lateinit var attention: AttentionNotifier
 
+    /** The day's wake-lock time ([WakeLockBudget]). */
+    @Inject lateinit var wakeBudget: WakeLockBudget
+
+    /** True while a run needs the CPU and the day's wake-lock budget is spent; the status line says so. */
+    @Volatile private var budgetSpent = false
+
     /** The lock's settings as last read; the defaults (off, nothing locked) until they load. */
     private val lock: AppLockSettings get() = appLock.status.value?.settings ?: AppLockSettings()
 
@@ -88,7 +94,15 @@ class AgentService : LifecycleService() {
         // The CPU stays awake with the screen off while a run works (docs/design/stay-awake.md). Cancelled with
         // the service, which releases the lock; a process that dies takes its wake locks with it.
         lifecycleScope.launch {
-            RunWakeLock(AndroidWakeLock(this@AgentService)).holdWhile(
+            RunWakeLock(
+                AndroidWakeLock(this@AgentService),
+                budget = wakeBudget,
+                onBudgetSpent = { spent ->
+                    budgetSpent = spent
+                    if (spent) runner.noteWakeBudgetSpent()
+                    refreshNotifications(appVisible())
+                },
+            ).holdWhile(
                 combine(runner.states, external.active, runner.helpersActive) { states, active, _ -> runNeedsCpu(runner.activeCount, active.size, states.values) },
                 // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
                 stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values) },
@@ -187,7 +201,7 @@ class AgentService : LifecycleService() {
         val builder = NotificationCompat.Builder(this, STATUS_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_agent)
             .setContentTitle(words(status.title))
-            .setContentText(waitingStyled(status, line, line))
+            .setContentText(waitingStyled(status, line, if (budgetSpent) "$line · ${getString(R.string.data_notif_wake_budget_spent)}" else line))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             // Separate groups stop launchers (Samsung's One UI in testing) from bundling the status and
