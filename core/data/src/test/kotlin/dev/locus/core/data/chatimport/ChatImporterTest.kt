@@ -12,7 +12,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -122,6 +125,40 @@ class ChatImporterTest {
         assertEquals(6, g.conversations.history(kyotoId).size)
         assertTrue(g.conversations.get(kyotoId)!!.pinned)
         assertEquals(4, g.conversations.allOnce().size)
+    }
+
+    /** A Claude chat without a uuid whose name has spaces around it, updated at [updatedMs]. */
+    private fun paddedClaude(updatedMs: Long = 1_704_067_300_000) = ExportFixtures.file(
+        "claude.json",
+        ("""[{"name":"  Bread  ","created_at":1704067200000,"updated_at":$updatedMs,"chat_messages":[""" +
+            """{"uuid":"a","sender":"human","text":"hello"},{"uuid":"b","sender":"assistant","parent_message_uuid":"a","text":"Hi."}]}]""").toByteArray(),
+    )
+
+    @Test
+    fun `a Claude chat without a uuid imported by an earlier version is found again, whichever id it got`() = runTest {
+        val rawId = ImportedChats.chatId(ChatImportSource.CLAUDE, ExportIds.derived("  Bread  ", "1704067200000", "hello"))
+        val trimmedId = ImportedChats.chatId(ChatImportSource.CLAUDE, ExportIds.derived("Bread", "1704067200000", "hello"))
+        for (earlier in listOf(rawId, trimmedId)) {
+            val g = TestGraph(backgroundScope)
+            val importer = ChatImporter(g.conversations)
+            // As the earlier version stored it: before 0.5.0 under the name as exported, in 0.5.0 under the trimmed name.
+            val json = paddedClaude().open().use { String(it.readBytes()) }
+            val parsed = (ClaudeExport.parse(Json.parseToJsonElement(json).jsonArray.single().jsonObject) as ParsedEntry.Chat).chat
+            val (conversation, messages) = ChatImporter.entities(parsed, earlier, ImportTexts())
+            g.conversations.saveImported(conversation, messages, replacing = false)
+
+            val again = importer.scan(listOf(paddedClaude())).plan()
+            assertEquals(0, again.new, earlier)
+            assertEquals(1, again.unchanged, earlier)
+            assertEquals(ImportResult(0, 0, 0), importer.import(listOf(paddedClaude()), setOf(rawId, trimmedId)), earlier)
+
+            // A newer copy replaces the one already there, under its id.
+            val newer = paddedClaude(updatedMs = 1_800_000_000_000)
+            val update = importer.scan(listOf(newer)).plan()
+            assertEquals(1, update.updated, earlier)
+            assertEquals(ImportResult(0, 1, 0), importer.import(listOf(newer), update.ids), earlier)
+            assertEquals(listOf(earlier), g.conversations.allOnce().map { it.id }, earlier)
+        }
     }
 
     @Test

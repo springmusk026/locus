@@ -100,6 +100,17 @@ class TaskDraftCardTest {
     }
 
     @Test
+    fun `Repeat as a task on a run's own prompt copies the task's text without Locus's background note`() {
+        val seen = mutableListOf<String>()
+        // A run chat's first message as stored: the task's text, then the note Locus adds for the model.
+        val stored = "Check my inbox\n\n(This is a scheduled task running in the background. You can open and read web pages, files and " +
+            "connectors, but not click or type. Reply with a short plain-text summary the user will see in a notification, including " +
+            "anything you proposed. ${dev.locus.core.data.tasks.ScheduledRun.NO_NEWS_INSTRUCTION})"
+        repeatAsTaskOffer(stored, archive = false, repeat = { seen += it })!!.invoke()
+        assertEquals(listOf("Check my inbox"), seen)
+    }
+
+    @Test
     fun `Review and Repeat leave the task for Tasks and open it, and Dismiss marks the call`() {
         TaskDraftLinks.clear()
         var opened = 0

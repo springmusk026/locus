@@ -183,6 +183,13 @@ class ModelNamesTest {
     }
 
     @Test
+    fun `every cross-region prefix Bedrock takes comes off a model id`() {
+        for (geo in listOf("global", "us", "eu", "jp", "au", "apac")) {
+            assertEquals("Claude Opus 5.5", ModelNames.display("$geo.anthropic.claude-opus-5-5"), geo)
+        }
+    }
+
+    @Test
     fun `a listed name that is the id or the short id is humanised instead`() {
         assertEquals("GPT OSS 120B", ModelNames.display("openai/gpt-oss-120b", "gpt-oss-120b"))
         assertEquals("GPT OSS 120B", ModelNames.display("openai/gpt-oss-120b", "GPT-OSS-120B".lowercase()))

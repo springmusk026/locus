@@ -592,7 +592,14 @@ class AgentConfig(
      * the task finishes. Helpers inherit them through [inherited]. Null: no rules (outside projects).
      */
     val rules: ProjectRuleHooks? = null,
-)
+) {
+    /**
+     * Whether requests name their chat for on-device state kept between sessions ([ChatRequest.chatId]): the user's own
+     * chat only. A helper's run is its own short transcript, and a scheduled run's saved state would push the chats the
+     * user reopens out of the cache.
+     */
+    val keepsChatState: Boolean get() = depth == 0 && !unattended
+}
 
 /**
  * One model of the fallback chain. [open] builds it when it's needed (and may fail, e.g. no key).
@@ -850,8 +857,7 @@ class AgentLoop(
                 ChatRequest(
                     conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), specsFor(conversation.id), cacheKey,
                     taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
-                    // A helper's run is its own short transcript: only the chat's own run keeps on-device state.
-                    chatId = conversation.id.takeIf { config.depth == 0 },
+                    chatId = conversation.id.takeIf { config.keepsChatState },
                 ).also { request = it }
             }
             val e = attempt(s, build) { request } ?: break
