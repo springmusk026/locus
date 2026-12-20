@@ -38,8 +38,8 @@ object ComposerSizes {
     /** A bar button's or pill's visible height (send, stop, the tool buttons); the touch target stays 48dp. */
     val control = 36.dp
 
-    /** The text field's minimum height: one line of body text with its padding. */
-    val field = 44.dp
+    /** The text field's minimum height: one line of body text with its padding, and a whole touch target. */
+    val field = 48.dp
 
     /**
      * The tallest the `/` and `@` lists over the text box get before they scroll: five two-line rows at the
