@@ -119,6 +119,9 @@ class ScheduledRun @Inject constructor(
     /** Runs right after the claim, won or lost; tests hold the winner here until the other start has tried too. */
     internal var afterClaim: suspend () -> Unit = {}
 
+    /** Runs between the run's record and its task row; tests end the process here. */
+    internal var betweenWrites: suspend () -> Unit = {}
+
     /** Runs once the outcome is recorded, before it is announced; tests stop the run here. */
     internal var afterRecord: suspend () -> Unit = {}
 
@@ -247,8 +250,7 @@ class ScheduledRun @Inject constructor(
                     // A retry of this same work (Android stopped it, or the process died): what that run recorded is
                     // this run's result, for whoever asked for it. Not "busy": no other run held the task. A run that got
                     // as far as recording is told by its record, never by the row, which a quiet run leaves as it was.
-                    val recordedEnd = records?.read(workId)?.takeIf { it.conversationId == start.marker.conversationId }
-                    (recordedEnd ?: closeInterrupted(taskId, task.title, start.marker, notify))?.let(report)
+                    (completeRecorded(taskId, start.marker) ?: closeInterrupted(taskId, task.title, start.marker, notify))?.let(report)
                     release()
                     true
                 }
@@ -267,7 +269,11 @@ class ScheduledRun @Inject constructor(
                 eventId?.let { tasks.recordEventSkipped(it, TriggerDecision.BUSY, "Another run of this task was still going.") }
                 return false
             }
-            claimed.abandoned?.let { closeInterrupted(taskId, task.title, it, notify = null) }
+            // An abandoned run that got as far as its record ended as it says, whatever the row shows (#716); its
+            // record goes now, since its own work will never release the task.
+            claimed.abandoned?.let { old ->
+                if (completeRecorded(taskId, old) != null) records?.clear(old.workId) else closeInterrupted(taskId, task.title, old, notify = null)
+            }
             return true
         }
 
@@ -300,12 +306,16 @@ class ScheduledRun @Inject constructor(
             // This run's own result, even when the row kept an older unread one (a quiet run, #673).
             val result = RunReport(outcome, summary, quiet, chatId)
             withContext(NonCancellable) {
+                // Kept by work id until the task is released: a retry of this work (stopped from here on, or the process
+                // died) reports it, since the row may not show it. Written first: NonCancellable doesn't outlive the
+                // process, and a quiet run after an unread result leaves the row as it was, so a death after the row
+                // and before the record looked like a run that never ended (#716). A record without its row is
+                // completed by the retry or a run that takes the task over ([completeRecorded]). Set in the same block, so a stop arriving as it ends
+                // finds the run recorded, never as one to record again as stopped.
+                records?.write(workId, result)
+                betweenWrites()
                 tasks.recordRun(taskId, chatId, summary, outcome, noNews = quiet)
                 eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
-                // Kept by work id until the task is released: a retry of this work (stopped from here on, or the process
-                // died) reports it, since the row may not show it. Set in the same block, so a stop arriving as it
-                // ends finds the run recorded, never as one to record again as stopped.
-                records?.write(workId, result)
                 recorded = true
             }
             report(result)
@@ -445,6 +455,25 @@ class ScheduledRun @Inject constructor(
             notify?.invoke(titleText(title, TaskRunOutcome.STOPPED), summary, marker.conversationId)
             RunReport(TaskRunOutcome.STOPPED, summary, noNews = false, conversationId = marker.conversationId)
         }
+    }
+
+    /**
+     * What the run of [marker] recorded ([RunRecords], for the marker's own chat), made sure to be on its task row and
+     * its event too: the process may have died after the record and before them. Null when it has no record (it never
+     * got that far, or there are no records). A row that already names the run's chat has it, so nothing is written
+     * again (that would move its time and make a seen result unread); otherwise [TaskRepository.recordRun] writes it
+     * as the run did, a quiet one leaving an unread older result in place. Only an event still without an outcome
+     * gets it. Nothing is notified: the run's own notification is lost with the process, as it was before. Used by a
+     * retry of the same work and by a run that takes the task over from it as stale.
+     */
+    private suspend fun completeRecorded(taskId: String, marker: RunMarker): RunReport? {
+        val end = records?.read(marker.workId)?.takeIf { it.conversationId == marker.conversationId } ?: return null
+        val task = tasks.get(taskId)
+        if (task != null) {
+            if (task.lastConversationId != end.conversationId) tasks.recordRun(taskId, end.conversationId, end.summary, end.outcome, noNews = end.noNews)
+            tasks.openEventRun(end.conversationId)?.let { tasks.recordEventRun(it.id, end.conversationId, end.outcome, plain(end.summary)) }
+        }
+        return end
     }
 
     /** [text] with the run's task receipt as one more line ("Done · 42s · ≈$0.01"), when there is one. */

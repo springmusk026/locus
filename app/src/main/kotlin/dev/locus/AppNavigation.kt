@@ -98,21 +98,24 @@ internal object AppNavigation {
     }
 
     /**
-     * What a [LaunchActions] action opens. [newChat] creates a chat and calls back with its id (it
+     * What a [LaunchActions] action opens. [newChat] creates a chat and returns its id once it exists, or null (it
      * needs the data layer); [focusAsk] asks home's ask bar to take focus. They only open screens.
-     * [twoPane]: home and its chat show side by side, so going home keeps that chat ([home]).
+     * [twoPane]: home and its chat show side by side, so going home keeps that chat ([home]). [onScreen] runs the new
+     * chat's opening when [backStack] is the screen's ([AppIntents.handle]).
      */
-    fun launch(
+    suspend fun launch(
         backStack: MutableList<NavKey>,
         action: String,
-        newChat: (open: (conversationId: String) -> Unit) -> Unit,
+        newChat: suspend () -> String?,
         focusAsk: () -> Unit,
         twoPane: Boolean = false,
+        onScreen: suspend (open: () -> Unit) -> Unit = { it() },
     ) {
         when (action) {
-            LaunchActions.NEW_CHAT -> newChat { id -> backStack.add(ChatRoute(id)) }
+            // On top once, even when a replay asks again (AppIntents.handle).
+            LaunchActions.NEW_CHAT -> newChat()?.let { id -> onScreen { openOnce(backStack, ChatRoute(id)) } }
             // Voice mode in a new chat (docs/design/voice-mode.md).
-            LaunchActions.VOICE -> newChat { id -> backStack.add(ChatRoute(id, voice = true)) }
+            LaunchActions.VOICE -> newChat()?.let { id -> onScreen { openOnce(backStack, ChatRoute(id, voice = true)) } }
             LaunchActions.ASK -> {
                 home(backStack, twoPane)
                 focusAsk()

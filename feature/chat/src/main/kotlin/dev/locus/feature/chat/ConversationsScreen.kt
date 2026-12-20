@@ -251,7 +251,8 @@ fun ConversationsRoute(
             onPin = viewModel::setPinned,
             // One chat or a selection; a chat open beside home closes as it goes.
             onDeleteChats = { ids -> onCloseChats(ids.toSet()); viewModel.deleteAll(ids) },
-            onStageDelete = { ids -> viewModel.stageDelete(ids).also { onCloseChats(it.toSet()) } },
+            onStageDelete = { ids, host -> viewModel.stageDelete(ids, host).also { onCloseChats(it.toSet()) } },
+            unofferedDeletes = viewModel::unofferedDeletes,
             onUndoDelete = viewModel::undoDelete,
             onCommitDelete = viewModel::commitDelete,
             deleteOutcomes = viewModel.deleteOutcomes,
@@ -327,11 +328,16 @@ internal class HomeActions(
     /** All chats' selection (docs/design/chat-selection.md): delete these chats, each as [onDelete] does one; completes with how many went. */
     val onDeleteChats: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
     /**
-     * An undoable delete (docs/design/chat-selection.md): hides these chats and returns those hidden; a chat open
-     * beside home closes. The view model commits them when the message goes away ([onCommitDelete]), or after a minute if it was lost;
-     * [onUndoDelete] brings them back.
+     * An undoable delete (docs/design/chat-selection.md): hides these chats and returns those hidden, their Undo offered
+     * on the given snackbar host; a chat open beside home closes. The view model commits them when the message goes away
+     * ([onCommitDelete]), or after a minute if it was lost; [onUndoDelete] brings them back.
      */
-    val onStageDelete: (Collection<String>) -> List<String> = { it.toList() },
+    val onStageDelete: (ids: Collection<String>, host: Any) -> List<String> = { ids, _ -> ids.toList() },
+    /**
+     * Deletes still in their undo window whose message the given snackbar host never showed (it went with an earlier
+     * one: Back finished the activity, a rotation), one list per delete; each now counts as offered there (#712).
+     */
+    val unofferedDeletes: (host: Any) -> List<List<String>> = { emptyList() },
     /** Brings staged chats back, untouched; returns those that came back (none if they were deleted already). */
     val onUndoDelete: (Collection<String>) -> Set<String> = { it.toSet() },
     /** Commits staged chats that were not undone now; completes with how many went. */
