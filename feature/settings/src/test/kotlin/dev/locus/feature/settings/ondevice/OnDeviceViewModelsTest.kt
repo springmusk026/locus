@@ -158,6 +158,36 @@ class OnDeviceViewModelsTest {
     }
 
     @Test
+    fun aMomentOfLowMemoryDoesNotMoveThePickToTheSmallestFile() {
+        // #674: Android's lowMemory flag is momentary. On a 12 GB phone every file fits once it clears.
+        val calm = DeviceMemory(12 * gib, null, 6 * gib, false)
+        val pressed = calm.copy(lowMemory = true)
+        fun files(memory: DeviceMemory) =
+            opts(memory, hf("m-Q8_0.gguf", 4_300_000_000), hf("m-Q4_K_M.gguf", 2_500_000_000), hf("m-Q2_K.gguf", 1_700_000_000))
+        val options = files(pressed)
+        assertTrue(options.all { it.fit == Fit.Tight }, "the live verdict still warns while Android is short on memory")
+        val catalogue = OnDeviceDetailViewModel.recommend(options, preferred = "m-Q4_K_M.gguf")
+        assertEquals(listOf("m-Q4_K_M.gguf"), recommended(catalogue))
+        assertEquals("m-Q4_K_M.gguf", OnDeviceDetailViewModel.preselect(catalogue))
+        assertEquals(listOf("m-Q4_K_M.gguf"), recommended(OnDeviceDetailViewModel.recommend(options)), "a search result too")
+        // The flag toggling while the screen is open doesn't change the pick.
+        assertEquals(
+            OnDeviceDetailViewModel.preselect(OnDeviceDetailViewModel.recommend(files(calm), preferred = "m-Q4_K_M.gguf")),
+            OnDeviceDetailViewModel.preselect(catalogue),
+        )
+    }
+
+    @Test
+    fun aPinnedFileThatIsOnlyTightStaysRecommendedOverTheSmallest() {
+        // 8 GB phone: both files are above 65 % of its memory but below all of it, so both are Tight.
+        val options = opts(phone, hf("m-Q8_0.gguf", 6_000_000_000), hf("m-Q4_K_M.gguf", 5_000_000_000))
+        assertTrue(options.all { it.fit == Fit.Tight })
+        val picked = OnDeviceDetailViewModel.recommend(options, preferred = "m-Q8_0.gguf")
+        assertEquals(listOf("m-Q8_0.gguf"), recommended(picked))
+        assertEquals("m-Q8_0.gguf", OnDeviceDetailViewModel.preselect(picked))
+    }
+
+    @Test
     fun anUnquantisedFileIsSkippedWhileAQuantisedOneFits() {
         val big = DeviceMemory(24 * gib, null, 12 * gib, false)
         val options = opts(big, hf("m-F16.gguf", 8_000_000_000), hf("m-Q8_0.gguf", 4_300_000_000))

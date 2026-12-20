@@ -496,7 +496,11 @@ reaches through its **Manage models** row. It opens the on-device screens, which
   Delete once installed. A gated repo says why and what to do instead.
   The pick is the catalogue's pinned file when it fits, else Q4_K_M, else the largest quantised file
   that fits (16-bit files, or files whose quantisation the name doesn't say, only when nothing else
-  does), else the smallest, preselected but not marked recommended when it is too large to load. With
+  does), else the pinned file when it is only tight, else the smallest, preselected but not marked
+  recommended when it is too large to load. The pick ignores Android's `lowMemory` flag
+  (`ActivityManager.MemoryInfo.lowMemory`, a moment's state): with it set every file reads as tight,
+  which used to move the pick to the smallest file and could flip the preselection while the screen
+  was open (#674). The flag still shows the tight warning row and chip. With
   the phone's memory unknown and no Q4_K_M, the middle-sized quantised file is picked. A search
   result's file isn't preselected until its header has been read; tapping the "rough figures" note
   reads it again. A repo holding several model sizes takes the smallest model's shape, so its larger
