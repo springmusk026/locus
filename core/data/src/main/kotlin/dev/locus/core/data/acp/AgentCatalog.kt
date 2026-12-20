@@ -89,6 +89,11 @@ data class ExternalAgentSpec(
      * file exists: Locus never reads it. Null: no check.
      */
     val credentialCheck: String? = null,
+    /**
+     * The agent works without a sign-in (e.g. on its own free models). Locus's check ([credentialCheck]) still runs to
+     * tell signed in from not, but "not signed in" never blocks a chat or asks the user to sign in.
+     */
+    val signInOptional: Boolean = false,
     /** Signs out on the phone: the vendor's own command, or removing its sign-in file where it has none. */
     val signOut: String? = null,
     /** Bun-built: may stop with "Bad system call" under proot on some phones. */
@@ -377,6 +382,13 @@ object AgentCatalog {
             // starting opencode (about 6 s on a phone); otherwise `auth list` decides, as it also counts keys from the environment.
             credentialCheck = "test -s \"\${XDG_DATA_HOME:-\$HOME/.local/share}/opencode/auth.json\" && exit 0; " +
                 "out=\$(opencode auth list 2>/dev/null) || exit 2; printf '%s' \"\$out\" | grep -q 'No authenticated integrations' && exit 1; exit 0",
+            // It works without a sign-in (anomalyco/opencode v2.5.1): with no key and no Console sign-in, its `opencode`
+            // provider runs with the "public" key and only its free models (packages/core/src/plugin/provider/opencode.ts;
+            // OPENCODE_DISABLE_FREE_MODELS=1 turns that off). Its ACP `authenticate` does nothing and session/new only needs
+            // a model (packages/cli/src/acp/service.ts); with none it fails "No models are available" as -32603, not
+            // auth_required (packages/cli/src/acp/catalog.ts, error.ts). Free models are offered for a limited time,
+            // some with daily limits (opencode.ai/docs/zen).
+            signInOptional = true,
             desktopInstall = "curl -fsSL https://opencode.ai/v2/install | bash",
             desktopSignIn = "opencode auth login",
             prootRisk = true,

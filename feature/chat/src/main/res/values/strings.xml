@@ -2115,6 +2115,7 @@
     <string name="agents_status_installed">Installed</string>
     <string name="agents_status_needs_sign_in">Needs sign-in</string>
     <string name="agents_status_ready">Ready</string>
+    <string name="agents_status_ready_free">Ready · free models</string>
     <string name="agents_status_running">Running</string>
     <string name="agents_where_phone_or_computer">On this phone or a linked computer</string>
     <string name="agents_where_computer_only">On a linked computer over SSH</string>
@@ -2144,6 +2145,9 @@
     <string name="agents_sign_in">Sign in</string>
     <string name="agents_sign_in_body">Sign in with %1$s\'s own sign-in, in Locus\'s terminal. Locus never sees your account or its token.</string>
     <string name="agents_sign_in_terminal">Sign in in the terminal</string>
+    <string name="agents_sign_in_optional">Sign in (optional)</string>
+    <string name="agents_sign_in_optional_body">%1$s works without signing in, on its free models. Sign in to a provider to use your own account or API key.</string>
+    <string name="agents_sign_in_provider">Sign in to a provider</string>
     <string name="agents_sign_in_in_chat">%1$s offers its sign-in options in the chat when it needs them.</string>
     <string name="agents_on_computer">On a computer</string>
     <string name="agents_computer_body">Install it on the computer the project is linked to:</string>
@@ -2330,6 +2334,7 @@
     <string name="external_connecting_sign_in">Signing in to %1$s…</string>
     <string name="external_sign_in_missing">%1$s isn\'t signed in on this phone yet.</string>
     <string name="external_sign_in_timed_out">%1$s didn\'t open a session: it\'s waiting for a sign-in.</string>
+    <string name="external_sign_in_no_free_models">%1$s has no free models it can use right now. Sign in to a provider to go on.</string>
     <string name="external_sign_in_then_sends">Your message goes once you\'re signed in.</string>
     <string name="external_sign_in_how">How to sign in</string>
     <string name="external_try_anyway">Try anyway</string>

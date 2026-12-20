@@ -56,6 +56,7 @@ internal fun statusLabel(status: AgentPhoneStatus): Pair<String, Tone> = when (s
     AgentPhoneStatus.INSTALLED -> stringResource(R.string.agents_status_installed) to Tone.Brand
     AgentPhoneStatus.NEEDS_SIGN_IN -> stringResource(R.string.agents_status_needs_sign_in) to Tone.Caution
     AgentPhoneStatus.READY -> stringResource(R.string.agents_status_ready) to Tone.Live
+    AgentPhoneStatus.READY_NO_SIGN_IN -> stringResource(R.string.agents_status_ready_free) to Tone.Live
     AgentPhoneStatus.RUNNING -> stringResource(R.string.agents_status_running) to Tone.Live
 }
 

@@ -151,7 +151,7 @@ class FixWithAgent internal constructor(
             }
 
         /** Agents that can take a chat on the phone now. */
-        private val READY = setOf(AgentPhoneStatus.READY, AgentPhoneStatus.RUNNING)
+        private val READY = setOf(AgentPhoneStatus.READY, AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.RUNNING)
 
         /**
          * The agent of the newest chat on the phone whose agent is ready; else the first ready agent in [specs]' order;
@@ -162,7 +162,8 @@ class FixWithAgent internal constructor(
             if (ready.isEmpty()) return null
             val last = chats.filter { it.hostId == null }.sortedByDescending { it.updatedAt }
                 .firstNotNullOfOrNull { chat -> ready.firstOrNull { it.id == chat.agentId } }
-            val spec = last ?: ready.first()
+            // Else a signed-in agent before one running on its free models only.
+            val spec = last ?: ready.firstOrNull { statuses[it.id] != AgentPhoneStatus.READY_NO_SIGN_IN } ?: ready.first()
             return FixTarget(spec.id, spec.name)
         }
 

@@ -56,6 +56,15 @@ class FixWithAgentTest {
     }
 
     @Test
+    fun `with no chats a signed-in agent goes before one on its free models only`() {
+        val opencode = AgentCatalog.builtIn.first { it.id == "opencode" }
+        val statuses = mapOf("opencode" to AgentPhoneStatus.READY_NO_SIGN_IN, "kiro" to AgentPhoneStatus.READY)
+        assertEquals("kiro", FixWithAgent.choose(listOf(claude, opencode, kiro), statuses, emptyList())?.agentId)
+        assertEquals("opencode", FixWithAgent.choose(listOf(claude, opencode, kiro), statuses - "kiro", emptyList())?.agentId)
+        assertEquals("opencode", FixWithAgent.choose(listOf(claude, opencode, kiro), statuses, listOf(chat("opencode", 3)))?.agentId)
+    }
+
+    @Test
     fun `with no chats the first ready agent, with none ready Locus`() {
         assertEquals("codex-acp", FixWithAgent.choose(specs, mapOf("codex-acp" to AgentPhoneStatus.READY), emptyList())?.agentId)
         assertNull(FixWithAgent.choose(specs, mapOf("codex-acp" to AgentPhoneStatus.NEEDS_SIGN_IN), listOf(chat("codex-acp", 1))))
