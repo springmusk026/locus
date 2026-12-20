@@ -73,8 +73,10 @@ class SelfTestCheck(val id: String, val title: EngineText, val run: suspend () -
  * each a pass, warning or failure with a fix where one exists. Every check but the providers' stays on
  * the phone. The provider check is opt-in: it sends one request to each configured provider's own
  * address with its own key (the model list; for Claude on Bedrock and Vertex, whose list is built in,
- * Test connection's one small request), and nothing else, and its results are scrubbed of the
- * vault's values before they're shown. Nothing here is recorded, sent elsewhere or given to a model.
+ * Test connection's one small request, which the provider bills), and nothing else, and its results are
+ * scrubbed of the vault's values before they're shown. Nothing is sent elsewhere or given to a model. The
+ * results aren't kept, but a Bedrock or Vertex request that fails with a body the screen doesn't show whole
+ * is logged in Diagnostics, scrubbed, as a chat's would be ([dev.locus.core.data.diagnostics.ProviderErrorLog]).
  */
 @Singleton
 class SelfTest @Inject constructor(

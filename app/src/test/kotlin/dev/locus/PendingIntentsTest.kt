@@ -199,6 +199,24 @@ class PendingIntentsTest {
     }
 
     @Test
+    fun `a launch action carrying stray files and a bogus stream extra is saved as before, with no file list`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("waiting-shares").toFile()
+        try {
+            val uris = (1..60).map { android.net.Uri.parse("content://com.example.files/doc/$it") }
+            val launch = Intent(LaunchActions.WORKSPACE).putExtra(Intent.EXTRA_STREAM, "not a uri")
+                .apply { clipData = android.content.ClipData.newRawUri("", uris.first()).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } } }
+            val state = SavedStateHandle()
+            PendingIntents(state, WaitingShareFiles(dir)).offer(launch)
+            val saved = afterProcessDeath(state).get<ArrayList<Intent>>(PendingIntents.KEY)!!.single()
+            assertEquals(LaunchActions.WORKSPACE, saved.action)
+            assertEquals(null, saved.getStringExtra(WaitingShareFiles.EXTRA_LIST))
+            assertTrue(dir.listFiles().orEmpty().isEmpty(), "only a share's files are listed")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `every file of a long share waiting for setup survives the process dying, and its list goes once handled`() = runTest {
         val dir = java.nio.file.Files.createTempDirectory("waiting-shares").toFile()
         try {

@@ -5,6 +5,7 @@ import dev.locus.core.data.auth.ConnectionTestResult
 import dev.locus.core.data.auth.ProviderProblem
 import dev.locus.core.linux.EngineText
 import dev.locus.core.llm.CheckOutcome
+import dev.locus.core.llm.CheckResult
 import dev.locus.core.llm.ConnectionCheck
 import dev.locus.core.llm.ConnectionProblem
 import dev.locus.core.llm.ConnectionTest
@@ -53,26 +54,43 @@ private suspend fun listCheck(p: ProviderConfig, probe: ProviderProbe, timeoutMs
  * server, so it would pass any credential. Only a request to the model says whether it works: Test connection's one
  * small request, judged by its connection check alone (the address, the credential and the model).
  */
-private suspend fun cloudCheck(p: ProviderConfig, probe: ProviderProbe): SelfTestResult {
-    val error = when (val tested = probe.testConnection(p)) {
-        is ConnectionTestResult.NotRun -> return SelfTestRules.provider(p, tested.problem.english, null, null, tested.problem.text)
-        is ConnectionTestResult.Error -> ProviderError(EngineText.Plain(tested.message), null)
-        is ConnectionTestResult.Ran -> tested.report.of(ConnectionCheck.CONNECTION).let { c ->
-            when {
-                c == null || c.outcome == CheckOutcome.PASS -> null
-                c.problem == ConnectionProblem.TIMEOUT -> timeoutError(ConnectionTest.TIMEOUT_MS)
-                // A 404 or 405 here is the model or the address, not a server without a model list: no status, so it fails.
-                else -> ProviderError(EngineText.Plain(c.detail.orEmpty()), c.status?.takeUnless { it == HTTP_NOT_FOUND || it == HTTP_BAD_METHOD })
-            }
-        }
-    }
-    return if (error == null) SelfTestRules.answered(p) else SelfTestRules.provider(p, missing = null, listed = null, error = error)
+private suspend fun cloudCheck(p: ProviderConfig, probe: ProviderProbe): SelfTestResult = when (val tested = probe.testConnection(p)) {
+    is ConnectionTestResult.NotRun -> SelfTestRules.provider(p, tested.problem.english, null, null, tested.problem.text)
+    is ConnectionTestResult.Error -> SelfTestRules.provider(p, null, null, ProviderError(EngineText.Plain(tested.message), null))
+    is ConnectionTestResult.Ran -> connection(p, tested.report.of(ConnectionCheck.CONNECTION))
 }
+
+/** What Test connection's connection check [c] says of Claude on Bedrock or Vertex. */
+private fun connection(p: ProviderConfig, c: CheckResult?): SelfTestResult {
+    val refused = c?.status?.takeIf { it in REQUEST_REFUSED }
+    val error = when {
+        // A report without its connection check says nothing worked: no answer.
+        c == null -> ProviderError(EngineText.Res(R.string.data_selftest_provider_no_answer), null)
+        c.outcome == CheckOutcome.PASS -> null
+        c.problem == ConnectionProblem.TIMEOUT -> timeoutError(ConnectionTest.TIMEOUT_MS)
+        else -> ProviderError(EngineText.Plain(c.detail.orEmpty()), c.status)
+    }
+    return when {
+        error == null -> SelfTestRules.answered(p)
+        // A 400, 404, 405 or 429 here is the model (access not enabled, a wrong id) or throttling, not a server
+        // without a model list or one out of reach.
+        refused != null -> requestRefused(p, refused, c?.detail)
+        else -> SelfTestRules.provider(p, missing = null, listed = null, error = error)
+    }
+}
+
+/** The server answered but refused the model or the request ([status], its own words [detail]): fixed in Models. */
+private fun requestRefused(p: ProviderConfig, status: Int, detail: String?): SelfTestResult = SelfTestResult(
+    SelfTest.providerId(p.id), EngineText.Plain(p.name), SelfTestLevel.Fail,
+    detail?.takeIf { it.isNotBlank() }?.let { EngineText.Res(R.string.data_selftest_provider_request_refused_message, status, EngineText.Plain(it)) }
+        ?: EngineText.Res(R.string.data_selftest_provider_request_refused, status),
+    SelfTestFix.OpenModels,
+)
 
 private fun isClaudeCloud(p: ProviderConfig) = p.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicCloud.parse(p.baseUrl) != null
 
-private const val HTTP_NOT_FOUND = 404
-private const val HTTP_BAD_METHOD = 405
+/** Bad request, not found, method not allowed, too many requests. */
+private val REQUEST_REFUSED = setOf(400, 404, 405, 429)
 private const val MS_PER_SECOND = 1000
 
 private fun timeoutError(timeoutMs: Long) = (timeoutMs / MS_PER_SECOND).toInt().let { ProviderError(EngineText.Plural(R.plurals.data_selftest_provider_timeout, it), null) }

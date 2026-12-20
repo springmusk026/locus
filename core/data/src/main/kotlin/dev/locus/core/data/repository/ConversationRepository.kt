@@ -413,14 +413,14 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
-     * An empty chat switched to or from an on-device model whose window differs gets its prompt built again for
-     * the new window (#586): a prompt sized for a 16K default would fill most of an imported 4K model's context.
-     * Helper chats keep theirs (built by the agent that started them); cloud-only switches keep theirs, as before.
+     * An empty chat switched to a model whose prompt window ([promptWindow]) differs gets its prompt built again for
+     * the new window: a prompt sized for a 16K default would fill most of an imported 4K model's context (#586), and
+     * on Bedrock, Vertex and Azure OpenAI a switch from a default with a small saved window to another model gets
+     * that model's window, the one the meter and compaction use. Helper chats keep theirs (built by the agent that
+     * started them); a switch whose window doesn't change keeps its prompt.
      */
     private suspend fun resizePrompt(chat: ConversationEntity, providerId: String, model: String?) {
-        val current = settings.current()
-        val onDevice = listOf(chat.providerId, providerId).any { current.provider(it)?.format == ApiFormat.ON_DEVICE }
-        if (chat.parentConversationId != null || !onDevice) return
+        if (chat.parentConversationId != null) return
         val was = promptWindow(chat.providerId, chat.modelOverride?.takeIf { it.isNotBlank() })
         if (was == promptWindow(providerId, model)) return
         val temporary = chat.hidden

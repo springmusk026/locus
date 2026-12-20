@@ -74,6 +74,27 @@ class SelfTestProviderTest {
     }
 
     @Test
+    fun `a Bedrock or Vertex server that answered but refused the model or the request says so and points to Models`() = runTest {
+        val notFound = report(CheckResult(ConnectionCheck.CONNECTION, CheckOutcome.FAIL, ConnectionProblem.MODEL_NOT_FOUND, 404, "Model access not enabled."))
+        val missing = checkProvider(vertex, Probe(ConnectionTestResult.Ran(notFound)).probe)
+        assertEquals(SelfTestLevel.Fail, missing.level)
+        assertEquals(SelfTestFix.OpenModels, missing.fix)
+        assertEquals(EngineText.Res(R.string.data_selftest_provider_request_refused_message, 404, EngineText.Plain("Model access not enabled.")), missing.detail)
+
+        val throttled = report(CheckResult(ConnectionCheck.CONNECTION, CheckOutcome.FAIL, ConnectionProblem.RATE_LIMITED, 429, ""))
+        val busy = checkProvider(bedrock, Probe(ConnectionTestResult.Ran(throttled)).probe)
+        assertEquals(SelfTestLevel.Fail, busy.level)
+        assertEquals(SelfTestFix.OpenModels, busy.fix)
+        assertEquals(EngineText.Res(R.string.data_selftest_provider_request_refused, 429), busy.detail)
+    }
+
+    @Test
+    fun `a report without its connection check doesn't count as a pass`() = runTest {
+        val empty = ConnectionReport(listOf(CheckResult(ConnectionCheck.STREAMING, CheckOutcome.PASS)))
+        assertEquals(SelfTestLevel.Fail, checkProvider(bedrock, Probe(ConnectionTestResult.Ran(empty)).probe).level)
+    }
+
+    @Test
     fun `other providers are still checked with their model list, which spends nothing`() = runTest {
         val probe = Probe(ConnectionTestResult.Ran(refused))
         val result = checkProvider(openAi, probe.probe)

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A new chat's prompt on Bedrock, Vertex or Azure OpenAI is sized for the window of the model it starts on, by the
@@ -50,9 +51,16 @@ class CloudPromptWindowTest {
         // A long USER.md: what a small window's prompt budget cuts.
         g.home.writePersona(AgentHome.PersonaFile.USER, (1..120).joinToString("\n") { "- Fact number $it about the user, kept for the prompt." })
         val expected = g.conversations.get(g.conversations.create("ref").id)!!.systemPrompt
-        val chat = g.conversations.create("phone").id
+        // Started on the provider's default, whose saved 16,000-token window gets the compact prompt.
+        val chat = g.conversations.create("br").id
+        val small = g.conversations.get(chat)!!.systemPrompt
+        assertTrue(small.length < expected.length, "the saved small window's prompt is the compact one")
+        // Switched to Haiku on the same provider before anything is sent: Haiku's 200,000-token window, as the meter uses.
         g.conversations.setModel(chat, "br", HAIKU)
         assertEquals(expected.length, g.conversations.get(chat)!!.systemPrompt.length)
+        // Back on the default, the compact prompt again.
+        g.conversations.setModel(chat, "br", null)
+        assertEquals(small.length, g.conversations.get(chat)!!.systemPrompt.length)
     }
 
     private companion object {

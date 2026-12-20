@@ -57,11 +57,17 @@ internal class PendingIntents(private val state: SavedStateHandle, private val f
     /** [savedCopy], naming the whole file list in [files] when the copy can't hold every file of [intent]. */
     private fun saved(intent: Intent): Intent {
         val copy = savedCopy(intent)
+        return listName(intent, copy)?.let { copy.putExtra(WaitingShareFiles.EXTRA_LIST, it) } ?: copy
+    }
+
+    /** The name of share [intent]'s whole file list in [files], written once, when [copy] holds fewer files; else null. */
+    private fun listName(intent: Intent, copy: Intent): String? {
+        // Only a share's files are read (as [savedCopy] does): another intent's extras are never unparcelled here.
+        if (files == null || intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return null
         val streams = WaitingShareFiles.streams(intent)
         val clip = WaitingShareFiles.clipUris(intent)
-        if (files == null || streams.size == WaitingShareFiles.streams(copy).size && clip.size == WaitingShareFiles.clipUris(copy).size) return copy
-        val name = listed[intent] ?: files.write(streams, clip)?.also { listed[intent] = it }
-        return name?.let { copy.putExtra(WaitingShareFiles.EXTRA_LIST, it) } ?: copy
+        val whole = streams.size == WaitingShareFiles.streams(copy).size && clip.size == WaitingShareFiles.clipUris(copy).size
+        return if (whole) null else listed[intent] ?: files.write(streams, clip)?.also { listed[intent] = it }
     }
 
     /** [saved] copies with their whole file lists put back; lists nothing waits for any more are deleted. */
