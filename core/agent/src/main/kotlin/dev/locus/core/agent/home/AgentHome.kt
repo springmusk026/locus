@@ -484,6 +484,12 @@ class AgentHome(
         val draft: Boolean = false,
         /** A draft held for review because the active definition was changed outside Locus ([InstructionSeal]). */
         val changedOutside: Boolean = false,
+        /**
+         * A draft's outside sources: what the run that drafted it had read (docs/design/taint.md), as provider and task drafts
+         * record them, for the Helpers review's warning. Kept beside AGENT.md ([AgentDraftTaint]), never in it, and
+         * dropped on approval; always empty for an active helper.
+         */
+        val taintSources: List<String> = emptyList(),
     )
 
     fun agents(): List<AgentDefinition> {
@@ -502,13 +508,22 @@ class AgentHome(
         return namedDir(agentsDir, name)?.let { loadAgent(it, draft = false) }
     }
 
-    /** Writes a draft; it does nothing until the user approves it with [approveAgent]. */
-    fun draftAgent(definition: AgentDefinition) {
+    /**
+     * Writes a draft; it does nothing until the user approves it with [approveAgent]. A draft already waiting under
+     * that name (one the agent proposed, or a change held because it was made outside Locus) is never replaced: this
+     * throws [AgentDraftWaiting] and leaves it as it was, so a later call can't swap what the user meant to
+     * approve (#708). The user discards it with [rejectAgent] first. [AgentDefinition.taintSources] are recorded
+     * beside AGENT.md for the review. Under the lock that holds changed helpers as drafts, so two chats drafting
+     * the same name at once save one draft and refuse the other.
+     */
+    fun draftAgent(definition: AgentDefinition) = synchronized(instructionLock) {
         validateAgent(definition)
         val dir = requireNamedDir(agentDraftsDir, definition.name, "helper")
+        if (File(dir, "AGENT.md").isFile) throw AgentDraftWaiting(definition.name)
+        // A leftover folder with no AGENT.md isn't listed for review, so nothing the user could approve is lost.
         FileTrees.delete(dir)
-        dir.mkdirs()
-        File(dir, "AGENT.md").writeText(agentMarkdown(definition))
+        File(dir.apply { mkdirs() }, "AGENT.md").writeText(agentMarkdown(definition))
+        AgentDraftTaint.write(dir, definition.taintSources)
     }
 
     /** Adds or replaces a definition the user wrote themselves; active immediately. */
@@ -530,6 +545,9 @@ class AgentHome(
         if (FileTrees.exists(target)) archive(target, "agents")
         FileTrees.delete(target)
         check(draft.renameTo(target)) { "Could not activate helper $name" }
+        // The outside-content mark is for the review only; the active helper carries none. Dropped only once the
+        // rename worked, so a draft still waiting after a failed approval keeps it.
+        AgentDraftTaint.drop(target)
     }
 
     fun rejectAgent(name: String) {
@@ -559,6 +577,7 @@ class AgentHome(
             body = body.trim(),
             draft = draft,
             changedOutside = draft && File(dir, InstructionSeal.CHANGED_FILE).isFile,
+            taintSources = if (draft) AgentDraftTaint.read(dir) else emptyList(),
         )
     }
 

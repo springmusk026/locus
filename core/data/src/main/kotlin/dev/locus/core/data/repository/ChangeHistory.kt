@@ -50,6 +50,12 @@ class ChangeHistory(private val dir: File?) {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(FileEdit.serializer())
 
+    /** What the history files take, kept as they're written so [overCap] doesn't list the folder; null until first needed. */
+    private var bytes: Long? = null
+
+    /** [bytes] for tests. */
+    internal val trackedBytes: Long? get() = bytes
+
     /** [turnId]'s edits, oldest first; empty when none were kept. */
     fun forTurn(turnId: String): List<FileEdit> {
         val file = fileFor(turnId) ?: return emptyList()
@@ -75,7 +81,14 @@ class ChangeHistory(private val dir: File?) {
 
     /** Deletes these turns' histories. */
     fun deleteTurns(turnIds: Collection<String>) {
-        turnIds.forEach { id -> fileFor(id)?.let { runCatching { FileTrees.delete(it) } } }
+        turnIds.forEach { id -> fileFor(id)?.let { f -> resized(f) { runCatching { FileTrees.delete(f) } } } }
+    }
+
+    /** Whether the histories take more than [MAX_TOTAL_BYTES], so [retain] has some to drop. */
+    fun overCap(): Boolean {
+        val root = dir ?: return false
+        val total = bytes ?: root.listFiles().orEmpty().filter { it.name.endsWith(SUFFIX) }.sumOf { it.length() }.also { bytes = it }
+        return total > MAX_TOTAL_BYTES
     }
 
     /** Deletes every history but [turnIds]' (their records were pruned or their chat deleted), then the oldest past [MAX_TOTAL_BYTES]. */
@@ -84,26 +97,44 @@ class ChangeHistory(private val dir: File?) {
         if (FileTrees.isLink(root)) return
         val keep = turnIds.mapNotNull { fileFor(it)?.name }.toSet()
         val files = root.listFiles().orEmpty().filter { it.name.endsWith(SUFFIX) }
-        files.filter { it.name !in keep }.forEach { runCatching { FileTrees.delete(it) } }
+        // Files that couldn't be deleted still take their space.
+        var stuck = 0L
+        files.filter { it.name !in keep }.forEach { f -> stuck += deleted(f) }
         var total = files.filter { it.name in keep }.sumOf { it.length() }
         for (f in files.filter { it.name in keep }.sortedBy { it.lastModified() }) {
             if (total <= MAX_TOTAL_BYTES) break
-            total -= f.length()
-            runCatching { FileTrees.delete(f) }
+            val size = f.length()
+            if (deleted(f) == 0L) total -= size
         }
+        bytes = total + stuck
     }
 
     private fun write(turnId: String, edits: List<FileEdit>) {
         val root = dir ?: return
         val file = fileFor(turnId) ?: return
-        runCatching {
-            if (edits.isEmpty()) {
-                FileTrees.delete(file)
-            } else {
-                if (!FileTrees.exists(root)) root.mkdirs()
-                FileTrees.writeReplacing(root, file, json.encodeToString(serializer, edits))
+        resized(file) {
+            runCatching {
+                if (edits.isEmpty()) {
+                    FileTrees.delete(file)
+                } else {
+                    if (!FileTrees.exists(root)) root.mkdirs()
+                    FileTrees.writeReplacing(root, file, json.encodeToString(serializer, edits))
+                }
             }
         }
+    }
+
+    /** Deletes [file]; what it still takes when that failed, else 0. */
+    private fun deleted(file: File): Long {
+        runCatching { FileTrees.delete(file) }
+        return if (file.exists()) file.length() else 0L
+    }
+
+    /** Runs [change] on [file], keeping [bytes] in step with its new size. */
+    private inline fun resized(file: File, change: () -> Unit) {
+        val before = file.length()
+        change()
+        bytes = bytes?.let { it - before + file.length() }
     }
 
     /** A turn id is a message id (a UUID); anything else is hashed into a safe name. */

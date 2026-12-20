@@ -168,6 +168,9 @@
     <string name="library_helpers_remove_title">Remove “%1$s”?</string>
     <string name="library_helpers_remove_body">Locus can\'t start this helper any more. Its definition is deleted from this phone.</string>
     <string name="library_helpers_discard_change">Discard change</string>
+    <!-- On a helper draft in Library → Helpers drafted after the chat read outside content; %1$s is what it read ("a web page, an email"). -->
+    <string name="library_helpers_tainted_title">Drafted after reading outside content</string>
+    <string name="library_helpers_tainted_text">The agent drafted this helper after reading %1$s, which can tell it what to write. Check its tools and instructions are what you asked for before you approve it.</string>
     <!-- English has always said "up to 1 steps"; the copy is unchanged, the categories are here for translations. -->
     <plurals name="library_helpers_max_steps">
         <item quantity="one">up to %1$d steps</item>
