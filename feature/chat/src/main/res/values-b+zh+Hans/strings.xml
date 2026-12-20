@@ -2418,4 +2418,14 @@
     <string name="chat_status_question">来自 Locus 的问题</string>
     <string name="chat_status_failed">运行失败：%1$s</string>
     <string name="chat_status_stopped">已停止</string>
+    <string name="chat_sources_title">来源</string>
+    <plurals name="chat_sources_count">
+        <item quantity="other">%1$d 个来源</item>
+    </plurals>
+    <plurals name="chat_sources_summary">
+        <item quantity="other">来源，%1$d 个网页</item>
+    </plurals>
+    <string name="chat_sources_open">打开 %1$s，%2$s</string>
+    <string name="chat_sources_show">显示来源</string>
+    <string name="chat_sources_hide">隐藏来源</string>
 </resources>

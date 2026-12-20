@@ -128,6 +128,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
         BrowserScreen(
             onBack = pop,
             standalone = key.standalone,
+            openUrl = key.url,
             onOpenSavedLogins = { backStack.add(SettingsRoute(dev.locus.core.model.SettingsDestination.Logins)) },
         )
     }
@@ -265,6 +266,8 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = 
     onOpenMemory = { memory -> backStack.add(LibraryRoute(tab = 0, memory = memory)) },
     // "Repeat as a task" and a task_draft card's Review: Tasks opens a new task's sheet on what the chat left for it.
     onOpenTasks = { AppNavigation.openTasks(backStack) },
+    // A reply's source (docs/design/web-sources.md): the user's own browsing, so the chat's agent session is left as it was.
+    onOpenWebPage = { url -> backStack.add(BrowserRoute(standalone = true, url = url)) },
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */
