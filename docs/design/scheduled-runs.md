@@ -121,7 +121,7 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   chat is offered only when the row was written after Run now was tapped. Tasks waits for its own
   request's work, never the finished run before it that WorkManager still lists until the new one is
   enqueued, and a run Android stopped and retried reports what it recorded, not "already running".
-  The retry reads that from `RunRecords` (the run's result by work id, written with the row and
+  The retry reads that from `RunRecords` (the run's result by work id, written just before the row and
   removed when the task is released), so a quiet run stopped after recording isn't recorded again as
   stopped over an unread result. A tap while the run is already followed doesn't enqueue again.
   Another app's `RUN_TASK` is answered the same way ([android bridge](android-bridge.md)).
@@ -310,7 +310,7 @@ The Home card (`ConversationsViewModel.latestResult`) and the widget (`WidgetFee
 
 ## Not covered
 
-- A quiet run that leaves an earlier unread result skips the task update, so the row can't tell its retry the run was recorded. Since #673 the run writes its result to `RunRecords` (by work id, in the same non-cancellable block as `recordRun`), and a retry of that work reports it, records nothing and notifies no one. Left: the process dying between `recordRun` and that file write, a few statements wide; the retry then records the run as interrupted.
+- A quiet run that leaves an earlier unread result skips the task update, so the row can't tell its retry the run was recorded. Since #673 the run writes its result to `RunRecords` (by work id, in the same non-cancellable block as `recordRun`), and a retry of that work reports it and notifies no one. Since #716 the record is written before `recordRun` and the event's outcome: `NonCancellable` doesn't outlive the process, and a death between a row write that changed nothing and the record made the retry record the quiet run as interrupted over the unread result. A retry that finds the record, or another work taking the task over from its stale marker (a Run now after the process died), now also completes what the death cut off (`ScheduledRun.completeRecorded`) instead of recording the run as interrupted; a takeover then drops the old work's record: it writes the row through `recordRun` when the row doesn't already name the run's chat (a quiet run still leaves an unread older result in place; a row that has the run isn't written again, so a seen result stays seen) and gives an event still without an outcome the run's. The row's time is then the retry's, not the run's end. Left: a run killed after its record and before it was announced isn't notified by the retry (as before), and a death before the record still ends as interrupted.
 - Runs aren't kept as a history; the task keeps its last outcome and each run's chat.
 - `JobScheduler#getPendingJobReasonsHistory` (Android 16) could say why a task hasn't run at all.
   Not used yet.

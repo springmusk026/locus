@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -42,15 +43,33 @@ internal class StagedBatch(val ids: List<String>, val token: Long) : List<String
 private fun tokenOf(ids: Collection<String>): Long? = (ids as? StagedBatch)?.token
 
 /**
- * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives in the chat list's view
- * model, not in the snackbar, so a rotation or leaving the screen neither commits a delete early nor cancels it. The
+ * Commits a batch with [commit] once [STAGED_DELETE_BACKSTOP_MS] has passed, unless the returned job is cancelled first.
+ * [commit] is given that job: a cancel that comes once the wait is over no longer stops it, so the commit checks it is
+ * still the chats' timer.
+ */
+private fun CoroutineScope.backstop(commit: (Job) -> Unit): Job = launch {
+    delay(STAGED_DELETE_BACKSTOP_MS)
+    commit(coroutineContext.job)
+}
+
+/**
+ * The chats of [ids] the user went back to: on screen now ([onScreen]), or with a draft that isn't blank and isn't the
+ * one they had when staged ([draftsThen]).
+ */
+private fun inUse(ids: List<String>, onScreen: Set<String>, draftsThen: Map<String, String?>, draftOf: (String) -> String?): List<String> =
+    ids.filter { id -> id in onScreen || draftOf(id)?.takeIf { it.isNotBlank() }?.let { it != draftsThen[id] } == true }
+
+/**
+ * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives for the process in
+ * [StagedChatDeletes], not in the snackbar or the chat list's view model, so a rotation, leaving the screen or Back
+ * finishing the activity neither commits a delete early nor cancels it, and the next chat list finds it. The
  * Undo message going away is the normal commit ([commit]); each [stage] also starts a backstop timer on [scope] that
  * commits the batch after [STAGED_DELETE_BACKSTOP_MS] unless it was undone, for a message that was lost. Undo is
  * offered only while its message shows, which is before the commit. Each chat is committed once ([commits]),
  * however many times it's asked.
  *
  * A staged chat is only hidden from the chat list's own lists: a notification, a home-screen shortcut, a project's
- * page or Needs you can still open it. One opened while the view model watches ([followPresence]) is undone at once.
+ * page or Needs you can still open it. One opened while [followPresence] watches is undone at once.
  * At the commit, a chat that started working (running, or waiting for an approval) is kept and listed again, since
  * stopping a run can't be undone; so is one on screen or with a draft typed since it was staged (opened while nobody
  * watched), so a chat is never deleted under the user; one that fails to delete is listed again too. [outcomes] says
@@ -109,6 +128,9 @@ internal class StagedDeletes(
     /** A commit that kept or failed to delete some chats; one that deleted all of them says nothing. */
     val outcomes: SharedFlow<DeleteOutcome> = _outcomes
 
+    /** Runs as a backstop timer has waited out its window, before it commits; tests start the window again here. */
+    internal var beforeBackstopCommit: () -> Unit = {}
+
     /** Each staged chat's window, shared by its batch; guarded by [lock]. */
     private val timers = HashMap<String, Job>()
 
@@ -125,13 +147,25 @@ internal class StagedDeletes(
             batch.forEach { stagedDrafts[it] = draftOf(it) }
             reopened -= batch.ids.toSet()
             publish()
-            val timer = scope.launch {
-                delay(STAGED_DELETE_BACKSTOP_MS)
-                commit(batch)
-            }
+            val timer = scope.backstop { job -> beforeBackstopCommit(); commit(batch, by = job) }
             batch.forEach { timers[it] = timer }
         }
         batch
+    }
+
+    /**
+     * The chats of [batch] still staged by it, in a batch of its own token: none once each was undone, opened, committed
+     * or staged again. With [restart], their backstop starts again from now, for a new Undo message offered for them
+     * (the screen came back after its message was lost), so that message's Undo isn't cut short by the old timer.
+     */
+    fun stillStaged(batch: StagedBatch, restart: Boolean = false): StagedBatch = synchronized(lock) {
+        val left = StagedBatch(batch.ids.filter { staged[it] == batch.token && it !in commits }, batch.token)
+        if (restart && left.isNotEmpty()) {
+            left.forEach(::dropTimer)
+            val timer = scope.backstop { job -> beforeBackstopCommit(); commit(left, by = job) }
+            left.forEach { timers[it] = timer }
+        }
+        left
     }
 
     /**
@@ -200,13 +234,17 @@ internal class StagedDeletes(
      * Commits those of [ids] still staged, or joins the commit already begun for them: the timer and the snackbar may
      * both ask. Completes with how many of [ids] were deleted, by this call or an earlier one. A chat not staged (undone,
      * opened, never staged) is left alone; given a [StagedBatch], so is a chat staged again since by a later [stage].
+     * A backstop timer passes itself as [by], and commits only the chats it is still the timer of: one whose window
+     * started again ([stillStaged]) has a new timer, and the old one may have woken before its cancel came.
      */
-    fun commit(ids: Collection<String>): Deferred<Int> {
+    fun commit(ids: Collection<String>, by: Job? = null): Deferred<Int> {
         val wanted = ids.distinct()
         val token = tokenOf(ids)
         var fresh: Deferred<Set<String>>? = null
         val joined = synchronized(lock) {
-            val claim = wanted.filter { it in staged && it !in commits && (token == null || staged[it] == token) }
+            val claim = wanted.filter {
+                it in staged && it !in commits && (token == null || staged[it] == token) && (by == null || timers[it] === by)
+            }
             if (claim.isNotEmpty()) {
                 // Started once out of the lock: the delete itself takes a while.
                 val batch = scope.async(start = CoroutineStart.LAZY) { commitNow(claim) }
@@ -222,13 +260,6 @@ internal class StagedDeletes(
         return scope.async { joined.count { (id, batch) -> id in batch.await() } }
     }
 
-    /** The chats of [ids] the user went back to: on screen now, or with a draft that isn't the one they had when staged. */
-    private fun inUse(ids: List<String>): List<String> {
-        val onScreen = shown()
-        val before = synchronized(lock) { ids.associateWith { stagedDrafts[it] } }
-        return ids.filter { id -> id in onScreen || draftOf(id)?.takeIf { it.isNotBlank() }?.let { it != before[id] } == true }
-    }
-
     /**
      * Deletes the idle chats of [ids] nobody went back to. Whatever goes wrong, a chat not known to be deleted is
      * treated as failed: listed again, forgotten by [commits] and reported in [outcomes].
@@ -241,7 +272,8 @@ internal class StagedDeletes(
         try {
             val busy = working()
             kept = ids.filter { it in busy }
-            used = inUse(ids - kept.toSet())
+            val idle = ids - kept.toSet()
+            used = inUse(idle, shown(), synchronized(lock) { idle.associateWith { stagedDrafts[it] } }, draftOf)
             val going = ids - kept.toSet() - used.toSet()
             failed = going
             if (going.isNotEmpty()) delete(going)
