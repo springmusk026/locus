@@ -238,8 +238,26 @@ internal class VoiceSession(
     fun inFront(inFront: Boolean) {
         front = inFront
         if (!started) return
-        if (!inFront) pause(words.pausedBehind, PauseCause.BEHIND)
+        // Waiting for a tap, the microphone and the voice are off already: that wait stays as it is, and [listen] and
+        // [speak] pause instead while another app is in front (an agent update can't turn the microphone on).
+        if (!inFront) { if (!waitingForTap()) pause(words.pausedBehind, PauseCause.BEHIND) }
         else if (phaseNow is VoicePhase.Paused && pausedFor == PauseCause.BEHIND) resume()
+    }
+
+    /** Idle, a failure or an approval only a tap answers: nothing listens or speaks until the person acts. */
+    private fun waitingForTap(): Boolean = phaseNow.let { it is VoicePhase.Idle || it is VoicePhase.Failed || it is VoicePhase.TapApproval }
+
+    /**
+     * Something was about to be said while another app is in front: pause instead, so it's said when Locus is in
+     * front again. A reply or a notice is kept and said then; an approval or a question is asked again from the start.
+     */
+    private fun pauseBeforeSpeaking(text: String, kind: SpeechKind) {
+        when {
+            kind == SpeechKind.REPLY || kind == SpeechKind.NOTICE -> interrupted = VoicePhase.Speaking(text, kind)
+            kind == SpeechKind.PROMPT && approvalId == null -> questionId = null
+            else -> Unit
+        }
+        pause(words.pausedBehind, PauseCause.BEHIND)
     }
 
     private fun pause(reason: String, cause: PauseCause) {
@@ -275,7 +293,7 @@ internal class VoiceSession(
         lastHeardAt = now()
         val again = interrupted
         interrupted = null
-        if (again != null && approvalId == null) speak(again.text, SpeechKind.REPLY) { next() } else next()
+        if (again != null && approvalId == null) speak(again.text, again.kind) { next() } else next()
     }
 
     /** Stops the microphone and the voice, and forgets what was coming next. */
@@ -621,6 +639,7 @@ internal class VoiceSession(
 
     private fun listen(purpose: ListenFor) {
         if (phaseNow == VoicePhase.Ended || phaseNow is VoicePhase.Paused) return
+        if (!front) return pause(words.pausedBehind, PauseCause.BEHIND)
         _phase.value = VoicePhase.Listening("", purpose)
         _level.value = 0f
         listenStartedAt = now()
@@ -628,6 +647,7 @@ internal class VoiceSession(
     }
 
     private fun speak(text: String, kind: SpeechKind, then: () -> Unit) {
+        if (!front) return pauseBeforeSpeaking(text, kind)
         val id = ++speechId
         val phase = VoicePhase.Speaking(text, kind)
         speaking = phase
@@ -639,6 +659,7 @@ internal class VoiceSession(
     }
 
     private fun listenDuringSpeech() {
+        if (!front) return
         bargeListening = true
         listenStartedAt = now()
         ears.listen()

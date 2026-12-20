@@ -86,18 +86,18 @@ fun WorkflowEditorSheet(
     }
     val ready = state as WorkflowDraftState.Ready
     val w = ready.workflow
-    // What's typed is kept through a rotation, a fold or a window resize.
+    // What's typed, added and picked is kept through a rotation, a fold or a window resize (WorkflowEditorSavers.kt).
     var name by rememberSaveable(w) { mutableStateOf(w.name) }
     var description by rememberSaveable(w) { mutableStateOf(w.description) }
     var goal by rememberSaveable(w) { mutableStateOf(w.goal) }
     var steps by rememberSaveable(w) { mutableStateOf(w.steps.joinToString("\n")) }
     var expected by rememberSaveable(w) { mutableStateOf(w.expectedOutput) }
-    val params = remember(w) { mutableStateListOf(*w.parameters.toTypedArray()) }
-    val tools = remember(w) { mutableStateListOf(*(w.tools + w.approvals.filter { it !in w.tools }).toTypedArray()) }
-    val asks = remember(w) { mutableStateMapOf(*w.approvals.map { it to true }.toTypedArray()) }
-    val checks = remember(w) { mutableStateListOf(*w.checks.toTypedArray()) }
+    val params = rememberSaveable(w, saver = ParamsSaver) { mutableStateListOf(*w.parameters.toTypedArray()) }
+    val tools = rememberSaveable(w, saver = NamesSaver) { mutableStateListOf(*(w.tools + w.approvals.filter { it !in w.tools }).toTypedArray()) }
+    val asks = rememberSaveable(w, saver = AsksSaver) { mutableStateMapOf(*w.approvals.map { it to true }.toTypedArray()) }
+    val checks = rememberSaveable(w, saver = ChecksSaver) { mutableStateListOf(*w.checks.toTypedArray()) }
     var newCheck by rememberSaveable(w) { mutableStateOf("") }
-    var inProject by remember(w) { mutableStateOf(ready.projectId != null || (ready.replacing == null && projectName != null)) }
+    var inProject by rememberSaveable(w) { mutableStateOf(ready.projectId != null || (ready.replacing == null && projectName != null)) }
 
     fun build(): Workflow = w.copy(
         id = if (ready.replacing != null) w.id else dev.locus.core.agent.workflow.WorkflowDraft.idFor(name),

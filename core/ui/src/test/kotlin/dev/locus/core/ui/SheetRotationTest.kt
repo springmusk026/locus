@@ -40,4 +40,14 @@ class SheetRotationTest {
         assertTrue(before.shows("Monthly invoices for the accountant"), before.texts.toString())
         assertTrue(after.shows("Monthly invoices for the accountant"), after.texts.toString())
     }
+
+    @Test
+    fun `a workflow being reviewed keeps an added input when the phone turns`() {
+        val workflow = Workflow(id = "invoices", name = "Invoices", goal = "File this month's invoices")
+        val (before, after) = recreateAfter(listOf(Step.Tap("Add an input"))) {
+            WorkflowEditorSheet(WorkflowDraftState.Ready(workflow, projectId = null), projectName = null, onSave = { _, _, _ -> }, onDismiss = {})
+        }
+        assertTrue(before.shows("input_1"), before.texts.toString())
+        assertTrue(after.shows("input_1"), after.texts.toString())
+    }
 }

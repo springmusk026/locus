@@ -191,7 +191,8 @@ internal fun JumpToLatest(onClick: () -> Unit) {
  * The transcript list: [rows] by their stable [key], spaced as every chat's, its ends kept clear of the header
  * ([top]) and the dock ([bottom]; the dock's height already includes its fade). The row a search result or a
  * receipt link points at ([flashKey]) is washed briefly so the eye finds it. Rows that swap in for the live turn
- * in the same frame ([instant]) don't fade, so nothing flashes. [trailing] adds items after the rows.
+ * in the same frame ([instant]) don't fade, so nothing flashes. [trailing] adds items after the rows. A mouse wheel
+ * over the list is the user's scroll for [follower] ([followsWheel]).
  */
 @Composable
 internal fun <T> ChatTranscriptList(
@@ -205,9 +206,10 @@ internal fun <T> ChatTranscriptList(
     flashKey: String? = null,
     instant: (T) -> Boolean = { false },
     trailing: LazyListScope.() -> Unit = {},
+    follower: TranscriptFollower? = null,
     row: @Composable (T) -> Unit,
 ) {
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(if (follower != null) modifier.followsWheel(follower) else modifier) {
         // The list scrolls from anywhere in a wide pane; its rows keep to a readable column in the middle.
         val side = Spacing.lg + centringInset(maxWidth)
         LazyColumn(

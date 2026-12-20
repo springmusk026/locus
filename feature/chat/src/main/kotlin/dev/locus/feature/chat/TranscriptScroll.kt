@@ -97,6 +97,13 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
         wheelTicks++
     }
 
+    /**
+     * Brought back from saved state, until the transcript is ready again and a frame has passed: what it already
+     * showed (its rows, its last message, the live turn) isn't news, so it neither offers "jump to latest" for it
+     * nor follows it down.
+     */
+    internal var restored = false
+
     internal fun onUserScrollSettled() {
         following = nearBottom()
         if (following) hasUnseen = false
@@ -110,9 +117,10 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
         const val LARGE_SCROLL = 1_000_000f
 
         /**
-         * Kept through a rotation, a fold or a window resize (and process death): whether it had landed, whether it
+         * Kept through a rotation, a fold, a window resize and process death: whether it had landed, whether it
          * follows, and whether something new is waiting below. Without it the recreated screen lands on the end
-         * again, and the reader loses their place; the list's own state keeps the position.
+         * again, and the reader loses their place; the list's own state keeps the position. After process death the
+         * rows load later: until they have ([restored]), nothing counts as new or sent.
          */
         fun saver(list: LazyListState, nearPx: Float): Saver<TranscriptFollower, List<Boolean>> = Saver(
             save = { listOf(it.landed, it.following, it.hasUnseen) },
@@ -121,9 +129,37 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
                     this.landed = landed
                     this.following = following
                     hasUnseen = unseen
+                    restored = true
                 }
             },
         )
+    }
+}
+
+/** What's new in the transcript, for [follower]; nothing is while it's [TranscriptFollower.restored]. */
+@Composable
+private fun NewsEffects(follower: TranscriptFollower, lastUserKey: String?, contentVersion: Any, streamLength: () -> Int) {
+    // The user just sent something: bring them down to it when they were at the end. Sent (a steer) or a branch
+    // shown while they read further up, their place stays and "jump to latest" offers the way down (#321).
+    LaunchedEffect(follower, lastUserKey) {
+        if (follower.landed && !follower.restored) follower.onUserMessage()
+    }
+    // Something new arrived: if they're reading further up, offer "jump to latest" instead of yanking them.
+    LaunchedEffect(follower, contentVersion) { if (!follower.restored) follower.onNewContent() }
+    LaunchedEffect(follower) { snapshotFlow(streamLength).collect { if (!follower.restored) follower.onNewContent() } }
+}
+
+/**
+ * Restored: once the transcript is back (at once after a rotation, when its rows load after process death) and the
+ * effects that read news have seen it as it was, a frame later, changes are news again. After those effects, so they
+ * see [TranscriptFollower.restored] first.
+ */
+@Composable
+private fun EndRestore(follower: TranscriptFollower, ready: Boolean) {
+    LaunchedEffect(follower, ready) {
+        if (!ready || !follower.restored) return@LaunchedEffect
+        withFrameNanos { }
+        follower.restored = false
     }
 }
 
@@ -144,16 +180,18 @@ private fun SettleAfterWheel(follower: TranscriptFollower, list: LazyListState) 
 }
 
 /**
- * A mouse wheel or a trackpad scrolling the transcript is the user's own scroll, as a drag is: no drag starts, so
- * without this the list, still following, would pull back to the end under the wheel. Put it on what holds the
- * transcript; the [follower] settles once the wheel's scroll has stopped.
+ * A mouse wheel or a trackpad scrolling the transcript up or down is the user's own scroll, as a drag is: no drag
+ * starts, so without this the list, still following, would pull back to the end under the wheel. On the transcript
+ * list itself ([ChatTranscriptList]), so a wheel over the composer, the dock's cards or a live panel isn't one; and
+ * only a vertical one, so a sideways scroll of a code block or a table isn't either. The [follower] settles once
+ * the wheel's scroll has stopped.
  */
 internal fun Modifier.followsWheel(follower: TranscriptFollower): Modifier = pointerInput(follower) {
     awaitPointerEventScope {
         while (true) {
             // Seen before the list scrolls with it, so following stops before the list moves.
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Scroll) follower.wheeled()
+            if (event.type == PointerEventType.Scroll && event.changes.any { it.scrollDelta.y != 0f }) follower.wheeled()
         }
     }
 }
@@ -204,14 +242,8 @@ internal fun rememberTranscriptFollower(
         }
     }
 
-    // The user just sent something: bring them down to it when they were at the end. Sent (a steer) or a branch
-    // shown while they read further up, their place stays and "jump to latest" offers the way down (#321).
-    LaunchedEffect(follower, lastUserKey) {
-        if (follower.landed) follower.onUserMessage()
-    }
-    // Something new arrived: if they're reading further up, offer "jump to latest" instead of yanking them.
-    LaunchedEffect(follower, contentVersion) { follower.onNewContent() }
-    LaunchedEffect(follower) { snapshotFlow(streamLength).collect { follower.onNewContent() } }
+    NewsEffects(follower, lastUserKey, contentVersion, streamLength)
+    EndRestore(follower, ready)
 
     // Keep the end in view whenever it moves away while following (content grew or the viewport shrank).
     LaunchedEffect(follower) {
