@@ -119,7 +119,7 @@ internal fun ExternalTopBar(
                     val notKept = stringResource(R.string.chat_export_shortened)
                     // Shared during a turn, the reply being written goes too (its text is in the stream, not in [state]).
                     // Items shortened for storage go whole, from their files (#677), as All chats' export has them.
-                    ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, itemsNow = {
+                    ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, chatId = chrome.chatId, itemsNow = {
                         val now = streaming()
                         fullExportItems(state.transcript.items, notKept, now, chrome.fullText)
                     })

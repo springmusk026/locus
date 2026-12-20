@@ -27,5 +27,8 @@ internal fun shareCopies(context: Context): ShareCopies =
 /** What every export and share is scrubbed with: the vault's values and the scrubber's patterns, as `[redacted]`. */
 internal suspend fun exportScrubber(context: Context): SecretScrubber = shareCopies(context).scrubber()
 
-/** The cache/exports folder, made if needed, with exports older than an hour cleared out of it. Off the main thread. */
-internal fun exportsDir(context: Context): File = shareCopies(context).dir()
+/**
+ * The cache/exports folder, or [chatId]'s subfolder of it when the caller knows the chat (null: copies of no chat),
+ * made if needed, with exports older than an hour cleared out of it. Off the main thread.
+ */
+internal fun exportsDir(context: Context, chatId: String? = null): File = shareCopies(context).dir(chatId)

@@ -52,12 +52,13 @@ internal fun ShortenedNote(item: ExternalItem, fullTexts: Map<String, File>, mod
 /**
  * Offers [file] (in no-backup storage) to the share sheet as a copy in cache/exports, through the exports FileProvider.
  * The copy is scrubbed like every share (the vault's values and every key, password and token become `[redacted]`;
- * #683). Its name has the chat's id (its folder's name): items of two chats share keys.
+ * #683). Its name has the chat's id (its folder's name): items of two chats share keys. The copy goes in that
+ * chat's folder of cache/exports, so deleting the chat clears it (#713).
  */
 private suspend fun shareFullText(context: Context, file: File, feedback: LocusFeedback) {
     val name = "full-text-${file.parentFile?.name}-${file.name}"
     // Cancellation is rethrown: a closed screen shares nothing.
-    val copy = runCatchingCancellable { shareCopies(context).copyScrubbed(file, name) }.getOrNull()
+    val copy = runCatchingCancellable { shareCopies(context).copyScrubbed(file, name, file.parentFile?.name) }.getOrNull()
     if (copy == null) {
         feedback.show(context.getString(R.string.external_shortened_share_failed), Tone.Critical)
         return
