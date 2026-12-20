@@ -103,4 +103,16 @@ class ChatModelWindowTest {
         assertEquals(32_000, compactionSetup(foundry.copy(model = "other"), settings, modelWindow = null).contextWindow)
         assertNull(compactionSetup(foundry.copy(contextWindow = null), settings).contextWindow)
     }
+
+    @Test
+    fun `the failure card measures the backup that ran, not the primary (#695)`() = kotlinx.coroutines.test.runTest {
+        val g = dev.locus.core.testing.TestGraph(backgroundScope, settings)
+        val chat = g.conversations.create(bedrock.id).id
+        val error = dev.locus.core.llm.LlmException("too long", httpStatus = 400)
+        val fromBackup = dev.locus.core.agent.Outcome.Failed("too long", error, providerId = bedrock.id, model = "anthropic.claude-haiku-4-5")
+        assertEquals(200_000, g.runner.runFailure(chat, fromBackup, bedrock)?.contextWindow)
+        // Without a fallback the model is the primary's, with its saved window.
+        val primary = dev.locus.core.agent.Outcome.Failed("too long", error, providerId = bedrock.id, model = bedrock.model)
+        assertEquals(1_000_000, g.runner.runFailure(chat, primary, bedrock)?.contextWindow)
+    }
 }

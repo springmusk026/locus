@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -86,8 +87,10 @@ fun LockScreen(
                 style = LocusType.rowSupporting,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = onUnlock, enabled = !busy, modifier = Modifier.padding(top = Spacing.xl)) {
-                if (busy) InlineSpinner() else Text(stringResource(R.string.ui_lock_unlock))
+            val unlock = stringResource(R.string.ui_lock_unlock)
+            // While the prompt is up the spinner stands in for the label; the button still says what it is.
+            Button(onClick = onUnlock, enabled = !busy, modifier = Modifier.padding(top = Spacing.xl).then(if (busy) Modifier.semantics { contentDescription = unlock } else Modifier)) {
+                if (busy) InlineSpinner() else Text(unlock)
             }
             lockMessage(outcome)?.let { message ->
                 Banner(stringResource(message), Tone.Caution, Modifier.padding(top = Spacing.xl).widthIn(max = Sizes.readable))

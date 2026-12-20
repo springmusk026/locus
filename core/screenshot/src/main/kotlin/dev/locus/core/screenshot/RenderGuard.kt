@@ -33,11 +33,15 @@ import java.io.File
  * - `raw-identifier`: no text shows a hash, a UUID, a tool-call id or a `gguf:`/`sha256:` key.
  * - `cut-title`: at 200 % font, no row title (marked [RowTitle]) that may wrap onto a few lines ends in "…":
  *   a cap that fits at 100 % has to give way at a large font. A one-line title (a file name) is exempt.
+ * - `touch-target`, `unlabeled-control`, `duplicate-click-bounds`: every control is at least 48×48dp, has
+ *   something to read out, and doesn't share its bounds with another control ([A11yRules]).
  *
  * Findings are counted per screenshot and variant and held to `src/test/render-guard-baseline.txt`, the
  * same ratchet as the source guard: a count may go down, never up, and a screenshot that isn't listed
  * must be clean. `LOCUS_RENDER_GUARD_UPDATE=1` rewrites a screenshot's lines when it is recorded. Every
- * finding, with its text, colours and ratio, goes to `build/reports/render-guard/findings.txt`.
+ * finding, with its text, colours and ratio, goes to `build/reports/render-guard/findings.txt`. A finding
+ * that is right as it is (an inline link inside a paragraph) goes in [RenderGuardAllowlist] with its reason
+ * instead: it is still reported, never counted.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 internal class RenderGuardOption(private val shot: String) : RoborazziComposeActivityScenarioOption, RoborazziComposeCaptureOption {
@@ -65,7 +69,9 @@ internal class RenderGuardOption(private val shot: String) : RoborazziComposeAct
                 val compose = findComposeRoot(root) ?: return@flatMap emptyList()
                 val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
-                RenderGuard.inspect(shot, compose.semanticsOwner.unmergedRootSemanticsNode, bitmap, compose.view)
+                RenderGuard.inspect(shot, compose.semanticsOwner.unmergedRootSemanticsNode, bitmap, compose.view) +
+                    // Controls as TalkBack meets them: one stop per merged node.
+                    A11yRules.inspect(shot, compose.semanticsOwner.rootSemanticsNode)
             }.distinct()
         }
     }
@@ -86,7 +92,8 @@ internal class RenderGuardOption(private val shot: String) : RoborazziComposeAct
 
 object RenderGuard {
 
-    data class Finding(val rule: String, val shot: String, val detail: String)
+    /** [control] is the control's text, content description or test tag, for [RenderGuardAllowlist]; "" for text findings. */
+    data class Finding(val rule: String, val shot: String, val detail: String, val control: String = "")
 
     const val AA = 4.5
     const val AA_LARGE = 3.0
@@ -209,19 +216,31 @@ object RenderGuard {
             "# rule<TAB>screenshot<TAB>count. A count may go down, never up; a screenshot not listed must be clean.\n" +
             "# Lower it when recording: LOCUS_RENDER_GUARD_UPDATE=1 ./gradlew <module>:testDebugUnitTest -Proborazzi.test.record=true\n"
 
-    /** Records [findings] for [shot]; what's wrong when they go past the baseline, else null. */
+    /** Whether this test run has started its own report yet: the file holds one run's findings, not every run's. */
+    private var reportStarted = false
+
+    /** Records [all] findings for [shot]; what's wrong when the ones not allowlisted go past the baseline, else null. */
     @Synchronized
-    internal fun enforce(shot: String, findings: List<Finding>, reportOnly: Boolean = false): String? {
-        if (findings.isNotEmpty()) {
+    internal fun enforce(shot: String, all: List<Finding>, reportOnly: Boolean = false): String? {
+        if (!reportStarted) reportFile.delete().also { reportStarted = true }
+        val allowlist = RenderGuardAllowlist.checkedIn
+        if (all.isNotEmpty()) {
             reportFile.parentFile.mkdirs()
-            reportFile.appendText(findings.joinToString("") { "${it.rule}\t${it.shot}\t${it.detail}\n" })
+            reportFile.appendText(
+                all.joinToString("") { f ->
+                    val allowed = allowlist.reasonFor(f)?.let { "allowed ($it): " }.orEmpty()
+                    "${f.rule}\t${f.shot}\t$allowed${f.detail}\n"
+                },
+            )
         }
         if (reportOnly) return null
+        val findings = all.filter { allowlist.reasonFor(it) == null }
         val counts = findings.groupingBy { it.rule }.eachCount()
         val baseline = parse(if (baselineFile.exists()) baselineFile.readText() else "")
         if (System.getenv("LOCUS_RENDER_GUARD_UPDATE") == "1") {
             val kept = baseline.filterKeys { it.second != shot }
-            val next = kept + counts.mapKeys { (rule, _) -> rule to shot }
+            // The control rules have no baseline: a new finding is fixed or allowlisted, never recorded as debt.
+            val next = kept + counts.filterKeys { it !in A11yRules.UNBASELINED }.mapKeys { (rule, _) -> rule to shot }
             baselineFile.writeText(HEADER + next.entries.sortedWith(compareBy({ it.key.second }, { it.key.first }))
                 .joinToString("") { "${it.key.first}\t${it.key.second}\t${it.value}\n" })
             return null
@@ -233,7 +252,10 @@ object RenderGuard {
                     findings.filter { it.rule in over }.joinToString("\n") { "  ${it.rule}: ${it.detail}" } +
                     "\n\nText must be drawn in a theme text role on a Surface (LocusScreen, LocusSheet, LocusCard), " +
                     "so it reaches 4.5:1 in both themes; ids and hashes belong in a labelled details row, not in text; " +
-                    "a row title keeps wrapping at a large font instead of being cut to its 100 % line count (rowTitleLines). " +
+                    "a row title keeps wrapping at a large font instead of being cut to its 100 % line count (rowTitleLines); " +
+                    "a control takes 48×48dp (IconButton, a design-system button or Modifier.minimumInteractiveComponentSize()), " +
+                    "has text or a content description, and is one stop: no clickable inside a clickable of the same bounds. " +
+                    "An exception that is right as it is goes in core/screenshot's ${RenderGuardAllowlist.RESOURCE}, with its reason. " +
                     "Baseline: ${baselineFile.path}. See docs/design/design-system.md, \"Review gate\"."
             )
     }

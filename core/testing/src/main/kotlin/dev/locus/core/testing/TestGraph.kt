@@ -48,14 +48,17 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestDispatcher
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.ContinuationInterceptor
 
 /**
  * The app's data layer wired as Hilt wires it (see DataModule and the @Inject constructors), with the
@@ -66,22 +69,30 @@ import java.nio.file.Files
  * long-lived collectors end with the test. Then drive it with runCurrent() (or advanceTimeBy):
  * advanceUntilIdle() doesn't wait for work in backgroundScope.
  *
- * [dispatcher], when given, stands in for Dispatchers.IO and Default wherever the app injects them
- * (@IoDispatcher, @DefaultDispatcher). View-model tests pass a test dispatcher on runTest's scheduler,
+ * [dispatcher] stands in for Dispatchers.IO and Default wherever the app injects them (@IoDispatcher,
+ * @DefaultDispatcher). Left null, it is the test dispatcher [scope] runs on (runTest's backgroundScope),
  * so the library, workspace and change reads behind a screen's state run in virtual time: runCurrent()
- * finishes them, and nothing the test waits on races on a real thread. Left null, the real ones are used.
+ * finishes them, and nothing the test waits on races on a real thread. Only a [scope] on a real
+ * dispatcher (a plain CoroutineScope over Dispatchers.IO) gets the real IO and Default.
+ *
+ * The temp directory [root] defaults to is deleted when [scope] ends (runTest's backgroundScope ends with
+ * the test), and at the latest when the JVM exits. A [root] passed in is the caller's to delete.
  */
 class TestGraph(
     val scope: CoroutineScope,
     settings: AppSettings = AppSettings(),
-    val root: File = Files.createTempDirectory("locus-test").toFile(),
-    dispatcher: CoroutineDispatcher? = null,
+    val root: File = newRoot(),
+    dispatcher: CoroutineDispatcher? = scope.coroutineContext[ContinuationInterceptor] as? TestDispatcher,
     /**
      * A real HTTP engine instead of the scripted one (the benchmark harness, `:bench`, which talks to a
      * real provider and local fixture servers). With it, [http] and [requests] are unused.
      */
     realEngine: (() -> HttpClientEngine)? = null,
 ) {
+    init {
+        if (ownedRoots.remove(root)) scope.coroutineContext[Job]?.invokeOnCompletion { root.deleteRecursively() }
+    }
+
     /** What @IoDispatcher gives in the app. */
     val io: CoroutineDispatcher = dispatcher ?: Dispatchers.IO
 
@@ -368,6 +379,16 @@ class TestGraph(
     }
 
     private companion object {
+        /** Temp directories [newRoot] made that no graph has taken over yet, and that the exit hook must still delete. */
+        val ownedRoots: MutableSet<File> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        val created: MutableSet<File> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        init {
+            Runtime.getRuntime().addShutdownHook(Thread { created.forEach { it.deleteRecursively() } })
+        }
+
+        fun newRoot(): File = Files.createTempDirectory("locus-test").toFile().also { ownedRoots += it; created += it }
+
         /** The runner's stream interval (StreamCoalescer.DEFAULT_INTERVAL_MS). */
         const val PACE_MS = 66L
     }

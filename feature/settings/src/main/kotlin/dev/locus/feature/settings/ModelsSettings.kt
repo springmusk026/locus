@@ -375,17 +375,21 @@ private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>,
                 subtitle = stringResource(R.string.settings_models_backup_position, i + 1, providerName(provider.name)),
                 leading = { ProviderBadge(provider.name, provider.baseUrl, false, size = IconSize.tile, model = model) },
                 trailing = {
-                    if (i > 0) {
-                        androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
-                            androidx.compose.material3.Icon(
-                                LocusIcons.Disclosure,
-                                contentDescription = stringResource(R.string.settings_models_backup_earlier, name),
-                                modifier = Modifier.rotate(DISCLOSURE_UP),
-                            )
+                    // Side by side with no gap: each 48dp button has its own room around the icon, and the
+                    // trailing share at 360dp holds two whole buttons only without the row's spacing.
+                    androidx.compose.foundation.layout.Row {
+                        if (i > 0) {
+                            androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
+                                androidx.compose.material3.Icon(
+                                    LocusIcons.Disclosure,
+                                    contentDescription = stringResource(R.string.settings_models_backup_earlier, name),
+                                    modifier = Modifier.rotate(DISCLOSURE_UP),
+                                )
+                            }
                         }
-                    }
-                    androidx.compose.material3.IconButton(onClick = { onChange(chain - ref) }) {
-                        androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, name))
+                        androidx.compose.material3.IconButton(onClick = { onChange(chain - ref) }) {
+                            androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, name))
+                        }
                     }
                 },
             )

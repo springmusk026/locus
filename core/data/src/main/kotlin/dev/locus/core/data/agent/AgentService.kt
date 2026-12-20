@@ -31,10 +31,12 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.linux.EngineText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -102,6 +104,8 @@ class AgentService : LifecycleService() {
         // The CPU stays awake with the screen off while a run works (docs/design/stay-awake.md). Cancelled with
         // the service, which releases the lock; a process that dies takes its wake locks with it.
         lifecycleScope.launch {
+            // The day's ledger is read from SharedPreferences on first use: read it here, off the main thread (#717).
+            withContext(Dispatchers.IO) { runCatching { wakeBudget.remainingMs() } }
             RunWakeLock(
                 AndroidWakeLock(this@AgentService),
                 budget = wakeBudget,

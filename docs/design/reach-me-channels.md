@@ -6,7 +6,7 @@ Code:
 - `core/agent/.../integrations/ReachMe.kt` (`ReachMe.send`, `notify_me`), `Gotify.kt`, `Matrix.kt`, `Webhook.kt`, `Ntfy.kt`, `Telegram.kt`.
 - `core/data/.../integrations/ReachMeSetup.kt` (check, test, save, remove for Gotify, Matrix and the webhook).
 - `core/ui/.../ReachMeSheet.kt` (and `MatrixSheet.kt`, which it opens for Matrix), shown from Settings → Integrations (`IntegrationsSettings`) and onboarding's Connectors step (`SetupSteps`).
-- Scheduled task results: `core/data/.../tasks/ScheduledRun.kt` calls `TaskRepository.deliver`, which sends through the outbox (`core/data/.../outbox/ReachMeOutbox.kt`, see [Outbox](#outbox)).
+- Scheduled task results: `core/data/.../tasks/ScheduledRun.kt` calls `TaskRepository.deliver`, which sends through the outbox (`core/data/.../outbox/ReachMeOutbox.kt`, see [Outbox](#outbox)). Links in a result follow the run's address rules first, as a notification's do ([taint](taint.md), "Notification links").
 
 Tests: `ReachMeChannelsTest` and `MatrixTest` (core/agent), `ReachMeSetupTest` (core/data), `SettingsViewModelTest` (the Matrix sheet's actions), `TelegramTest`, `CatalogTextTest`, `IntegrationIconsTest`. Renders: `gotify-sheet`, `gotify-sheet-saved`, `gotify-sheet-lan-error`, `gotify-sheet-bad-address`, `webhook-sheet`, `webhook-sheet-saved`, `webhook-sheet-unsigned`, `matrix-sheet`, `matrix-sheet-checking`, `matrix-sheet-saved`, `matrix-sheet-encrypted`, `matrix-sheet-not-joined`.
 

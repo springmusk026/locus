@@ -123,6 +123,22 @@ class AgentPickerTest {
     }
 
     @Test
+    fun `an agent that works without a sign-in comes right after the signed-in ones`() {
+        val tab = agentTab(
+            data.copy(
+                agents = listOf(
+                    AgentRow(spec("codex-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
+                    AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.INSTALLED),
+                    AgentRow(spec("opencode"), AgentPhoneStatus.READY_NO_SIGN_IN),
+                    AgentRow(spec("claude-acp"), AgentPhoneStatus.READY),
+                ),
+            ),
+            "",
+        )
+        assertEquals(listOf("claude-acp", "opencode", "github-copilot-cli", "codex-acp"), tab.ready.map { it.id })
+    }
+
+    @Test
     fun `each row says where its agent can run`() {
         fun access(status: AgentPhoneStatus, machine: AgentMachine? = null, spec: ExternalAgentSpec = spec("codex-acp")) = agentAccess(AgentRow(spec, status), machine)
 

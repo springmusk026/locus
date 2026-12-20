@@ -120,4 +120,21 @@ class AgentsScreenshots : ScreenshotTest() {
     fun installDone() = snap("agents-install-done", heightDp = 1100, variants = two) {
         AgentsScreen(state, AgentInstall("claude-acp", 2, 2, (1..20).joinToString("\n") { "($it/20) Installing package-$it (1.0-r0)" }, AgentInstall.Result.DONE, signedIn = false), null, AgentsActions())
     }
+
+    @Test
+    fun opencodeNoSignIn() = snap("agents-sheet-opencode-free-models", heightDp = 1300, variants = two) {
+        AgentsScreen(
+            state.copy(agents = listOf(AgentRow(spec("opencode"), AgentPhoneStatus.READY_NO_SIGN_IN))),
+            null,
+            null,
+            AgentsActions(),
+            initialSheet = "details:opencode",
+        )
+    }
+
+    @Test
+    fun opencodeInstallDone() = snap("agents-install-done-opencode", heightDp = 1100, variants = two) {
+        val log = "OK: 412 MiB in 96 packages"
+        AgentsScreen(state, AgentInstall("opencode", 2, 2, log, AgentInstall.Result.DONE, signedIn = false), null, AgentsActions())
+    }
 }

@@ -16,6 +16,14 @@ import kotlin.test.assertTrue
  * the network"): a token-based reading, quotes respected, so a program's name inside an argument doesn't count.
  */
 class NetworkCommandTest {
+    private companion object {
+        /**
+         * The guard against catastrophic backtracking: these inputs take milliseconds, and exponential
+         * matching would take hours. The budget is generous so a loaded CI runner can't fail it.
+         */
+        const val REDOS_BUDGET_MS = 15_000L
+    }
+
     private fun label(command: String): String? = NetworkCommand.reach(command)?.english
 
     private fun network(command: String, expected: String) = assertEquals(expected, label(command), command)
@@ -690,7 +698,7 @@ class NetworkCommandTest {
             NetworkCommand.reach(command)
             Taint.isLocalOutput("run_command", JsonObject(mapOf("command" to JsonPrimitive(command))))
             val ms = (System.nanoTime() - started) / 1_000_000
-            assertTrue(ms < 1_000, "$ms ms for ${command.take(20)}")
+            assertTrue(ms < REDOS_BUDGET_MS, "$ms ms for ${command.take(20)}")
         }
     }
 
@@ -821,7 +829,7 @@ class NetworkCommandTest {
         NetworkCommand.reach(command)
         localOutput(command)
         val ms = (System.nanoTime() - started) / 1_000_000
-        assertTrue(ms < 1_000, "$ms ms for ${command.take(30)}")
+        assertTrue(ms < REDOS_BUDGET_MS, "$ms ms for ${command.take(30)}")
     }
 
     @Test

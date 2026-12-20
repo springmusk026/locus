@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -410,13 +411,13 @@ private fun ProgressRing(done: Int, total: Int) {
 /** A to-do's open ring: a little larger than a dot, so it reads as an empty box rather than a state. */
 private val TodoMark = IconSize.dot + Stroke.bold
 
-/** A step's kept reasoning: "Thought for 12s", tap to read it. */
+/** A step's kept reasoning: "Thought for 12s", tap to read it (a 48dp touch row around the label). */
 @Composable
 internal fun ThoughtRow(item: ChatItem.Thought, modifier: Modifier = Modifier) {
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { open = !open }
+            Modifier.minimumInteractiveComponentSize().clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { open = !open }
                 .padding(vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -480,7 +481,7 @@ internal fun LiveThinking(reasoning: () -> String, since: Long, thoughtMs: Long?
     val label = if (thinking) stringResource(R.string.chat_thought_thinking, ((now - since).coerceAtLeast(0) / 1000)) else thoughtLabel(LocalResources.current, thoughtMs ?: 0)
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { userChoice = !open }
+            Modifier.minimumInteractiveComponentSize().clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { userChoice = !open }
                 .padding(vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {

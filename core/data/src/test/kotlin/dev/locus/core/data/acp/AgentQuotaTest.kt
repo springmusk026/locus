@@ -1,11 +1,12 @@
 package dev.locus.core.data.acp
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -258,7 +259,7 @@ class AgentQuotaTest {
         val runs = AtomicInteger()
         val commands = java.util.Collections.synchronizedList(mutableListOf<String>())
         val running = AtomicInteger()
-        var most = 0
+        val most = AtomicInteger()
 
         override suspend fun run(command: String, timeoutMs: Long): QuotaRun {
             commands += command
@@ -269,7 +270,7 @@ class AgentQuotaTest {
         override suspend fun exchange(command: String, input: String, timeoutMs: Long, done: (String) -> Boolean): String {
             commands += command
             exchanges.incrementAndGet()
-            most = maxOf(most, running.incrementAndGet())
+            most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
             delay(20)
             running.decrementAndGet()
             return exchangeOutput
@@ -288,8 +289,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `codex is read at most every 5 minutes unless the user refreshes`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `codex is read at most every 5 minutes unless the user refreshes`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var t = now
         val runner = FakeRunner(codexOutput)
         val quotas = quotas(runner, scope) { t }
@@ -300,7 +301,7 @@ class AgentQuotaTest {
         t += 4 * 60_000
         quotas.refresh(codex)
         quotas.afterTurn(codex)
-        delay(50)
+        advanceUntilIdle() // everything scheduled has run, so "nothing happened" is a fact
         assertEquals(1, runner.exchanges.get())
         quotas.refresh(codex, force = true)
         quotas.settled("codex-acp")
@@ -315,8 +316,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `checks run one at a time, and copilot and kiro wait 15 minutes`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `checks run one at a time, and copilot and kiro wait 15 minutes`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var t = now
         val runner = FakeRunner(codexOutput, QuotaRun(0, kiroText))
         val quotas = quotas(runner, scope) { t }
@@ -324,13 +325,13 @@ class AgentQuotaTest {
         quotas.settled("codex-acp")
         quotas.settled("github-copilot-cli")
         quotas.settled("kiro")
-        assertEquals(1, runner.most)
+        assertEquals(1, runner.most.get())
         assertEquals(2, runner.exchanges.get()) // codex once, copilot once
         assertEquals("Kiro Free", quotas.states.value["kiro"]?.quota?.plan)
         assertEquals(QuotaProblem.FAILED, quotas.states.value["github-copilot-cli"]?.problem) // it answered nothing Locus knows
         t += 14 * 60_000
         quotas.refreshAll(listOf(copilot, kiro))
-        delay(50)
+        advanceUntilIdle() // everything scheduled has run, so "nothing happened" is a fact
         assertEquals(1, runner.runs.get())
         t += 60_000
         quotas.refresh(kiro)
@@ -340,8 +341,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `a failed check keeps the last reading and says why`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `a failed check keeps the last reading and says why`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var t = now
         val runner = FakeRunner(codexOutput)
         val quotas = quotas(runner, scope) { t }
@@ -359,8 +360,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `codex signed out isn't read from its session file, copilot offline isn't signed out`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `codex signed out isn't read from its session file, copilot offline isn't signed out`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val runner = FakeRunner("""{"id":2,"error":{"message":"Not logged in. Run codex login."}}""")
         val quotas = quotas(runner, scope) { now }
         quotas.refresh(codex)
@@ -373,8 +374,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `kiro that times out or prints something new is unavailable, never zero`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `kiro that times out or prints something new is unavailable, never zero`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var t = now
         val runner = FakeRunner(runOutput = QuotaRun(null, ""))
         val quotas = quotas(runner, scope) { t }
@@ -390,8 +391,8 @@ class AgentQuotaTest {
     }
 
     @Test
-    fun `claude's windows come after turns and add up, other agents aren't probed`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `claude's windows come after turns and add up, other agents aren't probed`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var t = now
         val runner = FakeRunner()
         val quotas = quotas(runner, scope) { t }
@@ -408,7 +409,7 @@ class AgentQuotaTest {
         for (id in listOf("claude-acp", "antigravity-acp", "opencode", "custom-1")) {
             quotas.refresh(AgentCatalog.find(id, emptyList()) ?: ExternalAgentSpec.custom(dev.locus.core.model.CustomAgent(id, "X", "x acp")), force = true)
         }
-        delay(50)
+        advanceUntilIdle() // everything scheduled has run, so "nothing happened" is a fact
         assertEquals(0, runner.exchanges.get() + runner.runs.get())
         assertEquals(QuotaSupport.TERMINAL, AgentQuotas.support("antigravity-acp"))
         scope.cancel()

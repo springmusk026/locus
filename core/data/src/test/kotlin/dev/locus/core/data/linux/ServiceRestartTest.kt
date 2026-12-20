@@ -11,6 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -119,14 +121,28 @@ class ServiceRestartTest {
         val after = LinuxEnvironment(graph.context).also { started += it }
         assertEquals(LinuxStatus.NotInstalled, after.status.value)
         val visible = MutableStateFlow(false)
-        LinuxAutostart(after, scope) { visible }.start()
+        // Autostart runs on a test dispatcher: after runCurrent() it has done everything it can, so the
+        // "not yet" checks below are about what it decided, not about how long we waited.
+        val scheduler = TestCoroutineScheduler()
+        val autostartScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
+        try {
+            LinuxAutostart(after, autostartScope) { visible }.start()
 
-        kotlinx.coroutines.delay(300)
-        assertFalse(after.status("web").running, "not while Locus is in the background")
-        visible.value = true
-        kotlinx.coroutines.delay(300)
-        assertFalse(after.status("web").running, "not before Linux is ready")
-        after.runOnHost(LinuxEnvironment.CommandHost { command, _ -> ProcessBuilder("/bin/sh", "-c", command) })
-        withTimeout(10_000) { while (!after.status("web").running) kotlinx.coroutines.delay(50) }
+            scheduler.runCurrent()
+            assertFalse(after.status("web").running, "not while Locus is in the background")
+            visible.value = true
+            scheduler.runCurrent()
+            assertFalse(after.status("web").running, "not before Linux is ready")
+            after.runOnHost(LinuxEnvironment.CommandHost { command, _ -> ProcessBuilder("/bin/sh", "-c", command) })
+            // Starting the service may hop to a real thread and back; keep the dispatcher turning until it's up.
+            withTimeout(10_000) {
+                while (!after.status("web").running) {
+                    scheduler.runCurrent()
+                    kotlinx.coroutines.delay(50)
+                }
+            }
+        } finally {
+            autostartScope.cancel()
+        }
     }
 }

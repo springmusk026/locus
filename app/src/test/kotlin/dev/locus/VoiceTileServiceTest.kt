@@ -2,8 +2,11 @@ package dev.locus
 
 import android.Manifest
 import android.app.Application
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
 import androidx.navigation3.runtime.NavKey
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Test
@@ -12,6 +15,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,8 +30,26 @@ import kotlin.test.assertTrue
  * gate (VoiceTileLockTest); the tile never goes around it.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class, shadows = [AskTileServiceTest.CollapsingTileShadow::class])
+@Config(sdk = [36], application = Application::class, shadows = [VoiceTileServiceTest.RecordingTileShadow::class])
 class VoiceTileServiceTest {
+    /**
+     * [AskTileServiceTest.CollapsingTileShadow] that also notes each TileService.requestListeningState call,
+     * which Robolectric's shadow ignores (the real one reaches System UI through a binder).
+     */
+    @Implements(TileService::class)
+    class RecordingTileShadow : AskTileServiceTest.CollapsingTileShadow() {
+        companion object {
+            val requested = java.util.concurrent.CopyOnWriteArrayList<ComponentName>()
+
+            @JvmStatic
+            @Implementation
+            @Suppress("UnusedParameter") // the signature Robolectric matches
+            fun requestListeningState(context: Context, component: ComponentName) {
+                requested += component
+            }
+        }
+    }
+
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     private fun tile(): Pair<VoiceTileService, AskTileServiceTest.CollapsingTileShadow> {
@@ -103,7 +126,9 @@ class VoiceTileServiceTest {
     }
 
     @Test
-    fun `refreshing the tile from Locus doesn't throw when it isn't added`() {
+    fun `refreshing the tile from Locus asks Android to start listening for this tile`() {
+        RecordingTileShadow.requested.clear()
         VoiceTile.refresh(app)
+        assertEquals(listOf(ComponentName(app, VoiceTileService::class.java)), RecordingTileShadow.requested)
     }
 }

@@ -374,4 +374,12 @@ class RemoteExecutionTest {
         assertTrue("control characters" in e.message.orEmpty(), e.message)
         assertFalse(marker.exists())
     }
+
+    @Test
+    fun `the script changes folder after -- so a folder starting with a dash isn't read as an option (#698)`() {
+        val script = RemoteExecution.script(folder = "-rf", alias = "build", cwd = "/workspace", command = "ls")
+        assertTrue("\ncd -- '-rf' || " in script, script)
+        val home = RemoteExecution.script(folder = "~/-x", alias = "build", cwd = "/workspace", command = "ls")
+        assertTrue("\ncd -- \"\$HOME\"" in home, home)
+    }
 }

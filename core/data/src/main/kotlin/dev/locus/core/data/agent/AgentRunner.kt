@@ -287,7 +287,7 @@ class AgentRunner @Inject constructor(
     private val lastFailures = ConcurrentHashMap<String, dev.locus.core.agent.RunFailure>()
 
     /** The failure to show for [outcome], counted against the chat's last one; null when it wasn't a model failure. */
-    private suspend fun runFailure(conversationId: String, outcome: Outcome.Failed, provider: dev.locus.core.model.ProviderConfig): dev.locus.core.agent.RunFailure? {
+    internal suspend fun runFailure(conversationId: String, outcome: Outcome.Failed, provider: dev.locus.core.model.ProviderConfig): dev.locus.core.agent.RunFailure? {
         val error = outcome.error ?: return null
         val served = outcome.providerId?.let { settings.current().provider(it) } ?: provider
         val history = conversations.history(conversationId)
@@ -302,8 +302,8 @@ class AgentRunner @Inject constructor(
             // Scrubbed again with the vault's values: the sheet shows it and Copy puts it on the clipboard.
             rawBody = error.rawBody?.let { access.scrubForDisplay(it) },
             contextTokens = history.lastOrNull { it.usage != null }?.usage?.context,
-            // The window of the model that ran, by the rule compaction and the meter use (#671).
-            contextWindow = directory.platformWindow(provider, settings.current()) ?: provider.contextWindow,
+            // The window of the model that ran (a backup after a fallback), by the rule compaction and the meter use (#671).
+            contextWindow = directory.platformWindow(served.copy(model = outcome.model ?: served.model), settings.current()) ?: served.contextWindow,
             overflow = outcome.overflow,
         )
         lastFailures[conversationId] = failure
@@ -1870,6 +1870,22 @@ class AgentRunner @Inject constructor(
         if (recovery.unfinished && !waiting) {
             update(conversationId) { it.copy(interrupted = true).withNotice(RunNote.ClosedMidTask) }
         }
+    }
+
+    /**
+     * [text] as a background run of [conversationId] may send it to the user's reach-me channels (its final answer):
+     * once the chat has read outside content or private data, each link the address rules would hold back is
+     * replaced with a plain "[link removed]" ([dev.locus.core.agent.Taint.withoutHeldLinks]), as notify_me's would be
+     * in that run, since nobody is there to approve it. The chat's own reply is left as it is.
+     */
+    suspend fun forChannels(conversationId: String, text: String): String {
+        val history = conversations.history(conversationId)
+        val sources = dev.locus.core.agent.Taint.sourcesIn(history)
+        val privateReads = dev.locus.core.agent.Taint.privateReadsIn(history)
+        if (sources.isEmpty() && privateReads.isEmpty()) return text
+        val trusted = dev.locus.core.agent.Taint.hostsIn(dev.locus.core.agent.trustedUserMessages(history, limit = Int.MAX_VALUE)) +
+            tools.userHosts(settings.current()) + tools.addressBarHosts(conversationId)
+        return dev.locus.core.agent.Taint.withoutHeldLinks(text, sources, privateReads, trusted)
     }
 
     /**

@@ -67,6 +67,12 @@ enum class AgentPhoneStatus {
     /** Signed in (its sign-in file is there), or its last start opened a session. */
     READY,
 
+    /**
+     * Installed and not signed in, and it needs no sign-in ([ExternalAgentSpec.signInOptional]): it works on its own
+     * free models. Ready to start; not signed in (no Sign out).
+     */
+    READY_NO_SIGN_IN,
+
     /** A chat with it is connected now. */
     RUNNING,
 }
@@ -363,7 +369,10 @@ class ExternalAgents @Inject constructor(
         specs.map { spec ->
             async {
                 val answer = signIns.signedIn(spec)
-                if (answer != null) outcomes.update { o -> fresh(o, mapOf(spec.id to answer)) }
+                // An agent that needs no sign-in, found not signed in, keeps a chat's "sign in" (its free models ran out): the check
+                // says nothing new about that.
+                val keep = spec.signInOptional && answer == false && outcomes.value[spec.id] == AgentPhoneStatus.NEEDS_SIGN_IN
+                if (answer != null && !keep) outcomes.update { o -> fresh(o, mapOf(spec.id to answer)) }
                 signedIn.update { it + (spec.id to answer) }
                 checking.update { it - spec.id }
                 spec.id to answer
@@ -921,9 +930,22 @@ class ExternalAgents @Inject constructor(
             spec.binary !in installed -> AgentPhoneStatus.NOT_INSTALLED
             // Being checked with nothing known yet: not Installed, which would then jump to Ready or Needs sign-in.
             checking && signedIn == null && outcome == null -> AgentPhoneStatus.CHECKING_SIGN_IN
+            else -> known(spec, signedIn, outcome)
+        }
+
+        /** An installed agent from its sign-in check and what its last chat saw. */
+        private fun known(spec: ExternalAgentSpec, signedIn: Boolean?, outcome: AgentPhoneStatus?): AgentPhoneStatus = when {
             // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
-            signedIn == false -> AgentPhoneStatus.NEEDS_SIGN_IN
+            signedIn == false -> notSignedIn(spec, outcome)
+            // One that needs no sign-in is Ready (signed in) only when its check says so: a chat that opened says nothing about it.
+            spec.signInOptional && signedIn != true && outcome == AgentPhoneStatus.READY -> AgentPhoneStatus.READY_NO_SIGN_IN
             else -> outcome ?: if (signedIn == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED
+        }
+
+        /** An installed agent Locus's check found not signed in: one that needs no sign-in is ready, unless a chat really asked for one. */
+        private fun notSignedIn(spec: ExternalAgentSpec, outcome: AgentPhoneStatus?): AgentPhoneStatus = when {
+            !spec.signInOptional || outcome == AgentPhoneStatus.NEEDS_SIGN_IN -> AgentPhoneStatus.NEEDS_SIGN_IN
+            else -> AgentPhoneStatus.READY_NO_SIGN_IN
         }
     }
 }

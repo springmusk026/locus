@@ -2169,6 +2169,7 @@
     <string name="agents_status_installed">Instalado</string>
     <string name="agents_status_needs_sign_in">Falta iniciar sesión</string>
     <string name="agents_status_ready">Listo</string>
+    <string name="agents_status_ready_free">Listo · modelos gratuitos</string>
     <string name="agents_status_running">En marcha</string>
     <string name="agents_where_phone_or_computer">En este teléfono o en un ordenador vinculado</string>
     <string name="agents_where_computer_only">En un ordenador vinculado por SSH</string>
@@ -2197,6 +2198,9 @@
     <string name="agents_sign_in">Iniciar sesión</string>
     <string name="agents_sign_in_body">Inicia sesión con el acceso propio de %1$s, en el terminal de Locus. Locus nunca ve tu cuenta ni su token.</string>
     <string name="agents_sign_in_terminal">Iniciar sesión en el terminal</string>
+    <string name="agents_sign_in_optional">Iniciar sesión (opcional)</string>
+    <string name="agents_sign_in_optional_body">%1$s funciona sin iniciar sesión, con sus modelos gratuitos. Inicia sesión en un proveedor para usar tu propia cuenta o clave de API.</string>
+    <string name="agents_sign_in_provider">Iniciar sesión en un proveedor</string>
     <string name="agents_sign_in_in_chat">%1$s ofrece sus opciones de inicio de sesión en el chat cuando las necesita.</string>
     <string name="agents_on_computer">En un ordenador</string>
     <string name="agents_computer_body">Instálalo en el ordenador al que está vinculado el proyecto:</string>
@@ -2380,6 +2384,7 @@
     <string name="external_connecting_sign_in">Iniciando sesión en %1$s…</string>
     <string name="external_sign_in_missing">%1$s aún no tiene la sesión iniciada en este teléfono.</string>
     <string name="external_sign_in_timed_out">%1$s no abrió una sesión: está esperando un inicio de sesión.</string>
+    <string name="external_sign_in_no_free_models">%1$s no tiene ahora mismo ningún modelo gratuito que pueda usar. Inicia sesión en un proveedor para continuar.</string>
     <string name="external_sign_in_then_sends">Tu mensaje se envía en cuanto inicies sesión.</string>
     <string name="external_sign_in_how">Cómo iniciar sesión</string>
     <string name="external_try_anyway">Intentar igualmente</string>

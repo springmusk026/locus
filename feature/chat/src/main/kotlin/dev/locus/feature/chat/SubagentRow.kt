@@ -57,6 +57,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProviderBadge
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.SupportingText
@@ -127,7 +128,10 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
         TextButton(onClick = { steering = true }) { Text(stringResource(R.string.chat_helper_steer)) }
         TextButton(onClick = { runner.stop(helper.agentId) }) { Text(stringResource(R.string.chat_helper_stop)) }
     }
-    Column(Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable { open = true }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.Center,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProviderBadge(helper.providerName, helper.providerBaseUrl, onDevice = false, size = IconSize.large, model = helper.model)
             Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
@@ -208,7 +212,11 @@ internal fun partialNote(stop: HelperStop?): UiText = UiText.Res(
 @Composable
 private fun RefusedSpawn(item: ChatItem.ToolCall) {
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    // A touch target tall, as the steps around it ([ToolStepRow]).
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable { expanded = !expanded }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.Center,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (accent, icon) = accentFor(item.name)
             AccentTile(accent, icon, size = IconSize.large)
@@ -345,9 +353,11 @@ private fun TranscriptCall(entry: Entry.Call) {
     var expanded by rememberSaveable(entry.key) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
+            .heightIn(min = Sizes.touchTarget)
             .background(Locus.colors.card, MaterialTheme.shapes.medium)
             .clickable { expanded = !expanded }
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (accent, icon) = accentFor(entry.name)
