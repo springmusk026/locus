@@ -832,8 +832,12 @@
     <string name="ui_agent_error_mcp_expired">El inicio de sesión caducó. Vuelve a iniciar sesión en Biblioteca → Conectores.</string>
     <string name="ui_agent_error_mcp_no_access_token">El servidor no devolvió ningún token de acceso.</string>
     <string name="ui_agent_error_mcp_registration_failed">Falló el registro del cliente (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_registration_redirected">El servidor de inicio de sesión redirigió el registro del cliente (%1$s).</string>
+    <string name="ui_agent_error_mcp_registration_not_json">La respuesta del servidor de inicio de sesión al registro del cliente no era JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_token_request_failed">Falló la solicitud de token (%1$s): %2$s</string>
     <string name="ui_agent_error_mcp_token_refresh_failed">Falló la renovación del token (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_token_redirected">El servidor de inicio de sesión redirigió la solicitud de token (%1$s). Locus no la sigue, así que no se envió nada más.</string>
+    <string name="ui_agent_error_mcp_token_not_json">La respuesta del servidor de inicio de sesión a la solicitud de token no era JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_unreachable">No se pudo contactar con %1$s: %2$s</string>
     <string name="ui_agent_error_mcp_no_sign_in">Este servidor no pide iniciar sesión.</string>
     <string name="ui_agent_error_mcp_port_busy">Otro inicio de sesión está usando el puerto %1$d. Ciérralo e inténtalo de nuevo.</string>

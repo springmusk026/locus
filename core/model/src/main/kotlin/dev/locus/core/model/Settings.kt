@@ -343,6 +343,15 @@ data class SshHost(
     val fingerprint: String = "",
 ) {
     val authMethod: SshAuth get() = SshAuth.of(auth)
+
+    companion object {
+        /**
+         * Whether a machine of [hosts] other than [id] is already called [alias], ignoring case and spaces around it:
+         * the tools pick a machine by its alias, so two that differ only in case would be confused.
+         */
+        fun aliasTaken(hosts: List<SshHost>, alias: String, id: String): Boolean =
+            hosts.any { it.id != id && it.alias.trim().equals(alias.trim(), ignoreCase = true) }
+    }
 }
 
 /** How Locus logs in to an [SshHost]. */

@@ -4,6 +4,7 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetReached
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.AskLock
 import dev.locus.core.linux.EngineText
 
 /** What the status line says first, before any helpers; worded in the app's language by [AgentStatus.text]. */
@@ -172,6 +173,13 @@ internal fun approvalTitle(request: ApprovalRequest, label: (ApprovalRequest) ->
  * [lockedChats] are the locked chats' ids, whose waiting requests aren't described. Pure, so the chip
  * and text rules are unit-tested.
  */
+/**
+ * [agentStatus] under [lock], as the status notification shows it: until the lock's settings are read
+ * ([AskLock.known] false), every chat counts as locked, so nothing names a chat's step or request early.
+ */
+internal fun agentStatus(states: Map<String, RunState>, questions: List<UserQuestion>, lock: AskLock): AgentStatus =
+    agentStatus(states, questions, if (lock.known) lock.settings.lockedChats else states.keys + questions.map { it.chatId })
+
 internal fun agentStatus(states: Map<String, RunState>, questions: List<UserQuestion>, lockedChats: Set<String> = emptySet()): AgentStatus {
     val userChats = states.filterValues { !it.scheduled }
     val running = userChats.values.firstOrNull { it.running }

@@ -832,8 +832,12 @@
     <string name="ui_agent_error_mcp_expired">O login expirou. Entre de novo em Biblioteca → Conectores.</string>
     <string name="ui_agent_error_mcp_no_access_token">O servidor não retornou nenhum token de acesso.</string>
     <string name="ui_agent_error_mcp_registration_failed">O registro do cliente falhou (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_registration_redirected">O servidor de login redirecionou o registro do cliente (%1$s).</string>
+    <string name="ui_agent_error_mcp_registration_not_json">A resposta do servidor de login ao registro do cliente não era JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_token_request_failed">A solicitação de token falhou (%1$s): %2$s</string>
     <string name="ui_agent_error_mcp_token_refresh_failed">A renovação do token falhou (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_token_redirected">O servidor de login redirecionou a solicitação de token (%1$s). O Locus não segue o redirecionamento, então nada foi enviado adiante.</string>
+    <string name="ui_agent_error_mcp_token_not_json">A resposta do servidor de login à solicitação de token não era JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_unreachable">Não foi possível acessar %1$s: %2$s</string>
     <string name="ui_agent_error_mcp_no_sign_in">Este servidor não pede login.</string>
     <string name="ui_agent_error_mcp_port_busy">Outro login está usando a porta %1$d. Feche-o e tente de novo.</string>

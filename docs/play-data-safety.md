@@ -31,7 +31,7 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 | Messages → Emails | `email_list` and `email_read` results (subject, sender, recipients, body) | `core/agent/.../integrations/Email.kt` |
 | Photos and videos → Photos | Photos attached to a message, and photos picked with `photos_pick` | `core/data` `AndroidPhone.pickPhotos`, attachments |
 | Files and docs → Files and docs | Files attached to a message, and files the agent reads in the workspace | attachments, `FileReads` |
-| Calendar → Calendar events | `calendar_read` results (title, time, location, notes, attendees), after READ_CALENDAR, which Locus asks for behind its own disclosure sheet ("Let Locus read your calendar?") | `DeviceIntegrations.CALENDAR_READ`, `AndroidPhone.calendar` |
+| Calendar → Calendar events | `calendar_read` results (title, time, location, notes, attendees), after READ_CALENDAR, which Locus asks for behind its own disclosure sheet ("Let Locus read your calendar?"); and a calendar-triggered task's event (title, location, description) | `DeviceIntegrations.CALENDAR_READ`, `AndroidPhone.calendar`, `EventSources` (core/data tasks/triggers) |
 | Web browsing → Web browsing history | Pages the agent reads: `fetch_url`, `web_read`, the agent browser | `WebTools`, `browser_*` |
 | App activity → Other user-generated content | Memory notes, skills and saved prompts when the agent loads them into a chat | `memory_*`, `skill_use` |
 | Contacts → Contacts | A contact the user picks with `contacts_pick` (name, phone, email) | `AndroidPhone.pickContact` |

@@ -193,6 +193,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     ROW_TITLE("Title"),
     ROW_NOTES("Notes"),
     ROW_REMINDER("Reminder"),
+    ROW_MACHINE("Machine"),
     ROW_VALUE_NO_TITLE("(no title)"),
     ROW_VALUE_CLEARED("(cleared)"),
     ROW_VALUE_EVENT("%1\$s · %2\$s"),

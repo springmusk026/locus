@@ -805,6 +805,7 @@
     <string name="designsystem_approval_row_title">标题</string>
     <string name="designsystem_approval_row_notes">备注</string>
     <string name="designsystem_approval_row_reminder">提醒</string>
+    <string name="designsystem_approval_row_machine">机器</string>
     <string name="designsystem_approval_row_value_no_title">（无标题）</string>
     <string name="designsystem_approval_row_value_cleared">（已清空）</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>

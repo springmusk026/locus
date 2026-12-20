@@ -250,6 +250,15 @@ class TaintTest {
     }
 
     @Test
+    fun `forgetting memory asks once tainted, as saving does`() = runTest {
+        val forget = Fake("memory_forget", ToolRisk.WRITE, observation = false)
+        val gate = Gate(answer = false)
+        val store = run(listOf(calls("web_read" to "{}"), calls("memory_forget" to "{}")), listOf(Fake("web_read", ToolRisk.READ, true), forget), gate)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("memory_forget"))
+        assertEquals(0, forget.runs)
+    }
+
+    @Test
     fun `taint carries over from earlier turns of the chat`() = runTest {
         val earlier = listOf(
             user("check mail"),

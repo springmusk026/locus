@@ -106,7 +106,8 @@ object BackupArchive {
         }
         add(DATABASE, listOf(Item(DATABASE_ENTRY, sources.databaseSnapshot, sources.databaseSnapshot.length())))
         sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
-        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME))
+        // Without the vault, keys in connector addresses stay out too (ConnectorAddresses).
+        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME).let { items -> if (sources.vault == null) items.map(ConnectorAddresses::withoutKeys) else items })
         sources.workspace?.let { add(WORKSPACE, tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
