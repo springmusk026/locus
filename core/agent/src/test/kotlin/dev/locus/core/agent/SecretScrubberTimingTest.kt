@@ -20,7 +20,7 @@ class SecretScrubberTimingTest {
 
     /** The worst case of each pattern, old and new: runs with no end, names repeated, starts repeated. */
     private val adversarial = mapOf(
-        "plain prose (the floor)" to repeatTo("The quick brown fox jumps over the lazy dog. "),
+        FLOOR to repeatTo("The quick brown fox jumps over the lazy dog. "),
         "JWT start without dots" to repeatTo("eyJaaaaaaaa-"),
         "BEGIN without END" to repeatTo("-----BEGIN PRIVATE KEY-----\n"),
         "BEGIN alone" to repeatTo("-----BEGIN "),
@@ -53,14 +53,18 @@ class SecretScrubberTimingTest {
                 SiteSafety.tokenAt(text.take(WARM_UP))
             }
         }
-        val report = StringBuilder()
+        // Shared CI runners are several times slower than a laptop: each input is held to a multiple of plain prose's
+        // time on the same machine, never less than LIMIT_MS. The quadratic inputs took 50x the floor and more (#685).
+        val floor = millis { scrubber.scrub(adversarial.getValue(FLOOR)) }.coerceAtLeast(1)
+        val limit = maxOf(LIMIT_MS, floor * FLOOR_FACTOR)
+        val report = StringBuilder("limit $limit ms (plain prose $floor ms)\n")
         val slow = mutableListOf<String>()
         for ((name, text) in adversarial) {
             // A pattern that recurses per repetition overflows the stack instead of finishing: reported, not thrown.
             val times = runCatching { millis { scrubber.scrub(text) } to maxOf(millis { SiteSafety.tokenAt(text) }, millis { audit.text(text) }) }
             val (scrub, site) = times.getOrDefault(Long.MAX_VALUE to Long.MAX_VALUE)
             report.append(times.fold({ "$name: scrub $scrub ms, deploy guard / Activity log $site ms\n" }, { "$name: ${it::class.simpleName}\n" }))
-            if (scrub >= LIMIT_MS || site >= LIMIT_MS) slow += name
+            if (scrub >= limit || site >= limit) slow += name
         }
         // Every time is reported before any is checked, so a slow run shows them all.
         println("SecretScrubber timings (200 KB each):\n$report")
@@ -123,6 +127,8 @@ class SecretScrubberTimingTest {
         const val SIZE = 200_000
         const val WARM_UP = 20_000
         const val LIMIT_MS = 500L
+        const val FLOOR_FACTOR = 10L
+        const val FLOOR = "plain prose (the floor)"
         const val SMALL_STACK = 256L * 1024
     }
 }
