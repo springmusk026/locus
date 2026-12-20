@@ -11,6 +11,7 @@ import androidx.core.os.BundleCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation3.runtime.NavKey
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.shortcuts.ChatShortcuts
 import dev.locus.core.testing.MainDispatcherRule
@@ -103,7 +104,9 @@ class IntentsOpenOnceTest {
         backStack: MutableList<NavKey>,
         share: ShareViewModel,
         onScreen: suspend (() -> Unit) -> Unit = { it() },
-    ) = launch { pending.handleEach { AppIntents.handle(it, backStack, context, share, key = pending.keyOf(it), onScreen = onScreen) {} } }
+    ) = launch {
+        pending.handleEach { AppIntents.handle(it, backStack, context, share, key = pending.keyOf(it), onScreen = onScreen, letOthersGo = ::letOthersGo) {} }
+    }
 
     @Test
     fun `a share whose files are still being copied when the screen rotates opens on the new screen, once`() = withProcesses { newProcess ->
@@ -314,9 +317,110 @@ class IntentsOpenOnceTest {
         results.imported(key, photos[0], "inbox/IMG_1.jpg")
         results.opened(key, "chat", "a draft ".repeat(10_000))
         java.io.File(context.noBackupFilesDir, "intent-results/$key").appendBytes(byteArrayOf(1, 0, 0))
-        assertEquals(IntentResults.Record(mapOf(photos[0].toString() to "inbox/IMG_1.jpg"), IntentResults.Opened("chat", "a draft ".repeat(10_000))), results.read(key))
+        assertEquals(IntentResults.Record(mapOf(photos[0].toString() to "inbox/IMG_1.jpg"), IntentResults.Opened("chat", "a draft ".repeat(10_000), replayed = true)), results.read(key))
         // Only keys Locus gives name a file.
         results.opened("../../databases/locus.db", "chat", null)
         assertEquals(IntentResults.Record(), results.read("../../databases/locus.db"))
+    }
+
+    @Test
+    fun `a share whose files are still being copied holds up no later notification tap or new chat`() = withProcesses { newProcess ->
+        val share = newProcess()
+        val slow = CompletableDeferred<Unit>()
+        // A provider whose read doesn't return yet.
+        share.importFile = { uri -> slow.await(); "inbox/${uri.lastPathSegment}" }
+        val state = SavedStateHandle()
+        val pending = PendingIntents(state, results = results)
+        val backStack = stack(ConversationsRoute)
+        val job = collect(pending, backStack, share)
+        pending.offer(sharePhotos())
+        runCurrent()
+        pending.offer(OpenChatLink.attach(context, Intent(Intent.ACTION_MAIN), "a"))
+        pending.offer(Intent(LaunchActions.NEW_CHAT))
+        runCurrent()
+
+        val newChat = graph.conversations.all.first().single().id
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), ChatRoute(newChat)), backStack.toList())
+        assertEquals(listOf(Intent.ACTION_SEND_MULTIPLE), saved(state).map { it.action }, "only the share still waits")
+
+        slow.complete(Unit)
+        runCurrent()
+        val shared = graph.conversations.all.first().map { it.id }.single { it != newChat }
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), ChatRoute(newChat), ChatRoute(shared, draft)), backStack.toList())
+        assertTrue(saved(state).isEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun `a share held up by its files and then rotated still opens once, after the intents behind it`() = withProcesses { newProcess ->
+        val share = newProcess()
+        val slow = CompletableDeferred<Unit>()
+        val copied = mutableListOf<Uri>()
+        share.importFile = { uri -> copied += uri; slow.await(); "inbox/${uri.lastPathSegment}" }
+        val state = SavedStateHandle()
+        val pending = PendingIntents(state, results = results)
+        pending.offer(sharePhotos())
+        pending.offer(Intent(LaunchActions.WORKSPACE))
+        val first = collect(pending, stack(ConversationsRoute), share)
+        runCurrent()
+        first.cancel()
+
+        val after = stack(ConversationsRoute)
+        val job = collect(pending, after, share)
+        runCurrent()
+        slow.complete(Unit)
+        runCurrent()
+        val id = graph.conversations.all.first().single().id
+        assertEquals(listOf(ConversationsRoute, ChatRoute(id, draft)), after.toList(), "the workspace opened on the screen before")
+        assertEquals(photos, copied, "each file copied once")
+        assertTrue(saved(state).isEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun `a Direct Share of the same text into the chat on top opens it again, a replay doesn't`() = withProcesses { newProcess ->
+        val share = newProcess()
+        val target = graph.conversations.create(null).id
+        val intoChat = { Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "for this chat")
+            .putExtra(androidx.core.content.pm.ShortcutManagerCompat.EXTRA_SHORTCUT_ID, dev.locus.core.data.shortcuts.ChatShortcutPlan.idOf(target)) }
+        val state = SavedStateHandle()
+        val pending = PendingIntents(state, results = results)
+        val backStack = stack(ConversationsRoute, ChatRoute(target, "for this chat"))
+        val job = collect(pending, backStack, share)
+        pending.offer(intoChat())
+        val savedAtStop = afterProcessDeath(state)
+        runCurrent()
+        job.cancel()
+        // A first open always opens, even when the same draft is on top: the user shared again.
+        assertEquals(listOf(ConversationsRoute, ChatRoute(target, "for this chat"), ChatRoute(target, "for this chat")), backStack.toList())
+
+        // The saved state from before it opened, replayed onto the restored screen where it's on top: nothing more.
+        val restored = stack(*backStack.toTypedArray())
+        val again = collect(PendingIntents(savedAtStop, results = results), restored, share)
+        runCurrent()
+        assertEquals(backStack.toList(), restored.toList())
+        again.cancel()
+    }
+
+    @Test
+    fun `a notification tap handled while Locus is stopped opens its chat on the screen shown once it's back`() = withProcesses { newProcess ->
+        val share = newProcess()
+        val state = SavedStateHandle()
+        val pending = PendingIntents(state, results = results)
+        pending.offer(OpenChatLink.attach(context, Intent(Intent.ACTION_MAIN), "a"))
+        val started = MutableStateFlow(false)
+        val before = stack(ConversationsRoute)
+        val first = collect(pending, before, share) { open -> started.first { it }; open() }
+        runCurrent()
+        assertEquals(listOf<NavKey>(ConversationsRoute), before.toList())
+        assertEquals(1, saved(state).size, "not dropped before its chat opened")
+        first.cancel()
+
+        val after = stack(ConversationsRoute)
+        val job = collect(pending, after, share)
+        runCurrent()
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), after.toList())
+        assertTrue(saved(state).isEmpty())
+        job.cancel()
     }
 }

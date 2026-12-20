@@ -11,8 +11,10 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.agent.OpenChatLink
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -58,16 +60,43 @@ internal class PendingIntents(
     /** [intent]'s key while it waits: the same after a rotation and after the process died. */
     fun keyOf(intent: Intent): String? = keys[intent]
 
+    /** What [handleEach] gives each intent's handling. */
+    fun interface Turn {
+        /**
+         * The intents after this one may start: this one now only waits for its own work (a share's files, its new
+         * chat), which mustn't hold up a notification tap or a shortcut behind it (#715). Until then, or until it
+         * returns, they wait, so those that don't wait for anything are handled in the order they came.
+         */
+        fun letOthersGo()
+    }
+
     /**
-     * Hands each waiting intent to [handle], oldest first, as they come, until cancelled. One is dropped only once
-     * [handle] has returned, that is once what it opens is on screen: cancelled while it waits for setup, for its
-     * files to be copied or for its chat (the activity went), it stays for the next collector.
+     * Hands each waiting intent to [handle], oldest first, as they come, until cancelled; each in a coroutine of its
+     * own, started once [handle] of the one before let it go ([Turn.letOthersGo]) or returned. One is dropped only once
+     * its [handle] has returned, that is once what it opens is on screen: cancelled while it waits for setup, for its
+     * files to be copied or for its chat (the activity went), it stays for the next collector, which starts it again.
      */
-    suspend fun handleEach(handle: suspend (Intent) -> Unit) {
-        // A state flow gives the latest list once handle returns, so the intent just dropped never comes twice.
-        waiting.mapNotNull { it.firstOrNull() }.collect { intent ->
-            handle(intent)
-            keep(waiting.value.filterNot { it === intent })
+    suspend fun handleEach(handle: suspend Turn.(Intent) -> Unit): Nothing = coroutineScope {
+        // Each intent once per collector: the state flow gives the whole list again whenever one is added or dropped.
+        val started = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Intent, Boolean>())
+        var turn: Job = Job().apply { complete() }
+        waiting.collect { intents ->
+            started.retainAll { s -> intents.any { it === s } }
+            intents.filter { it !in started }.forEach { intent ->
+                started += intent
+                val before = turn
+                val mine = Job()
+                turn = mine
+                launch {
+                    try {
+                        before.join()
+                        Turn { mine.complete() }.handle(intent)
+                        keep(waiting.value.filterNot { it === intent })
+                    } finally {
+                        mine.complete()
+                    }
+                }
+            }
         }
     }
 

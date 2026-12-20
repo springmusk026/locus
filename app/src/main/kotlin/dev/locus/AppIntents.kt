@@ -32,7 +32,8 @@ internal object AppIntents {
      * home and its chat show side by side now. [key] is the intent's while it waits ([PendingIntents.keyOf]), so the
      * chat it opens is the same one however often it's handled. [onScreen] runs a chat's opening once [backStack] is
      * still the screen's: MainActivity waits until it's started, since after onStop the back stack is saved and a
-     * rotation throws this one away.
+     * rotation throws this one away. [letOthersGo] is called once only the intent's own work is left to wait for
+     * ([PendingIntents.Turn]).
      */
     suspend fun handle(
         intent: Intent,
@@ -42,6 +43,7 @@ internal object AppIntents {
         twoPane: () -> Boolean = { false },
         key: String? = null,
         onScreen: suspend (open: () -> Unit) -> Unit = { it() },
+        letOthersGo: () -> Unit = {},
         focusAsk: () -> Unit,
     ) {
         if (fromHistory(intent)) {
@@ -53,10 +55,15 @@ internal object AppIntents {
         snapshotFlow { OnboardingRoute in backStack }.first { !it }
         // A notification opens its chat, unless that chat is already on screen. Only Locus's own
         // notifications carry the token; another app's intent asking for a chat is ignored.
-        OpenChatLink.chatId(context, intent)?.let { id -> AppNavigation.openChat(backStack, id) }
+        OpenChatLink.chatId(context, intent)?.let { id -> onScreen { AppNavigation.openChat(backStack, id) } }
         OpenChatLink.clear(intent)
-        // Not when it's on top already: a replay of a saved state written just after the chat opened.
-        share.handle(intent, key)?.let { (id, draft) -> onScreen { AppNavigation.openOnce(backStack, ChatRoute(id, draft)) } }
+        // From here on only this intent's own work (files, a new chat) is waited for.
+        letOthersGo()
+        share.handle(intent, key)?.let { opened ->
+            val route = ChatRoute(opened.chatId, opened.draft)
+            // A replay of a chat that opened before isn't opened again when it's on top; a share of the same draft again is.
+            onScreen { if (opened.replayed) AppNavigation.openOnce(backStack, route) else backStack.add(route) }
+        }
         LaunchActions.resolve(intent.action)?.let { action ->
             share.reportShortcutUsed(action)
             AppNavigation.launch(backStack, action, newChat = { share.newChat(key) }, focusAsk = focusAsk, twoPane = twoPane(), onScreen = onScreen)
@@ -66,7 +73,8 @@ internal object AppIntents {
 }
 
 /**
- * Hands each waiting intent to [AppIntents.handle] on [backStack], in turn. One waiting for setup, or for its chat (a
+ * Hands each waiting intent to [AppIntents.handle] on [backStack], in turn; one waiting for its files or its new chat
+ * holds up none after it. One waiting for setup, or for its chat (a
  * share's files being copied), stays in [pending] when this effect goes with the activity, and runs again on the new
  * back stack. A chat opens only while the activity is started: after onStop the back stack is saved, and what's added
  * to it then is lost with a rotation (#715).
@@ -79,7 +87,7 @@ internal fun HandleIntents(pending: PendingIntents, backStack: NavBackStack<NavK
         pending.handleEach { intent ->
             AppIntents.handle(
                 intent, backStack, context, share, twoPane = twoPane, key = pending.keyOf(intent),
-                onScreen = { open -> lifecycle.withStarted(open) }, focusAsk = focusAsk,
+                onScreen = { open -> lifecycle.withStarted(open) }, letOthersGo = ::letOthersGo, focusAsk = focusAsk,
             )
         }
     }

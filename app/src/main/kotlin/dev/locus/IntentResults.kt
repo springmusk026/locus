@@ -26,8 +26,11 @@ import javax.inject.Singleton
 class IntentResults internal constructor(private val dir: File) {
     @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, "intent-results"))
 
-    /** The chat an intent opens, and the draft it opens with (none for New chat and Voice). */
-    data class Opened(val chatId: String, val draft: String?)
+    /**
+     * The chat an intent opens, and the draft it opens with (none for New chat and Voice). [replayed] when it's read
+     * from a record: it opened before, so it isn't opened again when it's on top.
+     */
+    data class Opened(val chatId: String, val draft: String?, val replayed: Boolean = false)
 
     /** What [key]'s intent did before: each shared file's place in the workspace by its URI, and the chat it opened. */
     data class Record(val imported: Map<String, String> = emptyMap(), val opened: Opened? = null)
@@ -41,7 +44,7 @@ class IntentResults internal constructor(private val dir: File) {
                 while (true) {
                     when (input.read()) {
                         IMPORTED -> imported[input.text()] = input.text()
-                        OPENED -> opened = Opened(input.text(), input.text().takeIf { input.readBoolean() })
+                        OPENED -> opened = Opened(input.text(), input.text().takeIf { input.readBoolean() }, replayed = true)
                         else -> break
                     }
                 }
