@@ -3,6 +3,7 @@ package dev.locus.feature.chat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,7 +37,7 @@ class StagedDeletesTest {
             scope.backgroundScope.launch { staged.outcomes.collect { outcomes += it } }
         }
 
-        fun stage(vararg ids: String): List<String> = staged.stage(ids.toList(), listed.toSet())
+        fun stage(vararg ids: String): StagedBatch = staged.stage(ids.toList(), listed.toSet())
     }
 
     // ---- #669: a staged chat the user went back to
@@ -175,13 +176,74 @@ class StagedDeletesTest {
         val f = Fake(this, "a")
         runCurrent()
         f.stage("a")
+        val done = f.staged.commit(listOf("a"))
         // The list's own update arrives while the commit is still finishing: seen without the chat already.
         f.staged.seen(emptySet())
-        assertEquals(1, f.staged.commit(listOf("a")).also { advanceUntilIdle() }.await())
+        advanceUntilIdle()
+        assertEquals(1, done.await())
         assertEquals(setOf("a"), f.staged.hidden.value)
 
         f.listed += "a"
         f.staged.seen(setOf("a"))
         assertEquals(emptySet(), f.staged.hidden.value)
+    }
+
+    /** Stages a and b, then opens a (undone), closes it and stages it again [later] ms on: the two windows of a. */
+    private suspend fun TestScope.restaged(f: Fake, later: Long): Pair<StagedBatch, StagedBatch> {
+        backgroundScope.launch { f.staged.followPresence(f.onScreen) }
+        runCurrent()
+        val first = f.stage("a", "b")
+        f.onScreen.value = setOf("a")
+        runCurrent()
+        f.onScreen.value = emptySet()
+        advanceTimeBy(later)
+        runCurrent()
+        val second = f.stage("a")
+        assertEquals(listOf("a"), second)
+        return first to second
+    }
+
+    @Test
+    fun `an earlier staging's message neither commits nor undoes a chat staged again since`() = runTest {
+        val f = Fake(this, "a", "b")
+        val (first, second) = restaged(f, later = 0)
+
+        assertEquals(1, f.staged.commit(first).await(), "only b, still staged by the first")
+        assertEquals(listOf(listOf("b")), f.deletes)
+        assertTrue(f.staged.undo(first).isEmpty(), "the first Undo can't take the second window's chat")
+        assertTrue("a" in f.staged.hidden.value, "still in its own window")
+        assertEquals(setOf("a"), f.staged.undo(second), "the second Undo brings it back")
+        assertTrue("a" in f.listed && "a" !in f.staged.hidden.value)
+    }
+
+    @Test
+    fun `an earlier staging's backstop doesn't commit a chat staged again since`() = runTest {
+        val f = Fake(this, "a", "b")
+        val (_, second) = restaged(f, later = 10_000)
+
+        // The first window's backstop fires; the second's has 10 s to go.
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS - 10_000 + 1)
+        runCurrent()
+        assertEquals(listOf(listOf("b")), f.deletes, "the first timer took only b")
+        assertTrue("a" in f.listed)
+        assertEquals(setOf("a"), f.staged.undo(second), "the second window still holds it")
+    }
+    @Test
+    fun `a staged chat deleted meanwhile by run-chat retention can't be undone, and shows again if it comes back`() = runTest {
+        val f = Fake(this, "a")
+        runCurrent()
+        val batch = f.stage("a")
+        // A task's retention deletes the run chat during the window (#679).
+        f.listed -= "a"
+        f.staged.seen(f.listed.toSet())
+
+        assertTrue(f.staged.undo(batch).isEmpty(), "Undo says too late: nothing comes back")
+        assertTrue("a" in f.staged.hidden.value, "no flash while gone")
+        assertEquals(0, f.staged.commit(batch).await(), "nothing left to delete")
+        assertTrue(f.deletes.isEmpty())
+
+        f.listed += "a"
+        f.staged.seen(f.listed.toSet())
+        assertTrue("a" !in f.staged.hidden.value, "back again, shown")
     }
 }

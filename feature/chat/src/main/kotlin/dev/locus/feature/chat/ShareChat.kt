@@ -75,9 +75,13 @@ internal fun ShareChatButton(
     var sheet by remember { mutableStateOf(false) }
     IconButton(onClick = { sheet = true }, enabled = items.isNotEmpty()) { Icon(LocusIcons.Share, contentDescription = stringResource(R.string.chat_share_title)) }
     val load by rememberUpdatedState(itemsNow)
+    val shown by rememberUpdatedState(items)
     if (sheet) {
         // Taken once, as the sheet opens: what's shared doesn't shift under the user while the reply goes on.
-        val shared by produceState(if (itemsNow == null) items else null) { load?.let { value = it() } }
+        val shared by produceState(if (itemsNow == null) items else null) {
+            // A failure shares what the screen shows rather than leaving the buttons waiting.
+            load?.let { value = runCatching { it() }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e }.getOrElse { shown } }
+        }
         ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, onDismiss = { sheet = false })
     }
 }

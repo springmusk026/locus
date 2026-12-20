@@ -25,9 +25,19 @@ internal suspend fun fullExportItems(
 ): List<ChatItem> {
     if (items.none { it.shortened != null }) return exportItems(items, streaming)
     val whole = withContext(Dispatchers.IO) {
-        items.map { item -> if (item.shortened == null) item else wholeItem(item, readFull(fullText(item)), notKept) }
+        items.map { item -> if (!exportsCut(item)) item else wholeItem(item, readFull(fullText(item)), notKept) }
     }
     return exportItems(whole, streaming)
+}
+
+/**
+ * Whether [item] was shortened in a part the export shows, so its file is worth reading: a message's text, or a tool
+ * call's title (a call's file also holds its input and output, often large, which the export leaves out).
+ */
+private fun exportsCut(item: ExternalItem): Boolean = item.shortened != null && when (item) {
+    is ExternalItem.User, is ExternalItem.Agent -> true
+    is ExternalItem.Tool -> ExternalShortened.MARKER in item.call.title
+    is ExternalItem.Thought, is ExternalItem.Notice -> false
 }
 
 /** [file]'s text, or null when there is none or it can't be read. */
