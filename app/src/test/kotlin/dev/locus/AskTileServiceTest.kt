@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
 class AskTileServiceTest {
     /** Robolectric's tile shadow, plus the Android 14+ startActivityAndCollapse(PendingIntent). */
     @Implements(TileService::class)
-    class CollapsingTileShadow : ShadowTileService() {
+    open class CollapsingTileShadow : ShadowTileService() {
         var collapsedTo: PendingIntent? = null
 
         @Implementation(minSdk = 34)

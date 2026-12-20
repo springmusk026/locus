@@ -55,7 +55,9 @@ class GitRestoreFileTest {
 
     @Before
     fun repo() = runBlocking {
-        assumeTrue("git isn't installed here", linux.run("command -v git").exitCode == 0)
+        val hasGit = linux.run("command -v git").exitCode == 0
+        if (System.getenv("CI") == "true") check(hasGit) { "git is not installed (required on CI)" }
+        assumeTrue("git isn't installed here", hasGit)
         graph.database.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
         val setup = linux.run("git init -q && printf 'one\\ntwo\\n' > a.txt && printf 'keep\\n' > b.txt && git add . && $git commit -q -m init")
         assertEquals(0, setup.exitCode, setup.output)
