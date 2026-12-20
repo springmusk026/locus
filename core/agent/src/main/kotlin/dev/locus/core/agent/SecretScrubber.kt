@@ -174,7 +174,7 @@ class SecretScrubber(
         private const val NOT_CODE_AFTER_EQUALS = """(?![A-Za-z_\x24][\w\x24]{0,40}+(?:\.[A-Za-z_\x24][\w\x24]{0,40}+){0,6}+""" +
             """(?:[(\[<]|\?\.|!!|::))""" +
             """(?!(?:[A-Za-z_\x24][\w\x24]{0,40}+\.){1,6}+[A-Za-z_\x24]++(?![\w\x24]))""" +
-            """(?:(?![\w\x24]{1,40}+\.)|(?<!\b(?:val|var|let|const|final)\s{1,4}[^\r\n]{0,80}))""" +
+            """(?:(?![\w\x24]{1,40}+\.)|(?=[\w\x24]{1,40}+\.)(?<!\b(?:val|var|let|const|final)\s{1,4}[^\r\n]{0,80}))""" +
             """(?:$PLAIN_NAME_THEN_CODE|$CONNECTION_VALUE)"""
 
         /**
