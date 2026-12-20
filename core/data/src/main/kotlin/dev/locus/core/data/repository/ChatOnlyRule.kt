@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.data.agent.platformWindow
 import dev.locus.core.llm.Support
 import dev.locus.core.model.effectiveModel
 import javax.inject.Inject
@@ -51,14 +52,22 @@ fun interface ChatWindowRule {
     }
 }
 
-/** [ChatWindowRule] from what [ModelDirectory] knows of an on-device model; null for the rest. */
+/**
+ * [ChatWindowRule] from what [ModelDirectory] knows of an on-device model; on Bedrock, Vertex and Azure OpenAI the
+ * window of the model the chat starts on, as the meter and compaction measure it ([platformWindow]); null for the rest.
+ */
 class ModelChatWindowRule @Inject constructor(
     private val settings: SettingsRepository,
     private val directory: ModelDirectory,
 ) : ChatWindowRule {
     override suspend fun contextWindow(providerId: String?, model: String?): Int? {
-        val provider = settings.current().provider(providerId)?.takeIf { it.format == dev.locus.core.model.ApiFormat.ON_DEVICE } ?: return null
+        val current = settings.current()
+        val provider = current.provider(providerId) ?: return null
         val id = provider.effectiveModel(model)
-        return id.takeIf { it.isNotBlank() }?.let { directory.capabilities(provider, it).contextWindow?.takeIf { w -> w > 0 } }
+        return when {
+            id.isBlank() -> null
+            provider.format != dev.locus.core.model.ApiFormat.ON_DEVICE -> directory.platformWindow(provider.copy(model = id), current)
+            else -> directory.capabilities(provider, id).contextWindow?.takeIf { w -> w > 0 }
+        }
     }
 }

@@ -9,9 +9,9 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.data.R
 import dev.locus.core.data.auth.ProviderAccess
+import dev.locus.core.data.auth.testConnection
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.database.DatabaseCheck
 import dev.locus.core.datastore.DataStoreFiles
@@ -24,13 +24,11 @@ import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.linux.LinuxProbe
 import dev.locus.core.linux.LinuxReport
-import dev.locus.core.llm.LlmException
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -74,8 +72,11 @@ class SelfTestCheck(val id: String, val title: EngineText, val run: suspend () -
  * Locus's self-test (docs/design/diagnostics.md, "Self-test"): local checks of what Locus needs to work,
  * each a pass, warning or failure with a fix where one exists. Every check but the providers' stays on
  * the phone. The provider check is opt-in: it sends one request to each configured provider's own
- * address with its own key (the model list), and nothing else, and its results are scrubbed of the
- * vault's values before they're shown. Nothing here is recorded, sent elsewhere or given to a model.
+ * address with its own key (the model list; for Claude on Bedrock and Vertex, whose list is built in,
+ * Test connection's one small request, which the provider bills), and nothing else, and its results are
+ * scrubbed of the vault's values before they're shown. Nothing is sent elsewhere or given to a model. The
+ * results aren't kept, but a Bedrock or Vertex request that fails with a body the screen doesn't show whole
+ * is logged in Diagnostics, scrubbed, as a chat's would be ([dev.locus.core.data.diagnostics.ProviderErrorLog]).
  */
 @Singleton
 class SelfTest @Inject constructor(
@@ -131,22 +132,15 @@ class SelfTest @Inject constructor(
         return SelfTestRules.linux(installed = true, report = report)
     }
 
-    private suspend fun provider(p: ProviderConfig): SelfTestResult {
-        // Nothing is sent for a provider that can't answer anyway (no key, not signed in, address to confirm).
-        access.problem(p)?.let { return SelfTestRules.provider(p, missing = it.english, listed = null, error = null, missingText = it.text) }
-        val outcome = runCatchingCancellable { withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { access.listModels(p, null).size } }
-        val scrubber = SecretScrubber(runCatchingCancellable { secrets.valuesForScrubbing() }.getOrDefault(emptyList()))
-        val error = when (val e = outcome.exceptionOrNull()) {
-            null -> if (outcome.getOrNull() == null) {
-                (PROVIDER_TIMEOUT_MS / 1000).toInt().let { ProviderError(EngineText.Plural(R.plurals.data_selftest_provider_timeout, it), null) }
-            } else {
-                null
-            }
-            is LlmException -> ProviderError(EngineText.Plain(scrubber.scrub(e.message.orEmpty())), e.httpStatus)
-            else -> ProviderError(EngineText.Plain(scrubber.scrub(e.message ?: e::class.java.simpleName)), null)
-        }
-        return SelfTestRules.provider(p, missing = null, listed = outcome.getOrNull(), error = error)
-    }
+    private suspend fun provider(p: ProviderConfig): SelfTestResult = checkProvider(
+        p,
+        ProviderProbe(
+            problem = access::problem,
+            listModels = { access.listModels(it, null).size },
+            testConnection = { access.testConnection(it) },
+            scrub = access::scrubForDisplay,
+        ),
+    )
 
     companion object {
         const val VAULT = "vault"
@@ -269,6 +263,10 @@ object SelfTestRules {
         }
         return SelfTestResult(SelfTest.LINUX, LINUX_TITLE, level, detail, SelfTestFix.OpenLinux.takeIf { bad > 0 })
     }
+
+    /** Claude on Bedrock or Vertex answered Test connection's request ([checkProvider]): the credential works. */
+    fun answered(p: ProviderConfig): SelfTestResult =
+        SelfTestResult(SelfTest.providerId(p.id), EngineText.Plain(p.name), SelfTestLevel.Pass, res(R.string.data_selftest_provider_answered))
 
     /** [missing]: why nothing was sent; else [listed] models, or the [error]. */
     /** [missingText] is [missing] in the app's language ([dev.locus.core.data.auth.ProviderProblem.text]). */
