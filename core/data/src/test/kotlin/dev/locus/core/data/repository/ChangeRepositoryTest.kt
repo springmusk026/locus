@@ -6,6 +6,9 @@ import dev.locus.core.agent.tools.FileReads
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.ConversationEntity
+import dev.locus.core.database.FileChangeDao
+import dev.locus.core.database.FileChangeEntity
+import dev.locus.core.database.TurnSize
 import dev.locus.core.testing.FakeDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -25,7 +28,16 @@ class ChangeRepositoryTest {
     private val ws = Workspace(File(base, "workspace"), File(base, "trash"))
     private val db = FakeDatabase()
     private val reads = FileReads()
-    private val repo = ChangeRepository(db.fileChangeDao, ws, reads, kotlinx.coroutines.Dispatchers.IO)
+
+    /** How many times the whole-table diff sum ran. */
+    private var sums = 0
+    private val dao = object : FileChangeDao by db.fileChangeDao {
+        override suspend fun turnSizesOldestFirst(): List<TurnSize> {
+            sums++
+            return db.fileChangeDao.turnSizesOldestFirst()
+        }
+    }
+    private val repo = ChangeRepository(dao, ws, reads, kotlinx.coroutines.Dispatchers.IO)
 
     @After
     fun cleanup() {
@@ -184,5 +196,81 @@ class ChangeRepositoryTest {
         edit("a.txt", "x\n", "t1")
         db.conversationDao.delete("c")
         assertTrue(db.fileChangeRows.isEmpty())
+    }
+
+    /** A row as an earlier session left it, with [chars] of diff text. */
+    private suspend fun stored(chat: String, turn: String, chars: Int) = db.fileChangeDao.insert(
+        FileChangeEntity(
+            conversationId = chat, turnId = turn, path = "p.txt", callId = "k", toolName = "write_file", existedBefore = false,
+            beforeTrashId = null, isDirectory = false, afterSha256 = null, afterExists = true, added = 1, removed = 0,
+            diff = "x".repeat(chars), binary = false, createdAt = 0, updatedAt = 0,
+        ),
+    )
+
+    @Test
+    fun `recording edits doesn't sum every chat's diffs each time`() = runTest {
+        repeat(50) { c ->
+            chat("old$c")
+            repeat(4) { t -> stored("old$c", "old$c-t$t", 1_000) }
+        }
+        chat("c")
+        repeat(20) { i -> edit("f${i % 5}.txt", "v$i\n", "t${i / 7}") }
+        // Once, to learn the total; after that each edit only adds its own diff.
+        assertEquals(1, sums)
+        assertEquals(200 + 5 + 5 + 5, db.fileChangeRows.size)
+    }
+
+    @Test
+    fun `crossing the overall cap still drops the oldest turns, summing only then`() = runTest {
+        repeat(8) { i ->
+            chat("old$i")
+            stored("old$i", "old-t$i", 990_000)
+        }
+        chat("c")
+        edit("small.txt", "a\n", "t0")
+        edit("small.txt", "b\n", "t0")
+        assertEquals(1, sums)
+        assertEquals(9, db.fileChangeRows.map { it.turnId }.distinct().size)
+        // About 180k characters more passes 8M: the oldest turn goes, and only then is the table summed again.
+        val big = (1..7_000).joinToString("\n", postfix = "\n") { "line $it with some text" }
+        edit("big.txt", big, "t1")
+        assertEquals(2, sums)
+        val turns = db.fileChangeRows.map { it.turnId }.toSet()
+        assertFalse("old-t0" in turns)
+        assertTrue("old-t1" in turns && "t1" in turns)
+        assertTrue(db.fileChangeRows.sumOf { it.diff?.length ?: 0 } <= ChangeRepository.MAX_DIFF_CHARS)
+        // A deleted chat's rows leave the running total too high at worst, so nothing more is dropped.
+        db.conversationDao.delete("old1")
+        edit("small.txt", "c\n", "t1")
+        assertTrue("old-t2" in db.fileChangeRows.map { it.turnId })
+    }
+
+    private suspend fun summed() = db.fileChangeDao.turnSizesOldestFirst().sumOf { it.chars }
+
+    @Test
+    fun `the running total counts characters as the database does, emoji included`() = runTest {
+        chat("c")
+        edit("a.txt", "plain\n", "t0")
+        edit("e.txt", "\uD83D\uDE00".repeat(100) + "\n", "t1")
+        edit("e.txt", "\uD83C\uDF89 party \uD83D\uDE80\n", "t1")
+        edit("f.txt", "\uD83D\uDC4D".repeat(1_000) + "\n", "t2")
+        assertEquals(summed(), repo.trackedDiffChars)
+    }
+
+    @Test
+    fun `the running total stays right through undo then edit again, and a file created and removed`() = runTest {
+        chat("c")
+        ws.resolve("a.txt").writeText("v0\n")
+        edit("a.txt", "v1\n", "t1")
+        edit("a.txt", "v2 longer\n", "t1")
+        repo.undo(listOf(changes().single().id))
+        // Changed again after the undo: tracked afresh, the undone row's diff no longer counted.
+        edit("a.txt", "v3 after the undo\n", "t1")
+        assertEquals(summed(), repo.trackedDiffChars)
+        edit("tmp.txt", "short-lived\n", "t1")
+        val entry = ws.trash(ws.resolve("tmp.txt"), TrashEntry.Reason.DELETED)
+        repo.record(FileChange(ChangeOwner("c", "t1"), "call", "delete_path", "tmp.txt", true, entry.id))
+        assertEquals(summed(), repo.trackedDiffChars)
+        assertEquals(1, sums)
     }
 }

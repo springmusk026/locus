@@ -727,7 +727,8 @@ class FakeDatabase {
                 .entries.sortedByDescending { e -> e.value.maxOf { it.seq } }.map { it.key }
         override suspend fun turnSizesOldestFirst() = tables.value.byTurn().entries
             .sortedBy { e -> e.value.maxOf { it.seq } }
-            .map { e -> TurnSize(e.key, e.value.sumOf { (it.diff?.length ?: 0).toLong() }) }
+            // SQLite's LENGTH counts characters (code points), not UTF-16 units.
+            .map { e -> TurnSize(e.key, e.value.sumOf { it.diff?.let { d -> d.codePointCount(0, d.length) }?.toLong() ?: 0L }) }
         override suspend fun deleteTurns(turnIds: List<String>) = write { t -> t.copy(fileChanges = t.fileChanges.filterNot { it.turnId in turnIds }) }
     }
 

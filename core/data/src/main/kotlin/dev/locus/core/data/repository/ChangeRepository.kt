@@ -13,6 +13,7 @@ import dev.locus.core.database.FileChangeEntity
 import dev.locus.core.data.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -122,9 +123,22 @@ class ChangeRepository @Inject constructor(
     internal var clock: () -> Long = System::currentTimeMillis
     private val lock = Mutex()
 
-    /** The chat's tracked changes, oldest first, each with its edit history. */
+    /**
+     * Diff text kept across all chats, kept up to date as rows change so recording doesn't sum the whole table
+     * each time; null until the first [record] sums it. Rows deleted with their chat leave it too high, never too
+     * low: the next [pruneAll] then finds less to drop and sets it right. Guarded by [lock].
+     */
+    private var diffChars: Long? = null
+
+    /** [diffChars] for tests. */
+    internal val trackedDiffChars: Long? get() = diffChars
+
+    /**
+     * The chat's tracked changes, oldest first, each with its edit history. The database runs the query again on
+     * a write to any chat; the same rows are dropped here before their histories are read again.
+     */
     fun observe(conversationId: String): Flow<List<TrackedChange>> =
-        dao.observe(conversationId).map { rows ->
+        dao.observe(conversationId).distinctUntilChanged().map { rows ->
             val edits = rows.map { it.turnId }.distinct().associateWith { history.forTurn(it).groupBy { e -> e.path } }
             rows.map { it.toTracked(edits[it.turnId]?.get(it.path).orEmpty()) }
         }.flowOn(io)
@@ -192,6 +206,7 @@ class ChangeRepository @Inject constructor(
             if (existing != null && base == null) {
                 dao.delete(existing.seq)
                 history.clearPath(turnId, change.path)
+                counted(-existing.diffLength)
             }
             val existedBefore = base?.existedBefore ?: change.existedBefore
             val beforeTrashId = if (base != null) base.beforeTrashId else change.beforeTrashId
@@ -203,6 +218,7 @@ class ChangeRepository @Inject constructor(
                 // Created and removed within the turn: nothing to show or undo.
                 base?.let { dao.delete(it.seq) }
                 history.clearPath(turnId, change.path)
+                counted(-(base?.diffLength ?: 0))
                 return@withLock
             }
             val diff = if (isDirectory) null else diffOf(change.path, existedBefore, beforeTrashId, file.takeIf { afterExists })
@@ -229,7 +245,8 @@ class ChangeRepository @Inject constructor(
                 updatedAt = now,
             )
             if (base == null) dao.insert(row) else dao.update(row)
-            prune(change.owner.conversationId)
+            counted(row.diffLength - (base?.diffLength ?: 0))
+            prune(change.owner.conversationId, newRow = base == null)
         }
     }
 
@@ -378,10 +395,33 @@ class ChangeRepository @Inject constructor(
         override fun invalidate(reads: FileReads) = Unit
     }
 
-    /** Keeps the latest [MAX_TURNS_PER_CHAT] turns of [conversationId], and [MAX_DIFF_CHARS] of diff text overall. */
-    private suspend fun prune(conversationId: String) {
-        val old = dao.turnsNewestFirst(conversationId).drop(MAX_TURNS_PER_CHAT)
-        if (old.isNotEmpty()) dao.deleteTurns(old)
+    private fun counted(delta: Long) {
+        diffChars = diffChars?.plus(delta)
+    }
+
+    /** In characters (code points) as SQLite's LENGTH counts them, the unit [pruneAll] sets [diffChars] in. */
+    private val FileChangeEntity.diffLength: Long get() = diff?.let { it.codePointCount(0, it.length) }?.toLong() ?: 0L
+
+    /**
+     * Keeps the latest [MAX_TURNS_PER_CHAT] turns of [conversationId] (only a [newRow] can add a turn), and
+     * [MAX_DIFF_CHARS] of diff text overall: the whole table is summed only when the running total passes it
+     * (or isn't known yet), or the edit histories outgrow their cap.
+     */
+    private suspend fun prune(conversationId: String, newRow: Boolean) {
+        if (newRow) {
+            val old = dao.turnsNewestFirst(conversationId).drop(MAX_TURNS_PER_CHAT)
+            if (old.isNotEmpty()) {
+                counted(-old.sumOf { turn -> dao.turn(conversationId, turn).sumOf { it.diffLength } })
+                dao.deleteTurns(old)
+                history.deleteTurns(old)
+            }
+        }
+        val total = diffChars
+        if (total == null || total > MAX_DIFF_CHARS || history.overCap()) pruneAll()
+    }
+
+    /** Drops the oldest turns past [MAX_DIFF_CHARS] across chats, and the histories of turns no longer kept. */
+    private suspend fun pruneAll() {
         val sizes = dao.turnSizesOldestFirst()
         var total = sizes.sumOf { it.chars }
         val drop = mutableListOf<String>()
@@ -392,8 +432,9 @@ class ChangeRepository @Inject constructor(
             total -= turn.chars
         }
         if (drop.isNotEmpty()) dao.deleteTurns(drop)
+        diffChars = total
         // Edit histories go with their records (pruned here, or their chat deleted).
-        history.retain(sizes.map { it.turnId }.toSet() - drop.toSet() - old.toSet())
+        history.retain(sizes.map { it.turnId }.toSet() - drop.toSet())
     }
 
     private fun FileChangeEntity.toTracked(edits: List<FileEdit> = emptyList()) = TrackedChange(
