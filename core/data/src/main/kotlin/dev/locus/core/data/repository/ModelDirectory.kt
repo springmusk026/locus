@@ -9,7 +9,7 @@ import dev.locus.core.llm.ModelCapabilityResolver
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
-import dev.locus.core.model.AzureEndpoint
+import dev.locus.core.model.AzureOpenAi
 import dev.locus.core.model.ProviderConfig
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -199,7 +199,7 @@ class ModelDirectory @Inject constructor(
             // A request's model is the deployment name, and Azure's `GET /models` names base models, not deployments:
             // picking one fails (DeploymentNotFound, #670). Nothing is listed, so the sheet, "your models" and the backup
             // choices offer the saved deployment only, as the editor and onboarding do (docs/design/test-connection.md).
-            AzureEndpoint.isAzure(p.baseUrl) -> emptyList()
+            AzureOpenAi.matches(p) -> emptyList()
             else -> return false
         }
         _lists.update { it + (p.id to ModelList.Loaded(listed)) }

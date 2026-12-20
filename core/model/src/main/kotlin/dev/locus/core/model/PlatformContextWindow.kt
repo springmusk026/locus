@@ -7,9 +7,13 @@ package dev.locus.core.model
  *
  * - Claude on Bedrock or Vertex ([AnthropicCloud]): the model's documented window, else 200,000
  *   ([AnthropicCloud.contextWindow]).
- * - Azure OpenAI ([AzureEndpoint.isAzure]): the model's deployment can have any name, so [known] (what the catalogue or the
+ * - Azure OpenAI ([AzureOpenAi.matches]): the model's deployment can have any name, so [known] (what the catalogue or the
  *   built-in rules know of a deployment named after its base model) when there is one, else [AZURE_FALLBACK].
- * - Any other host: null, as before (the window stays unknown until the user sets it).
+ * - Any other provider, other addresses on Azure hosts included: null, as before (the window stays unknown until the
+ *   user sets it).
+ *
+ * [forModel] is the one rule for a chat on such a platform: the header's meter, `/context`, compaction, summaries and the
+ * failure card all use it.
  */
 object PlatformContextWindow {
     /**
@@ -20,9 +24,23 @@ object PlatformContextWindow {
      */
     const val AZURE_FALLBACK = 128_000
 
-    fun of(baseUrl: String, model: String, known: Int? = null): Int? = when {
-        AnthropicCloud.parse(baseUrl) != null -> AnthropicCloud.contextWindow(model)
-        AzureEndpoint.isAzure(baseUrl) -> known?.takeIf { it > 0 } ?: AZURE_FALLBACK
+    /** The platform window of [model] on a provider of [format] at [baseUrl], ignoring any saved window; null elsewhere. */
+    fun of(format: ApiFormat, baseUrl: String, model: String, known: Int? = null): Int? = when {
+        isClaudeCloud(format, baseUrl) -> AnthropicCloud.contextWindow(model)
+        AzureOpenAi.matches(format, baseUrl) -> known?.takeIf { it > 0 } ?: AZURE_FALLBACK
         else -> null
     }
+
+    /** Whether [of] resolves a window for a provider of [format] at [baseUrl]. */
+    fun resolves(format: ApiFormat, baseUrl: String): Boolean = isClaudeCloud(format, baseUrl) || AzureOpenAi.matches(format, baseUrl)
+
+    /**
+     * The window a chat on [base] (the provider as saved) running [model] is measured against: the saved window when
+     * [model] is the provider's default, which is what it was saved for; else [model]'s own ([of]). A chat switched from
+     * a 1M Opus default to Claude Haiku 4.5 gets 200,000, not the default's saved 1M.
+     */
+    fun forModel(base: ProviderConfig, model: String, known: Int? = null): Int? =
+        base.contextWindow?.takeIf { model == base.model } ?: of(base.format, base.baseUrl, model, known)
+
+    private fun isClaudeCloud(format: ApiFormat, baseUrl: String) = format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicCloud.parse(baseUrl) != null
 }

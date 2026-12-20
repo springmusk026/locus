@@ -43,9 +43,9 @@ class CloudContextWindowTest {
     fun `an Azure deployment with no saved window gets the catalogue's figure for its name, else 128,000`() {
         assertEquals(128_000, compactionSetup(azure("prod-chat"), settings).contextWindow)
         assertEquals(102_400, compactionSetup(azure("prod-chat"), settings).limit)
-        // A deployment named after its base model: what the catalogue knows of that name (compactionWindow).
+        // The runner passes the window of the model it runs (platformWindow): a deployment named after its base model gets the catalogue's.
         assertEquals(400_000, compactionSetup(azure("gpt-5.6"), settings, modelWindow = 400_000).contextWindow)
-        assertEquals(64_000, compactionSetup(azure("prod-chat", window = 64_000), settings, modelWindow = 400_000).contextWindow)
+        assertEquals(64_000, compactionSetup(azure("prod-chat", window = 64_000), settings).contextWindow)
     }
 
     @Test
@@ -66,5 +66,41 @@ class CloudContextWindowTest {
         val other = ProviderConfig("o", "Other", ApiFormat.OPENAI_CHAT, "https://other.test/v1", "some-model")
         assertNull(compactionSetup(other, settings).contextWindow)
         assertEquals(32_000, compactionSetup(other.copy(contextWindow = 32_000), settings).contextWindow)
+    }
+}
+
+/**
+ * #671: a chat that runs another model than its provider's default is measured against that model's window, by the
+ * rule the chat's meter uses, everywhere: compaction, summaries and the failure card ([platformWindow]).
+ */
+class ChatModelWindowTest {
+    private val bedrock = ProviderConfig(
+        "b", "Bedrock", ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-5-5", contextWindow = 1_000_000,
+    )
+    private val azure = ProviderConfig("az", "Azure OpenAI", ApiFormat.OPENAI_CHAT, "https://my-res.openai.azure.com/openai/v1", "prod-chat", contextWindow = 64_000)
+    private val foundry = ProviderConfig("f", "Foundry", ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models", "mistral-large", contextWindow = 32_000)
+    private val settings = AppSettings(providers = listOf(bedrock, azure, foundry))
+
+    @Test
+    fun `a Bedrock chat switched from a 1M Opus default to Haiku 4_5 compacts below 200,000`() = kotlinx.coroutines.test.runTest {
+        val g = dev.locus.core.testing.TestGraph(backgroundScope, settings)
+        // chatProvider keeps the saved window when it swaps the model in.
+        val haiku = bedrock.copy(model = "anthropic.claude-haiku-4-5")
+        assertEquals(200_000, g.directory.compactionWindow(haiku, settings))
+        assertEquals(160_000, compactionSetup(haiku, settings, modelWindow = g.directory.compactionWindow(haiku, settings)).limit)
+        assertEquals(200_000, g.directory.platformWindow(haiku, settings))
+        // On the default model the saved window still counts.
+        assertEquals(1_000_000, g.directory.compactionWindow(bedrock, settings))
+    }
+
+    @Test
+    fun `an Azure chat on another deployment gets 128,000, and other providers keep their saved window`() = kotlinx.coroutines.test.runTest {
+        val g = dev.locus.core.testing.TestGraph(backgroundScope, settings)
+        assertEquals(128_000, g.directory.compactionWindow(azure.copy(model = "other-dep"), settings))
+        assertEquals(64_000, g.directory.compactionWindow(azure, settings))
+        // Another Azure-host address isn't Azure OpenAI: no assumed window, the saved one as before.
+        assertNull(g.directory.compactionWindow(foundry.copy(model = "other"), settings))
+        assertEquals(32_000, compactionSetup(foundry.copy(model = "other"), settings, modelWindow = null).contextWindow)
+        assertNull(compactionSetup(foundry.copy(contextWindow = null), settings).contextWindow)
     }
 }

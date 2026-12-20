@@ -36,6 +36,9 @@ With no window saved, Claude on Bedrock or Vertex uses the model's documented wi
 unknown id, and Azure OpenAI uses what the catalogue or the built-in rules know of the deployment's name
 (one named after its base model), else 128,000, the smallest window among Azure OpenAI's current chat
 models (`PlatformContextWindow`, #671; sources in [anthropic-cloud](anthropic-cloud.md) and the code).
+On these platforms a saved window counts only while the chat runs the provider's default model: a chat
+switched to another model is measured against that model's window (`PlatformContextWindow.forModel`),
+in compaction, summaries, the failure card and the header's meter alike.
 Any other provider still needs its window set to compact at a threshold.
 
 **Below a price step.** Some models charge more for every token of a request once the prompt passes a

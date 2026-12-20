@@ -61,7 +61,7 @@ fun SettingsRoute(
     val resources = androidx.compose.ui.platform.LocalResources.current
     androidx.compose.runtime.LaunchedEffect(viewModel) {
         viewModel.providerChecks.collect { (name, check) ->
-            feedback.show(check.message(resources, name), if (check.problem) dev.locus.core.designsystem.Tone.Critical else dev.locus.core.designsystem.Tone.Neutral)
+            feedback.show(check.message(resources, name), check.tone)
         }
     }
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()

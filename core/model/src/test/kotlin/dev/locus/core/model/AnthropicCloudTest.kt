@@ -133,12 +133,42 @@ class CloudContextWindowsTest {
     @Test
     fun `a platform's window is resolved only on Bedrock, Vertex and Azure`() {
         val bedrock = AnthropicCloud.Bedrock("us-east-1").baseUrl
-        assertEquals(1_000_000, PlatformContextWindow.of(bedrock, "us.anthropic.claude-opus-5-5"))
-        assertEquals(200_000, PlatformContextWindow.of(AnthropicCloud.Vertex("my-project", "us").baseUrl, "claude-next-9"))
+        assertEquals(1_000_000, PlatformContextWindow.of(ApiFormat.ANTHROPIC_MESSAGES, bedrock, "us.anthropic.claude-opus-5-5"))
+        assertEquals(200_000, PlatformContextWindow.of(ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Vertex("my-project", "us").baseUrl, "claude-next-9"))
         val azure = "https://my-res.openai.azure.com/openai/v1"
-        assertEquals(128_000, PlatformContextWindow.of(azure, "prod-chat"))
-        assertEquals(400_000, PlatformContextWindow.of(azure, "gpt-5.6", known = 400_000))
-        assertNull(PlatformContextWindow.of("https://api.anthropic.com", "claude-opus-5-5"))
-        assertNull(PlatformContextWindow.of("https://api.openai.com/v1", "gpt-5.6", known = 400_000))
+        assertEquals(128_000, PlatformContextWindow.of(ApiFormat.OPENAI_CHAT, azure, "prod-chat"))
+        assertEquals(400_000, PlatformContextWindow.of(ApiFormat.OPENAI_CHAT, azure, "gpt-5.6", known = 400_000))
+        assertNull(PlatformContextWindow.of(ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5"))
+        assertNull(PlatformContextWindow.of(ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "gpt-5.6", known = 400_000))
+    }
+
+    @Test
+    fun `only Azure OpenAI's exact v1 address counts as Azure OpenAI, and other Azure-host addresses get no assumed window`() {
+        val v1 = "https://my-res.openai.azure.com/openai/v1"
+        assertTrue(AzureOpenAi.matches(ApiFormat.OPENAI_CHAT, v1))
+        assertTrue(AzureOpenAi.matches(ApiFormat.OPENAI_RESPONSES, v1))
+        // Foundry's `/models` inference path, an `/openai` root, a Claude-format Foundry address, a Gemini format on v1.
+        assertFalse(AzureOpenAi.matches(ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models"))
+        assertFalse(AzureOpenAi.matches(ApiFormat.OPENAI_CHAT, "https://my-res.openai.azure.com/openai"))
+        assertFalse(AzureOpenAi.matches(ApiFormat.ANTHROPIC_MESSAGES, "https://my-res.services.ai.azure.com/anthropic"))
+        assertFalse(AzureOpenAi.matches(ApiFormat.ANTHROPIC_MESSAGES, v1))
+        assertNull(PlatformContextWindow.of(ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models", "mistral-large"))
+        assertNull(PlatformContextWindow.of(ApiFormat.ANTHROPIC_MESSAGES, "https://my-res.services.ai.azure.com/anthropic", "claude-opus-5-5"))
+        // A Bedrock address in an OpenAI format isn't Claude on Bedrock.
+        assertNull(PlatformContextWindow.of(ApiFormat.OPENAI_CHAT, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-5-5"))
+        // The editor's Azure fields follow the same test.
+        assertTrue(ProviderPresets.editsAsAzure(ProviderConfig("a", "A", ApiFormat.OPENAI_CHAT, v1, "dep"), isNew = false))
+        assertFalse(ProviderPresets.editsAsAzure(ProviderConfig("a", "A", ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models", "m"), isNew = false))
+    }
+
+    @Test
+    fun `a chat on another model than the default gets that model's window, not the saved one`() {
+        val bedrock = ProviderConfig("b", "B", ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-5-5", contextWindow = 1_000_000)
+        assertEquals(1_000_000, PlatformContextWindow.forModel(bedrock, "anthropic.claude-opus-5-5"))
+        assertEquals(200_000, PlatformContextWindow.forModel(bedrock, "anthropic.claude-haiku-4-5"))
+        assertEquals(64_000, PlatformContextWindow.forModel(bedrock.copy(contextWindow = 64_000), "anthropic.claude-opus-5-5"))
+        val other = ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://other.test/v1", "m", contextWindow = 32_000)
+        assertEquals(32_000, PlatformContextWindow.forModel(other, "m"))
+        assertNull(PlatformContextWindow.forModel(other, "m2"))
     }
 }

@@ -2,6 +2,7 @@ package dev.locus.feature.settings
 
 import android.content.res.Resources
 import dev.locus.core.data.auth.KeyCheck
+import dev.locus.core.designsystem.Tone
 import dev.locus.core.llm.LlmException
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
@@ -34,6 +35,13 @@ sealed interface ProviderCheck {
 
     /** True when the message is a problem, shown in the critical tone. */
     val problem: Boolean get() = this is KeyRejected || this is Unreachable || this is Failed
+
+    /** The message's tone: critical for a problem, caution for a provider saved without a check, else neutral. */
+    val tone: Tone get() = when {
+        problem -> Tone.Critical
+        this is NotChecked -> Tone.Caution
+        else -> Tone.Neutral
+    }
 
     companion object {
         /** Whether saving [config] is checked at all: a phone model has nothing to ask. */

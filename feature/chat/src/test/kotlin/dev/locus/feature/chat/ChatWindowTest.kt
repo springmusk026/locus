@@ -44,3 +44,20 @@ class ChatWindowTest {
         assertNull(chatWindow(null, "x", emptyMap(), null))
     }
 }
+
+/** The meter's window and compaction's follow one rule ([dev.locus.core.model.PlatformContextWindow.forModel]). */
+class ChatWindowRuleTest {
+    @Test
+    fun `a Bedrock chat on another model than the saved default shows that model's window`() {
+        val bedrock = ProviderConfig("b", "B", ApiFormat.ANTHROPIC_MESSAGES, AnthropicCloud.Bedrock("us-east-1").baseUrl, "anthropic.claude-opus-5-5", contextWindow = 1_000_000)
+        assertEquals(1_000_000, chatWindow(bedrock, bedrock.model, emptyMap(), null))
+        assertEquals(200_000, chatWindow(bedrock, "anthropic.claude-haiku-4-5", emptyMap(), null))
+    }
+
+    @Test
+    fun `providers at other Azure-host addresses show only their saved window, as before`() {
+        val foundry = ProviderConfig("f", "F", ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models", "mistral-large")
+        assertNull(chatWindow(foundry, foundry.model, emptyMap(), null))
+        assertEquals(32_000, chatWindow(foundry.copy(contextWindow = 32_000), foundry.model, emptyMap(), null))
+    }
+}

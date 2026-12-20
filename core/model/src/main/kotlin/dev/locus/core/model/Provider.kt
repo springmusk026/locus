@@ -128,8 +128,7 @@ object ProviderPresets {
      */
     fun editsAsAzure(config: ProviderConfig, isNew: Boolean): Boolean {
         val openAi = config.format == ApiFormat.OPENAI_CHAT || config.format == ApiFormat.OPENAI_RESPONSES
-        val v1 = config.baseUrl.isNotBlank() && AzureEndpoint.parse(config.baseUrl)?.baseUrl == config.baseUrl
-        return openAi && (v1 || (isNew && config.name == AZURE && config.baseUrl.isBlank()))
+        return AzureOpenAi.matches(config) || (openAi && isNew && config.name == AZURE && config.baseUrl.isBlank())
     }
 
     /**

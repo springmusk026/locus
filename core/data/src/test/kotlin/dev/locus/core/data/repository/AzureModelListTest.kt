@@ -48,4 +48,19 @@ class AzureModelListTest {
         assertTrue(PickerModels.view(g.settingsRepository.current(), azure, emptyList()).all)
         assertTrue("az" !in g.settingsRepository.current().pickerModels)
     }
+
+    @Test
+    fun `providers at other Azure-host addresses still list their models`() = runTest {
+        // Foundry's inference path and a Claude-format Foundry address: not Azure OpenAI deployments.
+        val foundry = ProviderConfig("f", "Foundry", ApiFormat.OPENAI_CHAT, "https://my-res.services.ai.azure.com/models", "mistral-large", requiresKey = false)
+        val claude = ProviderConfig("c", "Claude on Foundry", ApiFormat.ANTHROPIC_MESSAGES, "https://my-res.services.ai.azure.com/anthropic", "claude-opus-5-5", requiresKey = false)
+        val g = TestGraph(backgroundScope, AppSettings(providers = listOf(foundry, claude))).apply {
+            http = { respond("""{"data":[{"id":"model-a"},{"id":"model-b"}]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+        }
+        g.directory.prepare()
+        val lists = waiting { g.directory.lists.first { m -> listOf("f", "c").all { m[it] is ModelList.Loaded } } }
+        assertEquals(listOf("model-a", "model-b"), (lists.getValue("f") as ModelList.Loaded).ids)
+        assertEquals(listOf("model-a", "model-b"), (lists.getValue("c") as ModelList.Loaded).ids)
+        assertTrue(g.requests.any { it.url.encodedPath == "/models/models" }, g.requests.map { it.url }.toString())
+    }
 }

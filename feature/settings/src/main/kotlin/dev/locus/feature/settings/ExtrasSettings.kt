@@ -189,7 +189,7 @@ private fun HelperSheet(
                 model = model,
                 onModel = { m, _ -> model = m },
                 canLoad = true,
-                load = { callback -> onListModels(provider, null, callback) },
+                load = { callback -> loadPickerModels(provider, onListModels, callback) },
                 reloadKey = provider.id,
             )
             SupportingText(

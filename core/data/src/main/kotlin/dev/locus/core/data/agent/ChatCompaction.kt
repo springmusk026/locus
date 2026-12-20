@@ -14,6 +14,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.HelperPrompts
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import dev.locus.core.model.TokenUsage
@@ -39,7 +40,11 @@ internal class CompactionModels(
 
     suspend fun price(provider: ProviderConfig) = directory.price(provider)
 
-    suspend fun window(provider: ProviderConfig) = directory.compactionWindow(provider)
+    /** The window compaction measures [provider]'s chat against ([compactionWindow]). */
+    suspend fun compactionWindow(provider: ProviderConfig, settings: AppSettings) = directory.compactionWindow(provider, settings)
+
+    /** The window a summary keeps the user's words for: the model's on Bedrock, Vertex and Azure OpenAI, else the saved one. */
+    suspend fun summaryWindow(provider: ProviderConfig, settings: AppSettings) = directory.platformWindow(provider, settings) ?: provider.contextWindow
 
     suspend fun record(conversationId: String, provider: ProviderConfig, used: TokenUsage?, startedAt: Long) =
         usage.record(UsageSource.COMPACTION, conversationId, provider.id, provider.model, used, System.currentTimeMillis() - startedAt)
@@ -82,7 +87,7 @@ internal class ChatCompaction(
     suspend fun needsCompaction(conversationId: String): Boolean {
         val conversation = conversations.get(conversationId) ?: return false
         val provider = settings.current().provider(conversation.providerId)?.let { chatProvider(it, conversation) }
-        val setup = provider?.let { compactionSetup(it, settings.current(), models.price(it), modelWindow = models.window(it)) }
+        val setup = provider?.let { compactionSetup(it, settings.current(), models.price(it), modelWindow = models.compactionWindow(it, settings.current())) }
         val used = setup?.let { conversations.history(conversationId).lastOrNull { m -> m.usage != null }?.usage }
         return if (setup == null || used == null) false else Compaction.due(used, setup)
     }
@@ -108,7 +113,7 @@ internal class ChatCompaction(
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
         conversations.append(
-            Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(Compaction.checkpoint(summary, history, provider.contextWindow)), System.currentTimeMillis()),
+            Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(Compaction.checkpoint(summary, history, models.summaryWindow(provider, current))), System.currentTimeMillis()),
         )
         slot.update(conversationId) { it.withProgress(null).withNotice(RunNote.Compacted(history.size)) }
     }
@@ -144,7 +149,7 @@ internal class ChatCompaction(
         models.record(conversationId, provider, turn.usage, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
-        val checkpoint = Compaction.checkpointFrom(summary, context, from.start, provider.contextWindow, clearing = clearing)
+        val checkpoint = Compaction.checkpointFrom(summary, context, from.start, models.summaryWindow(provider, current), clearing = clearing)
         val leaf = conversations.activeLeaf(conversationId)
         slot.update(conversationId) { it.withProgress(null).copy(summaryDraft = SummaryDraft(messageId, leaf, checkpoint)) }
     }
