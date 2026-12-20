@@ -137,6 +137,8 @@ object ConnectionTest {
         messages = listOf(Message("connection-test", "connection-test", Role.USER, listOf(Part.Text("Call $TOOL_NAME with $TOOL_ARGUMENT \"$ECHO\".")), 0)),
         tools = listOf(ToolSpec(TOOL_NAME, "Answers pong. Call it once with $TOOL_ARGUMENT set to \"$ECHO\".", schema)),
         cache = false,
+        // Chat Completions sends no cap unless asked (OpenAiChatModel): without one a reasoning model runs on.
+        maxOutputTokens = MAX_OUTPUT_TOKENS,
     )
 
     /** [config] as the test sends it: its output capped at [MAX_OUTPUT_TOKENS], everything else (effort too) as saved. */

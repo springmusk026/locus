@@ -31,6 +31,11 @@ data class ImportedChat(
     val filesNotImported: Int = 0,
     /** The model the export names for the conversation, e.g. "gpt-4o", when it gives one. */
     val model: String? = null,
+    /**
+     * Another [sourceId] an earlier version gave this chat, when it differs (a Claude chat without a uuid whose name
+     * has spaces around it got the trimmed name's hash in 0.5.0): a re-import finds a chat stored under either.
+     */
+    val earlierSourceId: String? = null,
 ) {
     val firstUserText: String? get() = messages.firstOrNull { it.role == Role.USER && it.text.isNotBlank() }?.text
 }

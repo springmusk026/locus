@@ -70,13 +70,20 @@ internal class ContextSheetActions(val onCompact: (() -> Unit)? = null, val onSh
 
 /**
  * The context sheet, from the header's meter or `/context`: how full the window is, what the last request held part by
- * part ([ContextBreakdown], from the exact request sent), this chat's totals and cache use, and "What was sent".
+ * part ([ContextBreakdown], from the exact request sent), this chat's totals and cache use, and "What was sent". The
+ * subtitle names the chat's model from [controls] as the composer's pill does.
  */
 @Composable
-internal fun ContextSheet(tokens: ChatTokens, provider: ChatProvider?, breakdown: BreakdownState, actions: ContextSheetActions) {
+internal fun ContextSheet(
+    tokens: ChatTokens,
+    provider: ChatProvider?,
+    breakdown: BreakdownState,
+    actions: ContextSheetActions,
+    controls: ChatControls = ChatControls(),
+) {
     LocusSheet(
         title = stringResource(R.string.chat_tokens_title),
-        subtitle = provider?.let { "${it.name} · ${dev.locus.core.model.ModelNames.short(it.model)}" },
+        subtitle = provider?.let { contextSheetSubtitle(it, controls) },
         onDismiss = actions.onDismiss,
         action = stringResource(R.string.chat_tokens_summarise_now).takeIf { actions.onCompact != null },
         onAction = actions.onCompact,
@@ -112,6 +119,12 @@ internal fun ContextSheet(tokens: ChatTokens, provider: ChatProvider?, breakdown
             }
         }
     }
+}
+
+/** The context sheet's subtitle: the provider, and the chat's model named as the composer's pill names it ([composerModelName]). */
+internal fun contextSheetSubtitle(provider: ChatProvider, controls: ChatControls): String {
+    val model = composerModelName(controls.takeIf { it.model.isNotBlank() } ?: controls.copy(model = provider.model), provider)
+    return if (model == provider.name) model else "${provider.name} · $model"
 }
 
 /**

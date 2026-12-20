@@ -9,9 +9,14 @@ import dev.locus.core.model.SettingsDestination
  * Kept out of the composable so app/src/test can check them on a plain list.
  */
 internal object AppNavigation {
-    /** Home alone: everything above it goes, and home replaces the bottom entry when that isn't home (setup). */
-    fun home(backStack: MutableList<NavKey>) {
-        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    /**
+     * Home alone: everything above it goes, and home replaces the bottom entry when that isn't home (setup). With
+     * [twoPane] (home and its chat side by side), the chat open right above home stays beside it; only what's over them goes.
+     */
+    fun home(backStack: MutableList<NavKey>, twoPane: Boolean = false) {
+        val beside = twoPane && backStack.firstOrNull() == ConversationsRoute && backStack.getOrNull(1) is ChatRoute
+        val keep = if (beside) 2 else 1
+        while (backStack.size > keep) backStack.removeAt(backStack.lastIndex)
         if (backStack.firstOrNull() != ConversationsRoute) {
             backStack.add(0, ConversationsRoute)
             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
@@ -29,10 +34,13 @@ internal object AppNavigation {
      * (docs/design/adaptive-layout.md).
      */
     fun openFromHome(backStack: MutableList<NavKey>, chat: ChatRoute, twoPane: Boolean) {
-        val besideHome = backStack.lastOrNull() is ChatRoute && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute
+        val open = backStack.lastOrNull() as? ChatRoute
+        val besideHome = open != null && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute
+        // A tap on the chat already open keeps its screen as it is (voice mode on, say); a search hit in it still jumps to its message.
+        val same = open?.conversationId == chat.conversationId && chat.focusMessageId == null
         when {
             !twoPane || !besideHome -> backStack.add(chat)
-            backStack.last() != chat -> backStack[backStack.lastIndex] = chat
+            open != chat && !same -> backStack[backStack.lastIndex] = chat
         }
     }
 
@@ -92,23 +100,25 @@ internal object AppNavigation {
     /**
      * What a [LaunchActions] action opens. [newChat] creates a chat and calls back with its id (it
      * needs the data layer); [focusAsk] asks home's ask bar to take focus. They only open screens.
+     * [twoPane]: home and its chat show side by side, so going home keeps that chat ([home]).
      */
     fun launch(
         backStack: MutableList<NavKey>,
         action: String,
         newChat: (open: (conversationId: String) -> Unit) -> Unit,
         focusAsk: () -> Unit,
+        twoPane: Boolean = false,
     ) {
         when (action) {
             LaunchActions.NEW_CHAT -> newChat { id -> backStack.add(ChatRoute(id)) }
             // Voice mode in a new chat (docs/design/voice-mode.md).
             LaunchActions.VOICE -> newChat { id -> backStack.add(ChatRoute(id, voice = true)) }
             LaunchActions.ASK -> {
-                home(backStack)
+                home(backStack, twoPane)
                 focusAsk()
             }
             // Needs you is on home: back to it, without the ask bar's keyboard.
-            LaunchActions.NEEDS_YOU -> home(backStack)
+            LaunchActions.NEEDS_YOU -> home(backStack, twoPane)
             LaunchActions.WORKSPACE -> openOnce(backStack, WorkspaceRoute())
             LaunchActions.INSIGHTS -> openOnce(backStack, AnalyticsRoute)
             LaunchActions.USAGE_LIMITS -> openOnce(backStack, UsageLimitsRoute)

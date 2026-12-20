@@ -264,6 +264,19 @@ class ConnectionTestAdaptersTest {
     }
 
     @Test
+    fun `Chat Completions caps the test's output on OpenAI and Azure, and sends no cap to other hosts`() = runBlocking<Unit> {
+        fun cap(engine: RecordingEngine) = LlmJson.parseToJsonElement(engine.lastBody()).jsonObject["max_completion_tokens"]?.jsonPrimitive?.content
+        // Azure: the saved cap, lower than the test's.
+        assertEquals("512", cap(azure.run(azure.pass).second))
+        val engine = RecordingEngine(HttpStatusCode.OK, openAiChat.pass)
+        val openAi = ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "o3", maxOutputTokens = 64_000)
+        ConnectionTest.run(OpenAiChatModel(engine.client, ConnectionTest.configFor(openAi), "fake-key"))
+        assertEquals(ConnectionTest.MAX_OUTPUT_TOKENS.toString(), cap(engine))
+        // OpenRouter and local servers don't all take the field.
+        assertNull(cap(openAiChat.run(openAiChat.pass).second))
+    }
+
+    @Test
     fun `the test's config caps output and keeps the effort`() {
         val config = ProviderConfig("x", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-6", effort = "high", maxOutputTokens = 64_000)
         val sent = ConnectionTest.configFor(config)

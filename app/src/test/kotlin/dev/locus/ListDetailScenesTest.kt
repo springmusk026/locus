@@ -112,6 +112,16 @@ class ListDetailScenesTest {
     }
 
     @Test
+    fun `tapping the chat already open beside home keeps its screen, voice mode too`() {
+        val backStack = mutableListOf<NavKey>(ConversationsRoute, ChatRoute("a", voice = true))
+        AppNavigation.openFromHome(backStack, ChatRoute("a"), twoPane = true)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a", voice = true)), backStack)
+        // A search hit in that chat still jumps to its message.
+        AppNavigation.openFromHome(backStack, ChatRoute("a", focusMessageId = "m2"), twoPane = true)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a", focusMessageId = "m2")), backStack)
+    }
+
+    @Test
     fun `only the chat beside home is replaced`() {
         // A stack that doesn't end with home and its chat shows no list to pick from; a pick there still only adds.
         val backStack = mutableListOf(ConversationsRoute, TasksRoute, ChatRoute("a"))
