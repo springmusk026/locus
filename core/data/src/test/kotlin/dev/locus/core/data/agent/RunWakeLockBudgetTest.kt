@@ -44,6 +44,22 @@ class RunWakeLockBudgetTest {
     }
 
     @Test
+    fun `a clamped arm counts only the time it was armed towards the stretch cap`() = runTest {
+        val lock = FakeLock()
+        // Always 100 ms left (it never shrinks), so each arm is clamped to 100 and looked at again after 100.
+        val budget = object : WakeTimeAllowance {
+            override fun remainingMs() = 100L
+            override fun record(durationMs: Long) = Unit
+        }
+        val wakeLock = RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHoldMs = 1_200, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime })
+        val job = launch { wakeLock.holdWhile(MutableStateFlow(true)) }
+        advanceTimeBy(10_000)
+        // Held 0, 100, ... 600 of the 1 200 cap less the 600 timeout: seven arms (counting 240 each, it was three).
+        assertEquals(List(7) { 100L }, lock.timeouts)
+        job.cancel()
+    }
+
+    @Test
     fun `holds the full timeout while there is plenty left`() = runTest {
         val lock = FakeLock()
         val job = launch { wake(lock, FakeBudget(remaining = 10_000)).holdWhile(MutableStateFlow(true)) }

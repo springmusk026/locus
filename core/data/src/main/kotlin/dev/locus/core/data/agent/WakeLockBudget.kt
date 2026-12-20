@@ -24,7 +24,10 @@ interface WakeLockLedgerStore {
     fun write(value: String)
 }
 
-internal class PrefsLedgerStore(private val prefs: SharedPreferences) : WakeLockLedgerStore {
+internal class PrefsLedgerStore(prefsProvider: () -> SharedPreferences) : WakeLockLedgerStore {
+    // Opened on first use, so building the store (on the main thread, in AgentService.onCreate) touches no storage.
+    private val prefs by lazy(prefsProvider)
+
     override fun read(): String = prefs.getString(KEY, null).orEmpty()
 
     override fun write(value: String) {
@@ -61,15 +64,29 @@ class WakeLockBudget(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : WakeTimeAllowance {
     @Inject constructor(@ApplicationContext context: Context) : this(
-        PrefsLedgerStore(context.applicationContext.getSharedPreferences("wake_lock_budget", Context.MODE_PRIVATE)),
+        PrefsLedgerStore { context.applicationContext.getSharedPreferences("wake_lock_budget", Context.MODE_PRIVATE) },
     )
 
     private val lock = Any()
-    private var entries: List<Entry> = decode(store.read())
-    private val _used = MutableStateFlow(usedMs(clock()))
+
+    // The stored ledger is read on first use, not when this is built (that is the main thread, in
+    // AgentService.onCreate); the first use is a re-arm, a job or a reading of [used]. Always under [lock].
+    private var loaded: List<Entry>? = null
+    private var usedFlow: MutableStateFlow<Long>? = null
+
+    private var entries: List<Entry>
+        get() = loaded ?: decode(store.read()).also { loaded = it }
+        set(value) {
+            loaded = value
+        }
+
+    private fun usedState(): MutableStateFlow<Long> = synchronized(lock) {
+        usedFlow ?: MutableStateFlow(usedMs(clock())).also { usedFlow = it }
+    }
 
     /** Wake-lock time used in the last 24 hours, as of the last [record] (and [refresh]). For the Diagnostics row. */
-    val used: StateFlow<Long> = _used.asStateFlow()
+    val used: StateFlow<Long>
+        get() = usedState().asStateFlow()
 
     /**
      * Adds [durationMs] of wake-lock time that ended at [endAtMs] (epoch milliseconds), and rewrites the ledger as it
@@ -91,7 +108,7 @@ class WakeLockBudget(
             }
             entries = entries.takeLast(MAX_ENTRIES)
             store.write(encode(entries))
-            _used.value = usedMs(now)
+            usedState().value = usedMs(now)
         }
     }
 
@@ -113,7 +130,7 @@ class WakeLockBudget(
      * clock moved. Changes nothing stored.
      */
     fun refresh() {
-        synchronized(lock) { _used.value = usedMs(clock()) }
+        synchronized(lock) { usedState().value = usedMs(clock()) }
     }
 
     /** The entries at [now]: without what left the window, and with no time after [now] (a clock that was put back). */
