@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.tools.AgentProfile
 import dev.locus.core.data.repository.Library
+import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ExpandableRow
 import dev.locus.core.designsystem.GroupDivider
@@ -122,6 +124,7 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
         iconDescription = stringResource(R.string.library_helpers_own_icon),
     ) {
         if (agent.changedOutside) ChangedOutsideBanner(stringResource(R.string.library_kind_helper), approvedActive)
+        if (agent.draft && agent.taintSources.isNotEmpty()) TaintedDraftBanner(agent.taintSources)
         ToolsLine(agent.tools)
         val modelLabel = when (agent.model.lowercase()) {
             "inherit", "same" -> modelChat
@@ -150,6 +153,19 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
             }
         }
     }
+}
+
+/**
+ * On a draft agent_create made after the chat read outside content ([AgentHome.AgentDefinition.taintSources]), as the
+ * provider and task draft reviews warn (#708).
+ */
+@Composable
+private fun TaintedDraftBanner(sources: List<String>) {
+    Banner(
+        stringResource(R.string.library_helpers_tainted_text, taintSources(LocalResources.current, sources)),
+        Tone.Caution,
+        title = stringResource(R.string.library_helpers_tainted_title),
+    )
 }
 
 /** A built-in helper's mark, by what it's for. */

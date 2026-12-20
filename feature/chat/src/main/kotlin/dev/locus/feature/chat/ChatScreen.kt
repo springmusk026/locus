@@ -249,7 +249,7 @@ fun ChatRoute(
     val artifactHost = remember(viewModel, feedbackState, publishing, pageLabels) {
         dev.locus.core.markdown.artifact.ArtifactHost(
             saveToWorkspace = viewModel::saveArtifact,
-            shareImage = { name, png -> shareArtifactImage(artifactContext, name, png, feedbackState) },
+            shareImage = { name, png -> shareArtifactImage(artifactContext, name, png, feedbackState, conversationId) },
             publish = { artifact -> publishing.open(PublishSource.Page(conversationId, artifact), pageLabels) },
         )
     }
@@ -767,7 +767,7 @@ internal fun ChatScreen(
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState,
-            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport) },
+            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
             dock = {
                 val dock = DockActions(
                     onSend = onSend, onStop = status.stop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
@@ -1389,6 +1389,7 @@ private fun ChatTopBar(
     slots: ChatHeaderSlots,
     onBack: () -> Unit,
     onSaveExport: suspend (name: String, file: java.io.File) -> String,
+    chatId: String?,
 ) {
     // The task's spend toward its budget, while one is set and the task runs. Tap for its use
     // and limits (changes there apply to the next task). Then the context in use.
@@ -1415,7 +1416,7 @@ private fun ChatTopBar(
         actions = {
             slots.lockButton?.invoke()
             // Nothing to share until the chat has a message.
-            if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport)
+            if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport, chatId = chatId)
         },
         // Other chats waiting for the user sit under the title.
         below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
@@ -2549,7 +2550,7 @@ internal fun AssistantText(
         ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
     }
     if (showDetails && receipt == null && details.isNotEmpty()) ReplyDetailsSheet(details, onDismiss = { showDetails = false })
-    if (shareImage) ShareReplyImageSheet(text, onDismiss = { shareImage = false })
+    if (shareImage) ShareReplyImageSheet(text, chatId = reporting?.conversationId, onDismiss = { shareImage = false })
 }
 
 

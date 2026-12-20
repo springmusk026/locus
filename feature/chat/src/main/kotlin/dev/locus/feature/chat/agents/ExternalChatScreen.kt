@@ -104,7 +104,7 @@ fun ExternalChatRoute(
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
     val chrome = ExternalChrome(
-        title = title,
+        title = title, chatId = chatId,
         lockButton = rememberChatLockButton(chatId), addToHome = rememberAddToHome(chatId),
         waiting = rememberWaitingChats(chatId),
         onOpenWaiting = onOpenChat,

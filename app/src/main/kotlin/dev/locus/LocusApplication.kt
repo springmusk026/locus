@@ -72,7 +72,8 @@ class LocusApplication : Application(), Configuration.Provider {
         appLock.start()
         // The workspace in the Files app and other apps' pickers follows the lock too.
         dev.locus.core.data.provider.WorkspaceDocumentsProvider.followLock(this, appLock, scope)
-        // Copies shared to other apps (cache/exports) are cleared now, off the main thread, and each time Locus locks (#683).
+        // Copies shared to other apps (cache/exports): those older than an hour are swept now, off the main thread, and all of
+        // them go each time Locus locks (#683). A younger copy stays: another app may be reading it (#713).
         shareCopies.get().start(appLock, scope)
         // Pinned and recent chats as launcher and Direct Share shortcuts (docs/design/android-bridge.md).
         shortcuts.get().start()

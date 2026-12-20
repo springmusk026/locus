@@ -124,9 +124,9 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** The files the agent wrote through Locus, by turn (a user message's key). */
+    /** The files the agent wrote through Locus, by turn (a user message's key); queried only while the screen collects it. */
     val changed: StateFlow<Map<String, List<TrackedChange>>> = changes.observe(chatId).map { list -> list.groupBy { it.turnId } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Each finished turn's receipt (docs/design/external-agents.md, "After a turn"), by the user's message it answered: the latest run of it. */
     val receipts: StateFlow<Map<String, dev.locus.core.data.acp.AgentTurnRecord>> = external.turnLog.observe(chatId)

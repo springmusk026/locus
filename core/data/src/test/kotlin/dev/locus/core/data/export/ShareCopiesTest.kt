@@ -69,14 +69,96 @@ class ShareCopiesTest {
         assertTrue(fresh.exists())
     }
 
+    private val old get() = now - ShareCopies.MAX_AGE_MS - 1
+    private val pastGrace get() = now - ShareCopies.READ_GRACE_MS - 1
+    private val fresh get() = now - 1_000
+
+    /** A copy in [chat]'s folder (the root when null), last modified at [at]. */
+    private fun leaveIn(chat: String?, name: String, at: Long): File {
+        val dir = if (chat == null) exports().apply { mkdirs() } else File(exports(), chat).apply { mkdirs() }
+        val file = File(dir, name).apply { writeText("x"); setLastModified(at) }
+        // A folder's time is its newest entry's, as on a phone where it changes when a copy is written into it.
+        if (chat != null) dir.setLastModified(dir.listFiles().orEmpty().maxOf { it.lastModified() })
+        return file
+    }
+
     @Test
-    fun `starting empties the folder`() = runTest {
+    fun `a chat's folder just made for a copy isn't swept before the copy is written`() = runTest {
+        val folder = copies().dir("chatA").apply { setLastModified(fresh) }
+        leaveIn(null, "old.md", old)
+        copies().sweep()
+        assertTrue(folder.exists())
+        assertFalse(File(exports(), "old.md").exists())
+    }
+
+    @Test
+    fun `starting keeps a fresh copy and removes an hour-old one, in a subfolder too`() = runTest {
         val graph = TestGraph(backgroundScope)
         val lock = AppLock.forTest(graph.settingsRepository, { true }, backgroundScope) { now }
-        leave("a.md")
-        leave("b.pdf")
+        val freshRoot = leaveIn(null, "a.md", fresh)
+        val oldRoot = leaveIn(null, "b.pdf", old)
+        val freshChat = leaveIn("c1", "c.md", fresh)
+        val oldChat = leaveIn("c2", "d.md", old)
         copies().start(lock, backgroundScope)
         runCurrent()
+        assertTrue(freshRoot.exists() && freshChat.exists())
+        assertFalse(oldRoot.exists())
+        assertFalse(oldChat.exists())
+        assertFalse(oldChat.parentFile.exists(), "the emptied subfolder goes")
+    }
+
+    @Test
+    fun `the age sweep walks subfolders and leaves the ones still holding a copy`() = runTest {
+        val gone = leaveIn("c1", "old.md", old)
+        val kept = leaveIn("c2", "fresh.md", fresh)
+        leaveIn("c2", "old.md", old)
+        copies().sweep()
+        assertFalse(gone.exists() || gone.parentFile.exists())
+        assertTrue(kept.exists())
+        assertFalse(File(kept.parentFile, "old.md").exists())
+    }
+
+    @Test
+    fun `a chat's copy goes in its folder named by the sanitised id, the root without one`() = runTest {
+        val c = copies()
+        assertEquals(File(exports(), "a_b-C_9"), c.dir("a/b-C.9"))
+        assertEquals(exports(), c.dir())
+        assertEquals(exports(), c.dir(null))
+    }
+
+    @Test
+    fun `forgetting a chat keeps another chat's and the root's fresh copies`() = runTest {
+        val a = leaveIn("chatA", "a.md", fresh)
+        val aOld = leaveIn("chatA", "a-old.md", pastGrace)
+        val root = leaveIn(null, "root.md", pastGrace)
+        leaveIn("chatB", "b.md", pastGrace)
+        copies().forget(listOf("chatB"))
+        assertTrue(a.exists() && aOld.exists() && root.exists())
+        assertFalse(File(exports(), "chatB").exists())
+    }
+
+    @Test
+    fun `forgetting a chat removes its copies past the grace and keeps its fresh one`() = runTest {
+        val past = leaveIn("chatB", "past.md", pastGrace)
+        val young = leaveIn("chatB", "young.md", now - ShareCopies.READ_GRACE_MS + 1_000)
+        copies().forget(listOf("chatB"))
+        assertFalse(past.exists())
+        assertTrue(young.exists())
+    }
+
+    @Test
+    fun `forgetting also runs the hour's sweep`() = runTest {
+        val oldElsewhere = leaveIn("chatA", "old.md", old)
+        copies().forget(listOf("chatB"))
+        assertFalse(oldElsewhere.exists())
+    }
+
+    @Test
+    fun `locking empties every folder, fresh copies and subfolders included`() = runTest {
+        val a = leaveIn("chatA", "a.md", fresh)
+        val root = leaveIn(null, "root.md", fresh)
+        copies().clear()
+        assertFalse(a.exists() || root.exists())
         assertTrue(exports().listFiles().orEmpty().isEmpty())
     }
 
@@ -119,21 +201,26 @@ class ShareCopiesTest {
     }
 
     @Test
-    fun `deleting a chat empties the folder, and so does run-chat retention`() = runTest {
+    fun `deleting a chat clears its older copies, and so does run-chat retention, and neither touches other chats`() = runTest {
         val graph = TestGraph(backgroundScope)
         val deleter = ChatDeleter(graph.conversations, graph.runner, browser = null, drafts = null, external = null, appLock = null, shareCopies = copies())
+        val other = leaveIn("other-chat", "other.md", fresh)
+        val rootCopy = leaveIn(null, "root.md", fresh)
         val chat = graph.conversations.create(null)
-        leave("chat.md")
+        val mine = leaveIn(chat.id, "chat.md", pastGrace)
+        val young = leaveIn(chat.id, "young.md", fresh)
         deleter.delete(chat.id, external = false)
         runCurrent()
-        assertTrue(exports().listFiles().orEmpty().isEmpty())
+        assertFalse(mine.exists())
+        assertTrue(young.exists() && other.exists() && rootCopy.exists())
 
         val run = graph.conversations.create(null)
         graph.database.conversationDao.get(run.id)?.let { graph.database.conversationDao.upsert(it.copy(runOfTaskId = "t1")) }
-        leave("run.md")
+        val runCopy = leaveIn(run.id, "run.md", pastGrace)
         assertEquals(listOf(run.id), deleter.deleteRunChats("t1", listOf(run.id)))
         runCurrent()
-        assertTrue(exports().listFiles().orEmpty().isEmpty())
+        assertFalse(runCopy.exists())
+        assertTrue(other.exists() && rootCopy.exists())
     }
 
     private fun kotlinx.coroutines.CoroutineScope.launchFollow(copies: ShareCopies, lock: AppLock) =
