@@ -424,7 +424,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun saveSshHost(host: SshHost, password: String?, privateKey: String?, passphrase: String?) = viewModelScope.launch {
-        settings.saveSshHost(host, password, privateKey, passphrase)
+        try {
+            settings.saveSshHost(host, password, privateKey, passphrase)
+        } catch (_: dev.locus.core.linux.EngineInputException) {
+            // An alias another machine has: the editor says so and doesn't offer Save, so there's nothing more to show.
+        }
     }
 
     fun deleteSshHost(id: String) = viewModelScope.launch { settings.deleteSshHost(id) }

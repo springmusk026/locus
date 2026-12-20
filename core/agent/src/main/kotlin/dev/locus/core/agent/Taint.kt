@@ -42,11 +42,11 @@ object Taint {
     )
 
     /**
-     * Calls that write something every later chat reads (memory), that can grow what the agent can do, or that
+     * Calls that write or remove something every later chat reads (memory), that can grow what the agent can do, or that
      * propose a prompt to run again and again on its own (task_draft, #681).
      */
     private val PERSISTENT = setOf(
-        "memory_save", "skill_create", "connector_create", dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.TaskDrafts.TOOL,
+        "memory_save", "memory_forget", "skill_create", "connector_create", dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.TaskDrafts.TOOL,
     )
 
     /** Observations that open an address the model chose, which carries data out in its path and query. */

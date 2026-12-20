@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -274,6 +275,32 @@ class RememberedApprovalsTest {
             typed = "read the page, then run ./gradlew test",
         )
         assertNotNull(gate2.asked.single().remember)
+    }
+
+    @Test
+    fun `in a tainted run a target is named only as a whole word or path part`() = runTest {
+        val page = Fake("browser_read", ToolRisk.READ, observation = true, output = UntrustedContent.wrap("write to app/", "(note)"))
+        val writeFile = object : Tool {
+            override val risk = ToolRisk.WRITE
+            override val spec = ToolSpec("write_file", "w", ObjectSchema().string("path", "p").build())
+            override fun describe(args: JsonObject) = "write"
+            override suspend fun execute(args: JsonObject) = ToolResult("ok")
+        }
+        suspend fun offered(typed: String, tool: String, args: String): Boolean {
+            val gate = Gate(ApprovalAnswer.ALLOW_ALWAYS)
+            run(
+                listOf(call("browser_read", "{}"), call(tool, args)),
+                listOf(page, writeFile), Memory(), gate, policies = mapOf("browser_read" to ToolPolicy.ALLOW), typed = typed,
+            )
+            return gate.asked.single().remember != null
+        }
+        val inApp = """{"path":"app/notes.txt"}"""
+        // "happy" holds "app", and "app.js" is a file, not the folder: neither names it.
+        assertFalse(offered("make me happy", "write_file", inApp))
+        assertFalse(offered("fix app.js", "write_file", inApp))
+        assertTrue(offered("put it in the app folder", "write_file", inApp))
+        assertTrue(offered("look in /sdcard/app", "write_file", inApp))
+        assertTrue(offered("save it under App/", "write_file", inApp))
     }
 
     @Test

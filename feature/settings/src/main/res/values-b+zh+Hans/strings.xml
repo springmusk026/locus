@@ -189,7 +189,7 @@
     <string name="settings_privacy_catalog_body">Locus 会从 models.dev 下载公开列表，不发送任何与你有关的信息。</string>
     <string name="settings_privacy_models_sent">要查看某条回复具体发送了什么，请打开它的 ⋯ 菜单 → 已发送的内容。</string>
     <string name="settings_privacy_phone_data_title">智能体读取的手机数据</string>
-    <string name="settings_privacy_phone_data_body">智能体在聊天或定时任务中读取的日历日程、邮件和网页会作为对话的一部分发送给该聊天所用的模型提供方。使用设备端模型时，这些内容只留在手机上。</string>
+    <string name="settings_privacy_phone_data_body">智能体在聊天、定时任务或事件触发的任务中读取的日历日程、邮件和网页，以及你选择的联系人，会作为对话的一部分发送给该聊天所用的模型提供方。使用设备端模型时，这些内容只留在手机上。</string>
     <string name="settings_privacy_web_section">网页</string>
     <string name="settings_privacy_search_title">网页搜索</string>
     <string name="settings_privacy_search_on">你的搜索发送至 %1$s（%2$s）。</string>
@@ -354,7 +354,7 @@
 
     <!-- Settings → Phone -->
     <string name="settings_phone_rationale_title">允许 Locus 修改你的日历？</string>
-    <string name="settings_phone_rationale_text">Locus 需要日历权限，才能在你要求时读取你的日程，并添加、修改或删除日程。读取时，Locus 会把日程发送给该聊天所用的模型提供方；使用设备端模型时，日程只留在手机上。它只会写入你在此处选择的那一个日历，且每次更改前都会先向你展示该日程。日程会同步到该日历所属的账号。</string>
+    <string name="settings_phone_rationale_text">Locus 需要日历权限，才能在你要求时读取你的日程，并添加、修改或删除日程。读取时，Locus 会把日程发送给该聊天所用的模型提供方。由日历日程触发的任务也会发送该日程的标题、地点和描述。使用设备端模型时，日程只留在手机上。它只会写入你在此处选择的那一个日历，且每次更改前都会先向你展示该日程。日程会同步到该日历所属的账号。</string>
     <string name="settings_phone_rationale_continue">继续</string>
     <string name="settings_phone_not_now">暂不</string>
     <string name="settings_phone_blocked_title">已在 Android 中关闭</string>
@@ -421,6 +421,7 @@
     <string name="settings_ssh_editor_subtitle">Locus 会校验一次主机的主机密钥，之后拒绝任何其他密钥。</string>
     <string name="settings_ssh_trust_and_save">信任并保存</string>
     <string name="settings_ssh_name">名称，例如 home-server</string>
+    <string name="settings_ssh_name_taken">已有另一台机器使用这个名称。</string>
     <string name="settings_ssh_host">主机名或 IP</string>
     <string name="settings_ssh_port">端口</string>
     <string name="settings_ssh_user">用户</string>

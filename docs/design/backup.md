@@ -17,6 +17,8 @@ Not included: the Linux root filesystem, on-device models, the workspace trash, 
 
 The vault's own file can't be copied: it's encrypted under a Keystore key that never leaves this phone. With the toggle on, its entries go into the zip and so are encrypted only by the backup password. The UI says so: anyone with the file and the password gets the keys. With it off, a restore keeps the keys already on the phone.
 
+With it off, keys inside connector addresses stay out too (#709). Hosted MCP services often put the key in the address (`https://…/s/<key>/mcp`, `?api_key=…`), and the connector files that hold it are in agent-home, which every backup includes. So without the vault, each connector file under `agent-home/connectors/`, `connectors-drafts/` and `history/connectors/` goes into the zip with its `baseUrl`'s user and password removed, the values of key-like query parameters (the names the Activity log redacts, plus `key`, `code`, `auth`…) and path parts that look like a key (20 or more letters, digits and `_-.~%`, with both letters and digits) replaced by `REMOVED` (`ConnectorAddresses`). The phone's own files are unchanged. After a restore such a connector needs its address entered again; a long path part that isn't a key is replaced too. `ConnectorKeysBackupTest`.
+
 ## Choosing the password
 
 The password is all that protects the file wherever it's saved (and, with the keys included, the keys too), so the sheet that asks for it checks it before the file picker opens (`NewPasswordSheet`, `passwordStrength` in BackupSettings.kt):

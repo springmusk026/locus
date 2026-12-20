@@ -1,6 +1,7 @@
 package dev.locus.core.model
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,7 +52,8 @@ enum class SealCheck {
     /**
      * Sealed (or left unsealed as defaults) by a Locus that didn't yet seal the Telegram chat id and
      * `since`. Everything else checks out; those two are dropped ([PolicySeal.migrated]) and the
-     * settings resealed, without an alert.
+     * settings resealed, without an alert. For [EndpointSeal]: sealed before the SSH machines' alias
+     * and login method were; the endpoints are resealed as they are, without an alert.
      */
     LEGACY,
 
@@ -298,7 +300,7 @@ object PolicySeal {
 /**
  * The seal over where requests and keys go: each provider's address, format and network settings
  * (header names, proxy, trusted certificates), the default proxy and imported certificates, and each
- * SSH machine's address, user and confirmed host key. Changing any of them outside Locus could send an
+ * SSH machine's address, user, confirmed host key, alias and login method. Changing any of them outside Locus could send an
  * API key and the conversation to another server, or a project to another machine, without a word.
  *
  * It has a Keystore key of its own ([AppSettings.endpointSeal]): the key's existence marks that this
@@ -308,10 +310,17 @@ object PolicySeal {
  * and certificates, and clears SSH host keys so the next connection asks again.
  */
 object EndpointSeal {
-    private const val PREFIX = "e1:"
+    private const val PREFIX = "e2:"
+
+    /** Seals made before each SSH machine's alias and login method were sealed (#709): [check] takes one as [SealCheck.LEGACY]. */
+    private const val LEGACY_PREFIX = "e1:"
     private const val CONTEXT = "locus-endpoints-v1"
 
-    fun payload(s: AppSettings): ByteArray = JsonObject(
+    /**
+     * What the seal covers. [legacy]: the payload before the SSH machines' alias and login method were sealed, for
+     * [check]ing seals made by that version. Without SSH machines both payloads are the same.
+     */
+    fun payload(s: AppSettings, legacy: Boolean = false): ByteArray = JsonObject(
         linkedMapOf(
             "context" to JsonPrimitive(CONTEXT),
             "providers" to JsonArray(s.providers.sortedBy { it.id }.map(::providerPayload)),
@@ -328,24 +337,31 @@ object EndpointSeal {
                     )
                 },
             ),
-            "sshHosts" to JsonArray(
-                s.sshHosts.sortedBy { it.id }.map { h ->
-                    JsonObject(
-                        linkedMapOf(
-                            "id" to JsonPrimitive(h.id),
-                            "host" to JsonPrimitive(h.host),
-                            "port" to JsonPrimitive(h.port),
-                            "user" to JsonPrimitive(h.user),
-                            "fingerprint" to JsonPrimitive(h.fingerprint),
-                        ),
-                    )
-                },
-            ),
+            "sshHosts" to JsonArray(s.sshHosts.sortedBy { it.id }.map { sshHostPayload(it, legacy) }),
         ).apply {
             // Only when there are any, so seals made before drafts existed still match (docs/design/provider-drafts.md).
             if (s.providerDrafts.isNotEmpty()) put("providerDrafts", JsonArray(s.providerDrafts.sortedBy { it.id }.map(::draftPayload)))
         },
     ).toString().encodeToByteArray()
+
+    /**
+     * A machine's address, user and confirmed host key, and (since #709) the alias the tools and approval cards name
+     * it by and how Locus logs in: an alias swapped outside Locus ("sandbox" for "prod") breaks the seal.
+     */
+    private fun sshHostPayload(h: SshHost, legacy: Boolean) = JsonObject(
+        linkedMapOf<String, JsonElement>(
+            "id" to JsonPrimitive(h.id),
+            "host" to JsonPrimitive(h.host),
+            "port" to JsonPrimitive(h.port),
+            "user" to JsonPrimitive(h.user),
+            "fingerprint" to JsonPrimitive(h.fingerprint),
+        ).apply {
+            if (!legacy) {
+                put("alias", JsonPrimitive(h.alias))
+                put("auth", JsonPrimitive(h.auth))
+            }
+        },
+    )
 
     /** Everything about a draft: where it would send requests, and what the review warns about. */
     private fun draftPayload(d: ProviderDraft) = JsonObject(
@@ -394,6 +410,9 @@ object EndpointSeal {
 
     fun seal(s: AppSettings, key: IntegrityKey): String = PREFIX + Hex.of(key.mac(payload(s)))
 
+    /** The seal the version before the SSH machines' alias and login method were sealed would have made (the store's tests write one). */
+    fun legacySeal(s: AppSettings, key: IntegrityKey): String = LEGACY_PREFIX + Hex.of(key.mac(payload(s, legacy = true)))
+
     fun sealed(s: AppSettings, key: IntegrityKey): AppSettings = s.copy(endpointSeal = if (isDefault(s)) "" else seal(s, key))
 
     /**
@@ -404,6 +423,9 @@ object EndpointSeal {
         when {
             isDefault(s) -> SealCheck.DEFAULTS
             s.endpointSeal.isNotEmpty() && Hex.equal(s.endpointSeal, seal(s, key)) -> SealCheck.VALID
+            // Sealed by an update from before the alias and login method were: everything else checks out, and the
+            // store seals it again in the new format, so a machine's host key isn't asked for again.
+            s.endpointSeal.startsWith(LEGACY_PREFIX) && Hex.equal(s.endpointSeal, legacySeal(s, key)) -> SealCheck.LEGACY
             s.endpointSeal.isEmpty() && firstUseAllowed && key.createdThisRun() -> SealCheck.FIRST_USE
             else -> SealCheck.TAMPERED
         }

@@ -104,6 +104,14 @@ Supabase's `?project_ref=…&read_only=true`), and the key field when it takes o
 
 - A pasted key goes to the vault under `<id>-token`; the connector file keeps only the name.
 - No key and the server supports sign-in: Locus starts the usual OAuth sign-in (loopback redirect, DCR).
+  The token and refresh requests send `Accept: application/json` (some servers answer form-encoded
+  otherwise) and don't follow redirects: a 3xx is refused, so the code and PKCE verifier, or the refresh
+  token, never go on to another address. A failed token, refresh or client registration request is worded
+  as that request. Its error names the HTTP status and, for a non-2xx JSON answer only, its `error_description`
+  (at most 200 characters, credentials scrubbed) or else its OAuth `error` code. Nothing else of the answer is
+  quoted, and nothing of a 2xx or 3xx one, which could carry a token (#709, `McpOAuthTokenTest`).
+- A key inside a custom server's address (its path or query) is saved in the connector file, not the vault;
+  a backup without keys and passwords leaves it out ([backup](backup.md)).
 - No key and the key is optional (DeepWiki, Exa, Context7…): added without auth.
 - Local templates go through the existing local-server path; env values go to the vault.
 - Adding a template again replaces its own connector; a different connector that already uses the id is

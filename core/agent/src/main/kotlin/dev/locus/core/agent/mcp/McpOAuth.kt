@@ -12,6 +12,9 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentType
@@ -148,7 +151,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
             contentType(ContentType.Application.Json)
             setBody(body.toString())
         }
-        val obj = parse(response, AgentErrorPhrase.MCP_REGISTRATION_FAILED)
+        val obj = parse(response, REGISTRATION)
         return (obj["client_id"] as? JsonPrimitive)?.contentOrNull ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_CLIENT_ID)
     }
 
@@ -178,7 +181,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         if (iss == null && discovery.server.issParameterSupported) throw McpAuthException(AgentErrorPhrase.MCP_RESPONSE_NO_ISSUER)
         params["error"]?.let { throw McpAuthException(AgentErrorPhrase.MCP_NOT_COMPLETED, params["error_description"] ?: it) }
         val code = params["code"] ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_CODE)
-        val response = http.submitForm(
+        val response = postToken(
             discovery.server.tokenEndpoint,
             parameters {
                 append("grant_type", "authorization_code")
@@ -189,14 +192,14 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
                 append("resource", discovery.resource)
             },
         )
-        return session(parse(response, AgentErrorPhrase.MCP_TOKEN_REQUEST_FAILED), discovery.server.issuer, clientId, discovery.server.tokenEndpoint, discovery.resource, discovery.scope, previousRefresh = null)
+        return session(parse(response, TOKEN_REQUEST), discovery.server.issuer, clientId, discovery.server.tokenEndpoint, discovery.resource, discovery.scope, previousRefresh = null)
     }
 
     fun needsRefresh(session: OAuthSession) = session.expiresAt != null && session.expiresAt - now() < 60_000
 
     suspend fun refresh(session: OAuthSession): OAuthSession {
         val refreshToken = session.refreshToken ?: throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
-        val response = http.submitForm(
+        val response = postToken(
             session.tokenEndpoint,
             parameters {
                 append("grant_type", "refresh_token")
@@ -206,7 +209,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
             },
         )
         if (response.status.value in 400..499) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
-        return session(parse(response, AgentErrorPhrase.MCP_TOKEN_REFRESH_FAILED), session.issuer, session.clientId, session.tokenEndpoint, session.resource, session.scope, previousRefresh = refreshToken)
+        return session(parse(response, TOKEN_REFRESH), session.issuer, session.clientId, session.tokenEndpoint, session.resource, session.scope, previousRefresh = refreshToken)
     }
 
     private fun session(obj: JsonObject, issuer: String, clientId: String, tokenEndpoint: String, resource: String, scope: String?, previousRefresh: String?): OAuthSession {
@@ -231,17 +234,64 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         if (response.status.value != 200) null else json.parseToJsonElement(response.bodyAsText()) as? JsonObject
     }.getOrNull()
 
-    /** [failed]: the phrase for what failed ("Token request failed (400): …"), with the status and the server's reason. */
-    private suspend fun parse(response: HttpResponse, failed: AgentErrorPhrase): JsonObject {
-        val text = response.bodyAsText()
-        val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-        if (response.status.value in 200..299 && obj != null) return obj
-        val reason = (obj?.get("error_description") as? JsonPrimitive)?.contentOrNull ?: (obj?.get("error") as? JsonPrimitive)?.contentOrNull ?: text.take(200)
-        throw McpAuthException(failed, response.status.value.toString(), reason)
+    /**
+     * The token endpoint's client: it doesn't follow redirects, so the form (a code and PKCE verifier, or a refresh
+     * token) is never sent on to another address; [parse] refuses the redirect instead.
+     */
+    private val tokenHttp: HttpClient by lazy { http.config { followRedirects = false } }
+
+    /** POSTs [form] to the token endpoint [url], asking for JSON (some servers answer form-encoded otherwise). */
+    private suspend fun postToken(url: String, form: io.ktor.http.Parameters): HttpResponse =
+        tokenHttp.submitForm(url, form) { header(HttpHeaders.Accept, "application/json") }
+
+    /** How [parse] words a failure of one request: refused (with the status and reason), redirected, or not JSON. */
+    private class Wording(val failed: AgentErrorPhrase, val redirected: AgentErrorPhrase, val notJson: AgentErrorPhrase)
+
+    /**
+     * A registration or token response's JSON, or a failure worded by [wording] ("Token request failed (400): …").
+     * Its reason is a JSON error answer's `error_description` (at most [MAX_REASON] characters, credentials scrubbed),
+     * else its OAuth error code, else the status's name. Nothing else of the answer is ever quoted, and nothing at all
+     * of a 2xx or 3xx one: a form-encoded token answer or a server's debug page can carry a token.
+     */
+    private suspend fun parse(response: HttpResponse, wording: Wording): JsonObject {
+        val status = response.status
+        val redirect = status.value in REDIRECTS
+        val obj = if (redirect) null else runCatching { json.parseToJsonElement(response.bodyAsText()) as? JsonObject }.getOrNull()
+        if (status.isSuccess() && obj != null) return obj
+        throw when {
+            redirect -> McpAuthException(wording.redirected, status.value.toString())
+            status.isSuccess() -> McpAuthException(wording.notJson, status.value.toString())
+            else -> McpAuthException(wording.failed, status.value.toString(), reason(obj) ?: HttpStatusCode.fromValue(status.value).description)
+        }
     }
 
     companion object {
         private val random = SecureRandom()
+
+        private val REGISTRATION = Wording(
+            AgentErrorPhrase.MCP_REGISTRATION_FAILED, AgentErrorPhrase.MCP_REGISTRATION_REDIRECTED, AgentErrorPhrase.MCP_REGISTRATION_NOT_JSON,
+        )
+        private val TOKEN_REQUEST = Wording(AgentErrorPhrase.MCP_TOKEN_REQUEST_FAILED, AgentErrorPhrase.MCP_TOKEN_REDIRECTED, AgentErrorPhrase.MCP_TOKEN_NOT_JSON)
+        private val TOKEN_REFRESH = Wording(AgentErrorPhrase.MCP_TOKEN_REFRESH_FAILED, AgentErrorPhrase.MCP_TOKEN_REDIRECTED, AgentErrorPhrase.MCP_TOKEN_NOT_JSON)
+
+        /** The longest server reason an error quotes. */
+        private const val MAX_REASON = 200
+
+        /** Credentials in a server's reason (a token pattern, `password=…`) never reach the message. */
+        private val scrubber = dev.locus.core.agent.SecretScrubber()
+
+        /** The 3xx statuses: a redirect, never followed for the token endpoint. */
+        private val REDIRECTS = 300..399
+
+        /** An OAuth error code (RFC 6749, section 5.2: `invalid_grant`, `invalid_client`…). */
+        private val OAUTH_ERROR_CODE = Regex("[a-z_]{1,40}")
+
+        /** A JSON error answer's own reason ([parse]); null when it gives none. */
+        private fun reason(obj: JsonObject?): String? {
+            fun s(key: String) = (obj?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            val description = s("error_description")?.let { scrubber.scrub(it).take(MAX_REASON) }
+            return description ?: s("error")?.takeIf(OAUTH_ERROR_CODE::matches)
+        }
 
         fun randomToken(bytes: Int): String = ByteArray(bytes).also(random::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 

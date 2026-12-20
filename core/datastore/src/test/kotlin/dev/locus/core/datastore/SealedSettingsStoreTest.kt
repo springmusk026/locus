@@ -267,6 +267,26 @@ class SealedSettingsStoreTest {
     }
 
     @Test
+    fun `endpoints sealed before the SSH alias was are resealed as they are, without an alert or a new host key check`() = runTest {
+        val endpoints = EndpointKey(new = false)
+        val plain = AppSettings(providers = listOf(provider), sshHosts = listOf(host))
+        val before = plain.copy(endpointSeal = dev.locus.core.model.EndpointSeal.legacySeal(plain, endpoints))
+        val disk = Disk(before)
+        val read = SealedSettingsStore(disk, key, alerts, this, endpoints).data.first()
+        assertEquals("SHA256:abc", read.sshHosts.single().fingerprint)
+        assertTrue(!read.providers.single().addressUnconfirmed)
+        advanceUntilIdle()
+        assertTrue(alerts.alerts.value.isEmpty())
+        assertEquals(SealCheck.VALID, dev.locus.core.model.EndpointSeal.check(disk.state.value, endpoints))
+        assertEquals("SHA256:abc", disk.state.value.sshHosts.single().fingerprint)
+
+        // Once resealed, an alias swapped outside Locus is caught.
+        disk.state.value = disk.state.value.copy(sshHosts = listOf(host.copy(alias = "prod")))
+        assertEquals("", SealedSettingsStore(disk, key, alerts, this, endpoints).data.first().sshHosts.single().fingerprint)
+        assertEquals(listOf<IntegrityAlert>(IntegrityAlert.Endpoints), alerts.alerts.value)
+    }
+
+    @Test
     fun `a provider address or SSH host key changed by another process is caught and made safe`() = runTest {
         val endpoints = EndpointKey(new = false)
         val disk = Disk(AppSettings())

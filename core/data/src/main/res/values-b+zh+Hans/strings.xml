@@ -369,8 +369,9 @@
     <string name="data_linux_packages_cancelled">已停止。已重新安装的软件包会保留。</string>
     <string name="data_linux_apk_locked">apk 正在执行另一个命令。请等它完成后重试。</string>
     <string name="data_calendar_rationale_write_title">允许 Locus 修改你的日历吗？</string>
-    <string name="data_calendar_rationale_write_message">Locus 需要日历权限，才能在你要求时读取你的日程，并添加、修改或删除日程。读取时，Locus 会把日程发送给该聊天所用的模型提供方；使用设备端模型时，日程只留在手机上。它只会写入你在“设置 → 手机”中选择的那一个日历，且每次更改前都会先向你展示该日程。日程会同步到该日历所属的账号。</string>
+    <string name="data_calendar_rationale_write_message">Locus 需要日历权限，才能在你要求时读取你的日程，并添加、修改或删除日程。读取时，Locus 会把日程发送给该聊天所用的模型提供方。由日历日程触发的任务也会发送该日程的标题、地点和描述。使用设备端模型时，日程只留在手机上。它只会写入你在“设置 → 手机”中选择的那一个日历，且每次更改前都会先向你展示该日程。日程会同步到该日历所属的账号。</string>
     <string name="data_calendar_rationale_read_title">允许 Locus 读取你的日历吗？</string>
-    <string name="data_calendar_rationale_read_message">你要求时，Locus 会读取你的日程，并作为对话的一部分发送给该聊天所用的模型提供方。使用设备端模型时，日程只留在手机上。</string>
+    <string name="data_calendar_rationale_read_message">你要求时，Locus 会读取你的日程，并作为对话的一部分发送给该聊天所用的模型提供方。由日历日程触发的任务也会发送该日程的标题、地点和描述。使用设备端模型时，日程只留在手机上。</string>
     <string name="data_calendar_rationale_blocked">Locus 的日历权限已关闭。请在“应用信息 → 权限 → 日历”中允许。</string>
+    <string name="data_ssh_alias_taken">已有另一台 SSH 机器名为 %1$s。请换一个名称。</string>
 </resources>

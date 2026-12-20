@@ -202,7 +202,7 @@
     <string name="settings_privacy_catalog_body">Locus downloads the public list from models.dev. Nothing about you is sent.</string>
     <string name="settings_privacy_models_sent">To see exactly what a reply sent, open its ⋯ menu → What was sent.</string>
     <string name="settings_privacy_phone_data_title">Phone data the agent reads</string>
-    <string name="settings_privacy_phone_data_body">Calendar events, email and web pages the agent reads in a chat or a scheduled task go to the chat\'s model provider as part of the conversation. With an on-device model they stay on the phone.</string>
+    <string name="settings_privacy_phone_data_body">Calendar events, email and web pages the agent reads in a chat or a scheduled or event-triggered task, and a contact you pick, go to the chat\'s model provider as part of the conversation. With an on-device model they stay on the phone.</string>
     <string name="settings_privacy_web_section">Web</string>
     <string name="settings_privacy_search_title">Web search</string>
     <string name="settings_privacy_search_on">Your searches go to %1$s (%2$s).</string>
@@ -368,7 +368,7 @@
 
     <!-- Settings → Phone -->
     <string name="settings_phone_rationale_title">Let Locus change your calendar?</string>
-    <string name="settings_phone_rationale_text">Locus needs calendar access to read your events and to add, change or delete them when you ask. When you ask, it reads your events and sends them to the chat\'s model provider; an on-device model keeps them on the phone. It only writes to the one calendar you pick here, and each change shows you the event first. Events sync to that calendar\'s account.</string>
+    <string name="settings_phone_rationale_text">Locus needs calendar access to read your events and to add, change or delete them when you ask. When you ask, it reads your events and sends them to the chat\'s model provider. A task started by a calendar event also sends that event\'s title, location and description. An on-device model keeps them on the phone. It only writes to the one calendar you pick here, and each change shows you the event first. Events sync to that calendar\'s account.</string>
     <string name="settings_phone_rationale_continue">Continue</string>
     <string name="settings_phone_not_now">Not now</string>
     <string name="settings_phone_blocked_title">Turned off in Android</string>
@@ -437,6 +437,7 @@
     <string name="settings_ssh_editor_subtitle">Locus checks the machine\'s host key once and refuses any other key afterwards.</string>
     <string name="settings_ssh_trust_and_save">Trust and save</string>
     <string name="settings_ssh_name">Name, e.g. home-server</string>
+    <string name="settings_ssh_name_taken">Another machine already has this name.</string>
     <string name="settings_ssh_host">Host or IP</string>
     <string name="settings_ssh_port">Port</string>
     <string name="settings_ssh_user">User</string>

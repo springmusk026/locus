@@ -352,7 +352,10 @@ class SealedSettingsStore(
     private fun endpoints(s: AppSettings, stored: AppSettings, policyKnown: Boolean): Checked {
         val k = endpointKey ?: return Checked(s, policyKnown)
         return when (EndpointSeal.check(stored, k, firstUseAllowed = !endpointsSealed)) {
-            SealCheck.DEFAULTS, SealCheck.VALID, SealCheck.FIRST_USE, SealCheck.LEGACY -> Checked(s, policyKnown)
+            SealCheck.DEFAULTS, SealCheck.VALID, SealCheck.FIRST_USE -> Checked(s, policyKnown)
+            // Sealed before the SSH machines' alias and login method were (#709): used as they are, and, being a new
+            // copy, written back by [data] with a seal in the new format, so no host key is asked for again.
+            SealCheck.LEGACY -> Checked(s.copy(), policyKnown)
             SealCheck.TAMPERED -> {
                 alerts.report(IntegrityAlert.Endpoints)
                 Checked(EndpointSeal.restricted(s), policyKnown)

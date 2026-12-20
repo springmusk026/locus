@@ -86,6 +86,7 @@ internal fun SshSettings(
         SshHostEditor(
             initial = host,
             isNew = state.sshHosts.none { it.id == host.id },
+            others = state.sshHosts,
             onProbe = onProbe,
             onSave = { h, pw, key, pass -> onSaveSsh(h, pw, key, pass); editingSsh = null },
             onDelete = { onDeleteSsh(host.id); editingSsh = null },
@@ -98,6 +99,8 @@ internal fun SshSettings(
 private fun SshHostEditor(
     initial: SshHost,
     isNew: Boolean,
+    /** The saved machines: an alias one of them has already (in any case) can't be saved. */
+    others: List<SshHost>,
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
     onSave: (SshHost, String?, String?, String?) -> Unit,
     onDelete: () -> Unit,
@@ -117,6 +120,7 @@ private fun SshHostEditor(
     var probeError by remember { mutableStateOf<String?>(null) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     val hostChanged = host != initial.host || port != initial.port.toString()
+    val aliasTaken = SshHost.aliasTaken(others, alias, initial.id)
     val localNetwork = rememberLocalNetworkGate()
 
     LocusSheet(
@@ -124,7 +128,7 @@ private fun SshHostEditor(
         subtitle = stringResource(R.string.settings_ssh_editor_subtitle),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_ssh_trust_and_save),
-        actionEnabled = alias.isNotBlank() && host.isNotBlank() && user.isNotBlank() && fingerprint.isNotBlank() &&
+        actionEnabled = alias.isNotBlank() && !aliasTaken && host.isNotBlank() && user.isNotBlank() && fingerprint.isNotBlank() &&
             sshSecretReady(method, initial.authMethod, isNew, privateKey, password),
         onAction = {
             val saved = initial.copy(alias = alias.trim(), host = host, port = port.toIntOrNull() ?: 22, user = user, auth = method.id, fingerprint = fingerprint)
@@ -132,7 +136,14 @@ private fun SshHostEditor(
             localNetwork.run(host) { onSave(save.host, save.password, save.privateKey, save.passphrase) }
         },
     ) {
-        OutlinedTextField(alias, { alias = it }, label = { Text(stringResource(R.string.settings_ssh_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            alias, { alias = it },
+            label = { Text(stringResource(R.string.settings_ssh_name)) },
+            singleLine = true,
+            isError = aliasTaken,
+            supportingText = if (aliasTaken) ({ Text(stringResource(R.string.settings_ssh_name_taken)) }) else null,
+            modifier = Modifier.fillMaxWidth(),
+        )
         SshAddressFields(
             host, { host = it; fingerprint = "" },
             port, { port = it; fingerprint = "" },

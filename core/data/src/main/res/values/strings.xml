@@ -410,8 +410,9 @@
     <string name="data_linux_packages_cancelled">Stopped. Packages already installed again stay installed.</string>
     <string name="data_linux_apk_locked">apk is busy with another command. Try again when it\'s done.</string>
     <string name="data_calendar_rationale_write_title">Let Locus change your calendar?</string>
-    <string name="data_calendar_rationale_write_message">Locus needs calendar access to read your events and to add, change or delete them when you ask. When you ask, it reads your events and sends them to the chat\'s model provider; an on-device model keeps them on the phone. It only writes to the one calendar you pick in Settings → Phone, and each change shows you the event first. Events sync to that calendar\'s account.</string>
+    <string name="data_calendar_rationale_write_message">Locus needs calendar access to read your events and to add, change or delete them when you ask. When you ask, it reads your events and sends them to the chat\'s model provider. A task started by a calendar event also sends that event\'s title, location and description. An on-device model keeps them on the phone. It only writes to the one calendar you pick in Settings → Phone, and each change shows you the event first. Events sync to that calendar\'s account.</string>
     <string name="data_calendar_rationale_read_title">Let Locus read your calendar?</string>
-    <string name="data_calendar_rationale_read_message">When you ask, Locus reads your events and sends them to the chat\'s model provider as part of the conversation. An on-device model keeps them on the phone.</string>
+    <string name="data_calendar_rationale_read_message">When you ask, Locus reads your events and sends them to the chat\'s model provider as part of the conversation. A task started by a calendar event also sends that event\'s title, location and description. An on-device model keeps them on the phone.</string>
     <string name="data_calendar_rationale_blocked">Calendar access is turned off for Locus. Allow it in App info → Permissions → Calendar.</string>
+    <string name="data_ssh_alias_taken">Another SSH machine is already called %1$s. Pick a different name.</string>
 </resources>

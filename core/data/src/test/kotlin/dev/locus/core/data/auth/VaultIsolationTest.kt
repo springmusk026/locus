@@ -185,6 +185,21 @@ class VaultIsolationTest {
     }
 
     @Test
+    fun `an alias another SSH machine has, in any case, is refused and nothing is saved`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        graph.settingsRepository.saveSshHost(SshHost("h1", "Prod", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc"), "pw", null, null)
+        val e = kotlin.test.assertFailsWith<dev.locus.core.linux.EngineInputException> {
+            graph.settingsRepository.saveSshHost(SshHost("h2", " prod ", "10.0.0.6", 22, "me", fingerprint = "SHA256:def"), "other", null, null)
+        }
+        assertTrue("prod" in e.message!!)
+        assertEquals(listOf("h1"), graph.settingsRepository.current().sshHosts.map { it.id })
+        assertEquals(Triple(null, null, null), graph.settingsRepository.sshCredentials("h2"))
+        // The machine itself keeps its alias when it's saved again, and may change its case.
+        graph.settingsRepository.saveSshHost(SshHost("h1", "PROD", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc"), null, null, null)
+        assertEquals("PROD", graph.settingsRepository.current().sshHosts.single().alias)
+    }
+
+    @Test
     fun `switching an SSH host to no authentication drops its credentials`() = runTest {
         val graph = TestGraph(backgroundScope)
         val host = SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc")

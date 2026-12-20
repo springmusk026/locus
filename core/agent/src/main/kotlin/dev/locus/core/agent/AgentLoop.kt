@@ -2760,7 +2760,8 @@ class AgentLoop(
             }.lowercase()
             if (key.isEmpty()) return false
             if (scope.kind == dev.locus.core.model.ApprovalScopeKind.SITE && Taint.trusted(key, userHosts)) return true
-            return userText.any { key in it.lowercase() }
+            // A whole word or path part: "happy" doesn't name a folder `app` ([namesTarget]).
+            return userText.any { namesTarget(it, key) }
         }
 
         suspend fun reason(tool: Tool, args: JsonObject): String? = reasonText(tool, args)?.english
