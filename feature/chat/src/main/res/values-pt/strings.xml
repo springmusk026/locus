@@ -2169,6 +2169,7 @@
     <string name="agents_status_installed">Instalado</string>
     <string name="agents_status_needs_sign_in">Falta entrar</string>
     <string name="agents_status_ready">Pronto</string>
+    <string name="agents_status_ready_free">Pronto · modelos gratuitos</string>
     <string name="agents_status_running">Rodando</string>
     <string name="agents_where_phone_or_computer">Neste telefone ou num computador ligado</string>
     <string name="agents_where_computer_only">Num computador ligado por SSH</string>
@@ -2197,6 +2198,9 @@
     <string name="agents_sign_in">Entrar</string>
     <string name="agents_sign_in_body">Entre com o login próprio de %1$s, no terminal do Locus. O Locus nunca vê sua conta nem o token dela.</string>
     <string name="agents_sign_in_terminal">Entrar no terminal</string>
+    <string name="agents_sign_in_optional">Entrar (opcional)</string>
+    <string name="agents_sign_in_optional_body">%1$s funciona sem login, com seus modelos gratuitos. Entre em um provedor para usar sua própria conta ou chave de API.</string>
+    <string name="agents_sign_in_provider">Entrar em um provedor</string>
     <string name="agents_sign_in_in_chat">%1$s oferece as opções de login na conversa quando precisa delas.</string>
     <string name="agents_on_computer">Num computador</string>
     <string name="agents_computer_body">Instale-o no computador ao qual o projeto está ligado:</string>
@@ -2380,6 +2384,7 @@
     <string name="external_connecting_sign_in">Entrando em %1$s…</string>
     <string name="external_sign_in_missing">%1$s ainda não está conectado neste telefone.</string>
     <string name="external_sign_in_timed_out">%1$s não abriu uma sessão: está esperando um login.</string>
+    <string name="external_sign_in_no_free_models">%1$s não tem agora nenhum modelo gratuito que possa usar. Entre em um provedor para continuar.</string>
     <string name="external_sign_in_then_sends">Sua mensagem será enviada assim que você entrar.</string>
     <string name="external_sign_in_how">Como entrar</string>
     <string name="external_try_anyway">Tentar mesmo assim</string>

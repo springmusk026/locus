@@ -507,7 +507,7 @@ class ExternalAgentSession(
         _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
         val info = _state.value.agent
         val previous = sessionId
-        val why = if (check) signInFirst(where, info, { AcpTimings.time(chatId, "auth-check") { signedIn() } }) { AcpTimings.time(chatId, "auth/status") { c.authStatus(AUTH_STATUS_TIMEOUT) } } else null
+        val why = if (check) signInFirst(where, info, { AcpTimings.time(chatId, "auth-check") { signedIn() } }, spec.signInOptional) { AcpTimings.time(chatId, "auth/status") { c.authStatus(AUTH_STATUS_TIMEOUT) } } else null
         val start = if (why != null) {
             signIn(info, why, stop = where is ExternalWhere.Phone)
             null
@@ -596,11 +596,15 @@ class ExternalAgentSession(
     private suspend fun newSession(c: AcpClient, info: AcpAgentInfo?, previous: String?): AcpSessionStart? = try {
         c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
     } catch (e: AcpException) {
-        if (!wantsSignIn(e)) throw e
-        signIn(info)
+        when {
+            wantsSignIn(e) -> signIn(info)
+            noFreeModels(e) -> signIn(info, ExternalPhase.SignIn.Why.NO_FREE_MODELS, stop = true)
+            else -> throw e
+        }
         null
     } catch (e: AcpTimeoutException) {
-        if (signedIn() == true) throw e
+        // An agent that needs no sign-in doesn't wait for one: its timeout is its own failure.
+        if (spec.signInOptional || signedIn() == true) throw e
         signIn(info, ExternalPhase.SignIn.Why.TIMED_OUT, stop = true, stderr = c.stderrTail())
         null
     }
@@ -611,7 +615,16 @@ class ExternalAgentSession(
      * from an agent that is signed in (Kiro's "temporarily suspended") is the agent's error, not a sign-in.
      */
     private suspend fun wantsSignIn(e: AcpException): Boolean =
-        e.code == AcpException.AUTH_REQUIRED && (e.mentionsSignIn || signedIn() == false)
+        e.code == AcpException.AUTH_REQUIRED && (e.mentionsSignIn || (!spec.signInOptional && signedIn() == false))
+
+    /**
+     * Whether an agent that needs no sign-in ([ExternalAgentSpec.signInOptional]) failed session/new for want of a model
+     * it can use without one: OpenCode's "No models are available" (-32603, anomalyco/opencode v2.5.1
+     * packages/cli/src/acp/catalog.ts) when its free models are gone or turned off, and it isn't signed in.
+     */
+    private suspend fun noFreeModels(e: AcpException): Boolean =
+        spec.signInOptional && (e.message.orEmpty() + " " + e.data?.toString().orEmpty()).contains(NO_MODELS, ignoreCase = true) &&
+            signedIn() == false
 
     /** Sends the message the agent last answered with an error again ([ExternalChatState.failed]). */
     fun retry() {
@@ -950,6 +963,9 @@ class ExternalAgentSession(
 
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
+
+        /** OpenCode's session/new error when it has no model to use ([noFreeModels]). */
+        private const val NO_MODELS = "No models are available"
 
         /** Notes about the session itself, not said twice in a row ([add]). */
         private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)
