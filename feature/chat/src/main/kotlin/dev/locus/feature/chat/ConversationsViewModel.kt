@@ -241,10 +241,18 @@ class ConversationsViewModel @Inject constructor(
     private val notices: dev.locus.core.data.attention.ChatNotices? = null,
     /** The workspace, where a selection's export can be saved; null in tests that don't need it (Save is then not offered). */
     private val files: dev.locus.core.agent.tools.Workspace? = null,
-    /** Where staged deletes run, so leaving the screen neither commits nor cancels one (see [StagedDeletes]); null in tests that don't need it (the model's scope is used, and a cleared model commits nothing). */
+    /**
+     * Where this model's own staged deletes run when no [stagedDeletes] is given (tests), so a cleared model neither commits
+     * nor cancels one; null in tests that don't need it (the model's scope is used, and a cleared model commits nothing).
+     */
     @dev.locus.core.data.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope? = null,
     /** Copies waiting in cache/exports for the app they were shared to, cleared when a chat goes; null in tests that don't need it. */
     private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
+    /**
+     * The undoable deletes every chat list shares for the life of the process (#712); null in tests that don't need
+     * them shared, where this model makes its own from the parts above.
+     */
+    stagedDeletes: StagedChatDeletes? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -321,18 +329,14 @@ class ConversationsViewModel @Inject constructor(
 
     /**
      * Undoable deletes (docs/design/chat-selection.md): staged chats are hidden from every list here, still in the
-     * database until their window ends or the screen's message goes. On the application scope where there is one, so
-     * leaving the screen doesn't cancel a window; in tests without one, a cleared model commits nothing.
+     * database until their window ends or the screen's message goes. Shared by every chat list for the process
+     * ([StagedChatDeletes]), so a chat list made after this one was cleared (Back finished the activity) still hides
+     * them and offers their Undo again.
      */
-    private val staged = StagedDeletes(
-        appScope ?: viewModelScope,
-        listed = { conversations.listed.first().mapTo(HashSet()) { it.id } },
-        // As deletePlan counts working chats: running, or waiting for an approval, a coding agent's included.
-        working = { runs.first().filterValues { it.running || it.approval }.keys },
-        delete = { deleteNow(it) },
-        // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
-        shown = { dev.locus.core.data.attention.ChatPresence.shown.value },
-        draftOf = { drafts?.get(it) },
+    private val staged = stagedDeletes ?: StagedChatDeletes(
+        appScope ?: viewModelScope, conversations, runner,
+        dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies),
+        drafts, external, notices,
     )
 
     /** A committed delete that kept chats (they started working, or were opened) or failed some, for the screen's message. */
@@ -345,16 +349,6 @@ class ConversationsViewModel @Inject constructor(
     private val chats = combine(conversations.listed.distinctUntilChanged(), staged.hidden) { list, hidden ->
         if (hidden.isEmpty()) list else list.filter { it.id !in hidden }
     }.distinctUntilChanged()
-
-    /** The listed chats as last seen, for [stageDelete]'s check that a chat is listed; the rows themselves come from [chats]. */
-    private val listedNow = conversations.listed.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    init {
-        // The list as it stands, so a deleted chat stays hidden until it has caught up, and shows if it comes back (#675).
-        viewModelScope.launch { listedNow.collect { list -> staged.seen(list.mapTo(HashSet()) { it.id }) } }
-        // A staged chat opened elsewhere (its notification, a shortcut, a project's page) is the user's again (#669).
-        viewModelScope.launch { staged.followPresence(dev.locus.core.data.attention.ChatPresence.shown) }
-    }
 
     /** Listed chats nobody wrote in yet: home hides them. */
     private val empties = conversations.listedEmptyIds.distinctUntilChanged()
@@ -695,11 +689,19 @@ class ConversationsViewModel @Inject constructor(
 
     /**
      * Hides [ids] from the lists without deleting anything, for a delete the user can still undo, and starts its
-     * window: it is committed when the screen's message goes away, or after a minute if that message was lost, unless undone. Returns the chats staged: those listed now and
-     * not staged already. Their finished and continue notices go now (#669): a tap on one would open a chat that's going.
+     * window: it is committed when the screen's message goes away, or after a minute if that message was lost, unless
+     * undone. [host] is the snackbar host offering its Undo ([unofferedDeletes]). Returns the chats staged: those
+     * listed now and not staged already. Their finished and continue notices go now (#669): a tap on one would open a
+     * chat that's going.
      */
-    fun stageDelete(ids: Collection<String>): List<String> =
-        staged.stage(ids, listedNow.value.mapTo(HashSet()) { it.id }).also { if (it.isNotEmpty()) notices?.clear(it) }
+    fun stageDelete(ids: Collection<String>, host: Any? = null): List<String> = staged.stage(ids, host)
+
+    /**
+     * The staged deletes still in their window whose Undo [host] hasn't offered, one list of chats per delete: their
+     * message went with an earlier host (Back finished the activity, a rotation). The screen offers Undo for each again;
+     * each window starts again with that message.
+     */
+    fun unofferedDeletes(host: Any): List<List<String>> = staged.unoffered(host)
 
     /** Brings the staged chats [ids] back, untouched, and stops their window. Returns those brought back; a chat whose commit has begun can't come back. */
     fun undoDelete(ids: Collection<String>): Set<String> = staged.undo(ids)
@@ -716,31 +718,7 @@ class ConversationsViewModel @Inject constructor(
      * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop
      * the others or bring the app down: it stays listed, and the count says so.
      */
-    internal suspend fun deleteNow(ids: Collection<String>): Int {
-        val listed = conversations.listed.first().associateBy { it.id }
-        val going = ids.distinct().mapNotNull { listed[it] }
-        if (going.isEmpty()) return 0
-        // Its notices go first too: a tap on one mid-delete would open a chat that's going.
-        notices?.clear(going.map { it.id })
-        val gone = kotlinx.coroutines.supervisorScope {
-            going.map { chat ->
-                async {
-                    // runCatching: a delete fails in many ways (the database, the agent's stop); each leaves its chat listed.
-                    runCatching { deleteOne(chat) }
-                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                        .map { chat.id }.getOrNull()
-                }
-            }.mapNotNull { it.await() }
-        }
-        // Again once they're gone: stopping a run may have posted one.
-        notices?.clear(gone)
-        return gone.size
-    }
-
-    /** How a chat is deleted: shared with a task's run-chat retention, so both leave nothing of it behind. */
-    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies)
-
-    private suspend fun deleteOne(chat: Conversation) = deleter.delete(chat.id, chat.external)
+    internal suspend fun deleteNow(ids: Collection<String>): Int = staged.deleteNow(ids)
 
     /** Pins (or unpins) every chat in [ids]: All chats' selection. */
     fun setPinned(ids: Collection<String>, pinned: Boolean) {
