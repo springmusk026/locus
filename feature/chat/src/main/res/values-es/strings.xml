@@ -82,6 +82,7 @@
     <string name="chat_run_refused_detail">El modelo rechazó esta solicitud (%1$s).</string>
     <string name="chat_run_budget_go_on">Envía un mensaje para seguir.</string>
     <string name="chat_run_branch_unfinished">Esta rama se detuvo antes de que el agente terminara. ¿Continuar donde se quedó?</string>
+    <string name="chat_run_wake_budget_spent">Locus usó el tiempo de hoy con la pantalla apagada. Esta ejecución sigue, pero puede ir más lenta mientras la pantalla esté apagada.</string>
     <string name="chat_run_closed_mid_task">Esta tarea se detuvo al cerrarse Locus. ¿Continuar donde se quedó?</string>
     <string name="chat_run_background_helper">Un ayudante terminó mientras Locus estaba en segundo plano. ¿Continuar con su informe?</string>
     <string name="chat_run_background_queued">Locus no pudo enviar tu mensaje en cola mientras estaba en segundo plano. ¿Continuar?</string>
@@ -2037,6 +2038,7 @@
     <string name="chat_export_undated">Exportado desde Locus</string>
     <string name="chat_export_speaker">%1$s:</string>
     <string name="chat_export_summarised">Los mensajes anteriores se resumieron aquí para ahorrar espacio.</string>
+    <string name="chat_export_shortened">(Acortado para ahorrar espacio. El texto completo ya no estaba en el teléfono.)</string>
     <string name="chat_export_ran_anyway">Ejecutaste la llamada bloqueada de todos modos: %1$s</string>
     <string name="chat_export_approved">Lo aprobaste en Te necesita: %1$s</string>
     <string name="chat_export_sent">Te envió %1$s</string>
@@ -2634,6 +2636,11 @@
         <item quantity="many">Se conservaron %1$d chats que empezaron a trabajar</item>
         <item quantity="other">Se conservaron %1$d chats que empezaron a trabajar</item>
     </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="one">Se conservó %1$d chat que abriste</item>
+        <item quantity="many">Se conservaron %1$d chats que abriste</item>
+        <item quantity="other">Se conservaron %1$d chats que abriste</item>
+    </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
     <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>
     <string name="chat_home_screen_unsupported">Tu app de pantalla de inicio no puede añadir accesos directos</string>
@@ -2654,6 +2661,8 @@
     <string name="chat_export_task_draft">Preparó la tarea %1$s para que la revises en Tareas</string>
     <string name="chat_taskdraft_removed">Tarea eliminada</string>
     <string name="chat_taskdraft_removed_note">La tarea se eliminó de Tareas.</string>
+    <string name="chat_taskdraft_tainted_title">Redactado tras leer contenido externo</string>
+    <string name="chat_taskdraft_tainted">El agente lo redactó tras leer %1$s, que puede indicarle qué escribir. Comprueba que la instrucción es la que pediste antes de guardarla.</string>
     <string name="chat_taskdraft_review_again">Revisar de nuevo</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Respuesta lista</string>

@@ -4,6 +4,14 @@
     <string name="ui_approval_origin_wants">%1$s quiere…</string>
     <string name="ui_approval_details">Detalles</string>
     <string name="ui_approval_hide_details">Ocultar detalles</string>
+    <plurals name="ui_approval_arguments_hidden">
+        <item quantity="one">%1$s carácter más que no se muestra.</item>
+        <item quantity="many">%1$s caracteres más que no se muestran.</item>
+        <item quantity="other">%1$s caracteres más que no se muestran.</item>
+    </plurals>
+    <string name="ui_approval_arguments_show_all">Mostrar todo</string>
+    <string name="ui_approval_arguments_title">Argumentos completos</string>
+    <string name="ui_approval_arguments_copied">Copiado</string>
     <string name="ui_approval_allow">Permitir</string>
     <string name="ui_approval_deny">Rechazar</string>
     <string name="ui_approval_deny_reason">Rechazar con un motivo</string>

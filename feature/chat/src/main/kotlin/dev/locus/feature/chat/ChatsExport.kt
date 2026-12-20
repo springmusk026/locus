@@ -150,7 +150,8 @@ private suspend fun handOn(
 /** One file per chat in the app's cache, under names distinct within this export. */
 private suspend fun exportAll(context: Context, chats: List<ChatToExport>, format: ExportFormat): List<Pair<String, File>> {
     val names = distinctNames(chats.map { ChatExport.fileName(it.title, it.startedAt, format.extension) })
-    return chats.mapIndexed { i, c -> c.id to exportFile(context, c.title, c.startedAt, c.items, format, c.replier, names[i]) }
+    val scrubber = exportScrubber(context)
+    return chats.mapIndexed { i, c -> c.id to exportFile(context, c.title, c.startedAt, c.items, format, c.replier, names[i], scrubber) }
 }
 
 /** The files through the share sheet: one as a single file, several together. */

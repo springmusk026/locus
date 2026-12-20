@@ -82,6 +82,7 @@
     <string name="chat_run_refused_detail">模型拒绝了此请求（%1$s）。</string>
     <string name="chat_run_budget_go_on">发送消息即可继续。</string>
     <string name="chat_run_branch_unfinished">此分支在智能体完成前停止了。要从中断处继续吗？</string>
+    <string name="chat_run_wake_budget_spent">Locus 已用完今天的息屏运行时间。此次运行会继续，但息屏期间可能变慢。</string>
     <string name="chat_run_closed_mid_task">此任务在 Locus 关闭时停止了。要从中断处继续吗？</string>
     <string name="chat_run_background_helper">Locus 在后台时有一个助手完成了任务。要根据它的报告继续吗？</string>
     <string name="chat_run_background_queued">Locus 在后台时无法发送你排队的消息。要继续吗？</string>
@@ -1819,6 +1820,7 @@
     <string name="chat_export_undated">从 Locus 导出</string>
     <string name="chat_export_speaker">%1$s：</string>
     <string name="chat_export_summarised">之前的消息已在此处总结，以节省空间。</string>
+    <string name="chat_export_shortened">（已缩短以节省空间。完整文本已不在手机上。）</string>
     <string name="chat_export_ran_anyway">你仍然运行了被拦截的调用：%1$s</string>
     <string name="chat_export_approved">你已在“待你处理”中批准：%1$s</string>
     <string name="chat_export_sent">已发送给你 %1$s</string>
@@ -2388,6 +2390,9 @@
     <plurals name="chat_select_delete_kept_working">
         <item quantity="other">已保留 %1$d 个开始运行的对话</item>
     </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="other">已保留 %1$d 个你打开过的对话</item>
+    </plurals>
     <string name="chat_sendwarning_model_at">%1$s（%2$s）</string>
     <string name="chat_home_screen_add">添加到主屏幕</string>
     <string name="chat_home_screen_unsupported">你的主屏幕应用无法添加快捷方式</string>
@@ -2408,6 +2413,8 @@
     <string name="chat_export_task_draft">已起草任务 %1$s，请在“任务”中审核</string>
     <string name="chat_taskdraft_removed">任务已删除</string>
     <string name="chat_taskdraft_removed_note">该任务已从“任务”中删除。</string>
+    <string name="chat_taskdraft_tainted_title">读取外部内容后起草</string>
+    <string name="chat_taskdraft_tainted">智能体是在读取 %1$s 之后起草的，而该内容可能会指示它写什么。保存前请确认指令正是你要求的。</string>
     <string name="chat_taskdraft_review_again">再次审核</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">回复已就绪</string>

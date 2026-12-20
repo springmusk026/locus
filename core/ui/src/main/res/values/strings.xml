@@ -8,6 +8,15 @@
     <string name="ui_approval_origin_wants">%1$s wants to…</string>
     <string name="ui_approval_details">Details</string>
     <string name="ui_approval_hide_details">Hide details</string>
+    <!-- Under a call's arguments cut short in Details; %1$s is how many characters are left out. -->
+    <plurals name="ui_approval_arguments_hidden">
+        <item quantity="one">%1$s more character not shown.</item>
+        <item quantity="other">%1$s more characters not shown.</item>
+    </plurals>
+    <string name="ui_approval_arguments_show_all">Show all</string>
+    <string name="ui_approval_arguments_title">Full arguments</string>
+    <!-- The full arguments sheet's Copy, for a moment after it put the whole text on the clipboard. -->
+    <string name="ui_approval_arguments_copied">Copied</string>
     <string name="ui_approval_allow">Allow</string>
     <string name="ui_approval_deny">Deny</string>
     <!-- Deny's long-press action, as TalkBack reads it. -->

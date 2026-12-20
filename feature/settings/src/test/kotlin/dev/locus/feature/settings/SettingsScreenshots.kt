@@ -531,7 +531,7 @@ class SettingsScreenshots : ScreenshotTest() {
         DiagnosticEntry("d4", DiagnosticKind.STORAGE, now - 5 * day, "Database grew past 500 MB", "Chats and history use 512 MB."),
     )
 
-    @Test fun diagnosticsPopulated() = snap("settings-diagnostics", heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsPopulated() = snap("settings-diagnostics", heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}, wakeUsedMs = 42 * 60_000L) }
     @Test fun diagnosticsEmpty() = snap("settings-diagnostics-empty") { DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}) }
 
     private val checks = listOf(
@@ -653,8 +653,8 @@ class SettingsScreenshots : ScreenshotTest() {
         privacyMap(dev.locus.core.model.AppSettings(), { false }, PrivacyExtras(), UpdateInfo(UpdateAvailability.Available, enabled = false, checkedAt = 0, installedVersion = "0.2.0"), now)
     }
 
-    @Test fun privacy() = snap("settings-privacy", heightDp = 3900) { PrivacySettings(privacyConfigured, onBack = {}) }
-    @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 2900) { PrivacySettings(privacyEmpty, onBack = {}) }
+    @Test fun privacy() = snap("settings-privacy", heightDp = 4100) { PrivacySettings(privacyConfigured, onBack = {}) }
+    @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 3100) { PrivacySettings(privacyEmpty, onBack = {}) }
     @Test fun privacyLoading() = snap("settings-privacy-loading", variants = listOf(dev.locus.core.screenshot.Variant.Light360)) { PrivacySettings(null, onBack = {}) }
 
     // ---- Lock Locus (docs/design/app-lock.md): off, on with Lock after, no screen lock, and suspended
@@ -1010,8 +1010,8 @@ class SettingsScreenshots : ScreenshotTest() {
 
     // Diagnostics: an entry opened, and Clear's confirmation.
 
-    @Test fun diagnosticsExpanded() = snapAfter("settings-diagnostics-expanded", listOf(Step.Tap("Crash in ChatViewModel")), heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
-    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 1600) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsExpanded() = snapAfter("settings-diagnostics-expanded", listOf(Step.Tap("Crash in ChatViewModel")), heightDp = 1600) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 2000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
 
     // Voice: interrupt by speaking off, and each kind of recognizer the phone can have.
 

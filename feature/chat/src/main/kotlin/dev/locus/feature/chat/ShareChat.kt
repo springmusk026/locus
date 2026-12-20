@@ -17,13 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.formatDateTime
@@ -64,14 +67,22 @@ internal fun ShareChatButton(
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
     /** Who wrote the replies, when not Locus (a coding agent's chat: "Claude Code"). */
     replier: String? = null,
-    /** The items as they stand when Share is tapped, the reply being written included; [items] when null. */
-    itemsNow: (() -> List<ChatItem>)? = null,
+    /**
+     * The items as they stand when Share is tapped, the reply being written included; [items] when null. It may read
+     * files (an agent chat's full texts, #677), so it suspends, and the sheet's buttons wait for it.
+     */
+    itemsNow: (suspend () -> List<ChatItem>)? = null,
 ) {
     var sheet by remember { mutableStateOf(false) }
     IconButton(onClick = { sheet = true }, enabled = items.isNotEmpty()) { Icon(LocusIcons.Share, contentDescription = stringResource(R.string.chat_share_title)) }
+    val load by rememberUpdatedState(itemsNow)
+    val shown by rememberUpdatedState(items)
     if (sheet) {
         // Taken once, as the sheet opens: what's shared doesn't shift under the user while the reply goes on.
-        val shared = remember { itemsNow?.invoke() ?: items }
+        val shared by produceState(if (itemsNow == null) items else null) {
+            // A failure shares what the screen shows rather than leaving the buttons waiting.
+            load?.let { value = runCatching { it() }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e }.getOrElse { shown } }
+        }
         ShareChatSheet(title, startedAt, shared, onSaveToWorkspace, replier, onDismiss = { sheet = false })
     }
 }
@@ -80,7 +91,8 @@ internal fun ShareChatButton(
 private fun ShareChatSheet(
     title: String,
     startedAt: Long,
-    items: List<ChatItem>,
+    /** Null while they're being read: the buttons wait. */
+    items: List<ChatItem>?,
     onSaveToWorkspace: suspend (name: String, file: File) -> String,
     replier: String?,
     onDismiss: () -> Unit,
@@ -91,10 +103,12 @@ private fun ShareChatSheet(
     // The screen's host outlives the sheet, so a message still shows once the sheet has closed.
     val feedback = Locus.feedback
     var busy by remember { mutableStateOf(false) }
+    val ready = !busy && items != null
     fun run(format: ExportFormat, save: Boolean) {
+        val shared = items ?: return
         busy = true
         scope.launch {
-            val file = runCatching { exportFile(context, title, startedAt, items, format, replier) }.getOrNull()
+            val file = runCatching { exportFile(context, title, startedAt, shared, format, replier) }.getOrNull()
             when {
                 file == null -> feedback.show(resources.getString(R.string.chat_share_make_failed, format.label), Tone.Critical)
                 save -> runCatching { onSaveToWorkspace(file.name, file) }
@@ -118,8 +132,8 @@ private fun ShareChatSheet(
                 SupportingText(stringResource(format.note))
                 // Pulled back by the buttons' own padding, so their labels start on the text's edge.
                 Row(Modifier.offset(x = -Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    TextButton(onClick = { run(format, save = false) }, enabled = !busy) { Text(stringResource(R.string.chat_share_share)) }
-                    TextButton(onClick = { run(format, save = true) }, enabled = !busy) { Text(stringResource(R.string.chat_share_save)) }
+                    TextButton(onClick = { run(format, save = false) }, enabled = ready) { Text(stringResource(R.string.chat_share_share)) }
+                    TextButton(onClick = { run(format, save = true) }, enabled = ready) { Text(stringResource(R.string.chat_share_save)) }
                 }
             }
         }
@@ -136,7 +150,10 @@ private fun ShareChatSheet(
     }
 }
 
-/** Writes the export to cache/exports (old exports there are cleared after an hour). */
+/**
+ * Writes the export to cache/exports (old exports there are cleared after an hour), scrubbed with the vault's values
+ * and the scrubber's patterns ([exportScrubber]). Share and Save to workspace both start here.
+ */
 internal suspend fun exportFile(
     context: Context,
     title: String,
@@ -146,9 +163,12 @@ internal suspend fun exportFile(
     replier: String? = null,
     /** The file's name; several chats exported together get distinct ones. */
     name: String = ChatExport.fileName(title, startedAt, format.extension),
-): File =
-    withContext(Dispatchers.IO) {
-        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier))
+    /** Given when several chats are exported together, so the vault is read once; otherwise read here. */
+    scrubber: SecretScrubber? = null,
+): File {
+    val scrub = scrubber ?: exportScrubber(context)
+    return withContext(Dispatchers.IO) {
+        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier), scrubber = scrub)
         val file = File(exportsDir(context), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
@@ -156,6 +176,7 @@ internal suspend fun exportFile(
         }
         file
     }
+}
 
 /**
  * The export's words in the app's language ([context]'s resources), its date on the phone's 12/24-hour
@@ -210,19 +231,10 @@ private fun share(context: Context, file: File, format: ExportFormat, title: Str
     }
 }
 
-/** The cache/exports folder, made if needed, with exports older than an hour cleared out of it. */
-internal fun exportsDir(context: Context): File {
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-    dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
-    return dir
-}
-
-/** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports. */
+/** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports (old copies there are cleared). */
 internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback) {
     val file = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
+        File(exportsDir(context), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
     }
     sharePng(context, file, feedback)
 }

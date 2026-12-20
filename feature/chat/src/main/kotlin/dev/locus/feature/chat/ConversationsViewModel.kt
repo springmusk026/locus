@@ -243,6 +243,8 @@ class ConversationsViewModel @Inject constructor(
     private val files: dev.locus.core.agent.tools.Workspace? = null,
     /** Where staged deletes run, so leaving the screen neither commits nor cancels one (see [StagedDeletes]); null in tests that don't need it (the model's scope is used, and a cleared model commits nothing). */
     @dev.locus.core.data.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope? = null,
+    /** Copies waiting in cache/exports for the app they were shared to, cleared when a chat goes; null in tests that don't need it. */
+    private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -328,9 +330,12 @@ class ConversationsViewModel @Inject constructor(
         // As deletePlan counts working chats: running, or waiting for an approval, a coding agent's included.
         working = { runs.first().filterValues { it.running || it.approval }.keys },
         delete = { deleteNow(it) },
+        // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
+        shown = { dev.locus.core.data.attention.ChatPresence.shown.value },
+        draftOf = { drafts?.get(it) },
     )
 
-    /** A committed delete that kept chats (they started working) or failed some, for the screen's message. */
+    /** A committed delete that kept chats (they started working, or were opened) or failed some, for the screen's message. */
     internal val deleteOutcomes: kotlinx.coroutines.flow.SharedFlow<DeleteOutcome> = staged.outcomes
 
     /**
@@ -343,6 +348,13 @@ class ConversationsViewModel @Inject constructor(
 
     /** The listed chats as last seen, for [stageDelete]'s check that a chat is listed; the rows themselves come from [chats]. */
     private val listedNow = conversations.listed.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // The list as it stands, so a deleted chat stays hidden until it has caught up, and shows if it comes back (#675).
+        viewModelScope.launch { listedNow.collect { list -> staged.seen(list.mapTo(HashSet()) { it.id }) } }
+        // A staged chat opened elsewhere (its notification, a shortcut, a project's page) is the user's again (#669).
+        viewModelScope.launch { staged.followPresence(dev.locus.core.data.attention.ChatPresence.shown) }
+    }
 
     /** Listed chats nobody wrote in yet: home hides them. */
     private val empties = conversations.listedEmptyIds.distinctUntilChanged()
@@ -684,17 +696,19 @@ class ConversationsViewModel @Inject constructor(
     /**
      * Hides [ids] from the lists without deleting anything, for a delete the user can still undo, and starts its
      * window: it is committed when the screen's message goes away, or after a minute if that message was lost, unless undone. Returns the chats staged: those listed now and
-     * not staged already.
+     * not staged already. Their finished and continue notices go now (#669): a tap on one would open a chat that's going.
      */
-    fun stageDelete(ids: Collection<String>): List<String> = staged.stage(ids, listedNow.value.mapTo(HashSet()) { it.id })
+    fun stageDelete(ids: Collection<String>): List<String> =
+        staged.stage(ids, listedNow.value.mapTo(HashSet()) { it.id }).also { if (it.isNotEmpty()) notices?.clear(it) }
 
     /** Brings the staged chats [ids] back, untouched, and stops their window. Returns those brought back; a chat whose commit has begun can't come back. */
     fun undoDelete(ids: Collection<String>): Set<String> = staged.undo(ids)
 
     /**
      * Commits the staged chats [ids] now, before their window ends (the screen's message went), as [deleteAll] does,
-     * except a chat that started working meanwhile, which is kept ([deleteOutcomes]). Once per chat: a second call
-     * joins the first. Completes with how many of [ids] were deleted.
+     * except a chat that started working meanwhile, or that is on screen or has a draft typed since it was staged,
+     * which is kept ([deleteOutcomes]). A chat no longer staged (undone, or opened) is left alone. Once per chat: a
+     * second call joins the first. Completes with how many of [ids] were deleted.
      */
     fun commitDelete(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = staged.commit(ids)
 
@@ -724,7 +738,7 @@ class ConversationsViewModel @Inject constructor(
     }
 
     /** How a chat is deleted: shared with a task's run-chat retention, so both leave nothing of it behind. */
-    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock)
+    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies)
 
     private suspend fun deleteOne(chat: Conversation) = deleter.delete(chat.id, chat.external)
 
@@ -752,18 +766,21 @@ class ConversationsViewModel @Inject constructor(
     /**
      * The chats [ids] as an export takes them (docs/design/chat-selection.md): a Locus chat's shown branch, an agent
      * chat's transcript with its agent as the replier. A locked chat this session hasn't unlocked is never included,
-     * whatever the screen asked for; nor is a chat that's gone.
+     * whatever the screen asked for; nor is a chat that's gone. An agent chat's items shortened for storage get their
+     * full text back from their files, or [notKept] after them where a file is gone (#677), as the chat's own Share.
      */
-    internal suspend fun exportChats(ids: Collection<String>): List<ChatToExport> {
+    internal suspend fun exportChats(ids: Collection<String>, notKept: String): List<ChatToExport> {
         val allowed = exportable(ids)
         val agents = conversations.agentOfChat.first()
         val custom = settings.current().customAgents
         return ids.distinct().filter { it in allowed }.mapNotNull { id ->
             val chat = conversations.get(id) ?: return@mapNotNull null
             if (chat.external) {
-                val transcript = external?.transcript(id) ?: return@mapNotNull null
+                val ext = external ?: return@mapNotNull null
+                val transcript = ext.transcript(id) ?: return@mapNotNull null
                 val replier = agents[id]?.let { rowAgent(it, custom).name }
-                ChatToExport(chat.title, chat.createdAt, dev.locus.feature.chat.agents.exportItems(transcript.items), replier, id = id)
+                val items = dev.locus.feature.chat.agents.fullExportItems(transcript.items, notKept) { item -> item.shortened?.let { ext.fullText(id, it) } }
+                ChatToExport(chat.title, chat.createdAt, items, replier, id = id)
             } else {
                 val history = conversations.history(id)
                 // A long chat's transcript is built off the main thread.

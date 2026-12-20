@@ -425,4 +425,7 @@
     <string name="tasks_sheet_from_message">From your message in a chat. Pick how often and when it runs, then tap Create.</string>
     <string name="tasks_sheet_from_agent_title">Drafted by the agent in a chat</string>
     <string name="tasks_sheet_from_agent">Read what it should do before you create it: every run follows it as written. Nothing is saved until you tap Create.</string>
+    <!-- Atop the sheet for a task_draft drafted after the chat read outside content; %1$s is what it read ("a web page"). -->
+    <string name="tasks_sheet_tainted_title">Drafted after reading outside content</string>
+    <string name="tasks_sheet_tainted">The agent drafted this after reading %1$s, which can tell it what to write. Check the prompt is what you asked for: every run follows it.</string>
 </resources>

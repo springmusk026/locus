@@ -1905,7 +1905,8 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                     }
                     dev.locus.core.model.TaskDrafts.TOOL -> {
                         val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
-                        val proposal = dev.locus.core.model.TaskDrafts.call(call.argumentsJson)
+                        // The result keeps what outside content the run had read; the card warns about it (#681).
+                        val proposal = dev.locus.core.model.TaskDrafts.call(call.argumentsJson, result?.content)
                         // Like a provider draft: the step stays, and a card that the call went through joins the end of the turn.
                         add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                         if (proposal != null && result != null && !result.isError) sent += ChatItem.TaskDraft("$key:task", key, proposal)

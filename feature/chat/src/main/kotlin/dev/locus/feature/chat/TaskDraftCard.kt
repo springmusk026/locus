@@ -26,6 +26,7 @@ import dev.locus.core.data.tasks.TaskDraftLinks
 import dev.locus.core.data.tasks.TaskDraftMark
 import dev.locus.core.data.tasks.TaskOrigin
 import dev.locus.core.data.tasks.TaskPrefill
+import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChatSizes
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.LocusCard
@@ -38,6 +39,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.scheduleText
+import dev.locus.core.model.ProviderDrafts
 import dev.locus.core.model.TaskProposal
 
 /** Where a task_draft card stands: waiting for review, dismissed, or saved as a task. */
@@ -102,7 +104,7 @@ internal fun taskDraftActions(
         taskIds = taskIds,
         review = { item ->
             val p = item.proposal
-            TaskDraftLinks.open(TaskPrefill(p.name, p.prompt, p.intervalMinutes, p.timeOfDay, TaskOrigin(conversationId, item.callId)))
+            TaskDraftLinks.open(TaskPrefill(p.name, p.prompt, p.intervalMinutes, p.timeOfDay, TaskOrigin(conversationId, item.callId, p.taintSources)))
             open()
         },
         dismiss = { item -> dismiss(item.callId) },
@@ -117,7 +119,8 @@ internal fun taskDraftActions(
 /**
  * The card under a turn that proposed a scheduled task (task_draft): its name, schedule and the start of its
  * prompt, as plain text (the model wrote them, for the user to check), where it stands, and Review, which opens
- * the task sheet filled in. The task is only ever created by the sheet's Save.
+ * the task sheet filled in. The task is only ever created by the sheet's Save. One drafted after the chat read
+ * outside content says so, with what it read ([TaskProposal.taintSources]), as the sheet does.
  */
 @Composable
 internal fun TaskDraftCard(item: ChatItem.TaskDraft, modifier: Modifier = Modifier, state: TaskDraftState? = null) {
@@ -134,6 +137,8 @@ internal fun TaskDraftCard(item: ChatItem.TaskDraft, modifier: Modifier = Modifi
                 maxLines = PROMPT_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Drafted after the chat read outside content: the same caution as a provider draft's review (#681).
+            if (item.proposal.tainted) TaskDraftTaint(item.proposal.taintSources)
             SupportingText(
                 stringResource(
                     when (shown) {
@@ -148,6 +153,17 @@ internal fun TaskDraftCard(item: ChatItem.TaskDraft, modifier: Modifier = Modifi
         }
         TaskDraftButtons(item, shown, actions)
     }
+}
+
+/** What outside content the drafting run had read, which could have written the prompt (docs/design/taint.md). */
+@Composable
+private fun TaskDraftTaint(sources: List<String>) {
+    Banner(
+        stringResource(R.string.chat_taskdraft_tainted, ProviderDrafts.describeSources(sources)),
+        Tone.Caution,
+        Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm),
+        title = stringResource(R.string.chat_taskdraft_tainted_title),
+    )
 }
 
 /** The icon, name, "Task draft · Daily at 07:30" and the state's pill (under the name at a large font). */
