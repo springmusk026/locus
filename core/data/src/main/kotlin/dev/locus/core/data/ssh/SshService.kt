@@ -1,5 +1,6 @@
 package dev.locus.core.data.ssh
 
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
@@ -63,9 +64,22 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
         seen ?: throw ToolException("The server did not present a host key.")
     }
 
+    /** The machine [hostRef] (alias or id) names, as the tools pick it. */
+    private suspend fun find(hostRef: String): SshHost? = settings.current().sshHosts.firstOrNull { it.alias.equals(hostRef, true) || it.id == hostRef }
+
+    /**
+     * The approval card's row for the machine [hostRef] names: `user@host:port`, beside the alias the card's line
+     * shows, so the user sees where the call really goes. Null when no machine has that name (the call then fails).
+     */
+    suspend fun machinePreview(hostRef: String?): ApprovalPreview? {
+        val host = hostRef?.let { find(it) } ?: return null
+        val label = ApprovalPhrase.ROW_MACHINE
+        return ApprovalPreview(listOf(ApprovalPreview.Row(label.english, "${host.user}@${host.host}:${host.port}", labelText = ApprovalLineText(label))))
+    }
+
     /** Runs [block] on an authenticated connection to [hostRef] (alias or id), then disconnects. */
     suspend fun <T> withClient(hostRef: String, block: suspend (SshClient, SshHost) -> T): T = withContext(Dispatchers.IO) {
-        val host = settings.current().sshHosts.firstOrNull { it.alias.equals(hostRef, true) || it.id == hostRef }
+        val host = find(hostRef)
             ?: throw ToolException("No SSH machine “$hostRef”. Known: ${settings.current().sshHosts.joinToString { it.alias }.ifEmpty { "none, ask the user to add one in Settings" }}")
         if (host.fingerprint.isBlank()) throw ToolException("${host.alias}'s host key hasn't been confirmed yet. Ask the user to confirm it in Settings → SSH machines.")
         val client = SshClient(host.host, port = host.port, hostKeyVerifier = object : HostKeyVerifier {
@@ -179,6 +193,7 @@ private class SshJobStart(private val ssh: SshService) : Tool {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.SSH_JOB_START, "${args.str("host")}", "${args.str("command")}")
+    override suspend fun preview(args: JsonObject) = ssh.machinePreview(args.str("host"))
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = RemoteJobs.newId(args.str("name")) { java.util.UUID.randomUUID().toString() }
@@ -224,6 +239,7 @@ private class SshJobStop(private val ssh: SshService) : Tool {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.SSH_JOB_STOP, "${args.str("id")}", "${args.str("host")}")
+    override suspend fun preview(args: JsonObject) = ssh.machinePreview(args.str("host"))
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("id").orEmpty()
@@ -266,6 +282,7 @@ private class SshExec(private val ssh: SshService) : Tool {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.SSH_RUN, "${args.str("host")}", "${args.str("command")}")
+    override suspend fun preview(args: JsonObject) = ssh.machinePreview(args.str("host"))
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val timeout = (args.int("timeout_seconds") ?: 120).coerceIn(1, 1800)
@@ -319,6 +336,7 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.SFTP_DOWNLOAD, "${args.str("host")}", "${args.str("remote_path")}", "${args.str("workspace_path")}")
+    override suspend fun preview(args: JsonObject) = ssh.machinePreview(args.str("host"))
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val host = args.str("host").orEmpty()
@@ -430,6 +448,7 @@ private class SftpUpload(private val ssh: SshService, private val workspace: Wor
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.SFTP_UPLOAD, "${args.str("workspace_path")}", "${args.str("host")}", "${args.str("remote_path")}")
+    override suspend fun preview(args: JsonObject) = ssh.machinePreview(args.str("host"))
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val host = args.str("host").orEmpty()

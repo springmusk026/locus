@@ -15,6 +15,9 @@ import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.SshHost
+import dev.locus.core.data.R
+import dev.locus.core.linux.EngineInputException
+import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.di.IoDispatcher
@@ -480,9 +483,17 @@ class SettingsRepository @Inject constructor(
         secrets.names.collect { names -> emit(names.filter { it.startsWith("connector:") }.map { it.removePrefix("connector:") }.toSet()) }
     }
 
-    /** Null credential arguments keep what is stored; empty strings remove it. */
+    /**
+     * Null credential arguments keep what is stored; empty strings remove it. An alias another machine already has
+     * (in any case) is refused with [EngineInputException], and nothing is saved.
+     */
     suspend fun saveSshHost(host: SshHost, password: String?, privateKey: String?, passphrase: String?) {
-        store.updateData { s -> s.copy(sshHosts = s.sshHosts.filterNot { it.id == host.id } + host) }
+        store.updateData { s ->
+            if (SshHost.aliasTaken(s.sshHosts, host.alias, host.id)) {
+                throw EngineInputException(EngineText.Res(R.string.data_ssh_alias_taken, host.alias.trim()), "Another SSH machine is already called ${host.alias.trim()}.")
+            }
+            s.copy(sshHosts = s.sshHosts.filterNot { it.id == host.id } + host)
+        }
         password?.let { secrets.put(SecretStore.sshPassword(host.id), it) }
         privateKey?.let { secrets.put(SecretStore.sshPrivateKey(host.id), it) }
         passphrase?.let { secrets.put(SecretStore.sshPassphrase(host.id), it) }

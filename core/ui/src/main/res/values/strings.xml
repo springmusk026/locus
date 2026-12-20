@@ -888,8 +888,12 @@
     <string name="ui_agent_error_mcp_expired">Sign-in expired. Sign in again in Library → Connectors.</string>
     <string name="ui_agent_error_mcp_no_access_token">The server returned no access token.</string>
     <string name="ui_agent_error_mcp_registration_failed">Client registration failed (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_registration_redirected">The sign-in server redirected the client registration (%1$s).</string>
+    <string name="ui_agent_error_mcp_registration_not_json">The sign-in server\'s answer to the client registration wasn\'t JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_token_request_failed">Token request failed (%1$s): %2$s</string>
     <string name="ui_agent_error_mcp_token_refresh_failed">Token refresh failed (%1$s): %2$s</string>
+    <string name="ui_agent_error_mcp_token_redirected">The sign-in server redirected the token request (%1$s). Locus doesn\'t follow it, so nothing was sent on.</string>
+    <string name="ui_agent_error_mcp_token_not_json">The sign-in server\'s answer to the token request wasn\'t JSON (%1$s).</string>
     <string name="ui_agent_error_mcp_unreachable">Couldn\'t reach %1$s: %2$s</string>
     <string name="ui_agent_error_mcp_no_sign_in">This server doesn\'t ask for sign-in.</string>
     <string name="ui_agent_error_mcp_port_busy">Another sign-in is using port %1$d. Close it and try again.</string>

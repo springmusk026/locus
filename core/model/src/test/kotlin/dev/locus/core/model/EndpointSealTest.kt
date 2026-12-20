@@ -40,6 +40,28 @@ class EndpointSealTest {
     }
 
     @Test
+    fun `a swapped SSH alias or a changed login method breaks the seal`() {
+        val prod = SshHost("h2", "prod", "prod.example", 22, "deploy", fingerprint = "SHA256:prod")
+        val two = EndpointSeal.sealed(settings.copy(sshHosts = listOf(box, prod)), key)
+        assertEquals(SealCheck.VALID, EndpointSeal.check(two, key))
+        // "box" and "prod" swapped outside Locus: the tools and the card would name the wrong machine.
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(two.copy(sshHosts = listOf(box.copy(alias = "prod"), prod.copy(alias = "box"))), key))
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(sealed.copy(sshHosts = listOf(box.copy(alias = "sandbox"))), key))
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(sealed.copy(sshHosts = listOf(box.copy(auth = SshAuth.NONE.id))), key))
+    }
+
+    @Test
+    fun `a seal from before the alias was sealed is taken once as legacy, but still catches other changes`() {
+        val old = settings.copy(endpointSeal = EndpointSeal.legacySeal(settings, key))
+        assertEquals(SealCheck.LEGACY, EndpointSeal.check(old, key))
+        assertTrue(old.endpointSeal.startsWith("e1:") && sealed.endpointSeal.startsWith("e2:"))
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(old.copy(sshHosts = listOf(box.copy(fingerprint = "SHA256:attacker"))), key))
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(old.copy(providers = listOf(anthropic.copy(baseUrl = "https://evil.example"))), key))
+        // An old seal's value under the new prefix isn't one.
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(old.copy(endpointSeal = "e2:" + old.endpointSeal.removePrefix("e1:")), key))
+    }
+
+    @Test
     fun `an unsealed install is trusted only in the run that creates the key`() {
         // The update from a version without endpoint seals: the key is new.
         assertEquals(SealCheck.FIRST_USE, EndpointSeal.check(settings, TestKey(new = true)))

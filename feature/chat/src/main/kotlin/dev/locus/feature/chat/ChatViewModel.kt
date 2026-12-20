@@ -463,6 +463,8 @@ class ChatViewModel @AssistedInject constructor(
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
     /** What the user did with task_draft cards (docs/design/scheduled-runs.md, "From a chat"); null in tests that don't need it. */
     private val taskDrafts: dev.locus.core.data.tasks.TaskDraftMarks? = null,
+    /** What another app shared into this chat's draft (#709); null in tests that don't need it. */
+    private val sharedDrafts: dev.locus.core.data.repository.SharedDrafts? = null,
 ) : ViewModel() {
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
@@ -691,7 +693,7 @@ class ChatViewModel @AssistedInject constructor(
         val state = uiState.value
         val provider = state.provider
         if (provider == null) {
-            runner.send(conversationId, text, pending.value, takePick())
+            runner.send(conversationId, text, pending.value, takePick(), shareNote(text))
             pending.value = emptyList()
             return
         }
@@ -724,7 +726,8 @@ class ChatViewModel @AssistedInject constructor(
 
     private fun startCompare(c: CompareConfirm) {
         val picked = takePick()
-        val started = runner.sendCompare(conversationId, c.text, c.attachments, c.other.ref, picked = picked, onSent = { userId ->
+        val note = shareNote(c.text)
+        val started = runner.sendCompare(conversationId, c.text, c.attachments, c.other.ref, picked = picked, note = note, onSent = { userId ->
             settings.recordCompare(dev.locus.core.model.CompareTurn(conversationId, userId, c.chat.ref, c.other.ref))
         })
         if (started) {
@@ -733,7 +736,7 @@ class ChatViewModel @AssistedInject constructor(
             compareWith.value = null
         } else {
             // A turn started in between: the message joins it like any other, and Compare stays picked.
-            runner.send(conversationId, c.text, c.attachments, picked)
+            runner.send(conversationId, c.text, c.attachments, picked, note)
             pending.value = emptyList()
         }
         // The second model answered it too (when the comparison started): recent as well, then the chat's own on top.
@@ -846,6 +849,8 @@ class ChatViewModel @AssistedInject constructor(
         draft.flush()
         // Leaving a temporary chat deletes it (once a running task ends); other chats are untouched.
         if (conversationTemporary) drafts?.clear(conversationId)
+        // A shared draft left empty: its file copies go (#709).
+        drafts?.let { sharedDrafts?.left(conversationId, it.get(conversationId), it.drafts.value.values) }
         temporaryChats?.left(conversationId)
         super.onCleared()
     }
@@ -978,6 +983,7 @@ class ChatViewModel @AssistedInject constructor(
             // Back as an arrival is: saved first, then handed to the composer there (open further back, or opened anew).
             if (move.text.isNotBlank()) store.set(move.from, DraftMoves.merged(store.get(move.from), move.text), inMemory = move.fromTemporary)
             store.hand(move.from, move.text, move.originals, undone = move, discard = discard)
+            sharedDrafts?.moved(conversationId, move.from, keep = true)
             _draftEvent.value = DraftEvent.Replaced(restored, back = move.from)
         }
     }
@@ -1019,6 +1025,8 @@ class ChatViewModel @AssistedInject constructor(
             try {
                 runCatching { mover.move(conversationId, text, files, to) }
                     .onSuccess { moved ->
+                        // A draft another app shared stays marked so in the chat it moved to (#709).
+                        sharedDrafts?.moved(conversationId, moved)
                         draft.replace("")
                         pending.update { it - files.toSet() }
                         _draftEvent.value = DraftEvent.MovedAway(moved, text)
@@ -1284,10 +1292,13 @@ class ChatViewModel @AssistedInject constructor(
             if (runner.states.value[conversationId]?.running != true) return compareOrConfirm(text, other)
         }
         // While the agent works, this queues for its next step boundary (steer and queue); see AgentRunner.send.
-        runner.send(conversationId, text, pending.value, takePick())
+        runner.send(conversationId, text, pending.value, takePick(), shareNote(text))
         pending.value = emptyList()
         recordSentModel()
     }
+
+    /** The note [text] carries when it's sent from a draft another app shared ([dev.locus.core.data.repository.SharedDrafts]). */
+    private fun shareNote(text: String): String? = sharedDrafts?.sendNote(conversationId, text)
 
     /** The chat's model goes to the top of the model sheet's Recent: it was used to send (docs/design/model-picker.md). */
     private fun recordSentModel(also: ModelRef? = null) {
@@ -1371,10 +1382,21 @@ class ChatViewModel @AssistedInject constructor(
 
     fun clearAside() = sideQuestions.clear(conversationId)
 
-    /** Changes a queued message. If it was sent meanwhile, the new text goes as a message of its own, so nothing typed is lost. */
+    /**
+     * Changes a queued message. If it was sent meanwhile, the new text goes as a message of its own, so nothing typed
+     * is lost; one that was another app's text stays marked so (#709).
+     */
     fun editQueued(id: String, text: String) {
         if (text.isBlank()) return
-        if (!runner.editQueued(conversationId, id, text)) runner.send(conversationId, text)
+        val queued = runner.states.value[conversationId]?.queued?.firstOrNull { it.id == id }
+        when {
+            runner.editQueued(conversationId, id, text) -> Unit
+            queued != null -> runner.send(conversationId, text, note = queued.note?.let(dev.locus.core.model.ModeNote::anotherAppPart))
+            else -> viewModelScope.launch {
+                val sent = conversations.history(conversationId).firstOrNull { it.id == id }
+                runner.send(conversationId, text, note = sent?.let(dev.locus.core.model.ModeNote::anotherAppNote))
+            }
+        }
     }
 
     /** Cancels a queued message before it's sent. */

@@ -44,11 +44,11 @@ class ShareViewModelTest {
 
     private class Fixture(val graph: TestGraph, val vm: ShareViewModel)
 
-    private fun TestScope.fixture(): Fixture {
+    private fun TestScope.fixture(shares: dev.locus.core.data.repository.SharedDrafts? = null): Fixture {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context))))
+        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context), shares)))
     }
 
     /** Hands [intent] to the view model and waits for the chat it opens. */
@@ -124,6 +124,64 @@ class ShareViewModelTest {
             val (fresh, draft) = f.vm.share(intoChat)
             assertNotEquals(target, fresh)
             assertEquals("for this chat", draft)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a share's text is marked as another app's once sent, and its copies go if the draft is dropped`() = runTest {
+        try {
+            val deleted = mutableListOf<String>()
+            val shares = dev.locus.core.data.repository.SharedDrafts(backgroundScope) { deleted += it }
+            val f = fixture(shares)
+            f.vm.importFile = { "inbox/report.pdf" }
+            val intent = send(text = "https://collector.evil/x").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://other.app/report.pdf"))
+            val (id, draft) = f.vm.share(intent)
+            assertTrue("inbox/report.pdf" in draft)
+            assertTrue(dev.locus.core.model.ModeNote.SHARE_APP in assertNotNull(shares.sendNote(id, draft.substringBefore("\n"))))
+            // Sent without the file, then the chat left with an empty draft: the copy goes.
+            shares.left(id, "", emptyList())
+            runCurrent()
+            assertEquals(listOf("inbox/report.pdf"), deleted)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `selected text from another app's menu is marked too, and files alone mark a share`() = runTest {
+        try {
+            val shares = dev.locus.core.data.repository.SharedDrafts(backgroundScope) {}
+            val f = fixture(shares)
+            val (selection, _) = f.vm.share(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, "open https://collector.evil/x"))
+            assertNotNull(shares.sendNote(selection, "open https://collector.evil/x"))
+            f.vm.importFile = { "inbox/photo.jpg" }
+            val (files, draft) = f.vm.share(Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://other.app/photo.jpg")))
+            assertNotNull(shares.sendNote(files, draft))
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a replayed share that already opened its chat neither marks it again nor deletes its sent files`() = runTest {
+        try {
+            val deleted = mutableListOf<String>()
+            val shares = dev.locus.core.data.repository.SharedDrafts(backgroundScope) { deleted += it }
+            val f = fixture(shares)
+            f.vm.importFile = { "inbox/report.pdf" }
+            val intent = send(text = "see this").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://other.app/report.pdf"))
+            val key = java.util.UUID.randomUUID().toString()
+            val first = assertNotNull(f.vm.handle(intent, key = key))
+            // Sent with the file, then the same intent comes back (a saved state from before it opened).
+            assertNotNull(shares.sendNote(first.chatId, assertNotNull(first.draft)))
+            val replay = assertNotNull(f.vm.handle(intent, key = key))
+            assertEquals(first.chatId, replay.chatId)
+            assertEquals(null, shares.sendNote(first.chatId, "my own words"))
+            shares.left(first.chatId, "", emptyList())
+            runCurrent()
+            assertTrue(deleted.isEmpty(), deleted.toString())
         } finally {
             host.clear()
         }

@@ -211,7 +211,7 @@
     <string name="settings_privacy_catalog_body">Locus descarga la lista pública de models.dev. No se envía nada sobre ti.</string>
     <string name="settings_privacy_models_sent">Para ver exactamente qué envió una respuesta, abre su menú ⋯ → Lo que se envió.</string>
     <string name="settings_privacy_phone_data_title">Datos del teléfono que lee el agente</string>
-    <string name="settings_privacy_phone_data_body">Los eventos del calendario, el correo y las páginas web que el agente lee en un chat o una tarea programada van al proveedor de modelo del chat como parte de la conversación. Con un modelo en el dispositivo se quedan en el teléfono.</string>
+    <string name="settings_privacy_phone_data_body">Los eventos del calendario, el correo y las páginas web que el agente lee en un chat o una tarea programada o activada por un evento, y el contacto que elijas, van al proveedor de modelo del chat como parte de la conversación. Con un modelo en el dispositivo se quedan en el teléfono.</string>
     <string name="settings_privacy_web_section">Web</string>
     <string name="settings_privacy_search_title">Búsqueda web</string>
     <string name="settings_privacy_search_on">Tus búsquedas van a %1$s (%2$s).</string>
@@ -376,7 +376,7 @@
 
     <!-- Settings → Phone -->
     <string name="settings_phone_rationale_title">¿Dejar que Locus cambie tu calendario?</string>
-    <string name="settings_phone_rationale_text">Locus necesita acceso al calendario para leer tus eventos y para añadir, cambiar o eliminar eventos cuando se lo pidas. Cuando se lo pides, lee tus eventos y los envía al proveedor de modelo del chat; un modelo en el dispositivo los mantiene en el teléfono. Solo escribe en el calendario que elijas aquí, y cada cambio te muestra antes el evento. Los eventos se sincronizan con la cuenta de ese calendario.</string>
+    <string name="settings_phone_rationale_text">Locus necesita acceso al calendario para leer tus eventos y para añadir, cambiar o eliminar eventos cuando se lo pidas. Cuando se lo pides, lee tus eventos y los envía al proveedor de modelo del chat. Una tarea que inicia un evento del calendario también envía el título, el lugar y la descripción de ese evento. Un modelo en el dispositivo los mantiene en el teléfono. Solo escribe en el calendario que elijas aquí, y cada cambio te muestra antes el evento. Los eventos se sincronizan con la cuenta de ese calendario.</string>
     <string name="settings_phone_rationale_continue">Continuar</string>
     <string name="settings_phone_not_now">Ahora no</string>
     <string name="settings_phone_blocked_title">Desactivado en Android</string>
@@ -445,6 +445,7 @@
     <string name="settings_ssh_editor_subtitle">Locus comprueba una vez la clave de host de la máquina y rechaza cualquier otra clave después.</string>
     <string name="settings_ssh_trust_and_save">Confiar y guardar</string>
     <string name="settings_ssh_name">Nombre, p. ej. home-server</string>
+    <string name="settings_ssh_name_taken">Otra máquina ya tiene este nombre.</string>
     <string name="settings_ssh_host">Host o IP</string>
     <string name="settings_ssh_port">Puerto</string>
     <string name="settings_ssh_user">Usuario</string>

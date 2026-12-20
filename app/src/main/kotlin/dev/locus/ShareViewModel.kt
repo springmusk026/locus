@@ -25,7 +25,8 @@ import javax.inject.Inject
  * Turns something shared to Locus from another app (text, a link, files) into a new chat with a
  * prefilled draft. Files are copied into the workspace's `inbox/` folder, under the rules in
  * SharedImport; a file that can't be imported is named in [failures] instead of dropped. Nothing is
- * sent until the user taps Send.
+ * sent until the user taps Send. A share's or selection's draft still counts as another app's words once sent, and
+ * the copies are deleted if the draft is dropped ([dev.locus.core.data.repository.SharedDrafts]).
  *
  * Its calls return once the chat exists, with the chat to open: the screen that opens it is the one showing then,
  * not the one a rotation threw away while the files were copied (#715). The work runs here, in the activity's
@@ -40,6 +41,8 @@ class ShareViewModel @Inject constructor(
     private val workspace: WorkspaceRepository,
     private val shortcuts: ChatShortcuts,
     private val results: IntentResults,
+    /** Marks the draft as another app's words and tracks its file copies until it's sent or dropped; null in tests that don't need it. */
+    private val sharedDrafts: dev.locus.core.data.repository.SharedDrafts? = null,
 ) : ViewModel() {
 
     private val _failures = MutableStateFlow<List<UiText>>(emptyList())
@@ -92,7 +95,8 @@ class ShareViewModel @Inject constructor(
         // Ask in a new chat, from the text-selection sheet (ProcessTextActivity): the selected text as a new chat's draft.
         Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
             ?.takeIf { it.isNotEmpty() }
-            ?.let { selected -> once(key) { record -> record.opened ?: opened(key, createChat(), selected) } }
+            // Any app can start that activity with any text: the draft is another app's words, as a share's is (#709).
+            ?.let { selected -> once(key) { record -> record.opened ?: opened(key, createChat(), selected).also { markShared(it, emptyList()) } } }
         Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> share(intent, key)
         else -> null
     }
@@ -104,12 +108,22 @@ class ShareViewModel @Inject constructor(
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).joinToString("\n").trim()
         val uris = WaitingShareFiles.streams(intent)
         return once(key) { record ->
-            record.opened ?: draft(context, text, importAll(key, uris, record.imported)).takeIf { it.isNotBlank() }?.let { draft ->
-                // Into that chat when it still exists (the draft waits for Send there too), else a new one.
-                val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
-                opened(key, target ?: createChat(), draft)
+            // A replay of a share that already opened its chat: as recorded, and not marked again, since its draft
+            // may have been sent since and its files be the message's (#709).
+            record.opened ?: run {
+                val files = importAll(key, uris, record.imported)
+                draft(context, text, files).takeIf { it.isNotBlank() }?.let { draft ->
+                    // Into that chat when it still exists (the draft waits for Send there too), else a new one.
+                    val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
+                    opened(key, target ?: createChat(), draft).also { markShared(it, files) }
+                }
             }
         }
+    }
+
+    /** Another app wrote [opened]'s draft, and [files] are gone if it's dropped ([dev.locus.core.data.repository.SharedDrafts], #709). */
+    private fun markShared(opened: IntentResults.Opened, files: List<String>) {
+        sharedDrafts?.shared(opened.chatId, files)
     }
 
     /**

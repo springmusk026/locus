@@ -26,11 +26,11 @@ import dev.locus.core.data.attention.AskButton
 import dev.locus.core.data.attention.ReceiverAnswerCheck
 import dev.locus.core.data.attention.approvalChat
 import dev.locus.core.data.attention.gateNotificationAnswer
+import dev.locus.core.data.attention.AskLock
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.linux.EngineText
-import dev.locus.core.model.AppLockSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -74,8 +74,8 @@ class AgentService : LifecycleService() {
     /** Set when the service is going away, so the wake lock's last callback doesn't post the notification again. */
     @Volatile private var destroyed = false
 
-    /** The lock's settings as last read; the defaults (off, nothing locked) until they load. */
-    private val lock: AppLockSettings get() = appLock.status.value?.settings ?: AppLockSettings()
+    /** The lock as last read; until its settings load, every chat counts as locked and the lock as on ([AskLock]). */
+    private val lock: AskLock get() = AskLock.of(appLock.status.value?.settings)
 
     override fun onCreate() {
         super.onCreate()
@@ -86,10 +86,10 @@ class AgentService : LifecycleService() {
             // notify() is a binder call on the main thread, and the system drops bursts anyway), and when
             // the app moves between foreground and background.
             combine(runner.states, ProcessLifecycleOwner.get().lifecycle.currentStateFlow, appLock.status, external.active, runner.helpersActive) { states, process, lockStatus, externalActive, _ ->
-                val lock = lockStatus?.settings ?: AppLockSettings()
+                val lock = AskLock.of(lockStatus?.settings)
                 NotificationModel(
                     active = runner.activeCount + externalActive.size,
-                    status = agentStatus(states, runner.pendingQuestions, lock.lockedChats),
+                    status = agentStatus(states, runner.pendingQuestions, lock),
                     agentChat = externalActive.firstOrNull(::isChat),
                     appVisible = process.isAtLeast(Lifecycle.State.STARTED),
                     lock = lock,
@@ -207,7 +207,7 @@ class AgentService : LifecycleService() {
     }
 
     private fun statusNotification(appVisible: Boolean): Notification {
-        val status = agentStatus(runner.states.value, runner.pendingQuestions, lock.lockedChats)
+        val status = agentStatus(runner.states.value, runner.pendingQuestions, lock)
         // Worded when posted, in the app's language: Android applies the per-app language to this service's
         // resources too (LocaleManager.setApplicationLocales is a configuration change for the whole app).
         val line = words(status.text { phrases.toolActivity(resources, it) })
@@ -236,20 +236,20 @@ class AgentService : LifecycleService() {
                 ?: LockedNotifications.lockedChatText(this).takeIf { status.lockedChat }
             detail?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(waitingStyled(status, line, shown + "\n" + it))) }
         }
-        builder.privateWhenLocked(this, lock, STATUS_CHANNEL)
+        builder.privateWhenLocked(this, lock.privacy, STATUS_CHANNEL)
         // While the app is on screen its own cards take the answer. Approvals, questions and budget pauses have
         // their own notifications; a Live Update carries the first one's buttons too, and that one then isn't
         // posted separately (no second Allow / Deny). A locked chat's request is answered in the chat, and with the
         // lock on below Android 12 nothing is answered from a notification (LockedNotifications).
-        val offers = promoted && !appVisible && !status.lockedChat && LockedNotifications.actionsAllowed(lock, Build.VERSION.SDK_INT)
+        val offers = promoted && !appVisible && !status.lockedChat && LockedNotifications.actionsAllowed(lock.privacy, Build.VERSION.SDK_INT)
         val approval = status.approval
         val question = status.question
         val paused = status.pausedChat
         val covered = when {
             !offers -> null
-            approval != null -> "${approval.conversationId}:approval:${approval.key}".also { attention.actions.approval(approval.key, lock).forEach { builder.addAction(it) } }
-            question != null -> "${question.chatId}:question:${question.key}".also { attention.actions.question(question, lock).forEach { builder.addAction(it) } }
-            paused != null -> "$paused:budget".also { attention.actions.budget(paused, lock).forEach { builder.addAction(it) } }
+            approval != null -> "${approval.conversationId}:approval:${approval.key}".also { attention.actions.approval(approval.key, lock.privacy).forEach { builder.addAction(it) } }
+            question != null -> "${question.chatId}:question:${question.key}".also { attention.actions.question(question, lock.privacy).forEach { builder.addAction(it) } }
+            paused != null -> "$paused:budget".also { attention.actions.budget(paused, lock.privacy).forEach { builder.addAction(it) } }
             else -> null
         }
         attention.cover(covered)
@@ -287,7 +287,7 @@ class AgentService : LifecycleService() {
         /** The first coding agent's chat with a turn running, for the tap. */
         val agentChat: String?,
         val appVisible: Boolean,
-        val lock: AppLockSettings,
+        val lock: AskLock,
     )
 
     /** A chat's id in [ExternalRuns.active], not a sign-in's or an install's (`sign-in:…`, `install:…`). */

@@ -155,6 +155,25 @@ class AppLockTest {
         assertNull(asked.detailEn())
     }
 
+    @Test
+    fun `before the lock's settings are read, the status notification treats every chat as locked and stays private`() {
+        val approval = ApprovalRequest("secret", "call-1", "run_command", ToolRisk.EXECUTE, "Run cat diary.txt", """{"command":"cat diary.txt"}""")
+        val todos = listOf(dev.locus.core.model.TodoItem("Read the diary", dev.locus.core.model.TodoStatus.IN_PROGRESS))
+        val unknown = dev.locus.core.data.attention.AskLock.of(null)
+        val waiting = dev.locus.core.data.agent.agentStatus(mapOf("secret" to RunState(running = true, approvals = listOf(approval))), emptyList(), unknown)
+        assertTrue(waiting.lockedChat)
+        val question = UserQuestion("asking", "q1", "Which bank account?", listOf("Savings"), multi = false, allowOther = false)
+        assertTrue(dev.locus.core.data.agent.agentStatus(mapOf("asking" to RunState(running = true)), listOf(question), unknown).lockedChat)
+        // A running chat's plan isn't shown either, and the notification is private, as with the lock on.
+        assertNull(dev.locus.core.data.agent.agentStatus(mapOf("secret" to RunState(running = true, todos = todos)), emptyList(), unknown).plan)
+        assertTrue(unknown.privacy.enabled)
+
+        // Once read: the settings as they are.
+        val read = dev.locus.core.data.attention.AskLock.of(AppLockSettings())
+        assertFalse(dev.locus.core.data.agent.agentStatus(mapOf("secret" to RunState(running = true, approvals = listOf(approval))), emptyList(), read).lockedChat)
+        assertFalse(read.privacy.enabled)
+    }
+
     private fun chat(id: String, title: String, pinned: Boolean = false) = Conversation(id, title, null, "", createdAt = 0, updatedAt = id.hashCode().toLong(), pinned = pinned)
 
     @Test

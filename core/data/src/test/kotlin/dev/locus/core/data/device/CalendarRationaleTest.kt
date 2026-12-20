@@ -90,11 +90,27 @@ class CalendarRationaleTest {
         assertTrue("model provider" in value("values", "data_calendar_rationale_write_message"))
     }
 
+    @Test
+    fun `both rationales say a calendar-triggered task sends the event itself, in every language`() {
+        for ((folder, words) in TRIGGERED) {
+            for (name in listOf("data_calendar_rationale_read_message", "data_calendar_rationale_write_message")) {
+                assertTrue(words in value(folder, name), "$name in $folder")
+            }
+        }
+        assertTrue("title, location and description" in value("values", "data_calendar_rationale_read_message"))
+    }
+
     private fun value(folder: String, name: String): String =
         Regex("<string name=\"$name\">(.*?)</string>").find(File("src/main/res/$folder/strings.xml").readText())?.groupValues?.get(1)
             ?: error("$name missing in $folder")
 
     private companion object {
+        /** How each language names a task started by a calendar event. */
+        val TRIGGERED = mapOf(
+            "values" to "task started by a calendar event", "values-es" to "tarea que inicia un evento del calendario",
+            "values-pt" to "tarefa iniciada por um evento do calendário", "values-b+zh+Hans" to "由日历日程触发的任务",
+        )
+
         val NAMES = listOf(
             "data_calendar_rationale_write_title", "data_calendar_rationale_write_message",
             "data_calendar_rationale_read_title", "data_calendar_rationale_read_message", "data_calendar_rationale_blocked",
