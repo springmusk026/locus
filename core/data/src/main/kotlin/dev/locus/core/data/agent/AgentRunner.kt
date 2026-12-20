@@ -287,7 +287,7 @@ class AgentRunner @Inject constructor(
     private val lastFailures = ConcurrentHashMap<String, dev.locus.core.agent.RunFailure>()
 
     /** The failure to show for [outcome], counted against the chat's last one; null when it wasn't a model failure. */
-    private suspend fun runFailure(conversationId: String, outcome: Outcome.Failed, provider: dev.locus.core.model.ProviderConfig): dev.locus.core.agent.RunFailure? {
+    internal suspend fun runFailure(conversationId: String, outcome: Outcome.Failed, provider: dev.locus.core.model.ProviderConfig): dev.locus.core.agent.RunFailure? {
         val error = outcome.error ?: return null
         val served = outcome.providerId?.let { settings.current().provider(it) } ?: provider
         val history = conversations.history(conversationId)
@@ -302,8 +302,8 @@ class AgentRunner @Inject constructor(
             // Scrubbed again with the vault's values: the sheet shows it and Copy puts it on the clipboard.
             rawBody = error.rawBody?.let { access.scrubForDisplay(it) },
             contextTokens = history.lastOrNull { it.usage != null }?.usage?.context,
-            // The window of the model that ran, by the rule compaction and the meter use (#671).
-            contextWindow = directory.platformWindow(provider, settings.current()) ?: provider.contextWindow,
+            // The window of the model that ran (a backup after a fallback), by the rule compaction and the meter use (#671).
+            contextWindow = directory.platformWindow(served.copy(model = outcome.model ?: served.model), settings.current()) ?: served.contextWindow,
             overflow = outcome.overflow,
         )
         lastFailures[conversationId] = failure

@@ -135,6 +135,7 @@ private fun readiness(r: AgentPickRow): Int =
 private val READINESS: List<(AgentPickRow) -> Boolean> = listOf(
     { it.row.status == AgentPhoneStatus.RUNNING },
     { it.row.status == AgentPhoneStatus.READY },
+    { it.row.status == AgentPhoneStatus.READY_NO_SIGN_IN },
     { it.access == AgentAccess.MACHINE },
     { it.row.status == AgentPhoneStatus.INSTALLED || it.row.status == AgentPhoneStatus.CHECKING_SIGN_IN },
     { it.row.status == AgentPhoneStatus.NEEDS_SIGN_IN },

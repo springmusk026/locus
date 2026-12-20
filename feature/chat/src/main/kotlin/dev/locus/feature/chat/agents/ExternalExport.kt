@@ -72,12 +72,19 @@ private fun noted(text: String, notKept: String): String = text + "\n\n" + notKe
 
 /**
  * The whole of [title], shortened around [ExternalShortened.MARKER], from its call's [full] text, which starts with
- * it: from the kept start through the first place after it where the kept end is. Null when [full] doesn't fit.
+ * it: from the kept start through the kept end. The call's file puts the next part (the input, the outputs) after the
+ * title with a blank line, or ends with it, so the kept end is the first place after the start where the tail is
+ * followed by that (the tail's text may also occur earlier, in the part that was cut out). Null when [full] doesn't fit.
  */
 private fun wholeTitle(title: String, full: String): String? {
     val at = title.indexOf(ExternalShortened.MARKER)
-    if (at < 0 || !full.startsWith(title.substring(0, at))) return null
     val tail = title.substring(at + ExternalShortened.MARKER.length)
-    val end = full.indexOf(tail, at)
-    return if (end < 0) null else full.substring(0, end + tail.length)
+    val fits = at >= 0 && full.startsWith(title.substring(0, at))
+    // The first copy of the tail after the start that ends the title; the others are inside the cut-out part.
+    val ends = generateSequence(full.indexOf(tail, at)) { full.indexOf(tail, it + 1) }.takeWhile { it >= 0 }.map { it + tail.length }
+    val end = if (fits) ends.firstOrNull { it == full.length || full.startsWith(TITLE_END, it) } else null
+    return end?.let { full.substring(0, it) }
 }
+
+/** What follows a tool call's title in its file when more follows it. */
+private const val TITLE_END = "\n\n"

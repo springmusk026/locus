@@ -29,6 +29,34 @@ class WakeLockBudgetTest {
     }
 
     @Test
+    fun `building it reads nothing, the stored ledger is read on first use`() {
+        var reads = 0
+        val counting = object : WakeLockLedgerStore {
+            override fun read(): String { reads++; return "${now - minute}:${30 * minute}" }
+            override fun write(value: String) = Unit
+        }
+        val budget = WakeLockBudget(counting) { now }
+        assertEquals(0, reads, "the constructor runs on the main thread")
+        assertEquals(30 * minute, budget.used.value)
+        assertEquals(WakeLockBudget.DAILY_BUDGET_MS - 30 * minute, budget.remainingMs(now))
+        assertEquals(1, reads, "read once")
+    }
+
+    @Test
+    fun `the preferences store opens its preferences on first use`() {
+        var opened = 0
+        val prefs = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(android.content.SharedPreferences::class.java),
+        ) { _, _, _ -> null } as android.content.SharedPreferences
+        val store = PrefsLedgerStore { opened++; prefs }
+        assertEquals(0, opened)
+        store.read()
+        store.read()
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun `the budget is ninety minutes, below the two hours Android vitals counts as excessive`() {
         assertEquals(90 * minute, WakeLockBudget.DAILY_BUDGET_MS)
         assertTrue(WakeLockBudget.DAILY_BUDGET_MS < 2 * hour)

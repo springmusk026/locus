@@ -91,6 +91,12 @@ sealed interface ExternalPhase {
 
             /** The agent itself says it isn't signed in (`auth/status`, or `auth/status_update` while the chat is open). */
             AGENT_SAID,
+
+            /**
+             * An agent that needs no sign-in ([ExternalAgentSpec.signInOptional]) has no free model it can use now, and
+             * isn't signed in: signing in to a provider lets it use the user's own.
+             */
+            NO_FREE_MODELS,
         }
     }
 }
