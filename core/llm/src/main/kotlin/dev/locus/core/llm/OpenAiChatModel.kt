@@ -206,6 +206,10 @@ class OpenAiChatModel(
      * Every value is fixed per chat (the key comes from [PromptCacheKey]), so the bytes stay the same
      * from turn to turn.
      */
+    /** Whether this host takes `max_completion_tokens`: OpenAI's own API, and an Azure OpenAI resource's v1 address. */
+    private fun capsOutput(): Boolean =
+        host() == "api.openai.com" || dev.locus.core.model.AzureEndpoint.parse(config.baseUrl)?.baseUrl == config.baseUrl.trim().trimEnd('/')
+
     private fun host(): String? = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
 
     internal fun cacheHints(request: ChatRequest): CacheHints {
@@ -297,6 +301,8 @@ class OpenAiChatModel(
         if (cache.anthropicMarkers) put("cache_control", EPHEMERAL)
         cache.sessionId?.let { put("session_id", it) }
         cache.promptCacheKey?.let { put("prompt_cache_key", it) }
+        // OpenAI's name for the cap (`max_tokens` is deprecated there), which Azure OpenAI's v1 API takes too.
+        request.maxOutputTokens?.takeIf { capsOutput() }?.let { put("max_completion_tokens", minOf(it, config.maxOutputTokens)) }
         if (withEffort) {
             effort()?.let { (field, value) ->
                 when (field) {

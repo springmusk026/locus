@@ -476,6 +476,19 @@ class ScheduledRun @Inject constructor(
         /** [INTERRUPTED_SUMMARY] for a run an event started: an event doesn't come again, so there's no next time. */
         const val INTERRUPTED_EVENT_SUMMARY = "Stopped: Locus was closed before the run finished. The chat has what it found so far."
 
+        /** Where Locus's note to the model starts in a run's stored prompt: after the task's own text ([prompt]). */
+        internal const val RUN_NOTE = "\n\n(This is a scheduled task running in the background"
+
+        /**
+         * A run's stored prompt without the note Locus adds for the model ([prompt]), so "Repeat as a task" copies only
+         * the task's own text; text without the note comes back as it is.
+         */
+        fun withoutRunNote(text: String): String {
+            val trimmed = text.trimEnd()
+            val at = trimmed.lastIndexOf(RUN_NOTE)
+            return if (at < 0 || !trimmed.endsWith(")")) text else withoutRunNote(trimmed.substring(0, at))
+        }
+
         /** Added to the prompt of a task set to "When there's news" (see [NoNews]). */
         const val NO_NEWS_INSTRUCTION = "If you found nothing the user needs to know about (nothing new, changed or to act on), still write the summary, " +
             "then end with a last line that says only ${NoNews.MARKER}; otherwise never write ${NoNews.MARKER}."
@@ -523,8 +536,8 @@ private fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcom
     else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
 }
 
-private fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
-    "$text\n\n(This is a scheduled task running in the background" +
+internal fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
+    "$text${ScheduledRun.RUN_NOTE}" +
         (if (fromEvent) ", started by the event described in the note below" else "") +
         ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event " +
         "or writing a file isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
