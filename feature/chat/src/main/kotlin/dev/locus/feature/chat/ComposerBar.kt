@@ -129,18 +129,21 @@ internal fun ComposerFieldRow(
             keyboardOptions = if (flags.imeSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
             onKeyboardAction = if (flags.imeSend) KeyboardActionHandler { if (flags.canSend) onSend() } else null,
             // The tag lets instrumentation tests type into the composer (app/src/androidTest).
-            modifier = Modifier.weight(1f).heightIn(min = ComposerSizes.field).padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xs).testTag(COMPOSER_TAG)
+            // The padding sits inside the decorator, so a tap anywhere in the box's height lands in the field.
+            modifier = Modifier.weight(1f).heightIn(min = ComposerSizes.field).testTag(COMPOSER_TAG)
                 .focusRequester(focus).contentReceiver(paste)
                 // A hardware keyboard's Ctrl+Enter is the send button; plain Enter keeps doing what it does above.
                 .sendOnCtrlEnter(canSend = { flags.canSend }, onSend = onSend),
             decorator = { inner ->
-                if (state.text.isEmpty()) {
-                    SupportingText(
-                        composerPlaceholder(LocalResources.current, flags.asking, flags.answering, flags.running, placeholder.planMode, idle = placeholder.idle),
-                        style = LocusType.body,
-                    )
+                Box(Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xs)) {
+                    if (state.text.isEmpty()) {
+                        SupportingText(
+                            composerPlaceholder(LocalResources.current, flags.asking, flags.answering, flags.running, placeholder.planMode, idle = placeholder.idle),
+                            style = LocusType.body,
+                        )
+                    }
+                    inner()
                 }
-                inner()
             },
         )
         AnimatedVisibility(

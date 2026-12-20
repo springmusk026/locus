@@ -2,9 +2,11 @@ package dev.locus.feature.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -28,6 +30,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.accentFor
@@ -65,9 +68,11 @@ internal fun RuleNoteRow(item: ChatItem.Note) {
     val output = item.ruleOutput?.takeIf { it.isNotBlank() }
     val expandedText = stringResource(if (expanded) R.string.chat_changes_expanded else R.string.chat_changes_collapsed)
     Column(
-        Modifier.fillMaxWidth()
+        // A touch target tall, as the steps around it ([ToolStepRow]).
+        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
             .then(if (output != null) Modifier.clickable(role = Role.Button) { expanded = !expanded }.semantics { stateDescription = expandedText } else Modifier)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (accent, icon) = accentFor(ProjectRules.ENTRY)

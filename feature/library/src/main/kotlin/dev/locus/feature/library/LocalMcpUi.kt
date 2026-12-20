@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.rememberTypedSecret
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.LocalLaunch
 import dev.locus.core.model.FixRequest
@@ -182,7 +184,11 @@ internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Bool
     Text(stringResource(R.string.library_localmcp_examples_title), style = LocusType.cardTitle)
     SupportingText(stringResource(R.string.library_localmcp_examples_hint))
     LOCAL_MCP_EXAMPLES.forEach { ex ->
-        Column(Modifier.fillMaxWidth().clickable { onExample(ex) }.padding(vertical = Spacing.xs)) {
+        // At least a touch target tall: a two-line example at the reading size is 39dp.
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable { onExample(ex) }.padding(vertical = Spacing.xs),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(ex.command, style = LocusType.code)
             SupportingText(stringResource(R.string.library_localmcp_example_needs, ex.nameIn(LocalResources.current), ex.needsIn(LocalResources.current)))
         }

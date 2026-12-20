@@ -226,11 +226,14 @@ fun ProjectRoute(
     }
 }
 
-/** The chip under a chat's title naming its project; tap for what the project means for this chat. */
+/**
+ * The chip under a chat's title naming its project; tap for what the project means for this chat. Its touch area
+ * is 48dp tall without growing the header ([headerLineTarget]).
+ */
 @Composable
 internal fun ProjectChip(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.pressable(onClick).padding(top = Spacing.xxs),
+        modifier.headerLineTarget(Modifier.pressable(onClick)).padding(top = Spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -80,10 +80,11 @@ internal fun ShareReplyMenuItems(text: String, shareMarkdown: () -> Unit, close:
 
 /**
  * Previews the share card and shares it as a PNG. A reply too long or too tall for one picture offers Markdown instead.
- * The card is drawn into [layer] as it shows, so the picture is what the preview is.
+ * The card is drawn into [layer] as it shows, so the picture is what the preview is. [chatId] is the reply's chat, when
+ * known, for its folder in cache/exports.
  */
 @Composable
-internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
+internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: String? = null) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -103,7 +104,7 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
         busy = true
         scope.launch {
             val file = try {
-                writeReplyPng(context, layer)
+                writeReplyPng(context, layer, chatId)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
@@ -186,14 +187,14 @@ internal fun ReplyShareCard(text: String, modifier: Modifier = Modifier, scrubbe
     }
 }
 
-/** Draws [layer] into a PNG in cache/exports (old files there are cleared) and returns it. */
-private suspend fun writeReplyPng(context: android.content.Context, layer: GraphicsLayer): File {
+/** Draws [layer] into a PNG in cache/exports, in [chatId]'s folder when the reply's chat is known, and returns it. */
+private suspend fun writeReplyPng(context: android.content.Context, layer: GraphicsLayer, chatId: String?): File {
     val drawn = layer.toImageBitmap().asAndroidBitmap()
     return withContext(Dispatchers.IO) {
         // A hardware bitmap can't be compressed: copied off the main thread, and freed whatever happens.
         val bitmap = if (drawn.config == Bitmap.Config.HARDWARE) checkNotNull(drawn.copy(Bitmap.Config.ARGB_8888, false)) else drawn
         try {
-            val file = File(exportsDir(context), ReplyShare.fileName(System.currentTimeMillis()))
+            val file = File(exportsDir(context, chatId), ReplyShare.fileName(System.currentTimeMillis()))
             val written = file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }
             check(written) { "PNG not written" }
             file

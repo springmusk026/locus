@@ -161,6 +161,8 @@
     <string name="library_helpers_remove_title">¿Quitar “%1$s”?</string>
     <string name="library_helpers_remove_body">Locus ya no podrá iniciar este ayudante. Su definición se elimina de este teléfono.</string>
     <string name="library_helpers_discard_change">Descartar cambio</string>
+    <string name="library_helpers_tainted_title">Redactado tras leer contenido externo</string>
+    <string name="library_helpers_tainted_text">El agente redactó este ayudante tras leer %1$s, que puede indicarle qué escribir. Comprueba que sus herramientas e instrucciones son las que pediste antes de aprobarlo.</string>
     <plurals name="library_helpers_max_steps">
         <item quantity="one">hasta %1$d paso</item>
         <item quantity="many">hasta %1$d pasos</item>

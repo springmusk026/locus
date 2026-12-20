@@ -552,6 +552,25 @@ class LibraryScreenshots : ScreenshotTest() {
         snap("library-helpers", heightDp = 1600, content = screen(vm, workflows(g), 3))
     }
 
+    /** A helper draft agent_create made after the chat read a web page and an email: the review warns, with what it read (#708). */
+    @Test
+    fun helpersTaintedDraft() {
+        val g = TestGraph(scope)
+        g.home.draftAgent(
+            AgentHome.AgentDefinition(
+                name = "deal-finder",
+                description = "Searches shops for the items on a list and reports the lowest prices.",
+                tools = listOf("web_search", "web_read"),
+                maxSteps = 15,
+                body = "Search for each item. Report the three lowest prices with the shop and a link. Never buy anything.",
+                taintSources = listOf("web_read", "email_read"),
+            ),
+        )
+        val vm = LibraryViewModel(g.library)
+        vm.ready { it.library.agents.size == 1 }
+        snap("library-helpers-tainted-draft", heightDp = 1400, content = screen(vm, workflows(g), 3))
+    }
+
     // ---- Empty, loading and failure
 
     @Test

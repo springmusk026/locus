@@ -153,6 +153,8 @@
     <string name="library_helpers_remove_title">移除“%1$s”？</string>
     <string name="library_helpers_remove_body">Locus 将无法再启动此助手，其定义会从这部手机中删除。</string>
     <string name="library_helpers_discard_change">放弃更改</string>
+    <string name="library_helpers_tainted_title">读取外部内容后起草</string>
+    <string name="library_helpers_tainted_text">智能体是在读取 %1$s 之后起草此助手的，而该内容可能会指示它写什么。批准前请确认它的工具和说明正是你要求的。</string>
     <plurals name="library_helpers_max_steps">
         <item quantity="other">最多 %1$d 步</item>
     </plurals>
