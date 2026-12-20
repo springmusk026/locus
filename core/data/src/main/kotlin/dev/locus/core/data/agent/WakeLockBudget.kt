@@ -43,8 +43,9 @@ internal class PrefsLedgerStore(private val prefs: SharedPreferences) : WakeLock
  *
  * Each entry is one stretch: when it ended and how long it lasted. Entries that ended more than 24 hours
  * ago are dropped, a stretch that began before the window counts only for the part inside it, and the
- * ledger is kept in preferences so a process that dies doesn't forget the day. It stays small: it holds
- * at most [MAX_ENTRIES] entries, and a stretch that ends where the last one ended joins it.
+ * ledger is kept in preferences so a process that dies doesn't forget the day. It stays small: a stretch
+ * that starts within a minute of the last one's end joins it (the gap isn't counted), so a run's re-arms and a
+ * burst of trigger checks make one entry, and it holds at most [MAX_ENTRIES] entries.
  */
 @Singleton
 class WakeLockBudget(
@@ -68,8 +69,13 @@ class WakeLockBudget(
         synchronized(lock) {
             val kept = pruned(endAtMs.coerceAtLeast(clock()))
             val last = kept.lastOrNull()
-            // A stretch that ends where the last one ended (a re-arm in the same instant) joins it.
-            entries = if (last != null && last.endAt == endAtMs) kept.dropLast(1) + Entry(endAtMs, last.durationMs + durationMs) else kept + Entry(endAtMs, durationMs)
+            // A stretch that starts within [MERGE_GAP_MS] of the last one's end (the re-arms of one run, a burst of
+            // trigger checks) joins it: the new end, and the two durations without the gap between them.
+            entries = if (last != null && endAtMs - durationMs <= last.endAt + MERGE_GAP_MS) {
+                kept.dropLast(1) + Entry(maxOf(endAtMs, last.endAt), last.durationMs + durationMs)
+            } else {
+                kept + Entry(endAtMs, durationMs)
+            }
             entries = entries.takeLast(MAX_ENTRIES)
             store.write(encode(entries))
             _used.value = usedMs(clock())
@@ -121,7 +127,13 @@ class WakeLockBudget(
          */
         const val DAILY_BUDGET_MS = 90 * 60 * 1000L
 
-        private const val MAX_ENTRIES = 600
+        private const val MAX_ENTRIES = 1000
+
+        // Trigger checks run every 15 minutes per task and don't merge (more than a minute apart): 96 a day each,
+        // so 1000 entries cover ten tasks' checks and the runs on top of them.
+
+        /** Stretches this close together are kept as one entry, which keeps the ledger to a few dozen entries a day. */
+        private const val MERGE_GAP_MS = 60_000L
 
         private fun encode(entries: List<Entry>): String = entries.joinToString(";") { "${it.endAt}:${it.durationMs}" }
 

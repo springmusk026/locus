@@ -1,6 +1,7 @@
 package dev.locus.core.data.tasks.triggers
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -24,12 +25,11 @@ class TriggerWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
-        val startedAt = System.currentTimeMillis()
+        val startedAt = SystemClock.elapsedRealtime()
         try {
             sources.checker.check(taskId)
         } finally {
-            val endedAt = System.currentTimeMillis()
-            runCatching { wakeBudget.record(endedAt - startedAt, endedAt) }
+            runCatching { wakeBudget.record(SystemClock.elapsedRealtime() - startedAt, System.currentTimeMillis()) }
         }
         // A failed check is recorded on the task and tried again at the next period; no backoff retries.
         return Result.success()

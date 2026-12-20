@@ -38,6 +38,8 @@ class RunWakeLock(
     private val refreshMs: Long = REFRESH_MS,
     private val maxHoldMs: Long = MAX_HOLD_MS,
     private val budget: WakeTimeAllowance = Unlimited,
+    /** Less than this left in the budget counts as spent: arming for a few milliseconds would only spin. */
+    private val minArmMs: Long = MIN_ARM_MS,
     /** Milliseconds from a clock that only goes forward, to measure how long the lock was held. */
     private val elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MS },
     private val onBudgetSpent: (Boolean) -> Unit = {},
@@ -78,7 +80,8 @@ class RunWakeLock(
                 var pause = refreshMs
                 val needed = stillNeeded()
                 val remaining = budget.remainingMs()
-                if (held + timeoutMs <= maxHoldMs && needed && remaining > 0) {
+                val armable = remaining >= minArmMs
+                if (held + timeoutMs <= maxHoldMs && needed && armable) {
                     val timeout = minOf(timeoutMs, remaining)
                     handle.acquire(timeout)
                     armedAt = elapsedMs()
@@ -89,7 +92,7 @@ class RunWakeLock(
                     setSpent(false)
                 } else {
                     runCatching { handle.release() }
-                    setSpent(needed && remaining <= 0 && held + timeoutMs <= maxHoldMs)
+                    setSpent(needed && !armable && held + timeoutMs <= maxHoldMs)
                 }
                 delay(pause)
             }
@@ -112,6 +115,12 @@ class RunWakeLock(
          * in a day as excessive, foreground service or not (docs/design/stay-awake.md).
          */
         const val MAX_HOLD_MS = 60 * 60 * 1000L
+
+        /**
+         * The least budget worth arming for: thirty seconds. An entry that began before the 24-hour window frees
+         * its time a millisecond at a time as it ages, and arming (and recording) for each of those would spin.
+         */
+        const val MIN_ARM_MS = 30_000L
 
         private const val NANOS_PER_MS = 1_000_000L
 

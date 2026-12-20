@@ -484,7 +484,7 @@
     <string name="settings_diagnostics_storage_title">Almacenamiento</string>
     <string name="settings_diagnostics_storage_subtitle">Qué usa cada parte de Locus, y limpieza</string>
     <string name="settings_diagnostics_battery_section">Batería</string>
-    <string name="settings_diagnostics_wake_title">Tiempo con pantalla apagada hoy</string>
+    <string name="settings_diagnostics_wake_title">Tiempo con pantalla apagada, últimas 24 horas</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min de %2$d min</string>
     <string name="settings_diagnostics_problems_section">Problemas recientes</string>
     <string name="settings_diagnostics_problems_note">Fallos, veces que Android cerró Locus y problemas de almacenamiento, guardados solo en este teléfono. No se envía nada salvo que lo compartas. Las claves y contraseñas se eliminan antes de mostrar o compartir cualquier cosa.</string>

@@ -476,7 +476,7 @@
     <string name="settings_diagnostics_storage_title">Storage</string>
     <string name="settings_diagnostics_storage_subtitle">What each part of Locus uses, and clean-up</string>
     <string name="settings_diagnostics_battery_section">Battery</string>
-    <string name="settings_diagnostics_wake_title">Screen-off time today</string>
+    <string name="settings_diagnostics_wake_title">Screen-off time, last 24 hours</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min of %2$d min</string>
     <string name="settings_diagnostics_problems_section">Recent problems</string>
     <string name="settings_diagnostics_problems_note">Crashes, times Android closed Locus, and storage problems, kept on this phone only. Nothing is sent unless you share it. Keys and passwords are removed before anything is shown or shared.</string>

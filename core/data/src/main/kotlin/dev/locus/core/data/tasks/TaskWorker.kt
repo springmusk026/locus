@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
@@ -58,12 +59,12 @@ class TaskWorker @AssistedInject constructor(
      * so the run's wall-clock time goes in the day's budget, also when it fails or is stopped (docs/design/stay-awake.md).
      */
     override suspend fun doWork(): Result {
-        val startedAt = System.currentTimeMillis()
+        // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
+        val startedAt = SystemClock.elapsedRealtime()
         try {
             return work()
         } finally {
-            val endedAt = System.currentTimeMillis()
-            runCatching { wakeBudget.record(endedAt - startedAt, endedAt) }
+            runCatching { wakeBudget.record(SystemClock.elapsedRealtime() - startedAt, System.currentTimeMillis()) }
         }
     }
 

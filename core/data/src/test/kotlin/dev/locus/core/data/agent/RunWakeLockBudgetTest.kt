@@ -32,7 +32,7 @@ class RunWakeLockBudgetTest {
     }
 
     private fun TestScope.wake(lock: FakeLock, budget: FakeBudget, spent: MutableList<Boolean> = mutableListOf()) =
-        RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, budget = budget, elapsedMs = { testScheduler.currentTime }, onBudgetSpent = { spent += it })
+        RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime }, onBudgetSpent = { spent += it })
 
     @Test
     fun `the timeout is clamped to what is left`() = runTest {
@@ -116,6 +116,37 @@ class RunWakeLockBudgetTest {
         advanceTimeBy(1_000)
         assertTrue(lock.timeouts.isEmpty())
         assertEquals(listOf(true), spent)
+        job.cancel()
+    }
+
+    private class MemoryStore : WakeLockLedgerStore {
+        var text = ""
+        override fun read() = text
+        override fun write(value: String) { text = value }
+    }
+
+    @Test
+    fun `less than the minimum left counts as spent, and an entry leaving the window doesn't make it spin`() = runTest {
+        val minute = 60_000L
+        val start = 1_000 * 60 * minute
+        val store = MemoryStore()
+        // A 90-minute stretch that ended at 'start' fills the budget; 24 hours less 90 minutes plus 10 seconds
+        // later it has freed 10 seconds, and frees a millisecond more with each millisecond after.
+        WakeLockBudget(store) { start }.record(90 * minute, start)
+        val offset = 24 * 60 * minute - 90 * minute + 10_000
+        val budget = WakeLockBudget(store) { start + offset + testScheduler.currentTime }
+        val lock = FakeLock()
+        val spent = mutableListOf<Boolean>()
+        val wakeLock = RunWakeLock(lock, budget = budget, elapsedMs = { testScheduler.currentTime }, onBudgetSpent = { spent += it })
+        val job = launch { wakeLock.holdWhile(MutableStateFlow(true)) }
+        runCurrent()
+        assertTrue(lock.timeouts.isEmpty(), "10 s left is spent")
+        assertEquals(listOf(true), spent)
+        advanceTimeBy(10 * minute)
+        // Looked at every REFRESH_MS: it arms once 30 s are free (at the 4-minute check), never for milliseconds.
+        assertTrue(lock.timeouts.all { it >= RunWakeLock.MIN_ARM_MS }, lock.timeouts.toString())
+        assertTrue(lock.timeouts.size in 1..3, lock.timeouts.toString())
+        assertTrue(store.text.split(';').size <= 3, "bounded records: ${store.text}")
         job.cancel()
     }
 }

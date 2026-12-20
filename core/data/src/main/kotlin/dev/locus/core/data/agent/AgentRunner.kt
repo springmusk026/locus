@@ -1750,7 +1750,12 @@ class AgentRunner @Inject constructor(
      * notice of its own gets [RunNote.WakeBudgetSpent], so the user knows it may slow down with the screen off.
      */
     fun noteWakeBudgetSpent() {
-        _states.update { all -> all.mapValues { (_, s) -> if (s.running && s.notice == null) s.withNotice(RunNote.WakeBudgetSpent) else s } }
+        _states.update { all -> all.mapValues { (_, s) -> s.withWakeBudgetNotice() } }
+    }
+
+    /** The budget has time again: takes [RunNote.WakeBudgetSpent] off the chats that show it, and nothing else. */
+    fun clearWakeBudgetNotice() {
+        _states.update { all -> all.mapValues { (_, s) -> s.withoutWakeBudgetNotice() } }
     }
 
     fun dismissMessages(conversationId: String) = update(conversationId) { it.copy(error = null, failure = null, notice = null, interrupted = false) }

@@ -59,7 +59,7 @@ class WakeLockBudgetTest {
         budget.record(10 * minute, now)
         now += 25 * hour
         budget.record(5 * minute, now)
-        assertEquals(1, store.text.split(';').size)
+        assertEquals("${now}:${5 * minute}", store.text, "only the new entry is kept")
         assertEquals(5 * minute, budget.usedMs(now))
     }
 
@@ -75,8 +75,31 @@ class WakeLockBudgetTest {
     @Test
     fun `the ledger stays small`() {
         val budget = budget()
-        repeat(2_000) { budget.record(1, now + it) }
-        assertTrue(store.text.split(';').size <= 600)
+        repeat(3_000) { budget.record(1, now + it * 70_000L) }
+        assertEquals(1_000, store.text.split(';').size)
+    }
+
+    @Test
+    fun `stretches within a minute of each other join, without counting the gap`() {
+        val budget = budget()
+        budget.record(10 * minute, now)
+        // Starts 30 s after the last one ended.
+        budget.record(5 * minute, now + 5 * minute + 30_000)
+        assertEquals("${now + 5 * minute + 30_000}:${15 * minute}", store.text)
+        assertEquals(15 * minute, budget.usedMs(now + 6 * minute))
+        // Starts 2 minutes after: its own entry.
+        budget.record(minute, now + 8 * minute + 30_000)
+        assertEquals(2, store.text.split(';').size)
+        assertEquals(16 * minute, budget.usedMs(now + 9 * minute))
+    }
+
+    @Test
+    fun `a day of re-arms and trigger checks stays far below the cap`() {
+        val budget = budget()
+        // A run's re-arms every 4 minutes for 3 hours, and ten tasks' 5-second checks every 15 minutes.
+        repeat(45) { budget.record(4 * minute, now + it * 4 * minute) }
+        repeat(96) { check -> repeat(10) { budget.record(5_000, now + 4 * hour + check * 15 * minute + it * 10_000) } }
+        assertTrue(store.text.split(';').size < 1_000)
     }
 
     @Test

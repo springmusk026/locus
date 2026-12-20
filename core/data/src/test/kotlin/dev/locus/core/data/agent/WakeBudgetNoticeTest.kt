@@ -1,0 +1,36 @@
+package dev.locus.core.data.agent
+
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+
+/** The wake-budget notice on a chat's state ([AgentRunner.noteWakeBudgetSpent] and [AgentRunner.clearWakeBudgetNotice] apply these to every chat). */
+class WakeBudgetNoticeTest {
+    @Test
+    fun `a running chat without a notice gets it, and applying it again changes nothing`() {
+        val running = RunState(running = true)
+        val noted = running.withWakeBudgetNotice()
+        assertEquals(RunNote.WakeBudgetSpent, noted.noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent.english, noted.notice)
+        assertEquals(noted, noted.withWakeBudgetNotice())
+    }
+
+    @Test
+    fun `a chat that isn't running or has a notice of its own is left alone`() {
+        val idle = RunState(running = false)
+        assertSame(idle, idle.withWakeBudgetNotice())
+        val other = RunState(running = true).withNotice(RunNote.ToolGone)
+        assertSame(other, other.withWakeBudgetNotice())
+    }
+
+    @Test
+    fun `only the wake budget notice is cleared`() {
+        val noted = RunState(running = true).withWakeBudgetNotice()
+        val cleared = noted.withoutWakeBudgetNotice()
+        assertNull(cleared.notice)
+        assertNull(cleared.noticeNote)
+        val other = RunState(running = true).withNotice(RunNote.ToolGone)
+        assertSame(other, other.withoutWakeBudgetNotice())
+    }
+}

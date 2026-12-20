@@ -227,3 +227,9 @@ fun RunState.withProgress(note: RunNote?): RunState = copy(progress = note?.engl
 
 /** This state with [note] as its error. */
 fun RunState.withError(note: RunNote): RunState = copy(error = note.english, errorNote = note)
+
+/** A running chat with no notice of its own gets [RunNote.WakeBudgetSpent]; any other state is as it was. */
+internal fun RunState.withWakeBudgetNotice(): RunState = if (running && notice == null) withNotice(RunNote.WakeBudgetSpent) else this
+
+/** Takes [RunNote.WakeBudgetSpent] off a state that shows it; any other notice stays. */
+internal fun RunState.withoutWakeBudgetNotice(): RunState = if (noticeNote == RunNote.WakeBudgetSpent) copy(notice = null, noticeNote = null) else this

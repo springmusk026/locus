@@ -6,7 +6,7 @@ Locus work in the background.
 
 Code: `core/data/.../agent/RunWakeLock.kt` (the lock and `runNeedsCpu`), its use in `AgentService`;
 `core/data/.../agent/WakeLockBudget.kt` (the day's budget); `feature/settings/.../BatteryOptimisationRow.kt`
-and `BatterySettings.kt` (the Settings row); `DiagnosticsSettings.kt` (today's total).
+and `BatterySettings.kt` (the Settings row); `DiagnosticsSettings.kt` (the last 24 hours' total).
 
 ## The wake lock
 
@@ -90,11 +90,19 @@ ones. While a run needs the CPU and the budget has none left:
 - each running chat that has no notice of its own gets `RunNote.WakeBudgetSpent`: "Locus used today's
   screen-off time. This run keeps going but may slow down while the screen is off." (shown in the chat like
   any other run notice);
-- the status notification adds "Screen-off time used up today" to its text.
+- the status notification adds "Screen-off time used up today" to its text (also in the Live Update's expanded text);
+- a chat that starts running while the budget is spent gets the notice when it starts, and the notice is taken
+  off (only that one) when the budget has time again.
 
-Time frees up as entries pass 24 hours; the next arm after that uses it.
+Time frees up as entries pass 24 hours, a millisecond at a time for one that began before the window. Less than
+`MIN_ARM_MS` (30 seconds) left counts as spent, so the lock isn't armed and recorded every few milliseconds;
+it looks again every 4 minutes.
 
-**Diagnostics.** Settings → Diagnostics → Battery shows "Screen-off time today: 42 min of 90 min", the
+The ledger merges a stretch that starts within a minute of the last one's end into it (the gap isn't counted),
+so a run's re-arms are one entry; it keeps at most 1000 entries (trigger checks every 15 minutes don't merge:
+96 a day per task).
+
+**Diagnostics.** Settings → Diagnostics → Battery shows "Screen-off time, last 24 hours: 42 min of 90 min", the
 ledger's total for the last 24 hours (read when the page opens and updated as time is recorded).
 
 `WAKE_LOCK` is a normal permission, declared in `core/data`'s manifest (WorkManager already merged it in).
