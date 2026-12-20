@@ -93,6 +93,14 @@ In scope:
 - a changed or new MCP tool reaching a chat without the user's approval, or reaching a chat started before the approval;
 - a reply link that opens without asking in one of the cases above.
 
+## Secret scrubbing and shared copies
+
+`SecretScrubber` (core/agent) is the one scrubber behind the "What was sent" viewer, the Activity log, Diagnostics, the publish page, chat exports and shares. It replaces the vault's values (and the parts of structured ones) and credentials found by pattern: values after a credential's name (`Bearer …`, `password=…`, `DB_PASSWORD=…`, `client_secret: …`, `"token": "…"`, labelled AWS secret keys and session tokens) and the shapes of known keys (OpenAI-style `sk-…`, Stripe `sk_live_`/`rk_live_`, GitHub, Slack, Google, Telegram, GitLab, Hugging Face, Groq, JWTs, AWS key ids, Bedrock API keys, private key blocks). Names in prose and code (`max_tokens: 4096`, `val token: String`) are left alone, so a value that looks like code (`process.env.KEY`, a plain word after a space) isn't scrubbed either. Every pattern runs in time linear in the text.
+
+Share chat (Markdown and PDF), Save to workspace, exporting several chats, Share reply (Markdown and picture) and Share full text all go through it with the vault's values; their copies wait in `cache/exports` for the app they were shared to. Each new copy clears those older than an hour, and the folder is emptied when Locus starts, when it locks (with Lock Locus on) and when a chat is deleted. Once another app has a copy, Locus can't take it back.
+
+In scope: a share or export path that skips the scrubber, or text that makes a scrubber pattern take seconds.
+
 ## Skill manifests
 
 A skill can declare in its SKILL.md frontmatter the tool groups it needs, the network hosts it contacts, its dependencies, its version and a hash of its files. Import shows this in plain words before anything is saved. Once a declared skill is loaded, any call it doesn't declare asks first ("Not declared by skill X"), and scheduled runs refuse it. An update that asks for more needs the new permissions accepted first, and a content change without a new version is flagged. Skills without a manifest keep the user's normal permissions and are marked "Undeclared". The host list isn't enforced on `run_command`'s own network access. See docs/design/skill-manifests.md.

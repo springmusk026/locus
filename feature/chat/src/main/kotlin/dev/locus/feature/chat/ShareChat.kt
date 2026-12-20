@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.formatDateTime
@@ -149,7 +150,10 @@ private fun ShareChatSheet(
     }
 }
 
-/** Writes the export to cache/exports (old exports there are cleared after an hour). */
+/**
+ * Writes the export to cache/exports (old exports there are cleared after an hour), scrubbed with the vault's values
+ * and the scrubber's patterns ([exportScrubber]). Share and Save to workspace both start here.
+ */
 internal suspend fun exportFile(
     context: Context,
     title: String,
@@ -159,9 +163,12 @@ internal suspend fun exportFile(
     replier: String? = null,
     /** The file's name; several chats exported together get distinct ones. */
     name: String = ChatExport.fileName(title, startedAt, format.extension),
-): File =
-    withContext(Dispatchers.IO) {
-        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier))
+    /** Given when several chats are exported together, so the vault is read once; otherwise read here. */
+    scrubber: SecretScrubber? = null,
+): File {
+    val scrub = scrubber ?: exportScrubber(context)
+    return withContext(Dispatchers.IO) {
+        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier), scrubber = scrub)
         val file = File(exportsDir(context), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
@@ -169,6 +176,7 @@ internal suspend fun exportFile(
         }
         file
     }
+}
 
 /**
  * The export's words in the app's language ([context]'s resources), its date on the phone's 12/24-hour
@@ -223,19 +231,10 @@ private fun share(context: Context, file: File, format: ExportFormat, title: Str
     }
 }
 
-/** The cache/exports folder, made if needed, with exports older than an hour cleared out of it. */
-internal fun exportsDir(context: Context): File {
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-    dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.delete() }
-    return dir
-}
-
-/** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports. */
+/** Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports (old copies there are cleared). */
 internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback) {
     val file = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
+        File(exportsDir(context), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
     }
     sharePng(context, file, feedback)
 }

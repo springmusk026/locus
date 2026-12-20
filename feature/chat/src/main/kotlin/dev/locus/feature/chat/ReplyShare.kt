@@ -3,8 +3,11 @@ package dev.locus.feature.chat
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.Tone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -12,7 +15,8 @@ import java.util.Locale
 
 /**
  * Sharing one reply as Markdown or as a picture (docs/design/publish.md, "Share one reply"). What is shared is the
- * stored reply: key and token shapes are redacted as in Share chat, and what the vault scrubbed stays scrubbed.
+ * stored reply, scrubbed as Share chat scrubs: the vault's values and every key, password and token become `[redacted]`
+ * ([ChatExport.redactTokens]), and what the vault scrubbed already stays scrubbed.
  */
 internal object ReplyShare {
     /** A reply longer than this is never composed into a picture. */
@@ -34,16 +38,20 @@ internal object ReplyShare {
     private val HTML_ALT = Regex("""\balt\s*=\s*(?:"([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
     private val FENCE = Regex("""^ {0,3}(`{3,}|~{3,})""")
 
-    /** The reply as shared text: redacted and trimmed. */
-    fun markdown(text: String): String = ChatExport.redactTokens(text).trim()
+    /** The reply as shared text: redacted with [scrubber] (the vault's, when shared) and trimmed. */
+    fun markdown(text: String, scrubber: SecretScrubber = ChatExport.PATTERNS_ONLY): String = ChatExport.redactTokens(text, scrubber).trim()
+
+    /** [forImage] with the scrubber's patterns only, for tests and previews. */
+    fun forImage(text: String, placeholder: (alt: String) -> String): String = forImage(text, ChatExport.PATTERNS_ONLY, placeholder)
 
     /**
-     * The Markdown for the picture: [markdown] with each image replaced by an italic line from [placeholder] (given its
-     * alt text), since the picture draws no images and never fetches any. Images in fenced code stay as written.
+     * The Markdown for the picture: [markdown] (scrubbed with [scrubber]) with each image replaced by an italic line from
+     * [placeholder] (given its alt text), since the picture draws no images and never fetches any. Images in fenced code
+     * stay as written.
      */
-    fun forImage(text: String, placeholder: (alt: String) -> String): String {
+    fun forImage(text: String, scrubber: SecretScrubber, placeholder: (alt: String) -> String): String {
         var fence: String? = null
-        return markdown(text).lines().joinToString("\n") { line ->
+        return markdown(text, scrubber).lines().joinToString("\n") { line ->
             val open = fence
             val marker = FENCE.find(line)?.groupValues?.get(1)
             when {
@@ -92,11 +100,12 @@ internal object ReplyShare {
 }
 
 /**
- * Offers the reply as Markdown in the system chooser; apps that only take plain text are listed too. Nothing is
- * sent until the user picks an app.
+ * Offers the reply as Markdown in the system chooser, scrubbed with the vault's values ([exportScrubber]); apps that
+ * only take plain text are listed too. Nothing is sent until the user picks an app.
  */
-internal fun shareReplyMarkdown(context: Context, text: String, feedback: LocusFeedback) {
-    val md = ReplyShare.markdown(text)
+internal suspend fun shareReplyMarkdown(context: Context, text: String, feedback: LocusFeedback) {
+    val scrubber = exportScrubber(context)
+    val md = withContext(Dispatchers.Default) { ReplyShare.markdown(text, scrubber) }
     val primary = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_TEXT, md)
     val plain = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, md)
     val chooser = Intent.createChooser(primary, null).putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(plain))
