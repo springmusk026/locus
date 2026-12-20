@@ -1,6 +1,9 @@
 package dev.locus.core.testing
 
+import dev.locus.core.data.tasks.RunNowRequest
+import dev.locus.core.data.tasks.RunNowState
 import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.data.tasks.RunReport
 import dev.locus.core.data.tasks.TaskWork
 import dev.locus.core.model.TaskConditions
 import kotlinx.coroutines.flow.Flow
@@ -20,11 +23,14 @@ class FakeTaskWork : TaskWork {
 
     val scheduled = mutableMapOf<String, Scheduled>()
     val runNowCalls = mutableListOf<String>()
-    private val runNow = MutableStateFlow<Map<String, RunNowStatus>>(emptyMap())
+    private val runNow = MutableStateFlow<Map<String, RunNowState>>(emptyMap())
 
-    /** Moves [taskId]'s Run now to [status] (null: as if WorkManager pruned it). */
-    fun setRunNow(taskId: String, status: RunNowStatus?) {
-        runNow.value = if (status == null) runNow.value - taskId else runNow.value + (taskId to status)
+    /**
+     * Moves [taskId]'s Run now to [status] (null: as if WorkManager pruned it). A finished one carries the [report]
+     * its worker returned; none, as a cancelled worker (or one from before reports) leaves.
+     */
+    fun setRunNow(taskId: String, status: RunNowStatus?, report: RunReport? = null) {
+        runNow.value = if (status == null) runNow.value - taskId else runNow.value + (taskId to RunNowState(status, report.takeIf { !status.active }))
     }
 
     /** Tasks whose result notifications were taken down because their results were seen (TestGraph's TaskResultNotices). */
@@ -60,7 +66,7 @@ class FakeTaskWork : TaskWork {
         timeOfDay?.let { timesOfDay[taskId] = it }
         if (runs) {
             stoppedRuns += taskId
-            if (runNow.value[taskId]?.active == true) setRunNow(taskId, RunNowStatus.FAILED)
+            if (runNow.value[taskId]?.status?.active == true) setRunNow(taskId, RunNowStatus.FAILED)
             setEventRun(taskId, null)
         }
     }
@@ -71,17 +77,21 @@ class FakeTaskWork : TaskWork {
         watched.clear()
     }
 
-    override fun runNow(taskId: String, fromApp: String?): String {
+    override fun runNow(taskId: String, fromApp: String?): RunNowRequest {
         runNowCalls += taskId
         // KEEP: a run already waiting or running stays as it is.
-        if (runNow.value[taskId]?.active != true) setRunNow(taskId, RunNowStatus.QUEUED)
-        return taskId
+        if (runNow.value[taskId]?.status?.active != true) setRunNow(taskId, RunNowStatus.QUEUED)
+        return RunNowRequest(taskId, java.util.UUID.randomUUID())
     }
 
-    override suspend fun awaitRunNow(name: String): Boolean =
-        runNow.map { it[name] }.filterNotNull().first { !it.active } != RunNowStatus.FAILED
+    // The enqueue lands at once here, so the task's current Run now is the one asked for.
+    override suspend fun awaitRunNow(request: RunNowRequest): RunNowState =
+        if (enqueueFails) RunNowState(RunNowStatus.FAILED, enqueueFailed = true) else runNow.map { it[request.taskId] }.filterNotNull().first { !it.status.active }
 
-    override fun runNowStatus(taskId: String): Flow<RunNowStatus?> = runNow.map { it[taskId] }.distinctUntilChanged()
+    /** Every Run now's enqueue fails, as WorkManager's can (its database full, say). */
+    var enqueueFails = false
+
+    override fun runNowState(taskId: String): Flow<RunNowState?> = runNow.map { it[taskId] }.distinctUntilChanged()
 
     /** Tasks whose trigger source is checked periodically, with whether the check needs a network. */
     val watched = mutableMapOf<String, Boolean>()

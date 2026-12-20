@@ -37,6 +37,19 @@ object OpenChatLink {
         intent.removeExtra(EXTRA_TOKEN)
     }
 
+    /**
+     * Copies [from]'s chat and token onto [to] as they are (checked when [to] is handled), only when both are no longer
+     * than Locus's own ever are: a copy kept in saved state stays small whatever another app put there.
+     */
+    fun carry(from: Intent, to: Intent) {
+        val chat = from.getStringExtra(EXTRA_CHAT)?.takeIf { it.length <= MAX_CARRIED } ?: return
+        val token = from.getStringExtra(EXTRA_TOKEN)?.takeIf { it.length <= MAX_CARRIED } ?: return
+        to.putExtra(EXTRA_CHAT, chat).putExtra(EXTRA_TOKEN, token)
+    }
+
+    /** Chat ids are UUIDs and the token 64 hex characters. */
+    private const val MAX_CARRIED = 128
+
     /** [chatId] when [presented] matches [expected], compared in constant time. */
     internal fun verified(chatId: String?, presented: String?, expected: String): String? {
         if (chatId.isNullOrBlank() || presented == null || expected.isEmpty()) return null
