@@ -190,7 +190,7 @@ class ExportBranchesTest {
 
         val blankName = claudeChat("""{"name":"  ","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
         assertNull(blankName.title)
-        assertEquals(ExportIds.derived(null, null, "hello"), blankName.sourceId)
+        assertEquals(ExportIds.derived("  ", null, "hello"), blankName.sourceId)
         val created = claudeChat("""{"name":"N","created_at":1700000000050,"chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
         assertEquals(ExportIds.derived("N", "1700000000050", "hello"), created.sourceId)
     }
@@ -261,12 +261,12 @@ class ExportBranchesTest {
     }
 
     @Test
-    fun `claude - the fallback sourceId uses the trimmed name, like the title`() {
+    fun `claude - the fallback sourceId hashes the name as exported, so a chat imported before keeps its id`() {
         val chat = claudeChat("""{"name":"  Bread  ","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
         assertEquals("Bread", chat.title)
-        assertEquals(ExportIds.derived("Bread", null, "hello"), chat.sourceId)
-        val padded = claudeChat("""{"name":"Bread","chat_messages":[{"uuid":"a","sender":"human","text":"hello"}]}""")
-        assertEquals(padded.sourceId, chat.sourceId)
+        assertEquals(ExportIds.derived("  Bread  ", null, "hello"), chat.sourceId)
+        // The id earlier versions gave this chat: a re-import finds it instead of adding a copy.
+        assertEquals("h6cb57be233aeff17f0f1faa6", chat.sourceId)
     }
 
     @Test

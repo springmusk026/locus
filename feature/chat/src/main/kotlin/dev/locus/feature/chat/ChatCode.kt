@@ -100,7 +100,8 @@ private fun ChatFence(code: String, language: String?, style: TextStyle, streami
     val still = LocalStillPicture.current
     when (fenceKind(language)) {
         FenceKind.Mermaid -> if (still) codeCard() else MermaidDiagram(code, closed, codeCard)
-        FenceKind.Math -> if (closed) MathBlock(code, textStyle, LocalMarkdownColors.current.text, codeCard) else codeCard()
+        // A formula scrolls sideways when wide, so a picture would cut it off: the source wraps instead.
+        FenceKind.Math -> if (closed && !still) MathBlock(code, textStyle, LocalMarkdownColors.current.text, codeCard) else codeCard()
         FenceKind.Artifact -> if (closed && !still) ArtifactFenceCard(code, language) else codeCard()
         FenceKind.Code -> codeCard()
     }
