@@ -63,7 +63,7 @@ internal fun RemoteChip(info: ChatRemoteInfo, onClick: () -> Unit, modifier: Mod
         null -> stringResource(R.string.chat_remote_chip_runs, alias)
     }
     Row(
-        modifier.pressable(onClick).padding(top = Spacing.xxs),
+        modifier.headerLineTarget(Modifier.pressable(onClick)).padding(top = Spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

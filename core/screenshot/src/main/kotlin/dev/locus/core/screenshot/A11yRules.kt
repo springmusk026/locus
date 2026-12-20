@@ -1,23 +1,17 @@
 package dev.locus.core.screenshot
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.LayoutInfo
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.text.TextLayoutResult
 import kotlin.math.roundToInt
 
 /**
  * The render guard's accessibility rules (issue #665), on a window's merged semantics tree: the stops
  * TalkBack and Switch Access actually land on. A control is a node with a click, a long-click or a
- * toggle state; hidden nodes and nodes that take no room on screen are left out.
+ * toggle state; hidden nodes, nodes that take no room on screen and the tap boxes of links inside text
+ * (left out of the accessibility tree by Compose, read through their text) are left out.
  *
  * - `touch-target`: a control whose touch area is under 48×48dp. The area is the control's own size or,
  *   when larger, its layout's: `Modifier.minimumInteractiveComponentSize()` (Material's buttons, icon
@@ -39,20 +33,23 @@ object A11yRules {
     const val MIN_TARGET_DP = 48f
 
     /** Rounding: a 47.6dp target is a 48dp one laid out on a fractional pixel. */
-    private const val SLACK_DP = 0.5f
+    const val SLACK_DP = 0.5f
 
     /** Findings in [root], the merged semantics root of one window (`semanticsOwner.rootSemanticsNode`). */
     fun inspect(shot: String, root: SemanticsNode): List<RenderGuard.Finding> {
         val controls = ArrayList<SemanticsNode>()
         collect(root, controls)
         val window = root.boundsInRoot
-        return controls.filterNot { cutByWindow(it, window) }.mapNotNull { touchTarget(shot, it) } +
+        return controls.filterNot { TouchArea.cutByWindow(it, window) }.mapNotNull { touchTarget(shot, it) } +
             controls.mapNotNull { unlabeled(shot, it) } +
             duplicates(shot, controls)
     }
 
     private fun collect(node: SemanticsNode, out: MutableList<SemanticsNode>) {
         if (SemanticsProperties.HideFromAccessibility in node.config) return
+        // A link inside a paragraph: Compose leaves its tap box out of the accessibility tree
+        // (`isAccessibilityIgnoredLink`) and TalkBack reads and opens it through the paragraph's text.
+        if (SemanticsProperties.LinkTestMarker in node.config) return
         if (isControl(node.config) && onScreen(node)) out += node
         node.children.forEach { collect(it, out) }
     }
@@ -65,26 +62,10 @@ object A11yRules {
         return node.layoutInfo.isPlaced && box.width > 0f && box.height > 0f
     }
 
-    /**
-     * Whether [node] was squeezed by the end of the render's window, not by its own layout: a row at the
-     * bottom of a short render gets only the height left (2dp), which a phone's scrolling list never does.
-     * It reaches the window's edge, or its text ran out of height.
-     */
-    private fun cutByWindow(node: SemanticsNode, window: Rect): Boolean {
-        val box = node.boundsInRoot
-        if (box.bottom >= window.bottom - 1f || box.right >= window.right - 1f) return true
-        val layouts = ArrayList<TextLayoutResult>()
-        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        return action != null && action(layouts) && layouts.any { it.size.height + 1f < it.multiParagraph.height }
-    }
-
     private fun touchTarget(shot: String, node: SemanticsNode): RenderGuard.Finding? {
         val density = node.layoutInfo.density.density
-        val own = Size(maxOf(node.size.width, node.layoutInfo.width).toFloat(), maxOf(node.size.height, node.layoutInfo.height).toFloat())
         val min = (MIN_TARGET_DP - SLACK_DP) * density
-        val padded = paddedArea(node, own, MIN_TARGET_DP * density)
-        val width = maxOf(own.width, padded.width)
-        val height = maxOf(own.height, padded.height)
+        val (width, height) = TouchArea.of(node, MIN_TARGET_DP * density, min)
         if (width >= min && height >= min) return null
         return RenderGuard.Finding(
             TOUCH_TARGET,
@@ -94,38 +75,10 @@ object A11yRules {
         )
     }
 
-    /**
-     * The touch area Material's `minimumInteractiveComponentSize()` reserves for [node] on a layout around
-     * it: the 48dp Compose extends a smaller control's touches to, cut to that layout. A split button's
-     * 40dp halves sit in one 48dp row this way. [Size.Zero] when no layout near it reserves any.
-     */
-    private fun paddedArea(node: SemanticsNode, own: Size, target: Float): Size {
-        var info: LayoutInfo? = node.layoutInfo
-        var reserved: Rect? = null
-        var level = 0
-        // A button's own modifier can be switched off (LocalMinimumInteractiveComponentSize unset, as in a split
-        // button's halves): then it reserves no more than the button, and the one further out counts.
-        val enough = target * (MIN_TARGET_DP - SLACK_DP) / MIN_TARGET_DP
-        while (info != null && reserved == null && level++ <= RESERVING_ANCESTORS) {
-            reserved = info.getModifierInfo()
-                .filter { it.modifier.javaClass.simpleName.startsWith(MINIMUM_INTERACTIVE) && it.coordinates.isAttached }
-                .map { Rect(it.coordinates.positionInRoot(), it.coordinates.size.toSize()) }
-                .firstOrNull { it.width >= enough && it.height >= enough }
-            info = info.parentInfo
-        }
-        if (reserved == null) return Size.Zero
-        val center = Rect(node.positionInRoot, own).center
-        val wanted = around(center, maxOf(own.width, target), maxOf(own.height, target))
-        return wanted.intersect(reserved).takeIf { it.width > 0f && it.height > 0f }?.size ?: Size.Zero
-    }
-
-    private fun around(center: Offset, width: Float, height: Float) = Rect(center.x - width / 2, center.y - height / 2, center.x + width / 2, center.y + height / 2)
-
     private fun unlabeled(shot: String, node: SemanticsNode): RenderGuard.Finding? {
-        if (hasLabel(node.config)) return null
         // A text field's label and placeholder can sit in children of their own.
-        if (SemanticsActions.SetText in node.config && node.children.any { hasLabel(it.config) }) return null
-        return RenderGuard.Finding(UNLABELED, shot, "${describe(node)} has no text, content description or state description", control = name(node))
+        val labelled = hasLabel(node.config) || (SemanticsActions.SetText in node.config && node.children.any { hasLabel(it.config) })
+        return if (labelled) null else RenderGuard.Finding(UNLABELED, shot, "${describe(node)} has no text, content description or state description", control = name(node))
     }
 
     private fun hasLabel(config: SemanticsConfiguration): Boolean =
@@ -167,10 +120,4 @@ object A11yRules {
     }
 
     private const val LABEL_CHARS = 60
-
-    /** How far up the layouts a reserved touch area is looked for: a button's own, its row's, the row's box. */
-    private const val RESERVING_ANCESTORS = 3
-
-    /** Material's `minimumInteractiveComponentSize()` modifiers are named so (`MinimumInteractiveModifier`). */
-    private const val MINIMUM_INTERACTIVE = "MinimumInteractive"
 }

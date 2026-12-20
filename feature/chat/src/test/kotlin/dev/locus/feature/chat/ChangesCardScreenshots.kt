@@ -57,7 +57,7 @@ class ChangesCardScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun fourFiles() = snap("changes-compact-four", heightDp = 480) {
+    fun fourFiles() = snap("changes-compact-four", heightDp = 760) {
         OnScreen { ChangesCard(card(twelve.take(4)), ChangeActions()) }
     }
 
@@ -72,7 +72,7 @@ class ChangesCardScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun allUndone() = snap("changes-compact-undone", heightDp = 480) {
+    fun allUndone() = snap("changes-compact-undone", heightDp = 760) {
         OnScreen { ChangesCard(card(twelve.take(4).map { it.copy(undone = true) }), ChangeActions()) }
     }
 }

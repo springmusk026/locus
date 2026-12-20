@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitProblem
@@ -48,12 +50,14 @@ internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpEl
         SecretInput(field, value, problem, onChange)
         return
     }
+    val label = fieldLabel(field)
     Column {
         FieldLabel(field)
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs),
+            // The label is drawn above the field; TalkBack reads it on the field too, empty or not.
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs).semantics { contentDescription = label },
             isError = problem != null,
             supportingText = problem?.let { { Text(problemText(it, field)) } },
             keyboardOptions = KeyboardOptions(
@@ -71,12 +75,14 @@ internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpEl
 
 @Composable
 internal fun NumberInput(field: AcpElicitField.Number, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
+    val label = fieldLabel(field)
     Column {
         FieldLabel(field)
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs),
+            // The label is drawn above the field; TalkBack reads it on the field too, empty or not.
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs).semantics { contentDescription = label },
             isError = problem != null,
             supportingText = (problem?.let { problemText(it, field) } ?: rangeText(field))?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = if (field.integer) KeyboardType.Number else KeyboardType.Decimal),

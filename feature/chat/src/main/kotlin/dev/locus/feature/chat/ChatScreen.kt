@@ -2274,6 +2274,8 @@ internal fun UserBubble(
                     Text(
                         text,
                         Modifier
+                            // A one- or two-letter message ("hi") still makes a 48dp target for its long-press.
+                            .widthIn(min = Sizes.touchTarget)
                             .pointerInput(Unit) {
                                 detectTapGestures(onLongPress = {
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2628,7 +2630,13 @@ internal fun ToolStepRow(
 ) {
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
     val opens = details != null || expandable
-    Column(Modifier.fillMaxWidth().then(if (opens) Modifier.clickable { expanded = !expanded } else Modifier).padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    // At least a touch target tall, so a row that opens is one; every row, so a card's steps keep one rhythm.
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
+            .then(if (opens) Modifier.clickable { expanded = !expanded } else Modifier)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.Center,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AccentTile(accent.first, accent.second, size = IconSize.large)
             Text(

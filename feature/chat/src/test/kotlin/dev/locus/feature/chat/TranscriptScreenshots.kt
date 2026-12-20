@@ -163,17 +163,17 @@ class TranscriptScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun changesCard() = snap("changes-card", heightDp = 420) {
+    fun changesCard() = snap("changes-card", heightDp = 680) {
         OnScreen { ChangesCard(three, ChangeActions()) }
     }
 
     @Test
-    fun changesCardMany() = snapAfter("changes-card-many", listOf(Step.Tap("Show all 7 files")), heightDp = 900) {
+    fun changesCardMany() = snapAfter("changes-card-many", listOf(Step.Tap("Show all 7 files")), heightDp = 1400) {
         OnScreen { ChangesCard(many, ChangeActions()) }
     }
 
     @Test
-    fun changesAllUndone() = snap("changes-card-all-undone", heightDp = 300) {
+    fun changesAllUndone() = snap("changes-card-all-undone", heightDp = 520) {
         OnScreen { ChangesCard(ChatItem.Changes("a3:changes", "a3", three.files.map { it.copy(undone = true) }), ChangeActions()) }
     }
 

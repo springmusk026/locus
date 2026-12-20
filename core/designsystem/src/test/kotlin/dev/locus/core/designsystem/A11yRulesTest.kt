@@ -7,7 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -58,7 +60,8 @@ class A11yRulesTest {
     /** The rules each finding in [content] broke, sorted. */
     private fun rulesBrokenBy(content: @Composable () -> Unit): List<String> {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
-            it.setContent { LocusTheme(darkTheme = false) { content() } }
+            // Inset from the window's edges: a control touching them counts as cut by the render (A11yRules).
+            it.setContent { LocusTheme(darkTheme = false) { Box(Modifier.fillMaxSize().padding(16.dp)) { content() } } }
         }
         compose.waitForIdle()
         return A11yRules.inspect("test", compose.onRoot().fetchSemanticsNode()).map { it.rule }.sorted()
@@ -66,7 +69,8 @@ class A11yRulesTest {
 
     @Test
     fun `a 32dp clickable box is too small to hit`() {
-        val rules = rulesBrokenBy { Box(Modifier.size(32.dp).clickable {}) { Text("Go") } }
+        // An icon, not text: text cut short by a box this small reads as a render cut off, which the rule leaves out.
+        val rules = rulesBrokenBy { Box(Modifier.size(32.dp).clickable {}) { Icon(LocusIcons.Close, contentDescription = "Close") } }
         assertEquals(listOf(A11yRules.TOUCH_TARGET), rules)
     }
 

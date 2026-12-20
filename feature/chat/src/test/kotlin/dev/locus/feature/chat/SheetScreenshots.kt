@@ -605,7 +605,7 @@ class SheetScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun cards() = snap("chat-cards", heightDp = 560) {
+    fun cards() = snap("chat-cards", heightDp = 1400) {
         // On the screen's background, as in the chat (without it the dark variant drew dark text on white).
         OnScreen {
             ChangesCard(Fx.finished.filterIsInstance<ChatItem.Changes>().single(), ChangeActions())

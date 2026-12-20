@@ -42,7 +42,7 @@ internal class RenderGuardAllowlist(private val entries: List<Entry>) {
                 "Render guard allowlist, line $number: needs rule<TAB>screenshot glob<TAB>control glob<TAB>reason, " +
                     "every column filled in (a reason above all): \"$line\""
             }
-            return Entry(p[0], glob(p[1]), glob(p[2]), p[3])
+            return Entry(p.first(), glob(p[1]), glob(p[2]), p.last())
         }
 
         private fun glob(pattern: String) = Regex(
