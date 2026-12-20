@@ -83,7 +83,12 @@ sealed interface ExternalItem {
  * own folder ([ExternalFullTexts]), null when it couldn't be kept.
  */
 @Serializable
-data class ExternalShortened(val file: String? = null)
+data class ExternalShortened(val file: String? = null) {
+    companion object {
+        /** Where text was taken out ([ExternalTranscriptCap.MARKER]): an export that puts the full text back finds the cut by it. */
+        const val MARKER = ExternalTranscriptCap.MARKER
+    }
+}
 
 /**
  * A file or picture sent with a message. [path]: a picture's copy in Locus's own storage (absolute), or a

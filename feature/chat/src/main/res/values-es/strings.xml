@@ -2037,6 +2037,7 @@
     <string name="chat_export_undated">Exportado desde Locus</string>
     <string name="chat_export_speaker">%1$s:</string>
     <string name="chat_export_summarised">Los mensajes anteriores se resumieron aquí para ahorrar espacio.</string>
+    <string name="chat_export_shortened">(Acortado para ahorrar espacio. El texto completo ya no estaba en el teléfono.)</string>
     <string name="chat_export_ran_anyway">Ejecutaste la llamada bloqueada de todos modos: %1$s</string>
     <string name="chat_export_approved">Lo aprobaste en Te necesita: %1$s</string>
     <string name="chat_export_sent">Te envió %1$s</string>
@@ -2633,6 +2634,11 @@
         <item quantity="one">Se conservó %1$d chat que empezó a trabajar</item>
         <item quantity="many">Se conservaron %1$d chats que empezaron a trabajar</item>
         <item quantity="other">Se conservaron %1$d chats que empezaron a trabajar</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="one">Se conservó %1$d chat que abriste</item>
+        <item quantity="many">Se conservaron %1$d chats que abriste</item>
+        <item quantity="other">Se conservaron %1$d chats que abriste</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
     <string name="chat_home_screen_add">Añadir a la pantalla de inicio</string>
