@@ -218,6 +218,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
     RunNote.BranchUnfinished -> resources.getString(R.string.chat_run_branch_unfinished)
     RunNote.ClosedMidTask -> resources.getString(R.string.chat_run_closed_mid_task)
     is RunNote.BackgroundRefused -> resources.getString(if (note.helper) R.string.chat_run_background_helper else R.string.chat_run_background_queued)
+    RunNote.WakeBudgetSpent -> resources.getString(R.string.chat_run_wake_budget_spent)
     RunNote.ToolGone -> resources.getString(R.string.chat_run_tool_gone)
     RunNote.BusyNotStarted -> resources.getString(R.string.chat_run_busy_not_started)
     is RunNote.CutOff -> resources.getString(if (note.paused) R.string.chat_run_cut_off_paused else R.string.chat_run_cut_off)

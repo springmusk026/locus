@@ -104,6 +104,11 @@ sealed interface RunNote {
         override val english get() = (if (helper) BackgroundStart.HELPER else BackgroundStart.QUEUED).notice
     }
 
+    /** The day's wake-lock budget is spent while this run still works ([WakeLockBudget], docs/design/stay-awake.md). */
+    data object WakeBudgetSpent : RunNote {
+        override val english get() = "Locus used today's screen-off time. This run keeps going but may slow down while the screen is off."
+    }
+
     /** An edit or a retry asked for while the chat was busy: nothing was sent (#339). */
     data object BusyNotStarted : RunNote {
         override val english get() = "Locus is still working in this chat, so that wasn't sent. Try again when it's done."
@@ -222,3 +227,9 @@ fun RunState.withProgress(note: RunNote?): RunState = copy(progress = note?.engl
 
 /** This state with [note] as its error. */
 fun RunState.withError(note: RunNote): RunState = copy(error = note.english, errorNote = note)
+
+/** A running chat with no notice of its own gets [RunNote.WakeBudgetSpent]; any other state is as it was. */
+internal fun RunState.withWakeBudgetNotice(): RunState = if (running && notice == null) withNotice(RunNote.WakeBudgetSpent) else this
+
+/** Takes [RunNote.WakeBudgetSpent] off a state that shows it; any other notice stays. */
+internal fun RunState.withoutWakeBudgetNotice(): RunState = if (noticeNote == RunNote.WakeBudgetSpent) copy(notice = null, noticeNote = null) else this

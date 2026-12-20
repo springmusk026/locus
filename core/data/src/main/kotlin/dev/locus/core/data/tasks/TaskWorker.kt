@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
@@ -48,9 +49,26 @@ class TaskWorker @AssistedInject constructor(
     /** The one "N things need you" notification, for what this run proposed (docs/design/needs-you.md). */
     private val needsYou: dev.locus.core.data.needsyou.NeedsYouNotifier,
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
+    /** The day's wake-lock time: WorkManager holds a wake lock for the whole job, and Android vitals counts it. */
+    private val wakeBudget: dev.locus.core.data.agent.WakeLockBudget,
 ) : CoroutineWorker(context, params) {
 
+    /**
+     * WorkManager's wake lock for this job is attributed to Locus and isn't exempt from Android vitals' excessive
+     * partial wake lock count (developer.android.com/develop/background-work/background-tasks/awake/wakelock/identify-wls),
+     * so the run's wall-clock time goes in the day's budget, also when it fails or is stopped (docs/design/stay-awake.md).
+     */
     override suspend fun doWork(): Result {
+        // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
+        val startedAt = SystemClock.elapsedRealtime()
+        try {
+            return work()
+        } finally {
+            runCatching { wakeBudget.record(SystemClock.elapsedRealtime() - startedAt, System.currentTimeMillis()) }
+        }
+    }
+
+    private suspend fun work(): Result {
         val result = try {
             runTask()
         } catch (e: CancellationException) {
