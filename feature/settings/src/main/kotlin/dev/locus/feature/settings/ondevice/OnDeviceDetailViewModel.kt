@@ -41,6 +41,7 @@ data class QuantOption(
     val quant: String?,
     val sizeBytes: Long,
     val ramBytes: Long?,
+    /** The verdict shown, with Android's live low-memory flag: the warning row and the chip. */
     val fit: Fit,
     val sha256: String?,
     /** Why it can't be downloaded (split, projector, draft head), or null. */
@@ -49,6 +50,11 @@ data class QuantOption(
     val recommended: Boolean = false,
     /** What the file is when it has no [quant]: a split part, a vision projector, a draft head. */
     val kind: UiText? = null,
+    /**
+     * The verdict without Android's momentary low-memory flag ([steadyMemory]): what [OnDeviceDetailViewModel.recommend]
+     * picks by, so a moment of memory pressure doesn't move the pick to the smallest file (#674).
+     */
+    val steadyFit: Fit = fit,
 ) {
     val usable: Boolean get() = problem == null
 }
@@ -355,7 +361,8 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     }
 
     private fun catalogDetail(e: GgufCatalogEntry, r: Remote, l: Local, sel: String?, memory: DeviceMemory): DetailUiState {
-        val pinned = QuantOption(e.file, e.file, e.quant, e.sizeBytes, e.ramBytes(memory), ggufFit(e.ramBytes(memory), memory), e.sha256, null)
+        val ram = e.ramBytes(memory)
+        val pinned = QuantOption(e.file, e.file, e.quant, e.sizeBytes, ram, ggufFit(ram, memory), e.sha256, null, steadyFit = ggufFit(ram, steadyMemory(memory)))
         val others = r.files.orEmpty().filter { it.path != e.file }.map { option(it, e.kvBytesPerToken, e.contextLength, memory) }
         val options = recommend(listOf(pinned) + others, preferred = e.file)
         val installed = l.gguf.firstOrNull { m -> m.sha256 != null && options.any { it.sha256 == m.sha256 } }
@@ -420,7 +427,10 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             // The kind's problem is core's, in English.
             val problem = GgufSources.kindProblem(f.kind)?.let(UiText::Plain)
                 ?: if (f.sha256 == null) UiText.Res(R.string.settings_ondevice_detail_no_checksum) else null
-            return QuantOption(f.path, f.fileName, f.quant, f.sizeBytes, ram, ggufFit(ram, memory), f.sha256, problem, kind = kindLabel(f.kind))
+            return QuantOption(
+                f.path, f.fileName, f.quant, f.sizeBytes, ram, ggufFit(ram, memory), f.sha256, problem, kind = kindLabel(f.kind),
+                steadyFit = ggufFit(ram, steadyMemory(memory)),
+            )
         }
 
         private fun kindLabel(kind: HfFileKind): UiText? = when (kind) {
@@ -432,16 +442,25 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         }
 
         /**
-         * Marks the pre-selected file and lists the usable ones first, smallest to largest. A file "fits" when its
-         * verdict is [Fit.Fits] or [Fit.Unknown] (memory not known). The pick is, in order:
+         * The phone's memory as the pick sees it: Android's `lowMemory` is a moment's state (a camera or a game was
+         * just in front), so it changes the warning shown but not which file is recommended (#674).
+         */
+        private fun steadyMemory(memory: DeviceMemory): DeviceMemory = memory.copy(lowMemory = false)
+
+        /**
+         * Marks the pre-selected file and lists the usable ones first, smallest to largest. The pick reads each
+         * file's [QuantOption.steadyFit], which ignores Android's momentary low-memory flag, so it doesn't change
+         * while the screen is open. A file "fits" when that verdict is [Fit.Fits] or [Fit.Unknown] (memory not
+         * known). The pick is, in order:
          *
          * 1. [preferred] (a catalogue entry's pinned file), when usable and it fits;
          * 2. Q4_K_M, llama.cpp's usual balance of size and quality, when it fits;
          * 3. the largest file that fits, skipping unquantised F16/BF16/F32 files while a quantised one fits (token
          *    generation on a phone is memory-bandwidth-bound, so a 16-bit file is about twice as slow as Q8_0 for no
          *    practical quality gain);
-         * 4. the smallest usable file, when nothing fits (preselected by [preselect], but not marked
-         *    recommended when it is too large to load).
+         * 4. when nothing fits, [preferred] if it is only [Fit.Tight] (it loads; the warning row says it may be slow);
+         * 5. else the smallest usable file (preselected by [preselect], but not marked recommended when it is too
+         *    large to load).
          *
          * With the phone's memory unknown every file is [Fit.Unknown]; without a Q4_K_M the middle-sized quantised
          * file is picked rather than the largest. A file whose quantisation can't be told from its name counts as
@@ -453,13 +472,15 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
          */
         fun recommend(options: List<QuantOption>, preferred: String? = null): List<QuantOption> {
             val usable = options.filter { it.usable }
-            val fits = usable.filter { it.fit == Fit.Fits || it.fit == Fit.Unknown }
+            val fits = usable.filter { it.steadyFit == Fit.Fits || it.steadyFit == Fit.Unknown }
             val quantised = fits.filter { o -> o.quant != null && UNQUANTISED.none { it.equals(o.quant, ignoreCase = true) } }
-            val memoryUnknown = usable.isNotEmpty() && usable.all { it.fit == Fit.Unknown }
-            val pick = fits.firstOrNull { preferred != null && it.path == preferred }
+            val memoryUnknown = usable.isNotEmpty() && usable.all { it.steadyFit == Fit.Unknown }
+            val pinned = usable.firstOrNull { preferred != null && it.path == preferred }
+            val pick = pinned?.takeIf { it in fits }
                 ?: fits.firstOrNull { it.quant.equals("Q4_K_M", ignoreCase = true) }
                 ?: (if (memoryUnknown) quantised.ifEmpty { fits }.middleBySize() else quantised.ifEmpty { fits }.maxByOrNull { it.sizeBytes })
-                ?: usable.minByOrNull { it.sizeBytes }?.takeIf { it.fit != Fit.TooLarge }
+                ?: pinned?.takeIf { it.steadyFit == Fit.Tight }
+                ?: usable.minByOrNull { it.sizeBytes }?.takeIf { it.steadyFit != Fit.TooLarge }
             return options.map { it.copy(recommended = it.path == pick?.path) }
                 .sortedWith(compareBy({ !it.usable }, { it.sizeBytes }))
         }
