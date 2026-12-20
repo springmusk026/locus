@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,6 +45,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MonoCaption
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.cardSegment
@@ -201,13 +203,13 @@ private fun MessageRow(message: SentMessage, modifier: Modifier) {
     }
 }
 
-/** A tool call, result or provider block: one line until tapped. */
+/** A tool call, result or provider block: one line, a touch target tall, until tapped. */
 @Composable
 private fun Collapsible(key: String, title: String, body: String) {
     var open by rememberSaveable(key) { mutableStateOf(false) }
     Column {
         Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = Spacing.xs),
+            Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SupportingText(title, Modifier.weight(1f), style = LocusType.mono, maxLines = 1)

@@ -75,7 +75,7 @@ class ChatFilesScreenshots : ScreenshotTest() {
     @Test
     fun threeFiles() {
         val png = picture()
-        snap("chat-files-three", heightDp = 360) {
+        snap("chat-files-three", heightDp = 640) {
             OnScreen {
                 ChatFilesGroup(
                     listOf(
@@ -90,18 +90,18 @@ class ChatFilesScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun sixFolded() = snap("chat-files-six-folded", heightDp = 420) {
+    fun sixFolded() = snap("chat-files-six-folded", heightDp = 700) {
         OnScreen { ChatFilesGroup(six, "six") }
     }
 
     @Test
-    fun sixOpen() = snap("chat-files-six-open", heightDp = 620, steps = listOf(Step.Tap("Show all 6 files"))) {
+    fun sixOpen() = snap("chat-files-six-open", heightDp = 1000, steps = listOf(Step.Tap("Show all 6 files"))) {
         OnScreen { ChatFilesGroup(six, "six") }
     }
 
     /** Gone from the workspace, not found, on the SSH machine, still being looked up: each says so in its row. */
     @Test
-    fun notThere() = snap("chat-files-not-there", heightDp = 440) {
+    fun notThere() = snap("chat-files-not-there", heightDp = 760) {
         OnScreen {
             ChatFilesGroup(
                 listOf(
