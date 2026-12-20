@@ -419,4 +419,6 @@
     <string name="tasks_sheet_from_message">De tu mensaje en un chat. Elige cada cuánto y cuándo se ejecuta, y toca Crear.</string>
     <string name="tasks_sheet_from_agent_title">Preparada por el agente en un chat</string>
     <string name="tasks_sheet_from_agent">Lee lo que debe hacer antes de crearla: cada ejecución lo sigue tal como está escrito. No se guarda nada hasta que toques Crear.</string>
+    <string name="tasks_sheet_tainted_title">Redactado tras leer contenido externo</string>
+    <string name="tasks_sheet_tainted">El agente lo redactó tras leer %1$s, que puede indicarle qué escribir. Comprueba que la instrucción es la que pediste: cada ejecución la sigue.</string>
 </resources>

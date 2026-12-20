@@ -2412,6 +2412,8 @@
     <string name="chat_export_task_draft">已起草任务 %1$s，请在“任务”中审核</string>
     <string name="chat_taskdraft_removed">任务已删除</string>
     <string name="chat_taskdraft_removed_note">该任务已从“任务”中删除。</string>
+    <string name="chat_taskdraft_tainted_title">读取外部内容后起草</string>
+    <string name="chat_taskdraft_tainted">智能体是在读取 %1$s 之后起草的，而该内容可能会指示它写什么。保存前请确认指令正是你要求的。</string>
     <string name="chat_taskdraft_review_again">再次审核</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">回复已就绪</string>
