@@ -101,6 +101,47 @@ class OversizedTranscriptTest {
     }
 
     @Test
+    fun `opening an oversized chat when its full texts can't be written leaves the row whole`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val dao = g.database.externalAgentChatDao
+        dao.setTranscript(id, huge().encode(), 7)
+        val before = assertNotNull(dao.transcriptBytes(id))
+        // A file where the folder should be: every write fails, as on a full disk.
+        val blocked = java.io.File.createTempFile("full-texts", ".blocked").apply { deleteOnExit() }
+        val rows = ExternalTranscriptRows(dao, ExternalFullTexts(blocked, g.io), backgroundScope)
+
+        val shown = assertNotNull(rows.initial(id, assertNotNull(dao.load(id))))
+
+        assertEquals(before, dao.transcriptBytes(id), "not replaced by a copy whose long texts are gone")
+        assertEquals(huge().items, shown.items)
+    }
+
+    @Test
+    fun `a save that was under way when the chat was deleted leaves no full texts behind`() = runTest {
+        val g = graph()
+        val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)
+        val real = g.database.externalAgentChatDao
+        var deleted = false
+        // The delete lands just after the save checked the chat is there: its row goes, then its full texts.
+        val racing = object : dev.locus.core.database.ExternalAgentChatDao by real {
+            override suspend fun transcriptBytes(id: String): Long? {
+                if (deleted) return null
+                val size = real.transcriptBytes(id)
+                deleted = true
+                g.fullTexts.delete(id)
+                return size
+            }
+        }
+        val rows = ExternalTranscriptRows(racing, g.fullTexts, backgroundScope)
+
+        rows.store(id, huge(), 8)
+
+        val folder = java.io.File(g.root, "agent-full-texts/$id")
+        assertTrue(!folder.exists(), "left: ${folder.list()?.toList()}")
+    }
+
+    @Test
     fun `deleting the chat deletes its full texts`() = runTest {
         val g = graph()
         val id = g.externalAgents.create(agent.id, projectId = null, hostId = null)

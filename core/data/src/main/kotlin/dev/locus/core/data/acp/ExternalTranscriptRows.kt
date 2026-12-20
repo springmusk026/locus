@@ -48,15 +48,21 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
 
     /**
      * Stores [transcript] for [chatId] within the cap, its full texts written first; returns what was stored. A chat
-     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it.
+     * deleted meanwhile gets nothing: no folder of full texts made again after its delete removed it. When a full text
+     * couldn't be written (a full disk), the stored row stays as it was rather than lose that text for good, and
+     * [transcript] comes back whole; the next save tries again.
      */
     suspend fun store(chatId: String, transcript: ExternalTranscript, at: Long): ExternalTranscript {
         if (dao.transcriptBytes(chatId) == null) return transcript
         val batch = fullTexts.batch(chatId)
         val fitted = ExternalTranscriptCap.fit(transcript, batch)
-        batch.write()
-        dao.setTranscript(chatId, fitted.json, at)
-        return fitted.transcript
+        val writes = batch.writes
+        val written = batch.write()
+        // Deleted while the files were written (a turn's last save, the chat deleted under it): its row went before
+        // its full texts did, so they go now rather than wait for the next sweep.
+        val gone = writes && dao.transcriptBytes(chatId) == null
+        if (gone) fullTexts.delete(chatId) else if (written) dao.setTranscript(chatId, fitted.json, at)
+        return if (!gone && written) fitted.transcript else transcript
     }
 
     suspend fun fullText(chatId: String, shortened: ExternalShortened): File? = shortened.file?.let { fullTexts.file(chatId, it) }

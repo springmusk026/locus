@@ -37,7 +37,8 @@ internal object ClaudeExport {
         if (tree.messages.isEmpty()) return ParsedEntry.Empty(ChatImportSource.CLAUDE)
         val end = maxOf(updated ?: 0L, tree.messages.maxOf { it.createdAt }, start)
         val title = obj.text("name")?.trim()?.takeIf { it.isNotEmpty() }
-        val sourceId = obj.text("uuid") ?: ExportIds.derived(title, created?.toString(), tree.messages.first().text.take(200))
+        // The name as exported, not [title]: a chat imported before keeps its id, so a re-import finds it.
+        val sourceId = obj.text("uuid") ?: ExportIds.derived(obj.text("name"), created?.toString(), tree.messages.first().text.take(200))
         return ParsedEntry.Chat(
             ImportedChat(
                 source = ChatImportSource.CLAUDE,
