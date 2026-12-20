@@ -349,4 +349,29 @@ class RemoteExecutionTest {
         val e = assertFailsWith<ToolException> { call("run_command", "command" to "echo hi") }
         assertTrue(e.message.orEmpty().startsWith("SECURITY"), e.message)
     }
+
+    @Test
+    fun `a missing folder holding shell syntax is reported as text and never run on the machine`() = runBlocking<Unit> {
+        setUp(server())
+        link()
+        val marker = File(dir, "pwned")
+        listOf(
+            "/no/such/\$(touch ${marker.path})",
+            "/no/such/`touch ${marker.path}`",
+            "/no/such/a\"; touch ${marker.path}; echo \"",
+            "/no/such/it's'; touch ${marker.path}; echo '",
+        ).forEach { cwd ->
+            val result = call("run_command", "command" to "echo should-not-run", "cwd" to cwd)
+            assertTrue("Locus: the folder $cwd doesn't exist on build." in result.content, result.content)
+            assertTrue(result.content.startsWith("Exit code 97"), result.content)
+            assertFalse("should-not-run" in result.content.substringAfter("doesn't exist"), result.content)
+            assertFalse(marker.exists(), "the folder name ran on the machine: $cwd")
+        }
+        // A folder with a line break is refused before anything runs there.
+        val e = assertFailsWith<ToolException> {
+            call("run_command", "command" to "echo should-not-run", "cwd" to "/no/such\ntouch ${marker.path}")
+        }
+        assertTrue("control characters" in e.message.orEmpty(), e.message)
+        assertFalse(marker.exists())
+    }
 }

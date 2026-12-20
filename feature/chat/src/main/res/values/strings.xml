@@ -2593,6 +2593,9 @@
     <string name="chat_export_task_draft">Drafted the task %1$s for review in Tasks</string>
     <string name="chat_taskdraft_removed">Task removed</string>
     <string name="chat_taskdraft_removed_note">The task was deleted from Tasks.</string>
+    <!-- On a task_draft card drafted after the chat read outside content; %1$s is what it read ("a web page and an email"). -->
+    <string name="chat_taskdraft_tainted_title">Drafted after reading outside content</string>
+    <string name="chat_taskdraft_tainted">The agent drafted this after reading %1$s, which can tell it what to write. Check the prompt is what you asked for before you save it.</string>
     <string name="chat_taskdraft_review_again">Review again</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Reply ready</string>
