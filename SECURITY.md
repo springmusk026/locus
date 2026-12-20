@@ -34,7 +34,7 @@ Once a run has read outside content (a web page, an email, an MCP or connector r
 
 - anything that sends or changes something outside the phone;
 - opening or fetching a host the user didn't name in the chat or set up in Locus;
-- saving to memory, creating a skill or creating a connector.
+- saving to memory, creating a skill, creating a connector or drafting a helper type (`agent_create`).
 
 **Event-triggered tasks.** Some runs are started by an event: a calendar entry, an ntfy message, new mail in the agent's mailbox, or another app's `dev.locus.action.EVENT`. Such a run starts tainted.
 

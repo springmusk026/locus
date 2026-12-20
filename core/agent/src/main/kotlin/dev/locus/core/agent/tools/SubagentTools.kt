@@ -208,7 +208,7 @@ private class AgentCreate(private val home: AgentHome) : Tool {
         SubagentTools.CREATE,
         "Propose a new helper type for agent_spawn: a role with its own instructions and a narrow tool list, for work that recurs (e.g. a " +
             "\"price-checker\" that only searches and reads shops). It is saved as a draft; the user reviews it under Library → Helpers before " +
-            "it can be used. Proposing an existing name drafts a new version.",
+            "it can be used. Proposing an existing helper's name drafts a new version; a name whose draft is still waiting for review is refused.",
         ObjectSchema()
             .string("name", "lowercase-with-hyphens, max 64 chars, e.g. \"price-checker\". Not a built-in type.")
             .string("description", "What it does and when to use it, one or two sentences (shown in <available_agents>).")
@@ -233,12 +233,24 @@ private class AgentCreate(private val home: AgentHome) : Tool {
             maxSteps = args.int("maxSteps"),
             effort = args.str("effort")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
             body = args.str("instructions").orEmpty(),
+            // What the run had read from outside, as provider_draft and task_draft record it: the Helpers review warns (#708).
+            taintSources = callContext()?.taint?.sources.orEmpty().sorted(),
         )
+        draft(definition)
+        return ToolResult("Drafted helper “$name”. Tell the user it is waiting for their review in Library → Helpers; it can't be used until they approve it.")
+    }
+
+    /** Saves [definition] as a draft, or a [ToolException] saying why not; a draft already waiting under its name stays as it is (#708). */
+    private fun draft(definition: AgentHome.AgentDefinition) {
         try {
             home.draftAgent(definition)
         } catch (e: IllegalArgumentException) {
             throw ToolException(e.message.orEmpty())
+        } catch (_: IllegalStateException) {
+            throw ToolException(
+                "A helper draft named “${definition.name}” is already waiting for the user's review in Library → Helpers; it was kept as it is. " +
+                    "Pick another name, or ask the user to approve or discard that draft there first.",
+            )
         }
-        return ToolResult("Drafted helper “$name”. Tell the user it is waiting for their review in Library → Helpers; it can't be used until they approve it.")
     }
 }
