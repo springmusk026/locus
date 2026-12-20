@@ -276,14 +276,10 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
     }
     val backStack = rememberNavBackStack(if (needsOnboarding) OnboardingRoute else ConversationsRoute)
     val share: ShareViewModel = hiltViewModel()
-    val context = androidx.compose.ui.platform.LocalContext.current
     // The tile asks home's ask bar to take focus (docs/design/android-bridge.md).
     var askFocus by rememberSaveable { mutableIntStateOf(0) }
     val scenes = rememberAppScenes(paneKeys) // home and its chat side by side on a tablet (docs/design/adaptive-layout.md)
-    // Handled in turn; one waiting for setup stays in [pending] when this effect goes with the activity, and runs here again.
-    LaunchedEffect(pending) {
-        pending.handleEach { intent -> AppIntents.handle(intent, backStack, context, share, twoPane = scenes.twoPane, focusAsk = { askFocus++ }) }
-    }
+    HandleIntents(pending, backStack, share, twoPane = scenes.twoPane, focusAsk = { askFocus++ })
     // "Settings → Models" links anywhere open that page on top of the screen they're on (docs/design/design-system.md).
     val settingsLinks = remember(backStack) {
         SettingsLinks { page -> AppNavigation.openOnce(backStack, AppNavigation.settingsLink(page)) }

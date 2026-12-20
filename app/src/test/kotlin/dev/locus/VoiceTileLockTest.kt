@@ -114,7 +114,7 @@ class VoiceTileLockTest {
                     LaunchedEffect(Unit) {
                         intents.collect { intent ->
                             val action = LaunchActions.resolve(intent.action) ?: return@collect
-                            AppNavigation.launch(backStack, action, newChat = { open -> open("c1") }, focusAsk = {})
+                            AppNavigation.launch(backStack, action, newChat = { "c1" }, focusAsk = {})
                         }
                     }
                 }
