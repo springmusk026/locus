@@ -38,6 +38,7 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var appLock: dev.locus.core.data.lock.AppLock
     @Inject lateinit var attention: dagger.Lazy<dev.locus.core.data.attention.AttentionNotifier>
     @Inject lateinit var finished: dagger.Lazy<dev.locus.core.data.attention.RunFinishedWatch>
+    @Inject lateinit var shareCopies: dagger.Lazy<dev.locus.core.data.export.ShareCopies>
 
     private var rescheduleTasks = false
 
@@ -71,6 +72,8 @@ class LocusApplication : Application(), Configuration.Provider {
         appLock.start()
         // The workspace in the Files app and other apps' pickers follows the lock too.
         dev.locus.core.data.provider.WorkspaceDocumentsProvider.followLock(this, appLock, scope)
+        // Copies shared to other apps (cache/exports) are cleared now, off the main thread, and each time Locus locks (#683).
+        shareCopies.get().start(appLock, scope)
         // Pinned and recent chats as launcher and Direct Share shortcuts (docs/design/android-bridge.md).
         shortcuts.get().start()
         // One notification per approval, question, budget pause and coding agent's ask, whatever runs (docs/design/needs-you.md).

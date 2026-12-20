@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.R
 import dev.locus.core.data.repository.WorkspaceRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,8 @@ class AndroidPhone @Inject constructor(
     override suspend fun calendar(from: Long, to: Long, limit: Int): UserPick<List<CalendarItem>> {
         val permission = Manifest.permission.READ_CALENDAR
         if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
-            when (requests.permission(permission)) {
+            // Locus's disclosure first (that read events go to the chat's model provider), then Android's prompt.
+            when (requests.permissions(listOf(permission), calendarRationale(context, write = false))) {
                 null -> return UserPick.NotOnScreen
                 false -> return UserPick.Cancelled
                 true -> Unit
@@ -133,7 +135,7 @@ class AndroidPhone @Inject constructor(
     override suspend fun calendarWriteAccess(): UserPick<Unit> {
         val needed = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         if (needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) return UserPick.Picked(Unit)
-        return when (requests.permissions(needed, CALENDAR_RATIONALE)) {
+        return when (requests.permissions(needed, calendarRationale(context, write = true))) {
             null -> UserPick.NotOnScreen
             false -> UserPick.Cancelled
             true -> UserPick.Picked(Unit)
@@ -198,10 +200,12 @@ class AndroidPhone @Inject constructor(
     }
 }
 
-/** What Locus says before Android's calendar prompt (docs/design/phone-integrations.md). */
-internal val CALENDAR_RATIONALE = PermissionRationale(
-    title = "Let Locus change your calendar?",
-    message = "Locus needs calendar access to add, change or delete events when you ask. It only writes to the one calendar " +
-        "you pick in Settings → Phone, and each change shows you the event first. Events sync to that calendar's account.",
-    blockedHint = "Calendar access is turned off for Locus. Allow it in App info → Permissions → Calendar.",
+/**
+ * What Locus says before Android's calendar prompt (docs/design/phone-integrations.md): the read tool's, which says
+ * where read events go, or the write tools', which also covers reading.
+ */
+internal fun calendarRationale(context: Context, write: Boolean) = PermissionRationale(
+    title = context.getString(if (write) R.string.data_calendar_rationale_write_title else R.string.data_calendar_rationale_read_title),
+    message = context.getString(if (write) R.string.data_calendar_rationale_write_message else R.string.data_calendar_rationale_read_message),
+    blockedHint = context.getString(R.string.data_calendar_rationale_blocked),
 )

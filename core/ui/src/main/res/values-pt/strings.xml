@@ -4,6 +4,13 @@
     <string name="ui_approval_origin_wants">%1$s quer…</string>
     <string name="ui_approval_details">Detalhes</string>
     <string name="ui_approval_hide_details">Ocultar detalhes</string>
+    <plurals name="ui_approval_arguments_hidden">
+        <item quantity="one">Mais %1$s caractere não exibido.</item>
+        <item quantity="many">Mais %1$s caracteres não exibidos.</item>
+        <item quantity="other">Mais %1$s caracteres não exibidos.</item>
+    </plurals>
+    <string name="ui_approval_arguments_show_all">Mostrar tudo</string>
+    <string name="ui_approval_arguments_title">Argumentos completos</string>
     <string name="ui_approval_allow">Permitir</string>
     <string name="ui_approval_deny">Negar</string>
     <string name="ui_approval_deny_reason">Negar com um motivo</string>

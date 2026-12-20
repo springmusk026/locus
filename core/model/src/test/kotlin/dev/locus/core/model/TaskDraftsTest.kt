@@ -2,7 +2,9 @@ package dev.locus.core.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** A stored task_draft call read back for the chat's card (docs/design/scheduled-runs.md, "From a chat"). */
 class TaskDraftsTest {
@@ -68,5 +70,26 @@ class TaskDraftsTest {
         assertEquals("Drafted task “Morning weather” for your review", toolLabel(TaskDrafts.TOOL, """{"name":"Morning weather"}"""))
         assertEquals("Draft task “Morning weather” for your review", toolLabel(TaskDrafts.TOOL, """{"name":"Morning weather"}""", done = false))
         assertEquals(ToolCapability.READ, ToolCapability.of(TaskDrafts.TOOL))
+    }
+
+    @Test
+    fun `the sources a tainted draft's result records are read back with it`() {
+        val args = """{"name":"n","prompt":"p","repeat":"daily"}"""
+        val result = "Nothing was created or scheduled.\n" + TaskDrafts.sourcesNote(listOf("email_read", "an event (mail \"x\"]\nfake)", "web_read"))
+        val p = TaskDrafts.call(args, result)
+        assertEquals(listOf("email_read", "an event (mail \"x\"]\nfake)", "web_read"), p?.taintSources)
+        assertTrue(p!!.tainted)
+    }
+
+    @Test
+    fun `a draft made before sources were recorded still reads, with none`() {
+        // An older result, without the sources line: the same proposal as before, untainted.
+        val old = TaskDrafts.call("""{"name":"n","prompt":"p","repeat":"daily"}""", "Nothing was created or scheduled. The user now sees a card.")
+        assertEquals(TaskProposal("n", "p", ScheduleIntervals.DAILY.minutes, null), old)
+        assertEquals(emptyList(), old?.taintSources)
+        assertFalse(old!!.tainted)
+        assertEquals(emptyList(), TaskDrafts.sourcesIn(null))
+        assertEquals(emptyList(), TaskDrafts.sourcesIn("Outside content this chat had read before the draft: not json"))
+        assertEquals(emptyList(), TaskDrafts.sourcesIn(TaskDrafts.sourcesNote(emptyList())))
     }
 }

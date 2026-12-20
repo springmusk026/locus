@@ -2037,6 +2037,7 @@
     <string name="chat_export_undated">Exportado do Locus</string>
     <string name="chat_export_speaker">%1$s:</string>
     <string name="chat_export_summarised">As mensagens anteriores foram resumidas aqui para economizar espaço.</string>
+    <string name="chat_export_shortened">(Encurtado para economizar espaço. O texto completo já não estava no telefone.)</string>
     <string name="chat_export_ran_anyway">Você executou a chamada bloqueada mesmo assim: %1$s</string>
     <string name="chat_export_approved">Você aprovou em Precisa de você: %1$s</string>
     <string name="chat_export_sent">Enviou para você %1$s</string>
@@ -2635,6 +2636,11 @@
         <item quantity="many">%1$d chats que começaram a trabalhar foram mantidos</item>
         <item quantity="other">%1$d chats que começaram a trabalhar foram mantidos</item>
     </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="one">%1$d chat que você abriu foi mantido</item>
+        <item quantity="many">%1$d chats que você abriu foram mantidos</item>
+        <item quantity="other">%1$d chats que você abriu foram mantidos</item>
+    </plurals>
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
     <string name="chat_home_screen_add">Adicionar à tela inicial</string>
     <string name="chat_home_screen_unsupported">Seu app de tela inicial não pode adicionar atalhos</string>
@@ -2655,6 +2661,8 @@
     <string name="chat_export_task_draft">Preparou a tarefa %1$s para você revisar em Tarefas</string>
     <string name="chat_taskdraft_removed">Tarefa removida</string>
     <string name="chat_taskdraft_removed_note">A tarefa foi excluída de Tarefas.</string>
+    <string name="chat_taskdraft_tainted_title">Rascunhado após ler conteúdo externo</string>
+    <string name="chat_taskdraft_tainted">O agente rascunhou isto depois de ler %1$s, que pode dizer a ele o que escrever. Confira se a instrução é a que você pediu antes de salvar.</string>
     <string name="chat_taskdraft_review_again">Revisar de novo</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Resposta pronta</string>

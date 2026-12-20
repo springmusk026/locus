@@ -8,9 +8,10 @@ import kotlinx.coroutines.flow.getAndUpdate
 /**
  * Where a task filled in from a chat came from: the chat, and the task_draft call it proposed
  * ([callId], `<message id>:<call id>`, as call ids alone repeat in older chats), or null for a user
- * message's "Repeat as a task".
+ * message's "Repeat as a task". [taintSources]: the outside content the drafting run had read
+ * ([dev.locus.core.model.TaskProposal.taintSources]), for the sheet's warning; empty for a message or an untainted draft.
  */
-data class TaskOrigin(val conversationId: String, val callId: String? = null)
+data class TaskOrigin(val conversationId: String, val callId: String? = null, val taintSources: List<String> = emptyList())
 
 /**
  * A new task's fields from a chat (docs/design/scheduled-runs.md, "From a chat"): what the task sheet opens
