@@ -546,6 +546,19 @@ class VoiceSessionTest {
     }
 
     @Test
+    fun `a tap made before Locus is in front listens once it is`() {
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.inFront(false)
+        s.tap()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        assertEquals(0, ears.listens)
+        s.inFront(true)
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+        assertEquals(1, ears.listens)
+    }
+
+    @Test
     fun `an open question is read and the answer sent`() {
         val s = session()
         s.start()

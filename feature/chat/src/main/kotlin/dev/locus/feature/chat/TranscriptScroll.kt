@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,6 +105,12 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
      */
     internal var restored = false
 
+    /**
+     * What the transcript held when it was last seen: its `contentVersion`'s hash (rows, the live turn), kept with the
+     * saved state. Coming back from another screen, a reply that finished meanwhile differs from it, and that is news.
+     */
+    internal var seenContent = 0
+
     internal fun onUserScrollSettled() {
         following = nearBottom()
         if (following) hasUnseen = false
@@ -120,15 +127,19 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
          * Kept through a rotation, a fold, a window resize and process death: whether it had landed, whether it
          * follows, and whether something new is waiting below. Without it the recreated screen lands on the end
          * again, and the reader loses their place; the list's own state keeps the position. After process death the
-         * rows load later: until they have ([restored]), nothing counts as new or sent.
+         * rows load later: until they have ([restored]), nothing counts as new or sent, except content that differs
+         * from what was last seen ([seenContent]).
          */
-        fun saver(list: LazyListState, nearPx: Float): Saver<TranscriptFollower, List<Boolean>> = Saver(
-            save = { listOf(it.landed, it.following, it.hasUnseen) },
-            restore = { (landed, following, unseen) ->
+        fun saver(list: LazyListState, nearPx: Float): Saver<TranscriptFollower, List<Any>> = Saver(
+            save = { listOf(listOf(it.landed, it.following, it.hasUnseen), it.seenContent) },
+            restore = { (flags, seen) ->
+                @Suppress("UNCHECKED_CAST")
+                val (landed, following, unseen) = flags as List<Boolean>
                 TranscriptFollower(list, nearPx).apply {
                     this.landed = landed
                     this.following = following
                     hasUnseen = unseen
+                    seenContent = seen as Int
                     restored = true
                 }
             },
@@ -145,21 +156,32 @@ private fun NewsEffects(follower: TranscriptFollower, lastUserKey: String?, cont
         if (follower.landed && !follower.restored) follower.onUserMessage()
     }
     // Something new arrived: if they're reading further up, offer "jump to latest" instead of yanking them.
-    LaunchedEffect(follower, contentVersion) { if (!follower.restored) follower.onNewContent() }
+    LaunchedEffect(follower, contentVersion) {
+        if (follower.restored) return@LaunchedEffect
+        follower.seenContent = contentVersion.hashCode()
+        follower.onNewContent()
+    }
     LaunchedEffect(follower) { snapshotFlow(streamLength).collect { if (!follower.restored) follower.onNewContent() } }
 }
 
 /**
  * Restored: once the transcript is back (at once after a rotation, when its rows load after process death) and the
  * effects that read news have seen it as it was, a frame later, changes are news again. After those effects, so they
- * see [TranscriptFollower.restored] first.
+ * see [TranscriptFollower.restored] first. Content that differs from what was last seen (a reply that finished while
+ * the chat was behind another screen) is news then.
  */
 @Composable
-private fun EndRestore(follower: TranscriptFollower, ready: Boolean) {
+private fun EndRestore(follower: TranscriptFollower, ready: Boolean, contentVersion: Any) {
+    val content by rememberUpdatedState(contentVersion)
     LaunchedEffect(follower, ready) {
         if (!ready || !follower.restored) return@LaunchedEffect
         withFrameNanos { }
         follower.restored = false
+        val now = content.hashCode()
+        if (now != follower.seenContent) {
+            follower.seenContent = now
+            follower.onNewContent()
+        }
     }
 }
 
@@ -243,7 +265,7 @@ internal fun rememberTranscriptFollower(
     }
 
     NewsEffects(follower, lastUserKey, contentVersion, streamLength)
-    EndRestore(follower, ready)
+    EndRestore(follower, ready, contentVersion)
 
     // Keep the end in view whenever it moves away while following (content grew or the viewport shrank).
     LaunchedEffect(follower) {

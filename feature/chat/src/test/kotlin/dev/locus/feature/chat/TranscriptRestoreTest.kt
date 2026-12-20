@@ -59,7 +59,7 @@ class TranscriptRestoreTest {
      * The transcript in the chat's frame, with a composer over its bottom 100dp as the dock is. With [loadsLate], a
      * recreated screen starts with no rows, as one does after process death until the chat loads.
      */
-    private fun transcript(loadsLate: Boolean = false) = @Composable {
+    private fun transcript(loadsLate: Boolean = false, arrivedMeanwhile: Int = 0) = @Composable {
         val generation = remember { ++creations }
         var loaded by remember { mutableStateOf(!loadsLate || generation == 1) }
         LaunchedEffect(Unit) {
@@ -69,7 +69,9 @@ class TranscriptRestoreTest {
                 loaded = true
             }
         }
-        val shown = if (loaded) rows.value else emptyList()
+        // [arrivedMeanwhile] rows came while the screen was away (another screen on top, then back): the restored screen has them.
+        val all = if (generation > 1) rows.value + (1..arrivedMeanwhile).map { "Reply $it" } else rows.value
+        val shown = if (loaded) all else emptyList()
         list = rememberLazyListState()
         scope = rememberCoroutineScope()
         view = LocalView.current
@@ -105,6 +107,13 @@ class TranscriptRestoreTest {
         assertTrue(rows.value.isNotEmpty() && list.layoutInfo.totalItemsCount > 0, "the rows loaded")
         assertFalse(follower.following)
         assertFalse(follower.hasUnseen, "jump to latest with nothing new")
+    }
+
+    @Test
+    fun `reading further up, rows that arrived while away are news after the restore`() {
+        recreateAfter(listOf(readFurtherUp), transcript(arrivedMeanwhile = 2))
+        assertFalse(follower.following)
+        assertTrue(follower.hasUnseen, "jump to latest for the reply that came meanwhile")
     }
 
     @Test

@@ -184,6 +184,9 @@ internal class VoiceSession(
     /** Whether Locus is the app in front ([inFront]); before the first call, it is. */
     private var front = true
 
+    /** A tap to talk made while another app was in front: it listens when Locus is in front ([resume]). */
+    private var tappedBehind = false
+
     /** A reply interrupted by a pause, said again on resume. */
     private var interrupted: VoicePhase.Speaking? = null
 
@@ -293,7 +296,13 @@ internal class VoiceSession(
         lastHeardAt = now()
         val again = interrupted
         interrupted = null
-        if (again != null && approvalId == null) speak(again.text, again.kind) { next() } else next()
+        val tapped = tappedBehind
+        tappedBehind = false
+        when {
+            again != null && approvalId == null -> speak(again.text, again.kind) { next() }
+            tapped -> listen(ListenFor.MESSAGE)
+            else -> next()
+        }
     }
 
     /** Stops the microphone and the voice, and forgets what was coming next. */
@@ -320,6 +329,8 @@ internal class VoiceSession(
             is VoicePhase.Listening -> ears.stop()
             is VoicePhase.Working, is VoicePhase.Idle -> {
                 lastHeardAt = now()
+                // Tapped before Android says Locus is in front: [listen] pauses, and the tap listens once it is.
+                if (!front) tappedBehind = true
                 listen(ListenFor.MESSAGE)
             }
             is VoicePhase.Failed -> {
