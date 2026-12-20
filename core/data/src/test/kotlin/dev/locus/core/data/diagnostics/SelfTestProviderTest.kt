@@ -14,6 +14,7 @@ import dev.locus.core.model.ProviderConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The self-test's provider check asks Claude on Bedrock and Vertex the server, not Locus's built-in model list. */
@@ -82,6 +83,22 @@ class SelfTestProviderTest {
             EngineText.Res(R.string.data_selftest_provider_unreachable, bedrock.baseUrl, EngineText.Res(R.string.data_selftest_provider_no_answer)),
             result.detail,
         )
+    }
+
+    @Test
+    fun `a server that answered with a status but no detail is not called no answer`() = runTest {
+        val answered = report(CheckResult(ConnectionCheck.CONNECTION, CheckOutcome.FAIL, ConnectionProblem.UNREACHABLE, 502, ""))
+        val result = checkProvider(bedrock, Probe(ConnectionTestResult.Ran(answered)).probe)
+        assertEquals(SelfTestLevel.Fail, result.level)
+        val noAnswer = EngineText.Res(R.string.data_selftest_provider_no_answer)
+        assertFalse(noAnswer in mentions(result.detail), "a 502 got an answer: ${result.detail}")
+    }
+
+    /** Every text [t] is built from, nested arguments included. */
+    private fun mentions(t: EngineText?): List<EngineText> = when (t) {
+        null -> emptyList()
+        is EngineText.Res -> listOf(t) + t.args.filterIsInstance<EngineText>().flatMap(::mentions)
+        else -> listOf(t)
     }
 
     @Test

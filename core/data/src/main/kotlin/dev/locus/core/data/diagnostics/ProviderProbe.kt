@@ -60,6 +60,10 @@ private suspend fun cloudCheck(p: ProviderConfig, probe: ProviderProbe): SelfTes
     is ConnectionTestResult.Ran -> connection(p, tested.report.of(ConnectionCheck.CONNECTION))
 }
 
+/** "No answer" when nothing answered ([status] null), else the server's empty reason as before. */
+private fun noAnswer(status: Int?): EngineText =
+    if (status == null) EngineText.Res(R.string.data_selftest_provider_no_answer) else EngineText.Plain("")
+
 /** What Test connection's connection check [c] says of Claude on Bedrock or Vertex. */
 private fun connection(p: ProviderConfig, c: CheckResult?): SelfTestResult {
     val refused = c?.status?.takeIf { it in REQUEST_REFUSED }
@@ -68,8 +72,9 @@ private fun connection(p: ProviderConfig, c: CheckResult?): SelfTestResult {
         c == null -> ProviderError(EngineText.Res(R.string.data_selftest_provider_no_answer), null)
         c.outcome == CheckOutcome.PASS -> null
         c.problem == ConnectionProblem.TIMEOUT -> timeoutError(ConnectionTest.TIMEOUT_MS)
-        // A host that can't be reached has no detail: say "no answer" rather than an empty reason (#699).
-        else -> ProviderError(c.detail?.takeIf { it.isNotBlank() }?.let { EngineText.Plain(it) } ?: EngineText.Res(R.string.data_selftest_provider_no_answer), c.status)
+        // A host that can't be reached has no detail and no status: say "no answer" rather than an empty reason
+        // (#699). A server that answered with a status keeps its own (possibly empty) reason.
+        else -> ProviderError(c.detail?.takeIf { it.isNotBlank() || c.status != null }?.let { EngineText.Plain(it) } ?: noAnswer(c.status), c.status)
     }
     return when {
         error == null -> SelfTestRules.answered(p)
