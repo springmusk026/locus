@@ -94,8 +94,8 @@ class AgentService : LifecycleService() {
                 )
             }.distinctUntilChanged().collectLatest { model -> refreshNotifications(model.appVisible) }
         }
-        // A chat that starts running while the day's budget is spent gets the notice too. Idempotent: it only
-        // touches running chats that have no notice.
+        // A chat that starts running while the day's budget is spent gets the notice too, and one whose run ended
+        // loses it. Idempotent: it only touches running chats that have no notice, and the notice itself.
         lifecycleScope.launch {
             runner.states.collect { if (budgetSpent) runner.noteWakeBudgetSpent() }
         }
