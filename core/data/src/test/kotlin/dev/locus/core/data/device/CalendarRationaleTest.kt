@@ -83,6 +83,10 @@ class CalendarRationaleTest {
             }
         }
         assertTrue("model provider" in value("values", "data_calendar_rationale_read_message"))
+        // The translations keep the disclosure too, not only the English text.
+        mapOf("values-es" to "proveedor", "values-pt" to "provedor", "values-b+zh+Hans" to "提供方").forEach { (folder, word) ->
+            assertTrue(word in value(folder, "data_calendar_rationale_read_message"), "provider named in $folder")
+        }
         assertTrue("model provider" in value("values", "data_calendar_rationale_write_message"))
     }
 

@@ -189,7 +189,7 @@
     <string name="settings_privacy_catalog_body">Locus 会从 models.dev 下载公开列表，不发送任何与你有关的信息。</string>
     <string name="settings_privacy_models_sent">要查看某条回复具体发送了什么，请打开它的 ⋯ 菜单 → 已发送的内容。</string>
     <string name="settings_privacy_phone_data_title">智能体读取的手机数据</string>
-    <string name="settings_privacy_phone_data_body">你要求时，智能体读取的日历日程、邮件和网页会作为对话的一部分发送给该聊天所用的模型提供方。使用设备端模型时，这些内容只留在手机上。</string>
+    <string name="settings_privacy_phone_data_body">智能体在聊天或定时任务中读取的日历日程、邮件和网页会作为对话的一部分发送给该聊天所用的模型提供方。使用设备端模型时，这些内容只留在手机上。</string>
     <string name="settings_privacy_web_section">网页</string>
     <string name="settings_privacy_search_title">网页搜索</string>
     <string name="settings_privacy_search_on">你的搜索发送至 %1$s（%2$s）。</string>
