@@ -43,6 +43,10 @@ internal sealed interface ChatStatus {
  */
 internal class ChatStatusAnnouncer {
     private var last: ChatRunMoment? = null
+
+    /** The moment [next] last saw; null before the first. */
+    val lastMoment: ChatRunMoment? get() = last
+
     private val seenApprovals = HashSet<String>()
     private val seenQuestions = HashSet<String>()
     private var stopRequested = false
@@ -53,6 +57,44 @@ internal class ChatStatusAnnouncer {
 
     /** This run can't end in Reply ready: it failed, was stopped, or ended waiting on the user. */
     private var noReply = false
+
+    /**
+     * Everything this has learned, as plain values a bundle can hold (a rotation or the process ending mid-run), so the
+     * restored announcer still knows the run it was following and what it already said. [restore] reads it back.
+     */
+    fun save(): HashMap<String, Any?> {
+        val m = last
+        return hashMapOf(
+            "seen" to (m != null), "running" to m?.running, "replyKey" to m?.replyKey, "approvalKey" to m?.approvalKey,
+            "approvalSummary" to m?.approvalSummary, "questionKey" to m?.questionKey, "budgetPaused" to m?.budgetPaused, "error" to m?.error,
+            "approvals" to ArrayList(seenApprovals), "questions" to ArrayList(seenQuestions),
+            "stopRequested" to stopRequested, "replyAtStart" to replyAtStart, "endedAt" to endedAt, "noReply" to noReply,
+        )
+    }
+
+    /** Takes back what [save] gave; false (nothing changed) when [saved] isn't that. */
+    @Suppress("UNCHECKED_CAST")
+    fun restore(saved: Map<String, Any?>): Boolean {
+        val ok = saved["seen"] is Boolean && saved["approvals"] is List<*> && saved["questions"] is List<*> && saved["noReply"] is Boolean
+        if (ok) {
+            last = if (saved["seen"] == true) {
+                ChatRunMoment(
+                    running = saved["running"] == true, replyKey = saved["replyKey"] as String?, approvalKey = saved["approvalKey"] as String?,
+                    approvalSummary = saved["approvalSummary"] as? String ?: "", questionKey = saved["questionKey"] as String?,
+                    budgetPaused = saved["budgetPaused"] == true, error = saved["error"] as String?,
+                )
+            } else {
+                null
+            }
+            seenApprovals.addAll(saved["approvals"] as List<String>)
+            seenQuestions.addAll(saved["questions"] as List<String>)
+            stopRequested = saved["stopRequested"] == true
+            replyAtStart = saved["replyAtStart"] as String?
+            endedAt = saved["endedAt"] as Long?
+            noReply = saved["noReply"] == true
+        }
+        return ok
+    }
 
     /** The user pressed Stop: the run's end says Stopped rather than Reply ready. Ignored when nothing runs. */
     fun userStopped() {

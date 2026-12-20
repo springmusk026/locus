@@ -60,7 +60,7 @@ Play visibility from 1 March 2026 (developer.android.com/blog/posts/raising-the-
 
 `WakeLockBudget` is a rolling 24-hour ledger of the wake-lock time Locus records, kept in preferences
 (`wake_lock_budget`) so a process that dies doesn't forget it. Entries that ended more than 24 hours ago are
-dropped, and it keeps at most 600. `DAILY_BUDGET_MS` is **90 minutes**: Play's line is 2 hours of all partial
+dropped, and it keeps at most 1000. `DAILY_BUDGET_MS` is **90 minutes**: Play's line is 2 hours of all partial
 wake locks summed, and 90 minutes for what Locus records leaves 30 minutes for job wake locks it doesn't
 count (downloads, backups, update checks).
 

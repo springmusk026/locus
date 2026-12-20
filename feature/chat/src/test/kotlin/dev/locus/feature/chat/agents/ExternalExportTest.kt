@@ -63,6 +63,20 @@ class ExternalExportTest {
     }
 
     @Test
+    fun `a title whose end also appears in the part that was cut out is exported whole (#701)`() = runTest {
+        val title = "Run head-tail-the middle-tail"
+        val short = "Run head-" + cut + "tail"
+        val call = ExternalItem.Tool(
+            "t0", AcpToolCall("id-t0", short, AcpToolKind.EXECUTE, AcpToolStatus.COMPLETED, content = listOf(AcpToolContent.Text("out"))), shortened = shortened,
+        )
+        val kept = file("t0.txt", title + "\n\n" + "the whole output")
+
+        val out = fullExportItems(listOf(call), "NOTE") { kept }
+
+        assertEquals(listOf(title), out.map { (it as ChatItem.Note).text })
+    }
+
+    @Test
     fun `nothing shortened is exported as it is`() = runTest {
         val items = listOf(ExternalItem.User("u0", "Fix it", 0), ExternalItem.Agent("a1", "Done."))
         var asked = false

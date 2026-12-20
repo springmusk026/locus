@@ -86,9 +86,10 @@ class RunWakeLock(
                     handle.acquire(timeout)
                     armedAt = elapsedMs()
                     armedFor = timeout
-                    held += refreshMs
                     // Looks again when a clamped lock runs out, to say the budget is spent.
                     pause = minOf(refreshMs, timeout)
+                    // Counts what was actually armed, so a clamped arm doesn't use up the stretch early.
+                    held += pause
                     setSpent(false)
                 } else {
                     runCatching { handle.release() }
