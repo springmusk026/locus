@@ -404,6 +404,161 @@ class VoiceSessionTest {
     }
 
     @Test
+    fun `another app in front lets go of the microphone and Locus in front again listens again`() {
+        val s = session()
+        s.start()
+        assertEquals(1, ears.listens)
+        s.inFront(false)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        assertEquals(1, ears.cancels)
+        s.inFront(true)
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+        assertEquals(2, ears.listens)
+    }
+
+    @Test
+    fun `a reply cut off by another app in front is said again when Locus is back`() {
+        val s = session()
+        s.start()
+        s.heard("hi")
+        s.onAgent(VoiceAgentView(running = true))
+        s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "Answer."))
+        assertEquals(1, mouth.said.size)
+        s.inFront(false)
+        assertEquals(1, mouth.stops)
+        assertIs<VoicePhase.Paused>(s.phase.value)
+        s.inFront(true)
+        assertEquals(2, mouth.said.size)
+        assertEquals("Answer.", mouth.lastText)
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+    }
+
+    @Test
+    fun `opened while another app is in front, the microphone waits for Locus`() {
+        val s = session()
+        s.inFront(false)
+        s.start()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        assertEquals(0, ears.listens)
+        s.inFront(true)
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+    }
+
+    @Test
+    fun `going to the background from behind another app still waits for a tap`() {
+        val s = session()
+        s.start()
+        s.inFront(false)
+        s.backgrounded()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+        s.inFront(true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+        s.tap()
+        assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    fun `a call that ends while another app is in front waits for Locus to be in front`() {
+        val s = session()
+        s.start()
+        clock += 10_000
+        s.inFront(false)
+        s.focusLost(transient = true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedTransient), s.phase.value)
+        s.focusGained()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        val listens = ears.listens
+        s.inFront(true)
+        assertIs<VoicePhase.Listening>(s.phase.value)
+        assertEquals(listens + 1, ears.listens)
+    }
+
+    @Test
+    fun `a pause that needs a tap isn't ended by Locus coming back to the front`() {
+        val s = session()
+        s.start()
+        clock += 10_000
+        s.focusLost(transient = false)
+        s.inFront(false)
+        s.inFront(true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedFocus), s.phase.value)
+    }
+
+    @Test
+    fun `waiting for a tap after silence, a switch to another app and back leaves the microphone off`() {
+        val s = session()
+        s.start()
+        s.hearFailed(HearError.NothingHeard)
+        val idle = VoicePhase.Idle(VoiceWords().nothingHeard)
+        assertEquals(idle, s.phase.value)
+        val listens = ears.listens
+        s.inFront(false)
+        s.inFront(true)
+        assertEquals(idle, s.phase.value)
+        assertEquals(listens, ears.listens)
+    }
+
+    @Test
+    fun `a failure that points at the chat stays after a switch to another app and back`() {
+        val s = session()
+        s.start()
+        s.needsScreen("The model can't take this message.")
+        val failed = s.phase.value
+        assertIs<VoicePhase.Failed>(failed)
+        val listens = ears.listens
+        s.inFront(false)
+        s.inFront(true)
+        assertEquals(failed, s.phase.value)
+        assertEquals(listens, ears.listens)
+    }
+
+    @Test
+    fun `an approval only a tap answers isn't read again after a switch to another app and back`() {
+        val s = session()
+        s.start()
+        s.onAgent(VoiceAgentView(running = true, approval = approval(flags = setOf(ApprovalFlag.MUST_CONFIRM))))
+        s.done()
+        assertIs<VoicePhase.TapApproval>(s.phase.value)
+        val said = mouth.said.size
+        val listens = ears.listens
+        s.inFront(false)
+        s.inFront(true)
+        assertIs<VoicePhase.TapApproval>(s.phase.value)
+        assertEquals(said, mouth.said.size)
+        assertEquals(listens, ears.listens)
+    }
+
+    @Test
+    fun `a reply that arrives while another app is in front waits for Locus, and then is said`() {
+        // Waiting for a tap, behind another app; a task started in the chat finishes meanwhile.
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.inFront(false)
+        assertEquals(VoicePhase.Idle(VoiceWords().tapToTalk), s.phase.value)
+        s.onAgent(VoiceAgentView(running = true))
+        s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "Answer."))
+        assertTrue(mouth.said.isEmpty())
+        assertEquals(0, ears.listens)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        s.inFront(true)
+        assertEquals("Answer.", mouth.lastText)
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+    }
+
+    @Test
+    fun `a tap made before Locus is in front listens once it is`() {
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.inFront(false)
+        s.tap()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        assertEquals(0, ears.listens)
+        s.inFront(true)
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+        assertEquals(1, ears.listens)
+    }
+
+    @Test
     fun `an open question is read and the answer sent`() {
         val s = session()
         s.start()

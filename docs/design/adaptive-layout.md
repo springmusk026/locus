@@ -2,6 +2,8 @@
 
 Status: built 2026-12-18 (#322). Not yet tried on a tablet, a foldable or a Chromebook. Code: `WidthClass.kt` and `Sizes` in `Tokens.kt` (core/designsystem), `ListDetailScenes.kt`, `PaneKeys.kt`, `AppNavigation.openFromHome`, `closeDeleted` and `closeChat`, and `MainActivity` (app), `ChatLockGate` (core/ui), `ChatPane.kt`, `ChatShortcut.kt` and `ChatFrame.kt` (feature/chat).
 
+Google Play's Tier 3 "Adaptive ready" requirements (state through rotation and folding, multi-window, keyboard, mouse) and where Locus meets each are in [adaptive-ready-tier3.md](adaptive-ready-tier3.md).
+
 Before this, every screen was a phone column at most 840dp wide in the middle of the window, and home and a chat were never on screen together.
 
 ## Width classes
@@ -67,11 +69,13 @@ Plain Enter is unchanged: a new line in a chat, Send in home's ask bar. Shortcut
 
 Beside home the two panes are one window (`PaneKeys`). The two-pane scene sees Ctrl+K before either pane does and passes it to home as its `searchKey`, so it works with the cursor in the chat's composer. Esc that nothing took would become Android's back, which from there leaves the app; `MainActivity.onKeyDown` takes it while the two panes show. The chat sees Esc first, so Esc while a turn runs still stops it. Back inside a pane (All chats, an edit) is then the back gesture or button, not Esc.
 
+Plugging in or unplugging a hardware keyboard doesn't recreate the activity (`android:configChanges="keyboard|keyboardHidden|navigation"` on `MainActivity`), so what's typed and the open screen stay as they are; Compose reads the new configuration.
+
 Compose delivers keys to what has focus. With nothing focused (a row was just tapped), the composer's Ctrl+Enter and the chat's Esc-to-stop don't arrive until something has focus; beside home, Ctrl+K and Esc still go to `MainActivity.onKeyDown`, so they work and Esc stays in the app.
 
 ## Screenshots
 
-`AdaptiveScreenshots` (feature/chat) renders the two panes with a chat, with the chat's row marked on home and with the empty pane at 1280×800 (light and dark), the two panes with the keyboard open in the chat (`FakeKeyboard` in core/screenshot hands the window an IME inset; `ListDetailPanes(typingIn = …)` stands in for focus), a chat and home at 700dp, a chat pane at 1280dp showing the centred transcript, and the chat at 360dp. `ComponentScreenshots` renders `ListDetailPanes` and a selected `ListRow` (`list-row-selected`). `ListDetailPanesTest` (core/designsystem) checks that the keyboard lifts only the focused pane and that only the open row is selected for TalkBack. The wide sizes are `Variant.wide` in core/screenshot; `snap` still renders `Variant.phone` by default.
+`AdaptiveScreenshots` (feature/chat) renders the two panes with a chat, with the chat's row marked on home and with the empty pane at 1280×800 (light and dark), the two panes with the keyboard open in the chat (`FakeKeyboard` in core/screenshot hands the window an IME inset; `ListDetailPanes(typingIn = …)` stands in for focus), a chat and home at 700dp, a chat pane at 1280dp showing the centred transcript, and the chat at 360dp. `ComponentScreenshots` renders `ListDetailPanes` and a selected `ListRow` (`list-row-selected`). `ListDetailPanesTest` (core/designsystem) checks that the keyboard lifts only the focused pane and that only the open row is selected for TalkBack. The wide sizes are `Variant.wide` in core/screenshot; `snap` still renders `Variant.phone` by default. `Variant.foldable` adds a foldable's 1:1 and 4:3 inner displays and its 10:16 outer display, each with its own height; `AdaptiveScreenshots` renders home and a chat at those sizes as the app lays them out (`adaptive-fold-home-chat`, `adaptive-fold-home`).
 
 ## Not done
 
@@ -90,3 +94,7 @@ Compose delivers keys to what has focus. With nothing focused (a row was just ta
 - [ ] Type in the chat: its composer rises with the keyboard, home's ask bar stays at the bottom; type in home's ask bar: only it rises.
 - [ ] Open a locked chat beside home and cancel the prompt: "Pick a chat" shows. On a phone, cancelling keeps the lock screen.
 - [ ] Open a deleted chat's link beside home: no back arrow, and Back shows "Pick a chat".
+- [ ] Split screen with voice mode listening: tap the other app; voice mode pauses and the mic indicator goes off. Tap Locus: it listens again.
+- [ ] Connect or disconnect a hardware keyboard with text in the composer: no restart, the text stays.
+- [ ] Type in a chat's composer and scroll the transcript up, then fold or unfold: the text and the place in the transcript stay.
+- [ ] Scroll a chat's transcript up with a mouse wheel while a reply streams: it stays where you scrolled.

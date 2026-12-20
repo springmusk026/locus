@@ -126,6 +126,8 @@ internal class BrowserActions(
 fun BrowserRoute(
     onBack: () -> Unit,
     standalone: Boolean = false,
+    /** A page to open on arrival, once (a reply's source; docs/design/web-sources.md), as if typed in the address bar. */
+    openUrl: String? = null,
     onOpenSavedLogins: (() -> Unit)? = null,
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
@@ -136,6 +138,11 @@ fun BrowserRoute(
     // This screen hosts its own messages until the app root provides one host for every screen
     // (docs/design/design-system.md, migration step 1); then this host and the provider go.
     val feedbackState = rememberLocusFeedbackState()
+    val resources = LocalResources.current
+    // After showStandalone above, so the page opens in the browsing it was meant for; the view model opens it once.
+    LaunchedEffect(openUrl) {
+        openUrl?.let { url -> viewModel.openOnce(url) { refusal -> feedbackState.show(addressRefusalText(resources, refusal), Tone.Critical) } }
+    }
     ProvideLocusFeedback(feedbackState) {
         BrowserScreen(
             ui,

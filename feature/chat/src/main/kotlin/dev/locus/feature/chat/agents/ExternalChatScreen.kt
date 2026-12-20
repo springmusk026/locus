@@ -38,6 +38,7 @@ import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Part
+import dev.locus.feature.chat.TranscriptFollower
 import dev.locus.feature.chat.ChatFrame
 import dev.locus.feature.chat.ComposerMentions
 import dev.locus.feature.chat.ComposerMentionsViewModel
@@ -329,7 +330,7 @@ internal fun ExternalChatScreen(
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val queueRow = queueRowActions(edit, text, setText, actions.queue)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -370,6 +371,8 @@ internal class BodyParts(
     val extras: TranscriptExtras,
     val live: LiveParts,
     val flashKey: String?,
+    /** Told about a mouse wheel over the list. */
+    val follower: TranscriptFollower,
     /** Puts text in the box (a new chat's starters). */
     val onPick: (String) -> Unit = {},
     /** Opens a file link in a reply ([AgentLink]); null: links go to the link guard. */
@@ -416,7 +419,7 @@ private fun ChatBody(
                 header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
                 reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue,
             )
-            Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey)
+            Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey, follower = body.follower)
         }
     }
 }
