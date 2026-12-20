@@ -28,6 +28,13 @@ class CodingHarnessTest {
 
     private fun has(program: String) = sh("command -v $program", File("/")).first == 0
 
+    /** Skips when [program] is missing, except on CI, where a missing tool must fail the test instead of hiding it. */
+    private fun requireTool(program: String) {
+        val present = has(program)
+        if (System.getenv("CI") == "true") check(present) { "$program is not installed (required on CI)" }
+        assumeTrue("$program is not installed", present)
+    }
+
     // Syntax checks
 
     @Test
@@ -60,7 +67,7 @@ class CodingHarnessTest {
 
     @Test
     fun `the python check finds a syntax error without running the file`() {
-        assumeTrue(has("python3"))
+        requireTool("python3")
         val dir = Files.createTempDirectory("ws").toFile()
         try {
             File(dir, "bad.py").writeText("open('ran', 'w')\ndef f(:\n    pass\n")
@@ -78,7 +85,7 @@ class CodingHarnessTest {
 
     @Test
     fun `the node check reports errors but not JSX`() {
-        assumeTrue(has("node"))
+        requireTool("node")
         val dir = Files.createTempDirectory("ws").toFile()
         try {
             File(dir, "bad.js").writeText("function f( {\n")
@@ -110,7 +117,7 @@ class CodingHarnessTest {
 
     @Test
     fun `commit stages and commits for real, and refuses a repository that names a filter program`() {
-        assumeTrue(has("git"))
+        requireTool("git")
         val dir = Files.createTempDirectory("repo").toFile()
         try {
             sh("git init -q . && git config user.name T && git config user.email t@example.com", dir)

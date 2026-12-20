@@ -64,6 +64,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -426,6 +427,12 @@ class SubagentsTest {
     private fun TestScope.work(): CoroutineScope = workScope ?: CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()).also { workScope = it }
 
     private val tmp: File = Files.createTempDirectory("subagents").toFile()
+
+    @AfterTest
+    fun deleteTemp() {
+        tmp.deleteRecursively()
+    }
+
     private var n = 0
 
     private fun engine(scope: CoroutineScope, backend: Backend, limits: SubagentLimits = SubagentLimits(), clock: () -> Long = { 0L }) =

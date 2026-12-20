@@ -17,13 +17,17 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeStringUtf8
-import io.ktor.utils.io.writer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import kotlin.test.Test
@@ -42,16 +46,33 @@ class StreamDropRetryTest {
     private val stop = chunk("""{"choices":[{"delta":{},"finish_reason":"stop"}]}""") + "data: [DONE]\n\n"
     private val toolStart = chunk("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"touch","arguments":"{\"pa"}}]}}]}""")
 
-    /** A body that sends [partial] and then fails like a reset connection. */
-    private fun dropping(partial: String): () -> ByteReadChannel = {
-        CoroutineScope(Dispatchers.IO).writer {
-            channel.writeStringUtf8(partial)
-            channel.flush()
-            // Let the reader take the partial events first: a failed channel drops what's still buffered.
-            kotlinx.coroutines.delay(300)
-            throw IOException("Connection reset")
-        }.channel
+    /** Every event the loop has emitted, so a dropping body knows how far the reader got. */
+    private val seen = Channel<AgentEvent>(Channel.UNLIMITED)
+
+    /**
+     * A body that sends [partial] and then fails like a reset connection. The reset waits until the loop
+     * has emitted [lastEvent], the event [partial]'s final chunk produces, so the reader has taken every
+     * written byte (a failed channel drops what's still buffered) however slow the machine is.
+     */
+    private fun dropping(partial: String, lastEvent: (AgentEvent) -> Boolean): () -> ByteReadChannel = {
+        val channel = ByteChannel()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                channel.writeStringUtf8(partial)
+                channel.flush()
+                withTimeout(READER_TIMEOUT_MS) { for (event in seen) if (lastEvent(event)) break }
+            } finally {
+                // Always reset, so a reader that never got the event fails the test instead of hanging on it.
+                channel.cancel(IOException("Connection reset"))
+            }
+        }
+        channel
     }
+
+    private fun droppingText(partial: String) = dropping(partial) { it is AgentEvent.TextDelta }
+
+    /** Runs the loop and records each event for [dropping]. */
+    private suspend fun AgentLoop.events() = run(conversation, listOf(user)).onEach { seen.trySend(it) }.toList()
 
     private fun full(body: String): () -> ByteReadChannel = { ByteReadChannel(body) }
 
@@ -85,9 +106,9 @@ class StreamDropRetryTest {
 
     @Test
     fun `a stream that drops before any tool call is retried and the partial text discarded`() = runTest {
-        val (client, requests) = client(dropping(text("Hel")), full(text("Hello") + text(" there") + stop))
+        val (client, requests) = client(droppingText(text("Hel")), full(text("Hello") + text(" there") + stop))
         val store = Store()
-        val events = loop(client, Touch(), store).run(conversation, listOf(user)).toList()
+        val events = loop(client, Touch(), store).events()
 
         assertEquals(2, requests())
         val retry = events.filterIsInstance<AgentEvent.Retrying>().single()
@@ -104,8 +125,8 @@ class StreamDropRetryTest {
     fun `a stream that drops after a tool call started is retried, and only the retry's call runs`() = runTest {
         val tool = Touch()
         val store = Store()
-        val (client, requests) = client(dropping(text("Let me") + toolStart), full(toolCall), full(text("done") + stop))
-        val events = loop(client, tool, store).run(conversation, listOf(user)).toList()
+        val (client, requests) = client(dropping(text("Let me") + toolStart) { it is AgentEvent.ToolCallStarted }, full(toolCall), full(text("done") + stop))
+        val events = loop(client, tool, store).events()
 
         // A half-streamed write_file on mobile data: the step is asked again instead of the run failing.
         assertEquals(3, requests())
@@ -119,11 +140,15 @@ class StreamDropRetryTest {
 
     @Test
     fun `drops are retried with the same bound as server errors`() = runTest {
-        val (client, requests) = client(dropping(text("a")))
-        val events = loop(client, Touch(), Store()).run(conversation, listOf(user)).toList()
+        val (client, requests) = client(droppingText(text("a")))
+        val events = loop(client, Touch(), Store()).events()
 
         assertEquals(AgentConfig().maxRetries + 1, requests())
         assertEquals(AgentConfig().maxRetries, events.count { it is AgentEvent.Retrying })
         assertIs<Outcome.Failed>((events.last() as AgentEvent.Finished).outcome)
+    }
+
+    private companion object {
+        const val READER_TIMEOUT_MS = 30_000L
     }
 }
