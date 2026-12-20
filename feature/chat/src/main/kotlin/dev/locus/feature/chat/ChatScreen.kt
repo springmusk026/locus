@@ -187,6 +187,8 @@ fun ChatRoute(
     onOpenTasks: (() -> Unit)? = null,
     /** Coding agents' links from the model sheet (docs/design/unified-agent-chats.md): the Agents screen, Linux, the terminal. */
     agentLinks: AgentPickActions = AgentPickActions(),
+    /** Opens a reply's source in Locus's own browser (docs/design/web-sources.md); null: the system's link handler. */
+    onOpenWebPage: ((String) -> Unit)? = null,
     /** Report a reply and Hide this reply (docs/design/report-reply.md). */
     replyReports: ReplyReportViewModel = hiltViewModel(key = "reports:$conversationId"),
 ) {
@@ -306,6 +308,8 @@ fun ChatRoute(
     val waitingChats: WaitingChatsViewModel = hiltViewModel()
     val waitingEntries by waitingChats.entries.collectAsStateWithLifecycle()
     val waiting = remember(waitingEntries, conversationId) { waitingBanner(waitingEntries, exclude = setOf(conversationId)) }
+    // A reply's sources open in Locus's own browser (docs/design/web-sources.md), through the same link check as its links.
+    val withWebPages = remember(state, onOpenWebPage) { state.withWebPages(onOpenWebPage) }
     val publishChat = remember(publishing, pageLabels) {
         {
             val chat = state
@@ -334,7 +338,7 @@ fun ChatRoute(
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
         voiceActive = voiceOpen,
-        state = state,
+        state = withWebPages,
         sent = sent,
         onShowSent = remember(viewModel) { viewModel::showSent },
         sentKept = remember(viewModel) { viewModel::sentKept },
@@ -1677,6 +1681,8 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
                 model = reportedModel(item.replyModel),
                 prompt = { promptBefore(state.items(), item.key) },
             ),
+            // The pages the turn read or found (docs/design/web-sources.md); their taps go through the reply's link check.
+            sources = { SourcesRow(item.sources, rowKey = "sources:${item.key}") },
         )
     }
 }
@@ -2404,6 +2410,8 @@ internal fun AssistantText(
     report: ReplyRef? = null,
     /** Rewind and Summarise for TalkBack's Actions menu ([replyCustomActions]); null where there are none. */
     historyActions: HistoryA11y? = null,
+    /** Under the text, above the actions: the pages the turn used ([SourcesRow]). */
+    sources: @Composable () -> Unit = {},
 ) {
     val reporting = LocalReplyReporting.current?.takeIf { report != null }
     if (reporting != null && report != null && reporting.isHidden(report.replyId)) {
@@ -2477,6 +2485,7 @@ internal fun AssistantText(
         fallbackNote?.let {
             SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 2)
         }
+        sources()
         Row(verticalAlignment = Alignment.CenterVertically) {
             CompactIconButton(
                 if (copied.shown) LocusIcons.Check else LocusIcons.Copy,

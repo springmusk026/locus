@@ -229,6 +229,20 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
         browser.userOpen(input)?.let(onError)
     }
 
+    /** The page this screen was opened for ([openOnce]): opened already, so coming back to the screen doesn't reload it. */
+    private var openedOnArrival: String? = null
+
+    /**
+     * Opens [url] as the address bar would, once per screen (a rotation or a return keeps the page as the user left
+     * it). False when it was opened already.
+     */
+    fun openOnce(url: String, onError: (AddressRefusal) -> Unit): Boolean {
+        if (openedOnArrival == url) return false
+        openedOnArrival = url
+        go(url, onError)
+        return true
+    }
+
     fun navigate(action: AgentBrowser.UserNavigation) = viewModelScope.launch { browser.userNavigate(action) }
 
     /** Answers to "Save this login?" ([BrowserUi.loginOffer]; docs/design/browser.md, "Saved logins"). */

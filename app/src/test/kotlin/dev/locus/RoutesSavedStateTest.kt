@@ -43,6 +43,7 @@ class RoutesSavedStateTest {
             LinuxPackagesRoute,
             ActivityRoute("c1", taskSince = 10L, taskUntil = 20L, taskDecisions = listOf("ALLOWED", "DENIED"), taskLabel = "Weekly report"),
             BrowserRoute(standalone = true),
+            BrowserRoute(standalone = true, url = "https://example.com/docs?q=flows"),
             LibraryRoute(tab = 2, template = "github", suggestMemories = true),
             TasksRoute,
             OnboardingRoute,
