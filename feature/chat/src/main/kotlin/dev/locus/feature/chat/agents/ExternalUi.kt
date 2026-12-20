@@ -116,8 +116,13 @@ internal fun ExternalTopBar(
                 val items = remember(state.transcript.items) { exportItems(state.transcript.items) }
                 // Nothing to share until the chat has a message.
                 if (items.isNotEmpty()) {
+                    val notKept = stringResource(R.string.chat_export_shortened)
                     // Shared during a turn, the reply being written goes too (its text is in the stream, not in [state]).
-                    ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, itemsNow = { exportItems(state.transcript.items, streaming()) })
+                    // Items shortened for storage go whole, from their files (#677), as All chats' export has them.
+                    ShareChatButton(header.title, header.createdAt, items, chrome.onSaveExport, header.spec.name, itemsNow = {
+                        val now = streaming()
+                        fullExportItems(state.transcript.items, notKept, now, chrome.fullText)
+                    })
                 }
                 ChatMenu(
                     state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true },
@@ -201,6 +206,7 @@ private fun ChatMenu(
 /**
  * The agent's transcript in the normal chat's export shapes (Share): the user's messages, the agent's replies and
  * narration (said by the agent, named in the export), and each tool call as a step line. Thoughts stay private.
+ * Texts shortened for storage stay shortened here; a file made for the user goes through [fullExportItems].
  */
 internal fun exportItems(items: List<ExternalItem>, streaming: String = ""): List<ChatItem> = items.mapNotNull { item ->
     when (item) {

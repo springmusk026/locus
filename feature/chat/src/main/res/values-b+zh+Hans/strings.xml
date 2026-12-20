@@ -1819,6 +1819,7 @@
     <string name="chat_export_undated">从 Locus 导出</string>
     <string name="chat_export_speaker">%1$s：</string>
     <string name="chat_export_summarised">之前的消息已在此处总结，以节省空间。</string>
+    <string name="chat_export_shortened">（已缩短以节省空间。完整文本已不在手机上。）</string>
     <string name="chat_export_ran_anyway">你仍然运行了被拦截的调用：%1$s</string>
     <string name="chat_export_approved">你已在“待你处理”中批准：%1$s</string>
     <string name="chat_export_sent">已发送给你 %1$s</string>
@@ -2387,6 +2388,9 @@
     </plurals>
     <plurals name="chat_select_delete_kept_working">
         <item quantity="other">已保留 %1$d 个开始运行的对话</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="other">已保留 %1$d 个你打开过的对话</item>
     </plurals>
     <string name="chat_sendwarning_model_at">%1$s（%2$s）</string>
     <string name="chat_home_screen_add">添加到主屏幕</string>

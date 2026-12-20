@@ -1977,6 +1977,8 @@
     <string name="chat_export_undated">Exported from Locus</string>
     <string name="chat_export_speaker">%1$s:</string>
     <string name="chat_export_summarised">Earlier messages were summarised here to save space.</string>
+    <!-- After a coding agent's message in an export, when its full text was no longer on the phone. -->
+    <string name="chat_export_shortened">(Shortened to save space. The full text was no longer on the phone.)</string>
     <string name="chat_export_ran_anyway">You ran the blocked call anyway: %1$s</string>
     <string name="chat_export_approved">You approved it in Needs you: %1$s</string>
     <string name="chat_export_sent">Sent you %1$s</string>
@@ -2569,6 +2571,10 @@
     <plurals name="chat_select_delete_kept_working">
         <item quantity="one">Kept %1$d chat that started working</item>
         <item quantity="other">Kept %1$d chats that started working</item>
+    </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="one">Kept %1$d chat you opened</item>
+        <item quantity="other">Kept %1$d chats you opened</item>
     </plurals>
     <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>

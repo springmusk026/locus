@@ -32,7 +32,7 @@ It plans when you ask, keeps a live checklist, hands side jobs to helpers that r
 </ul>
 
 <b>Stays under your control</b>
-Every tool is set to Allow, Ask or Deny. Approvals come to the chat or to a notification, and an optional reviewer checks actions against what you asked for. After the agent reads outside content, sending anything or opening sites you didn't name asks first. Skills declare what they need. Activity shows every action the agent took. No analytics, telemetry or crash reporting; a diagnostics log stays on the phone.
+Every tool is set to Allow, Ask or Deny. Approvals come to the chat or to a notification, and an optional reviewer checks actions against what you asked for. After the agent reads outside content, sending anything or opening sites you didn't name asks first. Skills declare what they need. Activity logs every action. No analytics, telemetry or crash reporting; a diagnostics log stays on the phone. Chats, attachments and what the agent reads (calendar, email, web pages) go to your chosen model provider; an on-device model keeps them on the phone.
 
 <b>About the Linux shell</b>
 Linux is off until you install it in setup (Settings → About &amp; privacy → Run setup again). Installing downloads Alpine Linux and any packages you pick from alpinelinux.org. These are third-party programs that F-Droid has not checked. Locus never installs it on its own, and works without it. Coding agents (Claude Code, Codex, Gemini CLI, Kiro and others) are installed into Linux only when you choose one, from npm, GitHub or their makers' own download servers; several of them are proprietary programs.

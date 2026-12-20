@@ -23,10 +23,9 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
-import dev.locus.feature.chat.exportsDir
-import kotlinx.coroutines.Dispatchers
+import dev.locus.core.model.runCatchingCancellable
+import dev.locus.feature.chat.shareCopies
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -52,10 +51,13 @@ internal fun ShortenedNote(item: ExternalItem, fullTexts: Map<String, File>, mod
 
 /**
  * Offers [file] (in no-backup storage) to the share sheet as a copy in cache/exports, through the exports FileProvider.
- * The copy's name has the chat's id (its folder's name): items of two chats share keys.
+ * The copy is scrubbed like every share (the vault's values and every key, password and token become `[redacted]`;
+ * #683). Its name has the chat's id (its folder's name): items of two chats share keys.
  */
 private suspend fun shareFullText(context: Context, file: File, feedback: LocusFeedback) {
-    val copy = withContext(Dispatchers.IO) { runCatching { file.copyTo(File(exportsDir(context), "full-text-${file.parentFile?.name}-${file.name}"), overwrite = true) }.getOrNull() }
+    val name = "full-text-${file.parentFile?.name}-${file.name}"
+    // Cancellation is rethrown: a closed screen shares nothing.
+    val copy = runCatchingCancellable { shareCopies(context).copyScrubbed(file, name) }.getOrNull()
     if (copy == null) {
         feedback.show(context.getString(R.string.external_shortened_share_failed), Tone.Critical)
         return

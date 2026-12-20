@@ -36,9 +36,9 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
 
     /** Free text (a result preview, an argument that isn't JSON). */
     fun text(value: String): String {
-        var out = scrubber.scrub(value)
+        // Query values first, so `&token=…` says it was a query value rather than a credential by its name.
+        var out = scrubber.scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + label(QUERY) })
         out = URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + label(URL_CREDENTIAL) + "@" }
-        out = QUERY_SECRET.replace(out) { m -> m.groupValues[1] + label(QUERY) }
         return out.replace(SecretScrubber.SECRET, label(CREDENTIAL))
     }
 
@@ -104,7 +104,8 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
         private val FIELD_VALUE_KEYS = setOf("value", "text")
         private val SENSITIVE_FIELD = Regex("""(?i)passw|passcode|\bpin\b|one[- ]time|\botp\b|cvv|cvc|card ?number|security code""")
 
-        private val URL_PASSWORD = Regex("""(\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^/\s:@"]*):(?!\[)([^@\s/"]+)@""")
+        // Starts only where a scheme does and reads each part once, so crafted text costs one pass (#685).
+        private val URL_PASSWORD = Regex("""((?<![a-zA-Z0-9+.\-])[a-zA-Z][a-zA-Z0-9+.\-]{0,31}+://[^/\s:@"]{0,256}+):(?!\[)([^@\s/"]{1,256}+)@""")
         private val QUERY_SECRET = Regex(
             """(?i)([?&](?:access_token|refresh_token|id_token|token|api_key|apikey|key|secret|client_secret|sig|signature|password|pass|auth|code|session|sid|x-amz-signature|x-amz-credential)=)(?!\[)[^&#\s"]+""",
         )
