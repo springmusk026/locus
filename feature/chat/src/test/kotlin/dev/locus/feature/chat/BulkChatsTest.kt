@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalShortened
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.DeviceSecurity
@@ -47,6 +48,10 @@ class BulkChatsTest {
         } finally {
             host.clear()
         }
+    }
+
+    private companion object {
+        const val NOT_KEPT = "(The full text is gone.)"
     }
 
     private val settings = AppSettings(
@@ -186,7 +191,7 @@ class BulkChatsTest {
         f.lock.setChatLocked(diary, true)
         f.vm.ready { s -> s.rows.size == 3 && s.rows.any { it.redacted } }
 
-        val chats = f.vm.exportChats(listOf(own, agent, diary, "gone"))
+        val chats = f.vm.exportChats(listOf(own, agent, diary, "gone"), NOT_KEPT)
 
         assertEquals(listOf("Trip", "Build fix"), chats.map { it.title }, "the locked chat is left out even when asked for")
         val trip = chats[0]
@@ -202,7 +207,7 @@ class BulkChatsTest {
 
         f.lock.unlocked()
         f.vm.ready { s -> s.rows.none { it.redacted } }
-        assertEquals(listOf("My diary"), f.vm.exportChats(listOf(diary)).map { it.title }, "once unlocked it can be exported")
+        assertEquals(listOf("My diary"), f.vm.exportChats(listOf(diary), NOT_KEPT).map { it.title }, "once unlocked it can be exported")
     }
 
     // ---- An undoable delete: staged (hidden), then undone or committed
@@ -223,12 +228,13 @@ class BulkChatsTest {
         assertNotNull(f.graph.conversations.get(a), "the rows are still in the database")
         assertNotNull(f.graph.conversations.get(b))
         assertEquals("half a thought", f.drafts.get(a))
-        assertTrue(f.cleared.isEmpty(), "nothing was cleaned yet")
+        // Only their notices went (#669): a tap on one would open a chat that's going.
+        assertEquals(listOf(a, b), f.cleared, "nothing else was cleaned yet")
 
         f.vm.undoDelete(listOf(a, b))
         assertEquals(setOf(a, b, kept), f.vm.ready { it.rows.size == 3 }.rows.map { it.conversation.id }.toSet())
         assertEquals("half a thought", f.drafts.get(a), "the draft is kept")
-        assertTrue(f.cleared.isEmpty())
+        assertEquals(listOf(a, b), f.cleared, "undo cleans nothing")
     }
 
     @Test
@@ -364,7 +370,7 @@ class BulkChatsTest {
 
         assertNotNull(f.graph.conversations.get(a))
         assertEquals(listOf(a), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
-        assertTrue(f.cleared.isEmpty(), "nothing was cleaned")
+        assertEquals(listOf(a), f.cleared, "nothing was cleaned but the notices taken down as it was staged")
     }
 
     @Test
@@ -376,6 +382,8 @@ class BulkChatsTest {
         f.vm.ready { it.rows.size == 1 }
         runCurrent()
         f.vm.stageDelete(listOf(a))
+        assertEquals(listOf(a), f.cleared, "its notices go as it's staged")
+        f.cleared.clear()
 
         val dismissed = f.vm.commitDelete(listOf(a))
         val again = f.vm.commitDelete(listOf(a))
@@ -423,5 +431,135 @@ class BulkChatsTest {
         assertEquals(listOf(DeleteOutcome(failed = 0, keptWorking = 1)), outcomes)
         hold.complete(Unit)
         advanceUntilIdle()
+    }
+
+    // ---- #669: a staged chat the user goes back to
+
+    @Test
+    fun `staging takes the chats' notices down at once, so a tap can't open a chat that's going`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        val kept = f.graph.chat("B", "two")
+        f.vm.ready { it.rows.size == 2 }
+        runCurrent()
+
+        f.vm.stageDelete(listOf(a, "not-a-chat"))
+
+        assertEquals(listOf(a), f.cleared, "only the chat staged")
+        assertNotNull(f.graph.conversations.get(a), "nothing else happened yet")
+        assertNotNull(f.graph.conversations.get(kept))
+    }
+
+    @Test
+    fun `a staged chat given a new draft is kept at the commit, listed again, and the message says it was opened`() = runTest {
+        val f = fixture(appScope = backgroundScope)
+        val a = f.graph.chat("A", "one")
+        val b = f.graph.chat("B", "two")
+        val c = f.graph.chat("C", "three")
+        f.drafts.set(c, "left as it was")
+        val outcomes = mutableListOf<DeleteOutcome>()
+        backgroundScope.launch { f.vm.deleteOutcomes.collect { outcomes += it } }
+        f.vm.ready { it.rows.size == 3 }
+        runCurrent()
+        assertEquals(3, f.vm.stageDelete(listOf(a, b, c)).size)
+        // Opened from its notification and typed in, then left.
+        f.drafts.set(a, "wait, one more thing")
+
+        val done = f.vm.commitDelete(listOf(a, b, c))
+        advanceUntilIdle()
+        f.graph.conversations.listed.first { list -> list.none { it.id == b || it.id == c } }
+
+        assertEquals(2, done.await())
+        assertNotNull(f.graph.conversations.get(a), "kept, with its draft")
+        assertEquals("wait, one more thing", f.drafts.get(a))
+        assertNull(f.graph.conversations.get(c), "a draft it already had when staged doesn't keep it")
+        assertEquals(listOf(a), f.vm.ready { s -> s.rows.any { it.conversation.id == a } }.rows.map { it.conversation.id })
+        assertEquals(listOf(DeleteOutcome(failed = 0, keptWorking = 0, keptInUse = 1)), outcomes)
+    }
+
+    // ---- #675: a deleted chat that comes back
+
+    @Test
+    fun `a chat deleted with Undo that comes back with the same id is listed and can be deleted again`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val a = g.chat("Imported", "from the archive")
+        val kept = g.chat("B", "two")
+        val row = assertNotNull(g.database.conversationDao.get(a))
+        f.vm.ready { it.rows.size == 2 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+        assertEquals(1, f.vm.commitDelete(listOf(a)).also { advanceUntilIdle() }.await())
+        g.conversations.listed.first { list -> list.none { it.id == a } }
+        runCurrent()
+        assertEquals(listOf(kept), f.vm.ready { it.rows.size == 1 }.rows.map { it.conversation.id })
+
+        // Imported again (or restored from a backup): the same id.
+        g.database.conversationDao.upsert(row)
+        g.conversations.appendUserMessage(a, "from the archive")
+        runCurrent()
+
+        assertEquals(setOf(a, kept), f.vm.ready { it.rows.size == 2 }.rows.map { it.conversation.id }.toSet(), "shown again")
+        assertEquals(listOf(a), f.vm.stageDelete(listOf(a)), "and it can be deleted again")
+        assertEquals(1, f.vm.commitDelete(listOf(a)).also { advanceUntilIdle() }.await())
+        assertNull(g.conversations.get(a))
+    }
+
+    @Test
+    fun `a deleted chat stays hidden while the list hasn't caught up`() = runTest {
+        val f = fixture()
+        val a = f.graph.chat("A", "one")
+        f.vm.ready { it.rows.size == 1 }
+        runCurrent()
+        f.vm.stageDelete(listOf(a))
+        val done = f.vm.commitDelete(listOf(a))
+        // Each row the list shows in between, as the delete runs and the list catches up.
+        val shown = mutableListOf<List<String>>()
+        backgroundScope.launch { f.vm.uiState.collect { s -> (s as? ConversationsUiState.Ready)?.let { r -> shown += r.rows.map { it.conversation.id } } } }
+        advanceUntilIdle()
+
+        assertEquals(1, done.await())
+        assertTrue(shown.isNotEmpty() && shown.none { a in it }, "never shown again: $shown")
+    }
+
+    // ---- #677: an agent chat's texts shortened for storage
+
+    /** An agent chat whose reply [said] was shortened for storage, its full text in [full]'s file (none when null). */
+    private suspend fun TestGraph.shortenedAgentChat(said: String, full: String?): String {
+        val id = externalAgents.create("claude-acp", projectId = null, hostId = null)
+        conversations.rename(id, "Long session")
+        val reply = ExternalItem.Agent("a1", said, shortened = ExternalShortened("a1.txt"))
+        val transcript = ExternalTranscript(listOf(ExternalItem.User("u0", "Explain the build", 1), reply), next = 2)
+        database.externalAgentChatDao.setTranscript(id, transcript.encode(), 5)
+        if (full != null) java.io.File(root, "agent-full-texts/$id").apply { mkdirs() }.resolve("a1.txt").writeText(full)
+        return id
+    }
+
+    @Test
+    fun `an export of an agent chat gives a shortened reply its full text back`() = runTest {
+        val f = fixture()
+        val full = "START " + "the whole explanation ".repeat(50) + "END"
+        val id = f.graph.shortenedAgentChat("START" + ExternalShortened.MARKER + "END", full)
+        f.vm.ready { it.rows.size == 1 }
+
+        val chat = f.vm.exportChats(listOf(id), NOT_KEPT).single()
+
+        val reply = chat.items.filterIsInstance<ChatItem.Assistant>().single().text
+        assertEquals(full, reply)
+        assertTrue(chat.items.none { (it as? ChatItem.Assistant)?.text?.contains("[…]") == true }, "no cut left")
+        assertTrue(NOT_KEPT !in reply)
+    }
+
+    @Test
+    fun `an export of an agent chat whose full text is gone keeps the shortened reply and says so`() = runTest {
+        val f = fixture()
+        val id = f.graph.shortenedAgentChat("START" + ExternalShortened.MARKER + "END", full = null)
+        f.vm.ready { it.rows.size == 1 }
+
+        val chat = f.vm.exportChats(listOf(id), NOT_KEPT).single()
+
+        val reply = chat.items.filterIsInstance<ChatItem.Assistant>().single().text
+        assertEquals("START" + ExternalShortened.MARKER + "END\n\n" + NOT_KEPT, reply)
+        assertEquals("Explain the build", chat.items.filterIsInstance<ChatItem.User>().single().text, "whole items are as they were")
     }
 }

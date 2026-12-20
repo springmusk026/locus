@@ -10,6 +10,7 @@ import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
+import dev.locus.core.model.TaskDrafts
 import dev.locus.core.model.ToolCapability
 import kotlinx.serialization.json.JsonObject
 
@@ -171,6 +172,7 @@ object Taint {
         val from = sourcesText(sources)
         val observation = name !in PERSISTENT && tool.isObservation(args)
         return when {
+            name == TaskDrafts.TOOL -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_SCHEDULES, from)
             name in PERSISTENT -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_KEEPS, from)
             name in URL_OBSERVATIONS && observation -> urlReason(args, from, trustedHosts)
             !observation && ToolCapability.of(name) == ToolCapability.OUTWARD -> outwardReason(tool, args, from, trustedHosts)

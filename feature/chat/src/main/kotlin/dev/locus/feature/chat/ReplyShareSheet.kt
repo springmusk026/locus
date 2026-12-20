@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -44,20 +46,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** What "Share as Markdown" does for [text]: the menu's item and TalkBack's action both call it. */
+/**
+ * What "Share as Markdown" does for [text]: the menu's item and TalkBack's action both call it. Remembered by the
+ * reply, not its menu: the vault is read before the chooser opens, and the menu has closed by then.
+ */
 @Composable
 internal fun rememberShareReplyMarkdown(text: String): () -> Unit {
     val context = LocalContext.current
     val feedback = Locus.feedback
-    return androidx.compose.runtime.remember(context, text, feedback) { { shareReplyMarkdown(context, text, feedback) } }
+    val scope = rememberCoroutineScope()
+    return remember(context, text, feedback, scope) { { scope.launch { shareReplyMarkdown(context, text, feedback) } } }
 }
 
 /** Share as Markdown and Share as image, in a reply's More menu; [onImage] opens the picture's sheet. */
 // Menu entries: both go straight into the reply menu's own column, as HistoryMenuItems does.
 @Suppress("MultipleEmitters")
 @Composable
-internal fun ShareReplyMenuItems(text: String, close: () -> Unit, onImage: () -> Unit) {
-    val shareMarkdown = rememberShareReplyMarkdown(text)
+internal fun ShareReplyMenuItems(text: String, shareMarkdown: () -> Unit, close: () -> Unit, onImage: () -> Unit) {
     val enabled = text.isNotBlank()
     DropdownMenuItem(
         text = { Text(stringResource(R.string.chat_share_reply_markdown)) },
@@ -85,6 +90,8 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
     // The screen's host outlives the sheet, so a message still shows once the sheet has closed.
     val feedback = Locus.feedback
     val layer = rememberGraphicsLayer()
+    // The vault's scrubber, read once as the sheet opens; the picture can't be shared until it's here.
+    val scrubber by produceState<SecretScrubber?>(null, context) { value = exportScrubber(context) }
     var heightPx by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     // Kept once seen, so the sheet doesn't flip between the card and the note.
@@ -118,9 +125,9 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
         subtitle = stringResource(R.string.chat_share_reply_image_note),
         onDismiss = onDismiss,
         action = stringResource(if (markdownOnly) R.string.chat_share_reply_markdown else R.string.chat_share_reply_share),
-        actionEnabled = markdownOnly || (heightPx > 0 && !busy),
+        actionEnabled = markdownOnly || pictureReady(heightPx, busy, scrubber),
         onAction = if (markdownOnly) {
-            { shareReplyMarkdown(context, text, feedback); onDismiss() }
+            { scope.launch { shareReplyMarkdown(context, text, feedback); onDismiss() } }
         } else {
             { share() }
         },
@@ -130,7 +137,8 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
         } else {
             ReplyShareCard(
                 text,
-                Modifier
+                scrubber = scrubber,
+                modifier = Modifier
                     .onSizeChanged {
                         heightPx = it.height
                         if (!ReplyShare.fitsImage(it.width, it.height)) tooTall = true
@@ -144,12 +152,18 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit) {
     }
 }
 
-/** The card the picture shows: the reply as the chat draws it, on the theme's background, with a quiet footer. */
+/** The picture can be shared: laid out, not being written, and the vault's scrubber is read. */
+private fun pictureReady(heightPx: Int, busy: Boolean, scrubber: SecretScrubber?) = heightPx > 0 && !busy && scrubber != null
+
+/**
+ * The card the picture shows: the reply as the chat draws it, scrubbed with [scrubber] (the vault's, when shared; the
+ * patterns alone until it's read), on the theme's background, with a quiet footer.
+ */
 @Composable
-internal fun ReplyShareCard(text: String, modifier: Modifier = Modifier) {
+internal fun ReplyShareCard(text: String, modifier: Modifier = Modifier, scrubber: SecretScrubber? = null) {
     val resources = LocalResources.current
-    val markdown = remember(text, resources) {
-        ReplyShare.forImage(text) { alt ->
+    val markdown = remember(text, resources, scrubber) {
+        ReplyShare.forImage(text, scrubber ?: ChatExport.PATTERNS_ONLY) { alt ->
             if (alt.isBlank()) resources.getString(R.string.chat_share_reply_image_skipped)
             else resources.getString(R.string.chat_share_reply_image_skipped_alt, alt)
         }

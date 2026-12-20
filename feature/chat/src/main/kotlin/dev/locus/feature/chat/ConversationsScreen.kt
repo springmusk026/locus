@@ -216,6 +216,8 @@ fun ConversationsRoute(
             agents = viewModel.agentActions(AgentPickActions(openAgents = onOpenAgents, openLinux = onOpenWorkspace, openTerminal = onOpenTerminalCommand)),
         )
     }
+    // Said after an agent chat's text shortened for storage whose full text is gone, in an export (#677).
+    val exportNotKept = stringResource(R.string.chat_export_shortened)
     ConversationsScreen(
         state = state,
         composer = composer,
@@ -255,7 +257,7 @@ fun ConversationsRoute(
             deleteOutcomes = viewModel.deleteOutcomes,
             appLock = chatLock.appLock,
             onPinChats = viewModel::setPinned,
-            exportChats = viewModel::exportChats,
+            exportChats = { ids -> viewModel.exportChats(ids, exportNotKept) },
             exportable = viewModel::exportable,
             onSaveExport = if (viewModel.canSaveExports) viewModel::saveExport else null,
             onRename = viewModel::rename,
@@ -334,7 +336,7 @@ internal class HomeActions(
     val onUndoDelete: (Collection<String>) -> Set<String> = { it.toSet() },
     /** Commits staged chats that were not undone now; completes with how many went. */
     val onCommitDelete: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
-    /** Commits that kept chats (they started working) or failed some, for a message. */
+    /** Commits that kept chats (they started working, or were opened) or failed some, for a message. */
     val deleteOutcomes: kotlinx.coroutines.flow.Flow<DeleteOutcome> = kotlinx.coroutines.flow.emptyFlow(),
     /** Asks for the device unlock before a locked chat is deleted or exported; null where that isn't offered (previews, tests). */
     val appLock: dev.locus.core.data.lock.AppLock? = null,

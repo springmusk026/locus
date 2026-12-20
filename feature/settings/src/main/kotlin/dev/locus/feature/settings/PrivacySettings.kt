@@ -78,6 +78,14 @@ private fun LazyListScope.modelsSection(map: PrivacyMap, nav: PrivacyNavigation)
     }
     // With no model, helpers and the reviewer have nowhere to send anything: only the catalogue can show.
     if (map.providers.isNotEmpty() || map.catalog) item { HelpersCard(map, nav) }
+    // What the agent reads on the phone (calendar, email, pages) goes to the chat's model provider as context.
+    item {
+        CardGroup {
+            PrivacyRow(stringResource(R.string.settings_privacy_phone_data_title), stringResource(R.string.settings_privacy_phone_data_body), LocusIcons.Calendar) {
+                nav.page(SettingsPage.Phone)
+            }
+        }
+    }
     item { SectionNote(stringResource(R.string.settings_privacy_models_sent), NotePadding) }
 }
 

@@ -35,7 +35,8 @@ internal class ChatDeletion(val request: (plan: DeletePlan, row: ConversationRow
  *  - a plan with working chats (running, or waiting for an approval) shows the confirm sheet, and Delete deletes at
  *    once: a deferred delete would leave the run acting, and stopping it can't be taken back;
  *  - any other plan has no sheet: the view model stages the chats (they leave the lists and its undo window starts),
- *    a message offers Undo, and the message going away without it commits them sooner.
+ *    a message offers Undo, and the message going away without it commits them sooner. A staged chat opened
+ *    meanwhile (its notification, a shortcut) is the user's again: it is kept, and Undo counts it as brought back.
  * Hosts the confirm sheet and the messages for how a committed delete ended. [onStart] runs when the delete
  * starts (the selection clears).
  */
@@ -123,7 +124,7 @@ private fun reportDelete(scope: CoroutineScope, feedback: LocusFeedback, resourc
     }
 }
 
-/** The messages for an undoable delete that kept chats (they started working) or failed to delete some. */
+/** The messages for an undoable delete that kept chats (they started working, or the user opened them) or failed to delete some. */
 @Composable
 private fun DeleteOutcomeMessages(outcomes: Flow<DeleteOutcome>) {
     val feedback by rememberUpdatedState(Locus.feedback)
@@ -135,6 +136,9 @@ private fun DeleteOutcomeMessages(outcomes: Flow<DeleteOutcome>) {
             }
             if (outcome.keptWorking > 0) {
                 feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_kept_working, outcome.keptWorking, outcome.keptWorking))
+            }
+            if (outcome.keptInUse > 0) {
+                feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_kept_in_use, outcome.keptInUse, outcome.keptInUse))
             }
         }
     }

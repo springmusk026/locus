@@ -9,20 +9,28 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * Removes credentials and bulky binary data from text and JSON before Locus shows it to the user
- * (the "What was sent" viewer) or puts it on the clipboard.
+ * (the "What was sent" viewer), puts it on the clipboard or hands it to another app.
  *
  * Two layers: the exact values the vault holds ([known], plus the parts of structured values such as
  * an MCP session's tokens or the password in an email URL), and patterns for credentials whatever
- * their source (`Bearer …`, `x-api-key: …`, `sk-…`, Telegram, Slack, Google, GitLab, Hugging Face and Groq tokens, JWTs, AWS key ids,
- * labelled AWS secret keys and session tokens, Bedrock API keys, private key blocks, whole or cut off). Every scrubber in Locus (the viewer, the Activity log, Diagnostics, the publish page)
- * uses this one list, so a format added here is covered everywhere. Attachment bytes and other base64 blobs become a
- * short label such as `[image, 1.2 MB]`.
+ * their source: values after a credential's name (`Bearer …`, `x-api-key: …`, `password=…`, `DB_PASSWORD=…`,
+ * `"client_secret": "…"`, labelled AWS secret keys and session tokens) and the shapes of well-known keys
+ * ([TOKEN_SHAPES]: `sk-…`, Stripe, GitHub, Slack, Google, Telegram, GitLab, Hugging Face and Groq tokens, JWTs, AWS key
+ * ids, Bedrock API keys, private key blocks, whole or cut off). Every scrubber in Locus (the viewer, the Activity
+ * log, Diagnostics, the publish page, chat exports and shared replies) is built on this class, so a format added
+ * here is covered everywhere. Attachment bytes and other base64 blobs become a short label such as `[image, 1.2 MB]`.
+ *
+ * Every pattern runs in time linear in the text (#685): a match can only start where a run of its characters
+ * starts (a lookbehind), and its runs are possessive or bounded, so crafted text can't make it rescan.
  */
 class SecretScrubber(
     known: Collection<String> = emptyList(),
-    /** What a vault value becomes; patterns always leave [SECRET]. The Activity log says which kind it was ([AuditRedactor]). */
+    /** What a vault value becomes. The Activity log says which kind it was ([AuditRedactor]). */
     private val vaultLabel: String = SECRET,
+    /** What a pattern's match becomes: [SECRET], or a chat export's own `[redacted]`. */
+    patternLabel: String = SECRET,
 ) {
+    private val patterns: List<Pair<Regex, String>> = patternsFor(patternLabel)
 
     /** Longest first, so a value is replaced before any shorter value inside it. */
     private val secrets: List<String> = known.flatMap(::candidates).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
@@ -31,7 +39,7 @@ class SecretScrubber(
     fun scrub(text: String): String {
         var out = text
         for (s in secrets) if (out.contains(s)) out = out.replace(s, vaultLabel)
-        for ((pattern, replacement) in PATTERNS) out = pattern.replace(out, replacement)
+        for ((pattern, replacement) in patterns) out = pattern.replace(out, replacement)
         return out
     }
 
@@ -86,11 +94,12 @@ class SecretScrubber(
          * AWS secret access keys and session tokens by their labels: `aws_secret_access_key = …` (~/.aws/credentials),
          * `"secretAccessKey":"…"` (SDKs, and Locus's own stored keys), `aws_session_token`, `sessionToken`, and the
          * `x-amz-security-token: …` header. The value is a base64-alphabet run of 16 or more with a digit in it, ending
-         * where a word does: a variable name or a call (`sessionToken = creds.sessionToken`) isn't a value.
+         * where a word does: a variable name or a call (`sessionToken = creds.sessionToken`) isn't a value. The label
+         * can't start inside a value's run, so `secretAccessKey=` repeated is read once, not once per label (#685).
          */
         internal val AWS_LABELLED = Regex(
-            """(?i)\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)(["']?\s*[:=]\s*["']?)""" +
-                """(?=[A-Za-z+/=]*\d)[A-Za-z0-9+/=]{16,}$AWS_VALUE_END""",
+            """(?i)(?<![A-Za-z0-9+/=])\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)""" +
+                """(["']?\s{0,8}+[:=]\s{0,8}+["']?)(?=[A-Za-z+/=]*+\d)[A-Za-z0-9+/=]{16,}+$AWS_VALUE_END""",
         )
 
         /**
@@ -98,29 +107,82 @@ class SecretScrubber(
          * which a name in code (`secretAccessKey = creds.secretAccessKey`) rarely is. Session tokens keep the digit rule.
          */
         internal val AWS_SECRET_KEY = Regex(
-            """(?i)\b((?:aws_)?secret_?access_?key)(["']?\s*[:=]\s*["']?)[A-Za-z0-9+/]{40}$AWS_VALUE_END""",
+            """(?i)\b((?:aws_)?secret_?access_?key)(["']?\s{0,8}+[:=]\s{0,8}+["']?)[A-Za-z0-9+/]{40}$AWS_VALUE_END""",
         )
 
         /** Where an AWS value ends: not inside a longer run, a name (`_`, `-`), a call (`(`) or a dotted name. */
         private const val AWS_VALUE_END = """(?![A-Za-z0-9+/=_(\-]|\.\w)"""
 
-        /** Credentials found by the words around them; the value after the label is replaced. */
-        private val LABELLED: List<Pair<Regex, String>> = listOf(
-            Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}""") to "$1 $SECRET",
-            Regex("""(?i)\b(x-api-key|x-goog-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)(["']?\s*[:=]\s*["']?)(?!\[secret|\[redacted|(?:bearer|basic)\s)[^\s"',;&]{6,}""") to "$1$2$SECRET",
-            AWS_LABELLED to "$1$2$SECRET",
-            AWS_SECRET_KEY to "$1$2$SECRET",
-        )
+        /**
+         * A credential's name (group 1): the variable's own prefix if it has one (`DB_`, `OPENAI_`, `client_`, `x-goog-`,
+         * `--`), then the word. It starts where a name does, so a run of names is tried once per name. Session and
+         * security tokens are left to [AWS_LABELLED], which asks their values for a digit.
+         */
+        private const val CREDENTIAL_NAME = """(?<![A-Za-z0-9_.\-])([A-Za-z0-9_.\-]{0,60}?""" +
+            """(?:api[_-]?key|authorization|passw(?:or)?d|secret(?:[_-]?key)?|private[_-]?key(?:[_-]?id)?""" +
+            """|(?<!session|session_|session-|security-)token))"""
+
+        /** Between the name and the value (group 2): `=`, `:` or `:=`, spaces and quotes; never a comparison (`==`). */
+        private const val ASSIGN = """(["'`]?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["'`]?)"""
+
+        /**
+         * Never a value, quoted or not: what's already scrubbed, a `Bearer` header (its own pattern), a private key
+         * block (left whole for [TOKEN_SHAPES]), a placeholder (`${…}`, `$VAR`, `<your key>`, `{{…}}`, `%s`) or a type.
+         */
+        private const val NOT_A_VALUE = """(?!\[secret|\[redacted|(?:bearer|basic)\s|-----|[\x24<{%]""" +
+            """|(?:string|number|boolean|integer|object|undefined|optional|required|unknown)(?![A-Za-z0-9_]))"""
+
+        /**
+         * Not quoted, so possibly code: never a call, a member or an index (`z.string()`, `process.env.KEY`,
+         * `prefs.token`, `getToken()`), nor a plain name a bracket, comma, `?` or `=` follows (`login(password: String)`,
+         * `password = password)`).
+         */
+        private const val NOT_CODE = """(?![A-Za-z_\x24][\w\x24]{0,80}+(?:\.[A-Za-z_\x24]|[(\[<]|\?\.|!!|::))""" +
+            """(?![A-Za-z_]{1,80}+\s{0,4}+[)\],;?|>{=])"""
+
+        /**
+         * After a space, a value that is one plain word (`token = response`, `self.password = password`) is code, not a
+         * password; except after a colon under any name but a token's, where it is YAML (`password: changeme`).
+         */
+        private const val NOT_A_WORD = """(?![A-Za-z_]{1,200}+(?![^\s"',;&]))"""
+
+        /** A plain word after `name: `, unless the name is a token's (`token: AuthToken | null` is a type). */
+        private const val YAML_WORD = """(?<=:[ \t]{1,8})(?<!token["']?[ \t]{0,8}:[ \t]{1,8})"""
+
+        /**
+         * A credential's value: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
+         * space when it isn't a plain word (`password: s3cr3t-value`). Six characters at least, read once (possessive).
+         */
+        private const val CREDENTIAL_VALUE = NOT_A_VALUE +
+            """(?:(?<=["'`])|(?<=[:=])$NOT_CODE|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD))[^\s"'`,;&]{6,}+"""
+
+        /** `Bearer …` and `Basic …`: the credential after the scheme. */
+        private val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
+
+        /**
+         * A value under a credential's name: `password=…`, `DB_PASSWORD=…`, `x-api-key: …`, `"client_secret": "…"`,
+         * `"private_key_id": "…"`, `token: …` (#684). Names in prose and code (`max_tokens: 4096`, `val token: String`,
+         * `Set GITHUB_TOKEN in CI`) are left alone; see [CREDENTIAL_VALUE].
+         */
+        internal val CREDENTIAL = Regex("(?i)$CREDENTIAL_NAME$ASSIGN$CREDENTIAL_VALUE")
 
         // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
-        internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}""")
-        internal val XAPP = Regex("""\bxapp-[A-Za-z0-9\-]{10,}""")
-        internal val GOOGLE_API_KEY = Regex("""\bAIza[0-9A-Za-z_\-]{30,}""")
+        internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}+""")
+        internal val XAPP = Regex("""\bxapp-[A-Za-z0-9\-]{10,}+""")
+        internal val GOOGLE_API_KEY = Regex("""\bAIza[0-9A-Za-z_\-]{30,}+""")
 
         /** Telegram bot tokens: `<bot id>:<35 characters>`, also inside `https://api.telegram.org/bot<token>/…`. */
-        internal val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}""")
-        internal val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}""")
-        internal val JWT = Regex("""\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}""")
+        internal val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}+""")
+        internal val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}+""")
+
+        /** Stripe secret and restricted keys, live and test (`sk_live_…`, `rk_test_…`). Publishable `pk_` keys ship in pages. */
+        internal val STRIPE_KEY = Regex("""\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}+""")
+
+        /**
+         * JSON Web Tokens: three base64url segments. One starts only where a base64url run does, and each segment is
+         * read once, so a long run of `eyJ…-` without dots costs one pass (#685).
+         */
+        internal val JWT = Regex("""(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+""")
 
         /** AWS access key IDs: long-term (`AKIA`), temporary from STS (`ASIA`), and the `ABIA`/`ACCA` service kinds. */
         internal val AWS_KEY_ID = Regex("""\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b""")
@@ -131,44 +193,62 @@ class SecretScrubber(
          * of a presigned URL. 60 base64 characters at least, so words (`ABSKILL`) don't match; not inside another
          * base64 run (a font in a data URL).
          */
-        internal val BEDROCK_API_KEY = Regex("""(?<![A-Za-z0-9+/])(?:ABSK|bedrock-api-key-)[A-Za-z0-9+/]{60,}={0,2}""")
+        internal val BEDROCK_API_KEY = Regex("""(?<![A-Za-z0-9+/])(?:ABSK|bedrock-api-key-)[A-Za-z0-9+/]{60,}+={0,2}""")
+
+        /** A private key block's BEGIN line, its kind (`RSA `, `ENCRYPTED `, `OPENSSH `) bounded. */
+        private const val PEM_BEGIN = """-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----"""
+
+        /**
+         * A whole private key block, BEGIN to END, headers (`Proc-Type:`, `DEK-Info:`) and all. Its body runs to the
+         * next BEGIN or END line and no further, so a BEGIN with no END is read up to the next BEGIN only (#685); the
+         * body's loop is possessive and bounded (a key's body has a few dashes at most), so a long key can't overflow a
+         * small stack or ICU's backtracking limit on Android.
+         */
+        internal val PRIVATE_KEY = Regex("""$PEM_BEGIN(?:[^-]++|-(?!----(?:BEGIN|END) )){0,4096}+-----END [A-Z ]{0,40}?PRIVATE KEY-----""")
 
         /**
          * A private key block cut off before its END line (a `take(2000)`, a truncated log line): from BEGIN through
-         * the end of the base64 run, its lines broken by real or JSON-escaped (`\n`) line breaks.
+         * any encryption headers to the end of the base64 run, its lines broken by real or JSON-escaped (`\n`) line breaks.
          */
         internal val TRUNCATED_PRIVATE_KEY = Regex(
-            """-----BEGIN [A-Z ]*PRIVATE KEY-----(?:$PEM_BREAK)?[A-Za-z0-9+/=]+(?:$PEM_BREAK[A-Za-z0-9+/=]+)*""",
+            PEM_BEGIN + """(?:$PEM_BREAK[A-Za-z][A-Za-z\-]{0,40}+:[^\r\n\\]{0,200}+)*+(?:$PEM_BREAK){0,2}+""" +
+                """[A-Za-z0-9+/=]++(?:$PEM_BREAK[A-Za-z0-9+/=]++)*+""",
         )
-        private const val PEM_BREAK = """[ \t]*(?:\r?\n|\\r\\n|\\n)[ \t]*"""
+        private const val PEM_BREAK = """[ \t]*+(?:\r?\n|\\r\\n|\\n)[ \t]*+"""
 
         /**
-         * The shapes of well-known keys and tokens, where the whole match is the secret. Public so a scrubber
-         * with its own wording (the chat export's `[redacted]`) uses the same list.
+         * The shapes of well-known keys and tokens, where the whole match is the secret. Also what the deploy guard
+         * (integrations/SiteSafety.kt) scans whole files for.
          */
         val TOKEN_SHAPES: List<Regex> = listOf(
             SK_KEY,
-            Regex("""\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"""),
-            Regex("""\bgithub_pat_[A-Za-z0-9_]{20,}\b"""),
-            Regex("""\bxox[abprs]-[A-Za-z0-9\-]{10,}"""),
+            Regex("""\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}+\b"""),
+            Regex("""\bgithub_pat_[A-Za-z0-9_]{20,}+\b"""),
+            Regex("""\bxox[abprs]-[A-Za-z0-9\-]{10,}+"""),
             XAPP,
-            Regex("""https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_\-]{10,}"""),
+            Regex("""https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_\-]{10,}+"""),
             GOOGLE_API_KEY,
-            Regex("""\bya29\.[A-Za-z0-9_\-]{20,}"""),
+            Regex("""\bya29\.[A-Za-z0-9_\-]{20,}+"""),
             TELEGRAM,
-            Regex("""\bgsk_[A-Za-z0-9]{20,}"""),
-            Regex("""\bhf_[A-Za-z0-9]{20,}"""),
-            Regex("""\bglpat-[A-Za-z0-9_\-]{20,}"""),
+            Regex("""\bgsk_[A-Za-z0-9]{20,}+"""),
+            Regex("""\bhf_[A-Za-z0-9]{20,}+"""),
+            Regex("""\bglpat-[A-Za-z0-9_\-]{20,}+"""),
             PK_RK,
+            STRIPE_KEY,
             // Private key blocks (whole, then cut off), JWTs, AWS access key ids and Bedrock API keys.
-            Regex("""(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"""),
+            PRIVATE_KEY,
             TRUNCATED_PRIVATE_KEY,
             JWT,
             AWS_KEY_ID,
             BEDROCK_API_KEY,
         )
 
-        private val PATTERNS: List<Pair<Regex, String>> = LABELLED + TOKEN_SHAPES.map { it to SECRET }
+        /** Credentials found by the words around them, then the shapes; each match becomes [label]. */
+        private fun patternsFor(label: String): List<Pair<Regex, String>> {
+            val l = Regex.escapeReplacement(label)
+            return listOf(BEARER to "$1 $l", CREDENTIAL to "$1$2$l", AWS_LABELLED to "$1$2$l", AWS_SECRET_KEY to "$1$2$l") +
+                TOKEN_SHAPES.map { it to l }
+        }
 
         /**
          * What to look for in the transcript for one vault value: the value itself and, for structured
