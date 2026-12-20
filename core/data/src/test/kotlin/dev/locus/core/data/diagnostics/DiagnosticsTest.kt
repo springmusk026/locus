@@ -103,6 +103,21 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun `Android 17's Memory Limiter kills are shown as kills for memory (#659)`() {
+        val other = ApplicationExitInfo.REASON_OTHER
+        val all = listOf(
+            ExitRecord(110, 17, null, 100, null),
+            ExitRecord(120, other, "MemoryLimiter:AnonSwap", 100, null),
+            ExitRecord(130, other, "something else", 100, null),
+            ExitRecord(140, other, null, 100, null),
+        )
+        assertEquals(listOf(110L, 120L), exitsToRecord(all, since = 100).map { it.timestamp })
+        assertEquals("Closed by Android: over its memory limit", exitTitle(17, null))
+        assertEquals("Closed by Android: over its memory limit", exitTitle(other, "MemoryLimiter:AnonSwap"))
+        assertEquals("Exited (reason $other)", exitTitle(other, "something else"))
+    }
+
+    @Test
     fun `the app scope records an uncaught error instead of ending the process`() = runTest {
         val recorded = mutableListOf<Throwable>()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler) + dev.locus.core.data.di.appScopeErrors { recorded += it })

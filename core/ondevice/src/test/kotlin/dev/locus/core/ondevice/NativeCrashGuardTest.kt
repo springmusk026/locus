@@ -200,4 +200,30 @@ class NativeCrashGuardTest {
         assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(android.app.ApplicationExitInfo.REASON_CRASH, 0))
         assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(android.app.ApplicationExitInfo.REASON_ANR, 0))
     }
+
+    @Test
+    fun `Android 17's Memory Limiter is a kill for memory, in both of its shapes (#659)`() {
+        // Android 17 QPR2 (API 37.2) and later: its own reason, 17.
+        assertEquals(ExitCause.MEMORY, exitCause(17, 0, null))
+        assertEquals(ExitCause.MEMORY, exitCause(17, 0, "anything"))
+        // Android 17.0 and QPR1: REASON_OTHER, with the limiter named in the description.
+        val other = android.app.ApplicationExitInfo.REASON_OTHER
+        assertEquals(ExitCause.MEMORY, exitCause(other, 0, "MemoryLimiter:AnonSwap limit=1024MB"))
+        assertEquals(ExitCause.MEMORY, exitCause(other, 0, "killed: MemoryLimiter:AnonSwap"))
+        // Any other REASON_OTHER still isn't the engine.
+        assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(other, 0, null))
+        assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(other, 0, ""))
+        assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(other, 0, "swipe-away"))
+        // The token only counts with REASON_OTHER; REASON_ANOMALY (18) isn't documented as memory.
+        assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, 0, "MemoryLimiter:AnonSwap"))
+        assertEquals(ExitCause.NOT_THE_ENGINE, exitCause(18, 0, null))
+    }
+
+    @Test
+    fun `a Memory Limiter kill during a load is told as a kill for memory`() {
+        guard(pid = 80).step("gemma-4-e2b", Accelerator.CPU, NativePhase.LOAD, crash = true)
+        val g = NativeCrashGuard(dir, { _, _ -> exitCause(android.app.ApplicationExitInfo.REASON_OTHER, 0, "MemoryLimiter:AnonSwap") }, { 81 }).apply { recover() }
+        assertEquals(ExitCause.MEMORY, g.notice.value?.cause)
+        assertFalse(g.isGpuOff("gemma-4-e2b"))
+    }
 }

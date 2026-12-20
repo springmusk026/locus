@@ -31,9 +31,24 @@ wiring in `OnDeviceEngines` (`OnDeviceChatModel.kt`); the notice and the model p
    | Exit record | Read as | On the GPU | On the CPU |
    |---|---|---|---|
    | `REASON_CRASH_NATIVE`; `REASON_SIGNALED` with SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP | native crash | GPU off for that model at once, notice | notice |
-   | `REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE` | memory | notice; GPU off the second time in a row | notice |
+   | `REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE`; Android 17's Memory Limiter (see below) | memory | notice; GPU off the second time in a row | notice |
    | no record (Android 8–10, none kept, a flat battery), or a bare SIGKILL (the kernel's OOM killer or a vendor's task killer) | unknown | load or close: GPU off at once, notice. Reply: counted silently, GPU off and notice the second time in a row | nothing |
-   | anything else: the user swiped Locus away or force-stopped it, an update, a Java crash (CrashRecorder has it), an ANR (the engine runs off the main thread), SIGTERM | not the engine | nothing | nothing |
+   | anything else: the user swiped Locus away or force-stopped it, an update, a Java crash (CrashRecorder has it), an ANR (the engine runs off the main thread), SIGTERM, `REASON_OTHER` without the Memory Limiter in its description, `REASON_ANOMALY` (18) | not the engine | nothing | nothing |
+
+   **Android 17's Memory Limiter** kills an app that goes over its per-app memory limit (set from the
+   phone's total memory), after first swapping its pages to zRAM. Its record has two shapes, and both read as
+   memory (`isMemoryLimiterExit`, which reads `getDescription()` as well as the reason):
+   - Android 17 QPR2 (API 37.2) and later: `REASON_MEMORY_LIMITER` (17). compileSdk 37 doesn't have the
+     constant yet, so the code uses the number;
+   - Android 17.0 and QPR1 (API 37.0, 37.1): `REASON_OTHER` (13) with `MemoryLimiter:AnonSwap` in the
+     description. Android doesn't promise the description's format, so only the `MemoryLimiter` token is
+     matched (case-sensitive), and a null description never matches.
+
+   Sources, read 2026-12-20: the `ApplicationExitInfo` reference
+   (developer.android.com/reference/android/app/ApplicationExitInfo), Android 17's behaviour changes for all
+   apps, "App memory limits" (developer.android.com/about/versions/17/behavior-changes-all), and the
+   Android Developers Blog, 2026-08-19 (android-developers.googleblog.com/2026/08/app-broader-memory-limits.html).
+   On a phone: `adb shell am memory-limiter manual <pid> <MB>`.
 
    "In a row" means no step of that model finished in between: any load, reply or close of the model that
    returns (or throws) clears the count (`gpu-strikes.<model>` in the state file). The reasons:
@@ -64,7 +79,8 @@ wiring in `OnDeviceEngines` (`OnDeviceChatModel.kt`); the notice and the model p
    backend to fall back to, and the notice suggests restarting the phone or a smaller model.
 
 Android's own record of the exit also goes to Settings → About & privacy → Diagnostics, as before
-(`recordExitsSinceLastStart`), with Android's description and whether Locus was in the foreground.
+(`recordExitsSinceLastStart`), with Android's description and whether Locus was in the foreground. A
+Memory Limiter kill is listed there in both shapes, titled "Closed by Android: over its memory limit".
 
 ### Known limits
 
