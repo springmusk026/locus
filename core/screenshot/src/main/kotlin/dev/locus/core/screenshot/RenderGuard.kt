@@ -239,7 +239,8 @@ object RenderGuard {
         val baseline = parse(if (baselineFile.exists()) baselineFile.readText() else "")
         if (System.getenv("LOCUS_RENDER_GUARD_UPDATE") == "1") {
             val kept = baseline.filterKeys { it.second != shot }
-            val next = kept + counts.mapKeys { (rule, _) -> rule to shot }
+            // The control rules have no baseline: a new finding is fixed or allowlisted, never recorded as debt.
+            val next = kept + counts.filterKeys { it !in A11yRules.UNBASELINED }.mapKeys { (rule, _) -> rule to shot }
             baselineFile.writeText(HEADER + next.entries.sortedWith(compareBy({ it.key.second }, { it.key.first }))
                 .joinToString("") { "${it.key.first}\t${it.key.second}\t${it.value}\n" })
             return null

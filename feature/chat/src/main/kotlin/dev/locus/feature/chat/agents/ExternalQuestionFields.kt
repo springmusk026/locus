@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,8 +40,9 @@ import dev.locus.feature.chat.R
 internal fun fieldLabel(field: AcpElicitField): String = if (field.required) field.label else stringResource(R.string.external_question_optional, field.label)
 
 @Composable
-private fun FieldLabel(field: AcpElicitField) {
-    Text(fieldLabel(field), style = LocusType.rowTitle)
+private fun FieldLabel(field: AcpElicitField, onField: Boolean = false) {
+    // A text field says the label itself ([TextInput]); the title above it is then not a stop of its own.
+    Text(fieldLabel(field), if (onField) Modifier.clearAndSetSemantics {} else Modifier, style = LocusType.rowTitle)
     field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it, maxLines = 4) }
 }
 
@@ -52,11 +54,11 @@ internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpEl
     }
     val label = fieldLabel(field)
     Column {
-        FieldLabel(field)
+        FieldLabel(field, onField = true)
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            // The label is drawn above the field; TalkBack reads it on the field too, empty or not.
+            // The label is drawn above the field; TalkBack reads it on the field, empty or not.
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs).semantics { contentDescription = label },
             isError = problem != null,
             supportingText = problem?.let { { Text(problemText(it, field)) } },
@@ -77,11 +79,11 @@ internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpEl
 internal fun NumberInput(field: AcpElicitField.Number, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
     val label = fieldLabel(field)
     Column {
-        FieldLabel(field)
+        FieldLabel(field, onField = true)
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            // The label is drawn above the field; TalkBack reads it on the field too, empty or not.
+            // The label is drawn above the field; TalkBack reads it on the field, empty or not.
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs).semantics { contentDescription = label },
             isError = problem != null,
             supportingText = (problem?.let { problemText(it, field) } ?: rangeText(field))?.let { { Text(it) } },

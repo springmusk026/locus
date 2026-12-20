@@ -29,6 +29,9 @@ object A11yRules {
     const val UNLABELED = "unlabeled-control"
     const val DUPLICATE_BOUNDS = "duplicate-click-bounds"
 
+    /** Rules a baseline never holds (docs/design/design-system.md): their findings are fixed or allowlisted. */
+    val UNBASELINED = setOf(TOUCH_TARGET, UNLABELED, DUPLICATE_BOUNDS)
+
     /** Android's minimum touch target, in dp. */
     const val MIN_TARGET_DP = 48f
 
