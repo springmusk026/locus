@@ -8,6 +8,9 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.WorkflowRepository
+import dev.locus.core.data.tasks.RunNowState
+import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.data.tasks.RunReport
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.TaskRunOutcome
@@ -57,6 +60,9 @@ class AutomationBridge @Inject constructor(
     private val tasks: TaskRepository,
     private val projects: ProjectRepository,
 ) {
+    /** When a request starts, to tell a task row written by its run from an older one's; tests fix it. */
+    internal var clock: () -> Long = System::currentTimeMillis
+
     suspend fun start(request: AutomationRequest, caller: Caller, reply: (AutomationResult) -> Unit): AutomationStart = try {
         when (request) {
             is AutomationRequest.StartChat -> startChat(request, caller, reply)
@@ -102,19 +108,11 @@ class AutomationBridge @Inject constructor(
     private suspend fun runTask(request: AutomationRequest.RunTask, caller: Caller, reply: (AutomationResult) -> Unit): AutomationStart {
         val task = AutomationLookup.find(tasks.tasks.first(), request.task, { it.id }, { it.title })
             ?: return AutomationStart.Failed("No scheduled task called “${request.task}”.")
+        val since = clock()
         val work = tasks.runNow(task.id, fromApp = caller.shown)
         scope.launch {
             val result = try {
-                val ran = tasks.awaitRunNow(work)
-                val row = tasks.get(task.id)
-                val failed = !ran || row?.lastOutcome == TaskRunOutcome.FAILED.name || row?.lastOutcome == TaskRunOutcome.STOPPED.name
-                AutomationResult(
-                    if (failed) AutomationContract.Status.FAILED else AutomationContract.Status.DONE,
-                    text = row?.lastSummary.takeIf { !failed },
-                    error = if (failed) row?.lastSummary ?: "The task didn't run." else null,
-                    chatId = row?.lastConversationId,
-                    requestId = request.requestId,
-                )
+                taskResult(task.id, tasks.awaitRunNow(work), since, request.requestId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -123,6 +121,29 @@ class AutomationBridge @Inject constructor(
             reply(result)
         }
         return AutomationStart.Started(null)
+    }
+
+    /**
+     * The reply for the Run now that ended as [end]: what that run reported (its worker's [RunReport]), not the task
+     * row, which a quiet run after an unread result leaves as the older run wrote it (#673).
+     */
+    private suspend fun taskResult(taskId: String, end: RunNowState, since: Long, requestId: String?): AutomationResult {
+        // Skipped, another run of the task was going: the row is that run's, not this request's.
+        if (end.status == RunNowStatus.SKIPPED) return AutomationResult(AutomationContract.Status.FAILED, error = SKIPPED_TASK, requestId = requestId)
+        // No report: the worker was cancelled (the task turned off or deleted), whose output WorkManager doesn't keep. A run
+        // that had started recorded its stop on the row (as stopped, which the quiet-run guard never holds back), so a row
+        // written since the request is this run's; an older one is another run's and isn't reported.
+        val report = end.report ?: tasks.get(taskId)?.takeIf { (it.lastRunAt ?: 0) >= since }?.let { row ->
+            RunReport(TaskRunOutcome.entries.firstOrNull { it.name == row.lastOutcome } ?: TaskRunOutcome.DONE, row.lastSummary.orEmpty(), row.lastNoNews, row.lastConversationId.orEmpty())
+        }
+        val failed = end.status == RunNowStatus.FAILED || report?.outcome == TaskRunOutcome.FAILED || report?.outcome == TaskRunOutcome.STOPPED
+        return AutomationResult(
+            if (failed) AutomationContract.Status.FAILED else AutomationContract.Status.DONE,
+            text = report?.summary.takeIf { !failed },
+            error = if (failed) report?.summary ?: "The task didn't run." else null,
+            chatId = report?.conversationId?.ifEmpty { null },
+            requestId = requestId,
+        )
     }
 
     /**
@@ -157,5 +178,10 @@ class AutomationBridge @Inject constructor(
                 },
             )
         }
+    }
+
+    companion object {
+        /** A RUN_TASK's error when the task didn't run because another run of it was still going. */
+        const val SKIPPED_TASK = "Another run of this task was still going, so it didn't run again."
     }
 }

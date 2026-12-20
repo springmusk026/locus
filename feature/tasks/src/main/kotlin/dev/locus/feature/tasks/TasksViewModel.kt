@@ -497,17 +497,27 @@ class TasksViewModel @Inject constructor(
         }
         if (id in following.value) return
         following.update { it + id }
+        val since = clock()
         viewModelScope.launch {
             try {
                 // An older run's finished work may show first, until WorkManager has the new one.
-                val end = repository.runNowStatus(id).dropWhile { it?.active != true }.first { it != null && !it.active }!!
+                val end = repository.runNowState(id).dropWhile { it?.status?.active != true }.first { it != null && !it.status.active }!!
                 val task = repository.tasks.first().firstOrNull { it.id == id } ?: return@launch
-                events.send(TaskEvent.RunFinished(task.title, end, task.lastConversationId))
+                events.send(TaskEvent.RunFinished(task.title, end.status, runChat(end, task, since)))
             } finally {
                 following.update { it - id }
             }
         }
     }
+
+    /**
+     * The chat of the Run now that ended as [end]: the one its worker reported, not [task]'s last run, which a quiet run
+     * after an unread result leaves as the older run wrote it (#673). Without a report the worker was cancelled, whose
+     * output WorkManager doesn't keep; a run that had started recorded its stop on the row (never held back as quiet), so
+     * the row's chat counts only when it was written after [since], when Run now was tapped.
+     */
+    private fun runChat(end: dev.locus.core.data.tasks.RunNowState, task: ScheduledTask, since: Long): String? =
+        end.report?.conversationId ?: task.lastConversationId?.takeIf { (task.lastRunAt ?: 0) >= since }
 
     private fun withRunStatus(tasks: List<Pair<ScheduledTask, Int?>>): Flow<TasksUiState> =
         if (tasks.isEmpty()) {

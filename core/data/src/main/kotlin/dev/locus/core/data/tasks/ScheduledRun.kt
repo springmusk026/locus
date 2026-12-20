@@ -144,11 +144,16 @@ class ScheduledRun @Inject constructor(
         fromApp: String? = null,
         /** The trigger event that started this run (docs/design/event-triggers.md): its text rides as untrusted input, and the run is tainted. */
         eventId: String? = null,
+        /**
+         * Told what this run recorded, once it has (its outcome, summary, no-news and chat), for the worker's output.
+         * Not called for a run that sent nothing (skipped) or was stopped: a stopped worker's output isn't kept.
+         */
+        report: (RunReport) -> Unit = {},
     ): Result {
         val task = tasks.get(taskId) ?: return Result.FAILED
         // An event's row goes with its task; one pruned or gone has nothing left to run.
         val event = eventId?.let { tasks.event(it) }
-        return Attempt(task, taskId, workId, runNow, stopReason, notify, fromApp, eventId, event).go()
+        return Attempt(task, taskId, workId, runNow, stopReason, notify, fromApp, eventId, event, report).go()
     }
 
     /**
@@ -183,6 +188,7 @@ class ScheduledRun @Inject constructor(
         private val fromApp: String?,
         private val eventId: String?,
         private val event: dev.locus.core.database.TriggerEventEntity?,
+        private val report: (RunReport) -> Unit,
     ) {
         private var chatId = ""
         private var text = ""
@@ -280,6 +286,8 @@ class ScheduledRun @Inject constructor(
                 eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
             }
             recorded = true
+            // This run's own result, even when the row kept an older unread one (a quiet run, #673).
+            report(RunReport(outcome, summary, quiet, chatId))
             // From here the outcome is final: a failure of what follows is logged and changes nothing (#640).
             announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, chatId, notify)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
@@ -332,6 +340,7 @@ class ScheduledRun @Inject constructor(
             val summary = "Failed: ${e.message ?: e::class.java.simpleName}"
             tasks.recordRun(taskId, chatId, summary, TaskRunOutcome.FAILED)
             eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.FAILED, summary) }
+            report(RunReport(TaskRunOutcome.FAILED, summary, noNews = false, conversationId = chatId))
             notify(titleText(task.title, TaskRunOutcome.FAILED), withReceipt(summary, chatId), chatId)
             tasks.clearMarker(taskId, workId)
             prune(taskId)

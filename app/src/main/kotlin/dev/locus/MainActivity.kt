@@ -40,10 +40,9 @@ import android.content.Intent
 import android.content.IntentSender
 import android.os.Bundle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.SharedFlow
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -92,22 +91,23 @@ class MainActivity : ComponentActivity() {
                     // them go through the lock (docs/design/app-lock.md).
                     AppFeedback {
                         AppLockGate(appLock) {
-                            LocusNavigation(shareIntents, appLock, fixWithAgent, paneKeys)
+                            LocusNavigation(launches.pending, appLock, fixWithAgent, paneKeys)
                             AgentInstallConsent()
                         }
                     }
                 }
             }
         }
-        // Only on a fresh start: after recreation the back stack already holds what this intent opened.
-        if (savedInstanceState == null) intent?.let { shareIntents.tryEmit(it) }
+        // Only on a fresh start: after recreation (or the process dying) the back stack holds what this intent opened,
+        // and [launches] what still waits for setup (#678).
+        if (savedInstanceState == null) intent?.let { launches.pending.offer(it) }
     }
 
     /** Shares and notification taps that arrive while Locus is already open come through here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent) // getIntent() is the latest intent, which handle() clears once consumed
-        shareIntents.tryEmit(intent)
+        launches.pending.offer(intent)
     }
 
     /**
@@ -130,7 +130,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val shareIntents = MutableSharedFlow<Intent>(replay = 1, extraBufferCapacity = 1)
+    /** The intents not handled yet, kept across recreation and process death (see [PendingIntents]). */
+    private val launches: LaunchIntentsViewModel by viewModels()
 
     @Inject lateinit var terminals: TerminalSessions
 
@@ -265,7 +266,7 @@ private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content:
 }
 
 @Composable
-private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent, paneKeys: PaneKeys) {
+private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent, paneKeys: PaneKeys) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
     val gate: OnboardingGateViewModel = hiltViewModel()
     val needsOnboarding = gate.needsOnboarding.collectAsStateWithLifecycle().value
@@ -278,8 +279,9 @@ private fun LocusNavigation(shareIntents: SharedFlow<Intent>, appLock: AppLock, 
     val context = androidx.compose.ui.platform.LocalContext.current
     // The tile asks home's ask bar to take focus (docs/design/android-bridge.md).
     var askFocus by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        shareIntents.collect { intent -> AppIntents.handle(intent, backStack, context, share, focusAsk = { askFocus++ }) }
+    // Handled in turn; one waiting for setup stays in [pending] when this effect goes with the activity, and runs here again.
+    LaunchedEffect(pending) {
+        pending.handleEach { intent -> AppIntents.handle(intent, backStack, context, share, focusAsk = { askFocus++ }) }
     }
     // "Settings → Models" links anywhere open that page on top of the screen they're on (docs/design/design-system.md).
     val settingsLinks = remember(backStack) {

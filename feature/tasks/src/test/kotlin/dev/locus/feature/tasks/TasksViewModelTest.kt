@@ -178,6 +178,64 @@ class TasksViewModelTest {
         }
     }
 
+    /** The task's last run failed a minute ago and is unread; [id] is the task. */
+    private suspend fun TestGraph.olderUnreadFailure(id: String) {
+        val row = database.scheduledTaskDao.get(id)!!
+        database.scheduledTaskDao.upsert(
+            row.copy(lastRunAt = System.currentTimeMillis() - 60_000, lastConversationId = "old-chat", lastSummary = "Failed: timeout", lastOutcome = TaskRunOutcome.FAILED.name),
+        )
+    }
+
+    @Test
+    fun `run now's Open chat is the run that just ended, even a quiet one the row doesn't show (#673)`() = runTest {
+        try {
+            val g = graph()
+            g.tasks.create("Weather", "Will it rain?", 60)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val id = ready(vm).tasks.single().task.id
+            g.olderUnreadFailure(id)
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+
+            vm.runNow(id)
+            g.taskWork.setRunNow(id, RunNowStatus.RUNNING)
+            // No news: the row keeps the unread failure and its chat.
+            g.tasks.recordRun(id, "new-chat", "Dry all week.", TaskRunOutcome.DONE, noNews = true)
+            g.taskWork.setRunNow(id, RunNowStatus.DONE, dev.locus.core.data.tasks.RunReport(TaskRunOutcome.DONE, "Dry all week.", noNews = true, conversationId = "new-chat"))
+            advanceUntilIdle()
+
+            assertEquals("old-chat", ready(vm).tasks.single().task.lastConversationId)
+            assertEquals(listOf<TaskEvent>(TaskEvent.RunFinished("Weather", RunNowStatus.DONE, "new-chat")), events)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a run now cancelled before it started offers no older run's chat (#673)`() = runTest {
+        try {
+            val g = graph()
+            g.tasks.create("Weather", "Will it rain?", 60)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val id = ready(vm).tasks.single().task.id
+            g.olderUnreadFailure(id)
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+
+            vm.runNow(id)
+            advanceUntilIdle()
+            // Turned off while it waited: the worker never ran and returned nothing.
+            g.taskWork.setRunNow(id, RunNowStatus.FAILED)
+            advanceUntilIdle()
+
+            assertEquals(listOf<TaskEvent>(TaskEvent.RunFinished("Weather", RunNowStatus.FAILED, null)), events)
+        } finally {
+            host.clear()
+        }
+    }
+
     @Test
     fun `pause, resume and delete reach the schedule`() = runTest {
         try {

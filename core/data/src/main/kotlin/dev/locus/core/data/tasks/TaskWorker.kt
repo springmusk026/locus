@@ -103,6 +103,7 @@ class TaskWorker @AssistedInject constructor(
         // summary instead (its result is listed there too), so it doesn't post two (docs/design/needs-you.md).
         val held = mutableListOf<Triple<EngineText, String, String>>()
         val postHeld = { held.forEach { (title, text, conversationId) -> notify(taskId, title, text, conversationId, lock) }; held.clear() }
+        var report: RunReport? = null
         val result = try {
             scheduled.run(
                 taskId = taskId,
@@ -112,6 +113,7 @@ class TaskWorker @AssistedInject constructor(
                 notify = { title, text, conversationId -> held += Triple(title, text, conversationId) },
                 fromApp = inputData.getString(KEY_FROM_APP),
                 eventId = inputData.getString(KEY_EVENT_ID),
+                report = { report = it },
             )
         } catch (e: Throwable) {
             // Stopped or failed part-way: whatever it had to say goes out now, as before.
@@ -123,8 +125,9 @@ class TaskWorker @AssistedInject constructor(
         if (proposed) held.clear() else postHeld()
         // What it proposed waits in Needs you: one summary notification for all of it, never one per proposal.
         runCatching { needsYou.refresh(newSince = startedAt) }
-        // The result name tells Tasks' "Run now" whether it ran or was skipped (another run was going).
-        val output = workDataOf(KEY_RESULT to result.name)
+        // The result name tells Tasks' "Run now" whether it ran or was skipped (another run was going); the report
+        // says what this run did, which the task row may not (#673).
+        val output = workDataOf(KEY_RESULT to result.name, *report?.toPairs().orEmpty())
         return if (result == ScheduledRun.Result.FAILED) Result.failure(output) else Result.success(output)
     }
 
@@ -174,7 +177,7 @@ class TaskWorker @AssistedInject constructor(
         /** On every run an event started. */
         const val TAG_EVENT = "trigger-event"
 
-        /** The worker's output: the [ScheduledRun.Result] name. */
+        /** The worker's output: the [ScheduledRun.Result] name, with the run's [RunReport] when it recorded one. */
         const val KEY_RESULT = "result"
         private const val CHANNEL = "task_results"
     }

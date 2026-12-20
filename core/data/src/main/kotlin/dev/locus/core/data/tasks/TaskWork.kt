@@ -28,7 +28,7 @@ enum class RunNowStatus {
     /** Running now. */
     RUNNING,
 
-    /** Ran; its outcome is on the task (lastOutcome, lastSummary). */
+    /** Ran; its outcome is in its worker's [RunReport] (and on the task, unless a quiet run kept an older unread result there). */
     DONE,
 
     /** Didn't run: another run of the same task was still going. */
@@ -83,11 +83,11 @@ interface TaskWork {
     /** Enqueues a run of [taskId] now (kept if one is already waiting); returns the unique work name. */
     fun runNow(taskId: String, fromApp: String?): String
 
-    /** Waits for the run-now work [name] (from [runNow]) to finish; true when it ran and wasn't cancelled. */
-    suspend fun awaitRunNow(name: String): Boolean
+    /** Waits for the run-now work [name] (from [runNow]) to finish: how it ended, with its worker's [RunReport] when it returned one. */
+    suspend fun awaitRunNow(name: String): RunNowState
 
-    /** [taskId]'s latest run-now work as it changes; null when there is none. */
-    fun runNowStatus(taskId: String): Flow<RunNowStatus?>
+    /** [taskId]'s latest run-now work as it changes, with its report once it ended; null when there is none. */
+    fun runNowState(taskId: String): Flow<RunNowState?>
 
     /**
      * Checks [taskId]'s trigger source every 15 minutes (WorkManager's shortest period), replacing any
@@ -276,15 +276,20 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
         return name
     }
 
-    override suspend fun awaitRunNow(name: String): Boolean {
+    override suspend fun awaitRunNow(name: String): RunNowState {
         val infos = work.getWorkInfosForUniqueWorkFlow(name).first { list -> list.isNotEmpty() && list.all { it.state.isFinished } }
-        return infos.any { it.state == WorkInfo.State.SUCCEEDED }
+        return runNowState(infos.last()) ?: RunNowState(RunNowStatus.FAILED)
     }
 
-    override fun runNowStatus(taskId: String): Flow<RunNowStatus?> =
+    override fun runNowState(taskId: String): Flow<RunNowState?> =
         work.getWorkInfosForUniqueWorkFlow(runNowName(taskId))
-            .map { infos -> infos.lastOrNull().let { runNowStatus(it?.state, it?.outputData?.getString(TaskWorker.KEY_RESULT)) } }
+            .map { infos -> infos.lastOrNull()?.let(::runNowState) }
             .distinctUntilChanged()
+
+    /** [info]'s status, with its worker's report once it finished. */
+    private fun runNowState(info: WorkInfo): RunNowState? = runNowStatus(info.state, info.outputData.getString(TaskWorker.KEY_RESULT))?.let { status ->
+        RunNowState(status, if (info.state.isFinished) RunReport.from(info.outputData) else null)
+    }
 
     private fun workName(id: String) = taskWorkName(id)
 

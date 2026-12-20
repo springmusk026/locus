@@ -115,6 +115,11 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   "Running now" from the unique run-now work's state. When a Run now started from the screen ends, a
   message says it ran (with Open chat), didn't run because another run was going (the worker returns
   `ScheduledRun.Result` as output data, so a skipped run isn't reported as done), or didn't finish.
+  Open chat opens the chat of the run that just ended: the worker's output also carries that run's
+  `RunReport` (outcome, summary, no news, chat), since a quiet run after an unread result leaves the
+  task row on the older run (#673). Without a report (a cancelled worker keeps no output), the row's
+  chat is offered only when the row was written after Run now was tapped. Another app's `RUN_TASK`
+  is answered the same way ([android bridge](android-bridge.md)).
 - **Editing.** Name, prompt, interval and conditions can be changed from the same sheet that creates a
   task. A scheduled workflow's plan is hidden from the prompt field and kept on save. An enabled task is
   rescheduled with `ExistingPeriodicWorkPolicy.UPDATE`. The intervals are `ScheduleIntervals`, shared with

@@ -27,6 +27,7 @@ import dev.locus.core.model.TriggerSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -245,11 +246,14 @@ class TaskRepository(
      */
     fun runNow(id: String, fromApp: String? = null): String = work.runNow(id, fromApp)
 
-    /** Waits for the run-now work [name] (from [runNow]) to finish; true when it ran and wasn't cancelled. */
-    suspend fun awaitRunNow(name: String): Boolean = work.awaitRunNow(name)
+    /** Waits for the run-now work [name] (from [runNow]) to finish: how it ended, with the run's own [RunReport] when its worker returned one. */
+    suspend fun awaitRunNow(name: String): RunNowState = work.awaitRunNow(name)
 
     /** Where [id]'s latest Run now stands (queued, running, how it ended); null when it has none. */
-    fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowStatus(id)
+    fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowState(id).map { it?.status }.distinctUntilChanged()
+
+    /** [runNowStatus] with the run's own [RunReport] once it ended (see [RunNowState]). */
+    fun runNowState(id: String): Flow<RunNowState?> = work.runNowState(id)
 
     /** Whether a run an event started for [id] is waiting or running (null: none). */
     fun eventRuns(id: String): Flow<RunNowStatus?> = work.eventRuns(id)
