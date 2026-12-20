@@ -58,7 +58,7 @@ class VoiceTileServiceTest {
         // MainActivity takes it as the Voice shortcut's action, which opens the new chat with voice mode on.
         val action = assertNotNull(LaunchActions.resolve(intent.action))
         val backStack = mutableListOf<NavKey>(ConversationsRoute)
-        AppNavigation.launch(backStack, action, newChat = { open -> open("c1") }, focusAsk = { error("not the ask bar") })
+        kotlinx.coroutines.runBlocking { AppNavigation.launch(backStack, action, newChat = { "c1" }, focusAsk = { error("not the ask bar") }) }
         assertEquals(listOf(ConversationsRoute, ChatRoute("c1", voice = true)), backStack)
     }
 

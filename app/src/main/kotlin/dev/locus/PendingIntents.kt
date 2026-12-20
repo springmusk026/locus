@@ -11,9 +11,12 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.agent.OpenChatLink
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -23,40 +26,97 @@ import javax.inject.Inject
  * ViewModel, so a rotation or a dark-mode switch keeps them); [state] keeps a bounded copy of each ([savedCopy]) for
  * after the process died while the user was away (#678). A share with more files than that copy holds keeps its whole
  * file list in [files] too, named in its copy, so none of its files is lost (#696). Each is dropped once handled, so
- * none is handled twice.
+ * none is handled twice. Handled means its chat is on screen, so one Android stops while its files are still being
+ * copied is replayed; each has a key, kept in its copy, under which [results] keeps what it did so far, so the replay
+ * opens the same chat (#715).
  */
-internal class PendingIntents(private val state: SavedStateHandle, private val files: WaitingShareFiles? = null) {
+internal class PendingIntents(
+    private val state: SavedStateHandle,
+    private val files: WaitingShareFiles? = null,
+    private val results: IntentResults? = null,
+) {
     /** The name of each waiting share's whole file list in [files], for those whose saved copy can't hold it. */
     private val listed = java.util.IdentityHashMap<Intent, String>()
+
+    /** Each waiting intent's key: its record's name in [results], and what ShareViewModel knows its work by. */
+    private val keys = java.util.IdentityHashMap<Intent, String>()
 
     /** After the process died, the copies [state] kept, with their whole file lists back. */
     private val waiting = MutableStateFlow(restored(state.get<ArrayList<Intent>>(KEY).orEmpty()))
 
+    init {
+        // A saved state without an intent is what a replay would start from, so its record can go once one is written.
+        // Not when the intent is dropped: one dropped after onStop is still in the saved state Android keeps.
+        state.setSavedStateProvider(KEY_SAVED) { stateSaved(); android.os.Bundle() }
+    }
+
     /** Adds [intent] after those already waiting; past [MAX_WAITING], the oldest goes. */
-    fun offer(intent: Intent) = keep((waiting.value + intent).takeLast(MAX_WAITING))
+    fun offer(intent: Intent) {
+        // A new key for each, never one the intent carries: another app could name a key whose chat it wants.
+        keys[intent] = UUID.randomUUID().toString()
+        keep((waiting.value + intent).takeLast(MAX_WAITING))
+    }
+
+    /** [intent]'s key while it waits: the same after a rotation and after the process died. */
+    fun keyOf(intent: Intent): String? = keys[intent]
+
+    /** What [handleEach] gives each intent's handling. */
+    fun interface Turn {
+        /**
+         * The intents after this one may start: this one now only waits for its own work (a share's files, its new
+         * chat), which mustn't hold up a notification tap or a shortcut behind it (#715). Until then, or until it
+         * returns, they wait, so those that don't wait for anything are handled in the order they came.
+         */
+        fun letOthersGo()
+    }
 
     /**
-     * Hands each waiting intent to [handle], oldest first, as they come, until cancelled. One is dropped only once
-     * [handle] has returned: cancelled while it waits for setup (the activity went), it stays for the next collector.
+     * Hands each waiting intent to [handle], oldest first, as they come, until cancelled; each in a coroutine of its
+     * own, started once [handle] of the one before let it go ([Turn.letOthersGo]) or returned. One is dropped only once
+     * its [handle] has returned, that is once what it opens is on screen: cancelled while it waits for setup, for its
+     * files to be copied or for its chat (the activity went), it stays for the next collector, which starts it again.
      */
-    suspend fun handleEach(handle: suspend (Intent) -> Unit) {
-        // A state flow gives the latest list once handle returns, so the intent just dropped never comes twice.
-        waiting.mapNotNull { it.firstOrNull() }.collect { intent ->
-            handle(intent)
-            keep(waiting.value.filterNot { it === intent })
+    suspend fun handleEach(handle: suspend Turn.(Intent) -> Unit): Nothing = coroutineScope {
+        // Each intent once per collector: the state flow gives the whole list again whenever one is added or dropped.
+        val started = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Intent, Boolean>())
+        var turn: Job = Job().apply { complete() }
+        waiting.collect { intents ->
+            started.retainAll { s -> intents.any { it === s } }
+            intents.filter { it !in started }.forEach { intent ->
+                started += intent
+                val before = turn
+                val mine = Job()
+                turn = mine
+                launch {
+                    try {
+                        before.join()
+                        Turn { mine.complete() }.handle(intent)
+                        keep(waiting.value.filterNot { it === intent })
+                    } finally {
+                        mine.complete()
+                    }
+                }
+            }
         }
     }
 
     private fun keep(intents: List<Intent>) {
         waiting.value = intents
         listed.keys.filter { k -> intents.none { it === k } }.forEach { k -> listed.remove(k)?.let { files?.delete(it) } }
+        keys.keys.retainAll { k -> intents.any { it === k } }
         // The saved state goes through Binder with the activity's: never a share's whole payload.
         state[KEY] = ArrayList(intents.map { saved(it) })
     }
 
-    /** [savedCopy], naming the whole file list in [files] when the copy can't hold every file of [intent]. */
+    /** The records of intents no longer waiting go; those still waiting keep theirs. */
+    internal fun stateSaved() {
+        results?.keepOnly(keys.values.toSet())
+    }
+
+    /** [savedCopy] with [intent]'s key, naming the whole file list in [files] when the copy can't hold every file. */
     private fun saved(intent: Intent): Intent {
         val copy = savedCopy(intent)
+        keys[intent]?.let { copy.putExtra(EXTRA_KEY, it) }
         return listName(intent, copy)?.let { copy.putExtra(WaitingShareFiles.EXTRA_LIST, it) } ?: copy
     }
 
@@ -70,19 +130,29 @@ internal class PendingIntents(private val state: SavedStateHandle, private val f
         return if (whole) null else listed[intent] ?: files.write(streams, clip)?.also { listed[intent] = it }
     }
 
-    /** [saved] copies with their whole file lists put back; lists nothing waits for any more are deleted. */
+    /**
+     * [saved] copies with their keys and whole file lists put back; lists and records nothing waits for any more
+     * are deleted.
+     */
     private fun restored(saved: List<Intent>): List<Intent> {
-        if (files == null) return saved
         saved.forEach { copy ->
+            copy.getStringExtra(EXTRA_KEY)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { keys[copy] = it }
             val name = copy.getStringExtra(WaitingShareFiles.EXTRA_LIST) ?: return@forEach
-            files.read(name)?.let { (streams, clip) -> listed[WaitingShareFiles.restore(copy, streams, clip)] = name }
+            files?.read(name)?.let { (streams, clip) -> listed[WaitingShareFiles.restore(copy, streams, clip)] = name }
         }
-        files.keepOnly(listed.values.toSet())
+        files?.keepOnly(listed.values.toSet())
+        results?.keepOnly(keys.values.toSet())
         return saved
     }
 
     companion object {
         const val KEY = "dev.locus.waiting_intents"
+
+        /** Where nothing is kept: written only to learn when the saved state is ([stateSaved]). */
+        private const val KEY_SAVED = "dev.locus.waiting_intents_saved"
+
+        /** The extra a saved copy keeps its intent's key in. */
+        const val EXTRA_KEY = "dev.locus.extra.WAITING_INTENT_KEY"
 
         /** More than a user can start during one setup; a bound keeps the saved state small. */
         const val MAX_WAITING = 4
@@ -156,6 +226,7 @@ internal class PendingIntents(private val state: SavedStateHandle, private val f
 class LaunchIntentsViewModel @Inject constructor(
     state: SavedStateHandle,
     @ApplicationContext context: Context,
+    results: IntentResults,
 ) : ViewModel() {
-    internal val pending = PendingIntents(state, WaitingShareFiles(File(context.noBackupFilesDir, "waiting-shares")))
+    internal val pending = PendingIntents(state, WaitingShareFiles(File(context.noBackupFilesDir, "waiting-shares")), results)
 }

@@ -2,6 +2,7 @@ package dev.locus
 
 import androidx.navigation3.runtime.NavKey
 import dev.locus.core.model.SettingsDestination
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
 
@@ -9,10 +10,10 @@ import kotlin.test.assertEquals
 class AppNavigationTest {
     private fun stack(vararg keys: NavKey): MutableList<NavKey> = mutableListOf(*keys)
 
-    /** A [AppNavigation.launch] whose new chat gets [id] at once, as ShareViewModel.newChat does once the chat exists. */
+    /** A [AppNavigation.launch] whose new chat is [id], as ShareViewModel.newChat returns once the chat exists. */
     private fun launch(backStack: MutableList<NavKey>, action: String, id: String = "new", twoPane: Boolean = false): Int {
         var focused = 0
-        AppNavigation.launch(backStack, action, newChat = { open -> open(id) }, focusAsk = { focused++ }, twoPane = twoPane)
+        runBlocking { AppNavigation.launch(backStack, action, newChat = { id }, focusAsk = { focused++ }, twoPane = twoPane) }
         return focused
     }
 
