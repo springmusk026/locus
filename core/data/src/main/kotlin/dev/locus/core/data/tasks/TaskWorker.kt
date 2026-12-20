@@ -13,7 +13,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.locus.core.data.R
@@ -126,9 +125,9 @@ class TaskWorker @AssistedInject constructor(
         // What it proposed waits in Needs you: one summary notification for all of it, never one per proposal.
         runCatching { needsYou.refresh(newSince = startedAt) }
         // The result name tells Tasks' "Run now" whether it ran or was skipped (another run was going); the report
-        // says what this run did, which the task row may not (#673).
-        val output = workDataOf(KEY_RESULT to result.name, *report?.toPairs().orEmpty())
-        return if (result == ScheduledRun.Result.FAILED) Result.failure(output) else Result.success(output)
+        // says what this run did, which the task row may not (#673). A retry of this work reports what its run recorded.
+        val (succeeded, output) = workerOutput(result, report)
+        return if (succeeded) Result.success(output) else Result.failure(output)
     }
 
     private fun notify(taskId: String, title: EngineText, text: String, conversationId: String, lock: AppLockSettings) {

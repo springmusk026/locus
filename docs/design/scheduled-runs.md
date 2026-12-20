@@ -118,8 +118,10 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   Open chat opens the chat of the run that just ended: the worker's output also carries that run's
   `RunReport` (outcome, summary, no news, chat), since a quiet run after an unread result leaves the
   task row on the older run (#673). Without a report (a cancelled worker keeps no output), the row's
-  chat is offered only when the row was written after Run now was tapped. Another app's `RUN_TASK`
-  is answered the same way ([android bridge](android-bridge.md)).
+  chat is offered only when the row was written after Run now was tapped. Tasks waits for its own
+  request's work, never the finished run before it that WorkManager still lists until the new one is
+  enqueued, and a run Android stopped and retried reports what it recorded, not "already running".
+  Another app's `RUN_TASK` is answered the same way ([android bridge](android-bridge.md)).
 - **Editing.** Name, prompt, interval and conditions can be changed from the same sheet that creates a
   task. A scheduled workflow's plan is hidden from the prompt field and kept on save. An enabled task is
   rescheduled with `ExistingPeriodicWorkPolicy.UPDATE`. The intervals are `ScheduleIntervals`, shared with

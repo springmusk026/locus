@@ -38,3 +38,39 @@ data class RunReport(val outcome: TaskRunOutcome, val summary: String, val noNew
 
 /** Where a Run now stands, with the [report] its worker returned once it ended (null while it waits or runs, or when it returned none). */
 data class RunNowState(val status: RunNowStatus, val report: RunReport? = null)
+
+/**
+ * A Run now asked for: [taskId]'s unique run-now work, and the request enqueued for it ([id]). With KEEP, a request
+ * made while a run was already waiting or running is dropped, and that run answers it.
+ */
+data class RunNowRequest(val taskId: String, val id: java.util.UUID)
+
+/**
+ * What [TaskWorker] returns for a run that ended as [result] having reported [report]: whether the work succeeded, and
+ * its output data. A SKIPPED run with a report was a retry of this same work that found its run already sent (Android
+ * stopped it, or the process died): it is reported as what that run recorded, not as skipped, which means another
+ * run held the task.
+ */
+internal fun workerOutput(result: ScheduledRun.Result, report: RunReport?): Pair<Boolean, Data> {
+    val ended = when {
+        result != ScheduledRun.Result.SKIPPED || report == null -> result
+        report.outcome == TaskRunOutcome.DONE -> ScheduledRun.Result.DONE
+        else -> ScheduledRun.Result.FAILED
+    }
+    return (ended != ScheduledRun.Result.FAILED) to androidx.work.workDataOf(TaskWorker.KEY_RESULT to ended.name, *report?.toPairs().orEmpty())
+}
+
+/** A run-now work's state, from its WorkManager [state] and [output], with its report once it finished. */
+internal fun runNowState(state: androidx.work.WorkInfo.State, output: Data): RunNowState? =
+    runNowStatus(state, output.getString(TaskWorker.KEY_RESULT))?.let { RunNowState(it, if (state.isFinished) RunReport.from(output) else null) }
+
+/**
+ * The finished work in [infos] (the run-now unique work as it stands) that answers request [ours]; null while it hasn't
+ * ended. WorkManager enqueues in the background, so until [landed] (the enqueue is done) the list can still be the run
+ * before, finished, with its own report: only [ours] counts then. Once landed, a list without [ours] means KEEP left
+ * the run that was already waiting or running in its place, and that one answers.
+ */
+internal fun runNowEnd(infos: List<androidx.work.WorkInfo>, ours: java.util.UUID, landed: Boolean): androidx.work.WorkInfo? {
+    val answer = infos.firstOrNull { it.id == ours } ?: infos.lastOrNull()?.takeIf { landed }
+    return answer?.takeIf { it.state.isFinished }
+}

@@ -1,5 +1,6 @@
 package dev.locus.core.testing
 
+import dev.locus.core.data.tasks.RunNowRequest
 import dev.locus.core.data.tasks.RunNowState
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.RunReport
@@ -76,15 +77,16 @@ class FakeTaskWork : TaskWork {
         watched.clear()
     }
 
-    override fun runNow(taskId: String, fromApp: String?): String {
+    override fun runNow(taskId: String, fromApp: String?): RunNowRequest {
         runNowCalls += taskId
         // KEEP: a run already waiting or running stays as it is.
         if (runNow.value[taskId]?.status?.active != true) setRunNow(taskId, RunNowStatus.QUEUED)
-        return taskId
+        return RunNowRequest(taskId, java.util.UUID.randomUUID())
     }
 
-    override suspend fun awaitRunNow(name: String): RunNowState =
-        runNow.map { it[name] }.filterNotNull().first { !it.status.active }
+    // The enqueue lands at once here, so the task's current Run now is the one asked for.
+    override suspend fun awaitRunNow(request: RunNowRequest): RunNowState =
+        runNow.map { it[request.taskId] }.filterNotNull().first { !it.status.active }
 
     override fun runNowState(taskId: String): Flow<RunNowState?> = runNow.map { it[taskId] }.distinctUntilChanged()
 

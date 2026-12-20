@@ -147,6 +147,80 @@ class PendingIntentsTest {
         restored.cancel()
     }
 
+    /** A share as large as another app may send: long text and HTML, a big binary extra, many files and a long clip. */
+    private fun hugeShare(n: Int): Intent {
+        val uris = (1..1_000).map { android.net.Uri.parse("content://com.example.files/doc/$n/$it") }
+        val clip = android.content.ClipData("shared ".repeat(10_000), arrayOf("text/plain", "image/png"), android.content.ClipData.Item("clip text ".repeat(50_000)))
+        uris.forEach { clip.addItem(android.content.ClipData.Item(it)) }
+        return Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+            .putExtra(Intent.EXTRA_TEXT, "shared text $n ".repeat(100_000))
+            .putExtra(Intent.EXTRA_SUBJECT, "subject ".repeat(10_000))
+            .putExtra(Intent.EXTRA_HTML_TEXT, "<p>html</p>".repeat(100_000))
+            .putExtra("com.example.THUMBNAIL", ByteArray(2_000_000))
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            .apply { clipData = clip }
+    }
+
+    /** The bytes [state]'s saved intents take in the activity's saved state, as Android parcels them. */
+    private fun savedBytes(state: SavedStateHandle): Int {
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(Bundle().apply { putParcelableArrayList(PendingIntents.KEY, ArrayList(state.get<ArrayList<Intent>>(PendingIntents.KEY).orEmpty())) })
+            return parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Test
+    fun `huge shares waiting for setup keep the saved state small`() {
+        val state = SavedStateHandle()
+        val pending = PendingIntents(state)
+        repeat(PendingIntents.MAX_WAITING + 2) { pending.offer(hugeShare(it)) }
+        val bytes = savedBytes(state)
+        // Binder's transaction buffer is 1 MB for the whole process; the activity's saved state must stay well under it.
+        assertTrue(bytes < 300_000, "saved intents take $bytes bytes")
+    }
+
+    @Test
+    fun `a huge share waiting for setup opens its draft after the process died, cut as a selection is`() = withShare { share ->
+        val state = SavedStateHandle()
+        val text = "look at this ".repeat(10_000)
+        PendingIntents(state).offer(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_HTML_TEXT, "<b>x</b>".repeat(100_000)))
+
+        val backStack = stack(OnboardingRoute)
+        val job = launch { PendingIntents(afterProcessDeath(state)).handleEach { AppIntents.handle(it, backStack, context, share) {} } }
+        runCurrent()
+        finishSetup(backStack)
+        runCurrent()
+        withContext(Dispatchers.Default) { withTimeout(10_000) { while (backStack.lastOrNull() !is ChatRoute) delay(10) } }
+        assertEquals(text.take(PendingIntents.MAX_TEXT_CHARS).trim(), (backStack.last() as ChatRoute).draft)
+        job.cancel()
+    }
+
+    @Test
+    fun `a widget row's chat link survives the process dying and still passes the token check`() = withShare { share ->
+        val state = SavedStateHandle()
+        PendingIntents(state).offer(dev.locus.widget.NeedsYouIntents.item(context, "a"))
+        val restored = afterProcessDeath(state).get<ArrayList<Intent>>(PendingIntents.KEY)!!.single()
+        assertEquals("a", OpenChatLink.chatId(context, restored))
+
+        val backStack = stack(OnboardingRoute)
+        val job = launch { PendingIntents(afterProcessDeath(state)).handleEach { AppIntents.handle(it, backStack, context, share) {} } }
+        runCurrent()
+        finishSetup(backStack)
+        runCurrent()
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), backStack.toList())
+        job.cancel()
+    }
+
+    @Test
+    fun `another app's chat link with an outsized token isn't kept`() {
+        val state = SavedStateHandle()
+        PendingIntents(state).offer(Intent(Intent.ACTION_MAIN).putExtra(OpenChatLink.EXTRA_CHAT, "a".repeat(1_000_000)).putExtra("dev.locus.extra.OPEN_CHAT_TOKEN", "t".repeat(1_000_000)))
+        assertTrue(savedBytes(state) < 10_000, "saved intents take ${savedBytes(state)} bytes")
+    }
+
     @Test
     fun `intents that arrive during setup are each handled once it ends, in order`() = withShare { share ->
         val state = SavedStateHandle()

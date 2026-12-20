@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import dev.locus.core.data.tasks.triggers.TriggerWorker
 import dev.locus.core.model.TaskConditions
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -80,11 +82,14 @@ interface TaskWork {
     /** Stops every scheduled run. */
     fun cancelAll()
 
-    /** Enqueues a run of [taskId] now (kept if one is already waiting); returns the unique work name. */
-    fun runNow(taskId: String, fromApp: String?): String
+    /** Enqueues a run of [taskId] now (kept if one is already waiting); returns the request, to wait for with [awaitRunNow]. */
+    fun runNow(taskId: String, fromApp: String?): RunNowRequest
 
-    /** Waits for the run-now work [name] (from [runNow]) to finish: how it ended, with its worker's [RunReport] when it returned one. */
-    suspend fun awaitRunNow(name: String): RunNowState
+    /**
+     * Waits for [request] (from [runNow]) to finish: how it ended, with its worker's [RunReport] when it returned one.
+     * Never the run before it, which WorkManager may still list until the new request is enqueued (see [runNowEnd]).
+     */
+    suspend fun awaitRunNow(request: RunNowRequest): RunNowState
 
     /** [taskId]'s latest run-now work as it changes, with its report once it ended; null when there is none. */
     fun runNowState(taskId: String): Flow<RunNowState?>
@@ -262,34 +267,43 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
 
     private fun eventTag(id: String) = "task-events-$id"
 
-    override fun runNow(taskId: String, fromApp: String?): String {
-        val name = runNowName(taskId)
-        work.enqueueUniqueWork(
-            name,
-            ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<TaskWorker>()
-                .setInputData(workDataOf(TaskWorker.KEY_TASK_ID to taskId, TaskWorker.KEY_FROM_APP to fromApp))
-                .setConstraints(TaskConstraints.runNow())
-                .addTag(TaskWorker.TAG_RUN_NOW)
-                .build(),
-        )
-        return name
+    /** Run-now enqueues not yet waited for, by request id: [awaitRunNow] waits for its own to land before it looks. */
+    private val enqueues = java.util.concurrent.ConcurrentHashMap<java.util.UUID, androidx.work.Operation>()
+
+    override fun runNow(taskId: String, fromApp: String?): RunNowRequest {
+        val request = OneTimeWorkRequestBuilder<TaskWorker>()
+            .setInputData(workDataOf(TaskWorker.KEY_TASK_ID to taskId, TaskWorker.KEY_FROM_APP to fromApp))
+            .setConstraints(TaskConstraints.runNow())
+            .addTag(TaskWorker.TAG_RUN_NOW)
+            .build()
+        enqueues[request.id] = work.enqueueUniqueWork(runNowName(taskId), ExistingWorkPolicy.KEEP, request)
+        return RunNowRequest(taskId, request.id)
     }
 
-    override suspend fun awaitRunNow(name: String): RunNowState {
-        val infos = work.getWorkInfosForUniqueWorkFlow(name).first { list -> list.isNotEmpty() && list.all { it.state.isFinished } }
-        return runNowState(infos.last()) ?: RunNowState(RunNowStatus.FAILED)
+    override suspend fun awaitRunNow(request: RunNowRequest): RunNowState {
+        // Until the enqueue lands, the unique work can still be the run before, finished, with its own report.
+        val operation = enqueues.remove(request.id)
+        val landed = operation != null && landed(operation)
+        // The enqueue failed: nothing will run for this request.
+        if (operation != null && !landed) return RunNowState(RunNowStatus.FAILED)
+        val info = work.getWorkInfosForUniqueWorkFlow(runNowName(request.taskId)).mapNotNull { runNowEnd(it, request.id, landed) }.first()
+        return runNowState(info.state, info.outputData) ?: RunNowState(RunNowStatus.FAILED)
+    }
+
+    /** Waits for [operation]; false when it failed. */
+    private suspend fun landed(operation: androidx.work.Operation): Boolean = try {
+        operation.await()
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     override fun runNowState(taskId: String): Flow<RunNowState?> =
         work.getWorkInfosForUniqueWorkFlow(runNowName(taskId))
-            .map { infos -> infos.lastOrNull()?.let(::runNowState) }
+            .map { infos -> infos.lastOrNull()?.let { runNowState(it.state, it.outputData) } }
             .distinctUntilChanged()
-
-    /** [info]'s status, with its worker's report once it finished. */
-    private fun runNowState(info: WorkInfo): RunNowState? = runNowStatus(info.state, info.outputData.getString(TaskWorker.KEY_RESULT))?.let { status ->
-        RunNowState(status, if (info.state.isFinished) RunReport.from(info.outputData) else null)
-    }
 
     private fun workName(id: String) = taskWorkName(id)
 

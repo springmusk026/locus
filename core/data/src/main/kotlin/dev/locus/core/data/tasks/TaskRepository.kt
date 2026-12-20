@@ -242,18 +242,15 @@ class TaskRepository(
 
     /**
      * Runs [id] now. [fromApp] names another app that asked for it through the automation intents
-     * (docs/design/android-bridge.md); the run is then tainted. Returns the unique work name to watch.
+     * (docs/design/android-bridge.md); the run is then tainted. Returns the request, to wait for with [awaitRunNow].
      */
-    fun runNow(id: String, fromApp: String? = null): String = work.runNow(id, fromApp)
+    fun runNow(id: String, fromApp: String? = null): RunNowRequest = work.runNow(id, fromApp)
 
-    /** Waits for the run-now work [name] (from [runNow]) to finish: how it ended, with the run's own [RunReport] when its worker returned one. */
-    suspend fun awaitRunNow(name: String): RunNowState = work.awaitRunNow(name)
+    /** Waits for [request] (from [runNow]) to finish: how it ended, with the run's own [RunReport] when its worker returned one. */
+    suspend fun awaitRunNow(request: RunNowRequest): RunNowState = work.awaitRunNow(request)
 
     /** Where [id]'s latest Run now stands (queued, running, how it ended); null when it has none. */
     fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowState(id).map { it?.status }.distinctUntilChanged()
-
-    /** [runNowStatus] with the run's own [RunReport] once it ended (see [RunNowState]). */
-    fun runNowState(id: String): Flow<RunNowState?> = work.runNowState(id)
 
     /** Whether a run an event started for [id] is waiting or running (null: none). */
     fun eventRuns(id: String): Flow<RunNowStatus?> = work.eventRuns(id)

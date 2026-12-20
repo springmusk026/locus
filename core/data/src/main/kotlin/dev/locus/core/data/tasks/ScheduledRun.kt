@@ -146,7 +146,8 @@ class ScheduledRun @Inject constructor(
         eventId: String? = null,
         /**
          * Told what this run recorded, once it has (its outcome, summary, no-news and chat), for the worker's output.
-         * Not called for a run that sent nothing (skipped) or was stopped: a stopped worker's output isn't kept.
+         * Not called for a run that sent nothing (skipped: another run held the task) or was stopped: a stopped worker's
+         * output isn't kept. A retry of the same work that finds its prompt already sent reports what that run recorded.
          */
         report: (RunReport) -> Unit = {},
     ): Result {
@@ -232,7 +233,9 @@ class ScheduledRun @Inject constructor(
                     true
                 }
                 is RunStart.AlreadySent -> {
-                    closeInterrupted(taskId, task.title, start.marker, notify)
+                    // A retry of this same work (Android stopped it, or the process died): what that run recorded is
+                    // this run's result, for whoever asked for it. Not "busy": no other run held the task.
+                    closeInterrupted(taskId, task.title, start.marker, notify)?.let(report)
                     tasks.clearMarker(taskId, workId)
                     true
                 }
@@ -402,22 +405,25 @@ class ScheduledRun @Inject constructor(
     /**
      * Records a run whose prompt went out but whose end was never recorded (the process died), and tells the user. A
      * run an event started gets its outcome on the event too, so the trigger's history doesn't say Running forever,
-     * and its words don't promise a next time: an event doesn't come again (#564).
+     * and its words don't promise a next time: an event doesn't come again (#564). Returns what the run ended as, the
+     * recorded end or the interruption recorded now; null when the task is gone.
      */
-    private suspend fun closeInterrupted(taskId: String, title: String, marker: RunMarker, notify: ((EngineText, String, String) -> Unit)?) {
+    private suspend fun closeInterrupted(taskId: String, title: String, marker: RunMarker, notify: ((EngineText, String, String) -> Unit)?): RunReport? {
         val event = tasks.openEventRun(marker.conversationId)
         val task = tasks.get(taskId)
         if (task?.lastConversationId == marker.conversationId) {
             // The run's end was recorded on the task, and the process died before it reached the event: the event gets it.
             val ended = task.lastOutcome?.let { o -> TaskRunOutcome.entries.firstOrNull { it.name == o } } ?: TaskRunOutcome.STOPPED
             event?.let { tasks.recordEventRun(it.id, marker.conversationId, ended, task.lastSummary) }
-            return
+            return RunReport(ended, task.lastSummary.orEmpty(), task.lastNoNews, marker.conversationId)
         }
         event?.let { tasks.recordEventRun(it.id, marker.conversationId, TaskRunOutcome.STOPPED, INTERRUPTED_EVENT_SUMMARY) }
-        if (task == null) return
-        val summary = if (event != null) INTERRUPTED_EVENT_SUMMARY else INTERRUPTED_SUMMARY
-        tasks.recordRun(taskId, marker.conversationId, summary, TaskRunOutcome.STOPPED)
-        notify?.invoke(titleText(title, TaskRunOutcome.STOPPED), summary, marker.conversationId)
+        return task?.let {
+            val summary = if (event != null) INTERRUPTED_EVENT_SUMMARY else INTERRUPTED_SUMMARY
+            tasks.recordRun(taskId, marker.conversationId, summary, TaskRunOutcome.STOPPED)
+            notify?.invoke(titleText(title, TaskRunOutcome.STOPPED), summary, marker.conversationId)
+            RunReport(TaskRunOutcome.STOPPED, summary, noNews = false, conversationId = marker.conversationId)
+        }
     }
 
     /** [text] with the run's task receipt as one more line ("Done · 42s · ≈$0.01"), when there is one. */

@@ -128,8 +128,9 @@ class AutomationBridge @Inject constructor(
      * row, which a quiet run after an unread result leaves as the older run wrote it (#673).
      */
     private suspend fun taskResult(taskId: String, end: RunNowState, since: Long, requestId: String?): AutomationResult {
-        // Skipped, another run of the task was going: the row is that run's, not this request's.
-        if (end.status == RunNowStatus.SKIPPED) return AutomationResult(AutomationContract.Status.FAILED, error = SKIPPED_TASK, requestId = requestId)
+        // Skipped, another run of the task was going: the row is that run's, not this request's. (A retry of this same
+        // work comes with what its run recorded, and isn't SKIPPED: see workerOutput.)
+        if (end.status == RunNowStatus.SKIPPED && end.report == null) return AutomationResult(AutomationContract.Status.FAILED, error = SKIPPED_TASK, requestId = requestId)
         // No report: the worker was cancelled (the task turned off or deleted), whose output WorkManager doesn't keep. A run
         // that had started recorded its stop on the row (as stopped, which the quiet-run guard never holds back), so a row
         // written since the request is this run's; an older one is another run's and isn't reported.

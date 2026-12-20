@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -489,7 +488,7 @@ class TasksViewModel @Inject constructor(
      * with the run's chat to open.
      */
     fun runNow(id: String) {
-        try {
+        val request = try {
             repository.runNow(id)
         } catch (e: Exception) {
             events.trySend(TaskEvent.Failed(UiText.Res(R.string.tasks_failure_start)))
@@ -500,8 +499,9 @@ class TasksViewModel @Inject constructor(
         val since = clock()
         viewModelScope.launch {
             try {
-                // An older run's finished work may show first, until WorkManager has the new one.
-                val end = repository.runNowState(id).dropWhile { it?.status?.active != true }.first { it != null && !it.status.active }!!
+                // This request's own work (or the run already going that KEEP left in its place), never the run before,
+                // which WorkManager may still list until the new one is enqueued.
+                val end = repository.awaitRunNow(request)
                 val task = repository.tasks.first().firstOrNull { it.id == id } ?: return@launch
                 events.send(TaskEvent.RunFinished(task.title, end.status, runChat(end, task, since)))
             } finally {
