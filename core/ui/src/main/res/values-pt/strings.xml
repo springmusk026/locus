@@ -11,6 +11,7 @@
     </plurals>
     <string name="ui_approval_arguments_show_all">Mostrar tudo</string>
     <string name="ui_approval_arguments_title">Argumentos completos</string>
+    <string name="ui_approval_arguments_copied">Copiado</string>
     <string name="ui_approval_allow">Permitir</string>
     <string name="ui_approval_deny">Negar</string>
     <string name="ui_approval_deny_reason">Negar com um motivo</string>
