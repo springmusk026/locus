@@ -76,6 +76,31 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `a helper draft made after reading outside content shows its sources for review, and approving drops them`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            g.home.draftAgent(
+                dev.locus.core.agent.home.AgentHome.AgentDefinition(
+                    "deal-finder", "Finds deals", listOf("web_search"), maxSteps = 5, body = "Find deals.", taintSources = listOf("web_read", "email_read"),
+                ),
+            )
+            val vm = host.add(LibraryViewModel(g.library))
+            vm.uiState.launchIn(backgroundScope)
+            val ready = vm.uiState.first { (it as? LibraryUiState.Ready)?.library?.agents?.isNotEmpty() == true } as LibraryUiState.Ready
+            val draft = ready.library.agents.single()
+            assertTrue(draft.draft)
+            assertEquals(listOf("email_read", "web_read"), draft.taintSources)
+
+            vm.approveAgent("deal-finder").join()
+            val approved = vm.uiState.first { (it as? LibraryUiState.Ready)?.library?.agents?.singleOrNull()?.draft == false } as LibraryUiState.Ready
+            assertEquals(emptyList(), approved.library.agents.single().taintSources)
+            assertNull(vm.error.value)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
     fun `a failed action is reported with a retry instead of crashing`() = runTest {
         try {
             val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
