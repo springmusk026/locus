@@ -103,6 +103,57 @@ class WakeLockBudgetTest {
     }
 
     @Test
+    fun `a clock that was days ahead and is put back doesn't keep the budget spent (#710)`() {
+        val budget = budget()
+        now += 2 * 24 * hour
+        budget.record(90 * minute)
+        assertEquals(0, budget.remainingMs())
+        // Network time puts the clock back: the stretches it recorded now all lie in the future.
+        now -= 2 * 24 * hour
+        assertEquals(WakeLockBudget.DAILY_BUDGET_MS, budget.remainingMs())
+        budget.refresh()
+        assertEquals(0, budget.used.value)
+        // The ledger kept in preferences was cleaned too, so the time doesn't come back with a new process.
+        assertEquals("", store.text)
+        assertEquals(WakeLockBudget.DAILY_BUDGET_MS, budget().remainingMs())
+    }
+
+    @Test
+    fun `a ledger saved while the clock was ahead is cleaned when it is loaded`() {
+        store.text = "${now + 2 * 24 * hour}:${90 * minute}"
+        val budget = budget()
+        assertEquals(0, budget.used.value)
+        assertEquals(WakeLockBudget.DAILY_BUDGET_MS, budget.remainingMs())
+        assertEquals("", store.text)
+    }
+
+    @Test
+    fun `a clock put back a few minutes counts the stretch only up to now, and once`() {
+        val budget = budget()
+        budget.record(30 * minute)
+        now -= 5 * minute
+        // The last 5 minutes of the stretch are in the future now: they don't count.
+        assertEquals(WakeLockBudget.DAILY_BUDGET_MS - 25 * minute, budget.remainingMs())
+        assertEquals("${now}:${25 * minute}", store.text)
+        // Time goes on and a new stretch joins the trimmed one, without the old end coming back.
+        now += 10 * minute
+        budget.record(10 * minute)
+        assertEquals(35 * minute, budget.usedMs(now))
+        assertEquals(1, store.text.split(';').size)
+    }
+
+    @Test
+    fun `a new record after the clock went back drops the stretches that lie in the future`() {
+        val budget = budget()
+        now += 2 * 24 * hour
+        budget.record(80 * minute)
+        now -= 2 * 24 * hour
+        budget.record(10 * minute)
+        assertEquals("${now}:${10 * minute}", store.text)
+        assertEquals(10 * minute, budget.used.value)
+    }
+
+    @Test
     fun `nothing or less is not recorded, and a damaged ledger reads as empty`() {
         val budget = budget()
         budget.record(0, now)
