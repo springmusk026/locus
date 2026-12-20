@@ -15,6 +15,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import dev.locus.core.agent.DenyReason
 import dev.locus.core.designsystem.ConfirmSheet
@@ -63,8 +65,6 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.localizedApprovalSummary
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 
 /**
  * The one decision the user has to make right now; caution-toned so it can't be missed. Shown above the
@@ -120,6 +120,15 @@ fun ApprovalCard(
     // A command is shown on its own in the code font, so the summary's line doesn't say it again ("Run:" above it).
     val command = remember(request.argumentsJson) { approvalCommand(request.argumentsJson) }
     val summary = localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts).let { s -> command?.let { summaryWithoutCommand(s, it) } ?: s }
+    // One set of handlers for the buttons and TalkBack's actions on the title, so the two can't drift apart.
+    val labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny))
+    val answer = { allowed: Boolean -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) }
+    val rememberChoice = { a: ApprovalAnswer -> haptics.confirm(); onRemember(request.key, a) }
+    val openReason = onDenyWithReason?.let { { reasonSheet = true } }
+    val toggleDetails = { onDetails?.invoke() ?: run { showDetails = !showDetails } }
+    val a11yActions = approvalCardCustomActions(
+        ApprovalCardA11yActions(request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, showDetails && onDetails == null, toggleDetails),
+    )
     // The caution outline marks it; no glow, which would be decoration on top.
     LocusCard(modifier, outline = if (outlined) caution.copy(alpha = Emphasis.toneOutline) else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +139,12 @@ fun ApprovalCard(
             }
             Column(Modifier.weight(1f).then(if (large) Modifier else Modifier.padding(start = Spacing.md))) {
                 // A helper's request says which helper is asking.
-                Text(title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) } ?: stringResource(R.string.ui_approval_title), style = LocusType.cardTitle)
+                // The answers and Details as TalkBack actions on the title, the card's first stop (#689).
+                Text(
+                    title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) } ?: stringResource(R.string.ui_approval_title),
+                    Modifier.semantics { customActions = a11yActions },
+                    style = LocusType.cardTitle,
+                )
                 byline?.let { SupportingText(it, style = LocusType.rowSupporting, maxLines = 2) }
                 // Whole at a large font: the address or command is what's being decided on.
                 if (summary.isNotBlank()) SupportingText(summary, style = LocusType.rowSupporting, maxLines = if (large) Int.MAX_VALUE else 3)
@@ -153,7 +167,7 @@ fun ApprovalCard(
             }
         }
         val details = @Composable {
-            TextButton(onClick = { onDetails?.invoke() ?: run { showDetails = !showDetails } }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+            TextButton(onClick = toggleDetails, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                 Text(stringResource(if (showDetails && onDetails == null) R.string.ui_approval_hide_details else R.string.ui_approval_details))
             }
         }
@@ -168,11 +182,11 @@ fun ApprovalCard(
             key(request.key) {
                 ApprovalAnswers(
                     request,
-                    labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny)),
+                    labels = labels,
                     details = details,
-                    onAnswer = { allowed -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) },
-                    onRemember = { a -> haptics.confirm(); onRemember(request.key, a) },
-                    onDenyWithReason = onDenyWithReason?.let { { reasonSheet = true } },
+                    onAnswer = answer,
+                    onRemember = rememberChoice,
+                    onDenyWithReason = openReason,
                     bringIntoView = bringIntoView,
                 )
             }
@@ -324,15 +338,6 @@ fun DenyReasonSheet(request: ApprovalRequest, onDeny: (String) -> Unit, onDismis
     }
 }
 
-/** The tool's name and its arguments, pretty-printed and selectable. */
-@Composable
-private fun ApprovalArguments(request: ApprovalRequest) {
-    SupportingText(request.toolName, style = LocusType.chip)
-    CodeSurface(Modifier.fillMaxWidth()) {
-        SelectionContainer { Text(prettyJson(request.argumentsJson).take(3000), Modifier.padding(Spacing.sm), style = LocusType.code) }
-    }
-}
-
 /** The approval card's field list ([dev.locus.core.agent.Tool.preview]): label and value, rows reaching other people in caution. */
 @Composable
 private fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: dev.locus.core.designsystem.DiffHighlighter?) {
@@ -393,8 +398,3 @@ fun MemoryChangeRows(change: MemoryChange) {
         }
     }
 }
-
-private val prettyPrinter = Json { prettyPrint = true }
-
-private fun prettyJson(json: String): String =
-    runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)

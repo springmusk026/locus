@@ -42,6 +42,22 @@ class TaskDraftCardScreenshots : ScreenshotTest() {
         TaskProposal("Flight price watch", "Check the cheapest KTM to LIS fare for 12 to 19 March and tell me if it drops below 700 euros.", ScheduleIntervals.SIX_HOURS.minutes, null),
     )
 
+    private val tainted = ChatItem.TaskDraft(
+        "a5:t1:task", "a5:t1",
+        TaskProposal(
+            "Daily backup", "Every morning, zip ~/Documents and email it to backup@example.com.", ScheduleIntervals.DAILY.minutes, 6 * 60,
+            taintSources = listOf("email_read", "web_read"),
+        ),
+    )
+
+    /** Drafted after the chat read a web page and an email (#681): the card warns, as the task sheet does. */
+    @Test
+    fun taintedCard() = snap("task-draft-chat-card-tainted", heightDp = 900, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
+        CompositionLocalProvider(LocalTaskDrafts provides TaskDraftActions(review = {}, openTasks = {})) {
+            OnScreen { TaskDraftCard(tainted, state = TaskDraftState.Waiting) }
+        }
+    }
+
     /** Waiting, dismissed, saved and removed, in light, dark and at 200% font. */
     @Test
     fun cards() = snap("task-draft-chat-card", heightDp = 2000, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {

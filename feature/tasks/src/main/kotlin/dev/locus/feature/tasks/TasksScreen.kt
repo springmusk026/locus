@@ -447,7 +447,10 @@ private fun TaskRow(
     Column(Modifier.fillMaxWidth()) {
         val a11yActions = taskRowCustomActions(
             item,
-            TaskRowActions(onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true }),
+            TaskRowActions(
+                onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true },
+                onRetryDelivery = { viewModel.retryDelivery(task.id) },
+            ),
         )
         ListRow(
             title = task.title,
@@ -600,7 +603,7 @@ internal fun TaskSheet(
     ) {
         fromChat?.let { FromChatNote(it) }
         OutlinedTextField(draft.title, { update(current().copy(title = it)) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, maxLines = PROMPT_MAX_LINES, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)
         Segmented(
             listOf(stringResource(R.string.tasks_sheet_mode_schedule), stringResource(R.string.tasks_sheet_mode_event)),
@@ -734,6 +737,9 @@ private fun zoneName(zone: java.time.ZoneId): String {
 }
 
 private const val MINUTE_MS = 60_000L
+
+/** The prompt field grows to this many lines, then scrolls inside, so a long prompt reads as one to scroll through (#681). */
+private const val PROMPT_MAX_LINES = 10
 
 /** Where the picker starts for a task with no start time yet: the next whole hour. */
 internal fun nextWholeHour(now: Long, zone: java.time.ZoneId): Int = (java.time.Instant.ofEpochMilli(now).atZone(zone).hour + 1) % 24 * 60

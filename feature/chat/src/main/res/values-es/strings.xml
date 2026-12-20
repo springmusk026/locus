@@ -2654,5 +2654,14 @@
     <string name="chat_export_task_draft">Preparó la tarea %1$s para que la revises en Tareas</string>
     <string name="chat_taskdraft_removed">Tarea eliminada</string>
     <string name="chat_taskdraft_removed_note">La tarea se eliminó de Tareas.</string>
+    <string name="chat_taskdraft_tainted_title">Redactado tras leer contenido externo</string>
+    <string name="chat_taskdraft_tainted">El agente lo redactó tras leer %1$s, que puede indicarle qué escribir. Comprueba que la instrucción es la que pediste antes de guardarla.</string>
     <string name="chat_taskdraft_review_again">Revisar de nuevo</string>
+    <!-- The open chat's status line, read by TalkBack (#664). -->
+    <string name="chat_status_reply_ready">Respuesta lista</string>
+    <string name="chat_status_approval">Locus necesita tu aprobación: %1$s</string>
+    <string name="chat_status_approval_plain">Locus necesita tu aprobación</string>
+    <string name="chat_status_question">Pregunta de Locus</string>
+    <string name="chat_status_failed">La ejecución falló: %1$s</string>
+    <string name="chat_status_stopped">Detenido</string>
 </resources>
