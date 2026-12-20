@@ -261,7 +261,7 @@ repeats them; a fix's Try again repeats one. Nothing is recorded, shared or give
 | Free storage | `StatFs` on the files directory, with Linux health's thresholds | 2 GB or more | Under 2 GB | Under 500 MB | Free space (the Storage screen) |
 | Notifications | `areNotificationsEnabled`, and `POST_NOTIFICATIONS` on Android 13+ | On | Off: approvals and questions wait unseen while Locus isn't on screen | | Turn on: `ACTION_APP_NOTIFICATION_SETTINGS`, falling back to the app's details page |
 | Linux | When installed: `LinuxProbe.report()` (host-side reads, a disk walk without following links, one `echo` through proot) and `LinuxHealth.checks`, the same as the Linux health screen, summed up as its worst level and headline | All of its checks pass | Its worst is a warning | Its worst is a problem, or the probe couldn't run | Open Linux (its screen has a fix per check). Skipped when Linux isn't installed |
-| Each cloud provider (opt-in) | `ProviderAccess.missing`, then `ProviderAccess.listModels` (20 s limit) | Lists its models | It answered but has no model list (404, 405): chats may still work | No key or sign-in (nothing is sent), the key refused (401, 403), or no answer | Open Models; Try again |
+| Each cloud provider (opt-in) | `ProviderAccess.missing`, then `ProviderAccess.listModels` (20 s limit); for Claude on Bedrock or Vertex, Test connection's request (`ProviderAccess.testConnection`, its 30 s limit) | Lists its models; on Bedrock or Vertex, the model answered | It answered but has no model list (404, 405): chats may still work | No key or sign-in (nothing is sent), the key refused (401, 403), or no answer | Open Models; Try again |
 
 **Battery optimisation isn't checked.** Locus doesn't rely on an exemption: a user's task runs in a
 `specialUse` foreground service started while Locus is on screen, and scheduled runs are regular
@@ -270,7 +270,8 @@ check that nags about a setting nothing needs would be noise.
 
 **The provider check is opt-in** (a switch, off each time the page opens) because it reaches the
 network. It sends exactly what Settings → Models' model list sends: one request to the provider's own
-base URL, through that provider's own HTTP client (its proxy, CAs and headers), with its own key or
+base URL (for Claude on Bedrock or Vertex, whose model list is built in and so says nothing about the
+credential, what Test connection sends: one small request to the model, capped at 1,024 output tokens; #696), through that provider's own HTTP client (its proxy, CAs and headers), with its own key or
 ChatGPT sign-in. A provider whose address was changed outside Locus, or that has no key, is reported
 without sending anything. Error text is scrubbed with the vault's values and the credential patterns
 (`SecretScrubber`) before it's shown, so a key echoed in a URL or body never reaches the screen. No

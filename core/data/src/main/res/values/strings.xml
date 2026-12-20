@@ -137,6 +137,7 @@
         <item quantity="one">Reachable with its key: %1$d model listed.</item>
         <item quantity="other">Reachable with its key: %1$d models listed.</item>
     </plurals>
+    <string name="data_selftest_provider_answered">Reachable with its key: the model answered a test request.</string>
     <string name="data_selftest_provider_refused">The key was refused (HTTP %1$d).</string>
     <string name="data_selftest_provider_refused_message">The key was refused (HTTP %1$d). %2$s</string>
     <string name="data_selftest_provider_no_list">It answered but doesn\'t list models (HTTP %1$d); chats may still work.</string>

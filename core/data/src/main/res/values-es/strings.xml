@@ -141,6 +141,7 @@
         <item quantity="many">Accesible con su clave: %1$d modelos en la lista.</item>
         <item quantity="other">Accesible con su clave: %1$d modelos en la lista.</item>
     </plurals>
+    <string name="data_selftest_provider_answered">Accesible con su clave: el modelo respondió a una solicitud de prueba.</string>
     <string name="data_selftest_provider_refused">Se rechazó la clave (HTTP %1$d).</string>
     <string name="data_selftest_provider_refused_message">Se rechazó la clave (HTTP %1$d). %2$s</string>
     <string name="data_selftest_provider_no_list">Respondió, pero no lista modelos (HTTP %1$d); puede que los chats funcionen igual.</string>

@@ -179,16 +179,14 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
-     * The window [providerId]'s [model] (null: its default) gives a new chat's prompt. An on-device model's own
-     * context ([ChatWindowRule]), not the provider's saved one, which is its default model's (#586).
+     * The window [providerId]'s [model] (null: its default) gives a new chat's prompt ([ChatWindowRule]): an on-device
+     * model's own context, not the provider's saved one, which is its default model's (#586); on Bedrock, Vertex and
+     * Azure OpenAI the model's platform window, as the meter and compaction use. Else the provider's saved window.
      */
     private suspend fun promptWindow(providerId: String?, model: String?): Int? {
         val p = settings.current().provider(providerId) ?: return null
-        return if (p.format != ApiFormat.ON_DEVICE) {
-            p.contextWindow
-        } else {
-            windowRule.contextWindow(providerId, model) ?: p.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
-        }
+        val window = windowRule.contextWindow(providerId, model) ?: p.contextWindow
+        return if (p.format != ApiFormat.ON_DEVICE) window else window ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
     }
 
     /** [model]: the model the chat starts on when the caller already knows it (a chat moved or switched before its first message). */

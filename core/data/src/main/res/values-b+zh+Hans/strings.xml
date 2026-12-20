@@ -119,6 +119,7 @@
     <plurals name="data_selftest_provider_listed">
         <item quantity="other">使用其密钥可以连接：列出了 %1$d 个模型。</item>
     </plurals>
+    <string name="data_selftest_provider_answered">使用其密钥可以连接：模型回应了一次测试请求。</string>
     <string name="data_selftest_provider_refused">密钥被拒绝（HTTP %1$d）。</string>
     <string name="data_selftest_provider_refused_message">密钥被拒绝（HTTP %1$d）。%2$s</string>
     <string name="data_selftest_provider_no_list">它有响应，但不列出模型（HTTP %1$d）；对话可能仍然可用。</string>
