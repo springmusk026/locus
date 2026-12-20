@@ -82,6 +82,7 @@
     <string name="chat_run_refused_detail">El modelo rechazó esta solicitud (%1$s).</string>
     <string name="chat_run_budget_go_on">Envía un mensaje para seguir.</string>
     <string name="chat_run_branch_unfinished">Esta rama se detuvo antes de que el agente terminara. ¿Continuar donde se quedó?</string>
+    <string name="chat_run_wake_budget_spent">Locus usó el tiempo de hoy con la pantalla apagada. Esta ejecución sigue, pero puede ir más lenta mientras la pantalla esté apagada.</string>
     <string name="chat_run_closed_mid_task">Esta tarea se detuvo al cerrarse Locus. ¿Continuar donde se quedó?</string>
     <string name="chat_run_background_helper">Un ayudante terminó mientras Locus estaba en segundo plano. ¿Continuar con su informe?</string>
     <string name="chat_run_background_queued">Locus no pudo enviar tu mensaje en cola mientras estaba en segundo plano. ¿Continuar?</string>

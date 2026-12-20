@@ -241,6 +241,7 @@
         <item quantity="other">e mais %1$d</item>
     </plurals>
     <string name="data_integrity_rules">As regras de projeto foram alteradas fora do Locus. Todas as regras ficam suspensas até você conferi-las em Regras do projeto e retomá-las.</string>
+    <string name="data_notif_wake_budget_spent">Tempo com a tela desligada esgotado hoje</string>
     <string name="data_notif_channel_status">Atividade do agente</string>
     <string name="data_notif_channel_approvals">Pedidos de aprovação</string>
     <string name="data_notif_channel_approvals_description">Pergunta antes de o agente alterar arquivos, executar comandos ou contatar outros serviços.</string>

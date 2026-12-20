@@ -82,6 +82,7 @@
     <string name="chat_run_refused_detail">模型拒绝了此请求（%1$s）。</string>
     <string name="chat_run_budget_go_on">发送消息即可继续。</string>
     <string name="chat_run_branch_unfinished">此分支在智能体完成前停止了。要从中断处继续吗？</string>
+    <string name="chat_run_wake_budget_spent">Locus 已用完今天的息屏运行时间。此次运行会继续，但息屏期间可能变慢。</string>
     <string name="chat_run_closed_mid_task">此任务在 Locus 关闭时停止了。要从中断处继续吗？</string>
     <string name="chat_run_background_helper">Locus 在后台时有一个助手完成了任务。要根据它的报告继续吗？</string>
     <string name="chat_run_background_queued">Locus 在后台时无法发送你排队的消息。要继续吗？</string>

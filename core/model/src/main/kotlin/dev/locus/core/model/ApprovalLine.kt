@@ -132,6 +132,8 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     // Taint (core/agent Taint): who the run read, then why this call needs a person.
     REASON_SOURCES_MORE("%1\$s and %2\$d more"),
     REASON_TAINT_KEEPS("Tainted run: it has read outside content (from %1\$s), which could be steering it. This would keep something for later chats."),
+    // task_draft (#687): the draft stores nothing, but once saved its prompt runs on its own, again and again.
+    REASON_TAINT_SCHEDULES("Tainted run: it has read outside content (from %1\$s), which could be steering it. This proposes a scheduled task: once you save it, its prompt runs again and again on its own."),
     REASON_TAINT_OPENS_CHOSEN("Tainted run: it has read outside content (from %1\$s), which could be steering it. This opens an address it chose."),
     REASON_TAINT_OPENS_HOST("Tainted run: it has read outside content (from %1\$s), which could be steering it. This opens %2\$s, which you haven't named; the address itself can carry data out."),
     REASON_TAINT_PAGE_HOST("Tainted run: it has read outside content (from %1\$s), which could be steering it. This acts on a page on %2\$s, which you haven't named."),

@@ -9,6 +9,7 @@
     </plurals>
     <string name="ui_approval_arguments_show_all">全部显示</string>
     <string name="ui_approval_arguments_title">完整参数</string>
+    <string name="ui_approval_arguments_copied">已复制</string>
     <string name="ui_approval_allow">允许</string>
     <string name="ui_approval_deny">拒绝</string>
     <string name="ui_approval_deny_reason">拒绝并说明原因</string>

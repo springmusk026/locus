@@ -207,6 +207,7 @@
         <item quantity="other">还有 %1$d 项</item>
     </plurals>
     <string name="data_integrity_rules">项目规则在 Locus 之外被更改。所有规则都已暂停，请在对应项目的“规则”中检查后再恢复。</string>
+    <string name="data_notif_wake_budget_spent">今天的息屏运行时间已用完</string>
     <string name="data_notif_channel_status">智能体活动</string>
     <string name="data_notif_channel_approvals">批准请求</string>
     <string name="data_notif_channel_approvals_description">在智能体更改文件、运行命令或联系其他服务之前询问你。</string>
