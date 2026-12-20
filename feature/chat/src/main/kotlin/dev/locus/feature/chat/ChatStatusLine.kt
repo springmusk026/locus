@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.localizedApprovalSummary
+import kotlinx.coroutines.delay
 
 /** The status line's words, and which event it is ([serial] counts them), so the same words twice are two events. */
 internal data class ChatStatusLine(val text: String, val serial: Int)
@@ -29,6 +31,7 @@ internal data class ChatStatusLine(val text: String, val serial: Int)
 internal class ChatStatusState {
     private val announcer = ChatStatusAnnouncer()
     private var fed: ChatRunMoment? = null
+    private var serial = 0
 
     var line by mutableStateOf<ChatStatusLine?>(null)
         private set
@@ -38,14 +41,22 @@ internal class ChatStatusState {
 
     /** Stop, heard first: the run's end then says Stopped. One instance, so what's given it doesn't change. */
     val stop: () -> Unit = {
-        announcer.userStopped()
+        userStopped()
         onStop()
+    }
+
+    /** A Stop that doesn't go through [stop] (the budget card's): the run's end says Stopped. */
+    fun userStopped() = announcer.userStopped()
+
+    /** Empties line [serial] once it has been read, unless a newer line has replaced it. */
+    fun clear(serial: Int) {
+        if (line?.serial == serial) line = null
     }
 
     fun feed(moment: ChatRunMoment, now: Long, words: (ChatStatus) -> String) {
         if (moment == fed) return
         fed = moment
-        announcer.next(moment, now)?.let { line = ChatStatusLine(words(it), (line?.serial ?: 0) + 1) }
+        announcer.next(moment, now)?.let { line = ChatStatusLine(words(it), ++serial) }
     }
 }
 
@@ -95,11 +106,18 @@ internal fun chatStatusText(resources: Resources, status: ChatStatus): String = 
 /**
  * The status line as TalkBack hears it, politely, wherever focus is: two tiny nodes that take turns holding the
  * line, so the same words again (a second reply) are new content on the other node and are read again. Nothing
- * shows; each node keeps a size, since a node without one leaves the accessibility tree.
+ * shows; each node keeps a size, since a node without one leaves the accessibility tree. A line is emptied
+ * [STATUS_CLEAR_MS] after it's set, so swiping through the screen doesn't stop on an invisible node with old news.
  */
 @Composable
 internal fun ChatStatusRegion(status: ChatStatusState, modifier: Modifier = Modifier) {
     val line = status.line
+    // Keyed on the line's serial: a newer line restarts the wait, and the older one's timer can't clear it.
+    LaunchedEffect(line?.serial) {
+        val shown = line?.serial ?: return@LaunchedEffect
+        delay(STATUS_CLEAR_MS)
+        status.clear(shown)
+    }
     Row(modifier) {
         repeat(2) { slot ->
             val text = line?.takeIf { it.serial % 2 == slot }?.text
@@ -112,5 +130,8 @@ internal fun ChatStatusRegion(status: ChatStatusState, modifier: Modifier = Modi
         }
     }
 }
+
+/** How long a status line stays on its node once set: time for TalkBack to read it politely. */
+internal const val STATUS_CLEAR_MS = 5_000L
 
 private val STATUS_NODE_SIZE = 1.dp // design-exception: an undrawn node, sized only so TalkBack keeps it

@@ -125,4 +125,47 @@ class ChatStatusAnnouncerTest {
         assertEquals('…', failed.reason.last())
         assertEquals(ChatStatus.Failed("Network down"), ChatStatusAnnouncer().also { it.next(running) }.next(idle.copy(error = "Network down\n\nDetails")))
     }
+
+    @Test
+    fun `an error set while running, then the run ending, says Run failed and never Reply ready`() {
+        val a = announcer()
+        a.next(running)
+        // An interim line ("Let me check…") is saved before the call fails: the transcript's last reply changed.
+        assertNull(a.next(running.copy(replyKey = "a2")))
+        assertEquals(ChatStatus.Failed("No connection"), a.next(running.copy(replyKey = "a2", error = "No connection")))
+        assertNull(a.next(idle.copy(replyKey = "a2", error = "No connection")), "the run ending a moment later")
+        assertNull(a.next(idle.copy(replyKey = "a2")), "the error dismissed")
+    }
+
+    @Test
+    fun `an error during the run that's gone by its end still rules out Reply ready`() {
+        val a = announcer()
+        a.next(running)
+        a.next(running.copy(error = "Provider busy"))
+        assertNull(a.next(running.copy(replyKey = "a2")))
+        assertNull(a.next(idle.copy(replyKey = "a2")))
+        // The next run starts clean.
+        a.next(running.copy(replyKey = "a2"))
+        assertEquals(ChatStatus.ReplyReady, a.next(idle.copy(replyKey = "a3")))
+    }
+
+    @Test
+    fun `Stop, then the saved interim reply arriving later, says Stopped only`() {
+        val a = announcer()
+        a.next(running)
+        a.userStopped()
+        assertEquals(ChatStatus.Stopped, a.next(idle))
+        assertNull(a.next(idle.copy(replyKey = "a2"), now = 300))
+    }
+
+    @Test
+    fun `a run that ends waiting on an approval, a question or a budget pause doesn't say Reply ready`() {
+        for (waiting in listOf(idle.copy(approvalKey = "c/t9", approvalSummary = "Run: ls"), idle.copy(questionKey = "c/q9"), idle.copy(budgetPaused = true))) {
+            val a = announcer()
+            a.next(running)
+            a.next(running.copy(replyKey = "a2", approvalKey = waiting.approvalKey, approvalSummary = waiting.approvalSummary, questionKey = waiting.questionKey, budgetPaused = waiting.budgetPaused))
+            assertNull(a.next(waiting.copy(replyKey = "a2")), "$waiting")
+            assertNull(a.next(idle.copy(replyKey = "a2")), "$waiting answered after the run ended")
+        }
+    }
 }

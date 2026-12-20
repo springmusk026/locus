@@ -38,6 +38,8 @@ internal sealed interface ChatStatus {
  * The first moment is where the chat opened, so it's not news; after it, only transitions are: a run ending with a
  * new reply (or stopped by the user), a new approval key or question, a budget pause starting, a new error. An
  * approval or question key is said once, even if it goes and comes back. One event per moment, the most pressing.
+ * A run that failed at any point, was stopped, or ended waiting on the user (an approval, a question, a budget pause)
+ * never says Reply ready: its last reply is an interim line ("Let me check…"), not the answer.
  */
 internal class ChatStatusAnnouncer {
     private var last: ChatRunMoment? = null
@@ -48,6 +50,9 @@ internal class ChatStatusAnnouncer {
     /** The reply the transcript ended with when the run started, and when the run ended (null: not waiting for one). */
     private var replyAtStart: String? = null
     private var endedAt: Long? = null
+
+    /** This run can't end in Reply ready: it failed, was stopped, or ended waiting on the user. */
+    private var noReply = false
 
     /** The user pressed Stop: the run's end says Stopped rather than Reply ready. Ignored when nothing runs. */
     fun userStopped() {
@@ -67,6 +72,7 @@ internal class ChatStatusAnnouncer {
         if (moment.running && !before.running) started(moment)
         val ended = before.running && !moment.running
         if (ended) endedAt = now
+        noteRun(before, moment, ended)
         return when {
             newApproval -> ChatStatus.NeedsApproval(moment.approvalSummary)
             newQuestion -> ChatStatus.Question
@@ -82,11 +88,22 @@ internal class ChatStatusAnnouncer {
         else -> replyReady(moment, now)
     }
 
+    /**
+     * What rules out Reply ready for this run: an error while it runs or as it ends (the runner sets the error a
+     * moment before it stops), Stop, or an approval, question or budget pause still open when it ends.
+     */
+    private fun noteRun(before: ChatRunMoment, moment: ChatRunMoment, ended: Boolean) {
+        if ((moment.running || ended) && moment.error != null) noReply = true
+        val waiting = before.waitsOnUser || moment.waitsOnUser
+        if (ended && (stopRequested || waiting)) noReply = true
+    }
+
     /** A run started (or the chat opened): the reply it may end with is the one after [moment]'s. */
     private fun started(moment: ChatRunMoment) {
         replyAtStart = moment.replyKey
         endedAt = null
         stopRequested = false
+        noReply = false
     }
 
     private fun stoppedOrFailed(error: String?): ChatStatus {
@@ -99,12 +116,15 @@ internal class ChatStatusAnnouncer {
     /** Reply ready once the run has ended and the transcript has a reply it didn't have when the run started. */
     private fun replyReady(moment: ChatRunMoment, now: Long): ChatStatus? {
         val ended = endedAt ?: return null
-        val expired = moment.running || now - ended > REPLY_WAIT_MS
+        val expired = noReply || moment.running || now - ended > REPLY_WAIT_MS
         val arrived = !expired && moment.replyKey != null && moment.replyKey != replyAtStart
         if (expired || arrived) endedAt = null
         return if (arrived) ChatStatus.ReplyReady else null
     }
 }
+
+/** An approval, a question or a budget pause is open: the run waits on the user. */
+private val ChatRunMoment.waitsOnUser: Boolean get() = approvalKey != null || questionKey != null || budgetPaused
 
 /** True the first time [key] comes; null is never news. */
 private fun HashSet<String>.firstTime(key: String?): Boolean = key != null && add(key)

@@ -773,7 +773,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions, moveDraft = moveDraft,
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -998,6 +998,8 @@ private data class DockActions(
     val agents: AgentPickerData? = null,
     val agentActions: ((draft: () -> String, clear: () -> Unit) -> AgentPickActions)? = null,
     val moveDraft: ((draft: () -> String) -> DraftMoveActions)? = null,
+    /** Tells the status line (#664) the user stopped the run some other way than [onStop]: the budget card's Stop. */
+    val onUserStopped: () -> Unit = {},
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1750,7 +1752,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         }
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
-        state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, dock.controls.answerBudget, bannerModifier) }
+        state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, budgetAnswer(dock), bannerModifier) }
         DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, bannerModifier)
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
@@ -2786,6 +2788,12 @@ private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, paused: Boo
         onClick = onClick,
         contentDescription = stringResource(R.string.chat_screen_budget_description, spoken),
     )
+}
+
+/** The budget card's answer; its Stop is heard by the status line first, so the run's end says Stopped (#664). */
+private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
+    if (!go) dock.onUserStopped()
+    dock.controls.answerBudget(go)
 }
 
 /** "Paused at the task budget": which limit, what's been used, with Stop and Continue under it. */
