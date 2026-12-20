@@ -87,7 +87,7 @@ fun LockScreen(
                 textAlign = TextAlign.Center,
             )
             Button(onClick = onUnlock, enabled = !busy, modifier = Modifier.padding(top = Spacing.xl)) {
-                if (busy) InlineSpinner() else Text(stringResource(R.string.ui_lock_unlock))
+                if (busy) InlineSpinner(contentDescription = stringResource(R.string.ui_lock_unlock)) else Text(stringResource(R.string.ui_lock_unlock))
             }
             lockMessage(outcome)?.let { message ->
                 Banner(stringResource(message), Tone.Caution, Modifier.padding(top = Spacing.xl).widthIn(max = Sizes.readable))

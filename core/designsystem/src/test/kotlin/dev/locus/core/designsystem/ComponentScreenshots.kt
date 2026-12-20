@@ -1,5 +1,7 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -52,7 +54,7 @@ class ComponentScreenshots : ScreenshotTest() {
         val title = "Last date"
         DateSheet(title, date = java.time.LocalDate.of(2027, 3, 31), onPick = {}, onDismiss = {}, earliest = java.time.LocalDate.of(2027, 3, 10))
     }
-    @Test fun feedback() = snap("feedback", heightDp = 260) { FeedbackPreview() }
+    @Test fun feedback() = snap("feedback", heightDp = 320) { FeedbackPreview() }
     @Test fun topBar() = snap("top-bar", heightDp = 120) { TopBarPreview() }
     @Test fun chatParts() = snap("chat-parts", heightDp = 240) { ChatPartsPreview() }
     @Test fun suggestionRow() = snap("suggestion-row", heightDp = 160) { SuggestionRowPreview() }
@@ -60,8 +62,8 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test fun arrangements() = snap("arrangements", heightDp = 480) { ArrangementsPreview() }
     @Test fun charts() = snap("charts", heightDp = 320) { ChartsPreview() }
     @Test fun composerParts() = snap("composer-parts", heightDp = 160) { ComposerPartsPreview() }
-    @Test fun searchField() = snap("search-field", heightDp = 960) { SearchFieldPreview() }
-    @Test fun browserToolbar() = snap("browser-toolbar", heightDp = 320) { BrowserToolbarPreview() }
+    @Test fun searchField() = snap("search-field", heightDp = 1200) { SearchFieldPreview() }
+    @Test fun browserToolbar() = snap("browser-toolbar", heightDp = 400) { BrowserToolbarPreview() }
     @Test fun shelf() = snap("shelf", heightDp = 360) { ShelfPreview() }
     @Test fun voiceOrb() = snap("voice-orb", heightDp = 260) { VoiceOrbPreview() }
     @Test fun codeSurface() = snap("code-surface", heightDp = 200) { CodeSurfacePreview() }
@@ -244,13 +246,14 @@ class ComponentScreenshots : ScreenshotTest() {
                 GroupDivider()
                 CheckRow("Trusted by every provider", checked = true, onCheckedChange = {}, enabled = false)
             }
-            androidx.compose.foundation.layout.Row(Modifier.checkChoice(false) {}) { RowCheckbox(false); RowRadio(true) }
+            // The bare controls, as a custom row lays them out; a real row says what it turns on (its text).
+            androidx.compose.foundation.layout.Row(Modifier.checkChoice(false) {}.semantics { contentDescription = "Bare controls" }) { RowCheckbox(false); RowRadio(true) }
         }
     }
 
     /** "Fix with …" beside a failure's Try again, with an agent ready, and for Linux itself, which goes to Locus (docs/design/fix-with-agent.md). */
     @Test
-    fun fixWithAgent() = snap("fix-with-agent", heightDp = 360) {
+    fun fixWithAgent() = snap("fix-with-agent", heightDp = 420) {
         val links = FixWithAgentLinks(kotlinx.coroutines.flow.MutableStateFlow("Codex"), locusFor = setOf(dev.locus.core.model.FixRequest.Kind.LINUX_SETUP), fix = {})
         val request = { dev.locus.core.model.FixRequest(dev.locus.core.model.FixRequest.Kind.SERVICE, "web: Crashed") }
         ProvideFixWithAgent(links) {

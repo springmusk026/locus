@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -158,7 +159,8 @@ fun AddressField(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { onGo(); focus.clearFocus() }),
-                modifier = Modifier.weight(1f).padding(horizontal = Spacing.sm, vertical = Spacing.sm)
+                // The 48dp touch row the pill reserves belongs to the field, not only its text line.
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().padding(horizontal = Spacing.sm, vertical = Spacing.sm)
                     .focusRequester(requester)
                     .onFocusChanged {
                         if (focused && !it.isFocused) onEditingChange(false)

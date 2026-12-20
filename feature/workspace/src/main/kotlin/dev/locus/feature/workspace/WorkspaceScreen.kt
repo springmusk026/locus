@@ -362,8 +362,11 @@ private fun TrashList(state: WorkspaceUiState, onRestore: (String) -> Unit, onPu
                 subtitleMaxLines = 2,
                 leading = { FileTypeIcon(entry.originalPath, isDirectory = false) },
                 trailing = {
-                    CompactIconButton(LocusIcons.Restore, contentDescription = stringResource(R.string.workspace_trash_restore, entry.originalPath.substringAfterLast('/')), onClick = { onRestore(entry.id) }, tint = MaterialTheme.colorScheme.primary)
-                    CompactIconButton(LocusIcons.Close, contentDescription = stringResource(R.string.workspace_trash_delete_permanently, entry.originalPath.substringAfterLast('/')), onClick = { purging = entry.id })
+                    // No gap between them: each keeps its whole 48dp target in the row's trailing share at 360dp.
+                    androidx.compose.foundation.layout.Row {
+                        CompactIconButton(LocusIcons.Restore, contentDescription = stringResource(R.string.workspace_trash_restore, entry.originalPath.substringAfterLast('/')), onClick = { onRestore(entry.id) }, tint = MaterialTheme.colorScheme.primary)
+                        CompactIconButton(LocusIcons.Close, contentDescription = stringResource(R.string.workspace_trash_delete_permanently, entry.originalPath.substringAfterLast('/')), onClick = { purging = entry.id })
+                    }
                 },
             )
         }

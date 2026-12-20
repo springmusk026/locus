@@ -2,6 +2,7 @@ package dev.locus.core.ui
 
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
@@ -218,8 +219,9 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
             val typeSpoken = stringResource(R.string.ui_workflow_type_spoken, p.name, typeName)
             val typeChoose = stringResource(R.string.ui_workflow_type_choose)
             Box(modifier) {
+                // Only drawn: the box over it is the one stop TalkBack reads (the type, and that a tap chooses).
                 OutlinedTextField(
-                    typeName, {}, Modifier.fillMaxWidth(),
+                    typeName, {}, Modifier.fillMaxWidth().clearAndSetSemantics {},
                     label = { Text(stringResource(R.string.ui_workflow_type)) }, singleLine = true, readOnly = true,
                     trailingIcon = { Icon(LocusIcons.Disclosure, contentDescription = null, Modifier.size(IconSize.small).rotate(90f)) },
                 )
