@@ -14,6 +14,7 @@ import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.datastore.DiagnosticsLog
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
+import dev.locus.core.ondevice.isMemoryLimiterExit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,11 +37,11 @@ data class ExitRecord(val timestamp: Long, val reason: Int, val description: Str
 
 /**
  * The exits worth showing that happened after [since]: ANRs, native crashes, and kills for memory or
- * resource use. Java crashes aren't repeated (CrashRecorder already wrote them, with the stack), nor
- * are exits the user or Locus asked for.
+ * resource use, Android 17's Memory Limiter included ([isMemoryLimiterExit]). Java crashes aren't
+ * repeated (CrashRecorder already wrote them, with the stack), nor are exits the user or Locus asked for.
  */
 internal fun exitsToRecord(all: List<ExitRecord>, since: Long): List<ExitRecord> =
-    all.filter { it.timestamp > since && it.reason in SHOWN_EXITS }.sortedBy { it.timestamp }
+    all.filter { it.timestamp > since && (it.reason in SHOWN_EXITS || isMemoryLimiterExit(it.reason, it.description)) }.sortedBy { it.timestamp }
 
 private val SHOWN_EXITS = setOf(
     ApplicationExitInfo.REASON_ANR,
@@ -50,12 +51,14 @@ private val SHOWN_EXITS = setOf(
     ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
 )
 
-internal fun exitTitle(reason: Int): String = when (reason) {
-    ApplicationExitInfo.REASON_ANR -> "Not responding (ANR)"
-    ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
-    ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by Android: low memory"
-    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Closed by Android: too much CPU or memory"
-    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Failed to start"
+/** An exit's title in Diagnostics; [description] is Android's, which names Android 17's Memory Limiter before API 37.2. */
+internal fun exitTitle(reason: Int, description: String? = null): String = when {
+    isMemoryLimiterExit(reason, description) -> "Closed by Android: over its memory limit"
+    reason == ApplicationExitInfo.REASON_ANR -> "Not responding (ANR)"
+    reason == ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
+    reason == ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by Android: low memory"
+    reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Closed by Android: too much CPU or memory"
+    reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Failed to start"
     else -> "Exited (reason $reason)"
 }
 
@@ -145,7 +148,7 @@ class DiagnosticsRepository @Inject constructor(
         val exits = runCatching { readExits() }.getOrElse { return }
         val since = log.readMark(EXIT_MARK) ?: 0
         for (exit in exitsToRecord(exits, since)) {
-            log.record(DiagnosticsLog.Kind.EXIT, exitTitle(exit.reason), CrashRecorder.scrub(exitText(exit)))
+            log.record(DiagnosticsLog.Kind.EXIT, exitTitle(exit.reason, exit.description), CrashRecorder.scrub(exitText(exit)))
         }
         exits.maxOfOrNull { it.timestamp }?.let { if (it > since) log.writeMark(EXIT_MARK, it) }
     }

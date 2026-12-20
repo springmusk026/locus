@@ -17,7 +17,10 @@ enum class ExitCause {
     /** A native crash (`REASON_CRASH_NATIVE`): the engine took the process down. */
     NATIVE_CRASH,
 
-    /** Android ended it for memory (`REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE`): not the backend's fault. */
+    /**
+     * Android ended it for memory (`REASON_LOW_MEMORY`, `REASON_EXCESSIVE_RESOURCE_USAGE`, or Android 17's Memory
+     * Limiter, [isMemoryLimiterExit]): not the backend's fault.
+     */
     MEMORY,
 
     /** Something that isn't the engine: the user, an update, a Java crash, the freezer. Nothing to do. */
