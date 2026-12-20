@@ -37,8 +37,14 @@
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />
 
+        <!-- configChanges: plugging in or unplugging a hardware keyboard (or a d-pad) doesn't recreate the activity;
+             Compose reads the new configuration, and no resources differ by keyboard or navigation
+             (docs/design/adaptive-ready-tier3.md, T-Keyboard_Input). Rotation, resizing and folding still recreate
+             it, and the screens' saved state covers that. No orientation or resizability limits: Android 17 ignores
+             them on large screens. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

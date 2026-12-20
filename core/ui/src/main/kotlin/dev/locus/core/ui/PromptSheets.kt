@@ -53,7 +53,8 @@ import dev.locus.core.model.WorkflowParam
 @Composable
 fun PromptEditorSheet(prompt: SavedPrompt?, error: String?, onSave: (SavedPrompt) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable(prompt?.id) { mutableStateOf(prompt?.name.orEmpty()) }
-    var body by remember(prompt?.id) { mutableStateOf(TextFieldValue(prompt?.text.orEmpty(), TextRange(prompt?.text.orEmpty().length))) }
+    // Kept through a rotation, a fold or a window resize, with the cursor, as the name is.
+    var body by rememberSaveable(prompt?.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(prompt?.text.orEmpty(), TextRange(prompt?.text.orEmpty().length))) }
     val template = remember(body.text) { PromptTemplate.parse(body.text) }
     val nameTooLong = name.trim().length > SavedPrompt.MAX_NAME
     val textTooLong = body.text.length > SavedPrompt.MAX_TEXT
