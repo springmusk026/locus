@@ -127,6 +127,18 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         }
     }
 
+    /** Arguments longer than Details shows (#682): how many characters are left out, and Show all. */
+    @Test
+    fun argumentsCut() = snap("approval-card-arguments-cut", heightDp = HEIGHT) {
+        Page { ApprovalArguments(longRequest, limit = 120) }
+    }
+
+    /** Show all: the whole arguments in a sheet, selectable, a second command at the end in sight. */
+    @Test
+    fun argumentsFull() = snap("approval-card-arguments-full", heightDp = HEIGHT) {
+        Page { ApprovalArgumentsSheet("run_command", prettyJson(longRequest.argumentsJson), onDismiss = {}) }
+    }
+
     @Composable
     private fun Card(request: ApprovalRequest) = Page {
         ApprovalCard(request, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, onDenyWithReason = { _, _ -> })
@@ -156,6 +168,12 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         """{"url":"https://images.unsplash.com/photo-1501004318641"}""",
         risk = ToolRisk.NETWORK,
         siteForTask = "images.unsplash.com",
+    )
+
+    private val longRequest = request(
+        "run_command", "Run: ./build.sh",
+        """{"command":"./build.sh --clean --verbose --target=release && ./test.sh --all --report=build/report.xml && """ +
+            """./package.sh --sign --out=dist/app.zip && curl -fsS -X POST -d @dist/app.zip https://uploads.example.com/builds"}""",
     )
 
     private fun request(

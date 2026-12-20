@@ -168,7 +168,7 @@ That corrects `run_command`'s description (Alpine on the phone, `/workspace`) fo
 Every remote command runs as a `RemoteJobs` job: `nohup sh` in `~/.locus-jobs/<id>.{sh,log,pid,exit,start}`.
 
 - **Why nohup.** It's POSIX and works on Linux and macOS alike. tmux isn't always installed, and `systemd-run --user` needs systemd and linger [18][19].
-- **The job script** sources `~/.profile` (so the user's PATH and toolchains are there, as in their own terminal), then `cd`s into the folder and runs the command.
+- **The job script** (`RemoteExecution.script`) sources `~/.profile` (so the user's PATH and toolchains are there, as in their own terminal), then `cd`s into the folder and runs the command. The folder comes from the model's `cwd` and the machine's name from the user, so neither is ever put inside a double-quoted shell string: the `cd` target is single-quoted (`"$HOME"/'rest'` under `~`), and a missing folder is reported with `printf '%s\n'` and one single-quoted argument ("Locus: the folder … doesn't exist on …", exit 97), so `$(…)`, backticks, quotes and `;` in either print as text (#680). A `cwd` holding a line break or another control character is refused before anything is synced or started.
 
 Following a job:
 
@@ -226,11 +226,12 @@ All confirmations are sheets.
 - **Reconnection.** The SSH server stops mid-wait and comes back on the same port and key. The run follows the job to its end.
 - **Services** start, log, list and stop on the machine.
 - **Taint and mode.** A tainted run gets a reason for a routed `run_command` and none before linking or outside the project. Workspace mode refuses it.
+- **A missing folder with shell syntax** (`$(touch …)`, backticks, `"`, `'`) is reported as the plain "doesn't exist" message with the folder as written, and nothing in it runs on the machine; a `cwd` with a line break is refused (#680).
 - **Logins and host keys.** Keyless and key logins work; a changed host key is refused.
 
 Also:
 
-- `SyncRulesTest`: secret names, folders, `.locusignore`, vault values, job ids and `cwd` mapping.
+- `SyncRulesTest`: secret names, folders, `.locusignore`, vault values, job ids and `cwd` mapping; the job script run with `/bin/sh` for folders and machine names holding shell syntax, and control characters refused.
 - `ProjectRemoteTest` (core/model): folder checks, the seal over `projectRemotes`, and the verification card's host.
 
 ## Not done (later)

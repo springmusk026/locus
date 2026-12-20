@@ -373,4 +373,6 @@
     <string name="tasks_sheet_from_message">来自你在聊天中的消息。选择运行频率和时间，然后点按“创建”。</string>
     <string name="tasks_sheet_from_agent_title">由智能体在聊天中起草</string>
     <string name="tasks_sheet_from_agent">创建前请先读一遍要做的事：每次运行都会照原文执行。点按“创建”之前不会保存任何内容。</string>
+    <string name="tasks_sheet_tainted_title">读取外部内容后起草</string>
+    <string name="tasks_sheet_tainted">智能体是在读取 %1$s 之后起草的，而该内容可能会指示它写什么。请确认指令正是你要求的：每次运行都会照此执行。</string>
 </resources>

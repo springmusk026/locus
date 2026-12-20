@@ -168,6 +168,8 @@ class RemoteExecution @Inject constructor(
     override suspend fun run(target: RemoteTarget, command: String, cwd: String, timeoutMs: Long, saveFullOutputTo: File?): RemoteRun = withContext(Dispatchers.IO) {
         val ctx = currentCoroutineContext()[ToolCallContext]
         val id = jobId(target, "rc", hash("$cwd\n$command").take(10))
+        // Built before anything is synced or started, so a refused folder changes nothing.
+        val script = script(target.folder, target.alias, cwd, command)
         val started = System.nanoTime()
         val deadline = System.currentTimeMillis() + timeoutMs
         val log = LogSink(File(tmpRoot.apply { mkdirs() }, "$id.log"))
@@ -179,7 +181,7 @@ class RemoteExecution @Inject constructor(
                     val up = lock(target.projectId) { syncUp(fs, target) }
                     val before = probe(client, host, id)
                     if (before.running || (before.done && !before.seen)) return@withClient up to before
-                    val reply = ssh.execOn(client, host, RemoteJobs.start(id, script(target, cwd, command)), 30_000)
+                    val reply = ssh.execOn(client, host, RemoteJobs.start(id, script), 30_000)
                     if (!reply.startsWith("Exit code 0.")) throw ToolException("Couldn't start the command on ${host.alias}: ${reply.substringAfter('\n')}")
                     up to null
                 }
@@ -234,12 +236,13 @@ class RemoteExecution @Inject constructor(
 
     override suspend fun startService(target: RemoteTarget, name: String, command: String, cwd: String): RemoteText = withContext(Dispatchers.IO) {
         val id = serviceId(target, name)
+        val script = script(target.folder, target.alias, cwd, command)
         val (up, probe) = busy(target.projectId, RemoteActivity.SYNCING) {
             ssh.withClient(target.hostId) { client, host ->
                 val up = lock(target.projectId) { syncUp(sftp(client, host), target) }
                 // Starting a service with an existing name restarts it, as on the phone.
                 if (probe(client, host, id).running) ssh.execOn(client, host, RemoteJobs.stop(id), 30_000)
-                val reply = ssh.execOn(client, host, RemoteJobs.start(id, script(target, cwd, command)), 30_000)
+                val reply = ssh.execOn(client, host, RemoteJobs.start(id, script), 30_000)
                 if (!reply.startsWith("Exit code 0.")) throw ToolException("Couldn't start “$name” on ${host.alias}: ${reply.substringAfter('\n')}")
                 delay(SERVICE_SETTLE_MS)
                 up to probe(client, host, id)
@@ -391,19 +394,6 @@ class RemoteExecution @Inject constructor(
     /** The job behind a service name, or a run_command job id the agent was given. */
     private fun resolveJob(target: RemoteTarget, name: String): String =
         if (name.startsWith(projectPrefix(target) + "-") && RemoteJobs.isValidId(name)) name else serviceId(target, name)
-
-    /**
-     * The script a job runs: the login profile (so the user's PATH and tools are there, as in their own
-     * terminal), then the command in its folder.
-     */
-    private fun script(target: RemoteTarget, cwd: String, command: String): String {
-        val dir = remoteCwd(target.folder, cwd)
-        // A folder under ~ is given as "$HOME"/'rest', since a quoted ~ isn't expanded.
-        val cdTo = if (dir == "~" || dir.startsWith("~/")) "\"\$HOME\"" + dir.removePrefix("~").let { if (it.isEmpty()) "" else RemoteJobs.quote(it) } else RemoteJobs.quote(dir)
-        return "[ -f \"\$HOME/.profile\" ] && . \"\$HOME/.profile\" </dev/null >/dev/null 2>&1\n" +
-            "cd $cdTo || { echo \"Locus: the folder $dir doesn't exist on ${target.alias}.\"; exit 97; }\n" +
-            command
-    }
 
     private fun logPath(home: String, id: String) = home.trimEnd('/') + "/.locus-jobs/$id.log"
 
@@ -622,6 +612,24 @@ class RemoteExecution @Inject constructor(
                 c.startsWith("/") || c.startsWith("~") -> c
                 else -> "$folder/${c.trimEnd('/')}"
             }
+        }
+
+        /**
+         * The script a job runs: the login profile (so the user's PATH and tools are there, as in their own
+         * terminal), then the command in its folder. The folder comes from the model and the alias from the
+         * user, so both reach the shell only single-quoted (#680); a folder with control characters is refused.
+         */
+        internal fun script(folder: String, alias: String, cwd: String, command: String): String {
+            val dir = remoteCwd(folder, cwd)
+            if (dir.any { it.isISOControl() }) {
+                throw ToolException("The folder can't contain line breaks or other control characters on $alias. Give a plain folder path.")
+            }
+            // A folder under ~ is given as "$HOME"/'rest', since a quoted ~ isn't expanded.
+            val cdTo = if (dir == "~" || dir.startsWith("~/")) "\"\$HOME\"" + dir.removePrefix("~").let { if (it.isEmpty()) "" else RemoteJobs.quote(it) } else RemoteJobs.quote(dir)
+            val missing = RemoteJobs.quote("Locus: the folder $dir doesn't exist on ${alias.filterNot { it.isISOControl() }}.")
+            return "[ -f \"\$HOME/.profile\" ] && . \"\$HOME/.profile\" </dev/null >/dev/null 2>&1\n" +
+                "cd $cdTo || { printf '%s\\n' $missing; exit 97; }\n" +
+                command
         }
 
         /** The last [count] lines of [log] (those matching [filter]), as linux_service_log shows them. */
