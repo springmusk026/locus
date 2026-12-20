@@ -328,6 +328,9 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /** The full text of [item] shortened for storage, when its file is still on the phone: Share puts it back (#677). */
+    suspend fun fullTextOf(item: ExternalItem): java.io.File? = item.shortened?.let { external.fullText(chatId, it) }
+
     /** The workspace path of a file the agent names on the phone (`/workspace/…`), for Locus's viewer; null for anything else. */
     fun workspacePathOf(path: String): String? {
         val onPhone = session.value?.where is ExternalWhere.Phone
