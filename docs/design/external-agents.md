@@ -290,6 +290,8 @@ The transcript is one JSON value in one row, written again on each save, so it i
 
 In the chat, a shortened item says "Shortened to save space" under the user's bubble, the reply, the thought or the tool call's title, with **Share full text** (the share sheet, as a text file through the exports FileProvider) while its file is on the phone. Without it (deleted, or after a restore) it says "Shortened to save space. The full text isn't on this phone." and offers nothing. The note wraps at large text sizes; Share is a button for TalkBack.
 
+**Exports (#677).** The chat's own Share and All chats' export make their files from the same items (`fullExportItems`, `ExternalExport.kt`): each shortened item gets its full text back from its file, read off the main thread, so the file never holds the `[…]` cut. A message or reply is its file's text; a tool call exports only its title, so a cut title is found in the file (which starts with it) and an untouched title stays as it is. Where the file is gone, the shortened text stays and "(Shortened to save space. The full text was no longer on the phone.)" follows it. Share's sheet reads the files as it opens; its buttons wait until it has.
+
 ## Not in v1
 
 - ACP v2; `session/close`, `session/delete` and `session/fork` (Claude has them; deleting a Locus chat ends the agent but doesn't delete its session); ACP `logout` (sign out uses the vendor's command instead).

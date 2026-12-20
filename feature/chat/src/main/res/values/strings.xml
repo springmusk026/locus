@@ -1978,6 +1978,8 @@
     <string name="chat_export_undated">Exported from Locus</string>
     <string name="chat_export_speaker">%1$s:</string>
     <string name="chat_export_summarised">Earlier messages were summarised here to save space.</string>
+    <!-- After a coding agent's message in an export, when its full text was no longer on the phone. -->
+    <string name="chat_export_shortened">(Shortened to save space. The full text was no longer on the phone.)</string>
     <string name="chat_export_ran_anyway">You ran the blocked call anyway: %1$s</string>
     <string name="chat_export_approved">You approved it in Needs you: %1$s</string>
     <string name="chat_export_sent">Sent you %1$s</string>
@@ -2571,6 +2573,10 @@
         <item quantity="one">Kept %1$d chat that started working</item>
         <item quantity="other">Kept %1$d chats that started working</item>
     </plurals>
+    <plurals name="chat_select_delete_kept_in_use">
+        <item quantity="one">Kept %1$d chat you opened</item>
+        <item quantity="other">Kept %1$d chats you opened</item>
+    </plurals>
     <!-- The model a send warning suggests: %1$s its title, %2$s its provider. -->
     <string name="chat_sendwarning_model_at">%1$s (%2$s)</string>
 
@@ -2594,5 +2600,15 @@
     <string name="chat_export_task_draft">Drafted the task %1$s for review in Tasks</string>
     <string name="chat_taskdraft_removed">Task removed</string>
     <string name="chat_taskdraft_removed_note">The task was deleted from Tasks.</string>
+    <!-- On a task_draft card drafted after the chat read outside content; %1$s is what it read ("a web page and an email"). -->
+    <string name="chat_taskdraft_tainted_title">Drafted after reading outside content</string>
+    <string name="chat_taskdraft_tainted">The agent drafted this after reading %1$s, which can tell it what to write. Check the prompt is what you asked for before you save it.</string>
     <string name="chat_taskdraft_review_again">Review again</string>
+    <!-- The open chat's status line, read by TalkBack (#664). -->
+    <string name="chat_status_reply_ready">Reply ready</string>
+    <string name="chat_status_approval">Locus needs your approval: %1$s</string>
+    <string name="chat_status_approval_plain">Locus needs your approval</string>
+    <string name="chat_status_question">Question from Locus</string>
+    <string name="chat_status_failed">Run failed: %1$s</string>
+    <string name="chat_status_stopped">Stopped</string>
 </resources>

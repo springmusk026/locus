@@ -27,7 +27,8 @@ import kotlinx.serialization.json.putJsonObject
  * rebuilt from the call in the transcript ([TaskDrafts.call]).
  *
  * Only the user's own chat may propose one: a helper, a scheduled or triggered run and a Read-only chat are
- * refused, so a task can't create tasks. Discovery-only ([dev.locus.core.agent.ToolDiscovery.DISCOVERY_ONLY]),
+ * refused, so a task can't create tasks. A run that has read outside content asks first ([dev.locus.core.agent.Taint]),
+ * and the result records what it had read ([TaskDrafts.sourcesNote]) so the card and the sheet warn the user (#681). Discovery-only ([dev.locus.core.agent.ToolDiscovery.DISCOVERY_ONLY]),
  * so chats made before it keep their tool list and cached prefix.
  */
 class TaskDraftTool : Tool {
@@ -48,13 +49,17 @@ class TaskDraftTool : Tool {
     override fun describe(args: JsonObject) = "Draft task “${args.str("name").orEmpty().take(TaskDrafts.MAX_NAME).ifEmpty { "…" }}” for your review"
 
     override suspend fun execute(args: JsonObject): ToolResult {
-        refusal(currentCoroutineContext()[ToolCallContext])?.let { throw ToolException(it) }
+        val ctx = currentCoroutineContext()[ToolCallContext]
+        refusal(ctx)?.let { throw ToolException(it) }
         val draft = parse(args)
         val schedule = scheduleWords(draft)
+        // What the run had read from outside, as provider_draft records it: the card and the sheet warn (#681).
+        val sources = ctx?.taint?.sources.orEmpty().sorted()
         return ToolResult(
             "Nothing was created or scheduled. The user now sees a card for “${draft.name}” ($schedule) in this chat in the Locus app on their phone, with Review and Dismiss. " +
                 "Review opens the task sheet with your name, prompt and schedule filled in; they can change any of it, pick the time and how often, " +
-                "and save it themselves. Don't say the task is scheduled or set up: say it is waiting for their review on the card.",
+                "and save it themselves. Don't say the task is scheduled or set up: say it is waiting for their review on the card." +
+                if (sources.isEmpty()) "" else "\n" + TaskDrafts.sourcesNote(sources),
         )
     }
 

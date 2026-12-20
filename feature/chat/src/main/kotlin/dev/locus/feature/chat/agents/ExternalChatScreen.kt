@@ -108,7 +108,7 @@ fun ExternalChatRoute(
         waiting = rememberWaitingChats(chatId),
         onOpenWaiting = onOpenChat,
         onOpenProject = onOpenProject,
-        onSaveExport = viewModel::saveExport,
+        onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
         focusMessageId = focusMessageId,
     )
     AgentReplyReports(chatId) {

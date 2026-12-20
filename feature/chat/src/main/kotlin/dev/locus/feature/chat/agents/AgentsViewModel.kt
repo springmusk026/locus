@@ -64,6 +64,8 @@ class AgentsViewModel @Inject constructor(
     private val external: ExternalAgents,
     projects: ProjectRepository,
     private val settings: SettingsRepository,
+    /** Copies waiting in cache/exports for the app they were shared to (#683), cleared when a chat goes. */
+    private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
         combine(external.agents, external.statuses, external.quotas.states, ::Triple),
@@ -222,6 +224,9 @@ class AgentsViewModel @Inject constructor(
     }
 
     fun delete(chatId: String) {
-        viewModelScope.launch { external.delete(chatId) }
+        viewModelScope.launch {
+            external.delete(chatId)
+            shareCopies?.clear()
+        }
     }
 }

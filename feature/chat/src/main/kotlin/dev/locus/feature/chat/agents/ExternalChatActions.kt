@@ -86,6 +86,8 @@ internal class ExternalChrome(
     val onOpenWaiting: (String) -> Unit = {},
     val onOpenProject: ((String) -> Unit)? = null,
     val onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
+    /** The full text of an item shortened for storage, when its file is still on the phone, for Share (#677). */
+    val fullText: suspend (dev.locus.core.data.acp.ExternalItem) -> java.io.File? = { null },
     /** Open at this transcript item (a search result) rather than at the end. */
     val focusMessageId: String? = null,
     /** The menu's "Add to home screen", given the menu's close; null where it isn't offered. */

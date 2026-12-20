@@ -653,8 +653,8 @@ class SettingsScreenshots : ScreenshotTest() {
         privacyMap(dev.locus.core.model.AppSettings(), { false }, PrivacyExtras(), UpdateInfo(UpdateAvailability.Available, enabled = false, checkedAt = 0, installedVersion = "0.2.0"), now)
     }
 
-    @Test fun privacy() = snap("settings-privacy", heightDp = 3900) { PrivacySettings(privacyConfigured, onBack = {}) }
-    @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 2900) { PrivacySettings(privacyEmpty, onBack = {}) }
+    @Test fun privacy() = snap("settings-privacy", heightDp = 4100) { PrivacySettings(privacyConfigured, onBack = {}) }
+    @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 3100) { PrivacySettings(privacyEmpty, onBack = {}) }
     @Test fun privacyLoading() = snap("settings-privacy-loading", variants = listOf(dev.locus.core.screenshot.Variant.Light360)) { PrivacySettings(null, onBack = {}) }
 
     // ---- Lock Locus (docs/design/app-lock.md): off, on with Lock after, no screen lock, and suspended
