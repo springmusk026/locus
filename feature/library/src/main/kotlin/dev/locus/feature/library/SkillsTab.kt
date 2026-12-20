@@ -388,8 +388,9 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
     val review = status.review
     val clash = status.clash
     val diff = review.diff
-    var name by remember(original) { mutableStateOf(suggestName(original, viewModel)) }
-    var accepted by remember(original) { mutableStateOf(false) }
+    // Kept through a rotation, a fold or a window resize: the review is the view model's.
+    var name by rememberSaveable(original) { mutableStateOf(suggestName(original, viewModel)) }
+    var accepted by rememberSaveable(original) { mutableStateOf(false) }
     val problem = viewModel.renameProblem(name)
     LocusSheet(
         title = stringResource(if (clash == SkillClash.None) R.string.library_skills_review_title else R.string.library_skills_review_exists_title, status.bundle.declaredName ?: original),

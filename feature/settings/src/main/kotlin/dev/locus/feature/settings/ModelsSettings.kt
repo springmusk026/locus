@@ -405,8 +405,9 @@ private fun FallbackPicker(
     onAdd: (ModelRef) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var id by remember { mutableStateOf(providers.firstOrNull()?.id) }
-    var model by remember { mutableStateOf("") }
+    // Kept through a rotation, a fold or a window resize, as the open sheet is.
+    var id by rememberSaveable { mutableStateOf(providers.firstOrNull()?.id) }
+    var model by rememberSaveable { mutableStateOf("") }
     val provider = providers.firstOrNull { it.id == id }
     LocusSheet(
         title = stringResource(R.string.settings_models_backup_add),

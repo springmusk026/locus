@@ -1998,6 +1998,7 @@
     <string name="chat_voice_say_paused_transient">Paused while another app uses audio. Locus goes on when it\'s done.</string>
     <string name="chat_voice_say_paused_focus">Paused because another app is playing audio. Tap to go on.</string>
     <string name="chat_voice_say_paused_background">Paused while Locus was in the background. Tap to go on.</string>
+    <string name="chat_voice_say_paused_behind">Paused while another app is in front. Locus goes on when you\'re back.</string>
     <string name="chat_voice_say_did_not_start">Locus didn\'t start on that.</string>
     <string name="chat_voice_say_needs_screen">%1$s Check the chat, then tap to talk again.</string>
     <string name="chat_voice_say_recognizer_busy">Another app is using speech recognition. Tap to try again.</string>

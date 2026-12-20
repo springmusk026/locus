@@ -7,14 +7,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import dev.locus.core.designsystem.ChatSizes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 /**
  * Keeps a chat transcript pinned to its newest content, the way messaging apps do:
@@ -33,6 +41,10 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
 
     /** Something arrived below while the user was reading further up. */
     var hasUnseen by mutableStateOf(false)
+        private set
+
+    /** Counts mouse wheel and trackpad scrolls ([followsWheel]); each new one waits again for the scroll to settle. */
+    internal var wheelTicks by mutableIntStateOf(0)
         private set
 
     internal var userScrolling by mutableStateOf(false)
@@ -80,6 +92,11 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
         landed = true
     }
 
+    internal fun wheeled() {
+        userScrolling = true
+        wheelTicks++
+    }
+
     internal fun onUserScrollSettled() {
         following = nearBottom()
         if (following) hasUnseen = false
@@ -89,8 +106,55 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
         if (landed && !following) hasUnseen = true
     }
 
-    private companion object {
+    internal companion object {
         const val LARGE_SCROLL = 1_000_000f
+
+        /**
+         * Kept through a rotation, a fold or a window resize (and process death): whether it had landed, whether it
+         * follows, and whether something new is waiting below. Without it the recreated screen lands on the end
+         * again, and the reader loses their place; the list's own state keeps the position.
+         */
+        fun saver(list: LazyListState, nearPx: Float): Saver<TranscriptFollower, List<Boolean>> = Saver(
+            save = { listOf(it.landed, it.following, it.hasUnseen) },
+            restore = { (landed, following, unseen) ->
+                TranscriptFollower(list, nearPx).apply {
+                    this.landed = landed
+                    this.following = following
+                    hasUnseen = unseen
+                }
+            },
+        )
+    }
+}
+
+/** A wheel's scroll may run as one step that never shows as in progress: [follower] settles once it has stopped. */
+@Composable
+private fun SettleAfterWheel(follower: TranscriptFollower, list: LazyListState) {
+    LaunchedEffect(follower) {
+        snapshotFlow { follower.wheelTicks }.collectLatest { ticks ->
+            if (ticks == 0) return@collectLatest
+            delay(WHEEL_SETTLE_MS)
+            snapshotFlow { list.isScrollInProgress }.first { !it }
+            if (follower.userScrolling) {
+                follower.userScrolling = false
+                follower.onUserScrollSettled()
+            }
+        }
+    }
+}
+
+/**
+ * A mouse wheel or a trackpad scrolling the transcript is the user's own scroll, as a drag is: no drag starts, so
+ * without this the list, still following, would pull back to the end under the wheel. Put it on what holds the
+ * transcript; the [follower] settles once the wheel's scroll has stopped.
+ */
+internal fun Modifier.followsWheel(follower: TranscriptFollower): Modifier = pointerInput(follower) {
+    awaitPointerEventScope {
+        while (true) {
+            // Seen before the list scrolls with it, so following stops before the list moves.
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Scroll) follower.wheeled()
+        }
     }
 }
 
@@ -110,7 +174,7 @@ internal fun rememberTranscriptFollower(
     holdPosition: Boolean = false,
 ): TranscriptFollower {
     val nearPx = with(LocalDensity.current) { ChatSizes.followSlack.toPx() }
-    val follower = remember(list) { TranscriptFollower(list, nearPx) }
+    val follower = rememberSaveable(list, saver = TranscriptFollower.saver(list, nearPx)) { TranscriptFollower(list, nearPx) }
 
     // Open on the newest message, once, without animating. A second snap after a frame catches rows
     // whose height settled after the first layout (images, code blocks).
@@ -130,6 +194,7 @@ internal fun rememberTranscriptFollower(
     LaunchedEffect(follower) {
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) follower.userScrolling = true }
     }
+    SettleAfterWheel(follower, list)
     LaunchedEffect(follower) {
         snapshotFlow { list.isScrollInProgress }.collect { scrolling ->
             if (!scrolling && follower.userScrolling) {
@@ -158,3 +223,6 @@ internal fun rememberTranscriptFollower(
     }
     return follower
 }
+
+/** How long after a mouse wheel's last notch its scroll counts as settled (if nothing still scrolls then). */
+private const val WHEEL_SETTLE_MS = 150L

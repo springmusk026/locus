@@ -1839,6 +1839,7 @@
     <string name="chat_voice_say_paused_transient">其他应用正在使用音频，已暂停。结束后 Locus 会继续。</string>
     <string name="chat_voice_say_paused_focus">其他应用正在播放音频，已暂停。点按即可继续。</string>
     <string name="chat_voice_say_paused_background">Locus 在后台时已暂停。点按即可继续。</string>
+    <string name="chat_voice_say_paused_behind">其他应用在前台，已暂停。你回来后 Locus 会继续。</string>
     <string name="chat_voice_say_did_not_start">Locus 没有开始处理这条消息。</string>
     <string name="chat_voice_say_needs_screen">%1$s 请查看对话，然后点按再次说话。</string>
     <string name="chat_voice_say_recognizer_busy">其他应用正在使用语音识别。点按重试。</string>

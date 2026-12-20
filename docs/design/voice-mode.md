@@ -108,6 +108,7 @@ A tap-only request is read with its reason ("Locus read outside content during t
 - **Silence**: after 30 s of listening with nothing heard, counted from the last thing said or the last reply, the microphone goes off and voice mode shows "Didn't hear anything. Tap to talk" until a tap. It never stops listening this way while the agent works. When the recognizer gives up without a reason (`ERROR_CLIENT`), voice mode shows the same message.
 - **Audio focus**: see above. A call pauses, and voice mode goes on when the call ends.
 - **Background**: leaving the screen pauses; a tap goes on.
+- **Another app in front** (split screen, a desktop window, another app's activity over Locus): Locus stays on screen and resumed, but it isn't the top resumed activity, so voice mode pauses ("Paused while another app is in front"): the microphone and the voice both stop. It goes on by itself when Locus is in front again, and a reply that was cut off is read again from the start. Pausing the voice too, rather than letting it finish, keeps one rule (nothing of voice mode runs while another app is in front) and needs no second kind of half-paused state. The signal is `Activity.onTopResumedActivityChanged` (`AppInFront` in core/designsystem, set by `MainActivity`), not window focus, which Locus's own sheets and dialogs also take. Below Android 10 only the app in front is resumed, so it follows resume and pause there. A pause that needs a tap (another app's music, the background) stays one when Locus comes back to the front (docs/design/adaptive-ready-tier3.md, T-Multi-Window_Resources).
 - **Errors**: "busy" retries once. Missing permission, network-only recognizers, missing languages and a TTS engine that can't speak stop the loop with the reason. A tap tries again.
 
 ## Privacy
@@ -158,5 +159,6 @@ Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming A
 - [ ] A command set to Ask: "allow" then "confirm" approves, and "deny" denies. In a task that read a web page, a sending call says it needs a tap and voice can't approve it.
 - [ ] With "Ask before saving to memory = Always", ask Locus to remember something: voice says the card needs a look, shows the whole note, and "allow" or "confirm" said aloud changes nothing until a tap.
 - [ ] Call the phone during a reply: voice mode pauses and goes on after the call.
+- [ ] Split screen with another app: tap the other app while voice mode listens. It pauses and Android's mic indicator goes off; tap Locus and it listens again.
 - [ ] Press Home: it pauses, and the mic indicator goes off. Stay silent for 30 s: the microphone goes off and it says "Didn't hear anything. Tap to talk".
 - [ ] Settings → Voice: speed changes read-aloud and voice mode. On Android 17 the volume keys during a reply change the Assistant volume.
