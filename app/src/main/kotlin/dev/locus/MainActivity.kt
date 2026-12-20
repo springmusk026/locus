@@ -61,6 +61,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
+import dev.locus.core.designsystem.AppInFront
+import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -83,16 +85,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Below Android 10 only the app in front is resumed ([onTopResumedActivityChanged] is 10+).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event -> inFront.inFront = event.targetState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) })
+        }
         setContent {
-            AppTheme(settings.appearance, edgeToEdge = true) {
-                ProvideSecureWindow(window) {
-                    LockedRecents()
-                    // Shares, notification taps, shortcuts, the tile and the widget all land here, so all of
-                    // them go through the lock (docs/design/app-lock.md).
-                    AppFeedback {
-                        AppLockGate(appLock) {
-                            LocusNavigation(launches.pending, appLock, fixWithAgent, paneKeys)
-                            AgentInstallConsent()
+            androidx.compose.runtime.CompositionLocalProvider(LocalAppInFront provides inFront) {
+                AppTheme(settings.appearance, edgeToEdge = true) {
+                    ProvideSecureWindow(window) {
+                        LockedRecents()
+                        // Shares, notification taps, shortcuts, the tile and the widget all land here, so all of
+                        // them go through the lock (docs/design/app-lock.md).
+                        AppFeedback {
+                            AppLockGate(appLock) {
+                                LocusNavigation(launches.pending, appLock, fixWithAgent, paneKeys)
+                                AgentInstallConsent()
+                            }
                         }
                     }
                 }
@@ -207,6 +215,19 @@ class MainActivity : ComponentActivity() {
 
     /** A key nothing on screen took: beside home, Esc stays in the app instead of turning into back, and Ctrl+K searches. */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = paneKeys.unhandled(event) || super.onKeyDown(keyCode, event)
+
+    /**
+     * Whether Locus is the app in front (docs/design/adaptive-ready-tier3.md, T-Multi-Window_Resources): voice mode lets
+     * go of the microphone while it isn't. Not until Android says so: an activity recreated (a resize, a fold) while
+     * another app is in front never hears that it isn't.
+     */
+    private val inFront = AppInFront(inFront = false)
+
+    /** Android 10+: in split screen and desktop windows Locus stays resumed while another app is in front. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        inFront.inFront = isTopResumedActivity
+    }
 
     /** Back on screen: a trip that was expected is over (or never left, as a dialog-style picker). */
     override fun onResume() {

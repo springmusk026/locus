@@ -2059,6 +2059,7 @@
     <string name="chat_voice_say_paused_transient">Pausado enquanto outro app usa o áudio. O Locus continua quando ele terminar.</string>
     <string name="chat_voice_say_paused_focus">Pausado porque outro app está tocando áudio. Toque para continuar.</string>
     <string name="chat_voice_say_paused_background">Pausado enquanto o Locus estava em segundo plano. Toque para continuar.</string>
+    <string name="chat_voice_say_paused_behind">Pausado enquanto outro app está na frente. O Locus continua quando você voltar.</string>
     <string name="chat_voice_say_did_not_start">O Locus não começou isso.</string>
     <string name="chat_voice_say_needs_screen">%1$s Confira o chat e toque para falar de novo.</string>
     <string name="chat_voice_say_recognizer_busy">Outro app está usando o reconhecimento de fala. Toque para tentar de novo.</string>

@@ -1,9 +1,9 @@
 package dev.locus.feature.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.CardGroup
@@ -40,8 +40,9 @@ internal fun ExtrasSettings(
     onSetPrompt: (HelperPrompt, String?) -> Unit,
     onListModels: (ProviderConfig, String?, (Result<List<RemoteModel>>) -> Unit) -> Unit,
 ) {
-    var editingHelper by remember { mutableStateOf(false) }
-    var editingPrompt by remember { mutableStateOf<HelperPrompt?>(null) }
+    // The open sheet, and what's picked or typed in it, are kept through a rotation, a fold or a window resize.
+    var editingHelper by rememberSaveable { mutableStateOf(false) }
+    var editingPrompt by rememberSaveable { mutableStateOf<HelperPrompt?>(null) }
     val helper = state.providers.firstOrNull { it.config.id == state.helperProviderId }?.config
 
     SettingsPageScaffold(stringResource(R.string.settings_extras_title), onBack) {
@@ -154,10 +155,10 @@ private fun HelperSheet(
     onSave: (String?, String, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var id by remember { mutableStateOf(selectedId) }
-    var model by remember { mutableStateOf(selectedModel) }
+    var id by rememberSaveable { mutableStateOf(selectedId) }
+    var model by rememberSaveable { mutableStateOf(selectedModel) }
     // Only read while no provider is chosen.
-    var automatic by remember { mutableStateOf(selectedAutomatic) }
+    var automatic by rememberSaveable { mutableStateOf(selectedAutomatic) }
     LocusSheet(
         title = stringResource(R.string.settings_extras_sheet_title),
         subtitle = stringResource(R.string.settings_extras_sheet_subtitle),

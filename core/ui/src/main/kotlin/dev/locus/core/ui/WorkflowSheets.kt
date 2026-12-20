@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -86,17 +87,18 @@ fun WorkflowEditorSheet(
     }
     val ready = state as WorkflowDraftState.Ready
     val w = ready.workflow
-    var name by remember(w) { mutableStateOf(w.name) }
-    var description by remember(w) { mutableStateOf(w.description) }
-    var goal by remember(w) { mutableStateOf(w.goal) }
-    var steps by remember(w) { mutableStateOf(w.steps.joinToString("\n")) }
-    var expected by remember(w) { mutableStateOf(w.expectedOutput) }
-    val params = remember(w) { mutableStateListOf(*w.parameters.toTypedArray()) }
-    val tools = remember(w) { mutableStateListOf(*(w.tools + w.approvals.filter { it !in w.tools }).toTypedArray()) }
-    val asks = remember(w) { mutableStateMapOf(*w.approvals.map { it to true }.toTypedArray()) }
-    val checks = remember(w) { mutableStateListOf(*w.checks.toTypedArray()) }
-    var newCheck by remember(w) { mutableStateOf("") }
-    var inProject by remember(w) { mutableStateOf(ready.projectId != null || (ready.replacing == null && projectName != null)) }
+    // What's typed, added and picked is kept through a rotation, a fold or a window resize (WorkflowEditorSavers.kt).
+    var name by rememberSaveable(w) { mutableStateOf(w.name) }
+    var description by rememberSaveable(w) { mutableStateOf(w.description) }
+    var goal by rememberSaveable(w) { mutableStateOf(w.goal) }
+    var steps by rememberSaveable(w) { mutableStateOf(w.steps.joinToString("\n")) }
+    var expected by rememberSaveable(w) { mutableStateOf(w.expectedOutput) }
+    val params = rememberSaveable(w, saver = ParamsSaver) { mutableStateListOf(*w.parameters.toTypedArray()) }
+    val tools = rememberSaveable(w, saver = NamesSaver) { mutableStateListOf(*(w.tools + w.approvals.filter { it !in w.tools }).toTypedArray()) }
+    val asks = rememberSaveable(w, saver = AsksSaver) { mutableStateMapOf(*w.approvals.map { it to true }.toTypedArray()) }
+    val checks = rememberSaveable(w, saver = ChecksSaver) { mutableStateListOf(*w.checks.toTypedArray()) }
+    var newCheck by rememberSaveable(w) { mutableStateOf("") }
+    var inProject by rememberSaveable(w) { mutableStateOf(ready.projectId != null || (ready.replacing == null && projectName != null)) }
 
     fun build(): Workflow = w.copy(
         id = if (ready.replacing != null) w.id else dev.locus.core.agent.workflow.WorkflowDraft.idFor(name),

@@ -20,10 +20,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -336,7 +336,8 @@ internal fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -
 @Composable
 internal fun TestEventSheet(task: ScheduledTask, onDismiss: () -> Unit, onSend: (String) -> Unit) {
     val trigger = task.trigger ?: return
-    var text by remember { mutableStateOf(trigger.contains.ifBlank { "" }) }
+    // Kept through a rotation, a fold or a window resize, as the open sheet is.
+    var text by rememberSaveable(task.id) { mutableStateOf(trigger.contains.ifBlank { "" }) }
     LocusSheet(
         title = stringResource(R.string.tasks_test_title),
         subtitle = stringResource(R.string.tasks_test_subtitle, task.title, stringResource(trigger.source.nounRes())),
