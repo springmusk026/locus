@@ -40,6 +40,45 @@ class StagedDeletesTest {
         fun stage(vararg ids: String): StagedBatch = staged.stage(ids.toList(), listed.toSet())
     }
 
+    // ---- #712: a backstop started again
+
+    @Test
+    fun `a timer already past its wait when its window starts again commits nothing, and the new Undo works`() = runTest {
+        val f = Fake(this, "a")
+        runCurrent()
+        val batch = f.stage("a")
+        // The screen offers Undo again just as the old timer has woken: its cancel comes too late to stop it.
+        var restarted: StagedBatch? = null
+        f.staged.beforeBackstopCommit = {
+            if (restarted == null) restarted = f.staged.stillStaged(batch, restart = true)
+        }
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS + 1)
+        runCurrent()
+
+        assertEquals<List<String>?>(listOf("a"), restarted)
+        assertTrue(f.deletes.isEmpty(), "the old timer deleted nothing")
+        assertTrue("a" in f.staged.hidden.value, "still in its new window")
+        assertEquals(setOf("a"), f.staged.undo(restarted!!), "not \"Already deleted\"")
+    }
+
+    @Test
+    fun `a window started again is committed by its new timer`() = runTest {
+        val f = Fake(this, "a")
+        runCurrent()
+        val batch = f.stage("a")
+        var restarted = false
+        f.staged.beforeBackstopCommit = {
+            if (!restarted) f.staged.stillStaged(batch, restart = true).also { restarted = true }
+        }
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS + 1)
+        runCurrent()
+        assertTrue(f.deletes.isEmpty())
+
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS)
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("a")), f.deletes)
+    }
+
     // ---- #669: a staged chat the user went back to
 
     @Test

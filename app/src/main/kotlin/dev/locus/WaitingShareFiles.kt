@@ -57,7 +57,8 @@ internal class WaitingShareFiles(private val dir: File) {
         /** No real share has more; a damaged list can't make Locus build a huge one. */
         private const val MAX_URIS = 100_000
 
-        private val NAME = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        /** The names [write] gives, and the keys [PendingIntents] gives its intents: a random UUID. */
+        internal val NAME = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
         /** A share's files, as [ShareViewModel] reads them. */
         fun streams(intent: Intent): List<Uri> = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
