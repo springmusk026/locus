@@ -131,6 +131,23 @@ class TaskDraftToolTest {
     }
 
     @Test
+    fun `a tainted draft's approval says a task would repeat its prompt, not that it keeps something for later chats`() = runTest {
+        val reason = Taint.reasonText(tool, args(), setOf("web_read", "email_read"), emptySet())
+        assertEquals(dev.locus.core.model.ApprovalPhrase.REASON_TAINT_SCHEDULES, reason?.phrase)
+        assertEquals(
+            "Tainted run: it has read outside content (from email_read, web_read), which could be steering it. " +
+                "This proposes a scheduled task: once you save it, its prompt runs again and again on its own.",
+            reason?.english,
+        )
+        assertFalse("later chats" in reason!!.english)
+        // The other kept things keep their wording.
+        val memory = object : Tool by tool {
+            override val spec = ToolSpec("memory_save", "memory_save", tool.spec.inputSchema)
+        }
+        assertEquals(dev.locus.core.model.ApprovalPhrase.REASON_TAINT_KEEPS, Taint.reasonText(memory, args(), setOf("web_read"), emptySet())?.phrase)
+    }
+
+    @Test
     fun `it is a read, allowed without asking unless the run is tainted, and discovery-only`() = runTest {
         assertEquals(ToolRisk.READ, tool.risk)
         assertEquals(ToolPolicy.ALLOW, tool.defaultPolicy)

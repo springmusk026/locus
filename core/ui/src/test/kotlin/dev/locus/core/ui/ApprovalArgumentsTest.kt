@@ -41,4 +41,75 @@ class ApprovalArgumentsTest {
         assertEquals("a".repeat(9), shown.shown)
         assertEquals(text.length - 9, shown.hidden)
     }
+
+    @Test
+    fun `the full view's chunks put the whole text back together, each within the size`() {
+        val text = (1..5_000).joinToString("\n") { "  \"line $it\": \"" + "v".repeat(it % 70) + "\"," }
+        val chunks = argumentChunks(text, size = 1_000)
+        assertEquals(text, chunks.joinToString(""))
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.removeSuffix("\n").length <= 1_000 }, chunks.maxOf { it.length }.toString())
+    }
+
+    @Test
+    fun `chunks break at a line end when one is in the second half`() {
+        val text = "a".repeat(700) + "\n" + "b".repeat(700)
+        val chunks = argumentChunks(text, size = 1_000)
+        assertEquals(listOf("a".repeat(700) + "\n", "b".repeat(700)), chunks)
+    }
+
+    @Test
+    fun `a single long line is cut by size, never through an emoji`() {
+        val text = "c".repeat(9) + "😀" + "d".repeat(25)
+        val chunks = argumentChunks(text, size = 10)
+        assertEquals(text, chunks.joinToString(""))
+        assertEquals("c".repeat(9), chunks.first())
+        chunks.forEach { assertTrue(!Character.isHighSurrogate(it.last()), it) }
+    }
+
+    @Test
+    fun `short and empty arguments are one chunk`() {
+        assertEquals(listOf("{}"), argumentChunks("{}"))
+        assertEquals(listOf(""), argumentChunks(""))
+    }
+
+    @Test
+    fun `hundreds of kilobytes become many small chunks, not one block`() {
+        val text = "x".repeat(400_000)
+        val chunks = argumentChunks(text)
+        assertTrue(chunks.size >= 400_000 / ARGUMENTS_CHUNK_CHARS, chunks.size.toString())
+        assertTrue(chunks.all { it.removeSuffix("\n").length <= ARGUMENTS_CHUNK_CHARS })
+        assertEquals(text.length, chunks.sumOf { it.length })
+    }
+
+    @Test
+    fun `a chunk is drawn without the line end it was split at`() {
+        assertEquals("abc", chunkLine("abc\n"))
+        assertEquals("abc", chunkLine("abc"))
+        assertEquals("abc\n", chunkLine("abc\n\n"))
+    }
+
+    @Test
+    fun `a cut right before a line end keeps the line end, so no piece opens on an empty line`() {
+        val text = "a".repeat(10) + "\n" + "bbbbb"
+        assertEquals(listOf("a".repeat(10) + "\n", "bbbbb"), argumentChunks(text, size = 10))
+    }
+
+    @Test
+    fun `a long line is cut after a space, so the seam reads like a soft wrap`() {
+        val text = "aaaa bbbb cccc dddd"
+        val chunks = argumentChunks(text, size = 10)
+        assertEquals(text, chunks.joinToString(""))
+        assertEquals("aaaa bbbb ", chunks.first())
+    }
+
+    @Test
+    fun `a size cut never splits a flag or a joined emoji`() {
+        val flag = "\uD83C\uDDFA\uD83C\uDDF8"
+        val text = "c".repeat(8) + flag + "d".repeat(10)
+        val chunks = argumentChunks(text, size = 10)
+        assertEquals(text, chunks.joinToString(""))
+        assertEquals("c".repeat(8), chunks.first())
+        assertTrue(chunks[1].startsWith(flag), chunks.toString())
+    }
 }
