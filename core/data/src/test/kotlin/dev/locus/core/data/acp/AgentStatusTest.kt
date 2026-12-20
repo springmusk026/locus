@@ -52,6 +52,8 @@ class AgentStatusTest {
         val installed = setOf("opencode")
         assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, null))
         assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, AgentPhoneStatus.READY))
+        // A chat that opened, while the check can't tell, isn't a sign-in: the sheet must not say "signed in".
+        assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, null, AgentPhoneStatus.READY))
         assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, AgentPhoneStatus.NEEDS_SIGN_IN))
         assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(opencode, true, false, installed, true, null))
         // One that needs a sign-in is as before.

@@ -162,7 +162,8 @@ class FixWithAgent internal constructor(
             if (ready.isEmpty()) return null
             val last = chats.filter { it.hostId == null }.sortedByDescending { it.updatedAt }
                 .firstNotNullOfOrNull { chat -> ready.firstOrNull { it.id == chat.agentId } }
-            val spec = last ?: ready.first()
+            // Else a signed-in agent before one running on its free models only.
+            val spec = last ?: ready.firstOrNull { statuses[it.id] != AgentPhoneStatus.READY_NO_SIGN_IN } ?: ready.first()
             return FixTarget(spec.id, spec.name)
         }
 

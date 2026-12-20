@@ -19,6 +19,9 @@ class SignInFirstTest {
     fun `an agent that needs no sign-in goes on without one`() = runTest {
         assertNull(signInFirst(phone, null, { false }, optional = true) { unauthenticated })
         // Its own "unauthenticated" is normal for it too.
-        assertNull(signInFirst(ExternalWhere.Ssh("h1", "mac", "/Users/me/app"), null, { null }, optional = true) { unauthenticated })
+        val ssh = ExternalWhere.Ssh("h1", "mac", "/Users/me/app")
+        val advertises = AcpAgentInfo(1, "opencode", null, null, loadSession = false, promptImage = false, authMethods = emptyList(), authStatus = true)
+        assertEquals(ExternalPhase.SignIn.Why.AGENT_SAID, signInFirst(ssh, advertises, { null }) { unauthenticated })
+        assertNull(signInFirst(ssh, advertises, { null }, optional = true) { unauthenticated })
     }
 }

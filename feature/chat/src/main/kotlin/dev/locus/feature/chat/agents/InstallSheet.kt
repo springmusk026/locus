@@ -54,10 +54,11 @@ internal fun InstallSheet(
         onAction = next?.second ?: { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
     ) {
         InstallOutcome(spec, install, actions)
-        if (next != null) {
+        val optional = install.result == AgentInstall.Result.DONE && optionalSignIn(spec, install)
+        if (next != null || optional) {
             Row {
-                TextButton(onClick = actions.onDismissInstall) { Text(stringResource(R.string.agents_done)) }
-                if (optionalSignIn(spec, install)) OptionalSignInButton(spec, actions, onSignInAgent)
+                if (next != null) TextButton(onClick = actions.onDismissInstall) { Text(stringResource(R.string.agents_done)) }
+                if (optional) OptionalSignInButton(spec, actions, onSignInAgent)
             }
         }
         if (install.log.isNotBlank()) InstallOutput(install.log)
