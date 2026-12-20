@@ -1,6 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ObjectSchema
+import dev.locus.core.agent.TextLinks
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
@@ -10,8 +11,10 @@ import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.LocalNetwork
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -107,10 +110,16 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
             .build(),
     )
 
-    override fun describe(args: JsonObject) = "Notify you: ${args.str("title") ?: args.str("message")?.take(60)}"
+    override fun describe(args: JsonObject) =
+        "Notify you: ${args.str("title") ?: args.str("message")?.take(60)}" +
+            (NotificationLinks.click(args)?.let { link -> " (link to ${LocalNetwork.plainHostOf(link) ?: "an address it chose"})" } ?: "")
 
-    /** Only ever reaches the user's own channels, so background (read-only) tasks may use it. */
+    /** Only ever reaches the user's own channels, so background (read-only) tasks may use it; its links are checked as addresses (Taint). */
     override suspend fun isObservation(args: JsonObject) = true
+
+    override fun links(args: JsonObject) = NotificationLinks.of(args)
+
+    override fun withoutLinks(args: JsonObject, held: (String) -> Boolean) = NotificationLinks.without(args, held)
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val outcomes = ReachMe.send(http, secrets, args.str("title"), args.str("message").orEmpty(), args.int("priority"), args.str("click"))
@@ -123,4 +132,38 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
         val names = if (sent.size <= 2) sent.joinToString(" and ") else sent.dropLast(1).joinToString(", ") + " and " + sent.last()
         return ToolResult("Sent to $names." + if (failed.isNotEmpty()) " $failed" else "")
     }
+}
+
+/**
+ * The links a notification carries: its tap target (`click`) and every address in its title and text ([TextLinks]),
+ * which the channels show as links (Markdown, Matrix's HTML) and the user's apps may open, load or preview. Each is
+ * an address like any other the agent opens, for the taint and disclosure rules (docs/design/taint.md,
+ * "Notification links").
+ */
+internal object NotificationLinks {
+    private val TEXT = setOf("title", "message")
+
+    /** The tap target, when it's a web link a channel could use (any case, spaces around it trimmed). */
+    fun click(args: JsonObject): String? =
+        args.str("click")?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+
+    /** Every link [args] carries, tap target first, as written. */
+    fun of(args: JsonObject): List<String> =
+        (listOfNotNull(click(args)) + TEXT.flatMap { key -> TextLinks.find(args.str(key).orEmpty()).map { it.address } }).distinct()
+
+    /**
+     * [args] without the links [held] says so for: no tap target if it is one, and [TextLinks.REMOVED] in the text where
+     * one was ([TextLinks.replace], which also takes out any link that removing one would form).
+     */
+    fun without(args: JsonObject, held: (String) -> Boolean): JsonObject = JsonObject(
+        buildMap {
+            args.forEach { (key, value) ->
+                when {
+                    key == "click" && click(args)?.let(held) == true -> Unit
+                    key in TEXT && value is JsonPrimitive && value.isString -> put(key, JsonPrimitive(TextLinks.replace(value.content, held)))
+                    else -> put(key, value)
+                }
+            }
+        },
+    )
 }
