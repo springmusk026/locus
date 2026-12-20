@@ -80,6 +80,17 @@ class OnDeviceUiTest {
     }
 
     @Test
+    fun aMomentOfLowMemoryDoesNotEmptyTheFitsFilter() {
+        val steady = items(phone(8))
+        // Android's low-memory flag is a moment's state (a camera was just in front): the rows warn, the list stays.
+        val dip = items(phone(8).copy(lowMemory = true))
+        assertTrue(dip.any { it.fit == Fit.Tight }, "the rows still show the moment's warning")
+        assertEquals(DiscoverFilters().apply(steady).map { it.key }, DiscoverFilters().apply(dip).map { it.key })
+        assertTrue(DiscoverFilters().apply(dip).isNotEmpty())
+        assertEquals(topPicks(steady).map { it.key }, topPicks(dip).map { it.key })
+    }
+
+    @Test
     fun topPicksSpreadAcrossSizesThatFit() {
         val picks = topPicks(items(phone(8)))
         assertEquals(3, picks.size)

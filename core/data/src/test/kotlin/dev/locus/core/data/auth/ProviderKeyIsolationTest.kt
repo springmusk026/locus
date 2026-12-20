@@ -15,6 +15,7 @@ import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -41,7 +42,8 @@ class ProviderKeyIsolationTest {
 
     @Test
     fun `switching a chat between providers never sends one provider's key to another`() = runTest {
-        val sent = mutableListOf<Sent>()
+        // The mock engine answers requests on its own threads (a model lookup can run beside a chat request).
+        val sent = CopyOnWriteArrayList<Sent>()
         val http = HttpClient(MockEngine { req ->
             val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             sent += Sent(req.url.host, req.url.encodedPath, req.headers.entries().associate { it.key to it.value }, body, req.url.toString())

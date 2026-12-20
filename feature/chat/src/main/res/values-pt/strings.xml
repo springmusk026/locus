@@ -2661,4 +2661,11 @@
     <string name="chat_taskdraft_removed">Tarefa removida</string>
     <string name="chat_taskdraft_removed_note">A tarefa foi excluída de Tarefas.</string>
     <string name="chat_taskdraft_review_again">Revisar de novo</string>
+    <!-- The open chat's status line, read by TalkBack (#664). -->
+    <string name="chat_status_reply_ready">Resposta pronta</string>
+    <string name="chat_status_approval">O Locus precisa da sua aprovação: %1$s</string>
+    <string name="chat_status_approval_plain">O Locus precisa da sua aprovação</string>
+    <string name="chat_status_question">Pergunta do Locus</string>
+    <string name="chat_status_failed">A execução falhou: %1$s</string>
+    <string name="chat_status_stopped">Parado</string>
 </resources>
