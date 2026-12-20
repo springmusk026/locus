@@ -316,7 +316,8 @@ private fun canStart(row: AgentRow, state: AgentsUiState, projectId: String?): B
 
 /** The agent is installed in Locus's Linux and can run there. */
 internal fun phoneReady(row: AgentRow): Boolean = row.spec.runsOnPhone && row.status in setOf(
-    AgentPhoneStatus.INSTALLED, AgentPhoneStatus.CHECKING_SIGN_IN, AgentPhoneStatus.NEEDS_SIGN_IN, AgentPhoneStatus.READY, AgentPhoneStatus.RUNNING,
+    AgentPhoneStatus.INSTALLED, AgentPhoneStatus.CHECKING_SIGN_IN, AgentPhoneStatus.NEEDS_SIGN_IN, AgentPhoneStatus.READY,
+    AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.RUNNING,
 )
 
 @Composable

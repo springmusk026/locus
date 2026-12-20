@@ -56,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -524,7 +525,9 @@ fun Segmented(
     val haptics = rememberLocusHaptics()
     // A tick only when the choice moves: tapping the selected option changes nothing.
     val select: (Int) -> Unit = { i -> haptics.takeIf { i != selected }?.tick(); onSelect(i) }
-    BoxWithConstraints(modifier.height(height).clip(Radius.pill).background(track).padding(3.dp)) {
+    // The track draws at [height]; minimumInteractiveComponentSize keeps a 48dp touch row around it, which
+    // each segment's touches extend into (Material's segmented buttons do the same).
+    BoxWithConstraints(modifier.minimumInteractiveComponentSize().height(height).clip(Radius.pill).background(track).padding(3.dp)) {
         val segment = maxWidth / options.size
         val segmentPx = with(LocalDensity.current) { (segment - Spacing.sm * 2).toPx() }
         val fits = remember(options, style, segmentPx) { options.all { measurer.measure(it, style, maxLines = 1).size.width <= segmentPx } }

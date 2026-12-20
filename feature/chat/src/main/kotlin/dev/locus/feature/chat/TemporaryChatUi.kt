@@ -55,7 +55,7 @@ internal val TEMPORARY_POINTS: List<TemporaryPoint> = listOf(
 /**
  * The line under a temporary chat's title, where a project's name would be (a temporary chat is never in
  * one), drawn exactly like [ProjectChip] so the header keeps its height and alignment. Opens [TemporarySheet].
- * The touch target is the row's, which Compose widens to 48dp without growing the header.
+ * Its touch area is 48dp tall without growing the header ([headerLineTarget]).
  */
 @Composable
 internal fun TemporaryMarker(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -63,12 +63,13 @@ internal fun TemporaryMarker(onClick: () -> Unit, modifier: Modifier = Modifier)
     val learnLabel = stringResource(R.string.chat_temporary_learn)
     Row(
         modifier
-            .pressable(onClick)
-            .clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-                onClick(label = learnLabel) { onClick(); true }
-            }
+            .headerLineTarget(
+                Modifier.pressable(onClick).clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    onClick(label = learnLabel) { onClick(); true }
+                },
+            )
             .padding(top = Spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,

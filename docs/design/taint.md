@@ -40,8 +40,9 @@ Once a run is tainted, these calls are **gated**:
 | A click or keystroke in the agent's browser (`browser_click`, `browser_type`, `browser_select`, `browser_fill_form`, `browser_press_key`, `browser_dialog`) on a page whose host the user hasn't named | It acts on a site nobody chose. On a named host it falls back to the browser's own checks: see "Browsing a site you named". |
 | Typing text into any page (`browser_type`, `browser_fill_form`, a prompt dialog's answer) after the run read private data | The text could carry that data to where others read it: see "Typing after a private read". |
 | `browser_open`, `fetch_url` GET and `web_read` to a host the user hasn't named | The address itself can carry data out (`?d=…`). |
+| A link in a `notify_me` notification (its tap target and every link in its title and text) to a host the user hasn't named | The user's apps show it as a link and may open or preview it, so it is an address like any other: see "Notification links". |
 | `run_command` or `linux_service_start` whose command looks like it reaches the network (`curl` to another machine, `git push`, `/dev/tcp`, a URL given to a program that opens it, …) or can't be read | The Linux workspace has the app's own network access, so a command can carry data out. A heuristic: see "Commands that reach the network". |
-| `memory_save`, `skill_create`, `connector_create`, `provider_draft`, `task_draft` | They persist into every later chat, or extend what the agent can do. A provider draft is inert until reviewed, and its review warns that the run read outside content ([provider drafts](provider-drafts.md)). A task draft is too, and its chat card and task sheet warn the same way, naming what was read; its approval gives its own reason (a saved task runs its prompt again and again), not "keep something for later chats" ([scheduled runs](scheduled-runs.md), "From a chat", #681). This is the default for memory ("Ask before saving to memory": After outside content); with Always, `memory_save` and `memory_forget` ask in untainted runs too, and the card shows the whole note ([memory approval](memory-approval.md)). |
+| `memory_save`, `skill_create`, `connector_create`, `provider_draft`, `task_draft`, `agent_create` | They persist into every later chat, or extend what the agent can do. A helper draft (`agent_create`, #708) records what the run had read and its review in Library → Helpers warns the same way; a draft already waiting under that name is never replaced ([helpers](subagents.md)). A provider draft is inert until reviewed, and its review warns that the run read outside content ([provider drafts](provider-drafts.md)). A task draft is too, and its chat card and task sheet warn the same way, naming what was read; its approval gives its own reason (a saved task runs its prompt again and again), not "keep something for later chats" ([scheduled runs](scheduled-runs.md), "From a chat", #681). This is the default for memory ("Ask before saving to memory": After outside content); with Always, `memory_save` and `memory_forget` ask in untainted runs too, and the card shows the whole note ([memory approval](memory-approval.md)). |
 
 "Named" hosts are:
 
@@ -68,7 +69,7 @@ What a gated call does:
   - When the safety reviewer is on, the reviewer sees the call with that line as its confirm reason (the "tainted" note).
   - The reviewer may approve it on its own only when Settings allows it to approve outward actions; otherwise the user decides, as with any forced confirmation.
   - Deny still wins.
-- **In a read-only background run** (scheduled tasks), nobody can be asked, so the call is refused with a reason the model can act on. The task's own prompt counts as the user's words, so hosts named in the task stay open.
+- **In a read-only background run** (scheduled tasks), nobody can be asked, so the call is refused with a reason the model can act on. The task's own prompt counts as the user's words, so hosts named in the task stay open. A notification is the exception: it is sent without the links that would have asked, and its result says so ("Notification links").
 - **After-task reflection** has no one to ask, so after a tainted run nothing is saved. A lesson it wanted to save is queued for review in Library → Memory → Lessons to review, with what the run had read; kept, it is saved flagged. See [learning](learning.md#phase-0-make-learning-visible-and-stop-losing-it-built).
 - **The profile** ("About you", `PROFILE.md`) takes only the user's own words: a profile save in a run that has read outside content is refused before anyone is asked, whatever the approval settings. See [learning](learning.md#phase-1-about-you-a-profile-locus-keeps-built).
 
@@ -76,9 +77,29 @@ What is **not** gated:
 
 - MCP and connector reads. They go to servers the user configured.
 - Web search queries. They go to the user's search provider.
-- `notify_me`, which reaches only the user's own topic.
+- `notify_me` itself, which reaches only the user's own channels. Its links are another matter: their host is chosen by the model, so they follow the address rules ("Notification links").
 
 Those are judgement calls: the destination is chosen by the user, not by the text.
+
+### Notification links
+
+Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`. Tests: `NotificationLinksTest`, `ScheduledRunTest`.
+
+A notification goes only to the user's own channels, but the links in it can point anywhere: ntfy and Gotify open the tap target, Telegram and Matrix show it as a link, and Markdown or HTML in the text becomes links that apps may open or preview. So a link in a notification follows the same outside-content and private-data rules as any other address the agent opens. The addresses checked are the tap target (`click`) and every `http(s)` link in the title and text; each is checked like a URL observation's address, by the same code:
+
+- **After outside content**, a link to a host the user hasn't named or set up asks (taint's address rule).
+- **After a private read**, a link to a new host whose address carries data asks (the disclosure rule: search pages, Wikipedia articles, named hosts, bare hosts and hosts the run already opened are fine).
+- **In a chat**, the call asks; the card's line names the link's host, its summary says where the tap target goes, and Details shows every argument. There is no Allow site offer for a notification.
+- **In a read-only background run**, the notification still goes, without those links: the tap target is dropped and a link in the text becomes the plain words "link removed", with no brackets, so it can't join what follows into a new link. The tool result tells the model what was removed. Links the rules allow stay.
+- A notification without links works as before, with no card, in background runs too.
+
+- **What counts as a link** (`TextLinks`) is read the way the channels' renderers read it, and generously. Each form is looked for over the whole text on its own, so one form never hides another: every Markdown link or image destination, empty ones included; link reference definitions, also inside a quote or list item, with a label over several lines or the destination on the next line; `<…>` autolinks; HTML `href`/`src` values; and every bare web link, read both ways a renderer may end it (at a space or one of `<>"'()[]`, and at a space or `<`, as GitHub-flavoured Markdown does). A link is held when any of these readings is. Anything that isn't a plain `http(s)://` address with a plain host is "an address it chose": it asks in a chat and is removed in a background run.
+- **Taking a link out is checked again.** The cleaned text is looked at once more, since removing a link can join what was around it into a new one, up to five times; text that still holds a link after that is replaced whole.
+- **A host with anything but letters and digits (of any script) and `.-_:` in it is never a named host** (`Taint.trusted`), wherever the address came from, since a renderer may end the address earlier and go somewhere else.
+- **The audit keeps the model's call**, with the links it wrote; the result recorded beside it says which links were removed before it was sent. The note is added only when the notification was actually sent: a refused or failed call says nothing about removed links.
+- **A background run's final answer**, which a scheduled or event run sends to the same channels (`ScheduledRun` through the outbox, retries included), follows the same rule: once the run's chat has read outside content or private data, a link in the outgoing text that would have asked is replaced with "link removed" (`AgentRunner.forChannels`). The chat keeps the reply as the model wrote it. Hosts the run opened earlier aren't known there, so after a private read only named hosts, safe destinations and bare hosts stay.
+
+Not covered: text that isn't a link by any of these forms but that an app may still turn into one, such as a bare domain or an escaped scheme outside link syntax. The phone's own notification for a finished task shows plain text and isn't changed.
 
 ### Commands that reach the network
 
@@ -241,11 +262,11 @@ Both treat the destination host as the unit of trust and keep a short allowlist.
 **The rule** (`Taint.disclosureReason`, applied in `AgentLoop.authorizeAndRun` for every chat mode):
 
 - A run has *read private data* once a call of a private-read tool succeeded (`Taint.isPrivateRead`): `read_file`, `search_files`, `code_outline`, `memory_read`, `memory_search`, `chat_history_search`, `chat_history_read`, `email_list`, `email_read`, `calendar_read`, `contacts_pick`, `git_inspect`, the deploy tools that return environment values, and `ssh_job_status`. Earlier turns of the chat count (`Taint.privateReadsIn`), and a helper inherits its parent's (`TaintSeed.privateReads`).
-- From then on, a URL observation asks (flag `PRIVATE_DATA`, "the task read your private data") when its host is **new** and the address **carries data**:
+- From then on, a URL observation, or a link in a notification ("Notification links"), asks (flag `PRIVATE_DATA`, "the task read your private data") when its host is **new** and the address **carries data**:
   - *new*: not a host the user named or set up (the same `Taint.trusted` list taint uses), not loopback, not a host this run already opened, and not a safe destination;
   - *carries data*: anything after the host beyond a bare `/`, so any path, query or fragment, at any length.
 - **Safe destinations** are pages whose request logs no third party can read: DuckDuckGo, Google and Bing search pages (`/?q=`, `/html/?q=`, `/search?q=`) and Wikipedia articles (`/wiki/…`). Only those paths: `google.com/url?q=…` and `duckduckgo.com/l/?uddg=…` are redirectors that would pass the data on, so they ask.
-- A background read-only run can't ask, so it refuses the call instead.
+- A background read-only run can't ask, so it refuses the call instead. A notification is sent without that link instead of being refused.
 - In a tainted run, taint already asks for any host the user didn't name; the card then shows the taint line, with both flags.
 - Calls that could gate run one at a time, never beside a private read (`RunTaint.couldGate`).
 

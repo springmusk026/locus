@@ -81,6 +81,8 @@ internal class UnsentActions(val onResend: () -> Unit = {}, val onDiscard: () ->
 internal class ExternalChrome(
     /** The chat's title before the agent's session is open (the header needs the session). */
     val title: String = "",
+    /** The chat's id, for its folder of shared copies in cache/exports (#713). */
+    val chatId: String? = null,
     val lockButton: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},

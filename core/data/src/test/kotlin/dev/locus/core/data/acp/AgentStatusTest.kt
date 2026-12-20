@@ -2,6 +2,7 @@ package dev.locus.core.data.acp
 
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** An agent's status on the Agents screen ([ExternalAgents.statusOf]) and what a fresh sign-in check does to old outcomes. */
 class AgentStatusTest {
@@ -35,5 +36,27 @@ class AgentStatusTest {
         assertEquals(AgentPhoneStatus.CHECKING_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, null, null, checking = true))
         assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(claude, true, false, installed, true, null, checking = true))
         assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null, checking = true))
+    }
+
+    private val opencode = AgentCatalog.builtIn.first { it.id == "opencode" }
+
+    @Test
+    fun `only OpenCode works without a sign-in`() {
+        assertEquals(listOf("opencode"), (AgentCatalog.builtIn + AgentCatalog.legacy).filter { it.signInOptional }.map { it.id })
+        // Its check still tells signed in from not.
+        assertTrue(opencode.credentialCheck != null)
+    }
+
+    @Test
+    fun `an agent that needs no sign-in is ready without one, unless a chat asked to sign in`() {
+        val installed = setOf("opencode")
+        assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, null))
+        assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, AgentPhoneStatus.READY))
+        // A chat that opened, while the check can't tell, isn't a sign-in: the sheet must not say "signed in".
+        assertEquals(AgentPhoneStatus.READY_NO_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, null, AgentPhoneStatus.READY))
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(opencode, true, false, installed, false, AgentPhoneStatus.NEEDS_SIGN_IN))
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(opencode, true, false, installed, true, null))
+        // One that needs a sign-in is as before.
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, setOf("claude-agent-acp"), false, AgentPhoneStatus.READY))
     }
 }

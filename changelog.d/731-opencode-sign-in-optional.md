@@ -1,0 +1,2 @@
+### Fixed
+- **OpenCode no longer asks you to sign in first.** It works without a sign-in on its free models, so the Agents screen now shows it as "Ready · free models", Start chat opens the chat straight away, and a chat no longer stops on the sign-in before it starts. Signing in to a provider is still there in its sheet, for your own account or API key. The sign-in only shows in a chat when OpenCode has no free model it can use, or a provider asks for one. (#731)

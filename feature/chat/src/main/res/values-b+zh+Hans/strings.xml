@@ -1949,6 +1949,7 @@
     <string name="agents_status_installed">已安装</string>
     <string name="agents_status_needs_sign_in">需要登录</string>
     <string name="agents_status_ready">就绪</string>
+    <string name="agents_status_ready_free">就绪 · 免费模型</string>
     <string name="agents_status_running">运行中</string>
     <string name="agents_where_phone_or_computer">在这部手机或关联的电脑上</string>
     <string name="agents_where_computer_only">通过 SSH 在关联的电脑上</string>
@@ -1977,6 +1978,9 @@
     <string name="agents_sign_in">登录</string>
     <string name="agents_sign_in_body">在 Locus 的终端中用 %1$s 自己的登录方式登录。Locus 不会看到你的账号或其令牌。</string>
     <string name="agents_sign_in_terminal">在终端中登录</string>
+    <string name="agents_sign_in_optional">登录（可选）</string>
+    <string name="agents_sign_in_optional_body">%1$s 无需登录即可使用其免费模型。登录到提供商即可使用你自己的账号或 API 密钥。</string>
+    <string name="agents_sign_in_provider">登录到提供商</string>
     <string name="agents_sign_in_in_chat">%1$s 需要时会在对话中提供登录选项。</string>
     <string name="agents_on_computer">在电脑上</string>
     <string name="agents_computer_body">在项目关联的电脑上安装它：</string>
@@ -2160,6 +2164,7 @@
     <string name="external_connecting_sign_in">正在登录 %1$s…</string>
     <string name="external_sign_in_missing">%1$s 尚未在此手机上登录。</string>
     <string name="external_sign_in_timed_out">%1$s 没有打开会话：它在等待登录。</string>
+    <string name="external_sign_in_no_free_models">%1$s 目前没有可用的免费模型。登录到提供商即可继续。</string>
     <string name="external_sign_in_then_sends">登录后会自动发送你的消息。</string>
     <string name="external_sign_in_how">如何登录</string>
     <string name="external_try_anyway">仍然尝试</string>

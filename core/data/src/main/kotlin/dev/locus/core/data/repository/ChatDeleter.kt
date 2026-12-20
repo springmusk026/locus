@@ -12,9 +12,10 @@ import javax.inject.Inject
  * (docs/design/scheduled-runs.md, "Run chats"): its run and helpers stop first, then its rows go with its helper
  * chats, approvals and kept browser pages ([ConversationRepository.delete]), and nothing of it stays in the
  * runner, the browser, the drafts or the locked set. Launcher shortcuts follow the chat list on their own. An
- * external agent's chat goes through [ExternalAgents], which stops its agent first. Shared copies waiting in
- * cache/exports ([ShareCopies]) go too, since one may be of this chat. Null dependencies are left out (tests that
- * don't need them).
+ * external agent's chat goes through [ExternalAgents], which stops its agent first. The chat's shared copies waiting
+ * in cache/exports ([ShareCopies.forget]) go too, except those young enough for another app to be reading them
+ * ([ShareCopies.READ_GRACE_MS]); other chats' copies stay (#713). Null dependencies are left out (tests that don't
+ * need them).
  */
 class ChatDeleter @Inject constructor(
     private val conversations: ConversationRepository,
@@ -37,7 +38,7 @@ class ChatDeleter @Inject constructor(
         }
         drafts?.clear(id)
         appLock?.forgetChat(id)
-        shareCopies?.clear()
+        shareCopies?.forget(listOf(id))
     }
 
     /**
@@ -57,7 +58,7 @@ class ChatDeleter @Inject constructor(
             if (drafts?.get(id) != null) drafts.clear(id)
             appLock?.forgetChat(id)
         }
-        if (gone.isNotEmpty()) shareCopies?.clear()
+        if (gone.isNotEmpty()) shareCopies?.forget(gone)
         return gone
     }
 }

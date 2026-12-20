@@ -25,8 +25,13 @@ import javax.inject.Singleton
  * What Locus hands to other apps (#683): Share chat's Markdown and PDF, Save to workspace, a shared reply's text and
  * picture, Share full text, an artifact's picture. All of it is scrubbed with [scrubber], the vault's values and
  * every pattern [SecretScrubber] knows, its matches reading `[redacted]`. The copies wait in cache/exports (the
- * exports FileProvider's only folder) for the app that takes them, and go: each new copy clears those older than an
- * hour, and the whole folder is emptied when Locus starts, when it locks, and when a chat is deleted.
+ * exports FileProvider's only folder) for the app that takes them: a chat's in its own subfolder
+ * (cache/exports/<chat id>/, see [dir]), the rest in the folder itself. They go like this (#713):
+ * - each new copy, and Locus's start, clear the copies older than an hour ([MAX_AGE_MS]), subfolders included;
+ * - deleting a chat clears that chat's subfolder ([forget]), except copies younger than [READ_GRACE_MS], which another
+ *   app may be reading right now; the hour's sweep or the lock takes those later. Other chats' copies stay;
+ * - the whole folder is emptied when Locus locks ([clear]).
+ * Starting does not empty the folder: a copy that another app's read is restarting Locus for must survive.
  */
 @Singleton
 class ShareCopies internal constructor(
@@ -35,6 +40,9 @@ class ShareCopies internal constructor(
     private val clock: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    /** Held while folders are made, swept or emptied, so a chat's folder isn't deleted between being made and written to. */
+    private val folders = Any()
+
     @Inject constructor(@ApplicationContext context: Context, secrets: dagger.Lazy<SecretStore>) :
         this({ context.cacheDir }, { secrets.get().valuesForScrubbing() }, System::currentTimeMillis)
 
@@ -43,26 +51,56 @@ class ShareCopies internal constructor(
         scrubberFor(runCatchingCancellable { vault() }.getOrDefault(emptyList()))
     }
 
-    /** cache/exports, made if needed, with copies older than an hour cleared out of it. Reads the disk: off the main thread. */
-    fun dir(): File {
-        val dir = File(cacheDir(), DIR).apply { mkdirs() }
-        val cutoff = clock() - MAX_AGE_MS
-        dir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.deleteRecursively() }
-        return dir
+    /**
+     * cache/exports, or [chatId]'s subfolder of it when given (its id with characters outside `[A-Za-z0-9_-]` made
+     * `_`), made if needed, with copies older than an hour cleared out of the folder and its subfolders (and the
+     * subfolders that leaves empty). Reads the disk: off the main thread.
+     */
+    fun dir(chatId: String? = null): File = synchronized(folders) {
+        val root = File(cacheDir(), DIR).apply { mkdirs() }
+        sweepOlderThan(root, clock() - MAX_AGE_MS)
+        // Marked new, so a sweep before the copy is written doesn't take the folder as old and empty.
+        if (chatId == null) root else File(root, chatFolderName(chatId)).apply { mkdirs(); setLastModified(clock()) }
     }
 
-    /** A scrubbed copy of the text file [source] in cache/exports, under [name] (Share full text). */
-    suspend fun copyScrubbed(source: File, name: String): File {
+    /** A scrubbed copy of the text file [source] in cache/exports (in [chatId]'s folder if given), under [name] (Share full text). */
+    suspend fun copyScrubbed(source: File, name: String, chatId: String? = null): File {
         val scrubber = scrubber()
-        return withContext(io) { File(dir(), name).apply { writeText(scrubber.scrub(source.readText())) } }
+        return withContext(io) { File(dir(chatId), name).apply { writeText(scrubber.scrub(source.readText())) } }
     }
 
-    /** Empties cache/exports: a chat was deleted, or Locus locked or started. */
-    suspend fun clear() = withContext(io) { clearNow() }
+    /** Empties cache/exports, subfolders included: Locus locked. */
+    suspend fun clear() = withContext(io) { synchronized(folders) { wipe(File(cacheDir(), DIR)) } }
 
-    /** Empties cache/exports now, and again each time Locus locks. Call once, from Application.onCreate. */
+    /**
+     * Chats [chatIds] were deleted: clears their subfolders' copies, except those younger than [READ_GRACE_MS], which
+     * another app may still be reading (a share target opens the link lazily). Those wait for the hour's sweep or the
+     * lock. Other chats' copies and the folder's own are untouched. Then the hour's sweep.
+     */
+    suspend fun forget(chatIds: Collection<String>) = withContext(io) {
+        synchronized(folders) {
+            val root = File(cacheDir(), DIR)
+            val cutoff = clock() - READ_GRACE_MS
+            for (id in chatIds.map(::chatFolderName).distinct()) {
+                val folder = File(root, id)
+                sweepOlderThan(folder, cutoff)
+                // The chat is gone, so no new copy is coming: its folder goes once nothing is left in it.
+                if (folder.list()?.isEmpty() == true) folder.delete()
+            }
+            sweepOlderThan(root, clock() - MAX_AGE_MS)
+        }
+    }
+
+    /** Clears the copies older than an hour, subfolders included. */
+    suspend fun sweep() = withContext(io) { synchronized(folders) { sweepOlderThan(File(cacheDir(), DIR), clock() - MAX_AGE_MS) } }
+
+    /**
+     * Sweeps copies older than an hour now, and empties cache/exports each time Locus locks. Call once, from
+     * Application.onCreate. The folder is not emptied now: a copy younger than an hour may be what another app is
+     * reading, perhaps the very read that restarted Locus.
+     */
     fun start(lock: AppLock, scope: CoroutineScope) {
-        scope.launch { clear() }
+        scope.launch { sweep() }
         scope.launch { followLock(lock.status) }
     }
 
@@ -74,10 +112,6 @@ class ShareCopies internal constructor(
         status.filterNotNull().map { it.appLocked }.distinctUntilChanged().filter { it }.collect { clear() }
     }
 
-    private fun clearNow() {
-        File(cacheDir(), DIR).listFiles().orEmpty().forEach { it.deleteRecursively() }
-    }
-
     companion object {
         /** What a shared copy says where a secret was. */
         const val REDACTED = "[redacted]"
@@ -85,8 +119,15 @@ class ShareCopies internal constructor(
         /** The folder under the app's cache; the exports FileProvider (feature/chat's res/xml/chat_exports.xml) serves it. */
         const val DIR = "exports"
 
-        /** A copy older than this is cleared by the next one. */
+        /** A copy older than this is cleared by the next new copy, by Locus's start and by a chat's deletion. */
         const val MAX_AGE_MS = 60 * 60 * 1000L
+
+        /**
+         * Deleting a chat leaves its copies younger than this: the app they were shared to may be reading one now (Drive,
+         * Nearby and Bluetooth open the link when they get to it). Two minutes covers a transfer starting; the hour's
+         * sweep and the lock clear them later.
+         */
+        const val READ_GRACE_MS = 2 * 60 * 1000L
 
         /** The scrubber for shared text with [vault]'s values: every match reads [REDACTED]. */
         fun scrubberFor(vault: Collection<String>): SecretScrubber = SecretScrubber(vault, vaultLabel = REDACTED, patternLabel = REDACTED)
