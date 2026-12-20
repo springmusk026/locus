@@ -304,6 +304,7 @@
     <string name="onboarding_provider_saved_default">Saved as your default model</string>
     <string name="onboarding_provider_saved_rejected">Saved, but %1$s turned the key down. Check the key and save again.</string>
     <string name="onboarding_provider_saved_unchecked">Saved as your default model. Locus couldn\'t reach %1$s to check it; check your connection.</string>
+    <string name="onboarding_provider_saved_not_checked">Saved as your default model, not checked: Locus can\'t check %1$s without a paid request. The Check step tests it.</string>
     <string name="onboarding_identity_change_kept">Kept %1$s. New chats use it.</string>
     <string name="onboarding_identity_change_discarded">Discarded the change to %1$s. New chats keep using the version you saved.</string>
     <string name="onboarding_identity_polish_no_model">Set up a model first.</string>

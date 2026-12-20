@@ -18,6 +18,7 @@ import dev.locus.core.agent.integrations.EmailConfig
 import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.data.agent.HelperModel
 import dev.locus.core.data.auth.ChatGptSignIn
+import dev.locus.core.data.auth.KeyCheck
 import dev.locus.core.data.auth.ProviderAccess
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.LibraryRepository
@@ -420,28 +421,30 @@ class OnboardingViewModel @Inject constructor(
     /**
      * The saved draft's key, checked the way Settings → Models checks it (its model list; OpenRouter's key
      * endpoint): a key turned down is an error to fix now; no connection only says it wasn't checked. Any other
-     * answer leaves it to the Test step or the first chat, as before.
+     * answer leaves it to the Test step or the first chat, as before. Claude on Bedrock or Vertex can't be checked
+     * for free, and says so rather than look checked (#676).
      */
     private suspend fun keyCheck(draft: ProviderDraft): UiText {
         val saved = settings.current().providers.firstOrNull { it.id == draft.id }
+        val name = saved?.name.orEmpty()
+        val default = UiText.Res(R.string.onboarding_provider_saved_default)
         // Null: it couldn't be reached, or didn't answer in time (a host that takes the connection and hangs).
         val answered = withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) {
             try {
-                if (saved != null) access.checkKey(saved)
-                true
+                if (saved != null && access.checkKey(saved) == KeyCheck.NotChecked) UiText.Res(R.string.onboarding_provider_saved_not_checked, name) else default
             } catch (e: CancellationException) {
                 throw e
             } catch (e: dev.locus.core.llm.LlmException) {
-                if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, saved?.name.orEmpty())
-                true
+                if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, name)
+                default
             } catch (_: java.io.IOException) {
                 null
             } catch (_: Exception) {
                 // Any other answer (a captive portal's page instead of a model list): left to the Test step.
-                true
+                default
             }
         }
-        return if (answered == null) UiText.Res(R.string.onboarding_provider_saved_unchecked, saved?.name.orEmpty()) else UiText.Res(R.string.onboarding_provider_saved_default)
+        return answered ?: UiText.Res(R.string.onboarding_provider_saved_unchecked, name)
     }
 
     fun useExisting(id: String) = viewModelScope.launch {

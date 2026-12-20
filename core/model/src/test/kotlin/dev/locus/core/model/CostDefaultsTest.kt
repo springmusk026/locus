@@ -26,6 +26,16 @@ class CostDefaultsTest {
     }
 
     @Test
+    fun `Bedrock's and Vertex's Haiku 5_5 ids meet the same step (#671)`() {
+        assertEquals(100_000, PriceSteps.documented("anthropic.claude-haiku-5-5"))
+        assertEquals(90_000, PriceSteps.ceiling("us.anthropic.claude-haiku-5-5", null))
+        assertEquals(90_000, PriceSteps.ceiling("global.anthropic.claude-haiku-5-5", null))
+        assertEquals(90_000, PriceSteps.ceiling("claude-haiku-5-5@20261001", null))
+        assertNull(PriceSteps.documented("us.anthropic.claude-opus-5-5"))
+        assertNull(PriceSteps.documented("anthropic.claude-haiku-4-5"))
+    }
+
+    @Test
     fun `the catalogue's step wins, and the margin is a tenth of the step, at least 10,000, never under 50,000`() {
         val gpt = ModelPrice(4.0, 20.0, tiers = listOf(PriceTier(272_000, ModelPrice(8.0, 30.0))))
         assertEquals(244_800, PriceSteps.ceiling("gpt-5.6", gpt))

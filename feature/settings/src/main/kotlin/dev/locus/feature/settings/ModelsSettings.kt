@@ -434,7 +434,7 @@ private fun FallbackPicker(
                 model = model,
                 onModel = { m, _ -> model = m },
                 canLoad = true,
-                load = { callback -> onListModels(provider, null, callback) },
+                load = { callback -> loadPickerModels(provider, onListModels, callback) },
                 reloadKey = provider.id,
             )
             SupportingText(
@@ -628,7 +628,7 @@ private fun ProviderEditor(
             // Azure's model is the deployment, typed above: its model list names models, not deployments.
             if (!azure) ModelField(
                 model = model,
-                onModel = { id, window -> model = id; if (window != null) contextWindow = window.toString() },
+                onModel = { id, window -> contextWindow = windowAfterModel(contextWindow, model, id, window); model = id },
                 canLoad = baseUrl.isNotBlank() && hasCredential,
                 load = { callback -> onListModels(initial.copy(baseUrl = baseUrl.trimEnd('/')), key, callback) },
                 reloadKey = baseUrl + key.length + chatGptSignedIn,

@@ -220,6 +220,26 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `saving Bedrock or Vertex says the key wasn't checked, never that it's the plain saved default (#676)`() = runTest {
+        for ((preset, form) in listOf<Pair<String, (dev.locus.core.model.CloudForm) -> dev.locus.core.model.CloudForm>>(
+            ProviderPresets.BEDROCK to { it.copy(region = "us-west-2") },
+            ProviderPresets.VERTEX to { it.copy(project = "my-project") },
+        )) {
+            val g = TestGraph(backgroundScope)
+            // Whatever a server would say, nothing is asked: the list there is built in, and every other request is paid.
+            g.http = { respond("""{"type":"error","error":{"type":"authentication_error"}}""", HttpStatusCode.Unauthorized) }
+            val vm = vm(g)
+            vm.pickPreset(ProviderPresets.all.single { it.name == preset })
+            vm.editProvider { it.withCloud(form(it.cloudForm!!)).copy(key = "fake-cloud-key") }
+            vm.saveProvider()
+            settle { vm.providerSave.result != null || vm.providerSave.error != null }
+            assertEquals(UiText.Res(R.string.onboarding_provider_saved_not_checked, preset), vm.providerSave.result, preset)
+            assertNull(vm.providerSave.error, preset)
+            assertTrue(g.requests.isEmpty(), "$preset: ${g.requests.map { it.url }}")
+        }
+    }
+
+    @Test
     fun `picking the on-device preset picks the first on-device model`() = runTest {
         val vm = vm(TestGraph(backgroundScope))
         vm.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.ON_DEVICE })

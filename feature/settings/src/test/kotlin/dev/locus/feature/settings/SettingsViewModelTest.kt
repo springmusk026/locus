@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -148,6 +149,31 @@ class SettingsViewModelTest {
         assertEquals(ProviderCheck.KeyRejected, check)
         assertEquals("/api/v1/key", f.graph.requests.single().url.encodedPath)
         assertEquals("Bearer sk-or-wrong", f.graph.requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun `saving Bedrock or Vertex says it wasn't checked, never that it works, and asks nothing (#676)`() = runTest {
+        val f = fixture()
+        // A server that would turn any key down: the built-in list must not be taken for its answer.
+        f.graph.http = { respond("""{"error":{"message":"denied"}}""", io.ktor.http.HttpStatusCode.Forbidden) }
+        val bedrock = ProviderConfig("bd", "Claude on Bedrock", ApiFormat.ANTHROPIC_MESSAGES, dev.locus.core.model.AnthropicCloud.Bedrock("us-west-2").baseUrl, "anthropic.claude-opus-5-5")
+        val vertex = ProviderConfig("vx", "Claude on Vertex", ApiFormat.ANTHROPIC_MESSAGES, dev.locus.core.model.AnthropicCloud.Vertex("my-project", "global").baseUrl, "claude-opus-5-5")
+        for (cloud in listOf(bedrock, vertex)) {
+            f.vm.saveProvider(cloud, "fake-cloud-key", check = true).join()
+            val check = f.vm.providerChecks.first().check
+            assertEquals(ProviderCheck.NotChecked, check, cloud.name)
+            assertFalse(check.problem)
+        }
+        assertTrue(f.graph.requests.isEmpty(), f.graph.requests.map { it.url }.toString())
+
+        // Without a key it's still the missing key that's reported, as for any provider.
+        f.vm.saveProvider(bedrock.copy(id = "bd2"), null, check = true).join()
+        assertIs<ProviderCheck.Failed>(f.vm.providerChecks.first().check)
+
+        // Anthropic's own API is still checked with its list.
+        f.graph.http = { respond("""{"data":[{"id":"claude-x"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        f.vm.saveProvider(anthropic, "KEY-A", check = true).join()
+        assertEquals(ProviderCheck.Works(1), f.vm.providerChecks.first().check)
     }
 
     @Test

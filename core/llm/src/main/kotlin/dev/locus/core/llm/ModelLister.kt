@@ -90,13 +90,14 @@ object ModelLister {
 
     /**
      * Bedrock and Vertex don't serve the Models API (both pages list it as unsupported), so their list is the model ids
-     * their pages document ([AnthropicCloud.BEDROCK_MODELS], [AnthropicCloud.VERTEX_MODELS]); null for any other host.
+     * their pages document ([AnthropicCloud.BEDROCK_MODELS], [AnthropicCloud.VERTEX_MODELS]), each with its documented
+     * context window ([AnthropicCloud.documentedContextWindow]), so picking one stores it; null for any other host.
      */
     private fun cloudModels(baseUrl: String): List<RemoteModel>? = when (AnthropicCloud.parse(baseUrl)) {
         is AnthropicCloud.Bedrock -> AnthropicCloud.BEDROCK_MODELS
         is AnthropicCloud.Vertex -> AnthropicCloud.VERTEX_MODELS
         null -> null
-    }?.map { RemoteModel(it, it) }
+    }?.map { RemoteModel(it, it, contextWindow = AnthropicCloud.documentedContextWindow(it)) }
 
     /** One entry of an OpenAI-compatible or Anthropic `data` list, with whatever abilities it reports. */
     internal fun remoteModel(m: JsonObject): RemoteModel? {

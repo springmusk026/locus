@@ -302,7 +302,8 @@ class AgentRunner @Inject constructor(
             // Scrubbed again with the vault's values: the sheet shows it and Copy puts it on the clipboard.
             rawBody = error.rawBody?.let { access.scrubForDisplay(it) },
             contextTokens = history.lastOrNull { it.usage != null }?.usage?.context,
-            contextWindow = provider.contextWindow,
+            // The window of the model that ran, by the rule compaction and the meter use (#671).
+            contextWindow = directory.platformWindow(provider, settings.current()) ?: provider.contextWindow,
             overflow = outcome.overflow,
         )
         lastFailures[conversationId] = failure
@@ -2141,7 +2142,7 @@ class AgentRunner @Inject constructor(
             // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
             compaction = compactionSetup(
                 provider, current, directory.price(provider),
-                modelWindow = if (provider.format == ApiFormat.ON_DEVICE) directory.capabilities(provider, provider.model).contextWindow else null,
+                modelWindow = directory.compactionWindow(provider, current),
             ),
             // A long tool result keeps its start and end inline; all of it is saved under .locus/out/.
             spill = tools.outputSpill,
@@ -2490,7 +2491,10 @@ internal fun compactionSetup(
     provider: dev.locus.core.model.ProviderConfig,
     settings: dev.locus.core.model.AppSettings,
     price: dev.locus.core.model.ModelPrice? = null,
-    /** The chat model's own window when known (an on-device model's context, not its provider's saved default's). */
+    /**
+     * The chat model's own window when known ([compactionWindow]): an on-device model's context, not its provider's saved
+     * default's; on Bedrock, Vertex and Azure OpenAI the window of the model the chat runs ([platformWindow]).
+     */
     modelWindow: Int? = null,
 ): dev.locus.core.agent.CompactionSetup {
     if (provider.format == ApiFormat.ON_DEVICE) {
@@ -2503,9 +2507,13 @@ internal fun compactionSetup(
         )
     }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)
+    // Bedrock, Vertex and Azure OpenAI: the window of the model the chat runs ([platformWindow]); with none passed, the
+    // saved one, else the documented one or the platform's smallest (#671). Any other provider: its saved window.
+    val window = modelWindow ?: provider.contextWindow ?: dev.locus.core.model.PlatformContextWindow.of(provider.format, provider.baseUrl, provider.model)
     return dev.locus.core.agent.CompactionSetup(
-        contextWindow = provider.contextWindow.takeUnless { serverCompacts },
+        contextWindow = window.takeUnless { serverCompacts },
         prompt = dev.locus.core.model.HelperPrompts.compaction(settings),
+        // By the Claude API id on Bedrock and Vertex too (PriceSteps.documented): `us.anthropic.claude-haiku-5-5` steps as Haiku 5.5.
         ceiling = dev.locus.core.model.PriceSteps.ceiling(provider.model, price).takeUnless { serverCompacts },
         // Started early, beside the run, where the format allows it (docs/design/compaction.md, "Starting the summary early").
         background = true,

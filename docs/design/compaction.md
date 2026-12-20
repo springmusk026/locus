@@ -32,6 +32,14 @@ whenever usage was missing, and such chats never compacted until the server over
 The window and the threshold come from the same rule as before (`compactionSetup` in `AgentRunner.kt`):
 the provider's `contextWindow`, not on-device models, and not Anthropic models that compact on the
 server (both still get the overflow recovery below: on-device chats have a setup with no limit, #586).
+With no window saved, Claude on Bedrock or Vertex uses the model's documented window, or 200,000 for an
+unknown id, and Azure OpenAI uses what the catalogue or the built-in rules know of the deployment's name
+(one named after its base model), else 128,000, the smallest window among Azure OpenAI's current chat
+models (`PlatformContextWindow`, #671; sources in [anthropic-cloud](anthropic-cloud.md) and the code).
+On these platforms a saved window counts only while the chat runs the provider's default model: a chat
+switched to another model is measured against that model's window (`PlatformContextWindow.forModel`),
+in compaction, summaries, the failure card and the header's meter alike.
+Any other provider still needs its window set to compact at a threshold.
 
 **Below a price step.** Some models charge more for every token of a request once the prompt passes a
 size: Claude Haiku 5.5 at 100,000 tokens (5x), GPT-5.x at 272,000 (models.dev `cost.tiers`). There the

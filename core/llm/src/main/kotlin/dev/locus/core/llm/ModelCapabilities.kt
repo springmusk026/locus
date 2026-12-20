@@ -272,8 +272,12 @@ object CapabilityRules {
         if (format == ApiFormat.ON_DEVICE && dev.locus.core.model.isGgufModel(modelId)) return ModelCapabilities(vision = N, caching = CacheStyle.NONE)
         // Gemma 4 on the phone: tools are declared to LiteRT-LM, and the latest user message's images are sent.
         if (format == ApiFormat.ON_DEVICE) return ModelCapabilities(tools = Y, vision = Y, contextWindow = ON_DEVICE_CONTEXT, caching = CacheStyle.NONE)
-        val id = modelId.trim().lowercase().removePrefix("models/").substringAfterLast('/')
-        return family(id).copy(caching = if (caching == CacheStyle.UNKNOWN && id.startsWith("claude-")) CacheStyle.EXPLICIT else caching)
+        // Claude on Bedrock or Vertex: its Claude API id (`us.anthropic.claude-opus-5-5` → `claude-opus-5-5`) and documented window.
+        val cloud = format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.model.AnthropicCloud.parse(baseUrl) != null
+        val raw = if (cloud) dev.locus.core.model.AnthropicCloud.canonicalModel(modelId) else modelId
+        val id = raw.trim().lowercase().removePrefix("models/").substringAfterLast('/')
+        val known = family(id).copy(caching = if (caching == CacheStyle.UNKNOWN && id.startsWith("claude-")) CacheStyle.EXPLICIT else caching)
+        return if (cloud) known.copy(contextWindow = dev.locus.core.model.AnthropicCloud.documentedContextWindow(modelId)) else known
     }
 
     private fun family(id: String): ModelCapabilities = when {
