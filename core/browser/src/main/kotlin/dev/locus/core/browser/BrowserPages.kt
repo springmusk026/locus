@@ -188,11 +188,8 @@ class BrowserPages internal constructor(
         private const val PICTURE = ".jpg"
 
         /** The browser tools whose results describe the page after them, so a step of theirs offers "See the page". */
-        val SHOWS_PAGE = setOf(
-            "browser_open", "browser_snapshot", "browser_click", "browser_type", "browser_select", "browser_fill_form",
-            "browser_press_key", "browser_scroll", "browser_back", "browser_wait", "browser_tabs", "browser_dialog",
-            "browser_upload", "browser_login", "browser_ask_user",
-        )
+        // One list with the chat's Sources row, which reads a page only from these tools' results (docs/design/web-sources.md).
+        val SHOWS_PAGE: Set<String> = dev.locus.core.model.WebSources.BROWSER_PAGE_TOOLS
 
         /**
          * The page's title and address as a step's result gave them (the snapshot header's last `Page:` and `URL:`

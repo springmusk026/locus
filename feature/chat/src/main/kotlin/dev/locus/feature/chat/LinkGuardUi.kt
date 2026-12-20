@@ -54,6 +54,11 @@ data class LinkContext(
      * the session's folder). Returns false for a link it leaves to the guard; null: every link goes there.
      */
     val openFile: ((String) -> Boolean)? = null,
+    /**
+     * Opens a web page in Locus's own browser, the user's own browsing rather than the chat's agent session: a reply's
+     * Sources row ([SourcesRow]). Null: the system's link handler opens it.
+     */
+    val openWebPage: ((String) -> Unit)? = null,
 )
 
 internal val LocalLinkContext = compositionLocalOf { LinkContext() }

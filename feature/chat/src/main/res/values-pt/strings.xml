@@ -2672,4 +2672,18 @@
     <string name="chat_status_question">Pergunta do Locus</string>
     <string name="chat_status_failed">A execução falhou: %1$s</string>
     <string name="chat_status_stopped">Parado</string>
+    <string name="chat_sources_title">Fontes</string>
+    <plurals name="chat_sources_count">
+        <item quantity="one">%1$d fonte</item>
+        <item quantity="many">%1$d fontes</item>
+        <item quantity="other">%1$d fontes</item>
+    </plurals>
+    <plurals name="chat_sources_summary">
+        <item quantity="one">Fontes, %1$d página</item>
+        <item quantity="many">Fontes, %1$d páginas</item>
+        <item quantity="other">Fontes, %1$d páginas</item>
+    </plurals>
+    <string name="chat_sources_open">Abrir %1$s, %2$s</string>
+    <string name="chat_sources_show">Mostrar fontes</string>
+    <string name="chat_sources_hide">Ocultar fontes</string>
 </resources>
