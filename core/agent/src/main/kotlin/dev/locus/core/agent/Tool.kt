@@ -261,6 +261,20 @@ interface Tool {
     suspend fun pageAction(args: JsonObject): PageAction? = null
 
     /**
+     * The links this call hands the user to open later (a notification's tap target and the links in its
+     * text), as written. They follow the same rules as the address of a URL observation ([Taint.reason],
+     * [Taint.disclosureReason]); see docs/design/taint.md, "Notification links". Empty for every other call.
+     */
+    fun links(args: JsonObject): List<String> = emptyList()
+
+    /**
+     * [args] with [links] (some of [links]'s) taken out, for a run that can't ask about them: the call still
+     * does its job without them (a notification goes out without the link). Null: it can't, and the gate that
+     * holds a link back holds the whole call.
+     */
+    fun withoutLinks(args: JsonObject, links: Set<String>): JsonObject? = null
+
+    /**
      * A "don't ask again" scope this tool works out from more than its arguments, when
      * [ApprovalScopes.derive] has none: the calendar tools' "this calendar", read from Settings → Phone
      * (docs/design/phone-integrations.md). Null: nothing beyond [ApprovalScopes] can be remembered.

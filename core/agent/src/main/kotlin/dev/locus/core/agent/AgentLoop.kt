@@ -2062,6 +2062,7 @@ class AgentLoop(
         val call = resolved.call
         val tool = tools[call.name]
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull()
+        var unlinked: Unlinked? = null
 
         val (decision, result, reviewed) = when {
             resolved.error != null -> Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(resolved.error))
@@ -2071,9 +2072,28 @@ class AgentLoop(
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
             else -> validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
-                ?: authorizeAndRun(conversationId, call, tool, args, transcript, review, taint)
+                ?: run {
+                    unlinked = withoutHeldLinks(call, tool, args, taint)
+                    authorizeAndRun(conversationId, unlinked?.call ?: call, tool, unlinked?.args ?: args, transcript, review, taint)
+                }
         }
-        return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt, resolved.note)
+        val note = listOfNotNull(resolved.note, unlinked?.note).joinToString("\n\n").ifEmpty { null }
+        return Ran(resolved.original, unlinked?.call ?: call, tool, decision, result, reviewed, startedAt, note)
+    }
+
+    /** A call with the links it can't ask about taken out ([withoutHeldLinks]), and what its result says about them. */
+    private class Unlinked(val call: Part.ToolCall, val args: JsonObject, val note: String)
+
+    /**
+     * In a read-only background run, where nobody can be asked, a link a call hands the user ([Tool.links]) that
+     * the address gates would hold back ([Taint.heldLinks]) is taken out ([Tool.withoutLinks]) instead of the
+     * whole call being refused: the notification still goes, and its result says what was removed. Null: not
+     * such a run, nothing held back, or a tool that can't go without them (the gates then refuse it as usual).
+     */
+    private suspend fun withoutHeldLinks(call: Part.ToolCall, tool: Tool, args: JsonObject, taint: RunTaint): Unlinked? {
+        val held = if (limits.readOnly) taint.heldLinks(tool, args) else emptySet()
+        val rest = if (held.isEmpty()) null else tool.withoutLinks(args, held)
+        return rest?.let { Unlinked(call.copy(argumentsJson = it.toString()), it, Taint.linksRemovedNote(held)) }
     }
 
     private suspend fun FlowCollector<AgentEvent>.finish(conversationId: String, ran: Ran, taint: RunTaint): Part.ToolResult {
@@ -2746,6 +2766,10 @@ class AgentLoop(
             if (privateReads.isEmpty()) return null
             return Taint.disclosureReason(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
         }
+
+        /** [Taint.heldLinks] for this run: the links of [tool]'s call the address gates would hold back. */
+        suspend fun heldLinks(tool: Tool, args: JsonObject): Set<String> =
+            Taint.heldLinks(tool, args, sources, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
 
         /**
          * Whether a remembered approval may be made for [scope] now: always in a run that read nothing

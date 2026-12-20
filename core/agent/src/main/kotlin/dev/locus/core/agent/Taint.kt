@@ -52,6 +52,17 @@ object Taint {
     /** Observations that open an address the model chose, which carries data out in its path and query. */
     private val URL_OBSERVATIONS = setOf("browser_open", "fetch_url", "web_read")
 
+    /**
+     * The addresses an observation carries to somewhere outside: a URL observation's `url` (null when it has
+     * none), and the links a call hands the user ([Tool.links], a notification's). Null when it carries none,
+     * and for calls that aren't observations (the outward gate covers those).
+     */
+    private suspend fun addressesOf(tool: Tool, args: JsonObject): List<String?>? {
+        val name = tool.spec.name
+        if (name in PERSISTENT || !tool.isObservation(args)) return null
+        return if (name in URL_OBSERVATIONS) listOf(args.str("url")) else tool.links(args).ifEmpty { null }
+    }
+
     /** Whether a call of [toolName] that returned [content] brought outside text into the run. */
     fun isSource(toolName: String, content: String): Boolean =
         toolName in SOURCES || toolName.startsWith("browser_") || UntrustedContent.isMarked(content)
@@ -171,10 +182,12 @@ object Taint {
         val name = tool.spec.name
         val from = sourcesText(sources)
         val observation = name !in PERSISTENT && tool.isObservation(args)
+        val addresses = if (observation) addressesOf(tool, args) else null
         return when {
             name == TaskDrafts.TOOL -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_SCHEDULES, from)
             name in PERSISTENT -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_KEEPS, from)
-            name in URL_OBSERVATIONS && observation -> urlReason(args, from, trustedHosts)
+            // Every address it carries: the first the user hasn't named or set up is the reason.
+            addresses != null -> addresses.firstNotNullOfOrNull { urlReason(it, from, trustedHosts) }
             !observation && ToolCapability.of(name) == ToolCapability.OUTWARD -> outwardReason(tool, args, from, trustedHosts)
             // A project linked to an SSH machine: the call copies the project's files there first.
             else -> tool.sendsOffPhone(args)?.let { host -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_OFF_PHONE, from, host) }
@@ -200,9 +213,9 @@ object Taint {
         }
     }
 
-    /** A URL observation in a tainted run: it asks unless its host is one the user named or set up. */
-    private fun urlReason(args: JsonObject, from: Any, trustedHosts: Set<String>): ApprovalLineText? {
-        val host = args.str("url")?.let(LocalNetwork::plainHostOf)?.let(::normal)
+    /** An address a URL observation opens (or a link it hands the user) in a tainted run: it asks unless its host is one the user named or set up. */
+    private fun urlReason(url: String?, from: Any, trustedHosts: Set<String>): ApprovalLineText? {
+        val host = url?.let(LocalNetwork::plainHostOf)?.let(::normal)
         return when {
             host == null -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_OPENS_CHOSEN, from)
             trusted(host, trustedHosts) -> null
@@ -321,7 +334,8 @@ object Taint {
      * A URL observation asks when its host is new (not [trusted], not a [SAFE_DESTINATIONS] host, and
      * not one this run already opened, [reached]) and the address carries data: any path beyond `/`,
      * any query, any fragment (the browser's page scripts can read it). Its length doesn't matter: a
-     * short value such as a PIN or one line of a file fits in a few characters.
+     * short value such as a PIN or one line of a file fits in a few characters. Each link a call hands
+     * the user ([Tool.links], a notification's) is checked the same way.
      */
     suspend fun disclosureReason(
         tool: Tool,
@@ -330,15 +344,47 @@ object Taint {
         trustedHosts: Set<String>,
         reached: Set<String>,
     ): String? {
-        if (privateReads.isEmpty()) return null
-        if (tool.spec.name !in URL_OBSERVATIONS || !tool.isObservation(args)) return null
+        val addresses = (if (privateReads.isEmpty()) null else addressesOf(tool, args)) ?: return null
         val from = privateReads.sorted().let { s -> s.take(3).joinToString() + if (s.size > 3) " and ${s.size - 3} more" else "" }
         val prefix = "This task has read your private data (with $from)."
-        val url = args.str("url")?.trim().orEmpty()
-        val host = LocalNetwork.plainHostOf(url)?.let(::normal) ?: return "$prefix This opens an address it chose."
-        if (trusted(host, trustedHosts) || safeDestination(host, url) || host in reached) return null
-        if (!carriesData(url)) return null
-        return "$prefix This opens $host, which you haven't named, and the address itself could carry that data out."
+        return addresses.firstNotNullOfOrNull { addressDisclosure(it, trustedHosts, reached) }?.let { "$prefix $it" }
+    }
+
+    /** [disclosureReason]'s rule for one address, without its first sentence, or null when it may go. */
+    private fun addressDisclosure(address: String?, trustedHosts: Set<String>, reached: Set<String>): String? {
+        val url = address?.trim().orEmpty()
+        val host = LocalNetwork.plainHostOf(url)?.let(::normal) ?: return "This opens an address it chose."
+        val fine = trusted(host, trustedHosts) || safeDestination(host, url) || host in reached || !carriesData(url)
+        return if (fine) null else "This opens $host, which you haven't named, and the address itself could carry that data out."
+    }
+
+    /**
+     * The links of [tool]'s call ([Tool.links]) that the address gates would hold back in this run: the
+     * taint rule ([reason]) once it has read outside content ([sources]), the disclosure rule
+     * ([disclosureReason]) once it has read private data. A read-only background run, where nobody can be
+     * asked, sends the call without them ([Tool.withoutLinks]) rather than refusing it.
+     */
+    suspend fun heldLinks(
+        tool: Tool,
+        args: JsonObject,
+        sources: Set<String>,
+        privateReads: Set<String>,
+        trustedHosts: Set<String>,
+        reached: Set<String>,
+    ): Set<String> {
+        if ((sources.isEmpty() && privateReads.isEmpty()) || addressesOf(tool, args) == null) return emptySet()
+        return tool.links(args).filterTo(linkedSetOf()) { link ->
+            (sources.isNotEmpty() && urlReason(link, "", trustedHosts) != null) ||
+                (privateReads.isNotEmpty() && addressDisclosure(link, trustedHosts, reached) != null)
+        }
+    }
+
+    /** What the result of a call sent without [removed] ([heldLinks]) tells the model. */
+    fun linksRemovedNote(removed: Set<String>): String {
+        val hosts = removed.map { LocalNetwork.plainHostOf(it)?.let(::normal) ?: "an address it chose" }.distinct()
+        val what = if (removed.size == 1) "a link" else "${removed.size} links"
+        return "Locus removed $what (to ${hosts.joinToString()}) before sending: this background run has read outside content or " +
+            "private data, and nobody is here to approve a link to a site the user hasn't named or set up. Don't send it again with the link."
     }
 
     /** Whether [url] has anything after its host beyond a bare `/`: a path, a query or a fragment. */

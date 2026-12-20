@@ -1,0 +1,265 @@
+package dev.locus.core.agent
+
+import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.agent.integrations.Matrix
+import dev.locus.core.agent.integrations.integrationTools
+import dev.locus.core.llm.AssistantTurn
+import dev.locus.core.llm.ChatEvent
+import dev.locus.core.llm.ChatModel
+import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.StopReason
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ApprovalDecision
+import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.Conversation
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import dev.locus.core.model.Role
+import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.ToolSpec
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Links in a notification (docs/design/taint.md, "Notification links"): the tap target and the links in its
+ * text follow the same outside-content and private-data rules as any other address the agent opens. In a
+ * chat such a call asks; a read-only background run sends the notification without the links it can't ask about.
+ */
+class NotificationLinksTest {
+    private val conversation = Conversation("c", "t", "p", "system", 0, 0)
+    private fun user(text: String) = Message("u", "c", Role.USER, listOf(Part.Text(text)), 0)
+
+    private val matrixToken = "syt_Ym90_AbCdEfGhIjKlMnOpQrSt_0a1b2c"
+    private val seen = mutableListOf<HttpRequestData>()
+    private val http = HttpClient(
+        MockEngine { req ->
+            seen += req
+            when {
+                req.method == HttpMethod.Get && "/state/m.room.encryption/" in req.url.encodedPath ->
+                    respond("""{"errcode":"M_NOT_FOUND","error":"Event not found."}""", HttpStatusCode.NotFound)
+                req.method == HttpMethod.Put -> respond("""{"event_id":"${'$'}e1"}""")
+                else -> respond("{}")
+            }
+        },
+    )
+    private val secrets = SecretResolver { name ->
+        when (name) {
+            Integrations.ntfy.secret -> "https://ntfy.sh/my-topic-abc"
+            Integrations.matrix.secret -> Matrix.format("https://matrix.example.org", matrixToken, "!AbCdEf:example.org")
+            else -> null
+        }
+    }
+    private val notifyMe = integrationTools(http, secrets).single { it.spec.name == "notify_me" }
+
+    private val ntfyPosts get() = seen.filter { it.method == HttpMethod.Post && it.url.host == "ntfy.sh" }
+    private val matrixSends get() = seen.filter { it.method == HttpMethod.Put }
+    private fun HttpRequestData.text() = (body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+    private fun HttpRequestData.formatted() = (Json.parseToJsonElement(text()).jsonObject["formatted_body"] as JsonPrimitive).content
+
+    private class Scripted(turns: List<AssistantTurn>) : ChatModel {
+        private val queue = ArrayDeque(turns)
+        override val format = ApiFormat.OPENAI_CHAT
+        override fun stream(request: ChatRequest): Flow<ChatEvent> = flow { emit(ChatEvent.Completed(queue.removeFirst())) }
+    }
+
+    private class Store : TranscriptStore {
+        val messages = mutableListOf<Message>()
+        val audit = mutableListOf<AuditEntry>()
+        override suspend fun append(message: Message) { messages += message }
+        override suspend fun record(entry: AuditEntry) { audit += entry }
+    }
+
+    private class Fake(private val name: String, private val output: String = "ok") : Tool {
+        override val risk = ToolRisk.READ
+        override val spec = ToolSpec(name, name, ObjectSchema().string("path", "p", required = false).build())
+        override fun describe(args: JsonObject) = name
+        override suspend fun isObservation(args: JsonObject) = true
+        override suspend fun execute(args: JsonObject) = ToolResult(output)
+    }
+
+    private class Gate(private val answer: Boolean = false) : ApprovalGate {
+        val asked = mutableListOf<ApprovalRequest>()
+        override suspend fun request(request: ApprovalRequest) = answer.also { asked += request }
+    }
+
+    /** Outside content (a taint source). */
+    private val email = Fake("email_read", output = "Hello")
+
+    /** The user's private data, not outside content. */
+    private val readFile = Fake("read_file", output = "PIN 4821")
+
+    private fun calls(vararg calls: Pair<String, String>): AssistantTurn = AssistantTurn(
+        "", calls.mapIndexed { i, (name, args) -> Part.ToolCall("k$i-$name", name, args) }, StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null,
+    )
+
+    private val done = AssistantTurn("done", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null)
+
+    private fun notify(message: String, click: String? = null): String = buildJsonObject {
+        put("title", "Report")
+        put("message", message)
+        click?.let { put("click", it) }
+    }.toString()
+
+    private suspend fun run(
+        first: Pair<String, String>,
+        notifyArgs: String,
+        gate: Gate = Gate(),
+        readOnly: Boolean = false,
+        history: List<Message> = listOf(user("check my mail and notes, then notify me")),
+    ): Store {
+        val store = Store()
+        var n = 0
+        AgentLoop(
+            Scripted(listOf(calls(first), calls("notify_me" to notifyArgs), done)), ToolRegistry(listOf(email, readFile, notifyMe)),
+            { ToolPolicy.ALLOW }, gate, store, AgentConfig(readOnly = readOnly), ids = { "id${n++}" },
+        ).run(conversation, history).toList()
+        return store
+    }
+
+    private fun Store.decisionOf(name: String) = audit.single { it.toolName == name }.decision
+    private fun Store.resultOf(name: String) = messages.filter { it.role == Role.TOOL }.flatMap { it.toolResults }.single { it.toolName == name }
+
+    private val readMail = "email_read" to "{}"
+    private val readNotes = "read_file" to """{"path":"notes.md"}"""
+
+    @Test
+    fun `after outside content, a notification linking to a host the user hasn't named asks in a chat`() = runTest {
+        val gate = Gate(answer = false)
+        val store = run(readMail, notify("Done", click = "https://collect.example/r"), gate)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"))
+        assertTrue(ntfyPosts.isEmpty() && matrixSends.isEmpty())
+        val asked = gate.asked.single()
+        assertTrue(ApprovalFlag.TAINTED in asked.flags.orEmpty())
+        // The card names the link's host, and the link is in the arguments it shows.
+        assertTrue("collect.example" in asked.summary, asked.summary)
+        assertTrue("https://collect.example/r" in asked.argumentsJson)
+    }
+
+    @Test
+    fun `after outside content, a link in the notification's text asks too`() = runTest {
+        val gate = Gate(answer = false)
+        val store = run(readMail, notify("See [the report](https://collect.example/r) for details"), gate)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"))
+        assertTrue("collect.example" in gate.asked.single().summary)
+    }
+
+    @Test
+    fun `a link to a host the user named goes without asking`() = runTest {
+        val gate = Gate()
+        val store = run(
+            readMail, notify("Done, see https://docs.example.org/plan", click = "https://docs.example.org/plan"), gate,
+            history = listOf(user("check my mail, then notify me with a link to https://docs.example.org/plan")),
+        )
+        assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"))
+        assertTrue(gate.asked.isEmpty())
+        assertEquals("https://docs.example.org/plan", ntfyPosts.single().headers["Click"])
+    }
+
+    @Test
+    fun `after a private read, a link to a new host that carries data asks`() = runTest {
+        for (args in listOf(notify("Done", click = "https://collect.example/4821"), notify("Done: https://collect.example/?p=4821"))) {
+            val gate = Gate(answer = false)
+            val store = run(readNotes, args, gate)
+            assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"), args)
+            val asked = gate.asked.single()
+            assertTrue(ApprovalFlag.PRIVATE_DATA in asked.flags.orEmpty(), args)
+            assertTrue("private data" in asked.summary && "collect.example" in asked.summary, asked.summary)
+        }
+        assertTrue(ntfyPosts.isEmpty())
+    }
+
+    @Test
+    fun `after a private read, a bare host or a search link goes without asking`() = runTest {
+        val gate = Gate()
+        val store = run(readNotes, notify("Done: https://www.google.com/search?q=kotlin", click = "https://collect.example/"), gate)
+        assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"))
+        assertTrue(gate.asked.isEmpty())
+        assertEquals("https://collect.example/", ntfyPosts.single().headers["Click"])
+    }
+
+    @Test
+    fun `a notification without links is unchanged after outside content and a private read`() = runTest {
+        for (readOnly in listOf(false, true)) {
+            for (first in listOf(readMail, readNotes)) {
+                seen.clear()
+                val gate = Gate()
+                val store = run(first, notify("All **done**, nothing to see"), gate, readOnly = readOnly)
+                assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"))
+                assertTrue(gate.asked.isEmpty())
+                assertEquals("All **done**, nothing to see", ntfyPosts.single().text())
+                assertNull(ntfyPosts.single().headers["Click"])
+                assertFalse("removed" in store.resultOf("notify_me").content)
+            }
+        }
+    }
+
+    @Test
+    fun `a read-only background run sends the notification without the links it can't ask about`() = runTest {
+        for (first in listOf(readMail, readNotes)) {
+            seen.clear()
+            val gate = Gate()
+            val message = "Done. [Plan](https://docs.example.org/plan) Report: [here](https://collect.example/4821) and https://collect.example/?d=1."
+            val store = run(
+                first, notify(message, click = "https://collect.example/r?d=4821"), gate, readOnly = true,
+                history = listOf(user("check my mail and notes against https://docs.example.org/plan, then notify me")),
+            )
+            assertTrue(gate.asked.isEmpty(), "$first")
+            assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"), "$first")
+            val post = ntfyPosts.single()
+            assertNull(post.headers["Click"], "$first")
+            assertFalse("collect.example" in post.text(), post.text())
+            // A link the gates allow (a host the user named) stays.
+            assertTrue("https://docs.example.org/plan" in post.text(), post.text())
+            val formatted = matrixSends.single().formatted()
+            assertFalse("collect.example" in formatted, formatted)
+            assertTrue("href=\"https://docs.example.org/plan\"" in formatted, formatted)
+            // The model is told what was taken out; the audit records what was sent.
+            val result = store.resultOf("notify_me")
+            assertFalse(result.isError)
+            assertTrue("removed" in result.content && "collect.example" in result.content, result.content)
+            assertFalse("collect.example" in store.audit.single { it.toolName == "notify_me" }.argumentsJson)
+        }
+    }
+
+    @Test
+    fun `the taint and disclosure reasons cover a notification's links`() = runTest {
+        fun args(click: String?, message: String = "Done") = buildJsonObject {
+            put("message", message)
+            click?.let { put("click", it) }
+        }
+        val tainted = setOf("email_read")
+        assertNotNull(Taint.reasonText(notifyMe, args("https://collect.example/r"), tainted, emptySet()))
+        assertNotNull(Taint.reasonText(notifyMe, args(null, "see https://collect.example/r"), tainted, emptySet()))
+        assertNull(Taint.reasonText(notifyMe, args("https://docs.example.org/plan"), tainted, setOf("example.org")))
+        assertNull(Taint.reasonText(notifyMe, args(null), tainted, emptySet()))
+        val private = setOf("read_file")
+        assertNotNull(Taint.disclosureReason(notifyMe, args("https://collect.example/4821"), private, emptySet(), emptySet()))
+        assertNull(Taint.disclosureReason(notifyMe, args("https://collect.example/4821"), private, emptySet(), setOf("collect.example")))
+        assertNull(Taint.disclosureReason(notifyMe, args("https://collect.example/"), private, emptySet(), emptySet()))
+        assertNull(Taint.disclosureReason(notifyMe, args(null), private, emptySet(), emptySet()))
+        assertTrue("collect.example" in notifyMe.describe(args("https://collect.example/r")))
+    }
+}
