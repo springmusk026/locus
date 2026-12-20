@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -47,14 +48,13 @@ class ShareViewModelTest {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts)))
+        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context))))
     }
 
     /** Hands [intent] to the view model and waits for the chat it opens. */
     private suspend fun ShareViewModel.share(intent: Intent): Pair<String, String> {
-        val opened = CompletableDeferred<Pair<String, String>>()
-        handle(intent) { id, draft -> opened.complete(id to draft) }
-        return opened.await()
+        val opened = assertNotNull(handle(intent))
+        return opened.chatId to assertNotNull(opened.draft)
     }
 
     private fun send(text: String? = null, subject: String? = null) = Intent(Intent.ACTION_SEND).setType("text/plain").apply {
@@ -95,10 +95,10 @@ class ShareViewModelTest {
         try {
             val f = fixture()
             var opened = 0
-            f.vm.handle(Intent(Intent.ACTION_MAIN)) { _, _ -> opened++ }
-            f.vm.handle(Intent(LaunchActions.NEW_CHAT)) { _, _ -> opened++ }
-            f.vm.handle(send(text = "   ")) { _, _ -> opened++ }
-            f.vm.handle(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, " ")) { _, _ -> opened++ }
+            f.vm.handle(Intent(Intent.ACTION_MAIN))?.let { opened++ }
+            f.vm.handle(Intent(LaunchActions.NEW_CHAT))?.let { opened++ }
+            f.vm.handle(send(text = "   "))?.let { opened++ }
+            f.vm.handle(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, " "))?.let { opened++ }
             runCurrent()
             assertEquals(0, opened)
             assertTrue(f.graph.conversations.all.first().isEmpty())
@@ -174,6 +174,10 @@ class ShareViewModelTest {
             f.vm.newChat { opened.complete(it) }
             val id = opened.await()
             assertEquals(listOf(id), f.graph.conversations.all.first().map { it.id })
+            // From the shortcut itself: the chat, once it exists.
+            val fromShortcut = assertNotNull(f.vm.newChat(key = null))
+            assertEquals(setOf(id, fromShortcut), f.graph.conversations.all.first().map { it.id }.toSet())
+            assertEquals(2, f.graph.conversations.all.first().size)
         } finally {
             host.clear()
         }

@@ -4,7 +4,6 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.ui.userText
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.locus.core.data.shortcuts.ChatShortcuts
 import androidx.lifecycle.ViewModel
@@ -14,6 +13,8 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.WorkspaceRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,11 @@ import javax.inject.Inject
  * prefilled draft. Files are copied into the workspace's `inbox/` folder, under the rules in
  * SharedImport; a file that can't be imported is named in [failures] instead of dropped. Nothing is
  * sent until the user taps Send.
+ *
+ * Its calls return once the chat exists, with the chat to open: the screen that opens it is the one showing then,
+ * not the one a rotation threw away while the files were copied (#715). The work runs here, in the activity's
+ * scope, so a rotation doesn't stop or restart it; a waiting intent's key ([PendingIntents.keyOf]) finds the same
+ * work again, and its record ([IntentResults]) the files and chat it got to before Android stopped Locus.
  */
 @HiltViewModel
 class ShareViewModel @Inject constructor(
@@ -33,6 +39,7 @@ class ShareViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val workspace: WorkspaceRepository,
     private val shortcuts: ChatShortcuts,
+    private val results: IntentResults,
 ) : ViewModel() {
 
     private val _failures = MutableStateFlow<List<UiText>>(emptyList())
@@ -40,15 +47,27 @@ class ShareViewModel @Inject constructor(
     /** "name: reason" for each shared file that wasn't imported, in the app's language, until dismissed. */
     val failures: StateFlow<List<UiText>> = _failures.asStateFlow()
 
+    /** Copies one shared file into `inbox/` and gives its workspace path; tests put a slow copy here. */
+    internal var importFile: suspend (Uri) -> String = { workspace.importShared(it, "inbox") }
+
+    /** The work for each waiting intent, by its key, until a screen took its chat. */
+    private val inFlight = mutableMapOf<String, Deferred<IntentResults.Opened?>>()
+
     private companion object {
         /** Selected text beyond this is cut; a selection is a quote, not a document. */
         const val MAX_SELECTED_CHARS = 20_000
     }
 
-    /** A new, empty chat (the New chat shortcut). */
+    /** A new, empty chat (Workspace's Ask). */
     fun newChat(open: (conversationId: String) -> Unit) {
-        viewModelScope.launch { open(conversations.create(settings.current().defaultProviderId).id) }
+        viewModelScope.launch { open(createChat()) }
     }
+
+    /**
+     * The new, empty chat of the New chat shortcut or the voice tile, once it exists; null when it couldn't be made.
+     * [key] is the waiting intent's: asked again for it, after a rotation or a replay, this is the same chat.
+     */
+    suspend fun newChat(key: String?): String? = once(key) { record -> record.opened ?: opened(key, createChat(), null) }?.chatId
 
     /** Tells the launcher a static shortcut was used, so it ranks it (ShortcutManagerCompat.reportShortcutUsed). */
     fun reportShortcutUsed(action: String?) {
@@ -65,55 +84,97 @@ class ShareViewModel @Inject constructor(
         _failures.value = emptyList()
     }
 
-    fun handle(intent: Intent, open: (conversationId: String, draft: String) -> Unit) {
+    /**
+     * The chat [intent] (a share, or a selection's Ask in a new chat) opens and its draft, once the files are copied
+     * and the chat exists; null when there's nothing to open. [key] is the waiting intent's, as for [newChat].
+     */
+    suspend fun handle(intent: Intent, key: String? = null): IntentResults.Opened? = when (intent.action) {
         // Ask in a new chat, from the text-selection sheet (ProcessTextActivity): the selected text as a new chat's draft.
-        if (intent.action == Intent.ACTION_PROCESS_TEXT) {
-            val selected = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
-            if (!selected.isNullOrEmpty()) viewModelScope.launch { open(conversations.create(settings.current().defaultProviderId).id, selected) }
-            return
-        }
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { selected -> once(key) { record -> record.opened ?: opened(key, createChat(), selected) } }
+        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> share(intent, key)
+        else -> null
+    }
+
+    private suspend fun share(intent: Intent, key: String?): IntentResults.Opened? {
         // A Direct Share target: the chat the user shared to (dynamic shortcuts, docs/design/android-bridge.md).
         // Any app can name a shortcut, so only one of the chats the share sheet offers now counts.
         val shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).joinToString("\n").trim()
-        val uris: List<Uri> = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-        } else {
-            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-        }
-        viewModelScope.launch {
-            val files = mutableListOf<String>()
-            val failed = mutableListOf<UiText>()
-            for (uri in uris) {
-                try {
-                    files += workspace.importShared(uri, "inbox")
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failed += failureLine(uri.lastPathSegment, e)
-                }
+        val uris = WaitingShareFiles.streams(intent)
+        return once(key) { record ->
+            record.opened ?: draft(context, text, importAll(key, uris, record.imported)).takeIf { it.isNotBlank() }?.let { draft ->
+                // Into that chat when it still exists (the draft waits for Send there too), else a new one.
+                val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
+                opened(key, target ?: createChat(), draft)
             }
-            if (failed.isNotEmpty()) _failures.value = failed
-            val draft = buildString {
-                if (text.isNotEmpty()) append(text)
-                if (files.isNotEmpty()) {
-                    if (isNotEmpty()) append("\n\n")
-                    // The user's own draft, so in the app's language.
-                    append(context.getString(R.string.app_share_draft_files, files.joinToString()))
-                }
-            }
-            if (draft.isBlank()) return@launch
-            // Into that chat when it still exists (the draft waits for Send there too), else a new one.
-            val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
-            open(target ?: conversations.create(settings.current().defaultProviderId).id, draft)
         }
     }
 
-    /** One failed file: its name (or "A file") and why, the engine's words in the app's language ([userText]). */
-    private fun failureLine(name: String?, e: Exception): UiText = UiText.Res(
-        R.string.app_share_failure_line,
-        name?.let(UiText::Plain) ?: UiText.Res(R.string.app_share_a_file),
-        e.userText(UiText.Res(R.string.app_share_unreadable)),
-    )
+    /**
+     * [work]'s result, given what [key]'s intent did before; the work already running for [key] when there is one.
+     * A failure opens nothing: the intent is then dropped, so it can't fail again at every start.
+     */
+    private suspend fun once(key: String?, work: suspend (IntentResults.Record) -> IntentResults.Opened?): IntentResults.Opened? {
+        val job = key?.let(inFlight::get) ?: viewModelScope.async {
+            try {
+                work(key?.let(results::read) ?: IntentResults.Record())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("ShareViewModel", "nothing to open", e)
+                null
+            }
+        }.also { job -> key?.let { inFlight[it] = job } }
+        val opened = job.await()
+        // Taken: asked again for [key] (a replay of a saved state from before it opened), the record answers.
+        key?.let(inFlight::remove)
+        return opened
+    }
+
+    /** Copies [uris] into `inbox/`, but those [done] had copied already; their paths, and the files that failed in [failures]. */
+    private suspend fun importAll(key: String?, uris: List<Uri>, done: Map<String, String>): List<String> {
+        val files = mutableListOf<String>()
+        val failed = mutableListOf<UiText>()
+        for (uri in uris) {
+            done[uri.toString()]?.let { files += it; continue }
+            try {
+                val path = importFile(uri)
+                key?.let { results.imported(it, uri, path) }
+                files += path
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed += failureLine(uri.lastPathSegment, e)
+            }
+        }
+        if (failed.isNotEmpty()) _failures.value = failed
+        return files
+    }
+
+    private suspend fun createChat(): String = conversations.create(settings.current().defaultProviderId).id
+
+    /** [chatId] with [draft], recorded for [key]'s intent so a replay opens it rather than another. */
+    private fun opened(key: String?, chatId: String, draft: String?): IntentResults.Opened {
+        key?.let { results.opened(it, chatId, draft) }
+        return IntentResults.Opened(chatId, draft)
+    }
 }
+
+/** The draft a share opens with: its [text], then the workspace paths of its [files]. */
+private fun draft(context: android.content.Context, text: String, files: List<String>): String = buildString {
+    if (text.isNotEmpty()) append(text)
+    if (files.isNotEmpty()) {
+        if (isNotEmpty()) append("\n\n")
+        // The user's own draft, so in the app's language.
+        append(context.getString(R.string.app_share_draft_files, files.joinToString()))
+    }
+}
+
+/** One failed file: its name (or "A file") and why, the engine's words in the app's language ([userText]). */
+private fun failureLine(name: String?, e: Exception): UiText = UiText.Res(
+    R.string.app_share_failure_line,
+    name?.let(UiText::Plain) ?: UiText.Res(R.string.app_share_a_file),
+    e.userText(UiText.Res(R.string.app_share_unreadable)),
+)

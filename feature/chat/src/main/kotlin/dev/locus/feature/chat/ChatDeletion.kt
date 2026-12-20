@@ -52,6 +52,12 @@ internal fun rememberChatDeletion(actions: HomeActions, onStart: () -> Unit): Ch
     var confirm by remember { mutableStateOf<DeleteRequest?>(null) }
     var unlocking by remember { mutableStateOf<DeleteRequest?>(null) }
     DeleteOutcomeMessages(actions.deleteOutcomes)
+    // A delete still in its window whose message went with an earlier host (Back finished the activity, a rotation)
+    // offers its Undo again here (#712); one this host already shows (back from a chat) isn't shown twice.
+    val host = Locus.feedback
+    LaunchedEffect(host) {
+        current.unofferedDeletes(host).forEach { offerUndo(current, it, host, resources, undo) }
+    }
     fun proceed(request: DeleteRequest) {
         if (request.plan.needsConfirm) {
             confirm = request
@@ -93,12 +99,20 @@ internal fun rememberChatDeletion(actions: HomeActions, onStart: () -> Unit): Ch
 }
 
 /**
- * Stages [ids]' delete and offers Undo; the message going away without it commits them now rather than at the end
- * of the view model's backstop. False when nothing was staged (none of them is listed any more).
+ * Stages [ids]' delete and offers Undo ([offerUndo]). False when nothing was staged (none of them is listed any more).
  */
 private fun stageWithUndo(actions: HomeActions, ids: List<String>, feedback: LocusFeedback, resources: Resources, undo: String): Boolean {
-    val staged = actions.onStageDelete(ids)
+    val staged = actions.onStageDelete(ids, feedback)
     if (staged.isEmpty()) return false
+    offerUndo(actions, staged, feedback, resources, undo)
+    return true
+}
+
+/**
+ * "Chat deleted" with Undo for the staged chats [staged] on [feedback]; the message going away without Undo commits them now
+ * rather than at the end of their backstop.
+ */
+private fun offerUndo(actions: HomeActions, staged: List<String>, feedback: LocusFeedback, resources: Resources, undo: String) {
     feedback.show(
         resources.getQuantityString(R.plurals.chat_select_deleted_undo, staged.size, staged.size),
         action = undo,
@@ -108,7 +122,6 @@ private fun stageWithUndo(actions: HomeActions, ids: List<String>, feedback: Loc
         // How it ends is reported by the view model (DeleteOutcomeMessages), whichever commit happens first.
         onDismiss = { actions.onCommitDelete(staged) },
     )
-    return true
 }
 
 /** Says how a confirmed (immediate) delete ended, once the view model has finished it. */

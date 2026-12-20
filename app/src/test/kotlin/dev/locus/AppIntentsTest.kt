@@ -48,7 +48,7 @@ class AppIntentsTest {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts))
+        return host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context)))
     }
 
     /** Runs [block] with a fresh ShareViewModel, cleared afterwards. */

@@ -1,0 +1,146 @@
+package dev.locus.feature.chat
+
+import dev.locus.core.data.agent.AgentRunner
+import dev.locus.core.data.attention.ChatNotices
+import dev.locus.core.data.attention.ChatPresence
+import dev.locus.core.data.acp.ExternalAgents
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.repository.ChatDeleter
+import dev.locus.core.data.repository.ChatDrafts
+import dev.locus.core.data.repository.ConversationRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import java.lang.ref.WeakReference
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The chat list's undoable deletes for the whole process (docs/design/chat-selection.md, "The undo window"): one
+ * [StagedDeletes] on the application scope, shared by every chat list view model. Back on the chat list finishes the
+ * activity and clears its view model while the process lives on (#712); a window kept in that view model went on
+ * without it, so the next chat list listed the staged chat again, offered no Undo, and the old timer deleted it in
+ * front of the user. Here the hidden set, the list it is checked against ([StagedDeletes.seen]), the chats on screen
+ * ([StagedDeletes.followPresence]), the backstop and the outcomes outlive any one view model, and a chat list that
+ * comes back offers Undo again for each batch still in its window ([unoffered]). Not saved: after a process death
+ * nothing is staged and the chats are all still there.
+ */
+@Singleton
+class StagedChatDeletes @Inject constructor(
+    @ApplicationScope scope: CoroutineScope,
+    private val conversations: ConversationRepository,
+    runner: AgentRunner,
+    /** How a chat is deleted, shared with a task's run-chat retention. */
+    private val deleter: ChatDeleter,
+    /** Each chat's unsent composer text, which counts as the user's at the commit; null in tests that don't need it. */
+    private val drafts: ChatDrafts? = null,
+    /** Coding agents, whose working chats are kept at the commit; null in tests that don't need them. */
+    external: ExternalAgents? = null,
+    /** Deleted chats' finished and continue notifications, taken down with them; null in tests that don't need them. */
+    private val notices: ChatNotices? = null,
+) {
+    /** Only what the list shows of each run: running, or waiting for an approval, a coding agent's included. */
+    private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: flowOf(emptyMap()))
+
+    /** The listed chats as last seen, kept on the application scope so staging and [StagedDeletes.seen] read one list. */
+    private val listedNow: StateFlow<Set<String>?> =
+        conversations.listed.map { list -> list.map { it.id }.toSet() }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val staged = StagedDeletes(
+        scope,
+        listed = { conversations.listed.first().mapTo(HashSet()) { it.id } },
+        // As deletePlan counts working chats: running, or waiting for an approval, a coding agent's included.
+        working = { runs.first().filterValues { it.running || it.approval }.keys },
+        delete = { deleteNow(it) },
+        // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
+        shown = { ChatPresence.shown.value },
+        draftOf = { drafts?.get(it) },
+    )
+
+    /**
+     * Each batch staged and still possibly in its window, with the snackbar host that offers its Undo (held weakly: a
+     * host goes with its activity). Guarded by itself.
+     */
+    private val offers = ArrayList<Pair<StagedBatch, WeakReference<Any>?>>()
+
+    init {
+        // One collector for every view model: several feeding seen() at their own pace could show a deleted chat again.
+        // Not before the first list: an empty stand-in would count every staged chat as deleted elsewhere.
+        scope.launch { listedNow.filterNotNull().collect(staged::seen) }
+        // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
+        // whether or not a chat list is there to see it.
+        scope.launch { staged.followPresence(ChatPresence.shown) }
+    }
+
+    /** Staged chats and deleted ones the list hasn't caught up with: every chat list leaves them out. */
+    val hidden: StateFlow<Set<String>> = staged.hidden
+
+    /** A commit that kept or failed to delete some chats, for the chat list's message; nobody hears one without a screen. */
+    internal val outcomes: SharedFlow<DeleteOutcome> = staged.outcomes
+
+    /** Stages those of [ids] listed now and not staged already, its Undo offered on [host] (see [unoffered]). */
+    internal fun stage(ids: Collection<String>, host: Any?): StagedBatch {
+        val batch = staged.stage(ids, listedNow.value.orEmpty())
+        if (batch.isNotEmpty()) {
+            notices?.clear(batch)
+            synchronized(offers) { offers += batch to host?.let(::WeakReference) }
+        }
+        return batch
+    }
+
+    /**
+     * The batches still in their window whose Undo [host] hasn't offered: their message was lost with an earlier host
+     * (Back finished the activity, a rotation recreated it). Each counts as offered on [host] from now, and its backstop
+     * starts again, so the new message's Undo has its whole window.
+     */
+    internal fun unoffered(host: Any): List<StagedBatch> = synchronized(offers) {
+        offers.retainAll { (batch, _) -> staged.stillStaged(batch).isNotEmpty() }
+        offers.indices.mapNotNull { i ->
+            val (batch, offeredOn) = offers[i]
+            if (offeredOn?.get() === host) return@mapNotNull null
+            offers[i] = batch to WeakReference(host)
+            staged.stillStaged(batch, restart = true)
+        }
+    }
+
+    /** See [StagedDeletes.undo]. */
+    internal fun undo(ids: Collection<String>): Set<String> = staged.undo(ids)
+
+    /** See [StagedDeletes.commit]. */
+    internal fun commit(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = staged.commit(ids)
+
+    /**
+     * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop
+     * the others or bring the app down: it stays listed, and the count says so.
+     */
+    internal suspend fun deleteNow(ids: Collection<String>): Int {
+        val listed = conversations.listed.first().associateBy { it.id }
+        val going = ids.distinct().mapNotNull { listed[it] }
+        if (going.isEmpty()) return 0
+        // Its notices go first too: a tap on one mid-delete would open a chat that's going.
+        notices?.clear(going.map { it.id })
+        val gone = supervisorScope {
+            going.map { chat ->
+                async {
+                    // runCatching: a delete fails in many ways (the database, the agent's stop); each leaves its chat listed.
+                    runCatching { deleter.delete(chat.id, chat.external) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .map { chat.id }.getOrNull()
+                }
+            }.mapNotNull { it.await() }
+        }
+        // Again once they're gone: stopping a run may have posted one.
+        notices?.clear(gone)
+        return gone.size
+    }
+}
