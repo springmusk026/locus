@@ -76,6 +76,7 @@ class SearchQueryTest {
             }
         }
         val ok = runCatching { ProcessBuilder("sqlite3", ":memory:", "SELECT 1").start().waitFor(10, TimeUnit.SECONDS) }.getOrDefault(false)
+        if (System.getenv("CI") == "true") check(ok) { "sqlite3 is not installed (required on CI)" }
         Assume.assumeTrue("sqlite3 is not installed", ok)
         val p = ProcessBuilder("sqlite3", "-batch", "-bail", ":memory:").start()
         p.outputStream.bufferedWriter().use { it.write(script) }

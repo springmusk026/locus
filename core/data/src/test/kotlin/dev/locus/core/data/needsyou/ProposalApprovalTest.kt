@@ -21,7 +21,7 @@ import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -175,7 +175,7 @@ class ProposalApprovalTest {
         val p = f.proposal()
         f.graph.conversations.delete(p.conversationId)
         assertTrue(f.graph.database.proposalRows.isEmpty())
-        assertNotNull(p)
+        assertNull(f.graph.proposals.get(p.id), "the proposal is gone with its chat")
     }
 
     @Test

@@ -36,6 +36,7 @@ import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -46,6 +47,14 @@ import kotlin.test.assertTrue
 
 class DevPlatformTest {
     private val base = Files.createTempDirectory("devplat").toFile()
+    private val outsideDirs = mutableListOf<File>()
+
+    @AfterTest
+    fun deleteTemp() {
+        base.deleteRecursively()
+        outsideDirs.forEach { it.deleteRecursively() }
+    }
+
     private val ws = Workspace(File(base, "workspace"), File(base, "trash"))
     private val seen = mutableListOf<HttpRequestData>()
 
@@ -515,7 +524,7 @@ class DevPlatformTest {
 
     @Test
     fun `deploy paths cannot leave the workspace`() = runBlocking<Unit> {
-        val outside = Files.createTempDirectory("outside").toFile().apply { File(this, "secret.txt").writeText("x") }
+        val outside = Files.createTempDirectory("outside").toFile().also { outsideDirs += it }.apply { File(this, "secret.txt").writeText("x") }
         File(ws.root, "site").mkdirs()
         File(ws.root, "site/index.html").writeText("ok")
         Files.createSymbolicLink(File(ws.root, "site/leak").toPath(), outside.toPath())
