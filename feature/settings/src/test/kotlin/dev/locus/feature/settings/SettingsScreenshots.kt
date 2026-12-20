@@ -1010,8 +1010,8 @@ class SettingsScreenshots : ScreenshotTest() {
 
     // Diagnostics: an entry opened, and Clear's confirmation.
 
-    @Test fun diagnosticsExpanded() = snapAfter("settings-diagnostics-expanded", listOf(Step.Tap("Crash in ChatViewModel")), heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
-    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 1600) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsExpanded() = snapAfter("settings-diagnostics-expanded", listOf(Step.Tap("Crash in ChatViewModel")), heightDp = 1600) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 2000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
 
     // Voice: interrupt by speaking off, and each kind of recognizer the phone can have.
 

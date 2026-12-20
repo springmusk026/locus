@@ -145,6 +145,7 @@ internal fun DiagnosticsSettings(
                     title = stringResource(R.string.settings_diagnostics_wake_title),
                     subtitle = stringResource(R.string.settings_diagnostics_wake_subtitle, used, total),
                     subtitleMaxLines = 2,
+                    titleMaxLines = 2,
                     leading = { IconTile(LocusIcons.Clock) },
                 )
             }
