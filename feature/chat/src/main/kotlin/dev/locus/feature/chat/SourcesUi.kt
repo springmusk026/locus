@@ -49,24 +49,26 @@ internal const val SOURCES_SHOWN = 3
 /**
  * The Sources row under a reply whose turn read the web (docs/design/web-sources.md): the pages it opened or found,
  * up to [SOURCES_SHOWN] at once, folded to "N sources" past that. A tap goes through [LinkGuard] as a link in the
- * reply does ([LocalLinkContext]), then opens in Locus's browser ([LinkContext.openWebPage]): a page that could carry data out, or one on a site the user didn't name after the
- * chat read outside content, asks first. [rowKey] keeps whether it's open across scrolling and rotation.
+ * reply does ([LocalLinkContext]): a page that could carry data out, or one on a site the user didn't name after the
+ * chat read outside content, asks first. Then it opens in Locus's browser ([LinkContext.openWebPage]). [rowKey] keeps whether it's open across scrolling and rotation.
  */
 @Composable
 internal fun SourcesRow(sources: List<WebSource>, rowKey: String, modifier: Modifier = Modifier) {
     if (sources.isEmpty()) return
     val links by rememberUpdatedState(LocalLinkContext.current)
-    val system = LocalUriHandler.current
+    val system by rememberUpdatedState(LocalUriHandler.current)
     var confirm by remember { mutableStateOf<LinkGuard.Confirm?>(null) }
-    val go: (String) -> Unit = { url ->
-        val inLocus = links.openWebPage
-        if (inLocus != null) inLocus(url) else runCatching { system.openUri(url) }
+    // Remembered once and reading the latest links, so the items keep the same callbacks and skip recomposing.
+    val go: (String) -> Unit = remember {
+        { url ->
+            val inLocus = links.openWebPage
+            if (inLocus != null) inLocus(url) else runCatching { system.openUri(url) }
+        }
     }
-    SourcesList(
-        sources, rowKey,
-        onOpen = { url -> LinkGuard.check(url, links.outsideContent, links.namedHosts)?.let { confirm = it } ?: go(url) },
-        modifier = modifier,
-    )
+    val onOpen: (String) -> Unit = remember {
+        { url -> LinkGuard.check(url, links.outsideContent, links.namedHosts)?.let { confirm = it } ?: go(url) }
+    }
+    SourcesList(sources, rowKey, onOpen = onOpen, modifier = modifier)
     confirm?.let { c -> LinkConfirmSheet(c, onOpen = { confirm = null; go(c.url) }, onDismiss = { confirm = null }) }
 }
 
@@ -128,9 +130,10 @@ private fun SourcesHeader(count: Int, folds: Boolean, expanded: Boolean, onToggl
 private fun SourceItem(source: WebSource, onOpen: (String) -> Unit) {
     val name = source.title ?: shortAddress(source.url)
     val label = stringResource(R.string.chat_sources_open, name, source.host)
+    val open = remember(source.url, onOpen) { { onOpen(source.url) } }
     Row(
         Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clip(MaterialTheme.shapes.small)
-            .clickable(role = Role.Button) { onOpen(source.url) }
+            .clickable(role = Role.Button, onClick = open)
             .semantics { contentDescription = label }
             // Under the header's text, past its icon.
             .padding(start = Spacing.xs + IconSize.small + Spacing.sm, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
@@ -151,6 +154,6 @@ internal fun ChatUiState.withWebPages(open: ((String) -> Unit)?): ChatUiState =
 private const val SOURCES_CHEVRON_UP = 270f
 private const val SOURCES_CHEVRON_DOWN = 90f
 
-/** An address without its scheme, `www.` or trailing `/`: `example.com/docs/intro`. */
+/** An address without its scheme, `www.`, query, fragment or trailing `/`: `example.com/docs/intro`. A query can hold data. */
 internal fun shortAddress(url: String): String =
-    url.substringAfter("://").removePrefix("www.").trimEnd('/')
+    url.substringAfter("://").substringBefore('#').substringBefore('?').removePrefix("www.").trimEnd('/')

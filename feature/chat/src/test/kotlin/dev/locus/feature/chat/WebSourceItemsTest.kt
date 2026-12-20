@@ -58,4 +58,10 @@ class WebSourceItemsTest {
         )
         assertEquals(listOf("https://example.com/c"), replies(items).single().sources.map { it.url })
     }
+
+    @Test
+    fun `an untitled source's label leaves out the query and fragment`() {
+        assertEquals("example.com/search", shortAddress("https://www.example.com/search/?q=private+data&t=1#top"))
+        assertEquals("example.com/docs", shortAddress("https://example.com/docs#intro"))
+    }
 }
