@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -41,10 +42,14 @@ internal class StagedBatch(val ids: List<String>, val token: Long) : List<String
 /** The staging token of [ids] when they are a [StagedBatch]; null (any staging) for plain ids. */
 private fun tokenOf(ids: Collection<String>): Long? = (ids as? StagedBatch)?.token
 
-/** Commits a batch with [commit] once [STAGED_DELETE_BACKSTOP_MS] has passed, unless the returned job is cancelled first. */
-private fun CoroutineScope.backstop(commit: () -> Unit): Job = launch {
+/**
+ * Commits a batch with [commit] once [STAGED_DELETE_BACKSTOP_MS] has passed, unless the returned job is cancelled first.
+ * [commit] is given that job: a cancel that comes once the wait is over no longer stops it, so the commit checks it is
+ * still the chats' timer.
+ */
+private fun CoroutineScope.backstop(commit: (Job) -> Unit): Job = launch {
     delay(STAGED_DELETE_BACKSTOP_MS)
-    commit()
+    commit(coroutineContext.job)
 }
 
 /**
@@ -123,6 +128,9 @@ internal class StagedDeletes(
     /** A commit that kept or failed to delete some chats; one that deleted all of them says nothing. */
     val outcomes: SharedFlow<DeleteOutcome> = _outcomes
 
+    /** Runs as a backstop timer has waited out its window, before it commits; tests start the window again here. */
+    internal var beforeBackstopCommit: () -> Unit = {}
+
     /** Each staged chat's window, shared by its batch; guarded by [lock]. */
     private val timers = HashMap<String, Job>()
 
@@ -139,7 +147,7 @@ internal class StagedDeletes(
             batch.forEach { stagedDrafts[it] = draftOf(it) }
             reopened -= batch.ids.toSet()
             publish()
-            val timer = scope.backstop { commit(batch) }
+            val timer = scope.backstop { job -> beforeBackstopCommit(); commit(batch, by = job) }
             batch.forEach { timers[it] = timer }
         }
         batch
@@ -154,7 +162,7 @@ internal class StagedDeletes(
         val left = StagedBatch(batch.ids.filter { staged[it] == batch.token && it !in commits }, batch.token)
         if (restart && left.isNotEmpty()) {
             left.forEach(::dropTimer)
-            val timer = scope.backstop { commit(left) }
+            val timer = scope.backstop { job -> beforeBackstopCommit(); commit(left, by = job) }
             left.forEach { timers[it] = timer }
         }
         left
@@ -226,13 +234,17 @@ internal class StagedDeletes(
      * Commits those of [ids] still staged, or joins the commit already begun for them: the timer and the snackbar may
      * both ask. Completes with how many of [ids] were deleted, by this call or an earlier one. A chat not staged (undone,
      * opened, never staged) is left alone; given a [StagedBatch], so is a chat staged again since by a later [stage].
+     * A backstop timer passes itself as [by], and commits only the chats it is still the timer of: one whose window
+     * started again ([stillStaged]) has a new timer, and the old one may have woken before its cancel came.
      */
-    fun commit(ids: Collection<String>): Deferred<Int> {
+    fun commit(ids: Collection<String>, by: Job? = null): Deferred<Int> {
         val wanted = ids.distinct()
         val token = tokenOf(ids)
         var fresh: Deferred<Set<String>>? = null
         val joined = synchronized(lock) {
-            val claim = wanted.filter { it in staged && it !in commits && (token == null || staged[it] == token) }
+            val claim = wanted.filter {
+                it in staged && it !in commits && (token == null || staged[it] == token) && (by == null || timers[it] === by)
+            }
             if (claim.isNotEmpty()) {
                 // Started once out of the lock: the delete itself takes a while.
                 val batch = scope.async(start = CoroutineStart.LAZY) { commitNow(claim) }

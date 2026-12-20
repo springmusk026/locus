@@ -198,6 +198,40 @@ class RunReportTest {
         assertEquals(emptyList(), notified)
     }
 
+    @Test
+    fun `a quiet run killed between its record and its row, taken over by another work as stale, keeps the unread result (#716)`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val task = ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, 1_000, "old-chat", "Rain after 3 pm.")
+        g.database.scheduledTaskDao.upsert(task.copy(notifyMode = TaskNotify.NEWS.name, lastOutcome = TaskRunOutcome.DONE.name))
+        g.script(
+            ScriptedProvider.text("Checked the forecast: dry all week.\nNO_NEWS"),
+            ScriptedProvider.text("Checked again: still dry.\nNO_NEWS"),
+        )
+        val records = RunRecords(java.io.File(g.root, "run-records"))
+        val notified = mutableListOf<String>()
+
+        val dying = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        dying.betweenWrites = { throw ProcessDeath() }
+        assertFailsWith<ProcessDeath> { dying.run(TASK, "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> }) }
+        assertEquals("w1", g.database.scheduledTaskDao.get(TASK)!!.runWorkId)
+
+        // w1 is never retried; a Run now long after finds its marker stale and takes the task over.
+        val later = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        val now = System.currentTimeMillis() + ScheduledRun.MARKER_STALE.inWholeMilliseconds + 60_000
+        later.clock = { now }
+        assertEquals(ScheduledRun.Result.DONE, later.run(TASK, "w2", runNow = true, stopReason = { 0 }, notify = { _, text, _ -> notified += text }))
+
+        val row = g.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(TaskRunOutcome.DONE.name, row.lastOutcome)
+        assertEquals("old-chat", row.lastConversationId)
+        assertEquals("Rain after 3 pm.", row.lastSummary)
+        assertEquals(1_000L, row.lastRunAt)
+        assertNull(row.lastSeenRunAt)
+        assertNull(row.runWorkId)
+        assertEquals(emptyList(), notified)
+        assertNull(records.read("w1"), "the taken-over run's record goes with it")
+    }
+
     /** The process going away: no catch in the run sees it, as none would. */
     private class ProcessDeath : Error()
 
