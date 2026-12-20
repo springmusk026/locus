@@ -75,14 +75,18 @@ object Webhook {
         return listOfNotNull(checked, s).joinToString(" ")
     }
 
-    /** The JSON body, byte for byte what is signed. */
-    fun body(title: String?, message: String, priority: Int?, click: String?, sentAtMillis: Long): String = buildJsonObject {
+    /**
+     * The JSON body, byte for byte what is signed. With a [guard] ([OutboundGuard]) the title and message (as cut) are
+     * link-safe and `click` is set only for a trusted host; the format stays the same.
+     */
+    fun body(title: String?, message: String, priority: Int?, click: String?, sentAtMillis: Long, guard: OutboundGuard? = null): String = buildJsonObject {
         put("version", 1)
-        val t = title?.takeIf { it.isNotBlank() }?.replace(Regex("[\\r\\n]+"), " ")?.take(250)
+        val t = title?.takeIf { it.isNotBlank() }?.replace(Regex("[\\r\\n]+"), " ")?.take(Telegram.TITLE_CHARS)?.let { guard?.fit(it, Telegram.TITLE_CHARS) ?: it }
         if (t != null) put("title", t) else put("title", JsonNull)
-        put("message", message.take(Gotify.MAX_MESSAGE))
+        put("message", guard?.fit(message, Gotify.MAX_MESSAGE) ?: message.take(Gotify.MAX_MESSAGE))
         put("priority", (priority ?: 3).coerceIn(1, 5))
-        val c = click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val web = click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val c = if (guard == null) web else guard.click(web)
         if (c != null) put("click", c) else put("click", JsonNull)
         put("sentAt", Instant.ofEpochMilli(sentAtMillis).truncatedTo(ChronoUnit.SECONDS).toString())
     }.toString()
@@ -104,10 +108,11 @@ object Webhook {
         priority: Int? = null,
         click: String? = null,
         now: () -> Long = System::currentTimeMillis,
+        guard: OutboundGuard? = null,
     ) {
         val millis = now()
         val timestamp = millis / 1000
-        val body = body(title, message, priority, click, millis)
+        val body = body(title, message, priority, click, millis, guard)
         val response = http.post(target.url) {
             contentType(ContentType.Application.Json)
             header(TIMESTAMP_HEADER, timestamp.toString())

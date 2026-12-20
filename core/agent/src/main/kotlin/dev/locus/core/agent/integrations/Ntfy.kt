@@ -27,15 +27,32 @@ object Ntfy {
         return Target(url, token)
     }
 
-    /** ntfy caps a message at 4,096 bytes; longer text is cut so it still arrives. */
-    suspend fun publish(http: HttpClient, target: Target, title: String?, message: String, priority: Int? = null, click: String? = null) {
+    /** What a message is cut to, in UTF-8 bytes. */
+    private const val MAX_BYTES = 4_000
+
+    /**
+     * ntfy caps a message at 4,096 bytes; longer text is cut so it still arrives. With a [guard] ([OutboundGuard]) it goes
+     * without the Markdown header, as plain text, its title and text (as cut) link-safe and its tap target only when trusted.
+     */
+    suspend fun publish(
+        http: HttpClient,
+        target: Target,
+        title: String?,
+        message: String,
+        priority: Int? = null,
+        click: String? = null,
+        guard: OutboundGuard? = null,
+    ) {
+        val cleanTitle = title?.takeIf { it.isNotBlank() }?.replace(Regex("[\\r\\n]+"), " ")?.take(Telegram.TITLE_CHARS)
+        val webClick = click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val body = guard?.fit(message, MAX_BYTES, { it.toByteArray().size }, ::truncateUtf8) ?: truncateUtf8(message, MAX_BYTES)
         val response = http.post(target.url) {
             target.token?.let { header("Authorization", "Bearer $it") }
-            title?.takeIf { it.isNotBlank() }?.let { header("Title", it.replace(Regex("[\\r\\n]+"), " ").take(250)) }
+            guard.shownTitle(cleanTitle)?.let { header("Title", it) }
             priority?.let { header("Priority", it.coerceIn(1, 5).toString()) }
-            click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { header("Click", it) }
-            header("Markdown", "yes")
-            setBody(truncateUtf8(message, 4_000))
+            guard.shownClick(webClick)?.let { header("Click", it) }
+            if (guard == null) header("Markdown", "yes")
+            setBody(body)
         }
         if (response.status.value !in 200..299) {
             throw ToolException(

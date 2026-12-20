@@ -83,7 +83,7 @@ Those are judgement calls: the destination is chosen by the user, not by the tex
 
 ### Notification links
 
-Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`. Tests: `NotificationLinksTest`, `ScheduledRunTest`.
+Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`; link-safe text: `OutboundText`, `OutboundNormal`, `OutboundGuard` (core/agent integrations). Tests: `NotificationLinksTest`, `OutboundTextTest`, `OutboundChannelsTest`, `ScheduledRunTest`, `ReachMeOutboxTest`, `TelegramRemoteHubTest`.
 
 A notification goes only to the user's own channels, but the links in it can point anywhere: ntfy and Gotify open the tap target, Telegram and Matrix show it as a link, and Markdown or HTML in the text becomes links that apps may open or preview. So a link in a notification follows the same outside-content and private-data rules as any other address the agent opens. The addresses checked are the tap target (`click`) and every `http(s)` link in the title and text; each is checked like a URL observation's address, by the same code:
 
@@ -99,7 +99,14 @@ A notification goes only to the user's own channels, but the links in it can poi
 - **The audit keeps the model's call**, with the links it wrote; the result recorded beside it says which links were removed before it was sent. The note is added only when the notification was actually sent: a refused or failed call says nothing about removed links.
 - **A background run's final answer**, which a scheduled or event run sends to the same channels (`ScheduledRun` through the outbox, retries included), follows the same rule: once the run's chat has read outside content or private data, a link in the outgoing text that would have asked is replaced with "link removed" (`AgentRunner.forChannels`). The chat keeps the reply as the model wrote it. Hosts the run opened earlier aren't known there, so after a private read only named hosts, safe destinations and bare hosts stay.
 
-Not covered: text that isn't a link by any of these forms but that an app may still turn into one, such as a bare domain or an escaped scheme outside link syntax. The phone's own notification for a finished task shows plain text and isn't changed.
+**Link-safe text, the last step before sending.** The checks above look for links. A receiving app may still make a link of text that none of these forms matches, and a channel cuts or splits the text after the check. So, on top of them, some messages are sent as link-safe plain text (see [reach-me channels](reach-me-channels.md), "Link-safe text"):
+
+- **Which messages:** a `notify_me` from a run that has read outside content or private data, or that nobody can be asked in (a background task, a read-only chat); every task result sent to the channels, retries and digests included; every remote-mode answer sent back to Telegram; and every approval mirrored to Telegram.
+- **What it does:** the text is first put in the form an app may read it in (character references decoded, escapes and invisible characters removed, look-alike letters and punctuation as plain ASCII). Then every host-shaped word and every scheme that isn't part of an address on a trusted host is broken so no app links it (`evil[.]example`, `hxxps[:]//`). Trusted means named by the user or set up in Locus, by `Taint.trusted`; such addresses stay exactly as written. Approvals in Telegram trust no host at all.
+- **Where:** inside each channel, on every part actually sent, after its own cutting and splitting, and on the title. The message goes as plain text: no Markdown or HTML (Telegram without a parse mode, ntfy without `Markdown: yes`, Gotify as `text/plain`, Matrix with only `body`). A tap target stays only when its host is trusted; otherwise it is dropped and notify_me's result says so.
+- **Task results and remote answers** are made link-safe with the run's trusted hosts before they are stored or sent (`AgentRunner.forChannels`). The outbox keeps no list of trusted hosts, so a later send trusts exactly the hosts still intact in the stored results.
+
+The phone's own notification for a finished task shows plain text, opens Locus when tapped and isn't changed.
 
 ### Commands that reach the network
 

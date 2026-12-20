@@ -1858,19 +1858,22 @@ class AgentRunner @Inject constructor(
     }
 
     /**
-     * [text] as a background run of [conversationId] may send it to the user's reach-me channels (its final answer):
-     * once the chat has read outside content or private data, each link the address rules would hold back is
+     * [text] as a background or remote run of [conversationId] may send it to the user's reach-me channels (its final
+     * answer). Once the chat has read outside content or private data, each link the address rules would hold back is
      * replaced with a plain "[link removed]" ([dev.locus.core.agent.Taint.withoutHeldLinks]), as notify_me's would be
-     * in that run, since nobody is there to approve it. The chat's own reply is left as it is.
+     * in that run, since nobody is there to approve it. Then, always, it is made link-safe
+     * ([dev.locus.core.agent.integrations.OutboundText]): addresses to hosts the user didn't name or set up are shown
+     * as plain text. The channels check it again after cutting it, trusting the hosts left intact
+     * ([dev.locus.core.agent.integrations.OutboundGuard.keepingHostsIn]). The chat's own reply is left as it is.
      */
     suspend fun forChannels(conversationId: String, text: String): String {
         val history = conversations.history(conversationId)
         val sources = dev.locus.core.agent.Taint.sourcesIn(history)
         val privateReads = dev.locus.core.agent.Taint.privateReadsIn(history)
-        if (sources.isEmpty() && privateReads.isEmpty()) return text
         val trusted = dev.locus.core.agent.Taint.hostsIn(dev.locus.core.agent.trustedUserMessages(history, limit = Int.MAX_VALUE)) +
             tools.userHosts(settings.current()) + tools.addressBarHosts(conversationId)
-        return dev.locus.core.agent.Taint.withoutHeldLinks(text, sources, privateReads, trusted)
+        val held = dev.locus.core.agent.Taint.withoutHeldLinks(text, sources, privateReads, trusted)
+        return dev.locus.core.agent.integrations.OutboundText.neutralise(held, trusted)
     }
 
     /**

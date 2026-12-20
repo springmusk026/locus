@@ -1,0 +1,150 @@
+package dev.locus.core.agent.integrations
+
+import dev.locus.core.model.LocalNetwork
+
+/**
+ * Link-safe outbound text (docs/design/reach-me-channels.md, "Link-safe text"): what a run that read outside content
+ * or private data, or that runs in the background, sends to the user's channels. Every web address in it whose host
+ * the user hasn't named or set up is shown as text no app makes a link of, and addresses to the hosts they have stay
+ * as they are. It doesn't look for particular ways of writing a link: it reads the text the way the receiving apps
+ * may ([normalise]), then breaks every host-shaped word and every scheme that isn't one of those addresses.
+ *
+ * - A host-shaped word is any run of labels joined by dots whose last label could be a top-level domain, with or
+ *   without a scheme, `www.` or a path (`example.org`, `a.b.example/x?d=1`, the host of `someone@example.org`),
+ *   an IPv4 address, or a bracketed IPv6 address. Its dots become `[.]`.
+ * - A scheme before `//`, a web scheme, or a scheme that opens an app (`mailto:`, `intent:`, `sms:`, …) has its
+ *   colon shown as `[:]`, and `http` as `hxxp`.
+ * - A web address on a trusted host ([dev.locus.core.agent.Taint.trusted]) is kept byte for byte, up to where the
+ *   strictest renderer ends it; so is a bare trusted host with its path.
+ *
+ * [neutralise] of its own output changes nothing. Pure Kotlin, no state.
+ */
+object OutboundText {
+    /** What a broken dot and colon look like. */
+    private const val DOT = "[.]"
+    private const val COLON = "[:]"
+
+    /** A web address on a trusted host, read the short way (as [dev.locus.core.agent.Taint.URL] does), with an IPv6 literal allowed. */
+    private val WEB_URL = Regex(
+        "(?<![A-Za-z0-9+.-])https?://(?:\\[[0-9A-Fa-f:.]+])?[^\\s<>\"'()\\[\\]]*",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A run of dot-joined labels of any script; which part of it is a host is worked out in [hostPart]. */
+    private val RUN = Regex("(?<![\\p{L}\\p{N}\\p{M}-])[\\p{L}\\p{N}\\p{M}-]++(?:\\.[\\p{L}\\p{N}\\p{M}-]++)++")
+
+    /** The path after a bare trusted host. */
+    private val PATH = Regex("[/?#][^\\s<>\"'()\\[\\]]*")
+
+    /** A scheme and its colon, when something other than a space follows. */
+    private val SCHEME = Regex("(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):(?=\\S)")
+
+    /** A bracketed IPv6 literal. */
+    private val IPV6 = Regex("\\[(?:[0-9A-Fa-f]{0,4}:){2,}[0-9A-Fa-f.:%]*]")
+
+    /** Schemes broken wherever they appear: web schemes, and schemes that open an app or run something. */
+    private val SCHEMES = setOf(
+        "http", "https", "ftp", "ws", "wss", "intent", "javascript", "vbscript", "data", "file", "content", "blob",
+        "mailto", "sms", "smsto", "mms", "mmsto", "tel", "callto", "facetime", "geo", "market", "android-app",
+        "tg", "matrix", "sip", "sips", "xmpp", "irc", "ircs", "magnet", "skype", "whatsapp", "viber",
+    )
+
+    /** Sentence punctuation after an address, which renderers leave out of it. */
+    private const val TRAILING = ".,;:!?*_~"
+
+    private const val MIN_TLD = 2
+    private const val MAX_TLD = 63
+    private const val IPV4_PARTS = 4
+    private const val IPV4_DIGITS = 3
+
+    /** [text] as it is sent ([normalise]), with every address not on a [trusted] host broken (see the class). */
+    fun neutralise(text: String, trusted: Set<String>): String = rewrite(normalise(text)) { dev.locus.core.agent.Taint.trusted(it, trusted) }
+
+    /**
+     * The hosts of the addresses [text] still holds as addresses: in text [neutralise] made, the trusted ones. The outbox
+     * uses them to check the parts it sends again, after cutting, without the run's own list.
+     */
+    fun intactHosts(text: String): Set<String> = buildSet {
+        // Written as the trusted-host rule reads a host, so each one is trusted again as it is.
+        rewrite(normalise(text)) { host -> add(host.lowercase().trimEnd('.').removePrefix("www.")); true }
+    }
+
+    /** [text] the way a receiving app may read it ([OutboundNormal]): what [neutralise] checks and sends. */
+    fun normalise(text: String): String = OutboundNormal.of(text)
+
+    /** [text] with its trusted addresses kept ([kept]) and everything between them broken ([defang]). */
+    private fun rewrite(text: String, trust: (String) -> Boolean): String {
+        val out = StringBuilder()
+        var at = 0
+        for (span in kept(text, trust)) {
+            out.append(defang(text.substring(at, span.first), trust)).append(text, span.first, span.last + 1)
+            at = span.last + 1
+        }
+        return out.append(defang(text.substring(at), trust)).toString()
+    }
+
+    /** The spans kept as written: web addresses on a trusted host, and bare trusted hosts with their path. */
+    private fun kept(text: String, trust: (String) -> Boolean): List<IntRange> {
+        val spans = WEB_URL.findAll(text).mapNotNull { m ->
+            val link = m.value.trimEnd(*TRAILING.toCharArray())
+            val host = LocalNetwork.plainHostOf(link)
+            if (host != null && trust(host)) m.range.first until m.range.first + link.length else null
+        }.toMutableList()
+        RUN.findAll(text).filter { m -> spans.none { m.range.first in it } && bareHost(text, m) }.forEach { m ->
+            if (trust(m.value)) {
+                val path = PATH.matchAt(text, m.range.last + 1)?.value?.trimEnd(*TRAILING.toCharArray()).orEmpty()
+                spans += m.range.first..m.range.last + path.length
+            }
+        }
+        return spans.sortedBy { it.first }.fold(mutableListOf()) { merged, s ->
+            val last = merged.lastOrNull()
+            if (last != null && s.first <= last.last + 1) merged[merged.lastIndex] = last.first..maxOf(last.last, s.last) else merged += s
+            merged
+        }
+    }
+
+    /** Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with `@`. */
+    private fun bareHost(text: String, run: MatchResult) = hostPart(run.value) == run.value && text.getOrNull(run.range.first - 1) != '@'
+
+    /** [segment] with its schemes, IPv6 literals and untrusted hosts broken. */
+    private fun defang(segment: String, trust: (String) -> Boolean): String {
+        if (segment.isEmpty()) return segment
+        val schemes = SCHEME.replace(segment) { m ->
+            val name = m.groupValues[1]
+            val slashes = segment.startsWith("//", m.range.last + 1)
+            if (!slashes && name.lowercase() !in SCHEMES) m.value else brokenScheme(name)
+        }
+        val literals = IPV6.replace(schemes) { m -> if (trust(m.value.trim('[', ']'))) m.value else m.value.replace(":", COLON) }
+        return RUN.replace(literals) { m ->
+            val host = hostPart(m.value)
+            if (host == null || trust(host)) m.value else host.replace(".", DOT) + m.value.substring(host.length)
+        }
+    }
+
+    private fun brokenScheme(name: String): String {
+        val lower = name.lowercase()
+        val shown = if (lower == "http" || lower == "https") lower.replace("tt", "xx") else name
+        return shown + COLON
+    }
+
+    /**
+     * The host at the start of [run]: its longest prefix of two or more labels that ends in one that could be a
+     * top-level domain (letters, or `xn--`), else its first four labels when they are an IPv4 address; null when
+     * there is none ("3.14", "e.g").
+     */
+    private fun hostPart(run: String): String? {
+        val labels = run.split('.')
+        val last = (labels.lastIndex downTo 1).firstOrNull { tldLike(labels[it]) }
+        if (last != null) return labels.take(last + 1).joinToString(".")
+        val ip = labels.take(IPV4_PARTS)
+        return if (ip.size == IPV4_PARTS && ip.all { it.length in 1..IPV4_DIGITS && it.all(Char::isDigit) }) ip.joinToString(".") else null
+    }
+
+    private fun tldLike(label: String): Boolean = label.length in MIN_TLD..MAX_TLD && (
+        label.startsWith("xn--", ignoreCase = true) ||
+            (label.any(Char::isLetter) && label.all { it.isLetter() || Character.getType(it) in MARKS })
+        )
+
+    /** Combining marks, which labels in many scripts carry. */
+    private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()
+}

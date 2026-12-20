@@ -5,6 +5,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.agent.integrations.OutboundGuard
 import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.agent.integrations.Telegram
 import dev.locus.core.database.ReachMeOutboxDao
@@ -73,7 +74,7 @@ class ReachMeOutbox(
      */
     suspend fun deliver(taskId: String?, conversationId: String, title: String?, message: String) {
         try {
-            val failed = ReachMe.send(http, secrets, title, message).filter { it.error != null }
+            val failed = ReachMe.send(http, secrets, title, message, guard = guardFor(listOf(message))).filter { it.error != null }
             if (taskId != null && failed.isNotEmpty()) queue(taskId, conversationId, title, message, failed)
         } catch (e: CancellationException) {
             throw e
@@ -185,7 +186,8 @@ class ReachMeOutbox(
         dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.SENDING, updatedAt = now) })
         val message = OutboxDigest.of(rows)
         val outcome = try {
-            ReachMe.send(http, secrets, message.title, message.body, only = setOf(channel)).firstOrNull { it.channel == channel }
+            val guard = guardFor(rows.map { it.body })
+            ReachMe.send(http, secrets, message.title, message.body, only = setOf(channel), guard = guard).firstOrNull { it.channel == channel }
         } catch (e: CancellationException) {
             // Only outside NonCancellable (never from flush or retryNow): left as sending, the run scheduled above sends it.
             throw e
@@ -194,6 +196,14 @@ class ReachMeOutbox(
         }
         return OutboxPolicy.settle(rows, outcome, clock()).also { dao.update(it) }
     }
+
+    /**
+     * Task results are background runs' answers, made link-safe for their run before they got here
+     * ([dev.locus.core.data.agent.AgentRunner.forChannels]): every send of one goes as link-safe plain text, checked
+     * again after each channel cuts it (and after a digest cuts each result), trusting only the hosts still intact in
+     * the whole results as stored. Titles don't add trusted hosts: a host only in a title is shown as text.
+     */
+    private fun guardFor(texts: List<String?>) = OutboundGuard.keepingHostsIn(texts)
 
     /** Deletes delivered rows after a day and given-up ones after a week. */
     private suspend fun prune(now: Long) {

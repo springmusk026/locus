@@ -49,6 +49,12 @@ object Telegram {
     /** sendMessage takes 1–4096 characters after entities parsing; chunks stay well under it, leaving room for a title and link. */
     internal const val CHUNK = 3_500
 
+    /** A title is cut to this. */
+    internal const val TITLE_CHARS = 250
+
+    /** Room kept at the end of the last part for the note that the rest was cut. */
+    private const val TRUNCATED_ROOM = 20
+
     /** At most this many messages per notification, so a runaway answer can't flood the chat. */
     internal const val MAX_PARTS = 5
 
@@ -86,6 +92,9 @@ object Telegram {
     /**
      * Sends [message] (Markdown, as the model writes it) to the user's chat as HTML, split into
      * as many messages as needed (up to [MAX_PARTS]). [silent] delivers without sound.
+     *
+     * With a [guard] ([OutboundGuard]) it goes as plain text instead, with no parse mode, so nothing in it becomes
+     * an entity: the title, each part as cut, and the tap target are made link-safe as they are sent.
      */
     suspend fun send(
         http: HttpClient,
@@ -95,13 +104,16 @@ object Telegram {
         silent: Boolean = false,
         click: String? = null,
         pause: suspend (Long) -> Unit = Telegram.realPause,
+        guard: OutboundGuard? = null,
     ) {
         val cleanTitle = title?.replace(Regex("[\\r\\n]+"), " ")?.trim()?.take(250)?.takeIf { it.isNotEmpty() }
         val link = click?.trim()?.takeIf { (it.startsWith("https://") || it.startsWith("http://")) && it.length <= 300 && it.none(Char::isWhitespace) }
         val body = message.ifBlank { cleanTitle ?: "(empty)" }
-        val all = split(body.take(CHUNK * MAX_PARTS * 2), CHUNK)
-        val parts = if (all.size <= MAX_PARTS && body.length <= CHUNK * MAX_PARTS * 2) all
-        else all.take(MAX_PARTS - 1) + (all[MAX_PARTS - 1].take(CHUNK - 20).trimEnd() + "\n…(truncated)")
+        val parts = parts(guard?.text(body) ?: body, CHUNK)
+        if (guard != null) {
+            val plain = Plain(cleanTitle?.let { guard.fit(it, TITLE_CHARS) }, guard.parts(parts, CHUNK, ::split), guard.click(link))
+            return sendPlain(http, target, plain, silent, pause)
+        }
         parts.forEachIndexed { i, part ->
             if (i > 0) pause(PAUSE_BETWEEN_PARTS_MS)
             val head = cleanTitle?.takeIf { i == 0 }
@@ -119,6 +131,25 @@ object Telegram {
                 val plain = listOfNotNull(head, part, tail).joinToString("\n")
                 sendMessage(http, target, plain, null, silent, pause)
             }
+        }
+    }
+
+    /** At most [MAX_PARTS] pieces of [body], each at most [chunk] characters, the last saying when the rest was cut. */
+    internal fun parts(body: String, chunk: Int): List<String> {
+        val all = split(body.take(chunk * MAX_PARTS * 2), chunk)
+        return if (all.size <= MAX_PARTS && body.length <= chunk * MAX_PARTS * 2) all
+        else all.take(MAX_PARTS - 1) + (all[MAX_PARTS - 1].take(chunk - TRUNCATED_ROOM).trimEnd() + "\n…(truncated)")
+    }
+
+    /** A guarded message as sent: its link-safe title, parts and tap target. */
+    private class Plain(val title: String?, val parts: List<String>, val link: String?)
+
+    /** [plain]'s parts as plain-text messages: the title on the first, the tap target (a trusted one) on the last. */
+    private suspend fun sendPlain(http: HttpClient, target: Target, plain: Plain, silent: Boolean, pause: suspend (Long) -> Unit) {
+        plain.parts.forEachIndexed { i, part ->
+            if (i > 0) pause(PAUSE_BETWEEN_PARTS_MS)
+            val text = listOfNotNull(plain.title?.takeIf { i == 0 }, part, plain.link?.takeIf { i == plain.parts.lastIndex }).joinToString("\n\n")
+            sendMessage(http, target, text, null, silent, pause)
         }
     }
 

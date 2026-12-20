@@ -3,6 +3,7 @@ package dev.locus.core.agent.integrations
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.TextLinks
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.home.SecretResolver
@@ -15,6 +16,7 @@ import dev.locus.core.model.LocalNetwork
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -35,7 +37,8 @@ object ReachMe {
 
     /**
      * Sends to every configured channel; an empty list means none is set up. [only] limits it to those channel names
-     * (the outbox retrying one channel); null sends to all of them.
+     * (the outbox retrying one channel); null sends to all of them. With a [guard] every channel sends link-safe plain
+     * text, checked after its own cutting ([OutboundGuard]).
      */
     suspend fun send(
         http: HttpClient,
@@ -47,37 +50,38 @@ object ReachMe {
         pause: suspend (Long) -> Unit = Telegram.realPause,
         now: () -> Long = System::currentTimeMillis,
         only: Set<String>? = null,
+        guard: OutboundGuard? = null,
     ): List<Outcome> {
         val outcomes = mutableListOf<Outcome>()
         fun wanted(channel: String) = only == null || channel in only
         val silent = priority != null && priority <= 2
         if (wanted(NTFY)) {
             secrets.resolve(Integrations.ntfy.secret)?.let(Ntfy::parse)?.let { target ->
-                outcomes += attempt(NTFY, listOfNotNull(target.url, target.token)) { Ntfy.publish(http, target, title, message, priority, click) }
+                outcomes += attempt(NTFY, listOfNotNull(target.url, target.token)) { Ntfy.publish(http, target, title, message, priority, click, guard) }
             }
         }
         if (wanted(TELEGRAM)) {
             secrets.resolve(Integrations.telegram.secret)?.let(Telegram::parse)?.let { target ->
                 outcomes += attempt(TELEGRAM, listOf(target.token)) {
-                    Telegram.send(http, target, title, message, silent = silent, click = click, pause = pause)
+                    Telegram.send(http, target, title, message, silent = silent, click = click, pause = pause, guard = guard)
                 }
             }
         }
         if (wanted(GOTIFY)) {
             secrets.resolve(Integrations.gotify.secret)?.let(Gotify::parse)?.let { target ->
-                outcomes += attempt(GOTIFY, listOf(target.url, target.token)) { Gotify.publish(http, target, title, message, priority, click) }
+                outcomes += attempt(GOTIFY, listOf(target.url, target.token)) { Gotify.publish(http, target, title, message, priority, click, guard) }
             }
         }
         if (wanted(MATRIX)) {
             secrets.resolve(Integrations.matrix.secret)?.let(Matrix::parse)?.let { target ->
                 outcomes += attempt(MATRIX, listOf(target.url, target.token, target.roomId)) {
-                    Matrix.send(http, target, title, message, silent = silent, click = click, pause = pause)
+                    Matrix.send(http, target, title, message, silent = silent, click = click, pause = pause, guard = guard)
                 }
             }
         }
         if (wanted(WEBHOOK)) {
             secrets.resolve(Integrations.webhook.secret)?.let(Webhook::parse)?.let { target ->
-                outcomes += attempt(WEBHOOK, listOfNotNull(target.url, target.secret)) { Webhook.send(http, target, title, message, priority, click, now) }
+                outcomes += attempt(WEBHOOK, listOfNotNull(target.url, target.secret)) { Webhook.send(http, target, title, message, priority, click, now, guard) }
             }
         }
         return outcomes
@@ -121,8 +125,14 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
 
     override fun withoutLinks(args: JsonObject, held: (String) -> Boolean) = NotificationLinks.without(args, held)
 
+    /**
+     * Sends to every channel. In a run that read outside content or private data, or that nobody can be asked in, the
+     * text goes as link-safe plain text and a tap target only to a trusted host ([OutboundGuard.forCall]).
+     */
     override suspend fun execute(args: JsonObject): ToolResult {
-        val outcomes = ReachMe.send(http, secrets, args.str("title"), args.str("message").orEmpty(), args.int("priority"), args.str("click"))
+        val guard = OutboundGuard.forCall(currentCoroutineContext()[ToolCallContext])
+        val click = args.str("click")
+        val outcomes = ReachMe.send(http, secrets, args.str("title"), args.str("message").orEmpty(), args.int("priority"), click, guard = guard)
         if (outcomes.isEmpty()) {
             throw ToolException("Notifications need a channel. Ask the user to set up ntfy, Telegram, Gotify, Matrix or a webhook in Settings → Integrations.")
         }
@@ -130,7 +140,14 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
         val failed = outcomes.filter { it.error != null }.joinToString(" ") { "${it.channel} failed: ${it.error}" }
         if (sent.isEmpty()) throw ToolException(failed)
         val names = if (sent.size <= 2) sent.joinToString(" and ") else sent.dropLast(1).joinToString(", ") + " and " + sent.last()
-        return ToolResult("Sent to $names." + if (failed.isNotEmpty()) " $failed" else "")
+        val leftOut = if (guard != null && NotificationLinks.click(args) != null && guard.click(click) == null) " $CLICK_LEFT_OUT" else ""
+        return ToolResult("Sent to $names." + (if (failed.isNotEmpty()) " $failed" else "") + leftOut)
+    }
+
+    private companion object {
+        /** What the result says when a guarded run's tap target wasn't to a trusted host. */
+        const val CLICK_LEFT_OUT = "The tap link was left out: in this run, notifications only link to sites the user named or set up in Locus, " +
+            "and other addresses are shown as plain text."
     }
 }
 
