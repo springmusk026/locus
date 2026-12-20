@@ -244,4 +244,33 @@ class ChangeRepositoryTest {
         edit("small.txt", "c\n", "t1")
         assertTrue("old-t2" in db.fileChangeRows.map { it.turnId })
     }
+
+    private suspend fun summed() = db.fileChangeDao.turnSizesOldestFirst().sumOf { it.chars }
+
+    @Test
+    fun `the running total counts characters as the database does, emoji included`() = runTest {
+        chat("c")
+        edit("a.txt", "plain\n", "t0")
+        edit("e.txt", "\uD83D\uDE00".repeat(100) + "\n", "t1")
+        edit("e.txt", "\uD83C\uDF89 party \uD83D\uDE80\n", "t1")
+        edit("f.txt", "\uD83D\uDC4D".repeat(1_000) + "\n", "t2")
+        assertEquals(summed(), repo.trackedDiffChars)
+    }
+
+    @Test
+    fun `the running total stays right through undo then edit again, and a file created and removed`() = runTest {
+        chat("c")
+        ws.resolve("a.txt").writeText("v0\n")
+        edit("a.txt", "v1\n", "t1")
+        edit("a.txt", "v2 longer\n", "t1")
+        repo.undo(listOf(changes().single().id))
+        // Changed again after the undo: tracked afresh, the undone row's diff no longer counted.
+        edit("a.txt", "v3 after the undo\n", "t1")
+        assertEquals(summed(), repo.trackedDiffChars)
+        edit("tmp.txt", "short-lived\n", "t1")
+        val entry = ws.trash(ws.resolve("tmp.txt"), TrashEntry.Reason.DELETED)
+        repo.record(FileChange(ChangeOwner("c", "t1"), "call", "delete_path", "tmp.txt", true, entry.id))
+        assertEquals(summed(), repo.trackedDiffChars)
+        assertEquals(1, sums)
+    }
 }

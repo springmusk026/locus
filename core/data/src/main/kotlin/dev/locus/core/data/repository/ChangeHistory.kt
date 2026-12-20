@@ -53,6 +53,9 @@ class ChangeHistory(private val dir: File?) {
     /** What the history files take, kept as they're written so [overCap] doesn't list the folder; null until first needed. */
     private var bytes: Long? = null
 
+    /** [bytes] for tests. */
+    internal val trackedBytes: Long? get() = bytes
+
     /** [turnId]'s edits, oldest first; empty when none were kept. */
     fun forTurn(turnId: String): List<FileEdit> {
         val file = fileFor(turnId) ?: return emptyList()
@@ -94,14 +97,16 @@ class ChangeHistory(private val dir: File?) {
         if (FileTrees.isLink(root)) return
         val keep = turnIds.mapNotNull { fileFor(it)?.name }.toSet()
         val files = root.listFiles().orEmpty().filter { it.name.endsWith(SUFFIX) }
-        files.filter { it.name !in keep }.forEach { runCatching { FileTrees.delete(it) } }
+        // Files that couldn't be deleted still take their space.
+        var stuck = 0L
+        files.filter { it.name !in keep }.forEach { f -> stuck += deleted(f) }
         var total = files.filter { it.name in keep }.sumOf { it.length() }
         for (f in files.filter { it.name in keep }.sortedBy { it.lastModified() }) {
             if (total <= MAX_TOTAL_BYTES) break
-            total -= f.length()
-            runCatching { FileTrees.delete(f) }
+            val size = f.length()
+            if (deleted(f) == 0L) total -= size
         }
-        bytes = total
+        bytes = total + stuck
     }
 
     private fun write(turnId: String, edits: List<FileEdit>) {
@@ -117,6 +122,12 @@ class ChangeHistory(private val dir: File?) {
                 }
             }
         }
+    }
+
+    /** Deletes [file]; what it still takes when that failed, else 0. */
+    private fun deleted(file: File): Long {
+        runCatching { FileTrees.delete(file) }
+        return if (file.exists()) file.length() else 0L
     }
 
     /** Runs [change] on [file], keeping [bytes] in step with its new size. */

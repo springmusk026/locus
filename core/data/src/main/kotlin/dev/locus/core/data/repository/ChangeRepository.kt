@@ -130,6 +130,9 @@ class ChangeRepository @Inject constructor(
      */
     private var diffChars: Long? = null
 
+    /** [diffChars] for tests. */
+    internal val trackedDiffChars: Long? get() = diffChars
+
     /**
      * The chat's tracked changes, oldest first, each with its edit history. The database runs the query again on
      * a write to any chat; the same rows are dropped here before their histories are read again.
@@ -396,7 +399,8 @@ class ChangeRepository @Inject constructor(
         diffChars = diffChars?.plus(delta)
     }
 
-    private val FileChangeEntity.diffLength: Long get() = (diff?.length ?: 0).toLong()
+    /** In characters (code points) as SQLite's LENGTH counts them, the unit [pruneAll] sets [diffChars] in. */
+    private val FileChangeEntity.diffLength: Long get() = diff?.let { it.codePointCount(0, it.length) }?.toLong() ?: 0L
 
     /**
      * Keeps the latest [MAX_TURNS_PER_CHAT] turns of [conversationId] (only a [newRow] can add a turn), and

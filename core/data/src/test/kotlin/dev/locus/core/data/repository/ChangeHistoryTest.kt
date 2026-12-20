@@ -151,4 +151,29 @@ class ChangeHistoryTest {
         assertEquals(1, seen.size)
         assertEquals(1, seen.single().single().editCount)
     }
+
+    private fun onDisk() = historyDir.listFiles().orEmpty().sumOf { it.length() }
+
+    @Test
+    fun `the history size kept in memory matches the folder, also when a delete fails`() {
+        val store = ChangeHistory(historyDir)
+        store.append("t1", FileEdit("a", "k", "write_file", 1, diff = "one"))
+        store.append("t2", FileEdit("b", "k", "write_file", 2, diff = "two"))
+        assertFalse(store.overCap())
+        store.append("t2", FileEdit("b", "k2", "edit_file", 3, diff = "more"))
+        store.deleteTurns(listOf("t1"))
+        store.clearPath("t2", "nothing")
+        assertEquals(onDisk(), store.trackedBytes)
+        store.append("t3", FileEdit("c", "k", "write_file", 4, diff = "three"))
+        // A folder that can't be written to keeps its files: they still count.
+        historyDir.setWritable(false)
+        try {
+            store.retain(setOf("t3"))
+            assertEquals(onDisk(), store.trackedBytes)
+        } finally {
+            historyDir.setWritable(true)
+        }
+        store.retain(setOf("t3"))
+        assertEquals(onDisk(), store.trackedBytes)
+    }
 }
