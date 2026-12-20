@@ -36,8 +36,12 @@ data class RunReport(val outcome: TaskRunOutcome, val summary: String, val noNew
     }
 }
 
-/** Where a Run now stands, with the [report] its worker returned once it ended (null while it waits or runs, or when it returned none). */
-data class RunNowState(val status: RunNowStatus, val report: RunReport? = null)
+/**
+ * Where a Run now stands, with the [report] its worker returned once it ended (null while it waits or runs, or when it
+ * returned none). [enqueueFailed]: WorkManager couldn't enqueue it, so nothing ran for it and the task row is never this
+ * request's.
+ */
+data class RunNowState(val status: RunNowStatus, val report: RunReport? = null, val enqueueFailed: Boolean = false)
 
 /**
  * A Run now asked for: [taskId]'s unique run-now work, and the request enqueued for it ([id]). With KEEP, a request

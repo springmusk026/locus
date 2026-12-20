@@ -133,8 +133,9 @@ class AutomationBridge @Inject constructor(
         if (end.status == RunNowStatus.SKIPPED && end.report == null) return AutomationResult(AutomationContract.Status.FAILED, error = SKIPPED_TASK, requestId = requestId)
         // No report: the worker was cancelled (the task turned off or deleted), whose output WorkManager doesn't keep. A run
         // that had started recorded its stop on the row (as stopped, which the quiet-run guard never holds back), so a row
-        // written since the request is this run's; an older one is another run's and isn't reported.
-        val report = end.report ?: tasks.get(taskId)?.takeIf { (it.lastRunAt ?: 0) >= since }?.let { row ->
+        // written since the request is this run's; an older one is another run's and isn't reported. Never when the enqueue
+        // failed: nothing ran for this request, and a row written since is the schedule's.
+        val report = end.report ?: tasks.get(taskId)?.takeIf { !end.enqueueFailed && (it.lastRunAt ?: 0) >= since }?.let { row ->
             RunReport(TaskRunOutcome.entries.firstOrNull { it.name == row.lastOutcome } ?: TaskRunOutcome.DONE, row.lastSummary.orEmpty(), row.lastNoNews, row.lastConversationId.orEmpty())
         }
         val failed = end.status == RunNowStatus.FAILED || report?.outcome == TaskRunOutcome.FAILED || report?.outcome == TaskRunOutcome.STOPPED

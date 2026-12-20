@@ -237,6 +237,47 @@ class TasksViewModelTest {
     }
 
     @Test
+    fun `a second tap while the run is followed doesn't ask WorkManager again`() = runTest {
+        try {
+            val g = graph()
+            g.tasks.create("Weather", "Will it rain?", 60)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val id = ready(vm).tasks.single().task.id
+
+            vm.runNow(id)
+            g.taskWork.setRunNow(id, RunNowStatus.RUNNING)
+            vm.runNow(id)
+            assertEquals(listOf(id), g.taskWork.runNowCalls)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a run now whose enqueue failed offers no chat, even one a scheduled run wrote meanwhile`() = runTest {
+        try {
+            val g = graph()
+            g.tasks.create("Weather", "Will it rain?", 60)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+            vm.uiState.launchIn(backgroundScope)
+            val id = ready(vm).tasks.single().task.id
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+            g.taskWork.enqueueFails = true
+            // Due as it was tapped, the schedule's own run records its result: not this request's.
+            vm.clock = { 0 }
+            g.tasks.recordRun(id, "scheduled-chat", "Rain at 3 pm.", TaskRunOutcome.DONE)
+
+            vm.runNow(id)
+            advanceUntilIdle()
+            assertEquals(listOf<TaskEvent>(TaskEvent.RunFinished("Weather", RunNowStatus.FAILED, null)), events)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
     fun `pause, resume and delete reach the schedule`() = runTest {
         try {
             val g = graph()

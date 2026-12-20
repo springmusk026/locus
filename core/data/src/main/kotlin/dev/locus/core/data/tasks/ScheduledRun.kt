@@ -105,6 +105,8 @@ class ScheduledRun @Inject constructor(
     private val retention: RunRetention? = null,
     /** Tells whether the run proposed something, which always notifies (docs/design/scheduled-runs.md, "Notify"); null in tests without it. */
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository? = null,
+    /** What each run recorded, by work id, for a retry of the same work (see [RunRecords]); null in tests without it. */
+    private val records: RunRecords? = null,
 ) {
     /** How long a run may take; tests shorten it. */
     internal var budget: Duration = RUN_BUDGET
@@ -116,6 +118,9 @@ class ScheduledRun @Inject constructor(
 
     /** Runs right after the claim, won or lost; tests hold the winner here until the other start has tried too. */
     internal var afterClaim: suspend () -> Unit = {}
+
+    /** Runs once the outcome is recorded, before it is announced; tests stop the run here. */
+    internal var afterRecord: suspend () -> Unit = {}
 
     /**
      * Whether Locus is on screen. A run the user took over (they sent a message or tapped Stop in its chat) is
@@ -205,6 +210,12 @@ class ScheduledRun @Inject constructor(
             return guarded(::execute, ::recordStop, ::recordFailure)
         }
 
+        /** Releases the task, and forgets what this work recorded: nothing will retry it now. */
+        private suspend fun release() {
+            tasks.clearMarker(taskId, workId)
+            records?.clear(workId)
+        }
+
         /** Takes the task and its chat for this run; false when the run leaves without sending anything. */
         private suspend fun begin(): Boolean {
             if (leavesBeforeClaim() || !claimTask()) return false
@@ -234,9 +245,11 @@ class ScheduledRun @Inject constructor(
                 }
                 is RunStart.AlreadySent -> {
                     // A retry of this same work (Android stopped it, or the process died): what that run recorded is
-                    // this run's result, for whoever asked for it. Not "busy": no other run held the task.
-                    closeInterrupted(taskId, task.title, start.marker, notify)?.let(report)
-                    tasks.clearMarker(taskId, workId)
+                    // this run's result, for whoever asked for it. Not "busy": no other run held the task. A run that got
+                    // as far as recording is told by its record, never by the row, which a quiet run leaves as it was.
+                    val recordedEnd = records?.read(workId)?.takeIf { it.conversationId == start.marker.conversationId }
+                    (recordedEnd ?: closeInterrupted(taskId, task.title, start.marker, notify))?.let(report)
+                    release()
                     true
                 }
                 RunStart.Send -> false
@@ -284,17 +297,23 @@ class ScheduledRun @Inject constructor(
             // A run that proposed something is never "No news": it is an unread result that notifies.
             val proposed = proposedSince(proposals, mode, outcome, chatId, startedAt)
             val quiet = reply.noNews && !proposed
+            // This run's own result, even when the row kept an older unread one (a quiet run, #673).
+            val result = RunReport(outcome, summary, quiet, chatId)
             withContext(NonCancellable) {
                 tasks.recordRun(taskId, chatId, summary, outcome, noNews = quiet)
                 eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
+                // Kept by work id until the task is released: a retry of this work (stopped from here on, or the process
+                // died) reports it, since the row may not show it. Set in the same block, so a stop arriving as it
+                // ends finds the run recorded, never as one to record again as stopped.
+                records?.write(workId, result)
+                recorded = true
             }
-            recorded = true
-            // This run's own result, even when the row kept an older unread one (a quiet run, #673).
-            report(RunReport(outcome, summary, quiet, chatId))
+            report(result)
+            afterRecord()
             // From here the outcome is final: a failure of what follows is logged and changes nothing (#640).
             announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, chatId, notify)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
-            withContext(NonCancellable) { tasks.clearMarker(taskId, workId) }
+            withContext(NonCancellable) { release() }
             prune(taskId)
             return if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
         }
@@ -317,7 +336,8 @@ class ScheduledRun @Inject constructor(
                     // Stopped while its result went out: the run is done and recorded. Turned off or deleted, nothing
                     // retries this work, so the claim goes. Stopped by Android, WorkManager runs this work again: the
                     // marker stays, so that retry finds its run already sent and recorded and ends without sending it again.
-                    if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) tasks.clearMarker(taskId, workId)
+                    // The record stays with the marker, for that retry to report.
+                    if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) release()
                 } else if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) {
                     // Turned off or deleted: nothing will retry this work, so the marker goes too.
                     tasks.recordRun(taskId, chatId, "Stopped: the task was turned off.", TaskRunOutcome.STOPPED)

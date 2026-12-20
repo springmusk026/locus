@@ -281,12 +281,12 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
     }
 
     override suspend fun awaitRunNow(request: RunNowRequest): RunNowState {
-        // Until the enqueue lands, the unique work can still be the run before, finished, with its own report.
+        // Until the enqueue lands, the unique work can still be the run before, finished, with its own report. With no
+        // enqueue to wait for (this instance didn't make it, or it was already waited for), the request has landed.
         val operation = enqueues.remove(request.id)
-        val landed = operation != null && landed(operation)
-        // The enqueue failed: nothing will run for this request.
-        if (operation != null && !landed) return RunNowState(RunNowStatus.FAILED)
-        val info = work.getWorkInfosForUniqueWorkFlow(runNowName(request.taskId)).mapNotNull { runNowEnd(it, request.id, landed) }.first()
+        // The enqueue failed: nothing will run for this request, and nothing the task row says is its own.
+        if (operation != null && !landed(operation)) return RunNowState(RunNowStatus.FAILED, enqueueFailed = true)
+        val info = work.getWorkInfosForUniqueWorkFlow(runNowName(request.taskId)).mapNotNull { runNowEnd(it, request.id, landed = true) }.first()
         return runNowState(info.state, info.outputData) ?: RunNowState(RunNowStatus.FAILED)
     }
 

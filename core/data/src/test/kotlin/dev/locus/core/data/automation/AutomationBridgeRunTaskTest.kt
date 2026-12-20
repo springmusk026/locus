@@ -82,6 +82,17 @@ class AutomationBridgeRunTaskTest {
     }
 
     @Test
+    fun `a run whose enqueue failed says it didn't run, even when a scheduled run wrote the row meanwhile`() = runTest {
+        val f = fixture()
+        f.graph.taskWork.enqueueFails = true
+        // The schedule's own run ends after the request.
+        f.graph.tasks.recordRun(TASK, "scheduled-chat", "Rain at 3 pm.", TaskRunOutcome.DONE)
+        f.start()
+
+        assertEquals(AutomationResult(AutomationContract.Status.FAILED, error = "The task didn't run.", requestId = "r1"), f.reply.await())
+    }
+
+    @Test
     fun `a run skipped because another was going doesn't reply with that row's result`() = runTest {
         val f = fixture()
         f.start()

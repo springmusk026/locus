@@ -488,13 +488,14 @@ class TasksViewModel @Inject constructor(
      * with the run's chat to open.
      */
     fun runNow(id: String) {
+        // Already followed: the run is waiting or going, and asking WorkManager again would only be dropped (KEEP).
+        if (id in following.value) return
         val request = try {
             repository.runNow(id)
         } catch (e: Exception) {
             events.trySend(TaskEvent.Failed(UiText.Res(R.string.tasks_failure_start)))
             return
         }
-        if (id in following.value) return
         following.update { it + id }
         val since = clock()
         viewModelScope.launch {
@@ -514,10 +515,11 @@ class TasksViewModel @Inject constructor(
      * The chat of the Run now that ended as [end]: the one its worker reported, not [task]'s last run, which a quiet run
      * after an unread result leaves as the older run wrote it (#673). Without a report the worker was cancelled, whose
      * output WorkManager doesn't keep; a run that had started recorded its stop on the row (never held back as quiet), so
-     * the row's chat counts only when it was written after [since], when Run now was tapped.
+     * the row's chat counts only when it was written after [since], when Run now was tapped. Never when the enqueue failed:
+     * nothing ran for this tap, so a row written since is the schedule's.
      */
     private fun runChat(end: dev.locus.core.data.tasks.RunNowState, task: ScheduledTask, since: Long): String? =
-        end.report?.conversationId ?: task.lastConversationId?.takeIf { (task.lastRunAt ?: 0) >= since }
+        end.report?.conversationId ?: task.lastConversationId?.takeIf { !end.enqueueFailed && (task.lastRunAt ?: 0) >= since }
 
     private fun withRunStatus(tasks: List<Pair<ScheduledTask, Int?>>): Flow<TasksUiState> =
         if (tasks.isEmpty()) {

@@ -1,5 +1,6 @@
 package dev.locus.core.data.tasks
 
+import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.model.AppSettings
@@ -8,6 +9,9 @@ import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -59,6 +63,45 @@ class RunReportTest {
         assertTrue(report.noNews)
         assertNotEquals("old-chat", report.conversationId)
         assertTrue(report.conversationId.isNotEmpty())
+    }
+
+    @Test
+    fun `a quiet run stopped after it recorded reports itself on retry, and the unread failure stays (#673)`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val task = ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, 1_000, "old-chat", "Failed: timeout")
+        g.database.scheduledTaskDao.upsert(task.copy(notifyMode = TaskNotify.NEWS.name, lastOutcome = TaskRunOutcome.FAILED.name))
+        g.script(ScriptedProvider.text("Checked the forecast: dry all week.\nNO_NEWS"))
+        val records = RunRecords(java.io.File(g.root, "run-records"))
+        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        val reports = mutableListOf<RunReport>()
+        val notified = mutableListOf<String>()
+        fun go() = async {
+            run.run(TASK, "w1", runNow = true, stopReason = { WorkInfo.STOP_REASON_QUOTA }, notify = { _, text, _ -> notified += text }, report = { reports += it })
+        }
+        // Android stops the worker once the run is recorded, before it is announced and the task released.
+        val stopped = CompletableDeferred<Unit>()
+        run.afterRecord = { stopped.complete(Unit); awaitCancellation() }
+        val first = go()
+        stopped.await()
+        first.cancel()
+        runCatching { first.await() }
+        val recorded = reports.single()
+        assertEquals("w1", g.database.scheduledTaskDao.get(TASK)!!.runWorkId)
+
+        // WorkManager runs the same work again.
+        run.afterRecord = {}
+        reports.clear()
+        assertEquals(ScheduledRun.Result.SKIPPED, go().await())
+        assertEquals(recorded, reports.single())
+        assertEquals(TaskRunOutcome.DONE, recorded.outcome)
+        assertTrue(recorded.noNews)
+        val row = g.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(TaskRunOutcome.FAILED.name, row.lastOutcome)
+        assertEquals("old-chat", row.lastConversationId)
+        assertEquals("Failed: timeout", row.lastSummary)
+        assertNull(row.runWorkId)
+        assertEquals(emptyList(), notified)
+        assertNull(records.read("w1"))
     }
 
     @Test

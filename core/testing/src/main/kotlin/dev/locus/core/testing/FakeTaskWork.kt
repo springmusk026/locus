@@ -86,7 +86,10 @@ class FakeTaskWork : TaskWork {
 
     // The enqueue lands at once here, so the task's current Run now is the one asked for.
     override suspend fun awaitRunNow(request: RunNowRequest): RunNowState =
-        runNow.map { it[request.taskId] }.filterNotNull().first { !it.status.active }
+        if (enqueueFails) RunNowState(RunNowStatus.FAILED, enqueueFailed = true) else runNow.map { it[request.taskId] }.filterNotNull().first { !it.status.active }
+
+    /** Every Run now's enqueue fails, as WorkManager's can (its database full, say). */
+    var enqueueFails = false
 
     override fun runNowState(taskId: String): Flow<RunNowState?> = runNow.map { it[taskId] }.distinctUntilChanged()
 

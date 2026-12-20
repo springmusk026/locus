@@ -92,8 +92,8 @@ is then told apart only by Android's reason or the task being gone.
 **After the result is recorded.** Once the outcome is written (under `NonCancellable`, with the event's row), a stop
 while the notification or reach-me channels (ntfy, Telegram, …) are going out changes nothing recorded: only the
 claim is released when the task was turned off or deleted. Stopped by Android, the marker stays: WorkManager runs
-the work again, and that retry finds the prompt sent and the run recorded (`closeInterrupted` sees its chat is
-already the task's last run), so it ends without sending anything. Before, ReachMe's `runCatching` swallowed the
+the work again, and that retry finds the prompt sent and the run recorded (`RunRecords` has its result by work id; for runs before
+that, `closeInterrupted` sees its chat is already the task's last run), so it ends without sending anything. Before, ReachMe's `runCatching` swallowed the
 cancellation and the next call landed in the stop handler, which recorded a finished run as "Stopped by Android".
 However it ends, the chat's run state stops saying it's a scheduled run's (`RunState.scheduled`), so the
 widget, waiting chats and the chat itself treat it as the user's chat again (#341).
@@ -121,6 +121,9 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   chat is offered only when the row was written after Run now was tapped. Tasks waits for its own
   request's work, never the finished run before it that WorkManager still lists until the new one is
   enqueued, and a run Android stopped and retried reports what it recorded, not "already running".
+  The retry reads that from `RunRecords` (the run's result by work id, written with the row and
+  removed when the task is released), so a quiet run stopped after recording isn't recorded again as
+  stopped over an unread result. A tap while the run is already followed doesn't enqueue again.
   Another app's `RUN_TASK` is answered the same way ([android bridge](android-bridge.md)).
 - **Editing.** Name, prompt, interval and conditions can be changed from the same sheet that creates a
   task. A scheduled workflow's plan is hidden from the prompt field and kept on save. An enabled task is
@@ -305,7 +308,7 @@ The Home card (`ConversationsViewModel.latestResult`) and the widget (`WidgetFee
 
 ## Not covered
 
-- A quiet run that leaves an earlier unread result skips the task update, so `closeInterrupted` (which tells "this run's end was recorded" by `lastConversationId`) can't see it was recorded if the process dies between `recordRun` and `clearMarker`. That retry then records the run as interrupted and notifies. The window is a few statements wide; not handled.
+- A quiet run that leaves an earlier unread result skips the task update, so the row can't tell its retry the run was recorded. Since #673 the run writes its result to `RunRecords` (by work id, in the same non-cancellable block as `recordRun`), and a retry of that work reports it, records nothing and notifies no one. Left: the process dying between `recordRun` and that file write, a few statements wide; the retry then records the run as interrupted.
 - Runs aren't kept as a history; the task keeps its last outcome and each run's chat.
 - `JobScheduler#getPendingJobReasonsHistory` (Android 16) could say why a task hasn't run at all.
   Not used yet.
