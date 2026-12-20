@@ -821,6 +821,7 @@
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s and %2$d more</string>
     <string name="designsystem_approval_reason_taint_keeps">Tainted run: it has read outside content (from %1$s), which could be steering it. This would keep something for later chats.</string>
+    <string name="designsystem_approval_reason_taint_schedules">Tainted run: it has read outside content (from %1$s), which could be steering it. This proposes a scheduled task: once you save it, its prompt runs again and again on its own.</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens an address it chose.</string>
     <string name="designsystem_approval_reason_taint_opens_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens %2$s, which you haven\'t named; the address itself can carry data out.</string>
     <string name="designsystem_approval_reason_taint_page_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This acts on a page on %2$s, which you haven\'t named.</string>

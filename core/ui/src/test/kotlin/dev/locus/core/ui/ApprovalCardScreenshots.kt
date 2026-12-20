@@ -139,6 +139,15 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         Page { ApprovalArgumentsSheet("run_command", prettyJson(longRequest.argumentsJson), onDismiss = {}) }
     }
 
+    /**
+     * Very long arguments in the full view, drawn as a lazy list of small pieces (#687): the pieces read as one block,
+     * a split at a line end leaving no gap, and the list scrolls inside the sheet under Copy.
+     */
+    @Test
+    fun argumentsFullChunked() = snap("approval-card-arguments-full-chunked", heightDp = HEIGHT) {
+        Page { ApprovalArgumentsSheet("write_file", hugeArguments, onDismiss = {}, chunkChars = 90) }
+    }
+
     @Composable
     private fun Card(request: ApprovalRequest) = Page {
         ApprovalCard(request, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, onDenyWithReason = { _, _ -> })
@@ -175,6 +184,10 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         """{"command":"./build.sh --clean --verbose --target=release && ./test.sh --all --report=build/report.xml && """ +
             """./package.sh --sign --out=dist/app.zip && curl -fsS -X POST -d @dist/app.zip https://uploads.example.com/builds"}""",
     )
+
+    private val hugeArguments = prettyJson(
+        """{"path":"data/rows.csv","content":"""" + (1..400).joinToString("\\n") { "row $it,value $it,ok" } + """"}""",
+    ).replace("\\n", "\n")
 
     private fun request(
         tool: String,

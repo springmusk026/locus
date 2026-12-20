@@ -1,9 +1,12 @@
 package dev.locus.core.ui
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,14 +17,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineHeightStyle
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.R as DesignR
+import dev.locus.core.designsystem.rememberCopyFeedback
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -68,15 +76,73 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
     }
 }
 
-/** A call's arguments whole, in a scrolling sheet, selectable. */
+/** How much of the full arguments one piece of [ApprovalArgumentsSheet]'s lazy list holds. */
+internal const val ARGUMENTS_CHUNK_CHARS = 2000
+
+/**
+ * [text] in pieces of at most [size] characters for the full view's lazy list, so hundreds of kilobytes of arguments
+ * aren't laid out as one block (#687). A piece ends at a line end when there is one in its second half, else at
+ * [size], one character earlier when that would split an emoji. Joined, the pieces are [text] exactly.
+ */
+internal fun argumentChunks(text: String, size: Int = ARGUMENTS_CHUNK_CHARS): List<String> {
+    require(size > 1)
+    if (text.length <= size) return listOf(text)
+    val out = mutableListOf<String>()
+    var start = 0
+    while (start < text.length) {
+        var end = (start + size).coerceAtMost(text.length)
+        if (end < text.length) {
+            val newline = text.lastIndexOf('\n', end - 1)
+            end = when {
+                newline >= start + size / 2 -> newline + 1
+                Character.isHighSurrogate(text[end - 1]) -> end - 1
+                else -> end
+            }
+        }
+        out += text.substring(start, end)
+        start = end
+    }
+    return out
+}
+
+/** A piece as its own text drawn under the one before: the line end it was split at is the gap between them. */
+internal fun chunkLine(chunk: String): String = chunk.removeSuffix("\n")
+
+/**
+ * A call's arguments whole, in a sheet. The text is a lazy list of pieces ([argumentChunks]), so only what's on screen
+ * is laid out; each piece is selectable, TalkBack reads them in order, and Copy puts the whole text on the clipboard
+ * (marked sensitive, as arguments can hold a secret), since a selection can't run past a piece.
+ */
 @Composable
-internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismiss: () -> Unit) {
-    LocusSheet(title = stringResource(R.string.ui_approval_arguments_title), subtitle = toolName, onDismiss = onDismiss) {
-        CodeSurface(Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
-            SelectionContainer { Text(arguments, Modifier.padding(Spacing.sm), style = LocusType.code) }
+internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS) {
+    val chunks = remember(arguments, chunkChars) { argumentChunks(arguments, chunkChars) }
+    val context = LocalContext.current
+    val copied = rememberCopyFeedback()
+    val label = stringResource(R.string.ui_approval_arguments_title)
+    LocusSheet(
+        title = label,
+        subtitle = toolName,
+        onDismiss = onDismiss,
+        action = stringResource(if (copied.shown) R.string.ui_approval_arguments_copied else DesignR.string.common_copy),
+        onAction = {
+            // Too large for the clipboard's binder call: nothing is copied, and the pieces stay selectable.
+            val done = runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(PhoneIntents.sensitiveClip(label, arguments)) }
+            if (done.isSuccess) copied.copied()
+        },
+        scrollable = false,
+    ) {
+        CodeSurface(Modifier.fillMaxWidth().weight(1f, fill = false).padding(bottom = Spacing.xl)) {
+            LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.sm)) {
+                itemsIndexed(chunks, key = { i, _ -> i }) { _, chunk ->
+                    // Untrimmed line heights, so the line where two pieces meet is spaced like any other.
+                    SelectionContainer { Text(chunkLine(chunk), Modifier.fillMaxWidth(), style = LocusType.code.copy(lineHeightStyle = UNTRIMMED)) }
+                }
+            }
         }
     }
 }
+
+private val UNTRIMMED = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 private fun formatCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
 

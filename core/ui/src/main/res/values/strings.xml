@@ -15,6 +15,8 @@
     </plurals>
     <string name="ui_approval_arguments_show_all">Show all</string>
     <string name="ui_approval_arguments_title">Full arguments</string>
+    <!-- The full arguments sheet's Copy, for a moment after it put the whole text on the clipboard. -->
+    <string name="ui_approval_arguments_copied">Copied</string>
     <string name="ui_approval_allow">Allow</string>
     <string name="ui_approval_deny">Deny</string>
     <!-- Deny's long-press action, as TalkBack reads it. -->

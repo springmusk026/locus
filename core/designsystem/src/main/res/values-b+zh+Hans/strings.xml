@@ -750,6 +750,7 @@
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s 等另外 %2$d 个</string>
     <string name="designsystem_approval_reason_taint_keeps">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会为以后的对话保留内容。</string>
+    <string name="designsystem_approval_reason_taint_schedules">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会提议一个定时任务：保存后，它的指令会自行一次又一次地运行。</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开它自己选的地址。</string>
     <string name="designsystem_approval_reason_taint_opens_host">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开你没有提到过的 %2$s；地址本身就可能把数据带出去。</string>
     <string name="designsystem_approval_reason_taint_page_host">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作作用于 %2$s 上的页面，而你没有提到过该网站。</string>

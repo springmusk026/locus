@@ -128,6 +128,7 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.CANCEL_REMINDER to R.string.designsystem_approval_cancel_reminder,
     ApprovalPhrase.REASON_SOURCES_MORE to R.string.designsystem_approval_reason_sources_more,
     ApprovalPhrase.REASON_TAINT_KEEPS to R.string.designsystem_approval_reason_taint_keeps,
+    ApprovalPhrase.REASON_TAINT_SCHEDULES to R.string.designsystem_approval_reason_taint_schedules,
     ApprovalPhrase.REASON_TAINT_OPENS_CHOSEN to R.string.designsystem_approval_reason_taint_opens_chosen,
     ApprovalPhrase.REASON_TAINT_OPENS_HOST to R.string.designsystem_approval_reason_taint_opens_host,
     ApprovalPhrase.REASON_TAINT_PAGE_HOST to R.string.designsystem_approval_reason_taint_page_host,
