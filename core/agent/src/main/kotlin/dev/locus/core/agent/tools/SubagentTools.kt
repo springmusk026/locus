@@ -6,7 +6,9 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.bool
+import dev.locus.core.agent.home.AgentDraftWaiting
 import dev.locus.core.agent.home.AgentHome
+import dev.locus.core.agent.home.hasAgentDraft
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
 import dev.locus.core.model.SubagentTools
@@ -222,6 +224,11 @@ private class AgentCreate(private val home: AgentHome) : Tool {
 
     override fun describe(args: JsonObject) = "Draft helper “${args.str("name")}”"
 
+    // Nobody is asked to approve a draft that can only fail: its name's draft is still waiting for review (#708).
+    // execute checks again (draftAgent), since the user may approve or discard it meanwhile.
+    override suspend fun precheck(args: JsonObject): String? =
+        args.str("name").orEmpty().trim().takeIf { home.hasAgentDraft(it) }?.let(::waiting)
+
     override suspend fun execute(args: JsonObject): ToolResult {
         val name = args.str("name").orEmpty().trim()
         if (AgentProfile.BUILT_IN.any { it.type == name }) throw ToolException("“$name” is a built-in helper type; pick another name.")
@@ -246,11 +253,12 @@ private class AgentCreate(private val home: AgentHome) : Tool {
             home.draftAgent(definition)
         } catch (e: IllegalArgumentException) {
             throw ToolException(e.message.orEmpty())
-        } catch (_: IllegalStateException) {
-            throw ToolException(
-                "A helper draft named “${definition.name}” is already waiting for the user's review in Library → Helpers; it was kept as it is. " +
-                    "Pick another name, or ask the user to approve or discard that draft there first.",
-            )
+        } catch (_: AgentDraftWaiting) {
+            throw ToolException(waiting(definition.name))
         }
     }
+
+    private fun waiting(name: String) =
+        "A helper draft named “$name” is already waiting for the user's review in Library → Helpers; it was kept as it is. " +
+            "Pick another name, or ask the user to approve or discard that draft there first."
 }

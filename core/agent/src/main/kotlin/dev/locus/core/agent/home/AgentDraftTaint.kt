@@ -28,3 +28,16 @@ internal object AgentDraftTaint {
         File(dir, FILE).delete()
     }
 }
+
+/**
+ * Whether a helper draft named [name] is waiting for review in Library → Helpers; false for a name that isn't one
+ * and for a linked folder, which [AgentHome.draftAgent] refuses on its own.
+ */
+fun AgentHome.hasAgentDraft(name: String): Boolean {
+    if (!AgentHome.SKILL_NAME.matches(name)) return false
+    val dir = File(agentDraftsDir, name)
+    return !FileTrees.isLink(dir) && File(dir, "AGENT.md").isFile
+}
+
+/** [AgentHome.draftAgent] found a helper draft named [name] already waiting for review, and kept it as it was (#708). */
+class AgentDraftWaiting(val name: String) : IllegalStateException("A helper draft named “$name” is already waiting for review.")
