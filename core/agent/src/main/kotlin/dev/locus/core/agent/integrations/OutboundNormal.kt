@@ -54,6 +54,10 @@ internal object OutboundNormal {
     private const val REPLACEMENT = 0xFFFD
     private const val REPLACEMENT_TEXT = "\uFFFD"
     private const val MAX_ROUNDS = 16
+
+    /** The longest top-level domain in another script read after a look-alike dot, and what may follow one. */
+    private const val MAX_IDN_TLD = 6
+    private const val TLD_END = "/?#:"
     private const val HEX = 16
 
     private val CJK = setOf(
@@ -120,8 +124,10 @@ internal object OutboundNormal {
     }
 
     /**
-     * Whether the look-alike dot at [i] touches an ASCII label: a letter right after it, or a run of letters, digits
-     * and `-` right before it with a letter in it. A number alone before it (`版本2。接下来`) is prose.
+     * Whether the look-alike dot at [i] joins labels of an address: an ASCII letter right after it, or an ASCII label
+     * (letters, digits and `-`, with a letter) right before it and a short word right after it that goes on into a path,
+     * query, fragment or port, as a top-level domain in another script does. A number alone before it (`版本2。接下来`)
+     * and an ASCII word ending a sentence (`我用了iPhone。很好`) are prose.
      */
     private fun besideAsciiLabel(cps: IntArray, i: Int): Boolean {
         val ascii = { cp: Int? ->
@@ -130,7 +136,16 @@ internal object OutboundNormal {
         }
         var start = i
         while (start > 0 && ascii(cps[start - 1])?.let { it.isLetterOrDigit() || it == '-' } == true) start--
-        return ascii(cps.getOrNull(i + 1))?.isLetter() == true || (start until i).any { ascii(cps[it])?.isLetter() == true }
+        val asciiAfter = ascii(cps.getOrNull(i + 1))?.isLetter() == true
+        return asciiAfter || ((start until i).any { ascii(cps[it])?.isLetter() == true } && shortWordGoesOn(cps, i + 1))
+    }
+
+    /** Whether a word of 1 to [MAX_IDN_TLD] letters starts at [from] and is followed by a path, query, fragment or port. */
+    private fun shortWordGoesOn(cps: IntArray, from: Int): Boolean {
+        var end = from
+        while (end < cps.size && end - from <= MAX_IDN_TLD && Character.isLetter(cps[end])) end++
+        val next = cps.getOrNull(end)
+        return end - from in 1..MAX_IDN_TLD && next != null && next < ASCII_MAX && next.toChar() in TLD_END
     }
 
     /** The address punctuation a non-ASCII look-alike stands for (by compatibility decomposition), or null. */

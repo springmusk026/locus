@@ -91,15 +91,20 @@ object OutboundText {
 
     /** The spans kept as written: web addresses on a trusted host, and bare trusted hosts with their path. */
     private fun kept(text: String, trust: (String) -> Boolean): List<IntRange> {
-        val spans = WEB_URL.findAll(text).mapNotNull { m ->
+        val web = WEB_URL.findAll(text).mapNotNull { m ->
             val link = m.value.trimEnd(*TRAILING.toCharArray())
             val host = LocalNetwork.plainHostOf(link)
             if (host != null && trust(host)) m.range.first until m.range.first + link.length else null
-        }.toMutableList()
-        RUN.findAll(text).filter { m -> spans.none { m.range.first in it } && bareHost(text, m) }.forEach { m ->
+        }.toList()
+        // Both lists grow in text order, so whether a run starts inside a kept span is a search, not a scan.
+        val webEnds = web.map { it.last }
+        var bareUntil = -1
+        val spans = web.toMutableList()
+        RUN.findAll(text).filter { m -> m.range.first > bareUntil && !inWeb(web, webEnds, m.range.first) && bareHost(text, m) }.forEach { m ->
             if (trust(m.value)) {
                 val path = PATH.matchAt(text, m.range.last + 1)?.value?.trimEnd(*TRAILING.toCharArray()).orEmpty()
                 spans += m.range.first..m.range.last + path.length
+                bareUntil = m.range.last + path.length
             }
         }
         return spans.sortedBy { it.first }.fold(mutableListOf()) { merged, s ->
@@ -107,6 +112,12 @@ object OutboundText {
             if (last != null && s.first <= last.last + 1) merged[merged.lastIndex] = last.first..maxOf(last.last, s.last) else merged += s
             merged
         }
+    }
+
+    /** Whether [at] falls inside one of [web] (sorted, not overlapping; [ends] their last indexes). */
+    private fun inWeb(web: List<IntRange>, ends: List<Int>, at: Int): Boolean {
+        val i = ends.binarySearch(at).let { if (it >= 0) it else -it - 1 }
+        return i < web.size && at in web[i]
     }
 
     /** Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with `@`. */
