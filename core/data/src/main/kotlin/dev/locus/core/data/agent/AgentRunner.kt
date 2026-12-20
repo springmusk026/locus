@@ -1855,6 +1855,22 @@ class AgentRunner @Inject constructor(
     }
 
     /**
+     * [text] as a background run of [conversationId] may send it to the user's reach-me channels (its final answer):
+     * once the chat has read outside content or private data, each link the address rules would hold back is
+     * replaced with a plain "[link removed]" ([dev.locus.core.agent.Taint.withoutHeldLinks]), as notify_me's would be
+     * in that run, since nobody is there to approve it. The chat's own reply is left as it is.
+     */
+    suspend fun forChannels(conversationId: String, text: String): String {
+        val history = conversations.history(conversationId)
+        val sources = dev.locus.core.agent.Taint.sourcesIn(history)
+        val privateReads = dev.locus.core.agent.Taint.privateReadsIn(history)
+        if (sources.isEmpty() && privateReads.isEmpty()) return text
+        val trusted = dev.locus.core.agent.Taint.hostsIn(dev.locus.core.agent.trustedUserMessages(history, limit = Int.MAX_VALUE)) +
+            tools.userHosts(settings.current()) + tools.addressBarHosts(conversationId)
+        return dev.locus.core.agent.Taint.withoutHeldLinks(text, sources, privateReads, trusted)
+    }
+
+    /**
      * Runs one turn without the foreground service, for scheduled tasks. Only read-only tools run;
      * nothing that changes files, sends data or needs approval. Returns how this run ended, with its
      * own final reply. It holds the chat's slot like any run, so nothing else (the user opening the

@@ -392,7 +392,8 @@ class ScheduledRun @Inject constructor(
             if (!takenOver || !onScreen()) notify(titleText(taskTitle, outcome), withReceipt(plain(summary), conversationId), conversationId)
             // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
             // A channel that fails is queued in the outbox and retried (docs/design/reach-me-channels.md, "Outbox"). Not for a run the user took over: they were there.
-            if (!takenOver) tasks.deliver(conversationId, title(taskTitle, outcome), summary)
+            // Its links follow the run's address rules there, as a notify_me's would (AgentRunner.forChannels); the chat keeps the reply as it is.
+            if (!takenOver) tasks.deliver(conversationId, title(taskTitle, outcome), runner.forChannels(conversationId, summary))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -2062,7 +2062,6 @@ class AgentLoop(
         val call = resolved.call
         val tool = tools[call.name]
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull()
-        var unlinked: Unlinked? = null
 
         val (decision, result, reviewed) = when {
             resolved.error != null -> Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(resolved.error))
@@ -2072,17 +2071,34 @@ class AgentLoop(
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
             else -> validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
-                ?: run {
-                    unlinked = withoutHeldLinks(call, tool, args, taint)
-                    authorizeAndRun(conversationId, unlinked?.call ?: call, tool, unlinked?.args ?: args, transcript, review, taint)
-                }
+                ?: authorizeWithoutHeldLinks(conversationId, call, tool, args, transcript, review, taint)
         }
-        val note = listOfNotNull(resolved.note, unlinked?.note).joinToString("\n\n").ifEmpty { null }
-        return Ran(resolved.original, unlinked?.call ?: call, tool, decision, result, reviewed, startedAt, note)
+        // The model's own call is what the audit records: its result says which links were taken out before it ran.
+        return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt, resolved.note)
     }
 
-    /** A call with the links it can't ask about taken out ([withoutHeldLinks]), and what its result says about them. */
-    private class Unlinked(val call: Part.ToolCall, val args: JsonObject, val note: String)
+    /**
+     * [authorizeAndRun] for the call without the links a read-only background run can't ask about ([withoutHeldLinks]).
+     * What is checked and run is the call without them, so every gate sees what goes out; its result says what was
+     * removed only when it was sent (a refusal or failure sent nothing).
+     */
+    private suspend fun FlowCollector<AgentEvent>.authorizeWithoutHeldLinks(
+        conversationId: String,
+        call: Part.ToolCall,
+        tool: Tool,
+        args: JsonObject,
+        transcript: List<Message>,
+        review: RunReview?,
+        taint: RunTaint,
+    ): Authorized {
+        val unlinked = withoutHeldLinks(tool, args, taint)
+            ?: return authorizeAndRun(conversationId, call, tool, args, transcript, review, taint)
+        val sent = authorizeAndRun(conversationId, call.copy(argumentsJson = unlinked.args.toString()), tool, unlinked.args, transcript, review, taint)
+        return if (sent.decision in RAN && !sent.result.isError) sent.copy(result = sent.result.copy(content = "${sent.result.content}\n\n${unlinked.note}")) else sent
+    }
+
+    /** A call's arguments with the links it can't ask about taken out ([withoutHeldLinks]), and what its result says about them. */
+    private class Unlinked(val args: JsonObject, val note: String)
 
     /**
      * In a read-only background run, where nobody can be asked, a link a call hands the user ([Tool.links]) that
@@ -2090,10 +2106,10 @@ class AgentLoop(
      * whole call being refused: the notification still goes, and its result says what was removed. Null: not
      * such a run, nothing held back, or a tool that can't go without them (the gates then refuse it as usual).
      */
-    private suspend fun withoutHeldLinks(call: Part.ToolCall, tool: Tool, args: JsonObject, taint: RunTaint): Unlinked? {
+    private suspend fun withoutHeldLinks(tool: Tool, args: JsonObject, taint: RunTaint): Unlinked? {
         val held = if (limits.readOnly) taint.heldLinks(tool, args) else emptySet()
         val rest = if (held.isEmpty()) null else tool.withoutLinks(args, held)
-        return rest?.let { Unlinked(call.copy(argumentsJson = it.toString()), it, Taint.linksRemovedNote(held)) }
+        return rest?.let { Unlinked(it, Taint.linksRemovedNote(held)) }
     }
 
     private suspend fun FlowCollector<AgentEvent>.finish(conversationId: String, ran: Ran, taint: RunTaint): Part.ToolResult {

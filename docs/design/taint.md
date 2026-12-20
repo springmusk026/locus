@@ -40,7 +40,7 @@ Once a run is tainted, these calls are **gated**:
 | A click or keystroke in the agent's browser (`browser_click`, `browser_type`, `browser_select`, `browser_fill_form`, `browser_press_key`, `browser_dialog`) on a page whose host the user hasn't named | It acts on a site nobody chose. On a named host it falls back to the browser's own checks: see "Browsing a site you named". |
 | Typing text into any page (`browser_type`, `browser_fill_form`, a prompt dialog's answer) after the run read private data | The text could carry that data to where others read it: see "Typing after a private read". |
 | `browser_open`, `fetch_url` GET and `web_read` to a host the user hasn't named | The address itself can carry data out (`?d=…`). |
-| A link in a `notify_me` notification (its tap target and the web links in its title and text) to a host the user hasn't named | The user's apps show it as a link and may open or preview it, so it is an address like any other: see "Notification links". |
+| A link in a `notify_me` notification (its tap target and every link in its title and text) to a host the user hasn't named | The user's apps show it as a link and may open or preview it, so it is an address like any other: see "Notification links". |
 | `run_command` or `linux_service_start` whose command looks like it reaches the network (`curl` to another machine, `git push`, `/dev/tcp`, a URL given to a program that opens it, …) or can't be read | The Linux workspace has the app's own network access, so a command can carry data out. A heuristic: see "Commands that reach the network". |
 | `memory_save`, `skill_create`, `connector_create`, `provider_draft`, `task_draft` | They persist into every later chat, or extend what the agent can do. A provider draft is inert until reviewed, and its review warns that the run read outside content ([provider drafts](provider-drafts.md)). A task draft is too, and its chat card and task sheet warn the same way, naming what was read; its approval gives its own reason (a saved task runs its prompt again and again), not "keep something for later chats" ([scheduled runs](scheduled-runs.md), "From a chat", #681). This is the default for memory ("Ask before saving to memory": After outside content); with Always, `memory_save` and `memory_forget` ask in untainted runs too, and the card shows the whole note ([memory approval](memory-approval.md)). |
 
@@ -83,7 +83,7 @@ Those are judgement calls: the destination is chosen by the user, not by the tex
 
 ### Notification links
 
-Status: unreleased (#707). Code: `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `AgentLoop.withoutHeldLinks`. Tests: `NotificationLinksTest`.
+Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`. Tests: `NotificationLinksTest`, `ScheduledRunTest`.
 
 A notification goes only to the user's own channels, but the links in it can point anywhere: ntfy and Gotify open the tap target, Telegram and Matrix show it as a link, and Markdown or HTML in the text becomes links that apps may open or preview. So a link in a notification follows the same outside-content and private-data rules as any other address the agent opens. The addresses checked are the tap target (`click`) and every `http(s)` link in the title and text; each is checked like a URL observation's address, by the same code:
 
@@ -93,7 +93,12 @@ A notification goes only to the user's own channels, but the links in it can poi
 - **In a read-only background run**, the notification still goes, without those links: the tap target is dropped and a link in the text becomes the plain words "[link removed]". The tool result tells the model what was removed. Links the rules allow stay.
 - A notification without links works as before, with no card, in background runs too.
 
-Not covered: text that isn't an `http(s)` link but that an app may still turn into one, such as a bare domain.
+- **What counts as a link** (`TextLinks`) is read the way the channels' renderers read it. A bare web link ends at a space or one of `<>"'()[]`, as `Taint.hostsIn` reads links. Every Markdown link or image destination (`[text](…)`, `![alt](…)`), link reference definition, `<…>` autolink and HTML `href`/`src` value counts too, whatever it holds. A renderer may decode entities and backslash escapes there or open another scheme, so anything that isn't a plain `http(s)://` address is "an address it chose": it asks in a chat and is removed in a background run.
+- **A host with anything but letters, digits and `.-_:` in it is never a named host** (`Taint.trusted`), wherever the address came from, since a renderer may end the address earlier and go somewhere else.
+- **The audit keeps the model's call**, with the links it wrote; the result recorded beside it says which links were removed before it was sent. The note is added only when the notification was actually sent: a refused or failed call says nothing about removed links.
+- **A background run's final answer**, which a scheduled or event run sends to the same channels (`ScheduledRun` through the outbox, retries included), follows the same rule: once the run's chat has read outside content or private data, a link in the outgoing text that would have asked is replaced with "[link removed]" (`AgentRunner.forChannels`). The chat keeps the reply as the model wrote it. Hosts the run opened earlier aren't known there, so after a private read only named hosts, safe destinations and bare hosts stay.
+
+Not covered: text that isn't a link by any of these forms but that an app may still turn into one, such as a bare domain or an escaped scheme outside link syntax. The phone's own notification for a finished task shows plain text and isn't changed.
 
 ### Commands that reach the network
 

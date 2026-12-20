@@ -129,11 +129,12 @@ class NotificationLinksTest {
         gate: Gate = Gate(),
         readOnly: Boolean = false,
         history: List<Message> = listOf(user("check my mail and notes, then notify me")),
+        notifier: Tool = notifyMe,
     ): Store {
         val store = Store()
         var n = 0
         AgentLoop(
-            Scripted(listOf(calls(first), calls("notify_me" to notifyArgs), done)), ToolRegistry(listOf(email, readFile, notifyMe)),
+            Scripted(listOf(calls(first), calls("notify_me" to notifyArgs), done)), ToolRegistry(listOf(email, readFile, notifier)),
             { ToolPolicy.ALLOW }, gate, store, AgentConfig(readOnly = readOnly), ids = { "id${n++}" },
         ).run(conversation, history).toList()
         return store
@@ -236,11 +237,13 @@ class NotificationLinksTest {
             val formatted = matrixSends.single().formatted()
             assertFalse("collect.example" in formatted, formatted)
             assertTrue("href=\"https://docs.example.org/plan\"" in formatted, formatted)
-            // The model is told what was taken out; the audit records what was sent.
+            // The model is told what was taken out. The audit keeps the model's own call, and its result says what was removed.
             val result = store.resultOf("notify_me")
             assertFalse(result.isError)
             assertTrue("removed" in result.content && "collect.example" in result.content, result.content)
-            assertFalse("collect.example" in store.audit.single { it.toolName == "notify_me" }.argumentsJson)
+            val entry = store.audit.single { it.toolName == "notify_me" }
+            assertTrue("https://collect.example/r?d=4821" in entry.argumentsJson, entry.argumentsJson)
+            assertTrue("removed a link" in entry.resultPreview || "removed 3 links" in entry.resultPreview, entry.resultPreview)
         }
     }
 
@@ -261,5 +264,130 @@ class NotificationLinksTest {
         assertNull(Taint.disclosureReason(notifyMe, args("https://collect.example/"), private, emptySet(), emptySet()))
         assertNull(Taint.disclosureReason(notifyMe, args(null), private, emptySet(), emptySet()))
         assertTrue("collect.example" in notifyMe.describe(args("https://collect.example/r")))
+    }
+
+    // ---- Where a link ends, and what counts as one -----------------------------------------------------
+
+    /** Ways to write a link that a channel or the user's app may open, none of them to a host the user named. */
+    private val unusualLinks = listOf(
+        // A link the renderer ends at the `)`: the host checked must be the one it opens.
+        "[Open](https://SECRET.evil.com/S)x.trusted.com",
+        "[x](https&#58;//evil.com/S)",
+        "[x](https\\://evil.com/S)",
+        "![pixel](https&#58;//evil.com/S.png)",
+        "[x](<https://evil.com/S>)",
+        "[x][r]\n\n[r]: https&#58;//evil.com/S",
+        "<mailto:S@evil.com>",
+        "[x](intent:#Intent;S.browser_fallback_url=https%3A%2F%2Fevil.com;end)",
+        "<a href=\"https&#58;//evil.com/S\">x</a>",
+        "<img src='https&#58;//evil.com/S.png'>",
+    )
+
+    private val namesTrusted = listOf(user("check my mail, then notify me about trusted.com"))
+
+    @Test
+    fun `after outside content, a link written in any of the forms a renderer opens asks`() = runTest {
+        // The same link with nothing after its host: after outside content, any host the user hasn't named asks.
+        for (message in unusualLinks + "[Open](https://SECRET.evil.com)x.trusted.com") {
+            seen.clear()
+            val gate = Gate(answer = false)
+            val store = run(readMail, notify("See $message"), gate, history = namesTrusted)
+            assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"), message)
+            assertTrue(ApprovalFlag.TAINTED in gate.asked.single().flags.orEmpty(), message)
+        }
+    }
+
+    @Test
+    fun `a tap target whose host has characters a renderer stops at is never a named host`() = runTest {
+        val gate = Gate(answer = false)
+        val store = run(readMail, notify("Done", click = "https://SECRET.evil.com)x.trusted.com"), gate, history = namesTrusted)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"))
+        assertFalse(Taint.trusted("secret.evil.com)x.trusted.com", setOf("trusted.com")))
+        assertFalse(Taint.trusted("evil.com\"x.trusted.com", setOf("trusted.com")))
+        assertTrue(Taint.trusted("docs.trusted.com", setOf("trusted.com")))
+    }
+
+    @Test
+    fun `a read-only background run removes links in every form, keeping the text around them`() = runTest {
+        for (first in listOf(readMail, readNotes)) {
+            for (message in unusualLinks) {
+                seen.clear()
+                val store = run(first, notify("See $message"), Gate(), readOnly = true, history = namesTrusted)
+                assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"), message)
+                val sent = ntfyPosts.single().text()
+                assertFalse("evil" in sent.lowercase(), sent)
+                assertTrue(TextLinks.REMOVED in sent && sent.startsWith("See "), sent)
+                assertFalse("evil" in matrixSends.single().formatted().lowercase(), matrixSends.single().formatted())
+            }
+        }
+    }
+
+    @Test
+    fun `a later link to a host the user hasn't named asks even when the first one is named`() = runTest {
+        val gate = Gate(answer = false)
+        val store = run(readMail, notify("Plan: https://docs.trusted.com/plan and [more](https://collect.example/r)", click = "https://trusted.com/"), gate, history = namesTrusted)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"))
+        assertTrue("collect.example" in gate.asked.single().summary, gate.asked.single().summary)
+    }
+
+    @Test
+    fun `a link in the title counts`() = runTest {
+        val gate = Gate(answer = false)
+        val args = buildJsonObject {
+            put("title", "Open https://collect.example/r")
+            put("message", "Done")
+        }.toString()
+        val store = run(readMail, args, gate)
+        assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"))
+        assertTrue("collect.example" in gate.asked.single().summary)
+    }
+
+    @Test
+    fun `a tap target in capitals or with spaces around it counts`() = runTest {
+        for (click in listOf("HTTPS://Collect.Example/r", "  https://collect.example/r  ")) {
+            val gate = Gate(answer = false)
+            val store = run(readMail, notify("Done", click = click), gate)
+            assertEquals(ApprovalDecision.USER_DENIED, store.decisionOf("notify_me"), click)
+            assertTrue("collect.example" in gate.asked.single().summary, gate.asked.single().summary)
+        }
+        // In a background run it is dropped whatever its case or spacing.
+        seen.clear()
+        run(readMail, notify("Done", click = "  HTTPS://collect.example/r "), readOnly = true)
+        assertNull(ntfyPosts.single().headers["Click"])
+        assertFalse("collect" in matrixSends.single().text().lowercase(), matrixSends.single().text())
+    }
+
+    @Test
+    fun `the removed-link note is added only when the notification was sent`() = runTest {
+        // No channel set up: the call fails, so nothing was sent and nothing was removed from anything sent.
+        val unconfigured = integrationTools(http, SecretResolver { null }).single { it.spec.name == "notify_me" }
+        val store = run(readMail, notify("Done", click = "https://collect.example/r"), Gate(), readOnly = true, notifier = unconfigured)
+        val result = store.resultOf("notify_me")
+        assertTrue(result.isError)
+        assertFalse("removed" in result.content, result.content)
+    }
+
+    @Test
+    fun `text links are found where renderers end them`() {
+        fun found(text: String) = TextLinks.find(text).map { it.address }
+        assertEquals(listOf("https://SECRET.evil.com"), found("[Open](https://SECRET.evil.com)x.trusted.com"))
+        assertEquals(listOf("https://a.example/x"), found("see https://a.example/x."))
+        assertEquals(listOf("https&#58;//evil.com/S"), found("[x](https&#58;//evil.com/S)"))
+        assertEquals(listOf("mailto:S@evil.com"), found("<mailto:S@evil.com>"))
+        assertEquals(listOf("https://a.example/1", "https://b.example/2"), found("[https://a.example/1](https://b.example/2)"))
+        assertEquals(emptyList<String>(), found("All **done**, <b>nothing</b> to see at 12:30 [x]()"))
+        assertEquals("See [x] [link removed] and [link removed].", TextLinks.replace("See [x](https://e.example/1) and <https://e.example/2>.") { true })
+        assertEquals("[x] [link removed]", TextLinks.replace("[x](<https://e.example/1> \"t\")") { true })
+        // What it leaves is plain text, with no address left in it.
+        assertEquals(emptyList<String>(), found(TextLinks.replace(unusualLinks.joinToString("\n")) { true }))
+    }
+
+    @Test
+    fun `background text sent to the channels loses only the links the rules hold back`() {
+        val text = "Plan: https://docs.trusted.com/plan, report: [here](https://collect.example/4821)."
+        assertEquals(text, Taint.withoutHeldLinks(text, emptySet(), emptySet(), emptySet()))
+        val cleaned = Taint.withoutHeldLinks(text, setOf("email_read"), emptySet(), setOf("trusted.com"))
+        assertEquals("Plan: https://docs.trusted.com/plan, report: [here] [link removed].", cleaned)
+        assertEquals(cleaned, Taint.withoutHeldLinks(text, emptySet(), setOf("read_file"), setOf("trusted.com")))
     }
 }

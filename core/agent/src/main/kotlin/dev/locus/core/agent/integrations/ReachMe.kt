@@ -1,6 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ObjectSchema
+import dev.locus.core.agent.TextLinks
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
@@ -134,48 +135,32 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
 }
 
 /**
- * The links a notification carries: its tap target (`click`) and the web links in its title and text, which
- * the channels show as links (Markdown, Matrix's HTML) and the user's apps may open or preview. Each is an
- * address like any other the agent opens, for the taint and disclosure rules (docs/design/taint.md,
+ * The links a notification carries: its tap target (`click`) and every address in its title and text ([TextLinks]),
+ * which the channels show as links (Markdown, Matrix's HTML) and the user's apps may open, load or preview. Each is
+ * an address like any other the agent opens, for the taint and disclosure rules (docs/design/taint.md,
  * "Notification links").
  */
 internal object NotificationLinks {
-    /** A web link in the text, up to a space or the next link: no channel links further than that. */
-    private val LINK = Regex("https?://(?:(?!https?://)\\S)+", RegexOption.IGNORE_CASE)
-
-    /** Punctuation that ends a sentence or closes Markdown after a link; not part of the address checked. */
-    private const val TRAILING = ".,;:!?)]}>'\"*_~`"
-
     private val TEXT = setOf("title", "message")
 
-    /** What stands where a link was taken out: plain text no channel shows as a link. */
-    const val REMOVED = "[link removed]"
-
-    /** The tap target, when it's a web link the channels would use. */
+    /** The tap target, when it's a web link a channel could use (any case, spaces around it trimmed). */
     fun click(args: JsonObject): String? =
         args.str("click")?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
 
-    /** Every link [args] carries, tap target first. */
+    /** Every link [args] carries, tap target first, as written. */
     fun of(args: JsonObject): List<String> =
-        listOfNotNull(click(args)) + TEXT.flatMap { key -> LINK.findAll(args.str(key).orEmpty()).map { address(it.value) }.toList() }
+        listOfNotNull(click(args)) + TEXT.flatMap { key -> TextLinks.find(args.str(key).orEmpty()).map { it.address } }
 
-    /** [args] without [links]: no tap target if it's one of them, and [REMOVED] in the text where one was. */
+    /** [args] without [links]: no tap target if it's one of them, and [TextLinks.REMOVED] in the text where one was. */
     fun without(args: JsonObject, links: Set<String>): JsonObject = JsonObject(
         buildMap {
             args.forEach { (key, value) ->
                 when {
                     key == "click" && click(args) in links -> Unit
-                    key in TEXT && value is JsonPrimitive && value.isString -> put(key, JsonPrimitive(LINK.replace(value.content) { m -> removed(m.value, links) }))
+                    key in TEXT && value is JsonPrimitive && value.isString -> put(key, JsonPrimitive(TextLinks.replace(value.content) { it in links }))
                     else -> put(key, value)
                 }
             }
         },
     )
-
-    private fun removed(found: String, links: Set<String>): String {
-        val link = address(found)
-        return if (link in links) REMOVED + found.removePrefix(link) else found
-    }
-
-    private fun address(found: String) = found.trimEnd(*TRAILING.toCharArray())
 }

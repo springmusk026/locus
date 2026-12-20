@@ -60,8 +60,16 @@ object Taint {
     private suspend fun addressesOf(tool: Tool, args: JsonObject): List<String?>? {
         val name = tool.spec.name
         if (name in PERSISTENT || !tool.isObservation(args)) return null
-        return if (name in URL_OBSERVATIONS) listOf(args.str("url")) else tool.links(args).ifEmpty { null }
+        return if (name in URL_OBSERVATIONS) listOf(args.str("url")) else tool.links(args).map(::webLink).ifEmpty { null }
     }
+
+    /**
+     * A link as an address the host rules can read: a plain `http(s)://` address, or null ("an address it chose")
+     * for anything else a renderer might still open (an escaped or encoded scheme, `mailto:`, `intent:`, …).
+     */
+    private fun webLink(link: String): String? = link.trim().takeIf { WEB.containsMatchIn(it) && LocalNetwork.plainHostOf(it) != null }
+
+    private val WEB = Regex("^https?://", RegexOption.IGNORE_CASE)
 
     /** Whether a call of [toolName] that returned [content] brought outside text into the run. */
     fun isSource(toolName: String, content: String): Boolean =
@@ -373,15 +381,26 @@ object Taint {
         reached: Set<String>,
     ): Set<String> {
         if ((sources.isEmpty() && privateReads.isEmpty()) || addressesOf(tool, args) == null) return emptySet()
-        return tool.links(args).filterTo(linkedSetOf()) { link ->
-            (sources.isNotEmpty() && urlReason(link, "", trustedHosts) != null) ||
-                (privateReads.isNotEmpty() && addressDisclosure(link, trustedHosts, reached) != null)
-        }
+        return tool.links(args).filterTo(linkedSetOf()) { linkHeld(it, sources, privateReads, trustedHosts, reached) }
+    }
+
+    /**
+     * [text] with [TextLinks.REMOVED] in place of each link in it ([TextLinks]) the address rules would hold back
+     * ([heldLinks]'s rule), for text a background run sends to the user's channels where nobody can be asked (its
+     * final answer). Unchanged when the run read neither outside content nor private data.
+     */
+    fun withoutHeldLinks(text: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String> = emptySet()): String =
+        if (sources.isEmpty() && privateReads.isEmpty()) text else TextLinks.replace(text) { linkHeld(it, sources, privateReads, trustedHosts, reached) }
+
+    private fun linkHeld(link: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String>): Boolean {
+        val address = webLink(link)
+        return (sources.isNotEmpty() && urlReason(address, "", trustedHosts) != null) ||
+            (privateReads.isNotEmpty() && addressDisclosure(address, trustedHosts, reached) != null)
     }
 
     /** What the result of a call sent without [removed] ([heldLinks]) tells the model. */
     fun linksRemovedNote(removed: Set<String>): String {
-        val hosts = removed.map { LocalNetwork.plainHostOf(it)?.let(::normal) ?: "an address it chose" }.distinct()
+        val hosts = removed.map { link -> webLink(link)?.let(LocalNetwork::plainHostOf)?.let(::normal) ?: "an address it chose" }.distinct()
         val what = if (removed.size == 1) "a link" else "${removed.size} links"
         return "Locus removed $what (to ${hosts.joinToString()}) before sending: this background run has read outside content or " +
             "private data, and nobody is here to approve a link to a site the user hasn't named or set up. Don't send it again with the link."
@@ -405,17 +424,22 @@ object Taint {
     /**
      * [host] is one of [trustedHosts] or a subdomain of one; the phone's own loopback always is. Subdomains
      * count only under a name someone registered: a public suffix ([PublicSuffixes], such as `github.io`,
-     * `vercel.app` or `co.uk`) trusts itself alone, since anyone can have a site under it.
+     * `vercel.app` or `co.uk`) trusts itself alone, since anyone can have a site under it. A host with anything but
+     * letters, digits and `.-_:` in it never is: a renderer may end the address before such a character and go elsewhere.
      */
     fun trusted(host: String, trustedHosts: Set<String>): Boolean {
         val h = normal(host)
-        if (h == "localhost" || h.endsWith(".localhost") || h == "127.0.0.1" || h == "::1") return true
-        return trustedHosts.any { t -> h == t || (h.endsWith(".$t") && !PublicSuffixes.isPublicSuffix(t)) }
+        val plain = h.all { it in 'a'..'z' || it in '0'..'9' || it in HOST_PUNCTUATION }
+        val loopback = h == "localhost" || h.endsWith(".localhost") || h == "127.0.0.1" || h == "::1"
+        return plain && (loopback || trustedHosts.any { t -> h == t || (h.endsWith(".$t") && !PublicSuffixes.isPublicSuffix(t)) })
     }
+
+    private const val HOST_PUNCTUATION = ".-_:"
 
     private fun normal(host: String) = host.lowercase().trimEnd('.').removePrefix("www.")
 
-    private val URL = Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOption.IGNORE_CASE)
+    /** A web link in text, up to a space or one of `<>"'()[]`; [TextLinks] ends bare links the same way. */
+    internal val URL = Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOption.IGNORE_CASE)
     private val DOMAIN = Regex("(?<![@\\w.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}\\b")
 
     /** Bare words like "notes.md" look like domains; these endings are read as file names instead. */

@@ -510,4 +510,51 @@ class ScheduledRunTest {
     private companion object {
         const val TASK = "t1"
     }
+
+    /** A run that answers [answer], with ntfy set up; returns what reached ntfy. */
+    private suspend fun TestScope.channelRun(answer: String, event: Boolean): Pair<Fixture, List<String>> {
+        val f = fixture()
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        val pushed = mutableListOf<String>()
+        f.graph.http = { request ->
+            when (request.url.host) {
+                "llm.test" -> respond(ScriptedProvider.text(answer), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                "ntfy.example" -> {
+                    pushed += (request.body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    respond("{}")
+                }
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        if (event) {
+            f.event()
+            assertEquals(ScheduledRun.Result.DONE, f.goEvent("w1", "e1"))
+        } else {
+            assertEquals(ScheduledRun.Result.DONE, f.go("w1"))
+        }
+        return f to pushed
+    }
+
+    private val linkedAnswer = "Disk is full. Details: [log](https://collect.example/4821), status: http://localhost:8080/status"
+
+    @Test
+    fun `a run that read outside content sends its answer to other devices without links nobody approved`() = runTest {
+        // An event's text is outside content: the run is tainted (docs/design/event-triggers.md).
+        val (f, pushed) = channelRun(linkedAnswer, event = true)
+        val sent = pushed.single()
+        assertFalse("collect.example" in sent, sent)
+        assertTrue("[link removed]" in sent, sent)
+        // The phone's own server is always a named host.
+        assertTrue("http://localhost:8080/status" in sent, sent)
+        // The chat and the task keep the reply as it was.
+        assertEquals(linkedAnswer, f.task().lastSummary)
+        val chat = f.task().lastConversationId!!
+        assertTrue(f.graph.conversations.history(chat).any { "https://collect.example/4821" in it.text })
+    }
+
+    @Test
+    fun `a run that read nothing from outside sends its answer as it is`() = runTest {
+        val (_, pushed) = channelRun(linkedAnswer, event = false)
+        assertTrue("https://collect.example/4821" in pushed.single(), pushed.single())
+    }
 }
