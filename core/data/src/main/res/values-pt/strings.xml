@@ -405,4 +405,9 @@
     </plurals>
     <string name="data_linux_packages_cancelled">Interrompido. Os pacotes já reinstalados continuam instalados.</string>
     <string name="data_linux_apk_locked">O apk está ocupado com outro comando. Tente de novo quando ele terminar.</string>
+    <string name="data_calendar_rationale_write_title">Permitir que o Locus altere seu calendário?</string>
+    <string name="data_calendar_rationale_write_message">O Locus precisa de acesso ao calendário para ler seus eventos e para adicionar, alterar ou excluir eventos quando você pedir. Quando você pede, ele lê seus eventos e os envia ao provedor de modelo do chat; um modelo no dispositivo os mantém no celular. Ele só grava no calendário que você escolher em Configurações → Telefone, e cada alteração mostra o evento antes. Os eventos são sincronizados com a conta desse calendário.</string>
+    <string name="data_calendar_rationale_read_title">Permitir que o Locus leia seu calendário?</string>
+    <string name="data_calendar_rationale_read_message">Quando você pede, o Locus lê seus eventos e os envia ao provedor de modelo do chat como parte da conversa. Um modelo no dispositivo os mantém no celular.</string>
+    <string name="data_calendar_rationale_blocked">O acesso ao calendário está desativado para o Locus. Permita em Informações do app → Permissões → Agenda.</string>
 </resources>

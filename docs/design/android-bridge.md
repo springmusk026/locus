@@ -53,7 +53,7 @@ Locus: `contacts_pick` uses `ACTION_PICK_CONTACTS` on Android 17 and `ACTION_PIC
 
 - [`CalendarContract.Instances`](https://developer.android.com/reference/android/provider/CalendarContract.Instances): "An instance is a single occurrence of an event"; `Instances.query(cr, projection, begin, end)` "will cause an expansion of recurring events" and blocks, so it runs off the main thread. READ_CALENDAR is a runtime permission ([permissions overview](https://developer.android.com/guide/topics/permissions/overview)).
 
-Locus: `calendar_read` asks for READ_CALENDAR the first time it's used, only while Locus is on screen, and queries `Instances` for the window asked.
+Locus: `calendar_read` asks for READ_CALENDAR the first time it's used, after Locus's own sheet saying read events go to the chat's model provider, only while Locus is on screen, and queries `Instances` for the window asked.
 
 ### Automation conventions
 
