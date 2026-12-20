@@ -57,10 +57,14 @@ class StreamDropRetryTest {
     private fun dropping(partial: String, lastEvent: (AgentEvent) -> Boolean): () -> ByteReadChannel = {
         val channel = ByteChannel()
         CoroutineScope(Dispatchers.IO).launch {
-            channel.writeStringUtf8(partial)
-            channel.flush()
-            withTimeout(READER_TIMEOUT_MS) { for (event in seen) if (lastEvent(event)) break }
-            channel.cancel(IOException("Connection reset"))
+            try {
+                channel.writeStringUtf8(partial)
+                channel.flush()
+                withTimeout(READER_TIMEOUT_MS) { for (event in seen) if (lastEvent(event)) break }
+            } finally {
+                // Always reset, so a reader that never got the event fails the test instead of hanging on it.
+                channel.cancel(IOException("Connection reset"))
+            }
         }
         channel
     }
