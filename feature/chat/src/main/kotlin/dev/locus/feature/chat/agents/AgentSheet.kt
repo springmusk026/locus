@@ -132,12 +132,23 @@ private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (Stri
     val mode = signInMode(row) ?: return
     val command = spec.signIn
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        if (mode != SignInMode.IN_CHAT) SectionLabel(stringResource(R.string.agents_sign_in))
+        when (mode) {
+            SignInMode.IN_CHAT -> Unit
+            SignInMode.OPTIONAL -> SectionLabel(stringResource(R.string.agents_sign_in_optional))
+            else -> SectionLabel(stringResource(R.string.agents_sign_in))
+        }
         when (mode) {
             SignInMode.IN_CHAT -> SupportingText(stringResource(R.string.agents_sign_in_in_chat, spec.name), style = LocusType.rowSupporting)
             SignInMode.SIGNED_IN -> {
                 SupportingText(stringResource(R.string.agents_signed_in_body, spec.name), style = LocusType.rowSupporting)
                 if (spec.signOut != null) OutlinedButton(onClick = onSignOut) { Text(stringResource(R.string.agents_sign_out)) }
+            }
+            SignInMode.OPTIONAL -> {
+                SupportingText(stringResource(R.string.agents_sign_in_optional_body, spec.name), style = LocusType.rowSupporting)
+                OutlinedButton(onClick = { if (spec.login != null) onSignIn() else onTerminal(command.orEmpty()) }) {
+                    Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
+                    Text(stringResource(R.string.agents_sign_in_provider))
+                }
             }
             SignInMode.SHEET -> {
                 SupportingText(stringResource(R.string.agents_sign_in_sheet_body, spec.name), style = LocusType.rowSupporting)
@@ -161,9 +172,9 @@ private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (Stri
     }
 }
 
-private enum class SignInMode { IN_CHAT, SIGNED_IN, SHEET, TERMINAL }
+private enum class SignInMode { IN_CHAT, SIGNED_IN, OPTIONAL, SHEET, TERMINAL }
 
-/** What the sheet says about signing in: nothing (null), "it asks in the chat", signed in, the sheet, or the terminal. */
+/** What the sheet says about signing in: nothing (null), "it asks in the chat", signed in, optional, the sheet, or the terminal. */
 private fun signInMode(row: AgentRow): SignInMode? {
     val spec = row.spec
     val onPhone = spec.runsOnPhone && phoneReady(row)
@@ -172,6 +183,8 @@ private fun signInMode(row: AgentRow): SignInMode? {
         !onPhone -> SignInMode.IN_CHAT.takeIf { spec.runsOnPhone && nothingToRun && !spec.custom }
         nothingToRun -> null
         row.status == AgentPhoneStatus.READY && spec.credentialCheck != null -> SignInMode.SIGNED_IN
+        // Works without a sign-in (its free models): signing in is offered, not asked for.
+        row.status == AgentPhoneStatus.READY_NO_SIGN_IN -> SignInMode.OPTIONAL
         spec.login != null -> SignInMode.SHEET
         else -> SignInMode.TERMINAL
     }

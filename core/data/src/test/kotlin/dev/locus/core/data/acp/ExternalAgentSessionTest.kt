@@ -45,9 +45,10 @@ class ExternalAgentSessionTest {
         busy: MutableList<Boolean> = mutableListOf(),
         where: ExternalWhere = ExternalWhere.Phone("projects/app"),
         signedIn: suspend () -> Boolean? = { null },
+        agent: ExternalAgentSpec = spec,
     ): ExternalAgentSession = ExternalAgentSession(
         chatId = "c1",
-        spec = spec,
+        spec = agent,
         where = where,
         initial = initial,
         sessionId = previous,
@@ -452,5 +453,57 @@ class ExternalAgentSessionTest {
         s.send("hi")
         val signIn = s.state.first { it.phase is ExternalPhase.SignIn }
         assertEquals("hi", signIn.queued)
+    }
+
+    /** An agent that works without a sign-in, as OpenCode does on its free models. */
+    private val optional = spec.copy(signInOptional = true)
+
+    @Test
+    fun `an agent that needs no sign-in opens its session when Locus finds none`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, signedIn = { false }, agent = optional)
+        s.send("hi")
+        val ready = s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        assertEquals(ExternalPhase.Ready, ready.phase)
+        assertEquals(1, agents.single().sent("session/new").size)
+    }
+
+    @Test
+    fun `a session-new timeout from an agent that needs no sign-in is its own failure, not a sign-in`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, configure = { it.hangOnNewSession() }, signedIn = { false }, agent = optional)
+        s.send("hi")
+        val offline = s.state.first { (it.phase as? ExternalPhase.Offline)?.problem != null || it.phase is ExternalPhase.SignIn }
+        assertEquals("session/new", assertIs<ExternalProblem.Timeout>((offline.phase as ExternalPhase.Offline).problem).method)
+    }
+
+    @Test
+    fun `no models for an agent that needs no sign-in, while not signed in, asks to sign in to a provider`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        // OpenCode v2.5.1 with its free models gone: CatalogNotReadyError as -32603.
+        val s = session(agents, signedIn = { false }, agent = optional, configure = { a ->
+            a.on["session/new"] = { _ ->
+                error(received.last()["id"]!!, -32603, "No models are available")
+                null
+            }
+        })
+        s.send("hi")
+        val signIn = s.state.first { it.phase is ExternalPhase.SignIn }
+        assertEquals(ExternalPhase.SignIn.Why.NO_FREE_MODELS, (signIn.phase as ExternalPhase.SignIn).why)
+        assertEquals("hi", signIn.queued)
+    }
+
+    @Test
+    fun `another session-new error from an agent that needs no sign-in stays an error`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(agents, signedIn = { false }, agent = optional, configure = { a ->
+            a.on["session/new"] = { _ ->
+                error(received.last()["id"]!!, -32603, "Something broke")
+                null
+            }
+        })
+        s.send("hi")
+        val end = s.state.first { (it.phase as? ExternalPhase.Offline)?.problem != null || it.phase is ExternalPhase.SignIn }
+        assertIs<ExternalPhase.Offline>(end.phase)
     }
 }

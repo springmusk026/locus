@@ -151,7 +151,7 @@ class FixWithAgent internal constructor(
             }
 
         /** Agents that can take a chat on the phone now. */
-        private val READY = setOf(AgentPhoneStatus.READY, AgentPhoneStatus.RUNNING)
+        private val READY = setOf(AgentPhoneStatus.READY, AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.RUNNING)
 
         /**
          * The agent of the newest chat on the phone whose agent is ready; else the first ready agent in [specs]' order;

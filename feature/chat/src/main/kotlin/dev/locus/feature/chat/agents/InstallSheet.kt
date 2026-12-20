@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 /**
  * An install in progress: the step it's on and the end of its output; then what's next. Done and signed in
  * already: Start chat. Done and not: Sign in, with Done beside it as a text button so the two don't compete.
+ * Done, not signed in, and it needs no sign-in ([ExternalAgentSpec.signInOptional]): Start chat, with signing in to a
+ * provider as a text button.
  */
 @Composable
 internal fun InstallSheet(
@@ -52,7 +54,12 @@ internal fun InstallSheet(
         onAction = next?.second ?: { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
     ) {
         InstallOutcome(spec, install, actions)
-        if (next != null) TextButton(onClick = actions.onDismissInstall) { Text(stringResource(R.string.agents_done)) }
+        if (next != null) {
+            Row {
+                TextButton(onClick = actions.onDismissInstall) { Text(stringResource(R.string.agents_done)) }
+                if (optionalSignIn(spec, install)) OptionalSignInButton(spec, actions, onSignInAgent)
+            }
+        }
         if (install.log.isNotBlank()) InstallOutput(install.log)
     }
 }
@@ -66,12 +73,26 @@ private fun nextStep(
     onSignInAgent: (() -> Unit)?,
     onStartChat: (() -> Unit)?,
 ): Pair<String, () -> Unit>? = when {
-    install.signedIn == true || (spec.login == null && spec.signIn == null) ->
+    install.signedIn == true || optionalSignIn(spec, install) || (spec.login == null && spec.signIn == null) ->
         onStartChat?.let { start -> stringResource(R.string.agents_start_chat) to { actions.onDismissInstall(); start() } }
     // The sign-in sheet, not the terminal.
     spec.login != null && onSignInAgent != null -> stringResource(R.string.agents_sign_in) to { actions.onDismissInstall(); onSignInAgent() }
     spec.login == null && spec.signIn != null -> stringResource(R.string.agents_sign_in_terminal) to { actions.onDismissInstall(); actions.onSignIn(spec.signIn.orEmpty()) }
     else -> null
+}
+
+/** Done and not signed in, for an agent that works without a sign-in: signing in is offered, not the next step. */
+private fun optionalSignIn(spec: ExternalAgentSpec, install: AgentInstall): Boolean =
+    spec.signInOptional && install.signedIn != true && (spec.login != null || spec.signIn != null)
+
+/** "Sign in to a provider", the sign-in sheet or the terminal, beside Done. */
+@Composable
+private fun OptionalSignInButton(spec: ExternalAgentSpec, actions: AgentsActions, onSignInAgent: (() -> Unit)?) {
+    val sheet = spec.login != null && onSignInAgent != null
+    if (!sheet && spec.signIn == null) return
+    TextButton(onClick = { actions.onDismissInstall(); if (sheet) onSignInAgent?.invoke() else actions.onSignIn(spec.signIn.orEmpty()) }) {
+        Text(stringResource(R.string.agents_sign_in_provider))
+    }
 }
 
 /** The install's output, live: its last lines, newest at the bottom, with Show all and Copy. */
@@ -108,7 +129,7 @@ private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actio
     when (install.result) {
         null -> Meter(install.step.toFloat() / install.total.coerceAtLeast(1), contentDescription = stringResource(R.string.agents_install_step, install.step, install.total))
         AgentInstall.Result.DONE -> SupportingText(
-            if (spec.signIn != null || spec.login != null) stringResource(R.string.agents_install_done_sign_in, spec.name) else stringResource(R.string.agents_install_done, spec.name),
+            if ((spec.signIn != null || spec.login != null) && !optionalSignIn(spec, install)) stringResource(R.string.agents_install_done_sign_in, spec.name) else stringResource(R.string.agents_install_done, spec.name),
             style = LocusType.rowSupporting,
         )
         AgentInstall.Result.LINUX_MISSING -> Banner(stringResource(R.string.agents_linux_missing_body), Tone.Critical) {

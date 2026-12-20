@@ -67,6 +67,12 @@ enum class AgentPhoneStatus {
     /** Signed in (its sign-in file is there), or its last start opened a session. */
     READY,
 
+    /**
+     * Installed and not signed in, and it needs no sign-in ([ExternalAgentSpec.signInOptional]): it works on its own
+     * free models. Ready to start; not signed in (no Sign out).
+     */
+    READY_NO_SIGN_IN,
+
     /** A chat with it is connected now. */
     RUNNING,
 }
@@ -922,8 +928,14 @@ class ExternalAgents @Inject constructor(
             // Being checked with nothing known yet: not Installed, which would then jump to Ready or Needs sign-in.
             checking && signedIn == null && outcome == null -> AgentPhoneStatus.CHECKING_SIGN_IN
             // No sign-in file is the surest sign; a chat that was told "sign in" comes next.
-            signedIn == false -> AgentPhoneStatus.NEEDS_SIGN_IN
+            signedIn == false -> notSignedIn(spec, outcome)
             else -> outcome ?: if (signedIn == true) AgentPhoneStatus.READY else AgentPhoneStatus.INSTALLED
+        }
+
+        /** An installed agent Locus's check found not signed in: one that needs no sign-in is ready, unless a chat really asked for one. */
+        private fun notSignedIn(spec: ExternalAgentSpec, outcome: AgentPhoneStatus?): AgentPhoneStatus = when {
+            !spec.signInOptional || outcome == AgentPhoneStatus.NEEDS_SIGN_IN -> AgentPhoneStatus.NEEDS_SIGN_IN
+            else -> AgentPhoneStatus.READY_NO_SIGN_IN
         }
     }
 }
