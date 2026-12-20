@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -489,25 +488,38 @@ class TasksViewModel @Inject constructor(
      * with the run's chat to open.
      */
     fun runNow(id: String) {
-        try {
+        // Already followed: the run is waiting or going, and asking WorkManager again would only be dropped (KEEP).
+        if (id in following.value) return
+        val request = try {
             repository.runNow(id)
         } catch (e: Exception) {
             events.trySend(TaskEvent.Failed(UiText.Res(R.string.tasks_failure_start)))
             return
         }
-        if (id in following.value) return
         following.update { it + id }
+        val since = clock()
         viewModelScope.launch {
             try {
-                // An older run's finished work may show first, until WorkManager has the new one.
-                val end = repository.runNowStatus(id).dropWhile { it?.active != true }.first { it != null && !it.active }!!
+                // This request's own work (or the run already going that KEEP left in its place), never the run before,
+                // which WorkManager may still list until the new one is enqueued.
+                val end = repository.awaitRunNow(request)
                 val task = repository.tasks.first().firstOrNull { it.id == id } ?: return@launch
-                events.send(TaskEvent.RunFinished(task.title, end, task.lastConversationId))
+                events.send(TaskEvent.RunFinished(task.title, end.status, runChat(end, task, since)))
             } finally {
                 following.update { it - id }
             }
         }
     }
+
+    /**
+     * The chat of the Run now that ended as [end]: the one its worker reported, not [task]'s last run, which a quiet run
+     * after an unread result leaves as the older run wrote it (#673). Without a report the worker was cancelled, whose
+     * output WorkManager doesn't keep; a run that had started recorded its stop on the row (never held back as quiet), so
+     * the row's chat counts only when it was written after [since], when Run now was tapped. Never when the enqueue failed:
+     * nothing ran for this tap, so a row written since is the schedule's.
+     */
+    private fun runChat(end: dev.locus.core.data.tasks.RunNowState, task: ScheduledTask, since: Long): String? =
+        end.report?.conversationId ?: task.lastConversationId?.takeIf { !end.enqueueFailed && (task.lastRunAt ?: 0) >= since }
 
     private fun withRunStatus(tasks: List<Pair<ScheduledTask, Int?>>): Flow<TasksUiState> =
         if (tasks.isEmpty()) {

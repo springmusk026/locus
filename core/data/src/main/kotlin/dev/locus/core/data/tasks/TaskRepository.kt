@@ -27,6 +27,7 @@ import dev.locus.core.model.TriggerSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -241,15 +242,15 @@ class TaskRepository(
 
     /**
      * Runs [id] now. [fromApp] names another app that asked for it through the automation intents
-     * (docs/design/android-bridge.md); the run is then tainted. Returns the unique work name to watch.
+     * (docs/design/android-bridge.md); the run is then tainted. Returns the request, to wait for with [awaitRunNow].
      */
-    fun runNow(id: String, fromApp: String? = null): String = work.runNow(id, fromApp)
+    fun runNow(id: String, fromApp: String? = null): RunNowRequest = work.runNow(id, fromApp)
 
-    /** Waits for the run-now work [name] (from [runNow]) to finish; true when it ran and wasn't cancelled. */
-    suspend fun awaitRunNow(name: String): Boolean = work.awaitRunNow(name)
+    /** Waits for [request] (from [runNow]) to finish: how it ended, with the run's own [RunReport] when its worker returned one. */
+    suspend fun awaitRunNow(request: RunNowRequest): RunNowState = work.awaitRunNow(request)
 
     /** Where [id]'s latest Run now stands (queued, running, how it ended); null when it has none. */
-    fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowStatus(id)
+    fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowState(id).map { it?.status }.distinctUntilChanged()
 
     /** Whether a run an event started for [id] is waiting or running (null: none). */
     fun eventRuns(id: String): Flow<RunNowStatus?> = work.eventRuns(id)
