@@ -2484,7 +2484,7 @@ internal fun AssistantText(
                         leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
                         onClick = { menu = false; onReadAloud() },
                     )
-                    ShareReplyMenuItems(text, close = { menu = false }, onImage = { shareImage = true })
+                    ShareReplyMenuItems(text, shareMarkdown, close = { menu = false }, onImage = { shareImage = true })
                     if (!archive) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
                         historyMenu { menu = false }

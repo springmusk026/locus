@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.data.export.ShareCopies
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.model.TaskReceipt
 import dev.locus.core.model.Verification
@@ -14,14 +16,27 @@ import java.util.Locale
  * from the transcript rows the chat shows ([ChatItem]), so it holds the active branch only and
  * nothing the user can't see: no reasoning, no tool arguments or results, no helper transcripts.
  * Tool steps become one-line labels ("Ran `python3 fib.py`"), attachments are listed by name, and
- * anything shaped like a key or token is replaced with [REDACTED]. Its own words ([ExportWords]) are
+ * every key, password and token is replaced with [REDACTED] ([redactTokens]). Its own words ([ExportWords]) are
  * in the app's language when the share sheet makes it ([exportWords]); English by default.
  */
 internal object ChatExport {
 
-    const val REDACTED = "[redacted]"
+    const val REDACTED = ShareCopies.REDACTED
 
-    fun markdown(title: String, startedAt: Long, items: List<ChatItem>, zone: ZoneId = ZoneId.systemDefault(), words: ExportWords = ExportWords()): String {
+    /**
+     * The scrubber's patterns without the vault's values, for tests and previews. What the user shares goes through
+     * the vault's scrubber ([ShareCopies.scrubber], reached with [exportScrubber]).
+     */
+    val PATTERNS_ONLY: SecretScrubber = ShareCopies.scrubberFor(emptyList())
+
+    fun markdown(
+        title: String,
+        startedAt: Long,
+        items: List<ChatItem>,
+        zone: ZoneId = ZoneId.systemDefault(),
+        words: ExportWords = ExportWords(),
+        scrubber: SecretScrubber = PATTERNS_ONLY,
+    ): String {
         val out = StringBuilder()
         out.append("# ").append(title.ifBlank { words.untitled }.lineSequence().first()).append("\n\n")
         if (startedAt > 0) out.append("_").append(words.dated.format(words.date(startedAt, zone))).append("_\n")
@@ -111,7 +126,7 @@ internal object ChatExport {
                 is ChatItem.Thought, is ChatItem.TurnEnd, is ChatItem.Noted -> Unit
             }
         }
-        return redactTokens(out.toString())
+        return redactTokens(out.toString(), scrubber)
     }
 
     /**
@@ -137,11 +152,13 @@ internal object ChatExport {
         return "$base$date.$extension"
     }
 
-    /** Replaces well-known key and token shapes (API keys, bearer tokens, JWTs, private keys). */
-    fun redactTokens(text: String): String =
-        TOKENS.fold(text) { acc, regex -> acc.replace(regex) { m -> (m.groups[1]?.value ?: "") + REDACTED } }
-            // The shapes every other scrubber uses (Telegram, Groq, Hugging Face, GitLab, Slack, Google, …).
-            .let { shaped -> dev.locus.core.agent.SecretScrubber.TOKEN_SHAPES.fold(shaped) { acc, regex -> acc.replace(regex, REDACTED) } }
+    /**
+     * [text] with every secret replaced by [REDACTED]: first the export's own rules ([TOKENS], which keep a private
+     * key's BEGIN line so the reader sees what was there), then [scrubber], the one every other scrubber in Locus uses
+     * (the vault's values, `password=…`, `DB_PASSWORD=…`, `Authorization:`, AWS keys, and the shapes of known tokens).
+     */
+    fun redactTokens(text: String, scrubber: SecretScrubber = PATTERNS_ONLY): String =
+        scrubber.scrub(TOKENS.fold(text) { acc, regex -> acc.replace(regex) { m -> (m.groups[1]?.value ?: "") + REDACTED } })
 
     /** Blanks the value of `password=…`, `token: …` and the like (used for tool labels, which echo arguments). */
     fun redactAssignments(text: String): String = ASSIGNMENT.replace(text) { m -> m.groupValues[1] + REDACTED }
@@ -179,20 +196,20 @@ internal object ChatExport {
     private val FILE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH) // design-exception: machine format for file names
     private val UNSAFE_NAME = Regex("[\\\\/:*?\"<>|\\p{Cntrl}`]")
     private val SPACES = Regex("\\s+")
-    private val NEWLINES = Regex("\\s*\\n\\s*")
+    // Starts only where a run of spaces does, so a long run without a line break is read once.
+    private val NEWLINES = Regex("(?<![^\\S\\n])[^\\S\\n]*+\\n\\s*+")
+    // Every quantifier over the text is possessive or bounded, so crafted text costs one pass (#685).
     private val ASSIGNMENT = Regex(
-        "(?i)((?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd|authorization)\\s*[=:]\\s*[\"']?)(?:(?:bearer|basic|token)\\s+)?[^\\s\"'&,;]+",
+        "(?i)((?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd|authorization)\\s*+[=:]\\s*+[\"']?)(?:(?:bearer|basic|token)\\s++)?[^\\s\"'&,;]++",
     )
+
+    /**
+     * The export's own rules, before the scrubber: a private key keeps its BEGIN line (its body, headers and END line
+     * go), and Slack's `xoxo-` tokens, which the scrubber's shapes don't list.
+     */
     private val TOKENS = listOf(
-        Regex("(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?-----END [A-Z ]*PRIVATE KEY-----"),
-        Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]{12,}"),
-        Regex("()\\b(?:sk|pk|rk)-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}"),
-        Regex("()\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"),
-        Regex("()\\bgithub_pat_[A-Za-z0-9_]{20,}"),
-        Regex("()\\bxox[abposr]-[A-Za-z0-9-]{10,}"),
-        Regex("()\\bAKIA[0-9A-Z]{16}\\b"),
-        Regex("()\\bAIza[0-9A-Za-z_-]{35}"),
-        Regex("()\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
+        Regex("(-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----)(?:[^-]++|-(?!----(?:BEGIN|END) ))*+-----END [A-Z ]{0,40}?PRIVATE KEY-----"),
+        Regex("()\\bxox[abposr]-[A-Za-z0-9-]{10,}+"),
     )
 }
 

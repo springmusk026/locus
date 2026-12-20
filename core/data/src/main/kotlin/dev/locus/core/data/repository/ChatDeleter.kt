@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import dev.locus.core.browser.AgentBrowser
 import dev.locus.core.data.acp.ExternalAgents
 import dev.locus.core.data.agent.AgentRunner
+import dev.locus.core.data.export.ShareCopies
 import dev.locus.core.data.lock.AppLock
 import javax.inject.Inject
 
@@ -11,8 +12,9 @@ import javax.inject.Inject
  * (docs/design/scheduled-runs.md, "Run chats"): its run and helpers stop first, then its rows go with its helper
  * chats, approvals and kept browser pages ([ConversationRepository.delete]), and nothing of it stays in the
  * runner, the browser, the drafts or the locked set. Launcher shortcuts follow the chat list on their own. An
- * external agent's chat goes through [ExternalAgents], which stops its agent first. Null dependencies are left out
- * (tests that don't need them).
+ * external agent's chat goes through [ExternalAgents], which stops its agent first. Shared copies waiting in
+ * cache/exports ([ShareCopies]) go too, since one may be of this chat. Null dependencies are left out (tests that
+ * don't need them).
  */
 class ChatDeleter @Inject constructor(
     private val conversations: ConversationRepository,
@@ -21,6 +23,7 @@ class ChatDeleter @Inject constructor(
     private val drafts: ChatDrafts?,
     private val external: ExternalAgents?,
     private val appLock: AppLock?,
+    private val shareCopies: ShareCopies? = null,
 ) {
     /** Deletes chat [id]; [external] says it is a coding agent's chat ([dev.locus.core.model.Conversation.external]). */
     suspend fun delete(id: String, external: Boolean) {
@@ -34,6 +37,7 @@ class ChatDeleter @Inject constructor(
         }
         drafts?.clear(id)
         appLock?.forgetChat(id)
+        shareCopies?.clear()
     }
 
     /**
@@ -53,6 +57,7 @@ class ChatDeleter @Inject constructor(
             if (drafts?.get(id) != null) drafts.clear(id)
             appLock?.forgetChat(id)
         }
+        if (gone.isNotEmpty()) shareCopies?.clear()
         return gone
     }
 }

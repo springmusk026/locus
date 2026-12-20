@@ -36,9 +36,9 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
 
     /** Free text (a result preview, an argument that isn't JSON). */
     fun text(value: String): String {
-        var out = scrubber.scrub(value)
+        // Query values first, so `&token=…` says it was a query value rather than a credential by its name.
+        var out = scrubber.scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + label(QUERY) })
         out = URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + label(URL_CREDENTIAL) + "@" }
-        out = QUERY_SECRET.replace(out) { m -> m.groupValues[1] + label(QUERY) }
         return out.replace(SecretScrubber.SECRET, label(CREDENTIAL))
     }
 

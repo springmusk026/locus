@@ -243,6 +243,8 @@ class ConversationsViewModel @Inject constructor(
     private val files: dev.locus.core.agent.tools.Workspace? = null,
     /** Where staged deletes run, so leaving the screen neither commits nor cancels one (see [StagedDeletes]); null in tests that don't need it (the model's scope is used, and a cleared model commits nothing). */
     @dev.locus.core.data.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope? = null,
+    /** Copies waiting in cache/exports for the app they were shared to, cleared when a chat goes; null in tests that don't need it. */
+    private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -724,7 +726,7 @@ class ConversationsViewModel @Inject constructor(
     }
 
     /** How a chat is deleted: shared with a task's run-chat retention, so both leave nothing of it behind. */
-    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock)
+    private val deleter = dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies)
 
     private suspend fun deleteOne(chat: Conversation) = deleter.delete(chat.id, chat.external)
 
