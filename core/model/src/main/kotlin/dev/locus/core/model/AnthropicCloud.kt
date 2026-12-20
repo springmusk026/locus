@@ -45,8 +45,8 @@ sealed interface AnthropicCloud {
         private val BEDROCK_HOST = Regex("^bedrock-mantle\\.([a-z0-9-]+)\\.api\\.aws$")
         private val VERTEX_PATH = Regex("^/v1/projects/([^/]+)/locations/([^/]+)/publishers/anthropic/models$")
 
-        /** Cross-region inference-profile prefixes in front of a Bedrock model id (`us.anthropic.claude-…`). */
-        private val GEO_PREFIXES = listOf("global.", "us.", "eu.", "jp.", "au.", "apac.")
+        /** Cross-region inference-profile prefixes in front of a Bedrock model id (`us.anthropic.claude-…`); [ModelNames] strips them too. */
+        internal val GEO_PREFIXES = listOf("global.", "us.", "eu.", "jp.", "au.", "apac.")
         private const val BEDROCK_MODEL_PREFIX = "anthropic."
 
         /** The documented model ids, for the model list (neither platform serves the Models API). */

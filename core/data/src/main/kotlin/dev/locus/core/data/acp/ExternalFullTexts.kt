@@ -38,6 +38,9 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
     internal inner class Batch(private val folder: File?) : ExternalTranscriptCap.Keeper {
         private val pending = ArrayList<Triple<File, String, Long>>()
 
+        /** Whether [write] has files to write. */
+        val writes: Boolean get() = pending.isNotEmpty()
+
         override fun keep(key: String, text: String): String? {
             val folder = folder?.takeIf { SAFE.matches(key) } ?: return null
             val file = File(folder, key + SUFFIX)
@@ -47,16 +50,19 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
             return file.name
         }
 
-        suspend fun write() {
-            if (pending.isEmpty()) return
+        /** Writes the named files; false when one couldn't be written (a full disk), so the row naming it isn't stored. */
+        suspend fun write(): Boolean {
+            if (pending.isEmpty()) return true
+            var all = true
             withContext(io) {
                 for ((file, text, stamp) in pending) {
                     // A save cancelled (the chat deleted) stops here rather than writing into a folder the delete removed.
                     coroutineContext.ensureActive()
-                    runCatching { write(file, text) }.onSuccess { written[file.path] = stamp }
+                    runCatching { write(file, text) }.onSuccess { written[file.path] = stamp }.onFailure { all = false }
                 }
             }
             pending.clear()
+            return all
         }
     }
 

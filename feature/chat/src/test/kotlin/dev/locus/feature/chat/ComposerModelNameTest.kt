@@ -115,4 +115,14 @@ class ComposerModelNameTest {
         assertEquals("Claude Haiku 5", compareTitle(ModelRef("a", "claude-haiku-5"), lists))
         assertEquals("GPT-5.2", modelLabel(ModelRef("o", "openai/gpt-5.2")))
     }
+
+    @Test
+    fun `the context sheet names the chat's model as the pill does`() {
+        val controls = ChatControls(model = "claude-opus-5-5", modelName = "Claude Opus 5.5")
+        assertEquals("Anthropic · ${composerModelName(controls, anthropic)}", contextSheetSubtitle(anthropic, controls))
+        assertEquals("Anthropic · Claude Haiku 5", contextSheetSubtitle(anthropic, ChatControls(model = "claude-haiku-5", modelOverridden = true)))
+        assertEquals("On this phone · Qwen3.5 0.8B", contextSheetSubtitle(phone, ChatControls(model = "gguf:qwen3.5-0.8b-q4_k_m")))
+        // No model in the controls yet: the provider's own, humanised.
+        assertEquals("OpenAI · GPT-5.2", contextSheetSubtitle(openAi, ChatControls()))
+    }
 }

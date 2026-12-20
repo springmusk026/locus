@@ -99,12 +99,13 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
         var unreadable = 0
         var empty = 0
         var bytes = 0L
+        val existing = conversations.importedStamps().mapValues { it.value.updatedAt }
         val summary = ExportReader().read(files, onBytes = { bytes = it; onProgress(ImportProgress(it, total, chats.size)) }) { entry ->
             when (entry) {
                 is ParsedEntry.Chat -> {
                     val c = entry.chat
                     chats += ScanChat(
-                        ImportedChats.chatId(c.source, c.sourceId), c.source, c.createdAt, c.updatedAt,
+                        idOf(c, existing.keys), c.source, c.createdAt, c.updatedAt,
                         notImported = c.notImported.size + c.imagesNotImported + c.filesNotImported,
                         unknownParts = c.unknownParts,
                     )
@@ -115,7 +116,7 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
             }
         }
         onProgress(ImportProgress(bytes, total, chats.size))
-        ImportScan(chats, unreadable, empty, summary.truncated, conversations.importedStamps().mapValues { it.value.updatedAt })
+        ImportScan(chats, unreadable, empty, summary.truncated, existing)
     }
 
     /** Writes the chats in [ids] (from [ImportPlan.ids]) found in [files]. */
@@ -130,7 +131,7 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
         val stamps = conversations.importedStamps().toMutableMap()
         ExportReader(texts.attached).read(files, onBytes = { bytes = it; onProgress(ImportProgress(it, total, imported + updated)) }) { entry ->
             val chat = (entry as? ParsedEntry.Chat)?.chat ?: return@read
-            val id = ImportedChats.chatId(chat.source, chat.sourceId)
+            val id = idOf(chat, stamps.keys)
             if (id !in ids || !written.add(id)) return@read
             val existing = stamps[id]
             if (existing != null && chat.updatedAt <= existing.updatedAt) return@read
@@ -153,6 +154,16 @@ class ChatImporter @Inject constructor(private val conversations: ConversationRe
     internal companion object {
         const val PROGRESS_EVERY = 25
         private const val TITLE_MAX = 60
+
+        /**
+         * [chat]'s Locus id: from its [ImportedChat.sourceId], or from the id an earlier version gave it when the chat
+         * is stored under that one only ([known]: the ids already imported), so a re-import finds it.
+         */
+        fun idOf(chat: ImportedChat, known: Set<String>): String {
+            val id = ImportedChats.chatId(chat.source, chat.sourceId)
+            val earlier = chat.earlierSourceId?.let { ImportedChats.chatId(chat.source, it) }
+            return if (id !in known && earlier != null && earlier in known) earlier else id
+        }
 
         /** The rows for [chat]: a conversation with no model and no prompt (it is never sent), and its messages. */
         fun entities(chat: ImportedChat, id: String, texts: ImportTexts, pinned: Boolean = false): Pair<ConversationEntity, List<dev.locus.core.database.MessageEntity>> {
