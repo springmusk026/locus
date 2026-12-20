@@ -210,6 +210,8 @@
     <string name="settings_privacy_catalog_title">Detalhes dos modelos</string>
     <string name="settings_privacy_catalog_body">O Locus baixa a lista pública do models.dev. Nada sobre você é enviado.</string>
     <string name="settings_privacy_models_sent">Para ver exatamente o que uma resposta enviou, abra o menu ⋯ dela → O que foi enviado.</string>
+    <string name="settings_privacy_phone_data_title">Dados do celular que o agente lê</string>
+    <string name="settings_privacy_phone_data_body">Eventos do calendário, e-mails e páginas da web que o agente lê quando você pede vão para o provedor de modelo do chat como parte da conversa. Com um modelo no dispositivo, ficam no celular.</string>
     <string name="settings_privacy_web_section">Web</string>
     <string name="settings_privacy_search_title">Pesquisa na web</string>
     <string name="settings_privacy_search_on">Suas pesquisas vão para %1$s (%2$s).</string>
@@ -374,7 +376,7 @@
 
     <!-- Settings → Phone -->
     <string name="settings_phone_rationale_title">Deixar o Locus alterar seu calendário?</string>
-    <string name="settings_phone_rationale_text">O Locus precisa de acesso ao calendário para adicionar, alterar ou excluir eventos quando você pedir. Ele só grava no calendário que você escolher aqui, e cada alteração mostra o evento antes. Os eventos são sincronizados com a conta desse calendário.</string>
+    <string name="settings_phone_rationale_text">O Locus precisa de acesso ao calendário para ler seus eventos e para adicionar, alterar ou excluir eventos quando você pedir. Quando você pede, ele lê seus eventos e os envia ao provedor de modelo do chat; um modelo no dispositivo os mantém no celular. Ele só grava no calendário que você escolher aqui, e cada alteração mostra o evento antes. Os eventos são sincronizados com a conta desse calendário.</string>
     <string name="settings_phone_rationale_continue">Continuar</string>
     <string name="settings_phone_not_now">Agora não</string>
     <string name="settings_phone_blocked_title">Desativado no Android</string>

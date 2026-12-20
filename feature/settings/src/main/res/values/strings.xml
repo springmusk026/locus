@@ -201,6 +201,8 @@
     <string name="settings_privacy_catalog_title">Model details</string>
     <string name="settings_privacy_catalog_body">Locus downloads the public list from models.dev. Nothing about you is sent.</string>
     <string name="settings_privacy_models_sent">To see exactly what a reply sent, open its ⋯ menu → What was sent.</string>
+    <string name="settings_privacy_phone_data_title">Phone data the agent reads</string>
+    <string name="settings_privacy_phone_data_body">Calendar events, email and web pages the agent reads when you ask go to the chat\'s model provider as part of the conversation. With an on-device model they stay on the phone.</string>
     <string name="settings_privacy_web_section">Web</string>
     <string name="settings_privacy_search_title">Web search</string>
     <string name="settings_privacy_search_on">Your searches go to %1$s (%2$s).</string>
@@ -366,7 +368,7 @@
 
     <!-- Settings → Phone -->
     <string name="settings_phone_rationale_title">Let Locus change your calendar?</string>
-    <string name="settings_phone_rationale_text">Locus needs calendar access to add, change or delete events when you ask. It only writes to the one calendar you pick here, and each change shows you the event first. Events sync to that calendar\'s account.</string>
+    <string name="settings_phone_rationale_text">Locus needs calendar access to read your events and to add, change or delete them when you ask. When you ask, it reads your events and sends them to the chat\'s model provider; an on-device model keeps them on the phone. It only writes to the one calendar you pick here, and each change shows you the event first. Events sync to that calendar\'s account.</string>
     <string name="settings_phone_rationale_continue">Continue</string>
     <string name="settings_phone_not_now">Not now</string>
     <string name="settings_phone_blocked_title">Turned off in Android</string>
