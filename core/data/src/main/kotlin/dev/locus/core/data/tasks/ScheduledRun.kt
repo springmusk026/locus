@@ -119,6 +119,9 @@ class ScheduledRun @Inject constructor(
     /** Runs right after the claim, won or lost; tests hold the winner here until the other start has tried too. */
     internal var afterClaim: suspend () -> Unit = {}
 
+    /** Runs between the run's record and its task row; tests end the process here. */
+    internal var betweenWrites: suspend () -> Unit = {}
+
     /** Runs once the outcome is recorded, before it is announced; tests stop the run here. */
     internal var afterRecord: suspend () -> Unit = {}
 
@@ -248,6 +251,7 @@ class ScheduledRun @Inject constructor(
                     // this run's result, for whoever asked for it. Not "busy": no other run held the task. A run that got
                     // as far as recording is told by its record, never by the row, which a quiet run leaves as it was.
                     val recordedEnd = records?.read(workId)?.takeIf { it.conversationId == start.marker.conversationId }
+                    recordedEnd?.let { completeRecorded(taskId, it) }
                     (recordedEnd ?: closeInterrupted(taskId, task.title, start.marker, notify))?.let(report)
                     release()
                     true
@@ -300,12 +304,16 @@ class ScheduledRun @Inject constructor(
             // This run's own result, even when the row kept an older unread one (a quiet run, #673).
             val result = RunReport(outcome, summary, quiet, chatId)
             withContext(NonCancellable) {
+                // Kept by work id until the task is released: a retry of this work (stopped from here on, or the process
+                // died) reports it, since the row may not show it. Written first: NonCancellable doesn't outlive the
+                // process, and a quiet run after an unread result leaves the row as it was, so a death after the row
+                // and before the record looked like a run that never ended (#716). A record without its row is
+                // completed by the retry ([completeRecorded]). Set in the same block, so a stop arriving as it ends
+                // finds the run recorded, never as one to record again as stopped.
+                records?.write(workId, result)
+                betweenWrites()
                 tasks.recordRun(taskId, chatId, summary, outcome, noNews = quiet)
                 eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
-                // Kept by work id until the task is released: a retry of this work (stopped from here on, or the process
-                // died) reports it, since the row may not show it. Set in the same block, so a stop arriving as it
-                // ends finds the run recorded, never as one to record again as stopped.
-                records?.write(workId, result)
                 recorded = true
             }
             report(result)
@@ -444,6 +452,19 @@ class ScheduledRun @Inject constructor(
             notify?.invoke(titleText(title, TaskRunOutcome.STOPPED), summary, marker.conversationId)
             RunReport(TaskRunOutcome.STOPPED, summary, noNews = false, conversationId = marker.conversationId)
         }
+    }
+
+    /**
+     * Makes sure a run found by its record ([RunRecords]) is on its task row and its event too: the process may have
+     * died after the record and before them. A row that already names the run's chat has it, so nothing is written
+     * again (that would move its time and make a seen result unread); otherwise [TaskRepository.recordRun] writes it
+     * as the run did, a quiet one leaving an unread older result in place. Only an event still without an outcome
+     * gets it. Nothing is notified: the run's own notification is lost with the process, as it was before.
+     */
+    private suspend fun completeRecorded(taskId: String, end: RunReport) {
+        val task = tasks.get(taskId) ?: return
+        if (task.lastConversationId != end.conversationId) tasks.recordRun(taskId, end.conversationId, end.summary, end.outcome, noNews = end.noNews)
+        tasks.openEventRun(end.conversationId)?.let { tasks.recordEventRun(it.id, end.conversationId, end.outcome, plain(end.summary)) }
     }
 
     /** [text] with the run's task receipt as one more line ("Done · 42s · ≈$0.01"), when there is one. */

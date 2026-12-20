@@ -3,9 +3,11 @@ package dev.locus.core.data.tasks
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import dev.locus.core.database.ScheduledTaskEntity
+import dev.locus.core.database.TriggerEventEntity
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.TaskNotify
 import dev.locus.core.model.TaskRunOutcome
+import dev.locus.core.model.TriggerDecision
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
@@ -15,6 +17,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -103,6 +106,100 @@ class RunReportTest {
         assertEquals(emptyList(), notified)
         assertNull(records.read("w1"))
     }
+
+    @Test
+    fun `a quiet run killed between its record and its row keeps the unread result and reports itself on retry (#716)`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val task = ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, 1_000, "old-chat", "Rain after 3 pm.")
+        g.database.scheduledTaskDao.upsert(task.copy(notifyMode = TaskNotify.NEWS.name, lastOutcome = TaskRunOutcome.DONE.name))
+        g.script(ScriptedProvider.text("Checked the forecast: dry all week.\nNO_NEWS"))
+        val records = RunRecords(java.io.File(g.root, "run-records"))
+        val reports = mutableListOf<RunReport>()
+        val notified = mutableListOf<String>()
+        suspend fun ScheduledRun.go() = run(TASK, "w1", runNow = true, stopReason = { 0 }, notify = { _, text, _ -> notified += text }, report = { reports += it })
+
+        // Android kills Locus between the run's two writes: nothing after them runs.
+        val dying = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        dying.betweenWrites = { throw ProcessDeath() }
+        assertFailsWith<ProcessDeath> { dying.go() }
+        assertEquals(emptyList(), reports)
+
+        // WorkManager runs the same work again, in a new process.
+        val retry = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        assertEquals(ScheduledRun.Result.SKIPPED, retry.go())
+        val report = reports.single()
+        assertEquals(TaskRunOutcome.DONE, report.outcome)
+        assertEquals("Checked the forecast: dry all week.", report.summary)
+        assertTrue(report.noNews)
+        assertNotEquals("old-chat", report.conversationId)
+        val row = g.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(TaskRunOutcome.DONE.name, row.lastOutcome)
+        assertEquals("old-chat", row.lastConversationId)
+        assertEquals("Rain after 3 pm.", row.lastSummary)
+        assertEquals(1_000L, row.lastRunAt)
+        assertNull(row.lastSeenRunAt)
+        assertNull(row.runWorkId)
+        assertEquals(emptyList(), notified)
+        assertNull(records.read("w1"))
+    }
+
+    @Test
+    fun `a run killed after its record and before its row and event gets them on retry (#716)`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.database.scheduledTaskDao.upsert(ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, null, null, null, notifyMode = TaskNotify.ALWAYS.name))
+        g.database.triggerEventDao.insert(TriggerEventEntity("e1", TASK, "NTFY", 0, "ntfy: disk", "disk is full", TriggerDecision.FIRED.name))
+        g.script(ScriptedProvider.text("Freed 2 GB."))
+        val records = RunRecords(java.io.File(g.root, "run-records"))
+        val reports = mutableListOf<RunReport>()
+        val notified = mutableListOf<String>()
+        suspend fun ScheduledRun.go() =
+            run(TASK, "w1", runNow = false, stopReason = { 0 }, notify = { _, text, _ -> notified += text }, eventId = "e1", report = { reports += it })
+
+        val dying = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        dying.betweenWrites = { throw ProcessDeath() }
+        assertFailsWith<ProcessDeath> { dying.go() }
+        assertNull(g.database.scheduledTaskDao.get(TASK)!!.lastRunAt)
+
+        val retry = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        assertEquals(ScheduledRun.Result.SKIPPED, retry.go())
+        val report = reports.single()
+        val row = g.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(TaskRunOutcome.DONE.name, row.lastOutcome)
+        assertEquals("Freed 2 GB.", row.lastSummary)
+        assertEquals(report.conversationId, row.lastConversationId)
+        assertNull(row.runWorkId)
+        val event = g.database.triggerEventRows.single { it.id == "e1" }
+        assertEquals(TaskRunOutcome.DONE.name, event.outcome)
+        assertEquals("Freed 2 GB.", event.detail)
+        assertEquals(report.conversationId, event.conversationId)
+        assertEquals(emptyList(), notified)
+    }
+
+    @Test
+    fun `a retry of a run already on its row writes nothing again, so a seen result stays seen (#716)`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.database.scheduledTaskDao.upsert(ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, null, null, null, notifyMode = TaskNotify.ALWAYS.name))
+        g.script(ScriptedProvider.text("Rain after 3 pm."))
+        val records = RunRecords(java.io.File(g.root, "run-records"))
+        val notified = mutableListOf<String>()
+        suspend fun ScheduledRun.go() = run(TASK, "w1", runNow = false, stopReason = { 0 }, notify = { _, text, _ -> notified += text })
+
+        // Killed once the run is fully recorded, before it is announced and the task released.
+        val dying = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        dying.afterRecord = { throw ProcessDeath() }
+        assertFailsWith<ProcessDeath> { dying.go() }
+        g.tasks.markSeen(TASK)
+        val before = g.database.scheduledTaskDao.get(TASK)!!
+
+        val retry = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, records = records)
+        assertEquals(ScheduledRun.Result.SKIPPED, retry.go())
+        val after = g.database.scheduledTaskDao.get(TASK)!!
+        assertEquals(before.copy(runWorkId = null, runConversationId = null, runStartedAt = null), after)
+        assertEquals(emptyList(), notified)
+    }
+
+    /** The process going away: no catch in the run sees it, as none would. */
+    private class ProcessDeath : Error()
 
     @Test
     fun `a run that leaves without sending anything reports nothing`() = runTest {
