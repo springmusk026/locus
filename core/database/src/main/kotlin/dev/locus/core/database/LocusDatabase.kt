@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [ConversationEntity::class, MessageEntity::class, MessageFtsEntity::class, AuditEntity::class, AuditFtsEntity::class, ScheduledTaskEntity::class, UsageEventEntity::class, FileChangeEntity::class, TaskRunEntity::class, ProjectEntity::class, TriggerEventEntity::class, ProposalEntity::class, ExternalAgentChatEntity::class, ReachMeOutboxEntity::class],
-    version = 27,
+    version = 28,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7, spec = BranchesMigration::class), AutoMigration(from = 7, to = 8, spec = SearchMigration::class), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19), AutoMigration(from = 19, to = 20, spec = NeedsYouMigration::class), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24)],
 )
 // Room wants one abstract getter per DAO: the count follows the tables, not the class's responsibilities.
@@ -146,6 +146,27 @@ object ReachMeOutboxMigration : Migration(OUTBOX_FROM, OUTBOX_TO) {
 
 private const val OUTBOX_FROM = 26
 private const val OUTBOX_TO = 27
+
+/**
+ * v28 indexes `task_runs` on `endedAt` and `startedAt` (#719): [TaskRunDao.open], run at every start to close runs
+ * the app was killed in, and [TaskRunDao.observeAgentSpend], over a period, scanned every run before. Two indices
+ * only, so AutoMigration would do; a manual one like [ReachMeOutboxMigration] keeps the statements where the migration
+ * test runs them too. Nothing existing changes. Registered in [DatabaseModule].
+ */
+object TaskRunIndexMigration : Migration(TASK_RUN_INDEX_FROM, TASK_RUN_INDEX_TO) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        STATEMENTS.forEach(connection::execSQL)
+    }
+
+    /** What the migration runs, in order; the tests run the same statements. */
+    val STATEMENTS = listOf(
+        "CREATE INDEX IF NOT EXISTS `index_task_runs_endedAt` ON `task_runs` (`endedAt`)",
+        "CREATE INDEX IF NOT EXISTS `index_task_runs_startedAt` ON `task_runs` (`startedAt`)",
+    )
+}
+
+private const val TASK_RUN_INDEX_FROM = 27
+private const val TASK_RUN_INDEX_TO = 28
 
 /**
  * v20 adds Needs you (docs/design/needs-you.md): the `proposals` table and `scheduled_tasks.lastSeenRunAt`. Every
