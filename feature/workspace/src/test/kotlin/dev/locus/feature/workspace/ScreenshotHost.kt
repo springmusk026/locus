@@ -100,3 +100,16 @@ internal fun Settled(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/** The work a viewer hands off the main thread never finishes, so a capture shows what the viewer shows while it waits. */
+@Composable
+internal fun Stalled(content: @Composable () -> Unit) {
+    val never = object : kotlinx.coroutines.CoroutineDispatcher() {
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = Unit
+    }
+    CompositionLocalProvider(
+        dev.locus.feature.workspace.preview.LocalPreviewDispatchers provides
+            dev.locus.feature.workspace.preview.PreviewDispatchers(io = never, compute = never),
+        content = content,
+    )
+}
