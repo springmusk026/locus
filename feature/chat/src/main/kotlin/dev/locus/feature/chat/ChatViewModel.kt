@@ -1154,7 +1154,7 @@ class ChatViewModel @AssistedInject constructor(
         ChatUiState(
             title = conversation?.title.orEmpty(),
             createdAt = conversation?.createdAt ?: 0,
-            // A chat-chosen model's window isn't known (but a cloud platform's is, #671); better no ring than a wrong one.
+            // The chat model's own window, the saved one only on the default (#671, #717); better no ring than a wrong one.
             tokens = tokens.copy(window = chatWindow(provider, model, extras.models, extras.catalog.takeIf { s.modelCatalog })),
             provider = provider?.let(::chatProvider)?.copy(model = model),
             providers = s.providers.map(::chatProvider),

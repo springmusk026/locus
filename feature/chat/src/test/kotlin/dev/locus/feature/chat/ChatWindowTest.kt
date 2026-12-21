@@ -3,6 +3,8 @@ package dev.locus.feature.chat
 import dev.locus.core.llm.CatalogModel
 import dev.locus.core.llm.CatalogProvider
 import dev.locus.core.llm.ModelCatalogIndex
+import dev.locus.core.llm.RemoteModel
+import dev.locus.core.data.repository.ModelList
 import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
@@ -37,11 +39,32 @@ class ChatWindowTest {
     }
 
     @Test
-    fun `other providers show only the saved window of their default model, as before`() {
-        assertNull(chatWindow(openAi, openAi.model, emptyMap(), catalog))
+    fun `other providers show the saved window on their default model, else the model's own when known`() {
+        // No window saved: the catalogue's for the default model (#717; it was none before).
+        assertEquals(400_000, chatWindow(openAi, openAi.model, emptyMap(), catalog))
         assertEquals(272_000, chatWindow(openAi.copy(contextWindow = 272_000), openAi.model, emptyMap(), catalog))
         assertNull(chatWindow(openAi.copy(contextWindow = 272_000), "gpt-other", emptyMap(), catalog))
         assertNull(chatWindow(null, "x", emptyMap(), null))
+    }
+}
+
+/** #717: a chat switched to another model of an OpenAI-compatible provider shows that model's window, not the default's. */
+class SwitchedModelWindowTest {
+    private val compatible = ProviderConfig("c", "Compatible", ApiFormat.OPENAI_CHAT, "https://api.example.com/v1", "big", contextWindow = 1_000_000)
+    private val lists = mapOf("c" to ModelList.Loaded(listOf(RemoteModel("big"), RemoteModel("small", contextWindow = 128_000), RemoteModel("mystery"))))
+
+    @Test
+    fun `the meter shows the switched model's listed window, the saved one on the default, and none when unknown`() {
+        assertEquals(128_000, chatWindow(compatible, "small", lists, null))
+        assertEquals(1_000_000, chatWindow(compatible, "big", lists, null))
+        assertNull(chatWindow(compatible, "mystery", lists, null))
+        assertNull(chatWindow(compatible, "unlisted", emptyMap(), null))
+    }
+
+    @Test
+    fun `a window of 0 or less counts as unknown`() {
+        val zero = mapOf("c" to ModelList.Loaded(listOf(RemoteModel("small", contextWindow = 0))))
+        assertNull(chatWindow(compatible, "small", zero, null))
     }
 }
 

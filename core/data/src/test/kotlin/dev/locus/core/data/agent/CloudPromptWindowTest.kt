@@ -12,11 +12,10 @@ import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A new chat's prompt on Bedrock, Vertex or Azure OpenAI is sized for the window of the model it starts on, by the
+ * A new chat's prompt on Bedrock, Vertex or Azure OpenAI (any provider since #717) is sized for the window of the model it starts on, by the
  * rule the meter, compaction and summaries use ([PlatformContextWindow.forModel]).
  */
 class CloudPromptWindowTest {
@@ -41,8 +40,9 @@ class CloudPromptWindowTest {
         assertEquals(200_000, rule.contextWindow("br", HAIKU))
         assertEquals(16_000, rule.contextWindow("br", null))
         assertEquals(200_000, rule.contextWindow("ref", null))
-        // Other cloud providers keep their saved window, as before.
-        assertNull(rule.contextWindow(ScriptedProvider.config.id, null))
+        // Other cloud providers: their saved window on the default model. The rule gives it now (#717); before, it gave
+        // none and the prompt fell back to the same saved 100,000.
+        assertEquals(100_000, rule.contextWindow(ScriptedProvider.config.id, null))
     }
 
     @Test

@@ -41,7 +41,9 @@ A run cut off mid-step does, so:
   wake locks with it. A `release` that throws is swallowed so it can't crash the service.
 - **Scheduled and event-triggered runs** run inside a WorkManager job, which holds its own wake lock for the
   whole job. They take a quiet slot, so they don't count in the runner's active count and don't start this
-  lock; `TaskWorker` records each run's wall-clock time in the day's budget instead (below).
+  lock; `TaskWorker` records each run's wall-clock time in the day's budget instead (below). Their chats
+  (`RunState.scheduled`) and their helpers don't keep it held either (#748): while the user's chat waits on an
+  approval, a scheduled run working at the same time lets the phone sleep as far as this lock goes.
   Coding-agent turns count through `ExternalRuns.active`.
 - Heat and battery saver don't drop the lock: the user started the run and the notification is up. Heat is
   handled where it was (runs pause when hot, on-device decoding stops at critical heat;
@@ -59,8 +61,8 @@ when it happens in more than 5 % of sessions over 28 days. The metric is a core 
 Play visibility from 1 March 2026 (developer.android.com/blog/posts/raising-the-bar-on-battery-performance-excessive-partial-wake-locks-metric-is-now-out-of-beta).
 
 `WakeLockBudget` is a rolling 24-hour ledger of the wake-lock time Locus records, kept in preferences
-(`wake_lock_budget`) so a process that dies doesn't forget it. Entries that ended more than 24 hours ago are
-dropped, and it keeps at most 1000. `DAILY_BUDGET_MS` is **90 minutes**: Play's line is 2 hours of all partial
+(`wake_lock_budget`) so a process that dies doesn't forget it. Entries count for 24 hours (see "A wrong wall
+clock" below for how their age is told), and it keeps at most 1000. `DAILY_BUDGET_MS` is **90 minutes**: Play's line is 2 hours of all partial
 wake locks summed, and 90 minutes for what Locus records leaves 30 minutes for job wake locks it doesn't
 count (downloads, backups, update checks).
 
@@ -78,9 +80,11 @@ QPR2+. Only user-initiated jobs (`*job*u/...`) are exempt. So:
 - **`TaskWorker`**: every scheduled, event-triggered and "Run now" run records its wall-clock time in a
   `finally`, so failed and stopped runs count too.
 - **`TriggerWorker`**: each check records its time.
+- **A process that is killed** (low memory, force stop, a crash) never reaches that re-arm or `finally`; see
+  "Pending stretches" below.
 - Not counted (the headroom): downloads, backups, update checks, and anything else WorkManager runs.
-- A run that the service holds a lock for while a `TaskWorker` job runs at the same time is counted twice.
-  That errs towards stopping early.
+- A run that the service holds a lock for while a `TaskWorker` job runs at the same time overlaps it in time;
+  when the job is recorded the part that overlaps the last entry counts once (#748, below).
 
 **When it is spent.** `RunWakeLock` stops arming; the run goes on in the foreground service without the lock,
 exactly as after the one-hour cap, so it may slow down while the screen is off. A scheduled run's
@@ -98,12 +102,68 @@ Time frees up as entries pass 24 hours, a millisecond at a time for one that beg
 `MIN_ARM_MS` (30 seconds) left counts as spent, so the lock isn't armed and recorded every few milliseconds;
 it looks again every 4 minutes.
 
-The ledger merges a stretch that starts within a minute of the last one's end into it (the gap isn't counted),
-so a run's re-arms are one entry; it keeps at most 1000 entries (trigger checks every 15 minutes don't merge:
-96 a day per task).
+The ledger merges a stretch that starts within a minute of the last one's end, and doesn't end before its start,
+into it (the gap isn't counted), so a run's re-arms are one entry; it keeps at most 1000 entries (trigger checks
+every 15 minutes don't merge: 96 a day per task). Only the part of the new stretch outside the last entry is added
+(#748): a job recorded while the run lock's stretch covers the same time counts once, a trigger check inside it adds
+nothing, and a re-arm that starts where the last arm ended adds all of it. Only stretches on the same clock merge:
+both wall-only, or both anchored on this boot with the wall clock reading the same at both, within 10 minutes
+(below). A stretch a dead process left is put in its place by end and joined to the entries next to it, since it
+may end before entries recorded since.
+
+**A wrong wall clock (#746).** The wall clock can be wrong for a while: a phone that boots before network time, a
+bad network time, a manual change. So each entry also keeps its end on `SystemClock.elapsedRealtime()` and the
+boot count, stored as `end:duration:elapsedEnd:boot` (an entry without them, as stored before, reads as
+wall-only, `end:duration`). On the same boot (both counts known and equal) an entry's age is the elapsed clock's,
+which can't jump: it counts for 24 real hours and then goes, whatever the wall clock said or says. Its stored
+wall-clock end stays the clock's reading when it was recorded; the current clock places it only to work out its
+age, so a record under a wrong clock changes no entry recorded under a right one, and after a reboot each entry
+falls back to the wall-clock end it was recorded with. An entry from an earlier boot, or one kept while the
+boot count couldn't be read, has only the wall clock: time after now doesn't count (#710) and time more than 24
+hours back doesn't, but a record doesn't delete it for that. It stays, whole, until it lies more than a week either
+side of now (`STALE_MS`), so a record taken while the clock is a day behind or ahead deletes none of the day's
+real use, and a clock that is put right counts it again. The cost: a wall-only stretch recorded while the clock was
+ahead counts again for a while once real time reaches it.
+
+**Pending stretches (#717).** Each stretch is also noted in the store when it begins (`begin`), under a second
+key (`pending`) next to the ledger: an id, the start on the wall clock and on `SystemClock.elapsedRealtime()`, the
+boot count (`Settings.Global.BOOT_COUNT`, empty when it can't be read) and two caps. A process that dies takes its
+wake locks with it (the system drops them when the process goes, and JobScheduler drops a job's lock with the
+job), so a stretch lasted until the death at most. The cap is the longest it can have lasted at all; the fallback
+cap is the longest it is counted for when the time of death isn't known. For the run lock that is one note per
+arm: the cap is the arm's timeout (`min(10 minutes, remaining)`), the fallback cap `min(timeout, REFRESH_MS +
+SETTLE_SLACK_MS)`, 4 minutes 30 seconds, since a live process settles every arm within its refresh. A re-arm
+records the old arm and notes a new one, and a note whose lock wasn't taken (`acquire` threw) is dropped with no
+time. For `TaskWorker` and `TriggerWorker` it is one note per job, capped at `JOB_CAP_MS`, 10 minutes: "A
+ListenableWorker is given a maximum of ten minutes to finish its execution" (developer.android.com/reference/kotlin/androidx/work/ListenableWorker),
+and neither worker calls `setForeground` or is expedited. From Android 12 JobScheduler may let a job run past 10
+minutes when the system isn't busy (developer.android.com/reference/android/app/job/JobScheduler), so a killed job
+that ran longer is undercounted; both caps are 10 minutes. A normal end records the real duration and drops the
+note in the same write.
+
+The ledger is still loaded lazily, on first use and never when the budget is built. That first load in a process
+finds only notes from a dead process, since `begin` loads first, before it writes this process's note. Each note
+becomes a stretch through the same rules as any record (merging, the 24-hour window, at most 1000 entries), and
+the notes are cleared in the same write. How long it lasted:
+
+- when Android recorded the dead process's exit (`ActivityManager.getHistoricalProcessExitReasons`, Android 11 and
+  later; each `ApplicationExitInfo` has the death's wall-clock time): from the start to the first death after it,
+  on the same boot no more than the elapsed clock has run since, at most the cap;
+- otherwise, on the same boot (both boot counts known and equal): the elapsed-clock time since the start, which a
+  wall-clock change doesn't move, at most the fallback cap;
+- otherwise (after a reboot, or with either boot count unknown): the elapsed clock started again, so the wall-clock
+  time since the start bounds it, at most the fallback cap, and 0 if the wall clock is now behind the start.
+
+On the same boot it ends as long before now as the elapsed clock says, whatever the wall clock did since the
+start (put back, or corrected forward), and is anchored on this boot like any other entry; otherwise it ends at
+its start plus that time.
+
+A note that doesn't read is dropped.
 
 **Diagnostics.** Settings → Diagnostics → Battery shows "Screen-off time, last 24 hours: 42 min of 90 min", the
-ledger's total for the last 24 hours (read when the page opens and updated as time is recorded).
+ledger's total for the last 24 hours (worked out off the main thread when the page opens, and updated as time is
+recorded). Reading the total never touches storage (#748): until the ledger is loaded it shows 0, which on a cold
+start straight into Settings lasts only until that first read finishes.
 
 `WAKE_LOCK` is a normal permission, declared in `core/data`'s manifest (WorkManager already merged it in).
 

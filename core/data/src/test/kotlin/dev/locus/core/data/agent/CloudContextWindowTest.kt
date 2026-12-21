@@ -19,6 +19,12 @@ class CloudContextWindowTest {
 
     private fun claude(baseUrl: String, model: String) = ProviderConfig("c", "Claude", ApiFormat.ANTHROPIC_MESSAGES, baseUrl, model)
 
+    /**
+     * [compactionSetup] for [provider] saved as it is: a saved window counts for the model it was saved with, and only a
+     * saved provider says which that is (#717).
+     */
+    private fun savedSetup(provider: ProviderConfig) = compactionSetup(provider, AppSettings(providers = listOf(provider)))
+
     private fun azure(deployment: String, window: Int? = null) =
         ProviderConfig("az", "Azure OpenAI", ApiFormat.OPENAI_CHAT, "https://my-res.openai.azure.com/openai/v1", deployment, contextWindow = window)
 
@@ -36,16 +42,16 @@ class CloudContextWindowTest {
     fun `an unknown Claude id on a cloud host gets 200,000, and a saved window still wins`() {
         assertEquals(200_000, compactionSetup(claude(bedrockUrl, "anthropic.claude-next-9"), settings).contextWindow)
         assertEquals(200_000, compactionSetup(claude(vertexUrl, "claude-next-9"), settings).contextWindow)
-        assertEquals(500_000, compactionSetup(claude(bedrockUrl, "anthropic.claude-opus-5-5").copy(contextWindow = 500_000), settings).contextWindow)
+        assertEquals(500_000, savedSetup(claude(bedrockUrl, "anthropic.claude-opus-5-5").copy(contextWindow = 500_000)).contextWindow)
     }
 
     @Test
     fun `an Azure deployment with no saved window gets the catalogue's figure for its name, else 128,000`() {
         assertEquals(128_000, compactionSetup(azure("prod-chat"), settings).contextWindow)
         assertEquals(102_400, compactionSetup(azure("prod-chat"), settings).limit)
-        // The runner passes the window of the model it runs (platformWindow): a deployment named after its base model gets the catalogue's.
+        // The runner passes the window of the model it runs (chatModelWindow): a deployment named after its base model gets the catalogue's.
         assertEquals(400_000, compactionSetup(azure("gpt-5.6"), settings, modelWindow = 400_000).contextWindow)
-        assertEquals(64_000, compactionSetup(azure("prod-chat", window = 64_000), settings).contextWindow)
+        assertEquals(64_000, savedSetup(azure("prod-chat", window = 64_000)).contextWindow)
     }
 
     @Test
@@ -65,13 +71,13 @@ class CloudContextWindowTest {
         // Any other host still has only its saved window.
         val other = ProviderConfig("o", "Other", ApiFormat.OPENAI_CHAT, "https://other.test/v1", "some-model")
         assertNull(compactionSetup(other, settings).contextWindow)
-        assertEquals(32_000, compactionSetup(other.copy(contextWindow = 32_000), settings).contextWindow)
+        assertEquals(32_000, savedSetup(other.copy(contextWindow = 32_000)).contextWindow)
     }
 }
 
 /**
  * #671: a chat that runs another model than its provider's default is measured against that model's window, by the
- * rule the chat's meter uses, everywhere: compaction, summaries and the failure card ([platformWindow]).
+ * rule the chat's meter uses, everywhere: compaction, summaries and the failure card ([chatModelWindow]).
  */
 class ChatModelWindowTest {
     private val bedrock = ProviderConfig(
@@ -88,7 +94,7 @@ class ChatModelWindowTest {
         val haiku = bedrock.copy(model = "anthropic.claude-haiku-4-5")
         assertEquals(200_000, g.directory.compactionWindow(haiku, settings))
         assertEquals(160_000, compactionSetup(haiku, settings, modelWindow = g.directory.compactionWindow(haiku, settings)).limit)
-        assertEquals(200_000, g.directory.platformWindow(haiku, settings))
+        assertEquals(200_000, g.directory.chatModelWindow(haiku, settings))
         // On the default model the saved window still counts.
         assertEquals(1_000_000, g.directory.compactionWindow(bedrock, settings))
     }
@@ -100,7 +106,9 @@ class ChatModelWindowTest {
         assertEquals(64_000, g.directory.compactionWindow(azure, settings))
         // Another Azure-host address isn't Azure OpenAI: no assumed window, the saved one as before.
         assertNull(g.directory.compactionWindow(foundry.copy(model = "other"), settings))
-        assertEquals(32_000, compactionSetup(foundry.copy(model = "other"), settings, modelWindow = null).contextWindow)
+        // #717: the saved 32,000 is the default's (mistral-large), not another model's.
+        assertNull(compactionSetup(foundry.copy(model = "other"), settings, modelWindow = null).contextWindow)
+        assertEquals(32_000, compactionSetup(foundry, settings, modelWindow = null).contextWindow)
         assertNull(compactionSetup(foundry.copy(contextWindow = null), settings).contextWindow)
     }
 
