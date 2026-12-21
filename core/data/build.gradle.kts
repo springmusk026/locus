@@ -10,6 +10,8 @@ android {
         // Keep rules for libraries this module brings that ship none (sshlib's JCA provider).
         consumerProguardFiles("consumer-rules.pro")
     }
+    // The Robolectric worker and service tests read this module's strings.
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -46,6 +48,8 @@ dependencies {
     // An in-process SSH and SFTP server for remote execution tests, as the benchmark uses (bench/FixtureSsh.kt).
     testImplementation(libs.sshd.core)
     testImplementation(libs.sshd.sftp)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.work.testing)
 }
 
 // Local unit tests run on the desktop JVM, where the Android build of the bundled SQLite has no native
@@ -57,4 +61,9 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
             .using(module("androidx.sqlite:sqlite-bundled-jvm:${libs.versions.sqliteBundled.get()}"))
             .because("unit tests load the desktop SQLite natives")
     }
+}
+
+// Robolectric at SDK 36 reaches into FileDescriptor internals on JDK 17+ (the flags app/build.gradle.kts gives its tests).
+tasks.withType<Test>().configureEach {
+    jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
 }
