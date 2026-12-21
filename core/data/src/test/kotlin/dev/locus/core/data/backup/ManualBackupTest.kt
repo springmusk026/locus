@@ -51,6 +51,9 @@ class ManualBackupTest {
         /** The first write doesn't drop the old bytes, as a provider that ignores "wt" (trailing old bytes stay). */
         var ignoreTruncate = false
 
+        /** Opening to write fails (a provider error). */
+        var failOpen = false
+
         /** No "wt" mode: asking for one throws. */
         var noTruncate = false
 
@@ -77,8 +80,13 @@ class ManualBackupTest {
         }
 
         override fun openOut(requireTruncate: Boolean): OutputStream {
-            if (requireTruncate && noTruncate) throw IOException("no truncating mode")
-            if (failPutBack && opens >= 1) throw IOException("can't open again")
+            val refused = when {
+                requireTruncate && noTruncate -> "no truncating mode"
+                failOpen -> "can't open the document"
+                failPutBack && opens >= 1 -> "can't open again"
+                else -> null
+            }
+            if (refused != null) throw IOException(refused)
             opens++
             written = 0
             val out: OutputStream = if (ignoreTruncate && opens == 1) OverwriteOut(file) else file.outputStream()
@@ -341,6 +349,23 @@ class ManualBackupTest {
         assertFalse(doc.deleted)
         assertContentEquals(oldBackup, picked.readBytes())
         assertFalse(File(cache, "backup-recovery").exists(), "nothing was lost, so nothing is kept")
+    }
+
+    @Test
+    fun `a new empty file is deleted when it can't be opened for writing`() = runBlocking {
+        val doc = doc(null).apply { failOpen = true }
+        assertFailsWith<IOException> { manual(doc).write(writes(full)) }
+        assertTrue(doc.deleted)
+        assertNoScratch()
+    }
+
+    @Test
+    fun `an unreadable location that may hold a backup is never written without truncation`() = runBlocking {
+        val doc = doc(oldBackup).apply { heldOverride = Held.UNKNOWN; noTruncate = true }
+        assertFailsWith<IOException> { manual(doc).write(writes(full)) }
+        assertEquals(0, doc.opens)
+        assertFalse(doc.deleted)
+        assertContentEquals(oldBackup, picked.readBytes())
     }
 
     @Test

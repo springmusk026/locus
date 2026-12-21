@@ -145,8 +145,14 @@ internal class ManualBackup(
     @Suppress("TooGenericExceptionCaught") // Put back whatever stopped the copy, an Error included, then rethrow it.
     private suspend fun copyIn(file: File, previous: File?, held: Held) {
         withContext(NonCancellable) {
-            // Refused to open (a provider with no truncating mode): nothing was written, so nothing to put back.
-            val out = target.openOut(requireTruncate = held == Held.BYTES)
+            // Refused to open (a provider with no truncating mode): nothing was written, so nothing to put back, but
+            // an empty file the save dialog made goes.
+            val out = try {
+                target.openOut(requireTruncate = held != Held.EMPTY)
+            } catch (e: Throwable) {
+                if (held == Held.EMPTY) runCatching { target.delete() }
+                throw e
+            }
             try {
                 fill(file, out, held)
             } catch (e: Throwable) {
@@ -160,7 +166,7 @@ internal class ManualBackup(
      * truncation leaves trailing old bytes, which would make the backup unreadable). A file that can't be read
      * back ([Held.UNKNOWN]) can't be checked.
      */
-    private fun put(from: File, held: Held) = fill(from, target.openOut(requireTruncate = held == Held.BYTES), held)
+    private fun put(from: File, held: Held) = fill(from, target.openOut(requireTruncate = held != Held.EMPTY), held)
 
     private fun fill(from: File, out: OutputStream, held: Held) {
         out.use { from.inputStream().use { input -> input.copyTo(it, BUFFER) } }
