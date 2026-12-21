@@ -609,6 +609,8 @@
     <string name="designsystem_discard_body">What you typed here isn\'t saved yet.</string>
     <string name="designsystem_discard_confirm">Discard</string>
     <string name="designsystem_discard_keep">Keep editing</string>
+    <!-- LocusSheet: what TalkBack calls the bar at the top of a sheet. -->
+    <string name="designsystem_sheet_handle">Drag handle</string>
 
     <!-- Local network permission (LocalNetworkGate.kt). -->
     <string name="designsystem_network_gate_title">Allow local network access?</string>

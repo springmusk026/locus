@@ -10,14 +10,18 @@ import kotlin.math.roundToInt
 /**
  * The render guard's accessibility rules (issue #665), on a window's merged semantics tree: the stops
  * TalkBack and Switch Access actually land on. A control is a node with a click, a long-click or a
- * toggle state; hidden nodes, nodes that take no room on screen and the tap boxes of links inside text
- * (left out of the accessibility tree by Compose, read through their text) are left out.
+ * toggle state; hidden nodes and nodes that take no room on screen are left out. So are links inside a
+ * paragraph ([Links.inParagraph]); a text that is nothing but its link is a control like any other.
  *
- * - `touch-target`: a control whose touch area is under 48×48dp. The area is the control's own size or,
- *   when larger, its layout's: `Modifier.minimumInteractiveComponentSize()` (Material's buttons, icon
- *   buttons, checkboxes, switches) reserves 48dp around a smaller control. `SemanticsNode.touchBoundsInRoot`
- *   isn't used: Compose pads every clickable to the minimum touch size there, overlapping neighbours or not,
- *   so it never comes out under 48dp.
+ * - `touch-target`: a control whose touch area is under 48×48dp. The area is where its taps land: the bounds
+ *   of its `clickable` (or `toggleable`, `selectable`), not padding laid out around it, or, when larger, the
+ *   48dp `Modifier.minimumInteractiveComponentSize()` reserves around it on its own or an enclosing layout
+ *   (Material's buttons, icon buttons, checkboxes, switches), which takes taps too ([TouchArea]).
+ *   `SemanticsNode.touchBoundsInRoot` isn't used: Compose pads every clickable to the minimum touch size
+ *   there, overlapping neighbours or not, so it never comes out under 48dp. A side the render's window
+ *   squeezed (the control reaches the window's bottom or right edge and was laid out smaller there than it
+ *   asks to be, [TouchArea.squeezedByWindow]) isn't measured; a control small by its own layout is, at the
+ *   edge or not.
  * - `unlabeled-control`: a control with nothing to read out: no text, editable text, content description
  *   or state description, its merged children's included. A text field counts its label and placeholder.
  * - `duplicate-click-bounds`: two controls with identical bounds, a clickable inside a clickable that read
@@ -43,16 +47,14 @@ object A11yRules {
         val controls = ArrayList<SemanticsNode>()
         collect(root, controls)
         val window = root.boundsInRoot
-        return controls.filterNot { TouchArea.cutByWindow(it, window) }.mapNotNull { touchTarget(shot, it) } +
+        return controls.mapNotNull { touchTarget(shot, it) { TouchArea.squeezedByWindow(it, window) } } +
             controls.mapNotNull { unlabeled(shot, it) } +
             duplicates(shot, controls)
     }
 
     private fun collect(node: SemanticsNode, out: MutableList<SemanticsNode>) {
         if (SemanticsProperties.HideFromAccessibility in node.config) return
-        // A link inside a paragraph: Compose leaves its tap box out of the accessibility tree
-        // (`isAccessibilityIgnoredLink`) and TalkBack reads and opens it through the paragraph's text.
-        if (SemanticsProperties.LinkTestMarker in node.config) return
+        if (Links.inParagraph(node)) return
         if (isControl(node.config) && onScreen(node)) out += node
         node.children.forEach { collect(it, out) }
     }
@@ -65,11 +67,14 @@ object A11yRules {
         return node.layoutInfo.isPlaced && box.width > 0f && box.height > 0f
     }
 
-    private fun touchTarget(shot: String, node: SemanticsNode): RenderGuard.Finding? {
+    private fun touchTarget(shot: String, node: SemanticsNode, squeezedBy: () -> TouchArea.Squeeze): RenderGuard.Finding? {
         val density = node.layoutInfo.density.density
         val min = (MIN_TARGET_DP - SLACK_DP) * density
         val (width, height) = TouchArea.of(node, MIN_TARGET_DP * density, min)
-        if (width >= min && height >= min) return null
+        // Only an undersized control is asked whether the window squeezed it: that check measures its layouts again.
+        val squeezed = if (width < min || height < min) squeezedBy() else TouchArea.Squeeze(width = true, height = true)
+        val wideEnough = width >= min || squeezed.width
+        if (wideEnough && (height >= min || squeezed.height)) return null
         return RenderGuard.Finding(
             TOUCH_TARGET,
             shot,
@@ -79,8 +84,9 @@ object A11yRules {
     }
 
     private fun unlabeled(shot: String, node: SemanticsNode): RenderGuard.Finding? {
-        // A text field's label and placeholder can sit in children of their own.
-        val labelled = hasLabel(node.config) || (SemanticsActions.SetText in node.config && node.children.any { hasLabel(it.config) })
+        // A text field's label and placeholder can sit in children of their own; a link reads its text.
+        val labelled = hasLabel(node.config) || (SemanticsActions.SetText in node.config && node.children.any { hasLabel(it.config) }) ||
+            Links.texts(node).any { it.isNotBlank() }
         return if (labelled) null else RenderGuard.Finding(UNLABELED, shot, "${describe(node)} has no text, content description or state description", control = name(node))
     }
 
@@ -104,11 +110,11 @@ object A11yRules {
             }
 
     /**
-     * What a person would call the control: its text, content description or test tag. An unnamed one is
-     * named by what it holds, "around Drag handle", so the report and the allowlist can tell it apart.
+     * What a person would call the control: its text, content description or test tag, a link its text. An
+     * unnamed one is named by what it holds, "around Close", so the report and the allowlist can tell it apart.
      */
     private fun name(node: SemanticsNode): String =
-        ownName(node.config) ?: node.children.firstNotNullOfOrNull { child -> ownName(child.config) }?.let { "around $it" } ?: "(unnamed)"
+        ownName(node.config) ?: Links.texts(node).joinToString(" ") { it.text }.takeIf { it.isNotBlank() } ?: node.children.firstNotNullOfOrNull { child -> ownName(child.config) }?.let { "around $it" } ?: "(unnamed)"
 
     private fun ownName(c: SemanticsConfiguration): String? =
         c.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }

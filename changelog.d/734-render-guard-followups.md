@@ -1,0 +1,5 @@
+### Fixed
+- **A sheet's drag handle is easier to hit and read once.** The bar at the top of every sheet now takes a 48×48dp touch area instead of 32dp wide, and TalkBack reads it once as "Drag handle", with Close in its actions. A tap or Close goes the same way as Back: a form with unsaved text asks "Discard your changes?" first, and a sheet that must stay open has a handle that only draws. The search field takes taps across its whole 48dp pill, a single image a tool looked at gets its full width to tap, and a message told to the agent while it worked is at least 48dp tall for its long-press. Not yet tried on a phone. (#734)
+
+### Changed
+- **The render guard measures touch targets more strictly.** It measures where taps actually land (padding outside a control no longer counts), only leaves out a control the screenshot's window really cut short, and checks a link that stands on its own; links inside a sentence are still read through their paragraph (docs/design/design-system.md). (#734)
