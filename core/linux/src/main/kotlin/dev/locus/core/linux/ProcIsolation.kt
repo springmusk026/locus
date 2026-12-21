@@ -24,8 +24,9 @@ object ProcIsolation {
     private const val PR_SET_DUMPABLE = 4
 
     /**
-     * Makes this process non-dumpable. Children Locus starts (proot) are dumpable again after
-     * `execve`, so proot can still trace the programs it runs. Native crash reports still work:
+     * Makes this process non-dumpable. `execve` makes a child dumpable again, so proot makes
+     * itself non-dumpable at startup (Locus's patch in `tools/proot-patches`), while the programs
+     * it runs stay dumpable so it can trace them. Native crash reports still work:
      * Android's crash handler sets the flag back while it dumps. Returns false if the call failed.
      */
     fun makeNotDumpable(): Boolean = runCatching { android.system.Os.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }.getOrDefault(false)
