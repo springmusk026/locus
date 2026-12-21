@@ -28,7 +28,11 @@ interface WakeLockHandle {
  * The day's total is capped too: Android vitals counts all partial wake locks added together, "2 or more
  * hours in a 24-hour period" as excessive (https://developer.android.com/google/play/vitals/excessive-wakelock).
  * Each arm needs time left in [budget] and is clamped to it (`min(timeoutMs, remaining)`), so the lock can't
- * run past the budget; the time it was actually held is recorded at the next re-arm, release or end. When the
+ * run past the budget; the time it was actually held is recorded at the next re-arm, release or end. Each arm is
+ * also noted in [budget] as pending when it is taken ([WakeTimeAllowance.begin]), so an arm whose process is killed
+ * before that still counts. A process that dies takes its wake locks with it, so the arm lasted until the death at
+ * most, and never past its timeout; when the time of death is unknown, at most [refreshMs] and [SETTLE_SLACK_MS],
+ * since a live process settles every arm within its refresh. When the
  * budget is spent the run goes on in the foreground service without the lock, as after [maxHoldMs], and
  * [onBudgetSpent] says so (true while a run needs the CPU and the budget has none left, false after).
  */
@@ -66,12 +70,17 @@ class RunWakeLock(
      * it isn't armed again until the flow says no and then yes (the budget: until it has time left).
      */
     private suspend fun hold(stillNeeded: () -> Boolean) {
-        // When the lock was last armed and for how long at most (its timeout), or null while it isn't held.
+        // When the lock was last armed, for how long at most (its timeout) and its pending note in the budget, or
+        // null while it isn't held.
         var armedAt: Long? = null
         var armedFor = 0L
+        var token: Long? = null
         fun settle() {
-            armedAt?.let { runCatching { budget.record((elapsedMs() - it).coerceIn(0, armedFor)) } }
+            // A note whose lock wasn't taken (acquire threw) is dropped with no time.
+            val at = armedAt
+            if (at != null || token != null) runCatching { budget.end(token, at?.let { (elapsedMs() - it).coerceIn(0, armedFor) } ?: 0) }
             armedAt = null
+            token = null
         }
         try {
             var held = 0L
@@ -83,6 +92,8 @@ class RunWakeLock(
                 val armable = remaining >= minArmMs
                 if (held + timeoutMs <= maxHoldMs && needed && armable) {
                     val timeout = minOf(timeoutMs, remaining)
+                    // Noted before the lock is taken, so a process killed right after taking it still counts it.
+                    token = runCatching { budget.begin(timeout, minOf(timeout, refreshMs + SETTLE_SLACK_MS)) }.getOrNull()
                     handle.acquire(timeout)
                     armedAt = elapsedMs()
                     armedFor = timeout
@@ -112,6 +123,12 @@ class RunWakeLock(
         const val REFRESH_MS = 4 * 60 * 1000L
 
         /**
+         * Thirty seconds: how late past [refreshMs] a live process may settle an arm (a busy main thread). A pending
+         * arm whose process died at an unknown time is counted for at most the refresh and this.
+         */
+        const val SETTLE_SLACK_MS = 30_000L
+
+        /**
          * One stretch of holding: an hour. Android vitals counts partial wake locks held two hours or more
          * in a day as excessive, foreground service or not (docs/design/stay-awake.md).
          */
@@ -129,6 +146,8 @@ class RunWakeLock(
         private val Unlimited = object : WakeTimeAllowance {
             override fun remainingMs(): Long = Long.MAX_VALUE
             override fun record(durationMs: Long) = Unit
+            override fun begin(capMs: Long, fallbackCapMs: Long): Long? = null
+            override fun end(token: Long?, durationMs: Long) = Unit
         }
     }
 }
@@ -140,12 +159,23 @@ class RunWakeLock(
  * (a helper's approval or question carries its origin). When everything waits on the user nothing
  * happens until they answer, and the phone may sleep. Work that shows in no chat (a summary starting)
  * counts as working.
+ *
+ * A scheduled task's run ([RunState.scheduled]) never counts (#748): it runs inside its WorkManager job, which holds
+ * its own wake lock, and its time goes in the budget from its worker. Its own job isn't in [activeCount] (a quiet
+ * slot), but its helpers are, so [scheduledHelpers] (theirs, counted as [activeCount] counts them:
+ * [AgentRunner.scheduledHelpersActive]) are taken off before "work that shows in no chat" is decided. Not
+ * [RunState.helpers], which is updated later, from the helpers' states, and would leave a helper that is starting or
+ * ending in [activeCount] alone for a moment.
  */
-internal fun runNeedsCpu(activeCount: Int, externalActive: Int, states: Collection<RunState>): Boolean = when {
-    externalActive > 0 -> true
-    activeCount == 0 -> false
-    states.none { it.running || it.helpers > 0 } -> true
-    else -> states.any(::working)
+internal fun runNeedsCpu(activeCount: Int, externalActive: Int, states: Collection<RunState>, scheduledHelpers: Int = 0): Boolean {
+    val own = states.filterNot { it.scheduled }
+    val ownActive = activeCount - scheduledHelpers
+    return when {
+        externalActive > 0 -> true
+        ownActive <= 0 -> false
+        own.none { it.running || it.helpers > 0 } -> true
+        else -> own.any(::working)
+    }
 }
 
 private fun working(s: RunState): Boolean {
