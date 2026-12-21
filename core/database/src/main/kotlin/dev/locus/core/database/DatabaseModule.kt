@@ -19,7 +19,7 @@ internal object DatabaseModule {
     fun database(@ApplicationContext context: Context): LocusDatabase =
         Room.databaseBuilder(context, LocusDatabase::class.java, DatabaseBackup.NAME)
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(ActivitySearchMigration, RunRetentionMigration, QuietRunsMigration, ReachMeOutboxMigration)
+            .addMigrations(ActivitySearchMigration, RunRetentionMigration, QuietRunsMigration, ReachMeOutboxMigration, TaskRunIndexMigration)
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()
 

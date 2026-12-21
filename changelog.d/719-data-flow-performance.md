@@ -1,0 +1,2 @@
+### Changed
+- **Less battery use and smoother chats with helpers.** The chat list is read once while it's on screen and not at all once you leave it; before, it was read twice, and once more for as long as Locus ran, at every change to any chat. A helper's row counts its steps, tokens and cost without reading its whole transcript, and stops watching it behind another screen or with Locus in the background. Locus finds unfinished task runs at start, and coding agents' spend over a period, without going through every run ever recorded. Not yet tried on a phone. (#719)

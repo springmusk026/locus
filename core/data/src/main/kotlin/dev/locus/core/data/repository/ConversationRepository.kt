@@ -109,6 +109,7 @@ class ConversationRepository @Inject constructor(
     private val writes = Mutex()
 
     private val reader = TranscriptReader(messages::observeVersion, messages::viewRows, TranscriptReader::decode)
+    private val tallies = UsageTallyReader(messages::observeVersion, messages::usageRows)
 
     /**
      * The branch of the chat that's shown and continued, as a linear transcript, with where its messages
@@ -121,6 +122,9 @@ class ConversationRepository @Inject constructor(
 
     /** The active branch's messages (see [observeThread]). */
     fun observeMessages(id: String): Flow<List<Message>> = observeThread(id).map { it.messages }
+
+    /** A helper chat's steps, tokens and requests ([UsageTally]), without reading its messages' content. */
+    fun observeUsageTally(id: String): Flow<UsageTally> = tallies.observe(id)
 
     suspend fun get(id: String): Conversation? = conversations.get(id)?.toModel()
 
