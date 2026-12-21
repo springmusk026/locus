@@ -94,20 +94,25 @@ class BackupManager @Inject constructor(
     /**
      * Writes an encrypted backup to [target]. [onProgress] gets bytes done and the total, both
      * before compression. Returns the manifest that was written.
+     *
+     * The whole backup is written and checked in a temporary file in the cache first; [target] is only opened to
+     * copy it in once it is complete, so a backup that fails or is cancelled leaves what [target] held as it was
+     * ([ManualBackup]). The phone needs room for the backup twice at the most (and a third time when [target]
+     * already holds one): a [BackupTempSpaceException] says so.
      */
     suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest =
-        backup(
-            openOut = {
-                // "wt" truncates a file being overwritten (leftover bytes would fail authentication);
-                // some providers only offer "w", which is fine for the new file the save dialog creates.
-                val resolver = context.contentResolver
-                (runCatching { resolver.openOutputStream(target, "wt") }.getOrNull() ?: resolver.openOutputStream(target, "w"))
-                    ?: throw FileNotFoundException("Can't write to the chosen file")
-            },
-            password = password,
-            options = options,
-            onProgress = onProgress,
-        )
+        withContext(Dispatchers.IO) {
+            inFlight.incrementAndGet()
+            try {
+                sweepScratch()
+                val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}-manual")
+                ManualBackup(scratch, SafBackupTarget(context, target), password, File(context.filesDir, RECOVERY_DIR)).write { open ->
+                    backup(open, password, options, onProgress)
+                }
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }
 
     /**
      * [backup] to a stream [openOut] gives once the snapshot is ready (automatic backups write to a file
@@ -334,6 +339,9 @@ class BackupManager @Inject constructor(
     private companion object {
         /** Each backup's scratch folder in the cache: `backup-<n>`. */
         const val SCRATCH_PREFIX = "backup-"
+
+        /** Under `filesDir`: where an earlier backup is kept if it couldn't be put back after a failed save. */
+        const val RECOVERY_DIR = "backup-recovery"
     }
 
     private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Can't read the chosen file")

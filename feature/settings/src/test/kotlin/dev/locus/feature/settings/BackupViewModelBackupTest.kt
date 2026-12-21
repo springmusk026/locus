@@ -120,6 +120,25 @@ class BackupViewModelBackupTest {
     }
 
     @Test
+    fun `a cancel during the copy into the file keeps the progress until the copy is over`() = test { vm ->
+        actions.copyGate = CompletableDeferred()
+        vm.setBackupPassword("fake pass six")
+        vm.backup(target)
+        runCurrent()
+
+        vm.cancelBackup()
+        runCurrent()
+        // The copy can't be stopped: the screen still shows it, so no second backup starts on the same file.
+        assertNotNull(vm.state.value.backupProgress)
+        assertNull(vm.state.value.result)
+
+        actions.copyGate!!.complete(Unit)
+        runCurrent()
+        assertNull(vm.state.value.backupProgress)
+        assertNotNull(vm.state.value.result)
+    }
+
+    @Test
     fun `a save dialog cancelled wipes the password, so it can't be used later`() = test { vm ->
         vm.setBackupPassword("fake pass five")
         val pending = assertNotNull(vm.pendingPassword())

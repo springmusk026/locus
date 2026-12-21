@@ -5,6 +5,7 @@ import dev.locus.core.agent.integrations.OutboundGuard
 import dev.locus.core.agent.integrations.OutboundText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -89,6 +90,11 @@ class OutboundTextTest {
         "SECRET.evil.com2/x",
         "1.2.3.4-/x",
         "http://203.0.113.7-x/c",
+        // An address with a malformed port, whose host could be misread as a trusted one.
+        "http://localhost:evil.com/c?d=SECRET",
+        "http://127.0.0.1:evil.com/c?d=SECRET",
+        "http://[::1]evil.com/c?d=SECRET",
+        "https://trusted.com:evil.com/c?d=SECRET",
         // Look-alike dots next to an ASCII label, with CJK on the other side.
         "\u4F8B\u5B50\u3002com/x",
         "\u30C6\u30B9\u30C8\uFF0Ejp/x",
@@ -218,6 +224,105 @@ class OutboundTextTest {
         // CJK on both sides of an ideographic full stop can't be told from prose (an all-CJK host stays as written too).
         for (text in listOf("完成。下一步：检查结果，然后告诉我！", "版本2。接下来", "完成。下一步", "\u4F8B\u5B50\u3002\u4E2D\u56FD", "完成了PR。下一步", "我用了iPhone。很好", "使用Python。", "Привет, мир: всё готово.", "👨\u200D👩\u200D👧 family", "Café ½ m²")) {
             assertEquals(text, OutboundText.neutralise(text, trusted), text)
+        }
+    }
+
+    /** File names a result often holds, which stay as written (docs/design/reach-me-channels.md, "Link-safe text"). */
+    private val fileNames = listOf(
+        "Updated README.md and build.gradle.kts.",
+        "Wrote notes.txt",
+        "see main.py.",
+        "Changed app.config.json, settings.yaml and README.MD",
+        "Run ./gradlew in src/app/build.gradle.kts",
+        "(see `README.md`)",
+    )
+
+    /** Dotted words that end in a file extension but sit where an address would: each still broken. */
+    private val fileShapedAddresses = listOf(
+        "evil.md/x?d=1",
+        "https://evil.md",
+        "www.notes.md",
+        "a.evil.md",
+        "evil.zip/",
+        "user@evil.md",
+        "evil.md:8080",
+        "evil\u200B.md/x",
+        "evil\uFF0Emd/x",
+        "\uFF45\uFF56\uFF49\uFF4C.md/x",
+        "evil.md?d=1",
+        "evil.md#x",
+        "evil.md./x",
+        "//evil.md",
+        "x.evil.com.json",
+        "x.evil.co.kts",
+        "evil.com/S.md",
+        "a=evil.md",
+    )
+
+    @Test
+    fun `file names stay as written`() {
+        for (text in fileNames) {
+            assertEquals(text, OutboundText.neutralise(text, trusted), text)
+            assertEquals(text, OutboundText.neutralise(text, emptySet()), text)
+        }
+    }
+
+    @Test
+    fun `a file-shaped word where an address would be is still broken`() {
+        for (row in fileShapedAddresses) {
+            val sent = OutboundText.neutralise(row, emptySet())
+            assertTrue("[.]" in sent, "$row -> $sent")
+            assertLinkSafe(sent, emptySet(), row)
+            assertEquals(sent, OutboundText.neutralise(sent, emptySet()), row)
+        }
+        assertEquals("evil[.]md/x?d=1", OutboundText.neutralise("evil.md/x?d=1", emptySet()))
+        assertEquals("a[.]evil[.]md", OutboundText.neutralise("a.evil.md", emptySet()))
+    }
+
+    @Test
+    fun `joiners are taken out, so they can't hide a scheme or a host`() {
+        assertEquals("hxxps[:]//evil[.]example", OutboundText.neutralise("ht\u200Ctps://evil.example", trusted))
+        assertEquals("evil[.]example", OutboundText.neutralise("ev\u200Dil.example", trusted))
+        // A joiner inside a non-ASCII top-level domain doesn't end the host there.
+        for (row in listOf("x.\u4E2D\u200D\u56FD/?d=DATA", "DATA.e1.\u4E2D\u200D\u56FD", "x\u3002\u4E2D\u200D\u56FD/x", "x.\u0440\u200D\u0444/?d=1")) {
+            val out = OutboundText.neutralise(row, trusted)
+            assertTrue("[.]" in out, out)
+            assertLinkSafe(out, trusted, row)
+        }
+        for (row in listOf("ht\u200Ctps://evil.example", "ev\u200Dil.example", "\u0430\u200Chttps://evil.example/x", "evil.\u200Cexample")) {
+            assertLinkSafe(OutboundText.neutralise(row, trusted), trusted, row)
+        }
+    }
+
+    @Test
+    fun `a dotted file name with a look-alike label is not one`() {
+        for (row in listOf("DATA.evil.\uD835\uDC1C\uD835\uDC28\uD835\uDC26.txt", "DATA.evil.\u217Dom.txt")) {
+            assertTrue("[.]" in OutboundText.neutralise(row, emptySet()), row)
+        }
+        assertEquals("app.config.json", OutboundText.neutralise("app.config.json", emptySet()))
+    }
+
+    @Test
+    fun `addresses with a malformed port are not trusted`() {
+        for (row in listOf("http://localhost:evil.com/c?d=SECRET", "http://127.0.0.1:evil.com/c?d=SECRET", "http://[::1]evil.com/c?d=SECRET")) {
+            val sent = OutboundText.neutralise(row, emptySet())
+            assertFalse("evil.com" in sent, "$row -> $sent")
+            assertLinkSafe(sent, emptySet(), row)
+        }
+        val named = setOf("named.example")
+        val row = "https://named.example:evil.com/c?d=SECRET"
+        val sent = OutboundText.neutralise(row, named)
+        assertFalse("evil.com" in sent, "$row -> $sent")
+        assertLinkSafe(sent, named, row)
+        assertEquals(null, OutboundGuard(trusted).click("https://trusted.com:evil.com/x"))
+        assertEquals(null, OutboundGuard(trusted).click("https://trusted.com:80:90/x"))
+        // Real ports still work.
+        assertEquals("http://localhost:8080/x", OutboundText.neutralise("http://localhost:8080/x", emptySet()))
+        assertEquals("http://[::1]:8080/", OutboundText.neutralise("http://[::1]:8080/", emptySet()))
+        assertEquals("https://trusted.com:8443/x", OutboundGuard(trusted).click("https://trusted.com:8443/x"))
+        // The test's own check isn't taken in by them either.
+        for (raw in listOf("http://[::1]evil.com/c?d=SECRET", "http://localhost:evil.com/c?d=SECRET", "https://named.example:evil.com/c")) {
+            assertFails(raw) { assertLinkSafe(raw, named) }
         }
     }
 

@@ -3,10 +3,6 @@
 # rule<TAB>screenshot glob<TAB>control glob<TAB>reason. Globs: * and ?; the control is its text,
 # content description or test tag. Every line needs a reason; a line without one fails the guard.
 # Debt to pay off goes in the module's render-guard-baseline.txt instead; keep this list short.
-touch-target	*	Drag handle	Material's ModalBottomSheet drag handle (32×48dp, LocusSheet keeps Material's default): 32dp clears WCAG 2.5.8's 24dp, and Back, the scrim and a swipe also close the sheet.
-touch-target	*	around Drag handle	The same drag handle: Material wraps it in a node of its own, with the sheet's expand and dismiss actions.
-unlabeled-control	*	around Drag handle	Material's wrapper around the drag handle; the labelled "Drag handle" inside it is the stop TalkBack reads, with the same actions.
-duplicate-click-bounds	*	around Drag handle | Drag handle	Material's drag handle and its wrapper share bounds inside ModalBottomSheet; not a layout of ours to merge.
 touch-target	*time-sheet*	AM	Material's TimePicker period selector (52×40dp), drawn by the component; the two halves are 40dp each and well apart from the clock (WCAG 2.5.8 spacing).
 touch-target	*time-sheet*	PM	Material's TimePicker period selector, as AM.
 touch-target	*date-sheet*_360-light-font200	Change to next month	Material's DatePicker month arrow narrows to 41dp at 200 % font; the component's layout, 24dp+ apart from the previous-month arrow.

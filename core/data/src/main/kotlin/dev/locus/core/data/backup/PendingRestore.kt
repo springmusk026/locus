@@ -15,7 +15,8 @@ import java.io.IOException
  * The swap is all-or-nothing (docs/design/backup.md, "Applying a restore"). The staging folder
  * ([root]) holds `staged/` (from [BackupArchive.extract]) and these markers, read in this order:
  *
- * - `COMMITTED`: every staged part is in place. Only the old copies are left to delete.
+ * - `COMMITTED`: every staged part is in place. Only the old copies are left to delete. A workspace swap moves
+ *   the remote sync state aside too, so it is gone before anything can sync and comes back on a rollback.
  * - `JOURNAL`: targets may have moved. Without `COMMITTED` it's rolled back: the old copies go back,
  *   and anything already moved in is removed. It lists each target and whether it existed, so a
  *   target that's present now but wasn't before is known to be from the backup.
@@ -46,6 +47,11 @@ class PendingRestore internal constructor(
      * whichever database is in place; holds the reason when that failed. Outside [root].
      */
     internal val rescheduleFile: File = File(root.path + "-reschedule"),
+    /**
+     * Where the workspace's sync state with a linked SSH machine is kept (`files/remote-sync`). It describes the
+     * workspace as it was, so a restore that brings in a workspace takes it away with the old one ([swap]).
+     */
+    internal val remoteSync: File = File(root.path + "-remote-sync"),
     internal val fs: RestoreFs = RestoreFs(),
 ) {
     val staged: File get() = File(root, "staged")
@@ -75,6 +81,7 @@ class PendingRestore internal constructor(
             AGENT_HOME to agentHome,
             WORKSPACE to workspace,
             VAULT to vault,
+            REMOTE_SYNC to remoteSync,
         )
 
     /** Marks the stage as confirmed; it's applied on the next start. */
@@ -200,8 +207,15 @@ class PendingRestore internal constructor(
             File(staged, BackupArchive.WORKSPACE).takeIf { it.isDirectory }?.let { add(it to WORKSPACE) }
             stagedVault.takeIf { it.isFile }?.let { add(it to VAULT) }
         }
-        // The database's sidecar files go aside with it.
-        val aside = moves.flatMap { (_, key) -> if (key == DB) targets.keys.filter { it.startsWith(DB) } else listOf(key) }
+        // The database's sidecar files go aside with it. So does the remote sync state when the workspace is replaced:
+        // nothing comes in its place, and it's put back by a rollback like any other old copy.
+        val aside = moves.flatMap { (_, key) ->
+            when (key) {
+                DB -> targets.keys.filter { it.startsWith(DB) }
+                WORKSPACE -> listOf(WORKSPACE, REMOTE_SYNC)
+                else -> listOf(key)
+            }
+        }
         try {
             // 1. One attempt only: if this process dies before the journal exists, the next start
             // finds STARTED, knows nothing was touched, and reports it instead of trying again.
@@ -329,6 +343,7 @@ class PendingRestore internal constructor(
         private const val AGENT_HOME = "agent-home"
         private const val WORKSPACE = "workspace"
         private const val VAULT = "vault"
+        private const val REMOTE_SYNC = "remote-sync"
 
         /** Not an archive entry: the archive's vault is JSON and stays in memory until it's staged as this. */
         internal const val STAGED_VAULT = "vault.enc"
@@ -345,10 +360,14 @@ class PendingRestore internal constructor(
             agentHome = File(context.filesDir, AGENT_HOME_DIR),
             workspace = File(context.filesDir, WORKSPACE_DIR),
             vault = DataStoreFiles.file(context, DataStoreFiles.SECRETS),
+            remoteSync = File(context.filesDir, REMOTE_SYNC_DIR),
         )
 
         const val AGENT_HOME_DIR = "agent-home"
         const val WORKSPACE_DIR = "workspace"
+
+        /** Under `filesDir`; where `RemoteExecution` keeps what it last synced of each linked project. */
+        const val REMOTE_SYNC_DIR = "remote-sync"
     }
 }
 

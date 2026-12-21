@@ -78,7 +78,7 @@ class RemoteExecution @Inject constructor(
     private val vault: SecretStore,
     @ApplicationContext context: Context,
 ) : RemoteBackend {
-    private val stateDir = File(context.filesDir, "remote-sync")
+    private val stateDir = File(context.filesDir, dev.locus.core.data.backup.PendingRestore.REMOTE_SYNC_DIR)
     private val tmpRoot = File(context.cacheDir, "remote-sync")
     private val locks = ConcurrentHashMap<String, Mutex>()
 
@@ -503,6 +503,9 @@ class RemoteExecution @Inject constructor(
         append(if (r.uploaded == 0 && r.removedRemote == 0) "Nothing new to copy there." else "Copied ${files(r.uploaded)} there" + (if (r.removedRemote > 0) ", deleted ${r.removedRemote} there" else "") + ".")
         if (r.skippedSecrets > 0) append(" ${files(r.skippedSecrets)} with secrets never leave the phone.")
         (r.refused - r.swapped.toSet()).takeIf { it.isNotEmpty() }?.let { append(" Not copied, as they sit under a link: ${shown(it)}.") }
+        r.keptOnMachine.takeIf { it.isNotEmpty() }?.let {
+            append(" Not copied over, as the machine already has a file there that Locus hadn't synced: its copy was kept (if the phone's differed, the phone's is in the workspace trash): ${shown(it)}.")
+        }
         swappedNote(r)
     }
 

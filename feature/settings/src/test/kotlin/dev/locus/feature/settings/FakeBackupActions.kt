@@ -23,6 +23,9 @@ internal class FakeBackupActions : BackupActions {
     val backupSaw = mutableListOf<String>()
     val backupOptions = mutableListOf<BackupOptions>()
     var backupGate: CompletableDeferred<Unit>? = null
+
+    /** Awaited without cancellation after [backupGate]: the copy into the chosen file, which a cancel doesn't stop. */
+    var copyGate: CompletableDeferred<Unit>? = null
     var backupFailure: Exception? = null
 
     var inspectFailure: Exception? = null
@@ -51,6 +54,7 @@ internal class FakeBackupActions : BackupActions {
         backupOptions += options
         onProgress(PART, WHOLE)
         backupGate?.await()
+        copyGate?.let { gate -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { gate.await() } }
         backupFailure?.let { throw it }
         return MANIFEST
     }

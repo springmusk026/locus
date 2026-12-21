@@ -26,7 +26,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** An agent on the Agents screen: what it is and how it stands in Locus's Linux. */
-data class AgentRow(val spec: ExternalAgentSpec, val status: AgentPhoneStatus)
+/**
+ * An agent in the lists, with its [status] on the phone. [signedIn]: known to be signed in there, which a running
+ * chat ([AgentPhoneStatus.RUNNING]) doesn't change.
+ */
+data class AgentRow(val spec: ExternalAgentSpec, val status: AgentPhoneStatus, val signedIn: Boolean = status == AgentPhoneStatus.READY)
 
 /** A machine a project is linked to (docs/design/remote-execution.md), where its agents can run over SSH. */
 data class AgentMachine(val hostId: String, val alias: String, val folder: String)
@@ -72,13 +76,17 @@ class AgentsViewModel @Inject constructor(
         external.chats,
         projects.all,
         settings.settings,
-    ) { (agents, statuses, quotas), chats, projectList, s ->
+        external.signedInAgents,
+    ) { (agents, statuses, quotas), chats, projectList, s, signedIn ->
         // Chats with an agent no longer listed (Gemini CLI) keep its name.
         val names = (AgentCatalog.legacy + agents).associate { it.id to it.name }
         val hosts = s.sshHosts.associateBy { it.id }
         val projectNames = projectList.associate { it.id to it.name }
         AgentsUiState(
-            agents = agents.map { AgentRow(it, statuses[it.id] ?: AgentPhoneStatus.CHECKING) },
+            agents = agents.map { a ->
+                val status = statuses[a.id] ?: AgentPhoneStatus.CHECKING
+                AgentRow(a, status, signedIn = status == AgentPhoneStatus.READY || (status == AgentPhoneStatus.RUNNING && a.id in signedIn))
+            },
             chats = chats.map { c ->
                 AgentChatRow(c.id, c.title, c.agentId, names[c.agentId] ?: c.agentId, c.hostId?.let { hosts[it]?.alias ?: it }, c.projectId?.let(projectNames::get), c.updatedAt)
             },

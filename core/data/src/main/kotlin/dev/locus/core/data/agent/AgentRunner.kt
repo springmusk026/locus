@@ -1890,13 +1890,9 @@ class AgentRunner @Inject constructor(
      * ([dev.locus.core.agent.integrations.OutboundGuard.keepingHostsIn]). The chat's own reply is left as it is.
      */
     suspend fun forChannels(conversationId: String, text: String): String {
-        val history = conversations.history(conversationId)
-        val sources = dev.locus.core.agent.Taint.sourcesIn(history)
-        val privateReads = dev.locus.core.agent.Taint.privateReadsIn(history)
-        val trusted = dev.locus.core.agent.Taint.hostsIn(dev.locus.core.agent.trustedUserMessages(history, limit = Int.MAX_VALUE)) +
-            tools.userHosts(settings.current()) + tools.addressBarHosts(conversationId)
-        val held = dev.locus.core.agent.Taint.withoutHeldLinks(text, sources, privateReads, trusted)
-        return dev.locus.core.agent.integrations.OutboundText.neutralise(held, trusted)
+        val reads = ChatReads.of(conversationId, conversations, settings, tools)
+        val held = dev.locus.core.agent.Taint.withoutHeldLinks(text, reads.sources, reads.privateReads, reads.trusted)
+        return dev.locus.core.agent.integrations.OutboundText.neutralise(held, reads.trusted)
     }
 
     /**

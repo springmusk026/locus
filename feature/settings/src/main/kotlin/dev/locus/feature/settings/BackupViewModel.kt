@@ -13,9 +13,12 @@ import dev.locus.core.data.backup.BackupEstimate
 import dev.locus.core.data.backup.BackupException
 import dev.locus.core.data.backup.BackupManager
 import dev.locus.core.data.backup.BackupManifest
+import dev.locus.core.data.backup.BackupNotRestoredException
 import dev.locus.core.data.backup.BackupOptions
+import dev.locus.core.data.backup.BackupTempSpaceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -206,9 +209,19 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
         }
     }
 
+    /**
+     * Stops the backup and says so once it has stopped: the copy into the chosen file isn't cancelled, so the progress
+     * stays (and a second backup can't start against the same file) until the job is over. A backup that finished
+     * before the cancel took effect keeps its own result.
+     */
     fun cancelBackup() {
-        job?.cancel()
-        _state.update { it.copy(backupProgress = null, result = BackupResult(UiText.Res(R.string.settings_backup_cancelled), failed = true)) }
+        val running = job ?: return
+        viewModelScope.launch {
+            running.cancelAndJoin()
+            _state.update {
+                if (it.backupProgress == null) it else it.copy(backupProgress = null, result = BackupResult(UiText.Res(R.string.settings_backup_cancelled), failed = true))
+            }
+        }
     }
 
     /** The user picked a file to restore. */
@@ -301,17 +314,22 @@ private fun errorText(error: BackupError): Int = when (error) {
 
 /**
  * Why a backup failed, in words, with what to do: free space (and where to see what Locus uses), or
- * try again. The file it was writing is incomplete either way.
+ * try again. The file the user chose is left as it was ([dev.locus.core.data.backup.ManualBackup]).
  */
 internal fun backupFailure(e: Throwable): BackupResult {
+    val causes = generateSequence(e) { it.cause }.toList()
     // The system's messages are English whatever the language: "No space left on device" (ENOSPC).
-    val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+    val text = causes.mapNotNull { it.message }.joinToString(" ")
     val noSpace = "No space left" in text || "ENOSPC" in text
-    return if (noSpace) {
+    return when {
+        // The earlier backup in the chosen file couldn't be put back: a copy is kept inside Locus.
+        causes.any { it is BackupNotRestoredException } -> BackupResult(UiText.Res(R.string.settings_backup_failed_not_restored), failed = true)
+        // The phone had no room for the temporary copy the backup is written to first.
+        causes.any { it is BackupTempSpaceException } ->
+            BackupResult(UiText.Res(R.string.settings_backup_failed_temp_space), failed = true, link = SettingsDestination.Storage)
         // "… Settings → About & privacy → Diagnostics → Storage shows what Locus uses": a button there.
-        BackupResult(UiText.Res(R.string.settings_backup_failed_no_space), failed = true, link = SettingsDestination.Storage)
-    } else {
-        BackupResult(UiText.Res(R.string.settings_backup_failed_write), failed = true)
+        noSpace -> BackupResult(UiText.Res(R.string.settings_backup_failed_no_space), failed = true, link = SettingsDestination.Storage)
+        else -> BackupResult(UiText.Res(R.string.settings_backup_failed_write), failed = true)
     }
 }
 

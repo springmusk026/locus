@@ -40,9 +40,16 @@ class BackupSettingsTest {
         val other = backupFailure(java.io.IOException("EIO"))
         assertNull(other.link)
         assertEquals(
-            "Backup failed: Locus couldn't write the file. Try again, or save it in another folder. Delete the incomplete file where you saved it.",
+            "Backup failed: Locus couldn't write the file. Try again, or save it in another folder. Any earlier backup in that file was kept.",
             other.text.asString(res),
         )
+        // No room for the temporary copy the backup is written to first: its own message, and the same way to see what uses space.
+        val noRoomForCopy = backupFailure(java.io.IOException("copy", dev.locus.core.data.backup.BackupTempSpaceException(java.io.IOException("ENOSPC (No space left on device)"))))
+        assertEquals(dev.locus.core.model.SettingsDestination.Storage, noRoomForCopy.link)
+        assertTrue(noRoomForCopy.text.asString(res).startsWith("Backup failed: not enough free space for the temporary copy."), noRoomForCopy.text.asString(res))
+        // The earlier backup couldn't be put back: its own message.
+        val notRestored = backupFailure(java.io.IOException("x", dev.locus.core.data.backup.BackupNotRestoredException(java.io.IOException("ENOSPC (No space left on device)"), null)))
+        assertTrue(notRestored.text.asString(res).contains("couldn't be put back"), notRestored.text.asString(res))
         assertEquals("1 entry", sectionSummary(res, "vault", 1, 0))
         assertEquals("1 file · 1 KB", sectionSummary(res, "workspace", 1, 1024))
     }
