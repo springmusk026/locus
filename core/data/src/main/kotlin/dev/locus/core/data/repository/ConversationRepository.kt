@@ -23,6 +23,7 @@ import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.ChatThread
 import dev.locus.core.model.MessageTree
 import dev.locus.core.model.TreeNode
+import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
@@ -184,13 +185,18 @@ class ConversationRepository @Inject constructor(
 
     /**
      * The window [providerId]'s [model] (null: its default) gives a new chat's prompt ([ChatWindowRule]): an on-device
-     * model's own context, not the provider's saved one, which is its default model's (#586); on Bedrock, Vertex and
-     * Azure OpenAI the model's platform window, as the meter and compaction use. Else the provider's saved window.
+     * model's own context, not the provider's saved one, which is its default model's (#586); on any other provider
+     * the model's own window, as the meter and compaction use (#717). The provider's saved window only when the rule
+     * knows none and the chat runs the default model, except on device, as before.
      */
     private suspend fun promptWindow(providerId: String?, model: String?): Int? {
         val p = settings.current().provider(providerId) ?: return null
-        val window = windowRule.contextWindow(providerId, model) ?: p.contextWindow
-        return if (p.format != ApiFormat.ON_DEVICE) window else window ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
+        val window = windowRule.contextWindow(providerId, model)
+        return if (p.format != ApiFormat.ON_DEVICE) {
+            window ?: p.contextWindow?.takeIf { p.effectiveModel(model) == p.model }
+        } else {
+            window ?: p.contextWindow ?: dev.locus.core.ondevice.ON_DEVICE_CONTEXT_TOKENS
+        }
     }
 
     /** [model]: the model the chat starts on when the caller already knows it (a chat moved or switched before its first message). */
@@ -419,8 +425,8 @@ class ConversationRepository @Inject constructor(
     /**
      * An empty chat switched to a model whose prompt window ([promptWindow]) differs gets its prompt built again for
      * the new window: a prompt sized for a 16K default would fill most of an imported 4K model's context (#586), and
-     * on Bedrock, Vertex and Azure OpenAI a switch from a default with a small saved window to another model gets
-     * that model's window, the one the meter and compaction use. Helper chats keep theirs (built by the agent that
+     * on any other provider a switch from the default to another model gets that model's window, the one the meter
+     * and compaction use (#717). Helper chats keep theirs (built by the agent that
      * started them); a switch whose window doesn't change keeps its prompt.
      */
     private suspend fun resizePrompt(chat: ConversationEntity, providerId: String, model: String?) {
