@@ -13,6 +13,7 @@ import dev.locus.core.model.Part
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -50,13 +51,18 @@ internal class TestSlot(
     private val onUpdate: (TestSlot) -> Unit = {},
 ) : ChatSlot {
     private val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(test.testScheduler))
-    var held: Deferred<*>? = null
-        private set
-    var updates = 0
+
+    // The block resumes on whichever thread its last suspension did (a tool's Dispatchers.IO check), so these are
+    // read from that thread.
+    @Volatile var held: Deferred<*>? = null
         private set
 
+    @Volatile var updates = 0
+        private set
+
+    // Started only once [held] is set: an eager start could reach [onUpdate] before it is.
     override fun <T> hold(conversationId: String, block: suspend () -> T): Deferred<T> =
-        scope.async { before(); block() }.also { held = it }
+        scope.async(start = CoroutineStart.LAZY) { before(); block() }.also { held = it; it.start() }
 
     override fun update(conversationId: String, transform: (RunState) -> RunState) {
         updates++
