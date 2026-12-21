@@ -1,0 +1,2 @@
+### Fixed
+- **A failed or cancelled backup no longer destroys the backup file you picked.** The backup is now written and checked in a temporary file first, then copied into the file you chose; if that fails, the earlier backup is put back, and a new empty file is deleted. A phone too full for the temporary copy says so. The failure messages no longer ask you to delete a partial file. Not yet tried on a phone. (#743)

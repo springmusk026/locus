@@ -1289,7 +1289,7 @@
     <string name="settings_backup_progress_checking">Verificando o backup</string>
     <string name="settings_backup_saved">Backup salvo: %1$s antes da compactação.</string>
     <string name="settings_backup_saved_with_keys">Backup salvo: %1$s antes da compactação, com chaves.</string>
-    <string name="settings_backup_cancelled">Backup cancelado. Exclua o arquivo incompleto.</string>
+    <string name="settings_backup_cancelled">Backup cancelado.</string>
     <string name="settings_backup_error_not_a_backup">Este não é um arquivo de backup do Locus.</string>
     <string name="settings_backup_error_wrong_password">Essa senha não abre este backup.</string>
     <string name="settings_backup_error_damaged">Este arquivo está danificado ou foi alterado depois de criado, então o Locus não vai restaurá-lo.</string>
@@ -1302,8 +1302,10 @@
     <string name="settings_backup_error_rollback_pending">Uma restauração anterior ainda não terminou. Reinicie o Locus para que ele a termine e depois restaure.</string>
     <string name="settings_backup_error_read">Não foi possível ler o arquivo: %1$s</string>
     <string name="settings_backup_error_unknown">erro desconhecido</string>
-    <string name="settings_backup_failed_no_space">O backup falhou: o telefone ficou sem espaço. Libere espaço e faça o backup de novo; Configurações → Sobre e privacidade → Diagnóstico → Armazenamento mostra o que o Locus usa. Exclua o arquivo incompleto onde você o salvou.</string>
-    <string name="settings_backup_failed_write">O backup falhou: o Locus não conseguiu gravar o arquivo. Tente de novo ou salve em outra pasta. Exclua o arquivo incompleto onde você o salvou.</string>
+    <string name="settings_backup_failed_no_space">O backup falhou: o telefone ficou sem espaço. Libere espaço e faça o backup de novo; Configurações → Sobre e privacidade → Diagnóstico → Armazenamento mostra o que o Locus usa. Qualquer backup anterior nesse arquivo foi mantido.</string>
+    <string name="settings_backup_failed_write">O backup falhou: o Locus não conseguiu gravar o arquivo. Tente de novo ou salve em outra pasta. Qualquer backup anterior nesse arquivo foi mantido.</string>
+    <string name="settings_backup_failed_temp_space">O backup falhou: não há espaço livre para a cópia temporária. O Locus grava primeiro o backup inteiro no telefone e depois o copia para o arquivo que você escolheu. Libere espaço e faça o backup de novo; Configurações → Sobre e privacidade → Diagnóstico → Armazenamento mostra o que o Locus usa. Qualquer backup anterior nesse arquivo foi mantido.</string>
+    <string name="settings_backup_failed_not_restored">O backup falhou e o backup anterior no arquivo que você escolheu não pôde ser restaurado. O Locus guarda uma cópia dele dentro do app.</string>
     <string name="settings_backup_password_gone">Nada foi salvo no backup: o Locus foi fechado enquanto você escolhia onde salvar, e ele não guarda a senha. Tente de novo e exclua o arquivo vazio onde você o salvou.</string>
     <string name="settings_backup_no_space_text">Não há espaço livre suficiente para restaurar este backup. Ele precisa de cerca de %1$s e há %2$s livres: libere pelo menos %3$s e tente de novo.</string>
     <plurals name="settings_backup_section_entries">
