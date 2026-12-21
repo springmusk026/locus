@@ -166,6 +166,13 @@ internal object DesignGuard {
             "use SupportingText, a LocusType role in the default content colour, or MaterialTheme.colorScheme / Locus.colors",
         ),
         Rule(
+            "state-colour-text",
+            // A state colour as a text colour falls under 4.5:1 in the light theme (critical 4.1, caution 3.4);
+            // its on-container shade is the readable one (#720).
+            Regex("""\b(Text|BasicText)\([^\n]*\bcolor\s*=\s*Locus\.colors\.(critical|caution|live|info)\b"""),
+            "use Locus.colors.onCriticalContainer / onCautionContainer / onLiveContainer / onInfoContainer (or tone.onContainer())",
+        ),
+        Rule(
             "raw-identifier",
             Regex("""\b(Text|SupportingText|ListRow|KeyValueRow|LocusChip)\([^\n]*"[^"\n]*(\$\{?[\w.]*\.(id|key|hash|sha256|digest|callId)\}?|gguf:|sha256:)"""),
             "name the thing in words; an id or hash belongs in a labelled, mono details row, not in a title or body text",
