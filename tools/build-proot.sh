@@ -18,7 +18,8 @@
 # server) or macOS.
 #
 # Inputs, all pinned below:
-#   proot   PROOT_REPO at PROOT_COMMIT (GPL-2.0-or-later)
+#   proot   PROOT_REPO at PROOT_COMMIT (GPL-2.0-or-later), plus Locus's patches in
+#           tools/proot-patches/*.patch, applied in name order
 #   talloc  TALLOC_URL, checked against TALLOC_SHA256 (LGPL-3.0-or-later)
 #   NDK     r29 (NDK_MAJOR); release builds use 29.0.14206865
 # Optional environment:
@@ -184,6 +185,15 @@ build_proot() {
     local abi=$1 cc="$TOOLCHAIN/$(triple "$1")${MIN_API}-clang" sysroot="$BUILD_DIR/sysroot/$1"
     local dir="$BUILD_DIR/build-proot-$abi" out="$OUTPUT_DIR/$abi"
     rm -rf "$dir"; cp -r "$BUILD_DIR/proot" "$dir"; mkdir -p "$out"
+    # Locus's own changes to proot, in name order (see each patch's header). The ceiling keeps git
+    # from treating $dir as part of an enclosing repository, where it would skip every file and
+    # still succeed.
+    local p
+    for p in "$ROOT"/tools/proot-patches/*.patch; do
+        [[ -f "$p" ]] || continue
+        GIT_CEILING_DIRECTORIES="$(dirname "$dir")" git -C "$dir" apply --whitespace=nowarn "$p" \
+            || { echo "[proot/$abi] $(basename "$p") doesn't apply." >&2; exit 1; }
+    done
     # No 32-bit loader: Locus runs a 64-bit distro only.
     sed -i.bak '/#define HAS_LOADER_32BIT/d' "$dir/src/arch.h"
     ln -sf "$TOOLCHAIN/llvm-readelf" "$BUILD_DIR/bin/readelf"
