@@ -79,8 +79,12 @@ interface TaskWork {
      */
     fun cancel(taskId: String, timeOfDay: Int? = null, runs: Boolean = false)
 
-    /** Stops every scheduled run. */
-    fun cancelAll()
+    /**
+     * Stops every scheduled run and trigger check. Each task's time of day and planned run stay recorded, so the
+     * schedules set up again afterwards ([TaskRepository.rescheduleAll]) keep them. With [forgetTimesExcept], what is
+     * recorded for every task whose id isn't in it (a task that no longer exists) is dropped.
+     */
+    fun cancelAllWork(forgetTimesExcept: Set<String>? = null)
 
     /** Enqueues a run of [taskId] now (kept if one is already waiting); returns the request, to wait for with [awaitRunNow]. */
     fun runNow(taskId: String, fromApp: String?): RunNowRequest
@@ -139,8 +143,10 @@ fun interface DailySlots {
 }
 
 /** [DailySlots] from what [WorkManagerTaskWork] and the worker record ([TaskTimes]). */
-internal class TaskTimesSlots(context: Context) : DailySlots {
-    private val times by lazy { TaskTimes(context) }
+internal class TaskTimesSlots(private val timesOf: Lazy<TaskTimes>) : DailySlots {
+    constructor(context: Context) : this(lazy { TaskTimes(context) })
+
+    private val times by timesOf
 
     override fun dailySlot(taskId: String): DailySlot? = times.timeOfDay(taskId)?.let { DailySlot(it, times.planned(taskId)) }
 }
@@ -149,10 +155,14 @@ internal class TaskTimesSlots(context: Context) : DailySlots {
 data class DailySlot(val minuteOfDay: Int, val planned: Long?)
 
 /** [TaskWork] on WorkManager. */
-internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
+internal class WorkManagerTaskWork(
+    private val context: Context,
+    private val timesOf: Lazy<TaskTimes> = lazy { TaskTimes(context) },
+    private val queue: TaskQueue = WorkManagerTaskQueue { WorkManager.getInstance(context) },
+) : TaskWork {
     private val work get() = WorkManager.getInstance(context)
 
-    private val times by lazy { TaskTimes(context) }
+    private val times by timesOf
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: () -> ZoneId = ZoneId::systemDefault
 
@@ -166,40 +176,35 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
             // old time is cancelled, so there is only ever one.
             val (at, due) = daily
             times.setDaily(taskId, at, due.toEpochMilli())
-            enqueueDailyRun(work, taskId, at, due, now, conditions, ExistingWorkPolicy.REPLACE)
+            queue.enqueueDaily(taskId, at, due, now, conditions)
             return
         }
         if (times.timeOfDay(taskId) != null) {
             // Back to a plain period: the one-time run under this name can't be updated into a periodic one.
             times.forgetDaily(taskId)
-            work.cancelUniqueWork(workName(taskId))
+            queue.cancelUnique(workName(taskId))
         }
-        work.enqueueUniquePeriodicWork(
-            workName(taskId),
-            ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<TaskWorker>(intervalMinutes, TimeUnit.MINUTES)
-                .setInputData(workDataOf(TaskWorker.KEY_TASK_ID to taskId))
-                .setConstraints(TaskConstraints.of(conditions))
-                .setInitialDelay(initialDelayMillis.coerceAtLeast(0), TimeUnit.MILLISECONDS)
-                .build(),
-        )
+        queue.enqueuePeriodic(taskId, intervalMinutes, conditions, initialDelayMillis)
     }
 
     // A paused task keeps its time of day (in [times]) for when it is turned on again.
     override fun cancel(taskId: String, timeOfDay: Int?, runs: Boolean) {
-        work.cancelUniqueWork(workName(taskId))
+        queue.cancelUnique(workName(taskId))
         timeOfDay?.let { times.keepTime(taskId, it) }
         if (runs) {
-            work.cancelUniqueWork(runNowName(taskId))
-            work.cancelAllWorkByTag(eventTag(taskId))
+            queue.cancelUnique(runNowName(taskId))
+            queue.cancelTagged(eventTag(taskId))
         }
     }
 
     // WorkManager tags each request with its worker's class name.
-    override fun cancelAll() {
-        times.clear()
-        work.cancelAllWorkByTag(TaskWorker::class.java.name)
-        work.cancelAllWorkByTag(TriggerWorker::class.java.name)
+    // The times of day and planned runs stay: a restore doesn't carry them, and they are what the schedules set up
+    // again afterwards pick up. The extra checks' due times go with the work they described.
+    override fun cancelAllWork(forgetTimesExcept: Set<String>?) {
+        queue.cancelTagged(TaskWorker::class.java.name)
+        queue.cancelTagged(TriggerWorker::class.java.name)
+        times.clearChecks()
+        forgetTimesExcept?.let(times::retainOnly)
     }
 
     override fun watch(taskId: String, needsNetwork: Boolean) {
@@ -234,8 +239,8 @@ internal class WorkManagerTaskWork(private val context: Context) : TaskWork {
 
     override fun unwatch(taskId: String) {
         times.setCheckDue(taskId, null)
-        work.cancelUniqueWork(watchName(taskId))
-        work.cancelUniqueWork("${watchName(taskId)}-soon")
+        queue.cancelUnique(watchName(taskId))
+        queue.cancelUnique("${watchName(taskId)}-soon")
     }
 
     override fun fireEvent(taskId: String, eventId: String, conditions: TaskConditions, test: Boolean) {

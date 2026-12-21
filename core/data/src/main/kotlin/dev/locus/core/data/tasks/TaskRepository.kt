@@ -391,15 +391,22 @@ class TaskRepository(
         }
     }
 
-    /** Stops every scheduled run and trigger check. Before a restore. */
+    /**
+     * Stops every scheduled run and trigger check. Before a restore. Each task's time of day stays recorded (a backup
+     * doesn't carry it, and a restore that is rolled back must leave it as it was).
+     */
     fun cancelAllScheduled() {
-        work.cancelAll()
+        work.cancelAllWork()
     }
 
-    /** Schedules exactly the enabled tasks in the database, after a restore replaced it. */
+    /**
+     * Schedules exactly the enabled tasks in the database, after a restore replaced it. A task keeps the time of day
+     * recorded for its id (a paused one too); what is recorded for ids the database doesn't have is forgotten.
+     */
     suspend fun rescheduleAll() {
-        cancelAllScheduled()
-        dao.observeAll().first().filter { it.enabled }.forEach { schedule(it) }
+        val all = dao.observeAll().first()
+        work.cancelAllWork(forgetTimesExcept = all.mapTo(HashSet()) { it.id })
+        all.filter { it.enabled }.forEach { schedule(it) }
     }
 
     private suspend fun setToken(id: String, token: String?) {
