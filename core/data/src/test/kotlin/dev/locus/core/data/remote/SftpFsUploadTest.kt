@@ -53,7 +53,9 @@ class SftpFsUploadTest {
         }
         override suspend fun stat(path: String) = lstat(path)
         override suspend fun lstat(path: String): SftpResult<SftpAttributes> =
-            files[path]?.let { ok(SftpAttributes(it.size.toLong(), null, null, 0x81a4, null, 1)) } ?: SftpResult.ServerError(SftpStatusCode.NO_SUCH_FILE, "no such file")
+            if (fail == "lstat:$path") SftpResult.ServerError(SftpStatusCode.PERMISSION_DENIED, "Permission denied")
+            else if (fail == "lstat-protocol:$path") SftpResult.ProtocolError("garbled reply")
+            else files[path]?.let { ok(SftpAttributes(it.size.toLong(), null, null, 0x81a4, null, 1)) } ?: SftpResult.ServerError(SftpStatusCode.NO_SUCH_FILE, "no such file")
         override suspend fun fstat(handle: SftpFileHandle): SftpResult<SftpAttributes> = err()
         override suspend fun setstat(path: String, attrs: SftpAttributes): SftpResult<Unit> = if (fail == "setstat") err() else ok(Unit)
         override suspend fun fsetstat(handle: SftpFileHandle, attrs: SftpAttributes): SftpResult<Unit> = ok(Unit)
@@ -159,5 +161,19 @@ class SftpFsUploadTest {
         runBlocking { SftpFs(sftp).upload(path, { "newer".byteInputStream() }, false) }
         assertEquals("newer", String(sftp.files.getValue(path)))
         assertEquals(setOf(path), sftp.files.keys)
+    }
+
+    @Test
+    fun `stat says missing only for no such file, and any other failure throws`() = runBlocking<Unit> {
+        val sftp = FakeSftp()
+        sftp.files["/p/a"] = ByteArray(3)
+        val fs = SftpFs(sftp)
+        assertEquals(3L, fs.stat("/p/a")?.size)
+        assertEquals(null, fs.stat("/p/none"))
+        sftp.fail = "lstat:/p/a"
+        val denied = assertFailsWith<java.io.IOException> { fs.stat("/p/a") }
+        assertTrue(denied.message.orEmpty().contains("Permission denied"), denied.message)
+        sftp.fail = "lstat-protocol:/p/a"
+        assertFailsWith<java.io.IOException> { fs.stat("/p/a") }
     }
 }

@@ -1,14 +1,17 @@
 package dev.locus.core.data.tasks
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /**
  * What the WorkManager side of tasks needs to remember between runs without a database column: the time of
  * day a daily task runs at, when its next run is planned, and when each trigger's extra check is due. A
- * small preferences file; a restored backup finds it empty, and a task then falls back to its plain period.
+ * small preferences file. A backup doesn't carry it, and a restore leaves it as it is: a task of the restored
+ * database that has an entry here keeps its time, and entries of tasks that are gone are dropped once the
+ * schedules are set up again ([retainOnly]).
  */
-internal class TaskTimes(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("task_times", Context.MODE_PRIVATE)
+internal class TaskTimes(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences("task_times", Context.MODE_PRIVATE))
 
     /** Minutes after local midnight that [taskId] runs at each day, or null for a task on a plain period. */
     fun timeOfDay(taskId: String): Int? = prefs.getInt("at:$taskId", -1).takeIf { it >= 0 }
@@ -36,7 +39,24 @@ internal class TaskTimes(context: Context) {
         prefs.edit().apply { if (due == null) remove("check:$taskId") else putLong("check:$taskId", due) }.apply()
     }
 
-    fun clear() {
-        prefs.edit().clear().apply()
+    /**
+     * Forgets the extra checks that were waiting: their work was cancelled, so none is waiting any more, and a
+     * stale due time would keep the next [dev.locus.core.data.tasks.TaskTiming.replacesCheck] from enqueuing one.
+     */
+    fun clearChecks() {
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("check:") }.forEach { edit.remove(it) }
+        edit.apply()
+    }
+
+    /** Drops everything recorded for a task whose id isn't in [taskIds] (a task the restored database doesn't have). */
+    fun retainOnly(taskIds: Set<String>) {
+        val edit = prefs.edit()
+        prefs.all.keys.filter { key -> KEY_PREFIXES.any { key.startsWith(it) } && key.substringAfter(':') !in taskIds }.forEach { edit.remove(it) }
+        edit.apply()
+    }
+
+    private companion object {
+        val KEY_PREFIXES = listOf("at:", "due:", "check:")
     }
 }

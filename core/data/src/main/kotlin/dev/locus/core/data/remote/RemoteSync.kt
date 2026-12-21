@@ -80,6 +80,12 @@ data class SyncReport(
     val refused: List<String> = emptyList(),
     /** Of [refused], files whose folder was replaced with a link while Locus read them (a program in Linux racing it). */
     val swapped: List<String> = emptyList(),
+    /**
+     * Files not uploaded because the machine already has a file at that path that the last agreed state doesn't know
+     * (no state yet, or a file made there since): never overwritten. The sync back then brings the machine's copy to the
+     * phone, and the phone's own goes to the workspace trash.
+     */
+    val keptOnMachine: List<String> = emptyList(),
 )
 
 /**
@@ -263,7 +269,7 @@ class RemoteSync(
         val files = state.files.toMutableMap()
         val refused = mutableListOf<String>()
         val swapped = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val pending = scan.files.mapNotNull { (path, local) ->
+        val changed = scan.files.mapNotNull { (path, local) ->
             val known = files[path]
             if (local(path) == null) {
                 refused += path
@@ -279,6 +285,12 @@ class RemoteSync(
                 Triple(path, local, hash)
             }
         }
+        // A file the state doesn't know is never uploaded over one the machine already has (a state dropped by a
+        // restore, a first link to a folder with files in it). A few new files are looked up one by one; many
+        // (no state yet) take one scan of the machine.
+        val unknown = changed.filter { files[it.first] == null }.map { it.first }
+        val onMachine = onMachine(unknown)
+        val (kept, pending) = changed.partition { files[it.first] == null && it.first in onMachine }
         var skipped = 0
         // Checked again right before it's read: a file swapped for a link since the scan isn't followed.
         val sends = pending.mapNotNull { (path, local, hash) ->
@@ -315,8 +327,33 @@ class RemoteSync(
         }
         return state.copy(files = files) to SyncReport(
             uploaded = uploaded, removedRemote = removed, skippedSecrets = skipped + scan.secrets.size,
-            refused = (refused + swapped).distinct(), swapped = swapped.distinct(),
+            refused = (refused + swapped).distinct(), swapped = swapped.distinct(), keptOnMachine = kept.map { it.first },
         )
+    }
+
+    /**
+     * Which of [paths] the machine already has something at. A few are looked up one by one; more take one scan, and
+     * what the scan leaves out (files over [MAX_FILE], links and other kinds, rule-skipped names) is looked up one by one
+     * too, so both agree. A lookup that fails (anything but "no such file") throws: the sync stops rather than
+     * upload over a file it couldn't see.
+     */
+    private suspend fun onMachine(paths: List<String>): Set<String> {
+        suspend fun exist(some: List<String>): Set<String> {
+            val found = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            SftpTransfer.forEachConcurrent(some, SftpTransfer.PARALLEL_REQUESTS) { path ->
+                if (fs.stat("$remoteRoot/$path") != null) found += path
+            }
+            return found
+        }
+        return when {
+            paths.isEmpty() -> emptySet()
+            paths.size <= STAT_ONE_BY_ONE -> exist(paths)
+            else -> {
+                // No folder on the machine yet (null): nothing is there.
+                val listed = scanRemote().files?.keys
+                if (listed == null) emptySet() else paths.filter { it in listed }.toSet() + exist(paths.filter { it !in listed })
+            }
+        }
     }
 
     /**
@@ -426,6 +463,9 @@ class RemoteSync(
     companion object {
         /** Files synced at once over the one connection, each with its own requests in flight. */
         const val PARALLEL_FILES = 4
+
+        /** Up to this many files new to the state are looked up on the machine one by one; more take one scan. */
+        const val STAT_ONE_BY_ONE = 64
 
         /** Files larger than this aren't synced (as sftp_upload and sftp_download, 100 MB). */
         const val MAX_FILE = 100L * 1024 * 1024
