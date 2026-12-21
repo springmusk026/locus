@@ -6,7 +6,6 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.NoFollowFiles
 import dev.locus.core.model.ProjectPolicy
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.File
 
 @Serializable
@@ -153,17 +152,42 @@ class Workspace(
 
     fun existing(path: String): File = resolve(path).also { if (!it.exists()) throw ToolException("'$path' does not exist.") }
 
-    /** Moves [file] into the trash and returns its entry. */
+    /** How an entry's `entry.json` is written; a seam so tests can simulate a full disk. */
+    internal var metaWriter: (File, String) -> Unit = TrashStore::writeMeta
+
+    /** How [trash] moves a file into its entry; a seam so tests can make the move fail. */
+    internal var mover: (File, File) -> Unit = TrashStore::move
+
+    /**
+     * Moves [file] into the trash and returns its entry. The entry (`entry.json`, written atomically) is
+     * written first and the file moved after, so an interruption never leaves a file that is gone from the
+     * workspace without an entry (#742). If either step fails the entry folder is removed, [file] stays where
+     * it was, and the error is rethrown.
+     */
     fun trash(file: File, reason: TrashEntry.Reason): TrashEntry {
-        val id = "${clock()}-${(0..0xffff).random().toString(16)}"
+        val id = newId()
         val entryDir = File(trashDir, id).apply { mkdirs() }
         val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
-        if (!file.renameTo(File(entryDir, PAYLOAD))) {
-            FileTrees.copy(file, File(entryDir, PAYLOAD), overwrite = true)
-            FileTrees.delete(file)
+        writeEntry(entryDir, entry)
+        try {
+            mover(file, File(entryDir, PAYLOAD))
+        } catch (e: Exception) {
+            FileTrees.delete(entryDir)
+            throw e
         }
-        File(entryDir, META).writeText(json.encodeToString(TrashEntry.serializer(), entry))
         return entry
+    }
+
+    private fun newId() = TrashStore.newId(clock())
+
+    /** Writes [entry] as [entryDir]'s `entry.json`; if that fails the whole entry folder goes and the error is rethrown. */
+    private fun writeEntry(entryDir: File, entry: TrashEntry) {
+        try {
+            metaWriter(entryDir, TrashStore.encode(entry))
+        } catch (e: Exception) {
+            FileTrees.delete(entryDir)
+            throw e
+        }
     }
 
     /**
@@ -173,12 +197,12 @@ class Workspace(
      * get that private file copied into the trash, where Restore puts it back in the workspace.
      */
     fun backup(file: File, reason: TrashEntry.Reason): TrashEntry {
-        val id = "${clock()}-${(0..0xffff).random().toString(16)}"
+        val id = newId()
         val entryDir = File(trashDir, id).apply { mkdirs() }
         val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
         val payload = File(entryDir, PAYLOAD)
         runCatching { copyForBackup(file, payload) }.onFailure { FileTrees.delete(entryDir) }.getOrThrow()
-        File(entryDir, META).writeText(json.encodeToString(TrashEntry.serializer(), entry))
+        writeEntry(entryDir, entry)
         return entry
     }
 
@@ -233,9 +257,15 @@ class Workspace(
     /** [file]'s lines, read as [read] does. */
     fun readLines(file: File): List<String> = read(file) { it.bufferedReader().readLines() }
 
+    /**
+     * The trash, newest first. A folder with a kept `payload` but no readable `entry.json` (an interrupted
+     * delete, or an older version) is still listed, with an entry rebuilt from its id, to be restored to
+     * `recovered/<id>` ([TrashStore.read]). Folders with neither, and leftover `*.tmp` files, are skipped.
+     */
     fun trashEntries(): List<TrashEntry> =
         trashDir.listFiles().orEmpty()
-            .mapNotNull { dir -> runCatching { json.decodeFromString(TrashEntry.serializer(), File(dir, META).readText()) }.getOrNull() }
+            .filter { it.isDirectory }
+            .mapNotNull { TrashStore.read(it) }
             .sortedByDescending { it.trashedAt }
 
     /**
@@ -243,7 +273,7 @@ class Workspace(
      * agent's [originalPath]) in the trash: [fill] writes it to the file it's given.
      */
     fun keep(originalPath: String, folderId: String, reason: TrashEntry.Reason, isDirectory: Boolean, fill: (File) -> Unit): TrashEntry {
-        val id = "${clock()}-${(0..0xffff).random().toString(16)}"
+        val id = newId()
         val entryDir = File(trashDir, id).apply { mkdirs() }
         try {
             fill(File(entryDir, PAYLOAD))
@@ -252,7 +282,7 @@ class Workspace(
             throw e
         }
         val entry = TrashEntry(id, originalPath, reason, clock(), isDirectory, folderId)
-        File(entryDir, META).writeText(json.encodeToString(TrashEntry.serializer(), entry))
+        writeEntry(entryDir, entry)
         return entry
     }
 
@@ -265,10 +295,14 @@ class Workspace(
         return FileItem(this, resolveStored(path))
     }
 
-    /** Puts a trashed item back. If something now occupies its path, that is trashed first. */
-    fun restore(id: String): String {
+    /**
+     * Puts a trashed item back. If something now occupies its path, that is trashed first. An entry rebuilt
+     * from a kept payload ([trashEntries]) goes back to `recovered/<id>`; [allowRecovered] false (undo, which
+     * must put the file back where it was) refuses one instead.
+     */
+    fun restore(id: String, allowRecovered: Boolean = true): String {
         val entryDir = File(trashDir, id)
-        val entry = json.decodeFromString(TrashEntry.serializer(), File(entryDir, META).readText())
+        val entry = restorable(entryDir, allowRecovered)
         if (entry.folderId != null) {
             val c = connected ?: throw ToolException("${entry.originalPath} was in a connected folder, which isn't available here.")
             c.restore(entry, File(entryDir, PAYLOAD))
@@ -282,6 +316,14 @@ class Workspace(
         if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
         FileTrees.delete(entryDir)
         return entry.originalPath
+    }
+
+    private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {
+        val entry = TrashStore.read(entryDir) ?: throw ToolException("Trash entry ${entryDir.name} isn't there any more.")
+        if (!allowRecovered && TrashStore.isRecovered(entryDir)) {
+            throw ToolException("The earlier version's details were lost, so it can't go back in place. It's in the Trash as recovered/${entryDir.name}.")
+        }
+        return entry
     }
 
     /**
@@ -322,9 +364,7 @@ class Workspace(
         trashDir.listFiles().orEmpty().count { entry -> FileTrees.delete(entry) }
 
     private companion object {
-        const val PAYLOAD = "payload"
-        const val META = "entry.json"
+        const val PAYLOAD = TrashStore.PAYLOAD
         val SAFE_ID = Regex("[0-9a-f-]{1,40}")
-        val json = Json { ignoreUnknownKeys = true }
     }
 }
