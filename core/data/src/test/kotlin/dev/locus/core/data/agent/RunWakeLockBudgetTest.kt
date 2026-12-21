@@ -137,8 +137,13 @@ class RunWakeLockBudgetTest {
 
     private class MemoryStore : WakeLockLedgerStore {
         var text = ""
+        var pending = ""
         override fun read() = text
-        override fun write(value: String) { text = value }
+        override fun readPending() = pending
+        override fun write(value: String, pending: String) {
+            text = value
+            this.pending = pending
+        }
     }
 
     @Test

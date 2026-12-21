@@ -115,9 +115,9 @@ class AgentService : LifecycleService() {
                     if (!destroyed) refreshNotifications(appVisible())
                 },
             ).holdWhile(
-                combine(runner.states, external.active, runner.helpersActive) { states, active, _ -> runNeedsCpu(runner.activeCount, active.size, states.values) },
+                combine(runner.states, external.active, runner.helpersActive) { states, active, _ -> runNeedsCpu(runner.activeCount, active.size, states.values, runner.scheduledHelpersActive) },
                 // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
-                stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values) },
+                stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values, runner.scheduledHelpersActive) },
             )
         }
     }

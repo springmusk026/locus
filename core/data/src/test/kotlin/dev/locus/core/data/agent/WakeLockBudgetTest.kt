@@ -8,8 +8,13 @@ import kotlin.test.assertTrue
 class WakeLockBudgetTest {
     private class MemoryStore : WakeLockLedgerStore {
         var text = ""
+        var pending = ""
         override fun read() = text
-        override fun write(value: String) { text = value }
+        override fun readPending() = pending
+        override fun write(value: String, pending: String) {
+            text = value
+            this.pending = pending
+        }
     }
 
     private val hour = 60 * 60 * 1000L
@@ -21,7 +26,8 @@ class WakeLockBudgetTest {
     @Test
     fun `adds up what was recorded and reports what is left`() {
         val budget = budget()
-        budget.record(10 * minute, now)
+        // One after the other (two stretches that both end now would overlap, and count once: #748).
+        budget.record(10 * minute, now - 20 * minute)
         budget.record(20 * minute, now)
         assertEquals(30 * minute, budget.usedMs(now))
         assertEquals(WakeLockBudget.DAILY_BUDGET_MS - 30 * minute, budget.remainingMs(now))
@@ -33,12 +39,16 @@ class WakeLockBudgetTest {
         var reads = 0
         val counting = object : WakeLockLedgerStore {
             override fun read(): String { reads++; return "${now - minute}:${30 * minute}" }
-            override fun write(value: String) = Unit
+            override fun readPending() = ""
+            override fun write(value: String, pending: String) = Unit
         }
         val budget = WakeLockBudget(counting) { now }
         assertEquals(0, reads, "the constructor runs on the main thread")
-        assertEquals(30 * minute, budget.used.value)
+        // Reading the total doesn't load it either (#748): it is 0 until the first use loads the ledger.
+        assertEquals(0, budget.used.value)
+        assertEquals(0, reads, "reading used touches no storage")
         assertEquals(WakeLockBudget.DAILY_BUDGET_MS - 30 * minute, budget.remainingMs(now))
+        assertEquals(30 * minute, budget.used.value)
         assertEquals(1, reads, "read once")
     }
 
@@ -87,8 +97,12 @@ class WakeLockBudgetTest {
         budget.record(10 * minute, now)
         now += 25 * hour
         budget.record(5 * minute, now)
-        assertEquals("${now}:${5 * minute}", store.text, "only the new entry is kept")
+        // Without the boot count its age is only the wall clock's word, which may be wrong (#746): kept, not counted.
+        assertEquals("${now - 25 * hour}:${10 * minute};${now}:${5 * minute}", store.text)
         assertEquals(5 * minute, budget.usedMs(now))
+        now += 8 * 24 * hour
+        budget.record(5 * minute, now)
+        assertEquals("${now}:${5 * minute}", store.text, "only the new entry is kept once the others are a week old")
     }
 
     @Test
@@ -149,7 +163,9 @@ class WakeLockBudgetTest {
         // A new process reads it the same way; the stored ledger is only rewritten by the next record.
         assertEquals(WakeLockBudget.DAILY_BUDGET_MS, budget().remainingMs())
         budget.record(minute)
-        assertEquals("${now}:${minute}", store.text)
+        // The stretches ahead are kept (#746): they could be the real ones, with today's clock the wrong one.
+        assertEquals("${now + 2 * 24 * hour}:${90 * minute};${now}:${minute}", store.text)
+        assertEquals(minute, budget.used.value)
     }
 
     @Test
@@ -181,7 +197,7 @@ class WakeLockBudgetTest {
         assertEquals(WakeLockBudget.DAILY_BUDGET_MS, budget.remainingMs())
         assertEquals(ahead, store.text, "loading and reading don't rewrite it")
         budget.record(minute)
-        assertEquals("${now}:${minute}", store.text)
+        assertEquals("$ahead;${now}:${minute}", store.text, "kept for a clock that is behind now (#746)")
     }
 
     @Test
@@ -193,10 +209,12 @@ class WakeLockBudgetTest {
         // The last 5 minutes of the stretch are in the future now: they don't count, and nothing stored changes.
         assertEquals(WakeLockBudget.DAILY_BUDGET_MS - 25 * minute, budget.remainingMs())
         assertEquals(saved, store.text)
-        // Ten real minutes later a 10-minute stretch ends: it joins the first, and all 40 minutes held count.
+        // Ten real minutes later a 10-minute stretch ends: it joins the first. On the wall clock its first 5 minutes
+        // overlap the first stretch, and without the boot count nothing says otherwise, so they count once (#748);
+        // with it, all 40 count (WakeLockClockTest).
         now += 10 * minute
         budget.record(10 * minute)
-        assertEquals(40 * minute, budget.usedMs(now))
+        assertEquals(35 * minute, budget.usedMs(now))
         assertEquals(1, store.text.split(';').size)
     }
 
@@ -205,21 +223,68 @@ class WakeLockBudgetTest {
         val budget = budget()
         budget.record(30 * minute)
         now -= 5 * minute
-        // The cut stretch (25 minutes, ending now) and the new minute join.
+        // The stretch is kept whole (#746), and the new minute lies inside it on the wall clock, so it adds nothing (#748).
         budget.record(minute)
-        assertEquals("${now}:${26 * minute}", store.text)
-        assertEquals(26 * minute, budget.used.value)
+        assertEquals("${now + 5 * minute}:${30 * minute}", store.text)
+        assertEquals(25 * minute, budget.used.value)
     }
 
     @Test
-    fun `a new record after the clock went back drops the stretches that lie in the future`() {
+    fun `a new record after the clock went back keeps the stretches that lie in the future (#746)`() {
         val budget = budget()
         now += 2 * 24 * hour
         budget.record(80 * minute)
         now -= 2 * 24 * hour
         budget.record(10 * minute)
-        assertEquals("${now}:${10 * minute}", store.text)
+        assertEquals("${now + 2 * 24 * hour}:${80 * minute};${now}:${10 * minute}", store.text)
         assertEquals(10 * minute, budget.used.value)
+        // The clock was the wrong one: put right, the 80 minutes count again.
+        now += 2 * 24 * hour
+        assertEquals(80 * minute, budget.usedMs(now))
+    }
+
+    @Test
+    fun `reading used touches no storage, and refresh fills it (#748)`() {
+        var reads = 0
+        val counting = object : WakeLockLedgerStore {
+            override fun read(): String { reads++; return "${now - minute}:${30 * minute}" }
+            override fun readPending() = ""
+            override fun write(value: String, pending: String) = Unit
+        }
+        val budget = WakeLockBudget(counting) { now }
+        repeat(3) { assertEquals(0, budget.used.value) }
+        assertEquals(0, reads)
+        budget.refresh()
+        assertEquals(1, reads)
+        assertEquals(30 * minute, budget.used.value)
+    }
+
+    @Test
+    fun `an overlapping stretch counts only the part outside the last one (#748)`() {
+        val budget = budget()
+        val start = now
+        budget.record(4 * minute, start)
+        // A job that ran from 9 minutes before to 1 minute after the run lock's arm ended: 4 of its 10 minutes overlap.
+        now = start + minute
+        budget.record(10 * minute)
+        assertEquals(10 * minute, budget.usedMs(now))
+        // A 5-second trigger check inside the stretch adds nothing.
+        budget.record(5_000, start)
+        assertEquals(10 * minute, budget.usedMs(now))
+        assertEquals(1, store.text.split(';').size)
+    }
+
+    @Test
+    fun `adjacent re-arms still add up exactly`() {
+        val budget = budget()
+        val start = now
+        repeat(3) { now = start + it * 4 * minute; budget.record(4 * minute) }
+        assertEquals(12 * minute, budget.usedMs(now))
+        // One that starts 30 s after the last end adds all of it, without the gap.
+        now += 30_000 + minute
+        budget.record(minute)
+        assertEquals(13 * minute, budget.usedMs(now))
+        assertEquals(1, store.text.split(';').size)
     }
 
     @Test
