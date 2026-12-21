@@ -265,6 +265,10 @@ class AgentRunner @Inject constructor(
     /** What scheduled and triggered runs propose instead of doing (docs/design/needs-you.md). */
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
 ) {
+    /** The wall clock a parked approval's expiry is checked against; tests move it to stand for a sleeping phone. */
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
+    internal var wallClock: () -> Long = System::currentTimeMillis
+
     /** The task each running scheduled run belongs to, by chat: its proposals are recorded under it. */
     private val proposers = ConcurrentHashMap<String, dev.locus.core.data.needsyou.ProposalOrigin>()
 
@@ -1636,7 +1640,7 @@ class AgentRunner @Inject constructor(
 
         private suspend fun hold() {
             // The timer stops while the phone sleeps, so the answer is checked against the wall clock too.
-            val wait = (expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
+            val wait = (expiresAt - wallClock()).coerceAtLeast(0)
             val reply = withTimeoutOrNull(wait) {
                 kotlinx.coroutines.selects.select<dev.locus.core.agent.ApprovalReply?> {
                     answer.onAwait { it }
@@ -1644,7 +1648,7 @@ class AgentRunner @Inject constructor(
                 }
             }
             when {
-                reply != null && System.currentTimeMillis() < expiresAt -> resumeParked(this, reply)
+                reply != null && wallClock() < expiresAt -> resumeParked(this, reply)
                 reply == null && dismissed.isCompleted -> {
                     closeParked(conversationId, step, dev.locus.core.agent.ParkedApprovals.DISMISSED)
                     // The user is here: what they sent meanwhile goes now. After an expiry it waits for them instead.

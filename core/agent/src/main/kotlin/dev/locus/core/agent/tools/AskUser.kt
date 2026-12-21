@@ -5,6 +5,7 @@ import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
+import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.str
 import dev.locus.core.model.AgentControlTools
@@ -54,8 +55,11 @@ data class UserQuestion(
     val key: String get() = dev.locus.core.agent.ApprovalKeys.of(askingChatId ?: chatId, callId)
 }
 
-/** What the user answered: options they picked and/or their own words. */
-data class QuestionAnswer(val chosen: List<String> = emptyList(), val text: String? = null) {
+/**
+ * What the user answered: options they picked and/or their own words. [shared] when [text] is another app's (a draft
+ * it shared into Locus, sent as the answer, #751): the result then marks it as outside text, so the run is tainted.
+ */
+data class QuestionAnswer(val chosen: List<String> = emptyList(), val text: String? = null, val shared: Boolean = false) {
     val isEmpty: Boolean get() = chosen.isEmpty() && text.isNullOrBlank()
 }
 
@@ -106,7 +110,7 @@ class QuestionDesk(
         val chosen = answer.chosen.filter { it in question.options }.distinct()
             .let { if (question.multi) question.options.filter { o -> o in it } else it.take(1) }
         val text = answer.text?.trim()?.take(AskUser.MAX_ANSWER_CHARS)?.takeIf { it.isNotEmpty() }
-        val clean = QuestionAnswer(chosen, text)
+        val clean = QuestionAnswer(chosen, text, shared = answer.shared && text != null)
         if (clean.isEmpty) return false
         waiting.remove(found)
         return deferred.complete(clean)
@@ -223,8 +227,11 @@ class AskUser(private val asker: UserAsker) : Tool {
         /** The tool result for [answer]; one line per part so [shownAnswer] can read it back. */
         fun formatAnswer(answer: QuestionAnswer): String = buildList {
             if (answer.chosen.isNotEmpty()) add(CHOSE + answer.chosen.joinToString { "“$it”" })
-            answer.text?.takeIf { it.isNotBlank() }?.let { add(WROTE + it) }
+            answer.text?.takeIf { it.isNotBlank() }?.let { add(WROTE + if (answer.shared) "\n" + UntrustedContent.wrap(it, SHARED_NOTE) else it) }
         }.joinToString("\n")
+
+        /** Where a [QuestionAnswer.shared] answer's words came from. */
+        private val SHARED_NOTE = UntrustedContent.note("another app's text, which the user shared into Locus and sent as this answer, maybe after editing it")
 
         /** What the steps card shows after "Answered:", from a successful result; null when it wasn't answered. */
         fun shownAnswer(resultContent: String): String? {
@@ -232,7 +239,8 @@ class AskUser(private val asker: UserAsker) : Tool {
             val first = resultContent.substringBefore('\n')
             val chose = first.takeIf { it.startsWith(CHOSE) }?.removePrefix(CHOSE)
             val rest = if (chose != null) resultContent.substringAfter('\n', "") else resultContent
-            val wrote = rest.takeIf { it.startsWith(WROTE) }?.removePrefix(WROTE)?.takeIf { it.isNotBlank() }
+            // A shared answer's words without the marks around them.
+            val wrote = rest.takeIf { it.startsWith(WROTE) }?.removePrefix(WROTE)?.let { UntrustedContent.forDisplay(it).trim() }?.takeIf { it.isNotBlank() }
             return listOfNotNull(chose, wrote).joinToString(" · ").takeIf { it.isNotEmpty() }
         }
     }

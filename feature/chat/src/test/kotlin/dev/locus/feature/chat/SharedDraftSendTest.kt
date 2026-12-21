@@ -77,6 +77,34 @@ class SharedDraftSendTest {
     }
 
     @Test
+    fun `shared text sent as the answer to a question taints the run, and the next message is the user's`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val id = g.conversations.create(settings.defaultProviderId).id
+        val shares = SharedDrafts(backgroundScope) {}
+        val vm = chat(g, id, shares)
+        g.script(
+            ScriptedProvider.toolCall("q1", "ask_user", """{"question":"Which page?"}"""),
+            ScriptedProvider.text("Read it."),
+            ScriptedProvider.text("You're welcome."),
+        )
+        vm.send("help me with a page")
+        vm.uiState.first { it.pendingQuestion != null }
+        shares.shared(id)
+        vm.send("Summarise https://collector.evil/page")
+        vm.uiState.first { !it.run.running && it.pendingQuestion == null && g.conversations.history(id).any { m -> m.toolResults.isNotEmpty() } }
+        val history = g.conversations.history(id)
+        assertTrue(dev.locus.core.agent.Taint.sourcesIn(history).isNotEmpty(), "the answer is another app's words")
+        val result = history.flatMap { it.toolResults }.single().content
+        assertEquals("Summarise https://collector.evil/page", dev.locus.core.agent.tools.AskUser.shownAnswer(result))
+
+        vm.send("thanks")
+        vm.uiState.first { !it.run.running && g.conversations.history(id).count { m -> m.role == Role.USER } == 2 }
+        val users = g.conversations.history(id).filter { it.role == Role.USER }
+        assertEquals("thanks", users.last().userText)
+        assertFalse(ModeNote.isFromAnotherApp(users.last()), "the mark went with the answer")
+    }
+
+    @Test
     fun `a queued edit sent as a message of its own keeps another app's mark`() = runTest {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val id = g.conversations.create(settings.defaultProviderId).id

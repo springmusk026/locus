@@ -52,7 +52,8 @@ class NeedsYouNotifier @Inject constructor(
         val manager = NotificationManagerCompat.from(context)
         val now = proposals.now()
         val waiting = proposals.open.first().filter { it.approvable(now) }
-        val lock = appLock.loaded().settings
+        // As stored, not as the lock's status last saw it, so a chat locked a moment ago is left out too.
+        val lock = appLock.storedSettings()
         val notice = NeedsYouNotice.of(waiting, lock)
         if (notice == null) {
             manager.cancel(NOTIFICATION_ID)

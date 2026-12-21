@@ -96,7 +96,7 @@ class ShareViewModel @Inject constructor(
         Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
             ?.takeIf { it.isNotEmpty() }
             // Any app can start that activity with any text: the draft is another app's words, as a share's is (#709).
-            ?.let { selected -> once(key) { record -> record.opened ?: opened(key, createChat(), selected).also { markShared(it, emptyList()) } } }
+            ?.let { selected -> once(key) { record -> record.opened ?: createChat().let { id -> markShared(id, emptyList()); opened(key, id, selected) } } }
         Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> share(intent, key)
         else -> null
     }
@@ -108,32 +108,41 @@ class ShareViewModel @Inject constructor(
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).joinToString("\n").trim()
         val uris = WaitingShareFiles.streams(intent)
         return once(key) { record ->
-            // A replay of a share that already opened its chat: as recorded, and not marked again, since its draft
-            // may have been sent since and its files be the message's (#709).
+            // A replay of a share that already opened its chat: as recorded, and its files not tracked again, since
+            // its draft may have been sent since and its files be the message's (#709). Its mark: see [once].
             record.opened ?: run {
                 val files = importAll(key, uris, record.imported)
                 draft(context, text, files).takeIf { it.isNotBlank() }?.let { draft ->
                     // Into that chat when it still exists (the draft waits for Send there too), else a new one.
                     val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
-                    opened(key, target ?: createChat(), draft).also { markShared(it, files) }
+                    // Marked before the record is written, so a record never names a chat this process didn't mark.
+                    (target ?: createChat()).let { id -> markShared(id, files); opened(key, id, draft) }
                 }
             }
         }
     }
 
-    /** Another app wrote [opened]'s draft, and [files] are gone if it's dropped ([dev.locus.core.data.repository.SharedDrafts], #709). */
-    private fun markShared(opened: IntentResults.Opened, files: List<String>) {
-        sharedDrafts?.shared(opened.chatId, files)
+    /** Another app wrote [chatId]'s draft, and [files] are gone if it's dropped ([dev.locus.core.data.repository.SharedDrafts], #709). */
+    private fun markShared(chatId: String, files: List<String>) {
+        sharedDrafts?.shared(chatId, files)
     }
 
     /**
      * [work]'s result, given what [key]'s intent did before; the work already running for [key] when there is one.
      * A failure opens nothing: the intent is then dropped, so it can't fail again at every start.
+     *
+     * A recorded chat that another app's words opened is marked again, without its files, when this process hasn't
+     * marked it yet, that is when Locus was stopped after it opened (#745): the mark is kept in memory only. That may
+     * mark a message the user wrote after sending the shared one, which only taints a run that didn't need it;
+     * leaving the files out means a copy a sent message names is never deleted. Within one process a replay keeps
+     * the mark as it is, so a draft already sent isn't marked twice.
      */
     private suspend fun once(key: String?, work: suspend (IntentResults.Record) -> IntentResults.Opened?): IntentResults.Opened? {
         val job = key?.let(inFlight::get) ?: viewModelScope.async {
             try {
-                work(key?.let(results::read) ?: IntentResults.Record())
+                val record = key?.let { results.read(it) } ?: IntentResults.Record()
+                record.opened?.takeIf { it.shared && key != null && results.firstHere(key) }?.let { sharedDrafts?.shared(it.chatId) }
+                work(record)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -170,7 +179,7 @@ class ShareViewModel @Inject constructor(
     private suspend fun createChat(): String = conversations.create(settings.current().defaultProviderId).id
 
     /** [chatId] with [draft], recorded for [key]'s intent so a replay opens it rather than another. */
-    private fun opened(key: String?, chatId: String, draft: String?): IntentResults.Opened {
+    private suspend fun opened(key: String?, chatId: String, draft: String?): IntentResults.Opened {
         key?.let { results.opened(it, chatId, draft) }
         return IntentResults.Opened(chatId, draft)
     }

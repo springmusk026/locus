@@ -194,7 +194,7 @@ internal class ProposalApprover(
      * asking for nothing the card didn't show. Nothing can be remembered (no ApprovalMemory). [refusal] says why
      * it refused.
      */
-    private class ProposedCallGate(private val p: Proposal) : ApprovalGate {
+    internal class ProposedCallGate(private val p: Proposal) : ApprovalGate {
         var refusal: String? = null
             private set
 

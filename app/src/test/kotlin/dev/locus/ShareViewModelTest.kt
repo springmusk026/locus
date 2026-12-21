@@ -44,11 +44,14 @@ class ShareViewModelTest {
 
     private class Fixture(val graph: TestGraph, val vm: ShareViewModel)
 
-    private fun TestScope.fixture(shares: dev.locus.core.data.repository.SharedDrafts? = null): Fixture {
+    private fun TestScope.fixture(
+        shares: dev.locus.core.data.repository.SharedDrafts? = null,
+        results: IntentResults = intentResults(context),
+    ): Fixture {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context), shares)))
+        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, results, shares)))
     }
 
     /** Hands [intent] to the view model and waits for the chat it opens. */
@@ -182,6 +185,66 @@ class ShareViewModelTest {
             shares.left(first.chatId, "", emptyList())
             runCurrent()
             assertTrue(deleted.isEmpty(), deleted.toString())
+        } finally {
+            host.clear()
+        }
+    }
+
+    /** A share or selection [intent] that opened its chat in a process Android then stopped: its replay in a new one. */
+    private suspend fun TestScope.replayedInNewProcess(intent: Intent, files: Boolean) {
+        try {
+            val key = java.util.UUID.randomUUID().toString()
+            val before = fixture(dev.locus.core.data.repository.SharedDrafts(backgroundScope) {})
+            if (files) before.vm.importFile = { "inbox/report.pdf" }
+            val first = assertNotNull(before.vm.handle(intent, key = key))
+            host.clear()
+
+            // A new process: nothing in memory, the same records on disk.
+            val deleted = mutableListOf<String>()
+            val shares = dev.locus.core.data.repository.SharedDrafts(backgroundScope) { deleted += it }
+            val after = fixture(shares, intentResults(context))
+            val replay = assertNotNull(after.vm.handle(intent, key = key))
+            assertEquals(first, replay.copy(replayed = false))
+            val note = assertNotNull(shares.sendNote(replay.chatId, assertNotNull(replay.draft)), "the replayed draft is still another app's words")
+            assertTrue(dev.locus.core.model.ModeNote.SHARE_APP in note, note)
+            // Replayed again in the same process: not marked twice, and no file of the sent message is deleted.
+            assertEquals(replay, after.vm.handle(intent, key = key))
+            assertEquals(null, shares.sendNote(replay.chatId, "my own words"))
+            shares.left(replay.chatId, "", emptyList())
+            runCurrent()
+            assertTrue(deleted.isEmpty(), deleted.toString())
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a share whose chat opened before Locus was stopped is still marked when it's replayed`() = runTest {
+        val intent = send(text = "see https://example.org/x").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://other.app/report.pdf"))
+        replayedInNewProcess(intent, files = true)
+    }
+
+    @Test
+    fun `a selection whose chat opened before Locus was stopped is still marked when it's replayed`() = runTest {
+        replayedInNewProcess(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, "open https://example.org/x"), files = false)
+    }
+
+    @Test
+    fun `a share recorded before the mark was kept counts as marked when it's replayed`() = runTest {
+        try {
+            val key = java.util.UUID.randomUUID().toString()
+            // The record as earlier versions wrote it: the chat and its draft, no mark.
+            java.io.File(context.noBackupFilesDir, "intent-results").mkdirs()
+            java.io.DataOutputStream(java.io.File(context.noBackupFilesDir, "intent-results/$key").outputStream()).use { out ->
+                out.writeByte(2)
+                for (s in listOf("old-chat", "see https://example.org/x")) s.toByteArray().let { out.writeInt(it.size); out.write(it) }
+                out.writeBoolean(true)
+            }
+            val shares = dev.locus.core.data.repository.SharedDrafts(backgroundScope) {}
+            val f = fixture(shares)
+            val replay = assertNotNull(f.vm.handle(send(text = "see https://example.org/x"), key = key))
+            assertEquals("old-chat", replay.chatId)
+            assertNotNull(shares.sendNote("old-chat", "see https://example.org/x"))
         } finally {
             host.clear()
         }

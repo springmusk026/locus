@@ -117,7 +117,8 @@ class TaskWorker @AssistedInject constructor(
         val runNow = TAG_RUN_NOW in tags
         if (!runNow && conditions.state.value.hot && settings.current().power.deferWhenHot) return Result.retry()
         // Read once, before the run: the result's notification hides a locked chat's text (docs/design/app-lock.md).
-        val lock = appLock.loaded().settings
+        // As stored, not as the lock's status last saw it, so a chat locked a moment ago is hidden too.
+        val lock = appLock.storedSettings()
         val startedAt = System.currentTimeMillis()
         // The run's notifications wait until it ends: a run that proposed something is announced by Needs you's one
         // summary instead (its result is listed there too), so it doesn't post two (docs/design/needs-you.md).
