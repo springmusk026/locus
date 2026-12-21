@@ -89,6 +89,8 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
             waitFor?.join()
             if (setupFailed) {
                 setupFailed = false
+                // safely() cleared the banner when this started; the setup's failure must still show.
+                saveFailed.value = true
                 return@safely
             }
             folderRefused.value = !autoBackups.pickedFolder(uri?.toString())

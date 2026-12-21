@@ -25,11 +25,13 @@ class TriggerWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
+        // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
+        val pending = runCatching { wakeBudget.begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
         val startedAt = SystemClock.elapsedRealtime()
         try {
             sources.checker.check(taskId)
         } finally {
-            runCatching { wakeBudget.record(SystemClock.elapsedRealtime() - startedAt, System.currentTimeMillis()) }
+            runCatching { wakeBudget.end(pending, SystemClock.elapsedRealtime() - startedAt) }
         }
         // A failed check is recorded on the task and tried again at the next period; no backoff retries.
         return Result.success()

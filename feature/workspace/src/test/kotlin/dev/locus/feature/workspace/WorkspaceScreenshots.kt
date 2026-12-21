@@ -295,6 +295,45 @@ class WorkspaceScreenshots : ScreenshotTest() {
         snap("workspace-preview-image", content = screen(vm, linuxCard(g)))
     }
 
+    /** A viewer on its own, on the page colour, as the workspace puts it under its top bar. */
+    private fun viewer(wait: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit): @androidx.compose.runtime.Composable () -> Unit = {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            if (wait) Stalled(content) else Settled(content)
+        }
+    }
+
+    @Test
+    fun previewImageLoading() = snap("workspace-preview-image-loading", content = viewer(wait = true) {
+        dev.locus.feature.workspace.preview.ImageViewer(File("raised-beds.png"))
+    })
+
+    @Test
+    fun previewImageFailed() {
+        val broken = File.createTempFile("raised-beds", ".png").apply { writeText("not an image"); deleteOnExit() }
+        snap("workspace-preview-image-failed", content = viewer { dev.locus.feature.workspace.preview.ImageViewer(broken) })
+    }
+
+    @Test
+    fun previewCodeLoading() = snap("workspace-preview-code-loading", content = viewer(wait = true) {
+        dev.locus.feature.workspace.preview.CodeViewer("print('hello')", null)
+    })
+
+    @Test
+    fun previewTableLoading() = snap("workspace-preview-table-loading", content = viewer(wait = true) {
+        dev.locus.feature.workspace.preview.TableViewer("a,b\n1,2", ',')
+    })
+
+    @Test
+    fun previewPdfLoading() = snap("workspace-preview-pdf-loading", content = viewer(wait = true) {
+        dev.locus.feature.workspace.preview.PdfViewer(File("report.pdf"), password = null, onPassword = {})
+    })
+
+    @Test
+    fun previewPdfFailed() = snap("workspace-preview-pdf-failed", content = viewer {
+        // A file that isn't there: opening it fails the same on every machine.
+        dev.locus.feature.workspace.preview.PdfViewer(File("gone.pdf"), password = null, onPassword = {})
+    })
+
     @Test
     fun previewBinary() = snap("workspace-preview-file-info") {
         val file = File("site-backup.tar.gz")

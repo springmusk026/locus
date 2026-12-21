@@ -296,7 +296,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
                     },
                 ) { Text(stringResource(R.string.library_action_approve)) }
             } else {
-                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
+                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.onCriticalContainer) }
             }
         }
     }

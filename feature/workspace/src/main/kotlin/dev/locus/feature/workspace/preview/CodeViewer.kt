@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
@@ -104,7 +105,11 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
     val markLine = LocalCodeLine.current
     val work = LocalPreviewDispatchers.current
     val model by produceState<CodeModel?>(null, text) { value = withContext(work.compute) { prepare(text) } }
-    val m = model ?: return
+    val m = model
+    if (m == null) {
+        LoadingState(modifier)
+        return
+    }
     val isDark = Locus.isDark
     val highlighted by produceState<AnnotatedString?>(null, m, syntax, isDark) {
         value = if (syntax == null || m.text.length > MAX_HIGHLIGHT_CHARS) null

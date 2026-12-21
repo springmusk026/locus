@@ -349,13 +349,40 @@ class OutboundTextTest {
     @Test
     fun `long adversarial text is handled quickly`() {
         val n = 100_000
-        for (row in listOf("[" + ":".repeat(2 * n), "a.".repeat(n), "&#".repeat(n), "\\.".repeat(n), "https://".repeat(n / 4), "[" + "0:".repeat(n), "a.bc ".repeat(n / 2), "https://a.bc/x ".repeat(n / 4))) {
-            val started = System.nanoTime()
-            OutboundText.neutralise(row, trusted)
-            OutboundText.intactHosts(row)
-            val ms = (System.nanoTime() - started) / 1_000_000
-            assertTrue(ms < 2_000, "${row.take(10)}… (${row.length} chars) took $ms ms")
+        val rows = listOf("[" + ":".repeat(2 * n), "a.".repeat(n), "&#".repeat(n), "\\.".repeat(n), "https://".repeat(n / 4), "[" + "0:".repeat(n), "a.bc ".repeat(n / 2), "https://a.bc/x ".repeat(n / 4))
+        fun handle(text: String) {
+            OutboundText.neutralise(text, trusted)
+            OutboundText.intactHosts(text)
         }
+        // Warmed up on a slice of every row, so the JIT has compiled the code before anything is timed.
+        for (row in rows) handle(row.take(n / 10))
+        // Shared CI runners are several times slower than a laptop: each row is held to a multiple of plain prose of the
+        // same length on the same machine, never less than LIMIT_MS. A quadratic rescan takes 50x the floor and more.
+        val floors = rows.map { it.length }.distinct().associateWith { length ->
+            val prose = buildString(length) { while (this.length < length) append("The quick brown fox jumps over the lazy dog. ") }.take(length)
+            // The best of a few runs, so one GC pause doesn't set the floor.
+            (1..RUNS).minOf { millis { handle(prose) } }.coerceAtLeast(1)
+        }
+        val report = StringBuilder()
+        val slow = mutableListOf<String>()
+        for (row in rows) {
+            val floor = floors.getValue(row.length)
+            val limit = maxOf(LIMIT_MS, floor * FLOOR_FACTOR)
+            // An input over the limit gets more tries: one busy moment doesn't fail it, a quadratic input is slow on every try.
+            val ms = bestOf(limit) { handle(row) }
+            val name = "${row.take(10)}… (${row.length} chars)"
+            report.append("$name: $ms ms, limit $limit ms (plain prose $floor ms)\n")
+            if (ms >= limit) slow += name
+        }
+        // Every time is reported before any is checked, so a slow run shows them all.
+        println("OutboundText timings:\n$report")
+        assertTrue(slow.isEmpty(), "too slow: $slow\n$report")
+    }
+
+    private inline fun millis(block: () -> Unit): Long {
+        val started = System.nanoTime()
+        block()
+        return (System.nanoTime() - started) / 1_000_000
     }
 
     @Test
@@ -412,5 +439,18 @@ class OutboundTextTest {
             assertEquals(click, guard.click(click), click)
         }
         assertFalse(OutboundGuard(emptySet()).click("https://trusted.com/") != null)
+    }
+
+    /** The fastest of up to [RUNS] runs of [block], stopping at the first under [limit]. */
+    private inline fun bestOf(limit: Long, block: () -> Unit): Long {
+        var best = Long.MAX_VALUE
+        repeat(RUNS) { if (best >= limit) best = minOf(best, millis(block)) }
+        return best
+    }
+
+    private companion object {
+        const val RUNS = 3
+        const val LIMIT_MS = 2_000L
+        const val FLOOR_FACTOR = 10L
     }
 }

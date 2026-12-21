@@ -16,6 +16,7 @@ import dev.locus.core.data.backup.BackupManifest
 import dev.locus.core.data.backup.BackupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,8 +115,34 @@ class BackupPasswordFields {
     }
 }
 
+/** What [BackupViewModel] asks of [BackupManager]; a seam so the screen's logic runs in JVM tests. */
+internal interface BackupActions {
+    val runActiveFlow: Flow<Boolean>
+    suspend fun estimate(): BackupEstimate
+    suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest
+    suspend fun inspect(uri: Uri)
+    suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest
+    suspend fun restoreAndRestart()
+    fun discardVerified()
+}
+
+private class ManagerActions(private val manager: BackupManager) : BackupActions {
+    override val runActiveFlow: Flow<Boolean> get() = manager.runActiveFlow
+    override suspend fun estimate() = manager.estimate()
+    override suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit) =
+        manager.backup(target, password, options, onProgress)
+    override suspend fun inspect(uri: Uri) {
+        manager.inspect(uri)
+    }
+    override suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit) = manager.verify(uri, password, onProgress)
+    override suspend fun restoreAndRestart() = manager.restoreAndRestart()
+    override fun discardVerified() = manager.discardVerified()
+}
+
 @HiltViewModel
-class BackupViewModel @Inject constructor(private val manager: BackupManager) : ViewModel() {
+class BackupViewModel internal constructor(private val manager: BackupActions) : ViewModel() {
+    @Inject constructor(manager: BackupManager) : this(ManagerActions(manager))
+
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
