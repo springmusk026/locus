@@ -162,11 +162,14 @@ class RunWakeLock(
  *
  * A scheduled task's run ([RunState.scheduled]) never counts (#748): it runs inside its WorkManager job, which holds
  * its own wake lock, and its time goes in the budget from its worker. Its own job isn't in [activeCount] (a quiet
- * slot), but its helpers are, so they are taken off before "work that shows in no chat" is decided.
+ * slot), but its helpers are, so [scheduledHelpers] (theirs, counted as [activeCount] counts them:
+ * [AgentRunner.scheduledHelpersActive]) are taken off before "work that shows in no chat" is decided. Not
+ * [RunState.helpers], which is updated later, from the helpers' states, and would leave a helper that is starting or
+ * ending in [activeCount] alone for a moment.
  */
-internal fun runNeedsCpu(activeCount: Int, externalActive: Int, states: Collection<RunState>): Boolean {
-    val (scheduled, own) = states.partition { it.scheduled }
-    val ownActive = activeCount - scheduled.sumOf { it.helpers }
+internal fun runNeedsCpu(activeCount: Int, externalActive: Int, states: Collection<RunState>, scheduledHelpers: Int = 0): Boolean {
+    val own = states.filterNot { it.scheduled }
+    val ownActive = activeCount - scheduledHelpers
     return when {
         externalActive > 0 -> true
         ownActive <= 0 -> false

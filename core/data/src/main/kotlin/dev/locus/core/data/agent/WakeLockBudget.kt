@@ -166,7 +166,7 @@ class WakeLockBudget(
             val entry = if (note.sameBoot(at.boot)) at.entry(ms, end) else LedgerEntry(end, ms)
             entry.takeIf { ms > 0 }
         }.sortedBy { it.endAt }
-        return recovered.fold(keptAt(stored, at)) { list, entry -> mergedWith(list, entry, at) }.takeLast(MAX_ENTRIES)
+        return recovered.fold(keptAt(stored, at)) { list, entry -> placedIn(list, entry, at) }.takeLast(MAX_ENTRIES)
     }
 
     /**
@@ -272,8 +272,11 @@ class WakeLockBudget(
 
         private const val MAX_ENTRIES = 1000
 
-        // Trigger checks run every 15 minutes per task and don't merge (more than a minute apart): 96 a day each,
-        // so 1000 entries cover ten tasks' checks and the runs on top of them.
+        // Trigger checks run every 15 minutes per task and don't merge (more than a minute apart): 96 a day each.
+        // Anchored entries go after 24 hours, so on one boot 1000 entries cover ten tasks' checks and the runs on top
+        // of them. Wall-only entries (from an earlier boot, or with the boot count unknown) are kept up to a week
+        // ([STALE_MS]): after a reboot, ten tasks' checks of the days before fill the 1000, and the oldest go first.
+        // That only drops days-old time, which the 24-hour total doesn't count with a right clock.
     }
 }
 

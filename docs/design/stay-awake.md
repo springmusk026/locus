@@ -107,14 +107,18 @@ into it (the gap isn't counted), so a run's re-arms are one entry; it keeps at m
 every 15 minutes don't merge: 96 a day per task). Only the part of the new stretch outside the last entry is added
 (#748): a job recorded while the run lock's stretch covers the same time counts once, a trigger check inside it adds
 nothing, and a re-arm that starts where the last arm ended adds all of it. Only stretches on the same clock merge:
-both anchored on this boot, or both wall-only (below).
+both wall-only, or both anchored on this boot with the wall clock reading the same at both, within 10 minutes
+(below). A stretch a dead process left is put in its place by end and joined to the entries next to it, since it
+may end before entries recorded since.
 
 **A wrong wall clock (#746).** The wall clock can be wrong for a while: a phone that boots before network time, a
 bad network time, a manual change. So each entry also keeps its end on `SystemClock.elapsedRealtime()` and the
 boot count, stored as `end:duration:elapsedEnd:boot` (an entry without them, as stored before, reads as
 wall-only, `end:duration`). On the same boot (both counts known and equal) an entry's age is the elapsed clock's,
-which can't jump: it counts for 24 real hours and then goes, whatever the wall clock said or says; each record
-rewrites its wall-clock end as the current clock places it. An entry from an earlier boot, or one kept while the
+which can't jump: it counts for 24 real hours and then goes, whatever the wall clock said or says. Its stored
+wall-clock end stays the clock's reading when it was recorded; the current clock places it only to work out its
+age, so a record under a wrong clock changes no entry recorded under a right one, and after a reboot each entry
+falls back to the wall-clock end it was recorded with. An entry from an earlier boot, or one kept while the
 boot count couldn't be read, has only the wall clock: time after now doesn't count (#710) and time more than 24
 hours back doesn't, but a record doesn't delete it for that. It stays, whole, until it lies more than a week either
 side of now (`STALE_MS`), so a record taken while the clock is a day behind or ahead deletes none of the day's

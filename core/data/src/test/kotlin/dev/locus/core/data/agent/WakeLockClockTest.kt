@@ -67,9 +67,9 @@ class WakeLockClockTest {
         assertEquals(80 * minute, budget.usedMs(now), "counted while the clock is behind")
         budget.record(minute)
         now += day
-        // The minute began as the 80 ended, by the elapsed clock: they join, and both count.
+        // Both count. They don't join: the wall clock jumped a day between them, and each keeps its own reading.
         assertEquals(81 * minute, budget.usedMs(now))
-        assertEquals(1, store.text.split(';').size)
+        assertEquals(2, store.text.split(';').size)
         assertEquals(81 * minute, budget().usedMs(now), "and in a new process on the same boot")
     }
 
@@ -141,5 +141,76 @@ class WakeLockClockTest {
     fun `a damaged anchor drops the entry`() {
         store.text = "${now}:${minute}:x:7;${now}:${minute}:5:99999999999;${now}:${minute}:5"
         assertEquals(0, budget().usedMs(now))
+    }
+
+    @Test
+    fun `a record under a wrong clock doesn't rewrite the entries recorded under a right one`() {
+        boot = 7
+        val budget = budget()
+        budget.record(60 * minute)
+        val saved = store.text
+        pass(minute)
+        now -= day
+        budget.record(minute)
+        assertEquals(saved, store.text.split(';').first(), "the 60 minutes keep their recorded end")
+        // A reboot before the next record, with the clock right again: the entries are wall-only now.
+        boot = 8
+        elapsed = 10_000
+        now += day
+        assertEquals(60 * minute, budget().usedMs(now))
+    }
+
+    @Test
+    fun `the same with the clock a day ahead, and no use shows up tomorrow`() {
+        boot = 7
+        val budget = budget()
+        budget.record(60 * minute)
+        pass(minute)
+        now += day
+        budget.record(minute)
+        boot = 8
+        elapsed = 10_000
+        now -= day
+        val next = budget()
+        assertEquals(60 * minute, next.usedMs(now))
+        // A day later only the minute recorded while the clock was ahead shows: the 60 minutes left with their day.
+        assertEquals(minute, next.usedMs(now + day))
+    }
+
+    @Test
+    fun `a recovered stretch that ended before stored entries is placed and joined by its end`() {
+        boot = 7
+        val start = now
+        budget().begin(10 * minute)
+        pass(3 * minute)
+        // The process dies here; Android recorded the death. Two entries are stored meanwhile: one from 2 to 4
+        // minutes after the start, overlapping the dead stretch by a minute, and a later one.
+        val exit = now
+        val pendingNote = store.pending
+        store.pending = ""
+        pass(minute)
+        val live = budget()
+        live.record(2 * minute)
+        pass(27 * minute)
+        live.record(minute)
+        store.pending = pendingNote
+        val next = WakeLockBudget(store, bootCount = { boot }, elapsedRealtime = { elapsed }, exitTimes = { listOf(exit) }) { now }
+        // 3 + 2 - 1 shared, joined to the first entry, not added after the last; and the later minute.
+        assertEquals(5 * minute, next.usedMs(now))
+        assertEquals(listOf("${start + 4 * minute}:${4 * minute}", "${now}:${minute}"), store.text.split(';').map { it.split(':').take(2).joinToString(":") })
+    }
+
+    @Test
+    fun `a recovered stretch far before the stored entries goes before them`() {
+        val start = now
+        budget().begin(10 * minute)
+        val pendingNote = store.pending
+        store.pending = ""
+        pass(hour)
+        budget().record(minute)
+        store.pending = pendingNote
+        val next = WakeLockBudget(store, bootCount = { boot }, elapsedRealtime = { elapsed }, exitTimes = { listOf(start + 2 * minute) }) { now }
+        assertEquals(3 * minute, next.usedMs(now))
+        assertEquals(listOf("${start + 2 * minute}:${2 * minute}", "${now}:${minute}"), store.text.split(';'))
     }
 }

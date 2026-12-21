@@ -456,6 +456,10 @@ class AgentRunner @Inject constructor(
     /** Runs keeping the app busy: chats' turns plus background helpers that outlive them. */
     val activeCount: Int get() = jobs.values.count { it !in quietJobs } + subagents.engine.activeCount
 
+    /** The helpers in [activeCount] that work for scheduled runs' chats, counted the same way (for [runNeedsCpu]). */
+    val scheduledHelpersActive: Int
+        get() = _states.value.filterValues { it.scheduled }.keys.sumOf { subagents.engine.activeFor(it) }
+
     /** Ticks when a background helper starts or its result comes in: [activeCount] changed, though [states] may not have (#534). */
     val helpersActive: kotlinx.coroutines.flow.StateFlow<Int> get() = subagents.engine.active
 

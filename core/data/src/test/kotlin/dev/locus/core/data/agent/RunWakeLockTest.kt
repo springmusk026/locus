@@ -168,11 +168,22 @@ class RunWakeLockTest {
         assertFalse(runNeedsCpu(1, 0, listOf(asking, scheduled)))
         assertFalse(runNeedsCpu(0, 0, listOf(scheduled)), "only a scheduled run")
         // Its helpers are in activeCount but are its own work, not work that shows in no chat.
-        assertFalse(runNeedsCpu(2, 0, listOf(scheduled.copy(helpers = 2))))
-        assertFalse(runNeedsCpu(3, 0, listOf(asking, scheduled.copy(helpers = 2))))
+        assertFalse(runNeedsCpu(2, 0, listOf(scheduled.copy(helpers = 2)), scheduledHelpers = 2))
+        assertFalse(runNeedsCpu(3, 0, listOf(asking, scheduled.copy(helpers = 2)), scheduledHelpers = 2))
         // Work besides it still counts: the user's working chat, or work that shows in no chat (a summary starting).
         assertTrue(runNeedsCpu(1, 0, listOf(RunState(running = true), scheduled)))
-        assertTrue(runNeedsCpu(3, 0, listOf(scheduled.copy(helpers = 2))), "one more than its helpers")
+        assertTrue(runNeedsCpu(3, 0, listOf(scheduled.copy(helpers = 2)), scheduledHelpers = 2), "one more than its helpers")
         assertTrue(runNeedsCpu(0, 1, listOf(scheduled)), "a coding agent's turn")
+    }
+
+    @Test
+    fun `a scheduled run's helper starting or ending doesn't take the run lock for a moment (#748)`() {
+        val scheduled = RunState(running = true, scheduled = true)
+        // Starting: activeCount has the helper, RunState.helpers (from the helpers' states) doesn't yet.
+        assertFalse(runNeedsCpu(1, 0, listOf(scheduled), scheduledHelpers = 1))
+        // Ending: RunState.helpers dropped with its status, its result (and activeCount) not yet.
+        assertFalse(runNeedsCpu(2, 0, listOf(scheduled.copy(helpers = 1)), scheduledHelpers = 2))
+        // The other way round: its result is in, RunState.helpers still says one works.
+        assertFalse(runNeedsCpu(0, 0, listOf(scheduled.copy(helpers = 1)), scheduledHelpers = 0))
     }
 }
