@@ -3,6 +3,15 @@ package dev.locus
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.di.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -20,22 +29,40 @@ import javax.inject.Singleton
  * never reach Android (it's written at onStop), so a record outlives its intent until a saved state without the intent
  * is written ([PendingIntents]) or a fresh start finds it left over.
  *
- * Each record is appended, so a write cut short by the process dying loses at most that one record.
+ * Each record is appended, so a write cut short by the process dying loses at most that one record. The files are
+ * read and written on [io], one call at a time and in the order the calls were made, so a read sees every write and
+ * delete asked for before it.
  */
 @Singleton
-class IntentResults internal constructor(private val dir: File) {
-    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, "intent-results"))
+class IntentResults internal constructor(
+    private val dir: File,
+    private val io: CoroutineDispatcher,
+    /** Where [keepOnly]'s deletes run: it's called while the saved state is built, which can't wait for them. */
+    private val scope: CoroutineScope,
+) {
+    @Inject constructor(@ApplicationContext context: Context, @IoDispatcher io: CoroutineDispatcher, @ApplicationScope scope: CoroutineScope) :
+        this(File(context.noBackupFilesDir, "intent-results"), io, scope)
+
+    /** Taken by each read, write and delete in turn: a fair lock, so they run in the order they were asked for. */
+    private val lock = Mutex()
+
+    /** The keys whose chat this process opened or reopened ([firstHere]): their mark, if any, is in SharedDrafts. */
+    private val here: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * The chat an intent opens, and the draft it opens with (none for New chat and Voice). [replayed] when it's read
-     * from a record: it opened before, so it isn't opened again when it's on top.
+     * from a record: it opened before, so it isn't opened again when it's on top. [shared] when the draft is another
+     * app's words (a share's or a selection's, #709): a record written before the mark was kept says so by its draft,
+     * since only those intents open a chat with one.
      */
-    data class Opened(val chatId: String, val draft: String?, val replayed: Boolean = false)
+    data class Opened(val chatId: String, val draft: String?, val replayed: Boolean = false, val shared: Boolean = draft != null)
 
     /** What [key]'s intent did before: each shared file's place in the workspace by its URI, and the chat it opened. */
     data class Record(val imported: Map<String, String> = emptyMap(), val opened: Opened? = null)
 
-    fun read(key: String): Record {
+    suspend fun read(key: String): Record = lock.withLock { withContext(io) { readNow(key) } }
+
+    private fun readNow(key: String): Record {
         val f = file(key)?.takeIf { it.isFile } ?: return Record()
         val imported = mutableMapOf<String, String>()
         var opened: Opened? = null
@@ -45,6 +72,7 @@ class IntentResults internal constructor(private val dir: File) {
                     when (input.read()) {
                         IMPORTED -> imported[input.text()] = input.text()
                         OPENED -> opened = Opened(input.text(), input.text().takeIf { input.readBoolean() }, replayed = true)
+                        SHARED -> opened = opened?.copy(shared = input.readBoolean())
                         else -> break
                     }
                 }
@@ -56,27 +84,53 @@ class IntentResults internal constructor(private val dir: File) {
     }
 
     /** [key]'s intent copied the shared file [uri] to [path]. */
-    fun imported(key: String, uri: Uri, path: String) = append(key) { writeByte(IMPORTED); text(uri.toString()); text(path) }
+    suspend fun imported(key: String, uri: Uri, path: String) = append(key) { writeByte(IMPORTED); text(uri.toString()); text(path) }
 
-    /** [key]'s intent's chat exists: [chatId], with [draft]. */
-    fun opened(key: String, chatId: String, draft: String?) = append(key) {
-        writeByte(OPENED)
-        text(chatId)
-        text(draft.orEmpty())
-        writeBoolean(draft != null)
+    /**
+     * [key]'s intent's chat exists: [chatId], with [draft], [shared] when that draft is another app's words. Returns
+     * once the record is written.
+     */
+    suspend fun opened(key: String, chatId: String, draft: String?, shared: Boolean = draft != null) {
+        here += key
+        // The mark after the chat, in the same write: a reader before this version stops at it and keeps the chat.
+        append(key) {
+            writeByte(OPENED)
+            text(chatId)
+            text(draft.orEmpty())
+            writeBoolean(draft != null)
+            writeByte(SHARED)
+            writeBoolean(shared)
+        }
     }
 
-    /** Deletes every record but [keys]': those of intents no saved state can replay any more. */
+    /**
+     * True the first time it's asked for [key] in this process, unless this process wrote [key]'s chat ([opened]):
+     * a replayed chat whose mark this process doesn't hold yet (#745).
+     */
+    fun firstHere(key: String): Boolean = here.add(key)
+
+    /**
+     * Deletes every record but [keys]': those of intents no saved state can replay any more. Returns at once; the
+     * deletes run before any read or write asked for after this call.
+     */
     fun keepOnly(keys: Set<String>) {
-        dir.listFiles()?.filter { it.name !in keys }?.forEach { it.delete() }
+        val keep = keys.toSet()
+        // Undispatched, so the lock is queued for now, ahead of whatever is asked next.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            lock.withLock { withContext(io) { dir.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } } }
+        }
     }
 
-    private fun append(key: String, write: DataOutputStream.() -> Unit) {
+    private suspend fun append(key: String, write: DataOutputStream.() -> Unit) {
         val f = file(key) ?: return
-        // Best effort: without the record a replay still opens its chat, only maybe a second one.
-        runCatching {
-            dir.mkdirs()
-            DataOutputStream(java.io.FileOutputStream(f, true).buffered()).use { it.write() }
+        lock.withLock {
+            withContext(io) {
+                // Best effort: without the record a replay still opens its chat, only maybe a second one.
+                runCatching {
+                    dir.mkdirs()
+                    DataOutputStream(java.io.FileOutputStream(f, true).buffered()).use { it.write() }
+                }
+            }
         }
     }
 
@@ -98,6 +152,9 @@ class IntentResults internal constructor(private val dir: File) {
     private companion object {
         const val IMPORTED = 1
         const val OPENED = 2
+
+        /** Whether the chat just before it opened with another app's words ([Opened.shared]). */
+        const val SHARED = 3
 
         /** Far more than a draft (20,000 characters and a file list) or a path takes; a damaged length can't be. */
         const val MAX_TEXT_BYTES = 4_000_000

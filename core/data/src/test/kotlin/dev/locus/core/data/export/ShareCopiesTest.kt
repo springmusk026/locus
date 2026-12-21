@@ -3,7 +3,11 @@ package dev.locus.core.data.export
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -23,8 +27,8 @@ class ShareCopiesTest {
     private var now = 10 * ShareCopies.MAX_AGE_MS
     private val vaultValue = "quiet morning tea forty two"
 
-    private fun TestScope.copies(vault: suspend () -> Collection<String> = { listOf(vaultValue) }) =
-        ShareCopies({ temp.root }, vault, { now }, StandardTestDispatcher(testScheduler))
+    private fun TestScope.copies(vault: suspend () -> Collection<String> = { listOf(vaultValue) }, later: CoroutineScope? = null) =
+        ShareCopies({ temp.root }, vault, { now }, StandardTestDispatcher(testScheduler), later)
 
     private fun exports() = File(temp.root, ShareCopies.DIR)
 
@@ -144,6 +148,35 @@ class ShareCopiesTest {
         copies().forget(listOf("chatB"))
         assertFalse(past.exists())
         assertTrue(young.exists())
+    }
+
+    @Test
+    fun `a deleted chat's young copy goes once it's past the grace, and another chat's stays`() = runTest {
+        val later = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext.job))
+        val young = leaveIn("chatB", "chat.pdf", now - 30_000)
+        val other = leaveIn("chatA", "other.pdf", now - 30_000)
+        copies(later = later).forget(listOf("chatB"))
+        assertTrue(young.exists(), "another app may still be reading it")
+        // Just before the grace (plus the margin) is up for it, measured from when it was written: still there.
+        val wait = ShareCopies.READ_GRACE_MS - 30_000 + ShareCopies.FOLLOW_UP_MARGIN_MS
+        now += wait - 1
+        advanceTimeBy(wait - 1)
+        runCurrent()
+        assertTrue(young.exists())
+        now += 2
+        advanceTimeBy(2)
+        runCurrent()
+        assertFalse(young.exists() || young.parentFile.exists(), "gone soon after the grace, with its folder")
+        assertTrue(other.exists(), "another chat's copy stays")
+        assertTrue(later.coroutineContext.job.children.none(), "one pass, not a loop")
+    }
+
+    @Test
+    fun `forgetting a chat with no young copy schedules nothing`() = runTest {
+        val later = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext.job))
+        leaveIn("chatB", "past.md", pastGrace)
+        copies(later = later).forget(listOf("chatB"))
+        assertTrue(later.coroutineContext.job.children.none())
     }
 
     @Test

@@ -21,7 +21,8 @@ import javax.inject.Singleton
  *   is left with an empty draft ([left]), each copy that no chat's draft names is deleted.
  *
  * "Move draft to…" and its Undo take the entry along ([moved]). In memory only: after Locus is stopped, such a draft
- * is plain text again and its files stay, as they did before.
+ * is plain text again and its files stay, as they did before, except for a share or selection whose waiting intent
+ * is replayed after the restart: app `ShareViewModel` marks that chat again, without its files (#745).
  */
 @Singleton
 class SharedDrafts(private val scope: CoroutineScope, private val delete: suspend (path: String) -> Unit) {
@@ -39,6 +40,9 @@ class SharedDrafts(private val scope: CoroutineScope, private val delete: suspen
     fun shared(chatId: String, files: List<String> = emptyList()) {
         shares.merge(chatId, Share(files.toSet())) { old, new -> Share(old.files + new.files) }
     }
+
+    /** Whether [chatId]'s draft is another app's words now: the next message sent there gets [sendNote]'s note. */
+    fun holds(chatId: String): Boolean = shares.containsKey(chatId)
 
     /**
      * [from]'s draft moved to [to] ("Move draft to…", or its Undo): the mark and the copies go with it. With [keep]

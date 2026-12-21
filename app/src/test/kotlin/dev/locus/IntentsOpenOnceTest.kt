@@ -48,7 +48,7 @@ class IntentsOpenOnceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Kept on disk across "processes": what the app's no-backup storage keeps. */
-    private val results = IntentResults(context)
+    private val results = intentResults(context)
 
     /** One process: its graph (a shared database across processes) and its ShareViewModel. */
     private class Process(val share: ShareViewModel, val host: ViewModelHost)
@@ -312,7 +312,7 @@ class IntentsOpenOnceTest {
     }
 
     @Test
-    fun `a record cut short by the process dying keeps what came before it`() {
+    fun `a record cut short by the process dying keeps what came before it`() = runTest {
         val key = "12345678-1234-1234-1234-123456789abc"
         results.imported(key, photos[0], "inbox/IMG_1.jpg")
         results.opened(key, "chat", "a draft ".repeat(10_000))

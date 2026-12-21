@@ -13,8 +13,8 @@ import javax.inject.Inject
  * chats, approvals and kept browser pages ([ConversationRepository.delete]), and nothing of it stays in the
  * runner, the browser, the drafts or the locked set. Launcher shortcuts follow the chat list on their own. An
  * external agent's chat goes through [ExternalAgents], which stops its agent first. The chat's shared copies waiting
- * in cache/exports ([ShareCopies.forget]) go too, except those young enough for another app to be reading them
- * ([ShareCopies.READ_GRACE_MS]); other chats' copies stay (#713). Null dependencies are left out (tests that don't
+ * in cache/exports ([ShareCopies.forget]) go too; those young enough for another app to be reading them
+ * ([ShareCopies.READ_GRACE_MS]) go once they're past it (#747); other chats' copies stay (#713). Null dependencies are left out (tests that don't
  * need them).
  */
 class ChatDeleter @Inject constructor(
