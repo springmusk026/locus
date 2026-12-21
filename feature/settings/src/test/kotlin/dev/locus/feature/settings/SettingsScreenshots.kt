@@ -167,6 +167,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun languageSheetChosen() = snap("settings-language-sheet-chosen", heightDp = 600) { LanguageSheet(current = "pt", onPick = {}, onDismiss = {}) }
 
     @Test fun models() = snap("settings-models", heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    @Test fun modelsLoading() = snap("settings-models-loading") { SettingsScreenHost(SettingsUiState(), SettingsDestination.Models) }
     @Test fun modelsEmpty() = snap("settings-models-empty") { SettingsScreenHost(fresh, SettingsDestination.Models) }
 
     /** A provider still on the old "high" default, on a model whose own level is medium (docs/design/cost.md#effort). */
@@ -231,6 +232,11 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test
     fun savedLogins() = snap("settings-saved-logins") {
         SavedLoginsSettings(SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = {})
+    }
+
+    @Test
+    fun savedLoginsLoading() = snap("settings-saved-logins-loading") {
+        SavedLoginsSettings(SavedLoginsState(), onBack = {}, onSave = { _, _ -> }, onDelete = {})
     }
 
     @Test

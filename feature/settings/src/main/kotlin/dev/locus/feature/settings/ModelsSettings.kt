@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
@@ -137,6 +138,11 @@ internal fun ModelsSettings(
     }
 
     SettingsPageScaffold(stringResource(R.string.settings_models_title), onBack) {
+        // Until the providers are read, a spinner rather than an empty "Add a provider" that jumps when they arrive.
+        if (state.loading) {
+            item { LoadingState(Modifier.fillParentMaxSize()) }
+            return@SettingsPageScaffold
+        }
         // Providers still on the old "high" default, where the model's own effort is lower: one offer each.
         state.providers.filter { it.offersModelDefault && it.modelEffort != null }.forEach { row ->
             item(key = "effort-offer-${row.config.id}") {

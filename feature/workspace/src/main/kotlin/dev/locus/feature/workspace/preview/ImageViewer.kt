@@ -22,6 +22,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -40,9 +42,8 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.images.SampleRounding
 import dev.locus.core.data.images.decodeSampled
 import dev.locus.core.data.images.sampleSize
-import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.ErrorState
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.feature.workspace.R
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -65,16 +66,20 @@ private sealed interface Decoded {
 @Composable
 internal fun ImageViewer(file: File, modifier: Modifier = Modifier, onInfo: (String) -> Unit = {}) {
     val work = LocalPreviewDispatchers.current
-    val decoded by produceState<Decoded>(Decoded.Loading, file, file.lastModified()) {
+    // Try again reads the file once more: it may have been mid-write when it first failed.
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
+    val decoded by produceState<Decoded>(Decoded.Loading, file, file.lastModified(), attempt) {
+        // Only a retry after a failure shows the spinner again; a rewritten file keeps the old picture until the new one is decoded.
+        if (value == Decoded.Failed) value = Decoded.Loading
         value = withContext(work.io) { runCatching { decode(file) }.getOrElse { Decoded.Failed } }
     }
     when (val d = decoded) {
-        Decoded.Loading -> Box(modifier.fillMaxSize())
-        Decoded.Failed -> EmptyState(
+        Decoded.Loading -> LoadingState(modifier)
+        Decoded.Failed -> ErrorState(
             stringResource(R.string.workspace_preview_image_failed_title),
             stringResource(R.string.workspace_preview_image_failed_body),
-            modifier,
-            icon = LocusIcons.File,
+            onRetry = { attempt++ },
+            modifier = modifier,
         )
         is Decoded.Still -> {
             val size = stringResource(R.string.workspace_preview_image_size, d.width, d.height)

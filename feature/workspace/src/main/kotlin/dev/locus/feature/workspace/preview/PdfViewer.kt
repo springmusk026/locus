@@ -42,6 +42,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import dev.locus.core.designsystem.asString
 import dev.locus.feature.workspace.R
 import androidx.core.graphics.createBitmap
 import dev.locus.core.designsystem.EmptyState
+import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -200,7 +202,9 @@ internal fun PdfViewer(
     // screen on top and back, doesn't ask again. In memory only, never in saved state (docs/design/design-system.md,
     // "Secrets in a form stay in memory"; #595).
     val work = LocalPreviewDispatchers.current
-    val state by produceState<PdfState>(PdfState.Loading, file, password) {
+    // Try again opens the file once more (a download may have finished, or memory freed up).
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
+    val state by produceState<PdfState>(PdfState.Loading, file, password, attempt) {
         value = PdfState.Loading
         value = withContext(work.io) {
             try {
@@ -222,11 +226,11 @@ internal fun PdfViewer(
     when (val s = state) {
         // Opening reads only the first page, but a big file can still take a moment.
         PdfState.Loading -> LoadingState(modifier)
-        is PdfState.Failed -> EmptyState(
+        is PdfState.Failed -> ErrorState(
             stringResource(R.string.workspace_preview_pdf_failed_title),
             stringResource(R.string.workspace_preview_pdf_failed_body, s.message.asString()),
-            modifier,
-            icon = LocusIcons.File,
+            onRetry = { attempt++ },
+            modifier = modifier,
         )
         is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, file.path, modifier, onPassword)
         is PdfState.Ready -> if (s.doc.pageCount == 0) {
