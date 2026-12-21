@@ -1,0 +1,95 @@
+package dev.locus.feature.settings
+
+import android.net.Uri
+import dev.locus.core.data.backup.BackupEstimate
+import dev.locus.core.data.backup.BackupManifest
+import dev.locus.core.data.backup.BackupOptions
+import dev.locus.core.data.backup.BackupSection
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * [BackupActions] for [BackupViewModel]'s tests. Every password it is handed is kept, so a test can check the
+ * view model wiped it; what each call saw is recorded as text at the time of the call. A gate, when set, holds
+ * the call until the test completes it, so in-between states can be seen.
+ */
+internal class FakeBackupActions : BackupActions {
+    val runActive = MutableStateFlow(false)
+    override val runActiveFlow = runActive
+
+    var estimateResult: BackupEstimate? = BackupEstimate(baseBytes = 4_096, workspaceBytes = 8_192)
+
+    val backupPasswords = mutableListOf<CharArray>()
+    val backupSaw = mutableListOf<String>()
+    val backupOptions = mutableListOf<BackupOptions>()
+    var backupGate: CompletableDeferred<Unit>? = null
+    var backupFailure: Exception? = null
+
+    var inspectFailure: Exception? = null
+
+    val verifyPasswords = mutableListOf<CharArray>()
+    val verifySaw = mutableListOf<String>()
+    var verifyGate: CompletableDeferred<Unit>? = null
+    var verifyFailure: Exception? = null
+
+    var restores = 0
+    var restoreGate: CompletableDeferred<Unit>? = null
+    var restoreFailure: Exception? = null
+
+    var discards = 0
+
+    override suspend fun estimate(): BackupEstimate = estimateResult ?: error("Couldn't size the workspace")
+
+    override suspend fun backup(
+        target: Uri,
+        password: CharArray,
+        options: BackupOptions,
+        onProgress: (Long, Long) -> Unit,
+    ): BackupManifest {
+        backupPasswords += password
+        backupSaw += String(password)
+        backupOptions += options
+        onProgress(PART, WHOLE)
+        backupGate?.await()
+        backupFailure?.let { throw it }
+        return MANIFEST
+    }
+
+    override suspend fun inspect(uri: Uri) {
+        inspectFailure?.let { throw it }
+    }
+
+    override suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest {
+        verifyPasswords += password
+        verifySaw += String(password)
+        onProgress(PART, WHOLE)
+        verifyGate?.await()
+        verifyFailure?.let { throw it }
+        return MANIFEST
+    }
+
+    override suspend fun restoreAndRestart() {
+        restores++
+        restoreGate?.await()
+        restoreFailure?.let { throw it }
+    }
+
+    override fun discardVerified() {
+        discards++
+    }
+
+    companion object {
+        const val PART = 10L
+        const val WHOLE = 100L
+        val MANIFEST = BackupManifest(
+            appVersion = "0.0.1-test",
+            appVersionCode = 1,
+            schemaVersion = 1,
+            createdAt = 1_700_000_000_000L,
+            sections = listOf(BackupSection("database", files = 1, bytes = 1_024), BackupSection("settings", files = 1, bytes = 512)),
+        )
+    }
+}
+
+/** True when every char of [chars] has been overwritten. */
+internal fun wiped(chars: CharArray): Boolean = chars.all { it == '\u0000' }
