@@ -56,9 +56,11 @@ class CostAccountingReportTest {
         // A Responses model with a 272K step in the catalogue: below it, well before 80% of a 1M window.
         val gpt = ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5.6", contextWindow = 1_050_000)
         val gptPrice = ModelPrice(4.0, 20.0, tiers = listOf(PriceTier(272_000, ModelPrice(8.0, 30.0))))
-        assertEquals(244_800, compactionSetup(gpt, settings, gptPrice)!!.limit)
+        // Saved, so its window counts for its default model (#717).
+        val withGpt = settings.copy(providers = settings.providers + gpt)
+        assertEquals(244_800, compactionSetup(gpt, withGpt, gptPrice)!!.limit)
         // No step known: 80% of the window, as before.
-        assertEquals(840_000, compactionSetup(gpt, settings, null)!!.limit)
+        assertEquals(840_000, compactionSetup(gpt, withGpt, null)!!.limit)
         // Haiku 5.5 through a gateway that can't compact on the server: the documented step still applies.
         val gateway = haiku.copy(model = "claude-haiku-5-5", format = ApiFormat.OPENAI_CHAT, baseUrl = "https://openrouter.ai/api/v1")
         assertEquals(90_000, compactionSetup(gateway, settings, null)!!.limit)

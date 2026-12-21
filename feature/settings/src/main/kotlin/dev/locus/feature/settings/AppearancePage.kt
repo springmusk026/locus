@@ -15,6 +15,7 @@ import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.DynamicColour
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RadioRow
@@ -31,12 +32,23 @@ import dev.locus.core.model.TranscriptTextSize
 @Composable
 internal fun AppearanceRoute(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltViewModel()) {
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-    // Controls only once the stored choice is known, so they never show the defaults and then move to it.
-    val loaded = appearance
-    if (loaded == null) {
-        SettingsPageScaffold(stringResource(R.string.settings_appearance_title), onBack) {}
+    AppearanceOrLoading(appearance, onBack, viewModel::update)
+}
+
+/**
+ * The page once the stored choice is known. Until then a delayed [LoadingState], never the defaults, so the
+ * controls don't show one value and then move to the real one.
+ */
+@Composable
+internal fun AppearanceOrLoading(
+    appearance: AppearanceSettings?,
+    onBack: () -> Unit,
+    onChange: (transform: (AppearanceSettings) -> AppearanceSettings) -> Unit,
+) {
+    if (appearance == null) {
+        SettingsPageScaffold(stringResource(R.string.settings_appearance_title), onBack) { item { LoadingState(Modifier.fillParentMaxSize()) } }
     } else {
-        AppearanceSettingsPage(loaded, onBack, viewModel::update)
+        AppearanceSettingsPage(appearance, onBack, onChange)
     }
 }
 

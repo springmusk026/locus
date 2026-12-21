@@ -303,7 +303,7 @@ class AgentRunner @Inject constructor(
             rawBody = error.rawBody?.let { access.scrubForDisplay(it) },
             contextTokens = history.lastOrNull { it.usage != null }?.usage?.context,
             // The window of the model that ran (a backup after a fallback), by the rule compaction and the meter use (#671).
-            contextWindow = directory.platformWindow(served.copy(model = outcome.model ?: served.model), settings.current()) ?: served.contextWindow,
+            contextWindow = directory.reportedWindow(served.copy(model = outcome.model ?: served.model), settings.current()),
             overflow = outcome.overflow,
         )
         lastFailures[conversationId] = failure
@@ -2547,7 +2547,7 @@ internal fun compactionSetup(
     price: dev.locus.core.model.ModelPrice? = null,
     /**
      * The chat model's own window when known ([compactionWindow]): an on-device model's context, not its provider's saved
-     * default's; on Bedrock, Vertex and Azure OpenAI the window of the model the chat runs ([platformWindow]).
+     * default's; on any other provider the window of the model the chat runs ([chatModelWindow]).
      */
     modelWindow: Int? = null,
 ): dev.locus.core.agent.CompactionSetup {
@@ -2561,9 +2561,10 @@ internal fun compactionSetup(
         )
     }
     val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.llm.AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)
-    // Bedrock, Vertex and Azure OpenAI: the window of the model the chat runs ([platformWindow]); with none passed, the
-    // saved one, else the documented one or the platform's smallest (#671). Any other provider: its saved window.
-    val window = modelWindow ?: provider.contextWindow ?: dev.locus.core.model.PlatformContextWindow.of(provider.format, provider.baseUrl, provider.model)
+    // The window of the model the chat runs ([chatModelWindow]). With none passed, the same rule without the model list
+    // and the catalogue: the saved window only on the provider's default model, else the platform's for the model on
+    // Bedrock, Vertex and Azure OpenAI, else none (#671, #717). Never the default's saved window for another model.
+    val window = modelWindow ?: dev.locus.core.model.PlatformContextWindow.forModel(settings.savedProvider(provider), provider.model)
     return dev.locus.core.agent.CompactionSetup(
         contextWindow = window.takeUnless { serverCompacts },
         prompt = dev.locus.core.model.HelperPrompts.compaction(settings),

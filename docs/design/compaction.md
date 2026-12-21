@@ -36,10 +36,29 @@ With no window saved, Claude on Bedrock or Vertex uses the model's documented wi
 unknown id, and Azure OpenAI uses what the catalogue or the built-in rules know of the deployment's name
 (one named after its base model), else 128,000, the smallest window among Azure OpenAI's current chat
 models (`PlatformContextWindow`, #671; sources in [anthropic-cloud](anthropic-cloud.md) and the code).
-On these platforms a saved window counts only while the chat runs the provider's default model: a chat
-switched to another model is measured against that model's window (`PlatformContextWindow.forModel`),
-in compaction, summaries, the failure card and the header's meter alike.
-Any other provider still needs its window set to compact at a threshold.
+On every provider a saved window counts only while the chat runs the provider's default model, the model
+it was saved for (#671, #717). A chat switched to another model is measured against that model's own
+window (`PlatformContextWindow.forModel`, through `ModelDirectory.chatModelWindow`): on Bedrock, Vertex and
+Azure OpenAI the platform's as above; on any other provider what the provider's model list (OpenRouter's
+`context_length`, for one) or the catalogue know of it. That holds in compaction, a new chat's prompt,
+summaries, the failure card, the header's meter and `/context` alike. A switched model whose window nothing
+knows gets none, never the default's saved one: it doesn't compact at a threshold, and the overflow
+recovery below still applies. Before #717 a chat switched from a 1M default to a 128,000-token model was
+compacted against 1M and could overflow first.
+
+The model list is what the model sheet fetched. A run in a process where it never opened (after a restart:
+a scheduled run, a worker, a Telegram message) fetches the provider's list when a switched model's window
+is known nowhere else, and waits for it at most 3 seconds (`chatModelWindow`). A list that fails or doesn't
+answer in time leaves the window unknown, and isn't fetched again by this path in that process, so an
+offline provider costs one wait, not one per step. On device, the window is the model's own from what the
+phone lists (an imported GGUF model's context), the provider's saved window only on its default model.
+
+**The default model with no window saved.** Since #717 the same rule gives the provider's default model its
+own window when none is saved: on any provider, what the model list or the catalogue know of it. Before, on
+providers other than Bedrock, Vertex and Azure OpenAI, that window was unknown: no threshold compaction,
+no ring in the header's meter, and a new chat's prompt sized as for an unknown window. Now such a chat
+compacts at 80% of the listed window, the meter and `/context` show it, and the prompt is sized for it. A
+window the user saves still wins on the default model.
 
 **Below a price step.** Some models charge more for every token of a request once the prompt passes a
 size: Claude Haiku 5.5 at 100,000 tokens (5x), GPT-5.x at 272,000 (models.dev `cost.tiers`). There the

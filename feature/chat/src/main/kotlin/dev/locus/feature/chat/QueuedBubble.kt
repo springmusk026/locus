@@ -66,7 +66,11 @@ internal fun QueuedBubble(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = Emphasis.disabled),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 shape = UserBubbleShape,
-                border = BorderStroke(Stroke.regular, MaterialTheme.colorScheme.primary.copy(alpha = if (editing) EDITING_BORDER else BORDER)),
+                // The message being edited has the full accent for its outline; the others the tone outline's level.
+                border = BorderStroke(
+                    Stroke.regular,
+                    MaterialTheme.colorScheme.primary.let { if (editing) it else it.copy(alpha = Emphasis.toneOutline) },
+                ),
                 modifier = Modifier.widthIn(max = Sizes.readable),
             ) {
                 Text(text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.rowTitle.inTranscript())
@@ -86,9 +90,6 @@ internal fun QueuedBubble(
         }
     }
 }
-
-private const val BORDER = 0.25f
-private const val EDITING_BORDER = 0.8f
 
 /** One button under a queued message (Edit, Cancel, Send now…); with TalkBack on a bubble read as one, a custom action. */
 @Immutable

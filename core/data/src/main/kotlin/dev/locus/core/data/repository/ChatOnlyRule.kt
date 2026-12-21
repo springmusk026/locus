@@ -1,6 +1,6 @@
 package dev.locus.core.data.repository
 
-import dev.locus.core.data.agent.platformWindow
+import dev.locus.core.data.agent.chatModelWindow
 import dev.locus.core.llm.Support
 import dev.locus.core.model.effectiveModel
 import javax.inject.Inject
@@ -40,7 +40,7 @@ class ModelChatOnlyRule @Inject constructor(
 /**
  * The context window a new chat's prompt is sized for, from the model it starts on (#586): an on-device
  * provider's saved window is its default model's, and a chat may run another one (an imported 4K GGUF model
- * beside a 16K default). Null when unknown: the provider's saved window is used.
+ * beside a 16K default). Null when unknown: the provider's saved window is used only on its default model (#717).
  */
 fun interface ChatWindowRule {
     /** For [model] of [providerId] (null: the provider's default). */
@@ -53,8 +53,9 @@ fun interface ChatWindowRule {
 }
 
 /**
- * [ChatWindowRule] from what [ModelDirectory] knows of an on-device model; on Bedrock, Vertex and Azure OpenAI the
- * window of the model the chat starts on, as the meter and compaction measure it ([platformWindow]); null for the rest.
+ * [ChatWindowRule] from what [ModelDirectory] knows of an on-device model; on any other provider the window of the
+ * model the chat starts on, as the meter and compaction measure it ([chatModelWindow]): the saved window on the
+ * provider's default model, else the model's own, null when unknown (#717).
  */
 class ModelChatWindowRule @Inject constructor(
     private val settings: SettingsRepository,
@@ -66,7 +67,7 @@ class ModelChatWindowRule @Inject constructor(
         val id = provider.effectiveModel(model)
         return when {
             id.isBlank() -> null
-            provider.format != dev.locus.core.model.ApiFormat.ON_DEVICE -> directory.platformWindow(provider.copy(model = id), current)
+            provider.format != dev.locus.core.model.ApiFormat.ON_DEVICE -> directory.chatModelWindow(provider.copy(model = id), current)
             else -> directory.capabilities(provider, id).contextWindow?.takeIf { w -> w > 0 }
         }
     }
