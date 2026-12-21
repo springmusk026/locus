@@ -337,7 +337,7 @@ internal class HomeActions(
      * Deletes still in their undo window whose message the given snackbar host never showed (it went with an earlier
      * one: Back finished the activity, a rotation), one list per delete; each now counts as offered there (#712).
      */
-    val unofferedDeletes: (host: Any) -> List<List<String>> = { emptyList() },
+    val unofferedDeletes: suspend (host: Any) -> List<List<String>> = { emptyList() },
     /** Brings staged chats back, untouched; returns those that came back (none if they were deleted already). */
     val onUndoDelete: (Collection<String>) -> Set<String> = { it.toSet() },
     /** Commits staged chats that were not undone now; completes with how many went. */

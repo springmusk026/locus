@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -103,7 +103,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
     val continuing = item.name == SubagentTools.SEND
     val agentId = (args?.get("agent_id") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
     val flow = remember(callId, agentId) { if (continuing) runner.observeById(agentId) else runner.observeByCall(callId) }
-    val view by flow.collectAsState(initial = null)
+    val view by flow.collectAsStateWithLifecycle(initialValue = null)
     val task = (args?.get(if (continuing) "message" else "task") as? JsonPrimitive)?.contentOrNull.orEmpty()
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
     var steering by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -249,7 +249,7 @@ private fun SubagentTranscriptSheet(
     onDismiss: () -> Unit,
 ) {
     val flow = remember(helper.agentId) { runner.observeTranscript(helper.agentId) }
-    val messages by flow.collectAsState(initial = emptyList())
+    val messages by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     val entries = remember(messages) { transcriptEntries(messages) }
     val partialResult = stringResource(R.string.chat_helper_partial)
     val status = stringResource(helper.status.labelRes)
