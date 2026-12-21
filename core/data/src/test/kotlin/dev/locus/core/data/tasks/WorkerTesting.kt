@@ -34,9 +34,12 @@ internal inline fun <reified W : ListenableWorker> testWorker(
 /** The wake-lock ledger in memory. */
 internal class MemoryLedger : WakeLockLedgerStore {
     var text = ""
+    var pending = ""
     override fun read() = text
-    override fun write(value: String) {
+    override fun readPending() = pending
+    override fun write(value: String, pending: String) {
         text = value
+        this.pending = pending
     }
 }
 

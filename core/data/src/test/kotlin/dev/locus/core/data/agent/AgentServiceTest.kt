@@ -11,6 +11,7 @@ import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.DeviceSecurity
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.data.tasks.MemoryLedger
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -63,10 +64,7 @@ class AgentServiceTest {
             service.appLock = lock
             service.phrases = Phrases
             service.attention = AttentionNotifier(context, AttentionList(flowOf(emptyList()), test.backgroundScope) { 0L }, lock, Phrases, test.backgroundScope)
-            service.wakeBudget = WakeLockBudget(object : WakeLockLedgerStore {
-                override fun read() = ""
-                override fun write(value: String) = Unit
-            })
+            service.wakeBudget = WakeLockBudget(MemoryLedger())
         }
     }
 
