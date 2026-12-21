@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -78,8 +79,11 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val projects: dev.locus.core.data.repository.ProjectRepository,
     /** Sends attached files the way the agent takes them (docs/design/unified-agent-chats.md, "Attachments"). */
     private val attachFiles: dev.locus.core.data.acp.AgentAttachments,
-    /** Deletes the chat with what hangs off it: the draft, the lock entry and the share copies (#702). */
-    private val deleter: dev.locus.core.data.repository.ChatDeleter,
+    /**
+     * Deletes the chat with what hangs off it (the draft, the lock entry and the share copies, #702), as the chat
+     * list does, on the application scope.
+     */
+    private val deletes: dev.locus.feature.chat.StagedChatDeletes,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -451,13 +455,28 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun dismissInstall() = external.dismissInstall()
 
+    /**
+     * Deletes this chat, as the chat list does ([dev.locus.feature.chat.StagedChatDeletes.deleteDetached]): on the
+     * application scope, so leaving the screen meanwhile doesn't skip what goes with it. Then [onDone]; if it couldn't
+     * be deleted, the chat stays and [deleteFailed] says so.
+     */
     fun delete(onDone: () -> Unit) {
         deleted = true
         viewModelScope.launch {
-            deleter.delete(chatId, external = true)
-            onDone()
+            if (deletes.deleteDetached(listOf(chatId)).await() > 0) {
+                onDone()
+            } else {
+                deleted = false
+                _deleteFailed.trySend(Unit)
+            }
         }
     }
+
+    /** Kept until the screen reads it, so a failure while it was away (a rotation) is still said. */
+    private val _deleteFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    /** A [delete] that failed: the chat is still there, and the screen says so as the chat list does. */
+    val deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = _deleteFailed.receiveAsFlow()
 
     /** The changes card's checks and Undo, for the agent's writes. */
     val changeActions = ChangeActions(

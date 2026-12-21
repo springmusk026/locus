@@ -577,6 +577,7 @@
     <string name="designsystem_discard_body">你在这里输入的内容还没有保存。</string>
     <string name="designsystem_discard_confirm">放弃</string>
     <string name="designsystem_discard_keep">继续编辑</string>
+    <string name="designsystem_sheet_handle">拖动手柄</string>
     <string name="designsystem_network_gate_title">允许访问本地网络？</string>
     <string name="designsystem_network_gate_message">%1$s 位于你的本地网络。在应用连接到运行 Ollama 的电脑、SSH 主机或家用服务器等设备之前，Android 会先询问，并将其列为“附近的设备”。Locus 仅用它访问你添加的地址。</string>
     <string name="designsystem_network_gate_this_address">此地址</string>

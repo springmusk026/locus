@@ -14,6 +14,7 @@ import dev.locus.core.agent.tools.SubagentPrompts
 import dev.locus.core.agent.tools.SubagentState
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.repository.BilledRequest
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
@@ -211,7 +212,7 @@ class SubagentRunner @Inject constructor(
             fork = history.firstOrNull { it.role == Role.USER }?.parts?.filterIsInstance<Part.Text>()?.firstOrNull()?.text?.startsWith(FORK_INTRO) == true,
             steps = history.count { it.role == Role.ASSISTANT },
             tokens = history.sumOf { m -> m.usage?.let(dev.locus.core.model.TaskBudget::budgetTokens) ?: 0L },
-            spend = spendOf(history),
+            spend = spendOf(history.mapNotNull { m -> m.usage?.let { BilledRequest(it, m.reply?.providerId, m.reply?.model) } }),
         )
     }
 
@@ -271,12 +272,11 @@ class SubagentRunner @Inject constructor(
     }
 
     /** What a saved helper's requests cost, each at its own model's price (unknown when its provider is gone). */
-    private suspend fun spendOf(history: List<Message>): dev.locus.core.agent.HelperSpend {
+    private suspend fun spendOf(requests: List<BilledRequest>): dev.locus.core.agent.HelperSpend {
         val current = settings.current()
-        return history.fold(dev.locus.core.agent.HelperSpend()) { spend, m ->
-            val usage = m.usage ?: return@fold spend
-            val provider = current.provider(m.reply?.providerId)?.takeIf { it.id == m.reply?.providerId }
-            spend.plus(usage, provider?.let { p -> directory.price(p.copy(model = m.reply?.model ?: p.model)) })
+        return requests.fold(dev.locus.core.agent.HelperSpend()) { spend, r ->
+            val provider = current.provider(r.providerId)?.takeIf { it.id == r.providerId }
+            spend.plus(r.usage, provider?.let { p -> directory.price(p.copy(model = r.model ?: p.model)) })
         }
     }
 
@@ -350,15 +350,21 @@ class SubagentRunner @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeHelper(savedRow: Flow<dev.locus.core.model.Conversation?>, isIt: (SubagentState) -> Boolean): Flow<SubagentView?> {
         val live = engine.states.map { all -> all.values.firstOrNull(isIt) }.distinctUntilChanged()
-        val saved = savedRow.flatMapLatest { row ->
+        // Each step touches the helper's chat row (its last activity): only a change the row shows counts it again.
+        val shown = savedRow.distinctUntilChanged { a, b ->
+            a?.id == b?.id && a?.title == b?.title && a?.agentType == b?.agentType && a?.modelOverride == b?.modelOverride &&
+                a?.providerId == b?.providerId && a?.agentStatus == b?.agentStatus
+        }
+        val saved = shown.flatMapLatest { row ->
             if (row == null) {
                 flowOf(null)
             } else {
-                combine(conversations.observeMessages(row.id), settings.settings) { messages, s ->
+                // Counted from its rows' roles and usage only: the row needs no message's content (#719).
+                combine(conversations.observeUsageTally(row.id), settings.settings) { tally, s ->
                     val provider = s.providers.firstOrNull { it.id == row.providerId }
                     val status = row.agentStatus ?: SubagentStatus.INTERRUPTED
                     // After a restart only the status is saved: stopped early with steps taken means it handed back what it had.
-                    val worked = messages.any { it.role == Role.ASSISTANT }
+                    val worked = tally.steps > 0
                     SubagentView(
                         agentId = row.id,
                         label = row.title,
@@ -367,14 +373,14 @@ class SubagentRunner @Inject constructor(
                         providerName = provider?.name.orEmpty(),
                         providerBaseUrl = provider?.baseUrl.orEmpty(),
                         status = status,
-                        steps = messages.count { it.role == Role.ASSISTANT },
+                        steps = tally.steps,
                         currentTool = null,
-                        tokens = messages.sumOf { m -> m.usage?.let(dev.locus.core.model.TaskBudget::budgetTokens) ?: 0L },
+                        tokens = tally.tokens,
                         waitingApproval = false,
                         background = false,
                         stop = if (status == SubagentStatus.CANCELLED) dev.locus.core.model.HelperStop.CANCELLED else null,
                         partial = worked && (status == SubagentStatus.PARTIAL || status == SubagentStatus.CANCELLED),
-                        spend = spendOf(messages),
+                        spend = spendOf(tally.requests),
                     )
                 }
             }

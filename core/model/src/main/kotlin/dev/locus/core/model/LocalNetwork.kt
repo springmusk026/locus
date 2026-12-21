@@ -33,21 +33,44 @@ object LocalNetwork {
      * of slashes after the scheme is skipped (`https:evil.com`, `https:/\evil.com`), and the authority ends
      * at the first `/`, `\`, `?` or `#` before user info is cut off. An IPv6 literal comes back in its short
      * form (`::1`), and an IPv4-mapped one as the IPv4 address it reaches (`[::ffff:7f00:1]` → `127.0.0.1`).
+     * The authority is read as a URI's is: the host (an IPv6 literal in brackets, or a name or IPv4 address), then
+     * at most a port of 1 to 5 digits; an address with a malformed port, or anything else after the host, has none
+     * (null). A bare IPv6 address without brackets is read only when [target] isn't a URL.
      * For a security decision, use [plainHostOf], which also refuses addresses written to mislead.
      */
     fun hostOf(target: String): String? {
         val t = target.trim().filterNot { it == '\t' || it == '\n' || it == '\r' }
         val rest = authorityOf(t).substringAfterLast('@')
-        if (rest.isEmpty()) return null
-        val host = when {
-            rest.startsWith("[") -> rest.substringAfter('[').substringBefore(']')
-            rest.count { it == ':' } == 1 -> rest.substringBefore(':')
-            else -> rest // bare IPv6 or plain host
-        }
-        val bare = host.substringBefore('%').trimEnd('.').lowercase()
+        val url = "://" in t || SCHEME.find(t)?.groupValues?.get(1)?.lowercase() in SPECIAL_SCHEMES
+        val bare = hostIn(rest, url)?.substringBefore('%')?.trimEnd('.')?.lowercase().orEmpty()
         val canonical = if (':' in bare) ipv6(bare)?.let(::ipv6Text) ?: bare else bare
         return canonical.ifEmpty { null }
     }
+
+    /**
+     * The host of [rest], an authority without its user info: what's in an IPv6 literal's brackets, or what comes
+     * before a port; null when what follows the host isn't a port of 1 to 5 digits. Without a [url], a bare IPv6
+     * address (several colons, no brackets) is the host.
+     */
+    private fun hostIn(rest: String, url: Boolean): String? = when {
+        rest.startsWith("[") -> {
+            val close = rest.indexOf(']')
+            val after = if (close < 0) null else rest.substring(close + 1)
+            if (after != null && PORT_AFTER.matches(after)) rest.substring(1, close) else null
+        }
+        ':' !in rest -> rest
+        rest.count { it == ':' } == 1 -> rest.substringBefore(':').takeIf { PORT.matches(rest.substringAfter(':')) }
+        url -> null
+        else -> rest
+    }
+
+    /**
+     * A port as a URI writes it, and what may follow an IPv6 literal's brackets: nothing, or `:` and a port. Sentence
+     * punctuation after it ("at http://192.168.1.20:8123.") is where the address ends, not part of it.
+     */
+    private const val PORT_END = "[.,;:!?]*+"
+    private val PORT = Regex("[0-9]{1,5}+$PORT_END")
+    private val PORT_AFTER = Regex("(?::[0-9]{1,5}+)?$PORT_END")
 
     /**
      * [hostOf] for a decision about where data may go (taint, links in replies, skill scopes), or null when

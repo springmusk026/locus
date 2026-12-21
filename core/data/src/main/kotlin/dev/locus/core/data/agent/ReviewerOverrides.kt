@@ -8,6 +8,7 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.agent.integrations.OutboundGuard
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
@@ -29,6 +30,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -134,17 +137,30 @@ internal class ReviewerOverrides(
         update(conversationId) { it.copy(activeTool = call.tool.spec.name) }
         // At a step boundary it runs as one of the step's calls: the run's context under its own call id
         // (its workspace changes go to this turn), with the project scope the loop set. Idle, as before,
-        // in the chat's project.
+        // in the chat's project; in a chat that read outside content or private data, what it sends to the
+        // user's channels goes link-safe, as that run's would ([OutboundGuard.forCall]).
         val callContext = if (midTask) coroutineContext[ToolCallContext]?.forCall(block.callId) else null
-        val context = callContext ?: ChatScope.element(projects.scopeOf(call.conversation))
         return try {
-            runCatchingCancellable { withContext(context) { call.tool.execute(call.args) } }.getOrElse(::failedResult)
+            runCatchingCancellable {
+                // Read inside, so a failed or cancelled history read still offers the card again and clears the tool.
+                val context = callContext ?: (ChatScope.element(projects.scopeOf(call.conversation)) + idleGuard(conversationId))
+                withContext(context) { call.tool.execute(call.args) }
+            }.getOrElse(::failedResult)
         } catch (e: CancellationException) {
             update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.filterNot { it.callId == block.callId } + block.copy(queued = false)) }
             throw e
         } finally {
             update(conversationId) { it.copy(activeTool = null) }
         }
+    }
+
+    /**
+     * The link-safe guard for a call run on an idle chat, from the chat's history as [AgentRunner.forChannels] reads
+     * it: one trusting the hosts the user named or set up, when the chat read outside content or private data.
+     */
+    private suspend fun idleGuard(conversationId: String): CoroutineContext {
+        val reads = ChatReads.of(conversationId, conversations, settings, tools)
+        return if (reads.tainted) OutboundGuard.ForChat(OutboundGuard(reads.trusted)) else EmptyCoroutineContext
     }
 
     /** The audit log's row for the override: the user's approval over the reviewer's deny. */

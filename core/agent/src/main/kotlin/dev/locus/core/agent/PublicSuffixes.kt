@@ -32,6 +32,16 @@ internal object PublicSuffixes {
         return h in r.exact || h.substringAfter('.') in r.wildcard
     }
 
+    /**
+     * Whether [label] is a top-level domain on the list (`com`, `md`, `zip`), as written or as punycode. If the bundled
+     * list couldn't be read, every label counts as one.
+     */
+    fun isTopLevelDomain(label: String): Boolean {
+        val l = label.lowercase()
+        val r = rules
+        return !r.loaded || l in r.exact || l in r.wildcard
+    }
+
     private fun load(): Rules {
         val exact = HashSet<String>(16_384)
         val wildcard = HashSet<String>()

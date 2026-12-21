@@ -8,17 +8,20 @@ import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.ConversationRepository
+import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import java.lang.ref.WeakReference
@@ -37,7 +40,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class StagedChatDeletes @Inject constructor(
-    @ApplicationScope scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
     private val conversations: ConversationRepository,
     runner: AgentRunner,
     /** How a chat is deleted, shared with a task's run-chat retention. */
@@ -52,9 +55,9 @@ class StagedChatDeletes @Inject constructor(
     /** Only what the list shows of each run: running, or waiting for an approval, a coding agent's included. */
     private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: flowOf(emptyMap()))
 
-    /** The listed chats as last seen, kept on the application scope so staging and [StagedDeletes.seen] read one list. */
-    private val listedNow: StateFlow<Set<String>?> =
-        conversations.listed.map { list -> list.map { it.id }.toSet() }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The ids of the list [listed] last passed on, for staging; null before the first. */
+    @Volatile
+    private var listedNow: Set<String>? = null
 
     private val staged = StagedDeletes(
         scope,
@@ -73,13 +76,33 @@ class StagedChatDeletes @Inject constructor(
      */
     private val offers = ArrayList<Pair<StagedBatch, WeakReference<Any>?>>()
 
+    /**
+     * The listed chats ([ConversationRepository.listed]) for Home and the staged deletes: one query for both, running
+     * only while Home is collecting or a delete is staged, so a chat write neither reads it twice nor with nothing to
+     * show it. (Shortcuts, Projects and chat drafts still read their own.) Each list goes to [StagedDeletes.seen] here,
+     * upstream of the sharing, so lists are seen once and in order: several collectors feeding seen() at their own pace
+     * could show a deleted chat again. Nothing is replayed once nobody collects: the next collector waits for a list as
+     * new as the database.
+     */
+    internal val listed: SharedFlow<List<Conversation>> = conversations.listed
+        .onEach { list ->
+            val ids = list.mapTo(HashSet()) { it.id }
+            listedNow = ids
+            staged.seen(ids)
+        }
+        .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
     init {
-        // One collector for every view model: several feeding seen() at their own pace could show a deleted chat again.
-        // Not before the first list: an empty stand-in would count every staged chat as deleted elsewhere.
-        scope.launch { listedNow.filterNotNull().collect(staged::seen) }
         // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
         // whether or not a chat list is there to see it.
         scope.launch { staged.followPresence(ChatPresence.shown) }
+        // While anything is staged or awaiting the list's catch-up, keep the list followed even with no chat list on
+        // screen, so a chat deleted (or re-created) elsewhere in the window is seen before Undo or the backstop acts.
+        scope.launch {
+            staged.hidden.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { pending ->
+                if (pending) listed.collect {}
+            }
+        }
     }
 
     /** Staged chats and deleted ones the list hasn't caught up with: every chat list leaves them out. */
@@ -90,7 +113,7 @@ class StagedChatDeletes @Inject constructor(
 
     /** Stages those of [ids] listed now and not staged already, its Undo offered on [host] (see [unoffered]). */
     internal fun stage(ids: Collection<String>, host: Any?): StagedBatch {
-        val batch = staged.stage(ids, listedNow.value.orEmpty())
+        val batch = staged.stage(ids, listedNow.orEmpty())
         if (batch.isNotEmpty()) {
             notices?.clear(batch)
             synchronized(offers) { offers += batch to host?.let(::WeakReference) }
@@ -101,9 +124,16 @@ class StagedChatDeletes @Inject constructor(
     /**
      * The batches still in their window whose Undo [host] hasn't offered: their message was lost with an earlier host
      * (Back finished the activity, a rotation recreated it). Each counts as offered on [host] from now, and its backstop
-     * starts again, so the new message's Undo has its whole window.
+     * starts again, so the new message's Undo has its whole window. Waits for a current list first ([listed]): a chat
+     * deleted elsewhere while no chat list was there to see it has no window left to offer.
      */
-    internal fun unoffered(host: Any): List<StagedBatch> = synchronized(offers) {
+    internal suspend fun unoffered(host: Any): List<StagedBatch> {
+        listed.first()
+        return offeredOn(host)
+    }
+
+    /** [unoffered] once the list is current. */
+    private fun offeredOn(host: Any): List<StagedBatch> = synchronized(offers) {
         offers.retainAll { (batch, _) -> staged.stillStaged(batch).isNotEmpty() }
         offers.indices.mapNotNull { i ->
             val (batch, offeredOn) = offers[i]
@@ -118,6 +148,16 @@ class StagedChatDeletes @Inject constructor(
 
     /** See [StagedDeletes.commit]. */
     internal fun commit(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = staged.commit(ids)
+
+    /**
+     * [deleteNow] on the application scope, for a screen that goes away once its chat is deleted (a coding agent's
+     * chat deleted from its own screen): the screen's scope ending while the agent stops doesn't cut the delete
+     * short, so the draft, lock entry and share copies still go. Completes with how many went; 0 when it failed.
+     */
+    internal fun deleteDetached(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = scope.async {
+        // runCatching: reading the list can fail too (the database); the screen says so rather than the app going down.
+        runCatching { deleteNow(ids) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(0)
+    }
 
     /**
      * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop

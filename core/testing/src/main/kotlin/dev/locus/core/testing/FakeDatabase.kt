@@ -19,6 +19,7 @@ import dev.locus.core.database.MessageDao
 import dev.locus.core.database.MessageEntity
 import dev.locus.core.database.MessageHitRow
 import dev.locus.core.database.MessageStatRow
+import dev.locus.core.database.MessageUsageRow
 import dev.locus.core.database.ProjectDao
 import dev.locus.core.database.ProjectEntity
 import dev.locus.core.database.ProposalDao
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -81,6 +83,13 @@ class FakeDatabase {
     /** When set, [ConversationDao.deleteTemporary] fails with it before writing anything (a transaction that rolled back). */
     @Volatile var failTemporaryDelete: Exception? = null
 
+    /** When set, [ConversationDao.delete] fails with it before writing anything (a delete that rolled back). */
+    @Volatile var failChatDelete: Exception? = null
+
+    /** When set, [ConversationDao.delete] completes [chatDeleteEntered] and waits for it before writing (a slow delete). */
+    @Volatile var holdChatDelete: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    val chatDeleteEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     /** Rows [ids] gone, with what ON DELETE CASCADE takes with them. */
     private fun Tables.without(ids: Set<String>) = copy(
         conversations = conversations - ids,
@@ -116,8 +125,14 @@ class FakeDatabase {
     var viewRowReads = 0
     var treeRowReads = 0
 
+    /** Rows [MessageDao.usageRows] returned (roles and usage only, no content). */
+    var usageRowReads = 0
+
     /** Which message-stats query each subscription used: "all", or "since <millis>". */
     val statsQueries: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+
+    /** Collections of [ConversationDao.observeListed] running now (each one a query re-run on every write to the chats). */
+    val listedCollections = java.util.concurrent.atomic.AtomicInteger()
 
     /** Leaf rows [MessageDao.activeLeaves] returned (each one is decoded by startup recovery). */
     var leafRowReads = 0
@@ -196,6 +211,8 @@ class FakeDatabase {
         override fun observeAll() = select { t -> t.conversations.values.sortedWith(ORDER).withoutPrompts() }
         override fun observeVisible() = select { t -> t.visible().withoutPrompts() }
         override fun observeListed() = select { t -> t.listed().withoutPrompts() }
+            .onStart { listedCollections.incrementAndGet() }
+            .onCompletion { listedCollections.decrementAndGet() }
         override suspend fun children(parentId: String) =
             tables.value.conversations.values.filter { it.parentConversationId == parentId }.sortedBy { it.createdAt }
         override fun observeByParentCall(callId: String) = select { t -> t.conversations.values.firstOrNull { it.parentCallId == callId } }
@@ -264,7 +281,14 @@ class FakeDatabase {
             updateConversation(id) { it.copy(title = title) }
             1
         }
-        override suspend fun delete(id: String) = write { t -> t.without(setOf(id)) }
+        override suspend fun delete(id: String) {
+            holdChatDelete?.let { hold ->
+                chatDeleteEntered.complete(Unit)
+                hold.await()
+            }
+            failChatDelete?.let { throw it }
+            write { t -> t.without(setOf(id)) }
+        }
         override suspend fun tree(id: String) = tables.value.chatTree(id)
         override suspend fun orphanHelpers() = tables.value.orphanHelpers()
         override suspend fun deleteAll(ids: List<String>) = write { t -> t.without(ids.toSet()) }
@@ -353,6 +377,11 @@ class FakeDatabase {
                     it.providerId, it.model, it.firstTokenMs, it.totalMs, it.fallbackFrom,
                 )
             }.also { viewRowReads += it.size }
+        // MESSAGE_USAGE_ROWS, whose SQL the sqlite3 tests run for real.
+        override suspend fun usageRows(conversationId: String, after: Long, upTo: Long) =
+            tables.value.messages.filter { it.conversationId == conversationId && it.seq > after && it.seq <= upTo }
+                .map { MessageUsageRow(it.seq, it.role, it.usageJson, it.providerId, it.model) }
+                .also { usageRowReads += it.size }
         override suspend fun tree(conversationId: String) = tables.value.tree(conversationId).also { treeRowReads += it.size }
         override suspend fun activeLeaves() = tables.value.let { t ->
             // ACTIVE_LEAVES leaves out imported archives by id prefix.
