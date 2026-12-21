@@ -266,6 +266,7 @@ class AgentRunner @Inject constructor(
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
 ) {
     /** The wall clock a parked approval's expiry is checked against; tests move it to stand for a sleeping phone. */
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
     internal var wallClock: () -> Long = System::currentTimeMillis
 
     /** The task each running scheduled run belongs to, by chat: its proposals are recorded under it. */

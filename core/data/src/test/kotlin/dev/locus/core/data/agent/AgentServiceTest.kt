@@ -24,8 +24,10 @@ import org.robolectric.Shadows
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -80,28 +82,38 @@ class AgentServiceTest {
     }
 
     @Test
-    fun `a start command while something runs goes foreground again and keeps the notification`() = runTest {
+    fun `every start command calls startForeground again and, while something runs, posts the status again`() = runTest {
         val f = Fixture(this, context)
         f.external.busy("chat-1", on = true)
         f.controller.create()
         runCurrent()
         idleMain()
+        val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+        // Gone after onCreate, so only the start command can bring it back.
+        context.getSystemService(NotificationManager::class.java).cancel(1)
+        assertNull(notifications.getNotification(1))
+
         f.controller.startCommand(0, 1)
         idleMain()
+        assertNotNull(notifications.getNotification(1), "the start command posts the status again")
         assertFalse(f.shadow.isForegroundStopped)
         assertFalse(f.shadow.isStoppedBySelf)
-        val posted = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(1)
-        assertNotNull(posted, "the status notification is posted")
+
+        // A start command that didn't call startForeground would not reach it.
+        f.shadow.setThrowInStartForeground(IllegalStateException("startForeground reached"))
+        assertEquals("startForeground reached", assertFailsWith<IllegalStateException> { f.controller.startCommand(0, 2) }.message)
+        f.shadow.setThrowInStartForeground(null)
         f.controller.destroy()
     }
 
     @Test
-    fun `with nothing running it stops with the newest start id it saw, and leaves the foreground`() = runTest {
+    fun `with nothing running it asks to stop with the newest start id it saw, and leaves the foreground`() = runTest {
         val f = Fixture(this, context)
         f.controller.create()
         f.controller.startCommand(0, 1)
         f.controller.startCommand(0, 2)
-        // stopSelfResult with the newest id: Android refuses it when a newer start (a run that began since) came in.
+        // Only the id passed is checked here: Robolectric never refuses stopSelfResult. On a phone, Android refuses
+        // this id when a newer start came in (#534).
         assertEquals(2, f.shadow.stopSelfResultId)
         assertTrue(f.shadow.isForegroundStopped)
         f.controller.destroy()

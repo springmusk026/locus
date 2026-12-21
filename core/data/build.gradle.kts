@@ -64,6 +64,9 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 }
 
 // Robolectric at SDK 36 reaches into FileDescriptor internals on JDK 17+ (the flags app/build.gradle.kts gives its tests).
+// Robolectric also brings BouncyCastle, which Apache SSHD would register on its own and use for the SSH test
+// server's host key; the remote-execution tests keep the JDK's providers, as before.
 tasks.withType<Test>().configureEach {
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+    systemProperty("org.apache.sshd.security.provider.BC.enabled", "false")
 }

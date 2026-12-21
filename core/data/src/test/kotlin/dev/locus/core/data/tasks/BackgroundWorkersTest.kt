@@ -98,7 +98,7 @@ class BackgroundWorkersTest {
     }
 
     @Test
-    fun `the outbox worker succeeds on a flush, retries a failed one and lets a stop through`() = runTest {
+    fun `the outbox worker succeeds on a flush, retries a failed one and rethrows a cancellation`() = runTest {
         val g = TestGraph(backgroundScope)
         val worker = { testWorker(context) { c, p -> ReachMeOutboxWorker(c, p, g.outbox) } }
         assertEquals(Result.success(), worker().doWork())

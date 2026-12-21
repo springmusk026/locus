@@ -60,10 +60,12 @@ class TaskWorkerNotificationTest {
     fun `a locked chat's result shows the locked text, never the real one`() = runTest {
         val f = TaskWorkerFixture(this, context)
         val chat = f.graph.conversations.create(ScriptedProvider.config.id).id
-        f.lock.setChatLocked(chat, true)
         val workId = UUID.randomUUID()
         // A retry of work whose run had sent its prompt in this chat: it closes the run and says so.
         f.task(interval = 60, workId = workId.toString(), chat = chat)
+        // The lock's status has loaded, and the chat is locked with no yield before the run: the status is a step behind.
+        f.lock.loaded()
+        f.lock.setChatLocked(chat, true)
 
         f.worker(input, id = workId).doWork()
 

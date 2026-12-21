@@ -107,10 +107,15 @@ class ExitHistoryBeforeApi30Test {
     @get:Rule val tmp = TemporaryFolder()
 
     @Test
-    fun `below API 30 nothing is read`() {
+    fun `below API 30 the activity manager isn't asked and nothing is logged or marked`() {
         val log = DiagnosticsLog(File(tmp.root, "diagnostics"))
-        DiagnosticsRepository(RuntimeEnvironment.getApplication(), log, SecretStore(InMemoryDataStore(emptyMap<String, String>())))
+        val asked = mutableListOf<String>()
+        val watching = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getSystemService(name: String): Any? = super.getSystemService(name).also { asked += name }
+        }
+        DiagnosticsRepository(watching, log, SecretStore(InMemoryDataStore(emptyMap<String, String>())))
             .recordExitsSinceLastStart()
+        assertFalse(Context.ACTIVITY_SERVICE in asked, asked.toString())
         assertTrue(log.entries().isEmpty())
         assertNull(log.readMark("exits-checked"))
     }
