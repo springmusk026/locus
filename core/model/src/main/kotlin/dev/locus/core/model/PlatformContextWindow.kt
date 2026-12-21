@@ -1,19 +1,20 @@
 package dev.locus.core.model
 
 /**
- * The context window to assume for a chat on a cloud platform whose provider has none saved (#671), so it compacts
- * before it overflows and the header's meter and `/context` show how full it is. Resolved when it's needed, never
- * stored: a window the user saves still wins.
+ * The context window a chat is measured against, so it compacts before it overflows and the header's meter and
+ * `/context` show how full it is (#671, #717). Resolved when it's needed, never stored.
  *
+ * A provider's saved window is the window of its default model only. A chat that runs another model of the same
+ * provider gets that model's own window ([forModel]):
  * - Claude on Bedrock or Vertex ([AnthropicCloud]): the model's documented window, else 200,000
  *   ([AnthropicCloud.contextWindow]).
- * - Azure OpenAI ([AzureOpenAi.matches]): the model's deployment can have any name, so [known] (what the catalogue or the
- *   built-in rules know of a deployment named after its base model) when there is one, else [AZURE_FALLBACK].
- * - Any other provider, other addresses on Azure hosts included: null, as before (the window stays unknown until the
- *   user sets it).
+ * - Azure OpenAI ([AzureOpenAi.matches]): the model's deployment can have any name, so `known` (what the catalogue or
+ *   the built-in rules know of a deployment named after its base model) when there is one, else [AZURE_FALLBACK].
+ * - Any other provider, other addresses on Azure hosts included: `known`, what the provider's model list, the
+ *   catalogue or the built-in rules know of the model; else null (unknown).
  *
- * [forModel] is the one rule for a chat on such a platform: the header's meter, `/context`, compaction, summaries and the
- * failure card all use it.
+ * [forModel] is the one rule for every chat: the header's meter, `/context`, compaction, a new chat's prompt, summaries
+ * and the failure card all use it.
  */
 object PlatformContextWindow {
     /**
@@ -31,16 +32,18 @@ object PlatformContextWindow {
         else -> null
     }
 
-    /** Whether [of] resolves a window for a provider of [format] at [baseUrl]. */
-    fun resolves(format: ApiFormat, baseUrl: String): Boolean = isClaudeCloud(format, baseUrl) || AzureOpenAi.matches(format, baseUrl)
-
     /**
      * The window a chat on [base] (the provider as saved) running [model] is measured against: the saved window when
-     * [model] is the provider's default, which is what it was saved for; else [model]'s own ([of]). A chat switched from
-     * a 1M Opus default to Claude Haiku 4.5 gets 200,000, not the default's saved 1M.
+     * [model] is the provider's default, which is what it was saved for; else [model]'s own: the platform's ([of]) on
+     * Bedrock, Vertex and Azure OpenAI, [known] (what the model list, the catalogue or the built-in rules know of
+     * [model]) on any other provider. Null when that's unknown: never the default's saved window for another model. A
+     * chat switched from a 1M default to a 128,000-token model gets 128,000, not the default's saved 1M. Values of 0
+     * or less count as unknown.
      */
     fun forModel(base: ProviderConfig, model: String, known: Int? = null): Int? =
-        base.contextWindow?.takeIf { model == base.model } ?: of(base.format, base.baseUrl, model, known)
+        base.contextWindow?.takeIf { it > 0 && model == base.model }
+            ?: of(base.format, base.baseUrl, model, known)
+            ?: known?.takeIf { it > 0 }
 
     private fun isClaudeCloud(format: ApiFormat, baseUrl: String) = format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicCloud.parse(baseUrl) != null
 }
