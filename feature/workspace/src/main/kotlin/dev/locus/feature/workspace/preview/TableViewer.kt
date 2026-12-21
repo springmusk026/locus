@@ -38,6 +38,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import dev.locus.core.designsystem.CodeTextStyle
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Spacing
 import dev.locus.feature.workspace.R
@@ -93,7 +94,11 @@ internal fun parseTable(text: String, separator: Char): Table {
 internal fun TableViewer(text: String, separator: Char, modifier: Modifier = Modifier, notices: List<String> = emptyList()) {
     val work = LocalPreviewDispatchers.current
     val table by produceState<Table?>(null, text, separator) { value = withContext(work.compute) { parseTable(text, separator) } }
-    val t = table ?: return
+    val t = table
+    if (t == null) {
+        LoadingState(modifier)
+        return
+    }
     if (t.rows.isEmpty()) {
         CodeViewer(text, null, modifier, notices + stringResource(R.string.workspace_preview_table_empty))
         return

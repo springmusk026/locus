@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,7 +44,7 @@ import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.EmptyState
+import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusSheet
@@ -139,12 +138,11 @@ fun LibraryRoute(
         val modifier = Modifier
         when (val s = state) {
             LibraryUiState.Loading -> LoadingState(modifier)
-            is LibraryUiState.Failed -> EmptyState(
+            is LibraryUiState.Failed -> ErrorState(
                 stringResource(R.string.library_load_failed_title),
                 s.message.asString(),
-                modifier,
-                icon = LocusIcons.Library,
-                action = { Button(onClick = viewModel::retryLoad) { Text(stringResource(R.string.library_action_try_again)) } },
+                onRetry = viewModel::retryLoad,
+                modifier = modifier,
             )
             is LibraryUiState.Ready -> Column(modifier.fillMaxSize()) {
                 val error by viewModel.error.collectAsStateWithLifecycle()
@@ -359,7 +357,7 @@ private fun MemoryCard(
                 androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     onMove?.let { move -> TextButton(onClick = { move(target) }) { Text(stringResource(R.string.library_memory_move_to_general)) } }
                     TextButton(onClick = { onEdit(target) }) { Text(stringResource(R.string.library_action_edit)) }
-                    TextButton(onClick = { onForget(target) }) { Text(stringResource(R.string.library_memory_forget), color = Locus.colors.critical) }
+                    TextButton(onClick = { onForget(target) }) { Text(stringResource(R.string.library_memory_forget), color = Locus.colors.onCriticalContainer) }
                 }
             }
         }

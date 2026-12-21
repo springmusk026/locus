@@ -19,6 +19,7 @@ import dagger.assisted.AssistedInject
 import dev.locus.core.data.R
 import dev.locus.core.linux.EngineText
 import dev.locus.core.data.agent.OpenChatLink
+import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -50,7 +51,7 @@ class TaskWorker @AssistedInject constructor(
     private val needsYou: dev.locus.core.data.needsyou.NeedsYouNotifier,
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
     /** The day's wake-lock time: WorkManager holds a wake lock for the whole job, and Android vitals counts it. */
-    private val wakeBudget: dev.locus.core.data.agent.WakeLockBudget,
+    private val wakeBudget: WakeLockBudget,
 ) : CoroutineWorker(context, params) {
 
     /**
@@ -59,12 +60,14 @@ class TaskWorker @AssistedInject constructor(
      * so the run's wall-clock time goes in the day's budget, also when it fails or is stopped (docs/design/stay-awake.md).
      */
     override suspend fun doWork(): Result {
+        // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
+        val pending = runCatching { wakeBudget.begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
         // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
         val startedAt = SystemClock.elapsedRealtime()
         try {
             return work()
         } finally {
-            runCatching { wakeBudget.record(SystemClock.elapsedRealtime() - startedAt, System.currentTimeMillis()) }
+            runCatching { wakeBudget.end(pending, SystemClock.elapsedRealtime() - startedAt) }
         }
     }
 

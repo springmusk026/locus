@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -119,6 +120,7 @@ internal fun SavedLoginsSettings(
 
     SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
         state.problem?.let { problem -> item { Banner(problem.asString(), Tone.Critical, NotePadding) } }
+        if (state.loading && state.problem == null) item { LoadingState(Modifier.fillParentMaxSize()) }
         if (state.problem == null && !state.loading) {
             item { SectionLabel(stringResource(R.string.settings_logins_section), SectionPadding) }
             item {

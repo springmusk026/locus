@@ -66,7 +66,8 @@ class PlanRunViewModelTest {
     private suspend fun ChatViewModel.state(until: (ChatUiState) -> Boolean) = uiState.first { !it.loading && until(it) }
 
     private fun TestGraph.models(): List<String> = synchronized(requests) {
-        requests.filter { it.url.host == "llm.test" }.map {
+        // Chat requests only: a run on a switched model may also fetch the provider's model list (a GET, #717).
+        requests.filter { it.url.host == "llm.test" && it.body is OutgoingContent.ByteArrayContent }.map {
             Json.parseToJsonElement((it.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject.getValue("model").jsonPrimitive.content
         }
     }
