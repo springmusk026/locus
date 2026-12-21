@@ -51,7 +51,7 @@ class PendingIntentsTest {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, IntentResults(context)))
+        return host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, intentResults(context)))
     }
 
     private fun withShare(block: suspend TestScope.(ShareViewModel) -> Unit) = runTest {

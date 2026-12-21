@@ -35,6 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -151,6 +152,18 @@ class AskUserTest {
         assertNull(AskUser.shownAnswer(AskUser.NO_ANSWER))
         assertNull(AskUser.shownAnswer(AskUser.RESTARTED))
         assertEquals("Asked you: “Which colour?”", toolLabel(AgentControlTools.ASK_USER, """{"question":"Which colour?"}"""))
+    }
+
+    @Test
+    fun `an answer of another app's words is marked as outside text and shown as the words`() = runTest {
+        val desk = QuestionDesk()
+        val asked = async { desk.ask(UserQuestion(chatId = "c1", callId = "q1", question = "Which page?")) }
+        runCurrent()
+        assertTrue(desk.answer(desk.pending.value.single().key, QuestionAnswer(text = " https://example.org/x ", shared = true)))
+        val result = AskUser.formatAnswer(assertNotNull(asked.await()))
+        assertTrue(Taint.isSource("ask_user", result), result)
+        assertEquals("https://example.org/x", AskUser.shownAnswer(result))
+        assertFalse(Taint.isSource("ask_user", AskUser.formatAnswer(QuestionAnswer(text = "https://example.org/x"))))
     }
 
     @Test

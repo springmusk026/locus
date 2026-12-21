@@ -1212,10 +1212,14 @@ class ChatViewModel @AssistedInject constructor(
         val question = runner.states.value[conversationId]?.pendingQuestion
         // If the question closed meanwhile (answered elsewhere, timed out, the run stopped), the text is sent as a
         // normal message instead of being dropped (#339).
-        if (question != null && text.isNotBlank() &&
-            runner.answerQuestion(question.key, dev.locus.core.agent.tools.QuestionAnswer(text = text))
-        ) {
-            return
+        if (question != null && text.isNotBlank()) {
+            // Another app's draft sent as the answer is still that app's words: marked in the result (#751).
+            val shared = sharedDrafts?.holds(conversationId) == true
+            if (runner.answerQuestion(question.key, dev.locus.core.agent.tools.QuestionAnswer(text = text, shared = shared))) {
+                // Used up as a sent message's mark is, so the user's next message isn't taken for the other app's.
+                if (shared) shareNote(text)
+                return
+            }
         }
         // When the chat's model is known not to take this message (images without vision, a context past its
         // window), say so before sending instead of letting the request fail (docs/design/model-capabilities.md).
