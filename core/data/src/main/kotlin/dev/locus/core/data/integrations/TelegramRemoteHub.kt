@@ -207,7 +207,7 @@ class TelegramRemoteHub @Inject constructor(
         val locked = settings.current().telegramRemote.lockedChat(chatId)
         return when (val sent = runner.get().sendRemote(chatId, text, ModeNote.telegram())) {
             is AgentRunner.RemoteSend.Started -> {
-                follow(sent.run)
+                follow(chatId, sent.run)
                 "Working on it in Locus (the Telegram chat" + (if (locked) ", read-only" else "") + "). The answer comes here."
             }
             AgentRunner.RemoteSend.Queued -> "Added to the task that's running; Locus reads it at its next step."
@@ -218,13 +218,14 @@ class TelegramRemoteHub @Inject constructor(
     /**
      * Sends the answer of run [runId] back to the bot chat when it ends: that run's own answer, or how it
      * ended. The Telegram chat is reused for every remote task, so an earlier task's answer must never
-     * stand in for this one's.
+     * stand in for this one's. Its links follow the chat's address rules, as a task result's do
+     * ([AgentRunner.forChannels]), and it goes as link-safe plain text ([sendAnswer]).
      */
-    private fun follow(runId: String) {
+    private fun follow(chatId: String, runId: String) {
         scope.launch {
             val run = runner.get().awaitRun(runId) ?: return@launch
             val target = target() ?: return@launch
-            runCatchingCancellable { Telegram.send(http, target.target, "Locus", remoteReply(run)) }
+            runCatchingCancellable { sendAnswer(http, target.target, runner.get().forChannels(chatId, remoteReply(run))) }
         }
     }
 
@@ -241,6 +242,13 @@ class TelegramRemoteHub @Inject constructor(
         /** What the bot sends when a remote task ends: its answer, or how it ended without one. */
         internal fun remoteReply(run: dev.locus.core.data.agent.BackgroundRun): String =
             run.endLine?.let { "The task stopped. $it" } ?: run.answer ?: "Done, with nothing to report."
+
+        /**
+         * Sends a remote run's [answer], already made link-safe for its chat ([AgentRunner.forChannels]), as plain text:
+         * each part checked again after Telegram's split, trusting only the hosts left intact in it.
+         */
+        internal suspend fun sendAnswer(http: HttpClient, target: Telegram.Target, answer: String) =
+            Telegram.send(http, target, "Locus", answer, guard = dev.locus.core.agent.integrations.OutboundGuard.keepingHostsIn(listOf(answer)))
     }
 }
 

@@ -215,6 +215,19 @@ object TelegramRemote {
     fun approvalTitle(request: ApprovalRequest) = "${request.origin?.label ?: "Locus"} asks to run ${request.toolName}"
 
     /**
+     * Approvals in the chat are plain text (no parse mode) and link-safe with no host trusted ([OutboundGuard]): the
+     * summary shows the very addresses the approval is about, which must not be one tap away outside Locus.
+     */
+    private val APPROVAL_GUARD = OutboundGuard(emptySet())
+
+    /** At most this much of an approval's summary is shown. */
+    private const val SUMMARY_CHARS = 1_500
+
+    /** An approval's heading and summary as the chat shows them. */
+    private fun approvalText(request: ApprovalRequest) =
+        APPROVAL_GUARD.text(approvalTitle(request)) + "\n" + APPROVAL_GUARD.fit(request.summary, SUMMARY_CHARS)
+
+    /**
      * Sends [request] to the chat: with Allow and Deny buttons carrying [nonce], or, when it may only be
      * answered in Locus ([ApprovalRequest.inAppOnly]), without buttons and saying so. Returns the
      * message id, to edit it once the approval ends.
@@ -228,18 +241,14 @@ object TelegramRemote {
     ): Long? {
         val inApp = request.inAppOnly
         val text = buildString {
-            append("<b>").append(Telegram.escape(approvalTitle(request))).append("</b>\n")
-            append(Telegram.escape(request.summary.take(1_500)))
-            if (inApp != null) {
-                append("\n\n").append(Telegram.escape("Open Locus to approve. This one can't be approved from Telegram. $inApp"))
-            }
+            append(approvalText(request))
+            if (inApp != null) append("\n\n").append(APPROVAL_GUARD.text("Open Locus to approve. This one can't be approved from Telegram. $inApp"))
         }
         val result = Telegram.call(
             http, target.token, "sendMessage",
             buildJsonObject {
                 put("chat_id", target.chatId)
                 put("text", text)
-                put("parse_mode", "HTML")
                 putJsonObject("link_preview_options") { put("is_disabled", true) }
                 if (inApp == null) {
                     putJsonObject("reply_markup") {
@@ -288,8 +297,8 @@ object TelegramRemote {
         pause: suspend (Long) -> Unit = Telegram.realPause,
     ) {
         val text = buildString {
-            request?.let { append("<b>").append(Telegram.escape(approvalTitle(it))).append("</b>\n").append(Telegram.escape(it.summary.take(1_500))).append("\n\n") }
-            append("<i>").append(Telegram.escape(outcome)).append("</i>")
+            request?.let { append(approvalText(it)).append("\n\n") }
+            append(APPROVAL_GUARD.text(outcome))
         }
         Telegram.call(
             http, target.token, "editMessageText",
@@ -297,7 +306,6 @@ object TelegramRemote {
                 put("chat_id", target.chatId)
                 put("message_id", messageId)
                 put("text", text)
-                put("parse_mode", "HTML")
                 putJsonObject("link_preview_options") { put("is_disabled", true) }
             },
             pause,

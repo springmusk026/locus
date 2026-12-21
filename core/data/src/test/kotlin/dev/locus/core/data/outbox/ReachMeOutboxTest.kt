@@ -87,6 +87,42 @@ class ReachMeOutboxTest {
         state, "HTTP 502", updatedAt,
     )
 
+    /** Text a run made link-safe, ending in an address on a host it trusts, placed so a digest's cut falls inside its host. */
+    private val trustedAtCut = "=".repeat(OutboxDigest.ITEM_CHARS - 1 - "https://secret123.example.co".length) + "https://secret123.example.com/x and more"
+
+    private val cutHost = Regex("secret123\\.example\\.co(?!m)")
+
+    @Test
+    fun `results go out as plain text, and a digest's cut is checked again`() = runTest {
+        down += ntfy
+        outbox.deliver("t", "c", "Weather", trustedAtCut)
+        outbox.deliver("t", "c", "Weather", "Rain at evil[.]example, see https://secret123.example.com/x")
+        // The first send: Telegram as plain text, the trusted address kept as it was.
+        val first = sentTo(telegram).first().text()
+        assertFalse("parse_mode" in first, first)
+        assertTrue("https://secret123.example.com/x" in first, first)
+        assertTrue(sentTo(ntfy).all { it.headers["Markdown"] == null })
+
+        down.clear()
+        requests.clear()
+        now += 2 * minute
+        outbox.flush()
+        val digest = sentTo(ntfy).single().text()
+        assertTrue(digest.startsWith("**Weather**"), digest)
+        // The digest cut the first result inside its address's host; what's left of it isn't a link to another host.
+        assertFalse(cutHost.containsMatchIn(digest), digest)
+        assertTrue("https://secret123.example.com/x" in digest, digest)
+        assertNull(sentTo(ntfy).single().headers["Markdown"])
+    }
+
+    @Test
+    fun `a host in a result's title isn't trusted, only those left intact in its text`() = runTest {
+        outbox.deliver("t", "c", "Open evil.example/x", "See https://docs.example.org/plan")
+        val title = sentTo(ntfy).single().headers["Title"]!!
+        assertEquals("Open evil[.]example/x", title)
+        assertTrue("https://docs.example.org/plan" in sentTo(ntfy).single().text())
+    }
+
     @Test
     fun `a first send every channel takes queues nothing`() = runTest {
         outbox.deliver("t", "c", "Weather", "Rain after 3 pm.")

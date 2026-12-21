@@ -59,24 +59,38 @@ object Gotify {
         else -> 10
     }
 
-    /** The JSON body: the message as Markdown, and a link to open on tap when given. */
-    fun body(title: String?, message: String, priority: Int?, click: String?): String = buildJsonObject {
-        title?.takeIf { it.isNotBlank() }?.let { put("title", it.replace(Regex("[\\r\\n]+"), " ").take(250)) }
-        put("message", message.take(MAX_MESSAGE))
+    /**
+     * The JSON body: the message as Markdown, and a link to open on tap when given. With a [guard] ([OutboundGuard]) the
+     * message is plain text (`text/plain`), its title and text (as cut) link-safe and its tap target only when trusted.
+     */
+    fun body(title: String?, message: String, priority: Int?, click: String?, guard: OutboundGuard? = null): String = buildJsonObject {
+        title?.takeIf { it.isNotBlank() }?.replace(Regex("[\\r\\n]+"), " ")?.take(Telegram.TITLE_CHARS)?.let { t ->
+            put("title", guard?.fit(t, Telegram.TITLE_CHARS) ?: t)
+        }
+        put("message", guard?.fit(message, MAX_MESSAGE) ?: message.take(MAX_MESSAGE))
         priority(priority)?.let { put("priority", it) }
+        val webClick = click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
         putJsonObject("extras") {
-            putJsonObject("client::display") { put("contentType", "text/markdown") }
-            click?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->
+            putJsonObject("client::display") { put("contentType", if (guard == null) "text/markdown" else "text/plain") }
+            (if (guard == null) webClick else guard.click(webClick))?.let { url ->
                 putJsonObject("client::notification") { putJsonObject("click") { put("url", url) } }
             }
         }
     }.toString()
 
-    suspend fun publish(http: HttpClient, target: Target, title: String?, message: String, priority: Int? = null, click: String? = null) {
+    suspend fun publish(
+        http: HttpClient,
+        target: Target,
+        title: String?,
+        message: String,
+        priority: Int? = null,
+        click: String? = null,
+        guard: OutboundGuard? = null,
+    ) {
         val response = http.post("${target.url}/message") {
             header("X-Gotify-Key", target.token)
             contentType(ContentType.Application.Json)
-            setBody(body(title, message, priority, click))
+            setBody(body(title, message, priority, click, guard))
         }
         val code = response.status.value
         if (code in 200..299) return

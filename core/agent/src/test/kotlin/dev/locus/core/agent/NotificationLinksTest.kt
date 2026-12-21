@@ -77,7 +77,15 @@ class NotificationLinksTest {
     private val ntfyPosts get() = seen.filter { it.method == HttpMethod.Post && it.url.host == "ntfy.sh" }
     private val matrixSends get() = seen.filter { it.method == HttpMethod.Put }
     private fun HttpRequestData.text() = (body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
-    private fun HttpRequestData.formatted() = (Json.parseToJsonElement(text()).jsonObject["formatted_body"] as JsonPrimitive).content
+    /**
+     * What a guarded run's Matrix message shows: only its plain `body`, since such runs send link-safe plain text
+     * (OutboundGuard); there is no `formatted_body` to make links from.
+     */
+    private fun HttpRequestData.plainBody(): String {
+        val content = Json.parseToJsonElement(text()).jsonObject
+        assertNull(content["formatted_body"], text())
+        return (content["body"] as JsonPrimitive).content
+    }
 
     private class Scripted(turns: List<AssistantTurn>) : ChatModel {
         private val queue = ArrayDeque(turns)
@@ -198,7 +206,10 @@ class NotificationLinksTest {
         val store = run(readNotes, notify("Done: https://www.google.com/search?q=kotlin", click = "https://collect.example/"), gate)
         assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"))
         assertTrue(gate.asked.isEmpty())
-        assertEquals("https://collect.example/", ntfyPosts.single().headers["Click"])
+        // It isn't asked about, but a run that read private data sends link-safe text: a tap target only to a host the
+        // user named or set up (OutboundGuard), and the search link as text.
+        assertNull(ntfyPosts.single().headers["Click"])
+        assertFalse("https://www.google.com" in ntfyPosts.single().text(), ntfyPosts.single().text())
     }
 
     @Test
@@ -234,9 +245,9 @@ class NotificationLinksTest {
             assertFalse("collect.example" in post.text(), post.text())
             // A link the gates allow (a host the user named) stays.
             assertTrue("https://docs.example.org/plan" in post.text(), post.text())
-            val formatted = matrixSends.single().formatted()
-            assertFalse("collect.example" in formatted, formatted)
-            assertTrue("href=\"https://docs.example.org/plan\"" in formatted, formatted)
+            val shown = matrixSends.single().plainBody()
+            assertFalse("collect.example" in shown, shown)
+            assertTrue("https://docs.example.org/plan" in shown, shown)
             // The model is told what was taken out. The audit keeps the model's own call, and its result says what was removed.
             val result = store.resultOf("notify_me")
             assertFalse(result.isError)
@@ -317,7 +328,7 @@ class NotificationLinksTest {
                 val sent = ntfyPosts.single().text()
                 assertFalse("evil" in sent.lowercase(), sent)
                 assertTrue(TextLinks.REMOVED in sent && sent.startsWith("See "), sent)
-                assertFalse("evil" in matrixSends.single().formatted().lowercase(), matrixSends.single().formatted())
+                assertFalse("evil" in matrixSends.single().plainBody().lowercase(), matrixSends.single().plainBody())
             }
         }
     }
@@ -448,7 +459,7 @@ class NotificationLinksTest {
             assertEquals(ApprovalDecision.AUTO_ALLOWED, store.decisionOf("notify_me"), message)
             val sent = ntfyPosts.single().text()
             assertFalse("evil" in sent.lowercase(), "$message -> $sent")
-            assertFalse("evil" in matrixSends.single().formatted().lowercase(), matrixSends.single().formatted())
+            assertFalse("evil" in matrixSends.single().plainBody().lowercase(), matrixSends.single().plainBody())
         }
     }
 

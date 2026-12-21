@@ -553,8 +553,14 @@ class ScheduledRunTest {
     }
 
     @Test
-    fun `a run that read nothing from outside sends its answer as it is`() = runTest {
-        val (_, pushed) = channelRun(linkedAnswer, event = false)
-        assertTrue("https://collect.example/4821" in pushed.single(), pushed.single())
+    fun `a run that read nothing from outside sends its answer with the address as plain text`() = runTest {
+        // Every task result is a background run's answer: sent link-safe (OutboundText), the address kept as words.
+        val (f, pushed) = channelRun(linkedAnswer, event = false)
+        val sent = pushed.single()
+        assertTrue("collect[.]example/4821" in sent, sent)
+        assertFalse("https://collect.example" in sent, sent)
+        assertTrue("http://localhost:8080/status" in sent, sent)
+        // The chat and the task keep the reply as it was.
+        assertEquals(linkedAnswer, f.task().lastSummary)
     }
 }

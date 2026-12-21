@@ -103,7 +103,8 @@ object Matrix {
     /**
      * Posts [message] (Markdown, as the model writes it) to the room, as HTML with a plain-text
      * `body`, split into up to [MAX_PARTS] messages. [silent] sends `m.notice`, which the default push
-     * rule `.m.rule.suppress_notices` keeps from notifying; otherwise `m.text`.
+     * rule `.m.rule.suppress_notices` keeps from notifying; otherwise `m.text`. With a [guard] ([OutboundGuard])
+     * each message is only the plain `body`, made link-safe as it is sent.
      */
     suspend fun send(
         http: HttpClient,
@@ -114,24 +115,28 @@ object Matrix {
         click: String? = null,
         pause: suspend (Long) -> Unit = realPause,
         txnId: () -> String = { "locus-" + UUID.randomUUID() },
+        guard: OutboundGuard? = null,
     ) {
         if (isEncrypted(http, target.url, target.token, target.roomId, pause)) throw encrypted()
-        val cleanTitle = title?.replace(Regex("[\\r\\n]+"), " ")?.trim()?.take(250)?.takeIf { it.isNotEmpty() }
-        val link = click?.trim()?.takeIf { (it.startsWith("https://") || it.startsWith("http://")) && it.length <= 300 && it.none(Char::isWhitespace) }
-        val text = message.ifBlank { cleanTitle ?: "(empty)" }
-        val all = Telegram.split(text.take(CHUNK * MAX_PARTS * 2), CHUNK)
-        val parts = if (all.size <= MAX_PARTS && text.length <= CHUNK * MAX_PARTS * 2) all
-        else all.take(MAX_PARTS - 1) + (all[MAX_PARTS - 1].take(CHUNK - 20).trimEnd() + "\n…(truncated)")
+        val rawTitle = title?.replace(Regex("[\\r\\n]+"), " ")?.trim()?.take(Telegram.TITLE_CHARS)?.takeIf { it.isNotEmpty() }
+        val rawLink = click?.trim()?.takeIf { (it.startsWith("https://") || it.startsWith("http://")) && it.length <= 300 && it.none(Char::isWhitespace) }
+        val text = message.ifBlank { rawTitle ?: "(empty)" }
+        val cut = Telegram.parts(guard.shown(text), CHUNK)
+        // Guarded: link-safe title, parts as cut and tap target, and only the plain body (no formatted_body to make links from).
+        val cleanTitle = guard.shownTitle(rawTitle)
+        val link = guard.shownClick(rawLink)
+        val parts = guard?.parts(cut, CHUNK, MAX_PARTS, Telegram::split) ?: cut
         parts.forEachIndexed { i, part ->
             val head = cleanTitle?.takeIf { i == 0 }
             val tail = link?.takeIf { i == parts.lastIndex }
-            val rich = content(head, part, tail, silent, html = true)
+            val rich = content(head, part, tail, silent, html = guard == null)
             val fits = rich.toString().toByteArray(Charsets.UTF_8).size <= MAX_CONTENT_BYTES
+            val formatted = guard == null && fits
             try {
                 sendEvent(http, target, if (fits) rich else content(head, part, tail, silent, html = false), txnId(), pause)
             } catch (e: Failure) {
                 // A server that refuses the formatted event (too large, or bad HTML) still gets the plain text, under a new transaction.
-                if (!fits || e.status !in setOf(400, 413) || e.errcode !in setOf("M_TOO_LARGE", "M_BAD_JSON", "M_NOT_JSON", "M_UNKNOWN")) throw e
+                if (!formatted || e.status !in setOf(400, 413) || e.errcode !in setOf("M_TOO_LARGE", "M_BAD_JSON", "M_NOT_JSON", "M_UNKNOWN")) throw e
                 sendEvent(http, target, content(head, part, tail, silent, html = false), txnId(), pause)
             }
         }
