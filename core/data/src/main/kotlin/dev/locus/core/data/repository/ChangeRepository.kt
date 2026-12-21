@@ -295,7 +295,7 @@ class ChangeRepository @Inject constructor(
                 // A command's change: the snapshot's blob is copied back (other snapshots share it).
                 workspace.restoreCopy(row.path, beforePayload(row.beforeTrashId)!!, shell.second)
             } else if (row.existedBefore) {
-                workspace.restore(row.beforeTrashId!!)
+                workspace.restore(row.beforeTrashId!!, allowRecovered = false)
             } else if (target.exists) {
                 target.trash(TrashEntry.Reason.DELETED)
             }
