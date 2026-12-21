@@ -49,7 +49,8 @@ class MathText(
  */
 @Composable
 fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
-    val prepared = remember(text) { prepareMath(text) }
+    // From the cache: a reply scrolled back into view isn't prepared again.
+    val prepared = remember(text) { PreparedMath[text] }
     // Most replies have no maths: no measurer, no fonts loaded, the stock annotator.
     if (prepared.formulas.isEmpty()) {
         return remember(prepared) { MathText(prepared.markdown, markdownAnnotator(), DefaultMarkdownInlineContent(emptyMap())) }
@@ -93,6 +94,9 @@ internal fun mathAnnotator(prepared: PreparedMarkdown, typeset: Set<String>): Ma
 }
 
 internal fun inlineTag(index: Int) = "locus-math-$index"
+
+/** [prepareMath]'s results for the texts shown lately, kept across compositions ([TextCache]). */
+internal val PreparedMath = TextCache<String, PreparedMarkdown>(maxChars = 256 * 1024, chars = { it.length }, compute = ::prepareMath)
 
 private fun latexConfig(fontSize: TextUnit, color: Color): LatexConfig {
     val size = if (fontSize.isSpecified) fontSize else 16.sp // design-exception: LaTeX needs an absolute size; bodyLarge's when the style has none

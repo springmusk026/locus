@@ -295,16 +295,21 @@ private class FenceIndent(val continuation: String)
 private fun fenceIndent(prefix: String): FenceIndent? {
     if (prefix.isBlank()) return FenceIndent(prefix)
     if (prefix.all { it == ' ' || it == '\t' || it == '>' }) return FenceIndent(prefix)
-    val listMarker = Regex("""^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+$""")
-    if (listMarker.matches(prefix) && '>' !in prefix) return FenceIndent(" ".repeat(prefix.length))
+    if (LIST_MARKER.matches(prefix) && '>' !in prefix) return FenceIndent(" ".repeat(prefix.length))
     return null
 }
 
 /** Inside a blockquote, the formula's own lines carry "> " markers that the fence re-adds. */
 private fun stripQuotePrefix(line: String, prefix: String): String {
     if ('>' !in prefix) return line
-    return line.replace(Regex("""^[ \t]*(?:>[ \t]?)+"""), "")
+    return line.replace(QUOTE_MARKERS, "")
 }
+
+/** Text before a formula's delimiter that is only a list marker ("- ", "1. ", inside quotes too). Compiled once, not per line. */
+private val LIST_MARKER = Regex("""^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+$""")
+
+/** A line's leading blockquote markers ("> ", ">>"). */
+private val QUOTE_MARKERS = Regex("""^[ \t]*(?:>[ \t]?)+""")
 
 private fun longestBacktickRun(s: String): Int {
     var best = 0
