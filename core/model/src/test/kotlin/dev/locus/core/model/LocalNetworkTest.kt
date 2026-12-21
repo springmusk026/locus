@@ -104,4 +104,29 @@ class LocalNetworkTest {
         assertEquals("192.168.1.5", LocalNetwork.plainHostOf("http://192.168.1.5:11434/v1"))
         assertEquals("github.com", LocalNetwork.plainHostOf("github.com/x"))
     }
+
+    @Test
+    fun `an address with a malformed port has no host`() {
+        listOf(
+            "http://localhost:evil.com/", "http://localhost:evil.com/c?d=X", "http://127.0.0.1:evil.com/c", "http://[::1]evil.com/c?d=X",
+            "https://named.example:evil.com/c", "https://a.example:80:90/", "https://a.example:123456/", "http://[::1]:x/", "http://[::1/",
+            "http://a.example:/x", "http://fe80::1/",
+        ).forEach { url ->
+            assertEquals(null, LocalNetwork.plainHostOf(url), url)
+            assertEquals(null, LocalNetwork.hostOf(url), url)
+        }
+        // Real ports, and bare addresses that aren't URLs, still have one.
+        assertEquals("localhost", LocalNetwork.plainHostOf("http://localhost:8080/x"))
+        assertEquals("::1", LocalNetwork.plainHostOf("http://[::1]:8080/"))
+        assertEquals("::1", LocalNetwork.plainHostOf("http://[::1]/x"))
+        assertEquals("a.example", LocalNetwork.plainHostOf("https://a.example:65535?x#y"))
+        assertEquals("fe80::1", LocalNetwork.hostOf("fe80::1"))
+        assertEquals("localhost", LocalNetwork.hostOf("localhost:8080"))
+        // Sentence punctuation after a port ends the address, as in "HA is at http://192.168.1.20:8123."
+        assertEquals("192.168.1.20", LocalNetwork.plainHostOf("http://192.168.1.20:8123."))
+        assertEquals("localhost", LocalNetwork.plainHostOf("http://localhost:8080,"))
+        assertEquals("::1", LocalNetwork.plainHostOf("http://[::1]:8080."))
+        assertEquals(null, LocalNetwork.plainHostOf("http://localhost:8080.evil.com/"))
+        assertEquals(null, LocalNetwork.plainHostOf("http://[::1].evil.com/"))
+    }
 }

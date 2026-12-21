@@ -559,6 +559,59 @@ class VoiceSessionTest {
     }
 
     @Test
+    fun `a tap made behind another app while a reply waits listens after the reply is said`() {
+        // #706: the reply cut off by another app in front was said again, and the tap was forgotten.
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.inFront(false)
+        s.onAgent(VoiceAgentView(running = true))
+        s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "Answer."))
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        s.tap()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        assertEquals(0, ears.listens)
+        s.inFront(true)
+        assertEquals("Answer.", mouth.lastText)
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+        s.done()
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+    }
+
+    @Test
+    fun `a reply cut off while speaking, then a tap behind another app, is said again and then listens`() {
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.tap()
+        s.heard("hi")
+        s.onAgent(VoiceAgentView(running = true))
+        s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "Answer."))
+        s.inFront(false)
+        s.tap()
+        s.inFront(true)
+        assertEquals("Answer.", mouth.lastText)
+        s.done()
+        assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+        // The tap was used: the next reply ends waiting for a tap again.
+        s.heard("thanks")
+        s.onAgent(VoiceAgentView(running = true, replyKey = "r1", replyText = "Answer."))
+        s.onAgent(VoiceAgentView(replyKey = "r2", replyText = "You're welcome."))
+        s.done()
+        assertEquals(VoicePhase.Idle(VoiceWords().tapToTalk), s.phase.value)
+    }
+
+    @Test
+    fun `without a tap, a reply said again after another app was in front still waits for one`() {
+        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        s.start()
+        s.inFront(false)
+        s.onAgent(VoiceAgentView(running = true))
+        s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "Answer."))
+        s.inFront(true)
+        s.done()
+        assertEquals(VoicePhase.Idle(VoiceWords().tapToTalk), s.phase.value)
+    }
+
+    @Test
     fun `an open question is read and the answer sent`() {
         val s = session()
         s.start()

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -112,7 +113,7 @@ fun ExternalChatRoute(
         onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
         focusMessageId = focusMessageId,
     )
-    AgentReplyReports(chatId) {
+    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
         ExternalChatScreen(
             header = header,
@@ -144,13 +145,28 @@ fun ExternalChatRoute(
     }
 }
 
-/** Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat. */
+/** The chat list's message when the chat couldn't be deleted ([ExternalChatViewModel.deleteFailed]). */
+@Composable
+private fun DeleteFailedMessage(failures: kotlinx.coroutines.flow.Flow<Unit>) {
+    val feedback by rememberUpdatedState(dev.locus.core.designsystem.Locus.feedback)
+    val resources by rememberUpdatedState(LocalResources.current)
+    LaunchedEffect(failures) {
+        failures.collect {
+            feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, 1, 1), Tone.Critical)
+        }
+    }
+}
+
+/** Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat, and a failed delete's message. */
 @Composable
 private fun AgentReplyReports(
     chatId: String,
+    /** A delete from this screen that failed ([ExternalChatViewModel.deleteFailed]), said here too. */
+    deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
     content: @Composable () -> Unit,
 ) {
+    DeleteFailedMessage(deleteFailed)
     val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
     val reportSheet by reports.sheet.collectAsStateWithLifecycle()
     val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }

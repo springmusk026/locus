@@ -453,8 +453,11 @@ object Taint {
     internal val URL = Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOption.IGNORE_CASE)
     private val DOMAIN = Regex("(?<![@\\w.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}\\b")
 
-    /** Bare words like "notes.md" look like domains; these endings are read as file names instead. */
-    private val FILE_EXTENSIONS = setOf(
+    /**
+     * Bare words like "notes.md" look like domains; these endings are read as file names instead. Link-safe outbound
+     * text reads them the same way ([dev.locus.core.agent.integrations.OutboundFileNames]).
+     */
+    internal val FILE_EXTENSIONS = setOf(
         "md", "txt", "py", "kt", "kts", "js", "ts", "json", "html", "htm", "css", "csv", "pdf", "png", "jpg", "jpeg", "gif", "zip",
         "sh", "log", "yml", "yaml", "xml", "toml", "java", "rs", "go", "rb", "php", "sql", "doc", "docx", "xls", "xlsx", "mp3", "mp4",
     )

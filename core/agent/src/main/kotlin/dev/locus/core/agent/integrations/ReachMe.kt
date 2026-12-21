@@ -3,7 +3,6 @@ package dev.locus.core.agent.integrations
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.TextLinks
 import dev.locus.core.agent.Tool
-import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.home.SecretResolver
@@ -16,7 +15,6 @@ import dev.locus.core.model.LocalNetwork
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -127,10 +125,11 @@ internal class NotifyMe(private val http: HttpClient, private val secrets: Secre
 
     /**
      * Sends to every channel. In a run that read outside content or private data, or that nobody can be asked in, the
-     * text goes as link-safe plain text and a tap target only to a trusted host ([OutboundGuard.forCall]).
+     * text goes as link-safe plain text and a tap target only to a trusted host ([OutboundGuard.current]). So does
+     * one the user ran anyway on an idle chat that read either.
      */
     override suspend fun execute(args: JsonObject): ToolResult {
-        val guard = OutboundGuard.forCall(currentCoroutineContext()[ToolCallContext])
+        val guard = OutboundGuard.current()
         val click = args.str("click")
         val outcomes = ReachMe.send(http, secrets, args.str("title"), args.str("message").orEmpty(), args.int("priority"), click, guard = guard)
         if (outcomes.isEmpty()) {
