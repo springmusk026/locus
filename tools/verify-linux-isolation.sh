@@ -78,10 +78,11 @@ for d in /dev/binder /dev/hwbinder /dev/vndbinder; do
     if [ -c "$d" ]; then fail "$d is a character device"; else pass "$d is not a binder device"; fi
 done
 
-# 6. Nothing comes in through inherited descriptors or the environment. This shell and proot hold
-#    only their own files (Java's ProcessBuilder and the terminal's PTY code close every fd above 2
-#    in the child), and the environment is the fixed list Locus sets, with no credential in it.
-for p in $$ "$proot"; do
+# 6. Nothing comes in through inherited descriptors or the environment. This shell holds only its
+#    own files (Java's ProcessBuilder and the terminal's PTY code close every fd above 2 in the
+#    child), and the environment is the fixed list Locus sets, with no credential in it. proot's
+#    own descriptors and environment are closed to this shell (check 6c).
+for p in $$; do
     if ls -l "/proc/$p/fd/" 2>/dev/null | grep -Eq 'databases/|datastore/|shared_prefs/|agent-home/|socket:|anon_inode:\[?binder'; then
         fail "/proc/$p/fd holds something of Locus's: $(ls -l "/proc/$p/fd/" | grep -E 'databases/|datastore/|shared_prefs/|agent-home/|socket:|binder' | head -3 | tr '\n' ' ')"
     else
@@ -90,11 +91,6 @@ for p in $$ "$proot"; do
 done
 secretish=$(env | cut -d= -f1 | grep -Ei 'key|token|secret|passw|auth|cookie' | tr '\n' ' ')
 if [ -n "$secretish" ]; then fail "environment has credential-looking names: $secretish"; else pass "environment has no credential-looking names"; fi
-if tr '\0' '\n' < "/proc/$proot/environ" 2>/dev/null | cut -d= -f1 | grep -Eqi 'key|token|secret|passw|auth|cookie'; then
-    fail "proot's environment has credential-looking names"
-else
-    pass "proot's environment has no credential-looking names"
-fi
 
 # 6b. A running local MCP server that holds secrets (docs/design/linux-isolation.md, "Local MCP server
 #     secrets") must be invisible to this command: its /proc/<pid> is an empty directory, so its
@@ -116,6 +112,24 @@ if [ -n "$exposed" ]; then
     fail "environment of process(es)$exposed is readable and has credential-looking names (a local MCP server's secrets?)"
 else
     pass "no readable /proc/<pid>/environ has credential-looking names ($checked environments readable)"
+fi
+
+# 6c. proot runs outside its own path translation with Locus's access, so its ptrace-protected
+#     entries must be closed to Linux programs: proot makes itself non-dumpable at startup
+#     (tools/proot-patches). The test is whether they open: reading mem at offset 0 fails even
+#     when it opens. `<` opens read-only and `1<>` read-write, without reading or writing.
+for entry in environ fd mem; do
+    p="/proc/$proot/$entry"
+    if ( : < "$p" ) 2>/dev/null || ls "$p/" > /dev/null 2>&1; then
+        fail "$p opens"
+    else
+        pass "$p doesn't open"
+    fi
+done
+if ( : 1<> "/proc/$proot/mem" ) 2>/dev/null; then
+    fail "/proc/$proot/mem opens for writing"
+else
+    pass "/proc/$proot/mem doesn't open for writing"
 fi
 
 # 7. Ordinary things still work.
