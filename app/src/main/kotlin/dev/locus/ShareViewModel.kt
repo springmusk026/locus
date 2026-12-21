@@ -96,7 +96,7 @@ class ShareViewModel @Inject constructor(
         Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()?.take(MAX_SELECTED_CHARS)
             ?.takeIf { it.isNotEmpty() }
             // Any app can start that activity with any text: the draft is another app's words, as a share's is (#709).
-            ?.let { selected -> once(key) { record -> record.opened ?: opened(key, createChat(), selected).also { markShared(it, emptyList()) } } }
+            ?.let { selected -> once(key) { record -> record.opened ?: createChat().let { id -> markShared(id, emptyList()); opened(key, id, selected) } } }
         Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> share(intent, key)
         else -> null
     }
@@ -115,15 +115,16 @@ class ShareViewModel @Inject constructor(
                 draft(context, text, files).takeIf { it.isNotBlank() }?.let { draft ->
                     // Into that chat when it still exists (the draft waits for Send there too), else a new one.
                     val target = shortcuts.shareTarget(shortcutId)?.let { conversations.get(it) }?.takeIf { !it.hidden }?.id
-                    opened(key, target ?: createChat(), draft).also { markShared(it, files) }
+                    // Marked before the record is written, so a record never names a chat this process didn't mark.
+                    (target ?: createChat()).let { id -> markShared(id, files); opened(key, id, draft) }
                 }
             }
         }
     }
 
-    /** Another app wrote [opened]'s draft, and [files] are gone if it's dropped ([dev.locus.core.data.repository.SharedDrafts], #709). */
-    private fun markShared(opened: IntentResults.Opened, files: List<String>) {
-        sharedDrafts?.shared(opened.chatId, files)
+    /** Another app wrote [chatId]'s draft, and [files] are gone if it's dropped ([dev.locus.core.data.repository.SharedDrafts], #709). */
+    private fun markShared(chatId: String, files: List<String>) {
+        sharedDrafts?.shared(chatId, files)
     }
 
     /**

@@ -80,7 +80,7 @@ class ShareCopies internal constructor(
      * Chats [chatIds] were deleted: clears their subfolders' copies, except those younger than [READ_GRACE_MS], which
      * another app may still be reading (a share target opens the link lazily). Those go in one more pass, once the
      * youngest of them is past [READ_GRACE_MS] ([FOLLOW_UP_MARGIN_MS] later, on [later]); a process stopped before
-     * then leaves them to the start's sweep. Other chats' copies and the folder's own are untouched. Then the hour's
+     * then leaves them to the hour's sweep. Other chats' copies and the folder's own are untouched. Then the hour's
      * sweep.
      */
     suspend fun forget(chatIds: Collection<String>) {

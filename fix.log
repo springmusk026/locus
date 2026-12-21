@@ -1,0 +1,9 @@
+locus-gradle-lock: running on locus-build-1
+locus-remote[locus-build-1]: synced /Users/basanta/Projects/Android/locus-wt/fix-745-747-748 -> /data/work/fix-745-747-748-d26ec270 in 14s
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/data/locus-tmp
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/data/locus-tmp
+locus-remote[locus-build-1]: gradle exited 0 after 810s
+locus-remote[locus-build-1]: total 826s
+EXIT=0
