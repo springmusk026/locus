@@ -346,7 +346,9 @@ data class AuditFtsEntity(
 @Entity(
     tableName = "task_runs",
     foreignKeys = [ForeignKey(ConversationEntity::class, ["id"], ["conversationId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("conversationId")],
+    // endedAt and startedAt (v28): TaskRunDao.open (at start) and observeAgentSpend (since a time) read through them
+    // instead of scanning every run.
+    indices = [Index("conversationId"), Index("endedAt"), Index("startedAt")],
 )
 data class TaskRunEntity(
     @PrimaryKey val id: String,

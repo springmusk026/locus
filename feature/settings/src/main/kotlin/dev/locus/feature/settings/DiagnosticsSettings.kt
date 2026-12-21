@@ -55,12 +55,13 @@ internal class DiagnosticsViewModel @Inject constructor(
 ) : ViewModel() {
     val entries = diagnostics.entries
 
-    /** Wake-lock time Locus used in the last 24 hours (docs/design/stay-awake.md). */
+    /** Wake-lock time Locus used in the last 24 hours (docs/design/stay-awake.md); 0 until the ledger is read. */
     val wakeUsedMs = wakeBudget.used
 
     init {
-        // Entries that left the 24-hour window since the last run are dropped from the total.
-        wakeBudget.refresh()
+        // Off the main thread: on a cold start straight into Settings this is the ledger's first read (#748). It also
+        // drops from the total the entries that left the 24-hour window since the last run.
+        viewModelScope.launch(Dispatchers.IO) { wakeBudget.refresh() }
         viewModelScope.launch(Dispatchers.IO) { diagnostics.refresh() }
     }
 

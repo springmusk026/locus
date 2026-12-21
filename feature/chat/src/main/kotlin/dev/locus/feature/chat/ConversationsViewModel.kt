@@ -344,9 +344,10 @@ class ConversationsViewModel @Inject constructor(
 
     /**
      * The user's chats with agent chats ([ConversationRepository.listed]), only when they changed: Room re-emits equal
-     * lists on unrelated writes (helper chats). Staged deletes are left out.
+     * lists on unrelated writes (helper chats). Staged deletes are left out. Read through [StagedChatDeletes.listed], the
+     * one query every chat list shares, running only while one is collecting.
      */
-    private val chats = combine(conversations.listed.distinctUntilChanged(), staged.hidden) { list, hidden ->
+    private val chats = combine(staged.listed.distinctUntilChanged(), staged.hidden) { list, hidden ->
         if (hidden.isEmpty()) list else list.filter { it.id !in hidden }
     }.distinctUntilChanged()
 
@@ -701,7 +702,7 @@ class ConversationsViewModel @Inject constructor(
      * message went with an earlier host (Back finished the activity, a rotation). The screen offers Undo for each again;
      * each window starts again with that message.
      */
-    fun unofferedDeletes(host: Any): List<List<String>> = staged.unoffered(host)
+    suspend fun unofferedDeletes(host: Any): List<List<String>> = staged.unoffered(host)
 
     /** Brings the staged chats [ids] back, untouched, and stops their window. Returns those brought back; a chat whose commit has begun can't come back. */
     fun undoDelete(ids: Collection<String>): Set<String> = staged.undo(ids)
