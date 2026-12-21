@@ -126,4 +126,63 @@ class SwitchedModelWindowTest {
         assertEquals(1_000_000, g.runner.runFailure(chat, onDefault, compatible)?.contextWindow)
         assertEquals(128_000, g.directory.reportedWindow(small, settings))
     }
+
+    /** Real time, so a wait bounded in seconds is measured on the clock the list's request runs on. */
+    private suspend fun <T> realTime(block: suspend () -> T): T = withContext(Dispatchers.Default.limitedParallelism(1)) { block() }
+
+    @Test
+    fun `in a fresh process a switched model's window is found by fetching the provider's list then`() = runTest {
+        val g = TestGraph(backgroundScope, settings).apply {
+            http = { respond("""{"data":[{"id":"big"},{"id":"small","context_length":128000}]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+        }
+        // No model sheet opened: nothing listed yet.
+        assertNull(g.directory.lists.value["c"])
+        assertEquals(128_000, realTime { g.directory.compactionWindow(small, settings) })
+        // The default needs no list: its saved window.
+        assertEquals(1_000_000, realTime { g.directory.compactionWindow(compatible, settings) })
+    }
+
+    @Test
+    fun `a list that fails gives no window and isn't fetched again for every step`() = runTest {
+        val g = TestGraph(backgroundScope, settings).apply { http = { respond("down", HttpStatusCode.InternalServerError) } }
+        assertNull(realTime { g.directory.chatModelWindow(small, settings) })
+        val asked = g.requests.size
+        assertTrue(asked >= 1, "the list was asked for")
+        assertNull(realTime { g.directory.chatModelWindow(small, settings) })
+        assertEquals(asked, g.requests.size)
+    }
+
+    @Test
+    fun `a list that doesn't answer gives no window within the bound, and isn't waited for again`() = runTest {
+        // On real time throughout: on the test's virtual clock the list request's own timeout would end it at once.
+        val job = kotlinx.coroutines.SupervisorJob()
+        val g = TestGraph(kotlinx.coroutines.CoroutineScope(Dispatchers.Default + job), settings).apply {
+            http = { kotlinx.coroutines.delay(20_000); respond("""{"data":[]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+        }
+        val first = realTime { kotlin.time.measureTimedValue { g.directory.chatModelWindow(small, settings) } }
+        assertNull(first.value)
+        assertTrue(first.duration.inWholeMilliseconds in 2_500..6_000, "waited ${first.duration}")
+        val second = realTime { kotlin.time.measureTimedValue { g.directory.chatModelWindow(small, settings) } }
+        assertNull(second.value)
+        assertTrue(second.duration.inWholeMilliseconds < 1_000, "waited again: ${second.duration}")
+        job.cancel()
+    }
+
+    @Test
+    fun `an on-device chat switched to an imported model measures that model's context, not the default's saved one`() = runTest {
+        val phone = compatible.copy(id = "phone", name = "On this phone", format = ApiFormat.ON_DEVICE, baseUrl = "", model = "gemma", contextWindow = 16_384)
+        val onDevice = AppSettings(providers = listOf(phone), defaultProviderId = "phone")
+        val root = kotlin.io.path.createTempDirectory("switched-window").toFile()
+        java.io.File(root, "files/gguf").apply { mkdirs() }.resolve("models.json")
+            .writeText("""[{"id":"gguf:tiny","name":"Tiny","fileName":"tiny.gguf","sizeBytes":1000,"contextTokens":4096}]""")
+        val g = TestGraph(backgroundScope, onDevice, root = root)
+        val tiny = phone.copy(model = "gguf:tiny")
+        assertEquals(4_096, g.directory.compactionWindow(tiny, onDevice))
+        assertEquals(4_096, g.directory.reportedWindow(tiny, onDevice))
+        assertEquals(4_096, compactionSetup(tiny, onDevice, modelWindow = g.directory.compactionWindow(tiny, onDevice)).contextWindow)
+        // On the default, its saved window.
+        assertEquals(16_384, g.directory.compactionWindow(phone, onDevice))
+        assertEquals(16_384, g.directory.reportedWindow(phone, onDevice))
+        root.deleteRecursively()
+    }
 }
