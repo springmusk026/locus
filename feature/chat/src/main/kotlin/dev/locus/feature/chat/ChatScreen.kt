@@ -81,6 +81,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -2290,8 +2291,8 @@ internal fun UserBubble(
                     Text(
                         text,
                         Modifier
-                            // A one- or two-letter message ("hi") still makes a 48dp target for its long-press.
-                            .widthIn(min = Sizes.touchTarget)
+                            // A short message ("hi") or a one-line mid-task note still makes a 48dp long-press target.
+                            .sizeIn(minWidth = Sizes.touchTarget, minHeight = Sizes.touchTarget)
                             .pointerInput(Unit) {
                                 detectTapGestures(onLongPress = {
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2304,6 +2305,7 @@ internal fun UserBubble(
                                 // Each user turn starts a section for TalkBack's heading navigation; a mid-task note is inside one.
                                 if (!midTask) heading()
                             }
+                            .wrapContentHeight()
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
                         // The transcript's text size (Settings → Appearance), as the replies are.
                         style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),

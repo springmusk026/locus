@@ -720,11 +720,14 @@ fun LocusSheet(
     val unsavedNow = androidx.compose.runtime.rememberUpdatedState(unsavedChanges)
     val asking = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val closing = androidx.compose.runtime.remember { SheetClosing(dismissibleNow, unsavedNow, asking) }
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = closing::mayChangeTo)
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = { closing.request(onDismiss) },
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = closing::mayChangeTo),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+        // Ours, at the top of the content (SheetHandle): Material wraps whatever it is given in two nodes of its own.
+        dragHandle = null,
         // The sheet stays below the status bar by a fixed inset, not Material's, which pads the content by as
         // much of the status bar as the sheet's top covers: a nearly full-height sheet then changed height as it
         // moved, its open position with it, and bounced in a loop after a fling (#600).
@@ -742,6 +745,7 @@ fun LocusSheet(
         androidx.compose.runtime.LaunchedEffect(secure) { markSensitive(sheetView, secure) }
         CompositionLocalProvider(LocalSecureWindow provides secrets) {
         Column(Modifier.fillMaxWidth().imePaddingCompat()) {
+            SheetHandle(sheetState, closing, onDismiss)
             // The action sits beside the title while the title keeps most of the width, and under it
             // otherwise (a long label, a large font), so the title is never squeezed to a column.
             SheetHeader(title, subtitle) {
@@ -778,11 +782,14 @@ fun LocusSheet(
  * How a [LocusSheet] closes by Back, a swipe or a tap outside: not at all while it isn't [dismissible], after
  * "Discard your changes?" ([asking]) while it holds [unsaved] text, at once otherwise.
  */
-private class SheetClosing(
+internal class SheetClosing(
     private val dismissible: androidx.compose.runtime.State<Boolean>,
     private val unsaved: androidx.compose.runtime.State<Boolean>,
     val asking: androidx.compose.runtime.MutableState<Boolean>,
 ) {
+    /** Whether Back, a swipe or the handle may close the sheet now (perhaps after asking). */
+    val mayClose: Boolean get() = dismissible.value
+
     fun request(onDismiss: () -> Unit) {
         when {
             !dismissible.value -> Unit

@@ -172,22 +172,26 @@ private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (Stri
     }
 }
 
-private enum class SignInMode { IN_CHAT, SIGNED_IN, OPTIONAL, SHEET, TERMINAL }
+internal enum class SignInMode { IN_CHAT, SIGNED_IN, OPTIONAL, SHEET, TERMINAL }
 
-/** An agent that needs no sign-in, not known to be signed in and not asked for one by a chat: signing in is only offered. */
+/**
+ * An agent that needs no sign-in, not known to be signed in and not asked for one by a chat: signing in is only
+ * offered. A running one is here only when it isn't signed in ([AgentRow.signedIn] goes first).
+ */
 private val OPTIONAL_SIGN_IN = setOf(
     AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.INSTALLED, AgentPhoneStatus.CHECKING_SIGN_IN, AgentPhoneStatus.RUNNING,
 )
 
 /** What the sheet says about signing in: nothing (null), "it asks in the chat", signed in, optional, the sheet, or the terminal. */
-private fun signInMode(row: AgentRow): SignInMode? {
+internal fun signInMode(row: AgentRow): SignInMode? {
     val spec = row.spec
     val onPhone = spec.runsOnPhone && phoneReady(row)
     val nothingToRun = spec.login == null && spec.signIn == null
     return when {
         !onPhone -> SignInMode.IN_CHAT.takeIf { spec.runsOnPhone && nothingToRun && !spec.custom }
         nothingToRun -> null
-        row.status == AgentPhoneStatus.READY && spec.credentialCheck != null -> SignInMode.SIGNED_IN
+        // Signed in whatever it's doing: a chat running with it doesn't make signing in optional again (#733).
+        row.signedIn && spec.credentialCheck != null -> SignInMode.SIGNED_IN
         // Works without a sign-in (its free models): signing in is offered, not asked for.
         spec.signInOptional && row.status in OPTIONAL_SIGN_IN -> SignInMode.OPTIONAL
         spec.login != null -> SignInMode.SHEET

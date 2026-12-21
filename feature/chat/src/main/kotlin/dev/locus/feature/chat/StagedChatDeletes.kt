@@ -40,7 +40,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class StagedChatDeletes @Inject constructor(
-    @ApplicationScope scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
     private val conversations: ConversationRepository,
     runner: AgentRunner,
     /** How a chat is deleted, shared with a task's run-chat retention. */
@@ -148,6 +148,16 @@ class StagedChatDeletes @Inject constructor(
 
     /** See [StagedDeletes.commit]. */
     internal fun commit(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = staged.commit(ids)
+
+    /**
+     * [deleteNow] on the application scope, for a screen that goes away once its chat is deleted (a coding agent's
+     * chat deleted from its own screen): the screen's scope ending while the agent stops doesn't cut the delete
+     * short, so the draft, lock entry and share copies still go. Completes with how many went; 0 when it failed.
+     */
+    internal fun deleteDetached(ids: Collection<String>): kotlinx.coroutines.Deferred<Int> = scope.async {
+        // runCatching: reading the list can fail too (the database); the screen says so rather than the app going down.
+        runCatching { deleteNow(ids) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(0)
+    }
 
     /**
      * Deletes [ids] (listed chats only) and returns how many went. One that fails (a database error) doesn't stop

@@ -184,7 +184,10 @@ internal class VoiceSession(
     /** Whether Locus is the app in front ([inFront]); before the first call, it is. */
     private var front = true
 
-    /** A tap to talk made while another app was in front: it listens when Locus is in front ([resume]). */
+    /**
+     * A tap to talk made while another app was in front: it listens when Locus is in front ([resume]), after a reply
+     * cut off meanwhile is said again. Kept until the microphone opens ([listen]).
+     */
     private var tappedBehind = false
 
     /** A reply interrupted by a pause, said again on resume. */
@@ -296,11 +299,10 @@ internal class VoiceSession(
         lastHeardAt = now()
         val again = interrupted
         interrupted = null
-        val tapped = tappedBehind
-        tappedBehind = false
         when {
-            again != null && approvalId == null -> speak(again.text, again.kind) { next() }
-            tapped -> listen(ListenFor.MESSAGE)
+            // The reply first, as it would be without the tap; then the tap is honoured (the user can tap to cut it short).
+            again != null && approvalId == null -> speak(again.text, again.kind) { if (tappedBehind) listen(ListenFor.MESSAGE) else next() }
+            tappedBehind -> listen(ListenFor.MESSAGE)
             else -> next()
         }
     }
@@ -338,7 +340,11 @@ internal class VoiceSession(
                 lastHeardAt = now()
                 next()
             }
-            is VoicePhase.Paused -> resume()
+            is VoicePhase.Paused -> {
+                // Behind another app the pause goes on: the tap listens once Locus is in front.
+                if (!front) tappedBehind = true
+                resume()
+            }
             is VoicePhase.TapApproval, VoicePhase.Ended -> Unit
         }
     }
@@ -651,6 +657,7 @@ internal class VoiceSession(
     private fun listen(purpose: ListenFor) {
         if (phaseNow == VoicePhase.Ended || phaseNow is VoicePhase.Paused) return
         if (!front) return pause(words.pausedBehind, PauseCause.BEHIND)
+        tappedBehind = false
         _phase.value = VoicePhase.Listening("", purpose)
         _level.value = 0f
         listenStartedAt = now()

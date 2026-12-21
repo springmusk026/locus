@@ -607,6 +607,7 @@
     <string name="designsystem_discard_body">Lo que escribiste aquí aún no se ha guardado.</string>
     <string name="designsystem_discard_confirm">Descartar</string>
     <string name="designsystem_discard_keep">Seguir editando</string>
+    <string name="designsystem_sheet_handle">Controlador de arrastre</string>
     <string name="designsystem_network_gate_title">¿Permitir acceso a la red local?</string>
     <string name="designsystem_network_gate_message">%1$s está en tu red local. Android pregunta antes de que una app se conecte a dispositivos como un equipo con Ollama, una máquina SSH o un servidor doméstico, y lo muestra como “Dispositivos cercanos”. Locus solo lo usa para llegar a las direcciones que agregas.</string>
     <string name="designsystem_network_gate_this_address">Esta dirección</string>
