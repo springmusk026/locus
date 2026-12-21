@@ -1,0 +1,75 @@
+package dev.locus.core.data.tasks
+
+import android.app.Application
+import android.app.Notification
+import androidx.work.workDataOf
+import dev.locus.core.data.lock.LockedNotifications
+import dev.locus.core.data.tasks.TaskWorkerFixture.Companion.TASK
+import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.ScriptedProvider.script
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What a task's result notification shows: nothing when the run proposed, and never a locked chat's text. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class TaskWorkerNotificationTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val input = workDataOf(TaskWorker.KEY_TASK_ID to TASK)
+
+    private fun Notification.texts() = listOfNotNull(
+        extras.getCharSequence(Notification.EXTRA_TEXT),
+        extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+    ).map { it.toString() }
+
+    @Test
+    fun `a run that proposed posts no result of its own, only Needs you's`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        f.task(interval = 60)
+        // Stamped after the worker starts, so the proposal counts as this run's.
+        f.graph.proposalClock = System.currentTimeMillis() + 60_000
+        f.graph.script(
+            ScriptedProvider.toolCall("call-1", "write_file", """{"path":"notes/plan.md","content":"Buy milk"}"""),
+            ScriptedProvider.text("I proposed writing notes/plan.md."),
+        )
+
+        f.worker(input).doWork()
+
+        assertEquals(1, f.graph.database.proposalRows.size)
+        assertTrue(f.results().isEmpty(), f.results().map { it.texts() }.toString())
+    }
+
+    @Test
+    fun `a run that didn't propose posts its result`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        f.task(interval = 60)
+        f.graph.script(ScriptedProvider.text("Plan: buy milk."))
+        f.worker(input).doWork()
+        assertTrue(f.results().single().texts().any { "Plan: buy milk." in it })
+    }
+
+    @Test
+    fun `a locked chat's result shows the locked text, never the real one`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        val chat = f.graph.conversations.create(ScriptedProvider.config.id).id
+        f.lock.setChatLocked(chat, true)
+        val workId = UUID.randomUUID()
+        // A retry of work whose run had sent its prompt in this chat: it closes the run and says so.
+        f.task(interval = 60, workId = workId.toString(), chat = chat)
+
+        f.worker(input, id = workId).doWork()
+
+        val summary = f.graph.database.scheduledTaskDao.get(TASK)!!.lastSummary!!
+        val texts = f.results().single().texts()
+        assertEquals(listOf(LockedNotifications.lockedChatText(context)), texts.distinct())
+        assertFalse(texts.any { summary in it })
+    }
+}
