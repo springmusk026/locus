@@ -16,6 +16,12 @@ class AppearanceScreenshots : ScreenshotTest() {
         AppearanceSettingsPage(AppearanceSettings(), onBack = {}, onChange = {}, dynamicAvailable = true)
     }
 
+    /** Before the stored choice is read: the spinner, not the defaults. */
+    @Test
+    fun loading() = snap("settings-appearance-loading") {
+        AppearanceOrLoading(appearance = null, onBack = {}, onChange = {})
+    }
+
     @Test
     fun chosen() = snap("settings-appearance-chosen", heightDp = 1100) {
         AppearanceSettingsPage(

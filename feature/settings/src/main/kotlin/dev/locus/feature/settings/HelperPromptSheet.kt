@@ -20,14 +20,13 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.TextAreaSize
-import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.model.HelperPrompt
 import dev.locus.core.model.HelperPrompts
@@ -84,13 +83,13 @@ internal fun HelperPromptSheet(
                     stringResource(R.string.settings_helper_prompt_length, text.length, HelperPrompts.MAX_LENGTH),
                     Modifier.weight(1f).padding(start = Spacing.xs),
                     style = LocusType.mono,
-                    color = if (text.length > HelperPrompts.MAX_LENGTH) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (text.length > HelperPrompts.MAX_LENGTH) Locus.colors.onCriticalContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = { text = default }, enabled = text != default) { Text(stringResource(R.string.settings_helper_prompt_reset)) }
             }
         }
-        check.errors.forEach { Text(it, style = LocusType.rowSupporting, color = Tone.Critical.color()) }
-        check.warnings.forEach { Text(it, style = LocusType.rowSupporting, color = Tone.Caution.color()) }
+        check.errors.forEach { Text(it, style = LocusType.rowSupporting, color = Locus.colors.onCriticalContainer) }
+        check.warnings.forEach { Text(it, style = LocusType.rowSupporting, color = Locus.colors.onCautionContainer) }
 
         SectionLabel(stringResource(R.string.settings_helper_prompt_placeholders))
         val placeholders = HelperPrompts.placeholders(prompt)

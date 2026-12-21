@@ -46,6 +46,7 @@ The design guard (`DesignGuardTest`, see [Guardrail](#guardrail)) enforces these
 | `material-chip` | `AssistChip`, `FilterChip`, `SuggestionChip`, `InputChip` | `LocusChip` (Status, Filter or Count) |
 | `material-type` | every `MaterialTheme.typography` slot: title, body, label (`labelSmall` included, a size the scale doesn't have), headline and display | the `LocusType` role that says what the text is: `figure` or `heroFigure` for a number, `screenTitle` for a step's or card's big title, `chip` or `supporting` for a small label |
 | `raw-secret-field` | `PasswordVisualTransformation()` | `PasswordField` (`compact = true` in a row) |
+| `state-colour-text` | `Text(…, color = Locus.colors.critical)` (or `caution`, `live`, `info`) | the on-container shade, `Locus.colors.onCriticalContainer` or `tone.onContainer()`: the raw state colours are under 4.5:1 as text in the light theme |
 | `muted-text` | `color = …onSurfaceVariant` on a `Text`, `onSurfaceVariant.copy(alpha…)` | `SupportingText`; `Emphasis.muted` on `onSurface` for a faded icon |
 | `fixed-format` (feature modules and core/ui) | `ofPattern(…)`, `SimpleDateFormat("…")`, `"$%.2f"` | `formatDateTime` with a `DateSkeleton`; `usdText`, `usdEstimate`, `usdAmount` (docs/design/localization.md, "Formats") |
 
