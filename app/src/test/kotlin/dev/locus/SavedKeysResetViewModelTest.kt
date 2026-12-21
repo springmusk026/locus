@@ -55,12 +55,14 @@ class SavedKeysResetViewModelTest {
         @Volatile var resetTo: VaultState = VaultState.Ready
         @Volatile var resetFailure: Exception? = null
         @Volatile var hold: CountDownLatch? = null
+        /** A held reset the test never let go of; checked after every test. */
+        @Volatile var holdTimedOut = false
 
         override fun ensureOpen(): VaultState = state.value.also { opened.complete(Unit) }
 
         override fun reset(): VaultState {
             resets.incrementAndGet()
-            hold?.await(HOLD_SECONDS, TimeUnit.SECONDS)
+            if (hold?.await(HOLD_SECONDS, TimeUnit.SECONDS) == false) holdTimedOut = true
             resetFailure?.let { throw it }
             return resetTo.also { state.value = it }
         }
@@ -75,6 +77,8 @@ class SavedKeysResetViewModelTest {
             // The start only tries to open the key.
             vault.opened.await()
             block(vm)
+            // The view model swallows what reset() throws, so a timeout is recorded and checked here.
+            assertFalse(vault.holdTimedOut, "a held reset was never released")
         } finally {
             host.clear()
         }

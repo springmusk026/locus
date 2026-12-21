@@ -136,9 +136,12 @@ class AutoBackupViewModelTest {
         vm.setupPassword("fake auto pass")
         vm.pickedFolder(folder)
         vm.state.first { it.enabled }
+        // Scheduled just after the setting is stored: wait for it, so turning off can't race it.
+        assertEquals(AutoBackupSettings.DAILY, fakes.work.scheduled.first { it != null })
         vm.turnOff()
         vm.state.first { !it.enabled }
         assertNull(fakes.password.saved)
+        assertNull(fakes.work.scheduled.value)
     }
 
     @Test

@@ -11,12 +11,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/**
- * Settings → Backup & restore → Import chats (docs/design/import-chats.md): a preview first, only the chosen
- * chats written, and a file that isn't an export refused. The importer reads on a real IO thread, so the
- * tests wait for the step it ends in.
- */
-/** Import chats: what isn't an export, or can't be read, is refused and nothing is written. */
+/** Import chats: what isn't an export, or can't be read, is refused. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ImportChatsFailuresTest : ImportChatsTestBase() {

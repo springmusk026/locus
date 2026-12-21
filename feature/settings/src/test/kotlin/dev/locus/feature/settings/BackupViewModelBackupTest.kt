@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -119,10 +120,13 @@ class BackupViewModelBackupTest {
     }
 
     @Test
-    fun `a save dialog cancelled drops the password, so it can't be used later`() = test { vm ->
+    fun `a save dialog cancelled wipes the password, so it can't be used later`() = test { vm ->
         vm.setBackupPassword("fake pass five")
+        val pending = assertNotNull(vm.pendingPassword())
         vm.backup(null)
         runCurrent()
+        assertTrue(wiped(pending))
+        assertNull(vm.pendingPassword())
         assertTrue(actions.backupPasswords.isEmpty())
         assertNull(vm.state.value.result)
 
@@ -145,9 +149,12 @@ class BackupViewModelBackupTest {
     }
 
     @Test
-    fun `a password set again replaces the first`() = test { vm ->
+    fun `a password set again replaces the first and wipes it`() = test { vm ->
         vm.setBackupPassword("fake first")
+        val first = assertNotNull(vm.pendingPassword())
         vm.setBackupPassword("fake second")
+        assertTrue(wiped(first))
+        assertFalse(wiped(assertNotNull(vm.pendingPassword())))
         vm.backup(target)
         runCurrent()
         assertEquals(listOf("fake second"), actions.backupSaw)

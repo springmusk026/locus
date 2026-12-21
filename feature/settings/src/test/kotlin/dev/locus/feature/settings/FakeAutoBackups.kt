@@ -50,14 +50,15 @@ internal class FakeAutoBackups(initial: AutoBackupSettings = AutoBackupSettings(
     }
 
     class FakeWork : AutoBackupWork {
-        @Volatile var scheduledDays: Int? = null
+        /** The days between backups while scheduled; null while not. */
+        val scheduled = MutableStateFlow<Int?>(null)
         @Volatile var runs = 0
         override val running = MutableStateFlow(false)
         override fun schedule(everyDays: Int) {
-            scheduledDays = everyDays
+            scheduled.value = everyDays
         }
         override fun cancel() {
-            scheduledDays = null
+            scheduled.value = null
         }
         override fun runNow() {
             runs++

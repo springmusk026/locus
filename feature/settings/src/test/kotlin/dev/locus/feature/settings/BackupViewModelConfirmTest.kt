@@ -20,6 +20,7 @@ import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -142,9 +143,7 @@ class BackupViewModelConfirmTest {
     fun `leaving the screen wipes a password still waiting for the save dialog`() = runTest(main.dispatcher) {
         val vm = host.add(BackupViewModel(actions))
         vm.setBackupPassword("fake pass")
-        // Private: the only place the waiting password lives.
-        val field = BackupViewModel::class.java.getDeclaredField("pendingPassword").apply { isAccessible = true }
-        val pending = field.get(vm) as CharArray
+        val pending = assertNotNull(vm.pendingPassword())
         assertFalse(wiped(pending))
         host.clear()
         assertTrue(wiped(pending))

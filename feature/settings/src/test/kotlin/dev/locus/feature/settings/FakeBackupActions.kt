@@ -93,3 +93,7 @@ internal class FakeBackupActions : BackupActions {
 
 /** True when every char of [chars] has been overwritten. */
 internal fun wiped(chars: CharArray): Boolean = chars.all { it == '\u0000' }
+
+/** The export password waiting for the save dialog: private, so read by reflection. */
+internal fun BackupViewModel.pendingPassword(): CharArray? =
+    BackupViewModel::class.java.getDeclaredField("pendingPassword").apply { isAccessible = true }.get(this) as CharArray?
