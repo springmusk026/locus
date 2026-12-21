@@ -207,10 +207,42 @@ class LinuxInventoryTest {
             process(201, 10234, "/usr/bin/node\u0000server.js\u0000", 80_000)
             process(300, 10999, "/usr/bin/other\u0000", 1_000)
             File(proc, "self").mkdirs()
-            val list = GuestProcesses.list(proc, 10234, "dev.locus")
+            val list = GuestProcesses.list(proc, 10234, "dev.locus", self = 100)
             assertEquals(listOf(201, 200), list.map { it.pid })
             assertEquals("node server.js", list.first().name)
             assertEquals(80_000L * 1024, list.first().rssBytes)
+        } finally {
+            proc.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a proot hidden from proc is counted once from its children's PPid`() {
+        val proc = Files.createTempDirectory("proc").toFile()
+        try {
+            fun process(pid: Int, ppid: Int, cmdline: String, rssKb: Int) = File(proc, "$pid").apply {
+                mkdirs()
+                File(this, "status").writeText("Name:\tx\nPPid:\t$ppid\nUid:\t10234\t10234\t10234\t10234\nVmRSS:\t$rssKb kB\n")
+                File(this, "cmdline").writeText(cmdline)
+            }
+            process(100, 50, "dev.locus\u0000", 300_000)
+            process(101, 50, "dev.locus:remote\u0000", 50_000)
+            // proot 200 is hidden (no /proc/200); two of its children name it.
+            process(201, 200, "/bin/sh\u0000-c\u0000x\u0000", 2_000)
+            process(202, 200, "/usr/bin/node\u0000server.js\u0000", 80_000)
+            process(203, 201, "/bin/sleep\u00009\u0000", 1_000)
+            // Parents that aren't counted: init, the caller itself and another app process.
+            process(301, 1, "/usr/bin/orphan\u0000", 1_000)
+            process(302, 100, "/usr/bin/odd\u0000", 1_000)
+            process(303, 101, "/usr/bin/odd2\u0000", 1_000)
+            process(304, 999, "/usr/bin/odd3\u0000", 1_000)
+            val list = GuestProcesses.list(proc, 10234, "dev.locus", self = 999)
+            val proots = list.filter { it.name == "proot" }
+            assertEquals(listOf(200), proots.map { it.pid })
+            assertEquals(0L, proots.single().rssBytes)
+            assertEquals(listOf(202, 201, 203, 301, 302, 303, 304, 200).sorted(), list.map { it.pid }.sorted())
+            assertEquals(202, list.first().pid)
+            assertEquals(200, list.last().pid)
         } finally {
             proc.deleteRecursively()
         }
