@@ -43,8 +43,8 @@ internal class CompactionModels(
     /** The window compaction measures [provider]'s chat against ([compactionWindow]). */
     suspend fun compactionWindow(provider: ProviderConfig, settings: AppSettings) = directory.compactionWindow(provider, settings)
 
-    /** The window a summary keeps the user's words for: the model's on Bedrock, Vertex and Azure OpenAI, else the saved one. */
-    suspend fun summaryWindow(provider: ProviderConfig, settings: AppSettings) = directory.platformWindow(provider, settings) ?: provider.contextWindow
+    /** The window a summary keeps the user's words for: the model's own ([reportedWindow]), the saved one only on the default. */
+    suspend fun summaryWindow(provider: ProviderConfig, settings: AppSettings) = directory.reportedWindow(provider, settings)
 
     suspend fun record(conversationId: String, provider: ProviderConfig, used: TokenUsage?, startedAt: Long) =
         usage.record(UsageSource.COMPACTION, conversationId, provider.id, provider.model, used, System.currentTimeMillis() - startedAt)
