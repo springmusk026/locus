@@ -15,8 +15,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
@@ -74,11 +77,12 @@ class StagedChatDeletes @Inject constructor(
     private val offers = ArrayList<Pair<StagedBatch, WeakReference<Any>?>>()
 
     /**
-     * The listed chats ([ConversationRepository.listed]) for every chat list: one query shared by all of them, running
-     * only while one is collecting, so a write to a chat neither reads the list twice nor reads it with no list on
-     * screen. Each list goes to [StagedDeletes.seen] here, upstream of the sharing, so they are seen once and in order:
-     * several collectors feeding seen() at their own pace could show a deleted chat again. Nothing is replayed once
-     * nobody collects: the next collector waits for a list as new as the database.
+     * The listed chats ([ConversationRepository.listed]) for Home and the staged deletes: one query for both, running
+     * only while Home is collecting or a delete is staged, so a chat write neither reads it twice nor with nothing to
+     * show it. (Shortcuts, Projects and chat drafts still read their own.) Each list goes to [StagedDeletes.seen] here,
+     * upstream of the sharing, so lists are seen once and in order: several collectors feeding seen() at their own pace
+     * could show a deleted chat again. Nothing is replayed once nobody collects: the next collector waits for a list as
+     * new as the database.
      */
     internal val listed: SharedFlow<List<Conversation>> = conversations.listed
         .onEach { list ->
@@ -92,6 +96,13 @@ class StagedChatDeletes @Inject constructor(
         // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
         // whether or not a chat list is there to see it.
         scope.launch { staged.followPresence(ChatPresence.shown) }
+        // While anything is staged or awaiting the list's catch-up, keep the list followed even with no chat list on
+        // screen, so a chat deleted (or re-created) elsewhere in the window is seen before Undo or the backstop acts.
+        scope.launch {
+            staged.hidden.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { pending ->
+                if (pending) listed.collect {}
+            }
+        }
     }
 
     /** Staged chats and deleted ones the list hasn't caught up with: every chat list leaves them out. */

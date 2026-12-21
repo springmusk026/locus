@@ -510,4 +510,24 @@ class ConversationsViewModelTest {
         runCurrent()
         assertEquals(0, g.database.listedCollections.get(), "nobody watches the list, so nothing reads it")
     }
+
+    @Test
+    fun `a staged delete keeps the list followed after home stops, until it is undone (#719)`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val chat = g.chatWith("hello")
+        runCurrent()
+        val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, g.projects))
+        val home = backgroundScope.launch { vm.uiState.collect {} }
+        vm.ready { it.rows.isNotEmpty() }
+        runCurrent()
+        assertEquals(listOf(chat), vm.stageDelete(listOf(chat)))
+        home.cancel()
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals(1, g.database.listedCollections.get(), "a chat deleted elsewhere in the window must still be seen")
+
+        vm.undoDelete(listOf(chat))
+        runCurrent()
+        assertEquals(0, g.database.listedCollections.get(), "nothing staged and no list on screen: nothing reads it")
+    }
 }
