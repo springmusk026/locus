@@ -69,7 +69,8 @@ internal fun ImageViewer(file: File, modifier: Modifier = Modifier, onInfo: (Str
     // Try again reads the file once more: it may have been mid-write when it first failed.
     var attempt by rememberSaveable { mutableIntStateOf(0) }
     val decoded by produceState<Decoded>(Decoded.Loading, file, file.lastModified(), attempt) {
-        value = Decoded.Loading
+        // Only a retry after a failure shows the spinner again; a rewritten file keeps the old picture until the new one is decoded.
+        if (value == Decoded.Failed) value = Decoded.Loading
         value = withContext(work.io) { runCatching { decode(file) }.getOrElse { Decoded.Failed } }
     }
     when (val d = decoded) {

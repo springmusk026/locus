@@ -120,7 +120,7 @@ internal fun SavedLoginsSettings(
 
     SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
         state.problem?.let { problem -> item { Banner(problem.asString(), Tone.Critical, NotePadding) } }
-        if (state.loading) item { LoadingState(Modifier.fillParentMaxSize()) }
+        if (state.loading && state.problem == null) item { LoadingState(Modifier.fillParentMaxSize()) }
         if (state.problem == null && !state.loading) {
             item { SectionLabel(stringResource(R.string.settings_logins_section), SectionPadding) }
             item {
