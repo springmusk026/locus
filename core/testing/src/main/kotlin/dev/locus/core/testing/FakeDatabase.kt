@@ -83,6 +83,13 @@ class FakeDatabase {
     /** When set, [ConversationDao.deleteTemporary] fails with it before writing anything (a transaction that rolled back). */
     @Volatile var failTemporaryDelete: Exception? = null
 
+    /** When set, [ConversationDao.delete] fails with it before writing anything (a delete that rolled back). */
+    @Volatile var failChatDelete: Exception? = null
+
+    /** When set, [ConversationDao.delete] completes [chatDeleteEntered] and waits for it before writing (a slow delete). */
+    @Volatile var holdChatDelete: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    val chatDeleteEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     /** Rows [ids] gone, with what ON DELETE CASCADE takes with them. */
     private fun Tables.without(ids: Set<String>) = copy(
         conversations = conversations - ids,
@@ -274,7 +281,14 @@ class FakeDatabase {
             updateConversation(id) { it.copy(title = title) }
             1
         }
-        override suspend fun delete(id: String) = write { t -> t.without(setOf(id)) }
+        override suspend fun delete(id: String) {
+            holdChatDelete?.let { hold ->
+                chatDeleteEntered.complete(Unit)
+                hold.await()
+            }
+            failChatDelete?.let { throw it }
+            write { t -> t.without(setOf(id)) }
+        }
         override suspend fun tree(id: String) = tables.value.chatTree(id)
         override suspend fun orphanHelpers() = tables.value.orphanHelpers()
         override suspend fun deleteAll(ids: List<String>) = write { t -> t.without(ids.toSet()) }

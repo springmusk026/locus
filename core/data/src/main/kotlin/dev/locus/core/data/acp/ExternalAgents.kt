@@ -303,6 +303,21 @@ class ExternalAgents @Inject constructor(
         list.associate { a -> a.id to statusOf(a, linuxStatus == LinuxStatus.Ready, a.id in running, found, signed[a.id], outcome[a.id], a.id in busy) }
     }
 
+    /**
+     * The agents known to be signed in on the phone: [AgentPhoneStatus.READY] as [statuses] reads them with no chat
+     * connected, so one stays signed in while a chat with it runs ([AgentPhoneStatus.RUNNING] says nothing about it).
+     */
+    val signedInAgents: Flow<Set<String>> = combine(
+        combine(agents, installed, ::Pair),
+        outcomes,
+        linux.status,
+        combine(signedIn, checking, ::Pair),
+    ) { (list, found), outcome, linuxStatus, (signed, busy) ->
+        list.filter { a ->
+            statusOf(a, linuxStatus == LinuxStatus.Ready, running = false, found, signed[a.id], outcome[a.id], a.id in busy) == AgentPhoneStatus.READY
+        }.mapTo(HashSet()) { it.id }
+    }
+
     private val _install = MutableStateFlow<AgentInstall?>(null)
     val install: StateFlow<AgentInstall?> = _install.asStateFlow()
     private var installJob: Job? = null

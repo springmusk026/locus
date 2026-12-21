@@ -3,6 +3,9 @@ package dev.locus.core.agent.integrations
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.model.LocalNetwork
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Link-safe sending for one message ([OutboundText]): the hosts that may stay links, and the checks each reach-me
@@ -60,13 +63,24 @@ class OutboundGuard(val trusted: Set<String>) {
         return all.take(maxParts - 1) + fit(last, limit)
     }
 
+    /**
+     * A guard set for a call run outside a run, from its chat's history: Run anyway on an idle chat that read outside
+     * content or private data ([current]).
+     */
+    class ForChat(val guard: OutboundGuard) : AbstractCoroutineContextElement(ForChat) {
+        companion object Key : CoroutineContext.Key<ForChat>
+    }
+
     companion object {
         /** How much longer link-safe text can be than what it was made from (a `.` becomes `[.]`). */
         private const val GROWTH = 3
 
-        /** A whole tap target: a web scheme, a host, and nothing after it but a port, path, query or fragment. */
+        /**
+         * A whole tap target: a web scheme, a host, and nothing after it but a port of digits, then a path, query or
+         * fragment. An address with a malformed port is not one.
+         */
         private val CLICK = Regex(
-            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?:[:/?#][${OutboundText.URL_CHARS}]*+)?$",
+            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?::[0-9]{1,5}+)?(?:[/?#][${OutboundText.URL_CHARS}]*+)?$",
             RegexOption.IGNORE_CASE,
         )
 
@@ -80,6 +94,15 @@ class OutboundGuard(val trusted: Set<String>) {
             val taint = run.taint
             val read = taint != null && (taint.sources.isNotEmpty() || taint.privateReads.isNotEmpty())
             return if (read || run.readOnly) OutboundGuard(taint?.trustedHosts.orEmpty() + run.trustedHosts?.invoke().orEmpty()) else null
+        }
+
+        /**
+         * The guard for the call running now: its run's ([forCall]), or, for a call run outside a run (Run anyway on
+         * an idle chat), the one set from the chat's history ([ForChat]). Null when neither gives one.
+         */
+        suspend fun current(): OutboundGuard? {
+            val context = currentCoroutineContext()
+            return forCall(context[ToolCallContext]) ?: context[ForChat]?.guard
         }
 
         /**

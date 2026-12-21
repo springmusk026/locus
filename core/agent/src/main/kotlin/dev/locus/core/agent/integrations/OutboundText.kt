@@ -16,6 +16,8 @@ import dev.locus.core.model.LocalNetwork
  *   colon shown as `[:]`, and `http` as `hxxp`.
  * - A web address on a trusted host ([dev.locus.core.agent.Taint.trusted]) is kept byte for byte, up to where the
  *   strictest renderer ends it; so is a bare trusted host with its path.
+ * - A file name (`README.md`, `build.gradle.kts`) is kept as written when nothing around it makes it part of an
+ *   address and no data could sit in a subdomain of it ([OutboundFileNames]).
  *
  * [neutralise] of its own output changes nothing. Pure Kotlin, no state.
  */
@@ -83,10 +85,10 @@ object OutboundText {
         val out = StringBuilder()
         var at = 0
         for (span in kept(text, trust)) {
-            out.append(defang(text.substring(at, span.first), trust)).append(text, span.first, span.last + 1)
+            out.append(defang(text.substring(at, span.first), trust, at > 0)).append(text, span.first, span.last + 1)
             at = span.last + 1
         }
-        return out.append(defang(text.substring(at), trust)).toString()
+        return out.append(defang(text.substring(at), trust, at > 0)).toString()
     }
 
     /** The spans kept as written: web addresses on a trusted host, and bare trusted hosts with their path. */
@@ -123,8 +125,8 @@ object OutboundText {
     /** Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with `@`. */
     private fun bareHost(text: String, run: MatchResult) = hostPart(run.value) == run.value && text.getOrNull(run.range.first - 1) != '@'
 
-    /** [segment] with its schemes, IPv6 literals and untrusted hosts broken. */
-    private fun defang(segment: String, trust: (String) -> Boolean): String {
+    /** [segment] with its schemes, IPv6 literals and untrusted hosts broken; [afterKept]: it follows a kept address. */
+    private fun defang(segment: String, trust: (String) -> Boolean, afterKept: Boolean): String {
         if (segment.isEmpty()) return segment
         val schemes = SCHEME.replace(segment) { m ->
             val name = m.groupValues[1]
@@ -138,6 +140,7 @@ object OutboundText {
             when {
                 host == null -> m.value
                 trust(host) -> host + m.value.substring(host.length).replace(".", DOT)
+                OutboundFileNames.isFileName(literals, m.range, afterKept) -> m.value
                 else -> m.value.replace(".", DOT)
             }
         }
