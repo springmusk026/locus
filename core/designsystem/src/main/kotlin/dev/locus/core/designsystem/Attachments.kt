@@ -78,7 +78,8 @@ data class GridImage(val bitmap: ImageBitmap?, val missing: Boolean, val label: 
 fun ImageGrid(images: List<GridImage>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier, size: Dp = ImageGridSize) {
     if (images.isEmpty()) return
     val shape = RoundedCornerShape(Radius.control)
-    val outline = modifier.clip(shape).border(Stroke.hairline, Locus.colors.hairline, shape)
+    val edge = Modifier.clip(shape).border(Stroke.hairline, Locus.colors.hairline, shape)
+    val outline = modifier.then(edge)
     val gap = Spacing.xxs
     when (images.size) {
         1 -> {
@@ -86,7 +87,8 @@ fun ImageGrid(images: List<GridImage>, onOpen: (Int) -> Unit, modifier: Modifier
             // Its own shape, clamped so a panorama or a tall screenshot doesn't run away.
             val ratio = bitmap?.let { (it.width.toFloat() / it.height).coerceIn(MIN_RATIO, MAX_RATIO) } ?: 1f
             val shape1 = if (ratio >= 1f) Modifier.width(size).aspectRatio(ratio) else Modifier.height(size).aspectRatio(ratio)
-            Tile(images[0], shape1.then(outline), onClick = { onOpen(0) })
+            // The caller's modifier (its padding) outside the size, so it doesn't eat into the picture.
+            Tile(images[0], modifier.then(shape1).then(edge), onClick = { onOpen(0) })
         }
         2 -> Row(outline.width(size), horizontalArrangement = Arrangement.spacedBy(gap)) {
             images.forEachIndexed { i, image -> Tile(image, Modifier.weight(1f).aspectRatio(1f), onClick = { onOpen(i) }) }

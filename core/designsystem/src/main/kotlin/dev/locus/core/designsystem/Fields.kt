@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -88,10 +89,13 @@ fun SearchField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSearch?.invoke() }),
-            modifier = Modifier.weight(1f).padding(horizontal = Spacing.md, vertical = Spacing.md).focusRequester(requester),
+            modifier = Modifier.weight(1f).focusRequester(requester),
+            // The padding inside the field, so a tap on it lands on the field: 48dp tall, not the text's 24dp.
             decorationBox = { inner ->
-                if (query.isEmpty()) Text(placeholder, style = LocusType.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                inner()
+                Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)) {
+                    if (query.isEmpty()) Text(placeholder, style = LocusType.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    inner()
+                }
             },
         )
         if (query.isNotEmpty()) {

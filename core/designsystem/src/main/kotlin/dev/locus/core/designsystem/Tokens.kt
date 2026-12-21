@@ -306,6 +306,10 @@ object Sizes {
     /** A [ListRow]'s minimum height, so every list has the same rhythm. */
     val row = 56.dp
 
+    /** The bar a [LocusSheet]'s drag handle draws, Material's size; its touch area is [touchTarget] square. */
+    val sheetHandleWidth = 32.dp
+    val sheetHandleThickness = 4.dp
+
     /** The widest a paragraph gets in a centred state or info card, so lines stay readable. */
     val readable = 320.dp
 

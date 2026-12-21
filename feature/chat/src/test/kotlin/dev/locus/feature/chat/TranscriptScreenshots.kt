@@ -589,4 +589,20 @@ class TranscriptScreenshots : ScreenshotTest() {
         val third = failure("ChatGPT", "gpt-6.1-sol", e, previous = failure("ChatGPT", "gpt-6.1-sol", e, previous = first, contextTokens = 141_000), contextTokens = 141_000, contextWindow = 272_000)
         failureSheet("sheet-failure-details-repeated", 1100, third, message)
     }
+
+    // ---- Told to the agent while it worked
+
+    /**
+     * Mid-task notes (the lighter bubble a message sent while the agent works becomes, #734): a one-line note,
+     * a one-word one and a longer one, above a sent message. Each is at least 48dp tall for its long-press.
+     */
+    @Test
+    fun userBubbleMidTask() = snap("user-bubble-mid-task", heightDp = 520) {
+        OnScreen {
+            UserBubble("Make the checkout tests pass", emptyList(), onEdit = {})
+            UserBubble("Also add tests", emptyList(), onEdit = {}, midTask = true)
+            UserBubble("ok", emptyList(), onEdit = {}, midTask = true)
+            UserBubble("Keep the old payment path working until the migration finishes, then remove it", emptyList(), onEdit = {}, midTask = true)
+        }
+    }
 }
