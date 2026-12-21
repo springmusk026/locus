@@ -275,6 +275,14 @@ interface MessageDao {
     suspend fun viewRows(conversationId: String, after: Long, upTo: Long): List<MessageViewRow>
 
     /**
+     * A chat's messages with [MessageEntity.seq] in (after, upTo], in order, with only their role and, for a model
+     * request, its usage and who answered: what a helper's row counts (its steps, tokens and spend), without reading
+     * any message's content. Read-only.
+     */
+    @Query(MESSAGE_USAGE_ROWS)
+    suspend fun usageRows(conversationId: String, after: Long, upTo: Long): List<MessageUsageRow>
+
+    /**
      * Every message of a chat (all branches) in order, each with the chat's active leaf, with every
      * column: what model requests, recovery, compaction and forks read.
      */
@@ -869,6 +877,13 @@ data class TreeRow(@Embedded val message: MessageEntity, val activeLeafId: Strin
 /** See [MessageDao.observeVersion]. [maxSeq] is 0 for a chat without messages. Read-only projection. */
 data class TranscriptVersion(val count: Int, val maxSeq: Long, val activeLeafId: String?)
 
+/** [MessageDao.usageRows]; the sqlite3 tests run it for real. */
+const val MESSAGE_USAGE_ROWS = "SELECT seq, role, usageJson, providerId, model FROM messages " +
+    "WHERE conversationId = :conversationId AND seq > :after AND seq <= :upTo ORDER BY seq"
+
+/** A message's role and usage, without its content (see [MessageDao.usageRows]). Read-only projection. */
+data class MessageUsageRow(val seq: Long, val role: String, val usageJson: String?, val providerId: String?, val model: String?)
+
 /** A message as the chat screen shows it (see [MessageDao.viewRows]): [MessageEntity] without `rawPayload`, `searchText` and `copiedFrom`. Read-only projection. */
 data class MessageViewRow(
     val seq: Long,
@@ -904,7 +919,7 @@ interface TaskRunDao {
     suspend fun all(conversationId: String): List<TaskRunEntity>
 
     /** Tasks never finished: running now, or cut off when the app was killed. */
-    @Query("SELECT * FROM task_runs WHERE endedAt IS NULL")
+    @Query(OPEN_TASK_RUNS)
     suspend fun open(): List<TaskRunEntity>
 
     /** Closes a coding agent's turn [id] with how it ended and the cost the agent reported for it. */
@@ -915,13 +930,17 @@ interface TaskRunDao {
      * What coding agents reported their turns cost since [from], by agent and currency: their own bill, kept apart
      * from Locus's provider spend (docs/design/external-agents.md, "After a turn").
      */
-    @Query(
-        "SELECT e.agentId AS agentId, r.currency AS currency, SUM(r.cost) AS cost, COUNT(*) AS turns FROM task_runs r " +
-            "JOIN external_agent_chats e ON e.conversationId = r.conversationId " +
-            "WHERE r.cost IS NOT NULL AND r.startedAt >= :from GROUP BY e.agentId, r.currency ORDER BY cost DESC",
-    )
+    @Query(AGENT_SPEND)
     fun observeAgentSpend(from: Long): Flow<List<AgentSpendRow>>
 }
+
+/** [TaskRunDao.open], through `index_task_runs_endedAt` (v28); the sqlite3 tests run it for real. */
+const val OPEN_TASK_RUNS = "SELECT * FROM task_runs WHERE endedAt IS NULL"
+
+/** [TaskRunDao.observeAgentSpend], through `index_task_runs_startedAt` (v28); the sqlite3 tests run it for real. */
+const val AGENT_SPEND = "SELECT e.agentId AS agentId, r.currency AS currency, SUM(r.cost) AS cost, COUNT(*) AS turns FROM task_runs r " +
+    "JOIN external_agent_chats e ON e.conversationId = r.conversationId " +
+    "WHERE r.cost IS NOT NULL AND r.startedAt >= :from GROUP BY e.agentId, r.currency ORDER BY cost DESC"
 
 /** A coding agent's reported cost over a period, in one currency ([TaskRunDao.observeAgentSpend]). */
 data class AgentSpendRow(val agentId: String, val currency: String?, val cost: Double, val turns: Int)

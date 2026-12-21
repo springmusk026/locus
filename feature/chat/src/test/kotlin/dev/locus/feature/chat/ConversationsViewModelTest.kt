@@ -486,4 +486,48 @@ class ConversationsViewModelTest {
         assertEquals(listOf("garden-app" to 2, "Portfolio site" to 0), shelf.map { it.project.name to it.chats })
         assertTrue(shelf.all { it.running == 0 && it.approvals == 0 })
     }
+
+    @Test
+    fun `the chat list is read by one query while home is collected, and none once it stops (#719)`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val chat = g.chatWith("hello")
+        runCurrent()
+        assertEquals(0, g.database.listedCollections.get(), "nothing reads the list before home")
+        val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, g.projects))
+        runCurrent()
+        assertEquals(0, g.database.listedCollections.get(), "nothing reads the list before home is collected")
+
+        val home = backgroundScope.launch {
+            launch { vm.uiState.collect {} }
+            launch { vm.projects.collect {} }
+        }
+        assertEquals(listOf(chat), vm.ready { it.rows.isNotEmpty() }.rows.map { it.conversation.id })
+        runCurrent()
+        assertEquals(1, g.database.listedCollections.get(), "home's rows, search, files and projects share one query")
+
+        home.cancel()
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals(0, g.database.listedCollections.get(), "nobody watches the list, so nothing reads it")
+    }
+
+    @Test
+    fun `a staged delete keeps the list followed after home stops, until it is undone (#719)`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val chat = g.chatWith("hello")
+        runCurrent()
+        val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, g.projects))
+        val home = backgroundScope.launch { vm.uiState.collect {} }
+        vm.ready { it.rows.isNotEmpty() }
+        runCurrent()
+        assertEquals(listOf(chat), vm.stageDelete(listOf(chat)))
+        home.cancel()
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals(1, g.database.listedCollections.get(), "a chat deleted elsewhere in the window must still be seen")
+
+        vm.undoDelete(listOf(chat))
+        runCurrent()
+        assertEquals(0, g.database.listedCollections.get(), "nothing staged and no list on screen: nothing reads it")
+    }
 }
