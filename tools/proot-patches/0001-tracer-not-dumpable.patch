@@ -1,0 +1,61 @@
+Locus's change to proot (termux/proot, GPL-2.0-or-later), applied by tools/build-proot.sh.
+
+Makes proot itself non-dumpable at startup, so Linux programs running under it (same uid)
+can't open its ptrace-protected /proc entries. The programs it starts are made dumpable
+again before PTRACE_TRACEME so proot can still read their memory and trace them.
+
+diff --git a/src/cli/cli.c b/src/cli/cli.c
+index bbc6400..f94c667 100644
+--- a/src/cli/cli.c
++++ b/src/cli/cli.c
+@@ -30,6 +30,7 @@
+ #include <sys/types.h>     /* getpid(2),  */
+ #include <unistd.h>        /* getpid(2),  */
+ #include <errno.h>         /* errno(3), */
++#include <sys/prctl.h>     /* prctl(2), PR_SET_DUMPABLE, */
+ #include <libgen.h>        /* basename(3), */
+ #ifdef __GLIBC__
+ #include <execinfo.h>      /* backtrace_symbols(3), */
+@@ -450,6 +451,13 @@ int main(int argc, char *const argv[])
+ 	Tracee *tracee;
+ 	int status;
+ 
++	/* Locus: keep Linux programs out of the tracer's /proc entries.
++	 * The tracees are made dumpable again in launch_process().  */
++	if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) < 0) {
++		perror("proot: can't make the tracer non-dumpable");
++		exit(EXIT_FAILURE);
++	}
++
+ 	/* Configure the memory allocator.  */
+ 	talloc_enable_leak_report();
+ 
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+index 756aa7e..15e1b3b 100644
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -23,6 +23,7 @@
+ #include <sched.h>      /* CLONE_*,  */
+ #include <sys/types.h>  /* pid_t, */
+ #include <sys/ptrace.h> /* ptrace(1), PTRACE_*, */
++#include <sys/prctl.h>  /* prctl(2), PR_SET_DUMPABLE, */
+ #include <sys/types.h>  /* waitpid(2), */
+ #include <sys/wait.h>   /* waitpid(2), */
+ #include <sys/utsname.h> /* uname(2), */
+@@ -77,6 +78,16 @@ int launch_process(Tracee *tracee, char *const argv[])
+ 		return -errno;
+ 
+ 	case 0: /* child */
++		/* Locus: the tracer is non-dumpable and fork(2) keeps that,
++		 * but the tracer must read this process's memory at its
++		 * first execve(2).  Set it before TRACEME: once traced, a
++		 * tracee's prctl(PR_SET_DUMPABLE) is ignored.  */
++		status = prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
++		if (status < 0) {
++			note(tracee, ERROR, SYSTEM, "prctl(PR_SET_DUMPABLE)");
++			return -errno;
++		}
++
+ 		/* Declare myself as ptraceable before executing the
+ 		 * requested program. */
+ 		status = ptrace(PTRACE_TRACEME, 0, NULL, NULL);
