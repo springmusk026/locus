@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
-import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.InlineCodeChip
@@ -68,15 +67,15 @@ private fun chatColors(text: Color? = null) = if (text == null) {
 }
 
 /**
- * GitHub-flavoured Markdown for a saved message. Parsed during composition (`immediate`) rather than
- * asynchronously: the async default first lays out an empty loading state, so a message would appear
+ * GitHub-flavoured Markdown for a saved message. Parsed during composition ([rememberSavedMarkdown]) rather
+ * than asynchronously: the async default first lays out an empty loading state, so a message would appear
  * at zero height and then grow, which made the list jump and broke scrolling to the end on open.
  * Maths is typeset (see [rememberMathText]); copying a selection gives its LaTeX source.
  */
 @Composable
 internal fun AssistantMarkdown(text: String) {
     val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
-    val state = rememberMarkdownState(math.markdown, retainState = true, immediate = true)
+    val state = rememberSavedMarkdown(math.markdown)
     GuardedLinks {
     SelectionContainer {
         Markdown(
@@ -100,7 +99,7 @@ internal fun AssistantMarkdown(text: String) {
 @Composable
 internal fun ShareMarkdown(text: String) {
     val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
-    val state = rememberMarkdownState(math.markdown, retainState = true, immediate = true)
+    val state = rememberSavedMarkdown(math.markdown)
     CompositionLocalProvider(LocalStillPicture provides true) {
         Markdown(
             state,
@@ -120,7 +119,7 @@ internal fun ShareMarkdown(text: String) {
 internal fun ThoughtMarkdown(text: String) {
     val body = LocusType.rowSupporting
     val math = rememberMathText(text, body, MaterialTheme.colorScheme.onSurfaceVariant)
-    val state = rememberMarkdownState(math.markdown, retainState = true, immediate = true)
+    val state = rememberSavedMarkdown(math.markdown)
     GuardedLinks {
     SelectionContainer {
         Markdown(

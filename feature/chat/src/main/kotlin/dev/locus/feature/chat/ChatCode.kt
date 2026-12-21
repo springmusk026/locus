@@ -187,7 +187,8 @@ private fun rememberHighlighted(code: String, syntax: SyntaxLanguage?, isDark: B
     if (syntax == null) return remember(code) { AnnotatedString(code) }
     val theme = remember(isDark) { SyntaxThemes.atom(darkMode = isDark) }
     if (!streaming && code.length <= IMMEDIATE_HIGHLIGHT_CHARS) {
-        return remember(code, syntax, theme) { highlightCode(code, syntax, theme) }
+        // From the cache: a block scrolled back into view isn't highlighted again.
+        return remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] }
     }
     val latest by produceState(AnnotatedString(""), code, syntax, theme) {
         if (streaming && code.length > STREAMING_HIGHLIGHT_CHARS) delay(STREAMING_SETTLE_MS)

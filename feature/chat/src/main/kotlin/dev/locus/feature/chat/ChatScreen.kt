@@ -1526,7 +1526,8 @@ private fun Transcript(
                     val own = RowOwn(state.messageActions[item.key] ?: NO_MESSAGE_ACTIONS, content.index.taskByReply[item.key], state.run.activeTool.takeIf { item.showsSteps })
                     TranscriptItem(item, rowState, own, ui, actions, planChangePrefix)
                 }
-                is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool)
+                // Only the group with the running call reads the tool: the others skip as tools start and finish.
+                is TranscriptRow.Steps -> StepsGroup(row.steps, activeTool = state.run.activeTool.takeIf { it != null && row.steps.holdsRunning(it) })
                 is TranscriptRow.Files -> ChatFilesGroup(remember(row.files) { distinctFiles(row.files.map { it.asChatFile() }) }, row.key)
             }
         }
@@ -1560,6 +1561,12 @@ private class RowState(
 private data class RowOwn(val messageActions: MessageActions, val taskId: String?, val activeTool: String?)
 
 private val NO_MESSAGE_ACTIONS = MessageActions()
+
+/** Whether one of these steps is a call to [tool] still waiting for its result: the only steps that mark it running. */
+private fun List<ChatItem>.holdsRunning(tool: String): Boolean = any { step ->
+    val call = (step as? ChatItem.ToolCall) ?: (step as? ChatItem.Verification)?.call
+    call != null && call.name == tool && call.result == null
+}
 
 /** A step shown as a card of its own, which marks the tool running. */
 private val ChatItem.showsSteps: Boolean
@@ -2072,9 +2079,10 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
     val groups = remember(steps) { checkGroups(steps) }
     // What the step list shows: check runs are in their group's row instead.
     val shown = remember(steps) { steps.filter { checkRunOf(it) == null } }
-    val calls = shown.filterIsInstance<ChatItem.ToolCall>()
+    val calls = remember(shown) { shown.filterIsInstance<ChatItem.ToolCall>() }
     // Which memory topics these steps read, worked out from the calls as they are (docs/design/memory-search.md).
     val reads = remember(allCalls) { memoryReads(allCalls) }
+    LocalTranscriptRowProbe.current?.invoke("steps:" + steps.first().key)
 
     @Composable
     fun StepList(items: List<ChatItem>) {
@@ -2096,12 +2104,13 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
         return
     }
     // Short runs are shown in full; a summary would hide as much as it saves.
-    val failed = calls.count { it.result?.isError == true && it.result.decision != ApprovalDecision.USER_DENIED }
-    val latestNote = shown.lastOrNull { it is ChatItem.Note } as ChatItem.Note?
+    val failed = remember(calls) { calls.count { it.result?.isError == true && it.result.decision != ApprovalDecision.USER_DENIED } }
+    val latestNote = remember(shown) { shown.lastOrNull { it is ChatItem.Note } as ChatItem.Note? }
+    val accents = remember(allCalls) { allCalls.map { accentFor(it.name) } }
     StepsCard(
         firstKey = steps.first().key,
         count = allCalls.size,
-        accents = allCalls.map { accentFor(it.name) },
+        accents = accents,
         collapsible = calls.size > 2,
         failed = failed,
         anyRunning = calls.any(::running),
@@ -3054,9 +3063,17 @@ private fun LivePanel(
     }
 }
 
+/** Told "runs" when the terminal log picks its runs out of the chat, and "line:<key>" when it reads a run's arguments; for tests, null in the app. */
+internal val LocalTerminalLogProbe = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
-private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
-    val runs = state.items.mapNotNull { if (it is ChatItem.Verification) it.call else it as? ChatItem.ToolCall }.filter { it.name in TERMINAL_TOOLS }
+internal fun TerminalLog(state: ChatUiState, modifier: Modifier) {
+    val probe = LocalTerminalLogProbe.current
+    // Picked out again only when the chat's items change, not on every state emission (the meters, the progress line).
+    val runs = remember(state.items) {
+        probe?.invoke("runs")
+        state.items.mapNotNull { if (it is ChatItem.Verification) it.call else it as? ChatItem.ToolCall }.filter { it.name in TERMINAL_TOOLS }
+    }
     val listState = rememberLazyListState()
     LaunchedEffect(runs.size, runs.lastOrNull()?.result != null) { if (runs.isNotEmpty()) listState.animateScrollToItem(runs.size - 1) }
     if (runs.isEmpty()) {
@@ -3072,22 +3089,13 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
     val output = TerminalColors.output
     LazyColumn(modifier.background(terminalBg), state = listState, contentPadding = PaddingValues(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         items(runs, key = { it.key }) { run ->
-            val args = runCatching { Json.parseToJsonElement(run.argumentsJson) as JsonObject }.getOrNull()
-            fun arg(k: String) = (args?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content
-            val where = arg("host")?.let { "$it" } ?: "locus"
-            val command = when (run.name) {
-                "ssh_job_status" -> "# status of job ${arg("id") ?: "(all)"}"
-                "ssh_job_stop" -> "# stop job ${arg("id")}"
-                "linux_service_list" -> "# services"
-                "linux_service_stop" -> "# stop service ${arg("name")}"
-                "linux_service_log" -> "# log of ${arg("name")}"
-                "git_inspect" -> "git ${arg("action") ?: "status"}"
-                "git_commit" -> "git commit -m \"${arg("message")?.lineSequence()?.firstOrNull().orEmpty()}\""
-                dev.locus.core.model.GitTools.RESTORE_FILE -> "git restore --source=HEAD --staged --worktree -- ${arg("path").orEmpty()}"
-                else -> arg("command") ?: run.name
+            // A run's arguments don't change once it starts: parsed once while its row is shown.
+            val line = remember(run.name, run.argumentsJson) {
+                probe?.invoke("line:" + run.key)
+                terminalLine(run.name, run.argumentsJson)
             }
             Column {
-                Text("$where \$ $command", style = CodeTextStyle, color = prompt)
+                Text(line, style = CodeTextStyle, color = prompt)
                 val result = run.result
                 when {
                     result == null && state.run.activeTool == run.name -> Text(stringResource(R.string.chat_screen_running), style = LocusType.code, color = output.copy(alpha = Emphasis.muted))
@@ -3101,6 +3109,27 @@ private fun TerminalLog(state: ChatUiState, modifier: Modifier) {
             }
         }
     }
+}
+
+/** A terminal run as the log's prompt line: "host $ command", from the call's arguments. */
+private fun terminalLine(name: String, argumentsJson: String): String {
+    val args = runCatching { Json.parseToJsonElement(argumentsJson) as JsonObject }.getOrNull()
+    val arg = { k: String -> (args?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    val where = arg("host")?.let { "$it" } ?: "locus"
+    return "$where \$ ${terminalCommand(name, arg)}"
+}
+
+/** What a terminal tool ran, as a shell line or a "#" comment, given its arguments by name. */
+private fun terminalCommand(name: String, arg: (String) -> String?): String = when (name) {
+    "ssh_job_status" -> "# status of job ${arg("id") ?: "(all)"}"
+    "ssh_job_stop" -> "# stop job ${arg("id")}"
+    "linux_service_list" -> "# services"
+    "linux_service_stop" -> "# stop service ${arg("name")}"
+    "linux_service_log" -> "# log of ${arg("name")}"
+    "git_inspect" -> "git ${arg("action") ?: "status"}"
+    "git_commit" -> "git commit -m \"${arg("message")?.lineSequence()?.firstOrNull().orEmpty()}\""
+    dev.locus.core.model.GitTools.RESTORE_FILE -> "git restore --source=HEAD --staged --worktree -- ${arg("path").orEmpty()}"
+    else -> arg("command") ?: name
 }
 
 /** Why an agent couldn't be picked here, as the chat's feedback, once. */

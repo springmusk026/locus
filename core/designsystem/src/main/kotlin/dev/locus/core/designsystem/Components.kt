@@ -387,10 +387,17 @@ fun StatusDot(tone: Tone, modifier: Modifier = Modifier, size: Dp = IconSize.dot
     val color = tone.color()
     if (tone == Tone.Live) {
         val t = rememberInfiniteTransition(label = "live")
-        val halo by t.animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.PULSE_MS, easing = Motion.Easing), RepeatMode.Restart), label = "halo")
+        val halo = t.animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.PULSE_MS, easing = Motion.Easing), RepeatMode.Restart), label = "halo")
         Box(modifier.size(size * 2), contentAlignment = Alignment.Center) {
+            // The halo grows from the dot's size to twice it as it fades. Read only in the layer, so a frame
+            // redraws it without recomposing or measuring the dot again.
             Box(
-                Modifier.size(size * (1f + halo)).alpha(0.45f * (1f - halo)).background(color, CircleShape),
+                Modifier.size(size).graphicsLayer {
+                    val h = halo.value
+                    scaleX = 1f + h
+                    scaleY = 1f + h
+                    alpha = 0.45f * (1f - h)
+                }.background(color, CircleShape),
             )
             Box(Modifier.size(size).background(color, CircleShape))
         }
