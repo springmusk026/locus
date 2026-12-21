@@ -48,6 +48,7 @@ class ProotPatchTest {
         assertTrue(dumpable >= 0, "event.c adds prctl(PR_SET_DUMPABLE, 1, ...)")
         assertTrue(traceMe >= 0, "the event.c hunk shows ptrace(PTRACE_TRACEME, ...)")
         assertTrue(dumpable < traceMe, "prctl(PR_SET_DUMPABLE, 1) comes before PTRACE_TRACEME")
+        assertTrue(lines.any { it.startsWith("+") && "\"$TRACEE_MARKER\"" in it }, "event.c reports a failure as \"$TRACEE_MARKER\"")
     }
 
     @Test
@@ -57,10 +58,14 @@ class ProotPatchTest {
             assertTrue(so.isFile, "$so exists")
             val bytes = String(so.readBytes(), Charsets.ISO_8859_1)
             assertTrue(MARKER in bytes, "$abi/libproot.so contains \"$MARKER\"; rebuild it with tools/build-proot.sh")
+            assertTrue(TRACEE_MARKER in bytes, "$abi/libproot.so contains \"$TRACEE_MARKER\" (the event.c hunk); rebuild it with tools/build-proot.sh")
         }
     }
 
     private companion object {
         const val MARKER = "proot: can't make the tracer non-dumpable"
+
+        /** The event.c hunk's `note(tracee, ERROR, SYSTEM, ...)` text; upstream proot has no such string. */
+        const val TRACEE_MARKER = "prctl(PR_SET_DUMPABLE)"
     }
 }

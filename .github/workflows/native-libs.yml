@@ -15,6 +15,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - tools/build-proot.sh
+      - tools/proot-patches/**
       - core/linux/src/main/jniLibs/**
       - tools/build-llama.sh
       - core/ondevice/src/main/cpp/**
@@ -55,7 +56,7 @@ jobs:
           many=$([ "$(wc -l < files.txt)" -ge 3000 ] && echo yes || echo no)
           self='^\.github/workflows/native-libs\.yml$'
           has() { [ "$many" = yes ] || grep -qE "$self|$1" files.txt && echo true || echo false; }
-          echo "proot=$(has '^tools/build-proot\.sh$|^core/linux/src/main/jniLibs/')" >> "$GITHUB_OUTPUT"
+          echo "proot=$(has '^tools/build-proot\.sh$|^tools/proot-patches/|^core/linux/src/main/jniLibs/')" >> "$GITHUB_OUTPUT"
           echo "llama=$(has '^tools/build-llama\.sh$|^core/ondevice/src/main/(cpp|jniLibs)/|/gguf/GgufArchitectures\.kt$')" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 

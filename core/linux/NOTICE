@@ -7,8 +7,9 @@ PRoot
   Files:   libproot.so, libproot-loader.so
   Built by tools/build-proot.sh from that exact commit plus Locus's patches in
   tools/proot-patches/ (GPL-2.0-or-later, like proot). The complete corresponding source is that
-  commit with those patches applied; on request we will provide it, the patches and the build
-  script, for at least three years from each release.
+  commit with those patches applied and with the build script's own edit (it removes the
+  HAS_LOADER_32BIT define from src/arch.h); on request we will provide it, the patches and the
+  build script, for at least three years from each release.
 
 talloc 2.4.3
   License: GNU Lesser General Public License v3.0 or later

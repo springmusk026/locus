@@ -320,7 +320,7 @@ internal class AndroidDeviceFacts(private val context: Context) : LinuxProbe.Dev
     }
 
     override fun processes(): List<LinuxReport.GuestProcess> =
-        GuestProcesses.list(File("/proc"), android.os.Process.myUid(), context.packageName)
+        GuestProcesses.list(File("/proc"), android.os.Process.myUid(), context.packageName, android.os.Process.myPid())
 
     private fun getprop(key: String): String? = runCatching {
         val p = ProcessBuilder("/system/bin/getprop", key).redirectErrorStream(true).start()
@@ -337,19 +337,43 @@ internal class AndroidDeviceFacts(private val context: Context) : LinuxProbe.Dev
  * Locus's Linux processes, read from the host's /proc: every process of the app's [uid] that isn't
  * one of Locus's own (the same test as [AppProcesses]). These are what Android counts against the
  * phantom process limit.
+ *
+ * proot makes itself non-dumpable (docs/design/linux-isolation.md, layer 1), and Android mounts
+ * /proc with `hidepid=invisible`, so Locus can't see proot's `/proc/<pid>` at all. Its children
+ * still name it in their `PPid:` line: each such parent that can't be read is counted as `proot`,
+ * with unknown memory (0). Parents that are init (1), [self] or one of Locus's app processes aren't.
  */
 internal object GuestProcesses {
-    fun list(procRoot: File, uid: Int, packageName: String): List<LinuxReport.GuestProcess> =
-        procRoot.listFiles().orEmpty().mapNotNull { dir ->
+    private class Entry(val pid: Int, val status: String, val owner: Int?, val cmdline: String)
+
+    fun list(procRoot: File, uid: Int, packageName: String, self: Int): List<LinuxReport.GuestProcess> {
+        val entries = procRoot.listFiles().orEmpty().mapNotNull { dir ->
             val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
             val status = runCatching { File(dir, "status").readText() }.getOrNull() ?: return@mapNotNull null
             val owner = status.lineSequence().firstOrNull { it.startsWith("Uid:") }?.removePrefix("Uid:")?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.toIntOrNull()
-            if (owner != uid) return@mapNotNull null
             val cmdline = runCatching { String(File(dir, "cmdline").readBytes(), Charsets.UTF_8) }.getOrNull().orEmpty()
-            val first = cmdline.substringBefore('\u0000')
-            if (first.isEmpty() || first == packageName || first.startsWith("$packageName:")) return@mapNotNull null
-            LinuxReport.GuestProcess(pid, LinuxInventory.processName(cmdline), LinuxInventory.parseRss(status) ?: 0)
-        }.sortedByDescending { it.rssBytes }
+            Entry(pid, status, owner, cmdline)
+        }
+        val visible = entries.mapTo(HashSet()) { it.pid }
+        val mine = entries.filter { it.owner == uid }
+        val (app, guests) = mine.partition { e ->
+            val first = e.cmdline.substringBefore('\u0000')
+            first == packageName || first.startsWith("$packageName:")
+        }
+        val excluded = app.mapTo(HashSet()) { it.pid } + self
+        val running = guests.filter { it.cmdline.substringBefore('\u0000').isNotEmpty() }
+        val listed = running.map { LinuxReport.GuestProcess(it.pid, LinuxInventory.processName(it.cmdline), LinuxInventory.parseRss(it.status) ?: 0) }
+        val hiddenParents = running.asSequence()
+            .mapNotNull { parentOf(it.status) }
+            .filter { it > 1 && it !in visible && it !in excluded && !File(procRoot, "$it/status").canRead() }
+            .distinct()
+            .map { LinuxReport.GuestProcess(it, "proot", 0) }
+            .toList()
+        return (listed + hiddenParents).sortedByDescending { it.rssBytes }
+    }
+
+    private fun parentOf(status: String): Int? =
+        status.lineSequence().firstOrNull { it.startsWith("PPid:") }?.removePrefix("PPid:")?.trim()?.toIntOrNull()
 }
 
 /** A package step that failed for a reason the user reads in [text]; the message is the same in English. */
