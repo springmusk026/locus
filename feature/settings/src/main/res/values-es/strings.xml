@@ -1289,7 +1289,7 @@
     <string name="settings_backup_progress_checking">Comprobando la copia de seguridad</string>
     <string name="settings_backup_saved">Copia de seguridad guardada: %1$s antes de comprimir.</string>
     <string name="settings_backup_saved_with_keys">Copia de seguridad guardada: %1$s antes de comprimir, con claves.</string>
-    <string name="settings_backup_cancelled">Copia de seguridad cancelada. Elimina el archivo incompleto.</string>
+    <string name="settings_backup_cancelled">Copia de seguridad cancelada.</string>
     <string name="settings_backup_error_not_a_backup">Este no es un archivo de copia de seguridad de Locus.</string>
     <string name="settings_backup_error_wrong_password">Esa contraseña no abre esta copia de seguridad.</string>
     <string name="settings_backup_error_damaged">Este archivo está dañado o se modificó después de crearse, así que Locus no lo restaurará.</string>
@@ -1302,8 +1302,10 @@
     <string name="settings_backup_error_rollback_pending">Una restauración anterior aún no ha terminado. Reinicia Locus para que la termine y luego restaura.</string>
     <string name="settings_backup_error_read">No se pudo leer el archivo: %1$s</string>
     <string name="settings_backup_error_unknown">error desconocido</string>
-    <string name="settings_backup_failed_no_space">La copia de seguridad falló: el teléfono se quedó sin espacio. Libera espacio y vuelve a hacer la copia; Ajustes → Acerca de y privacidad → Diagnóstico → Almacenamiento muestra lo que usa Locus. Elimina el archivo incompleto donde lo guardaste.</string>
-    <string name="settings_backup_failed_write">La copia de seguridad falló: Locus no pudo escribir el archivo. Vuelve a intentarlo o guárdalo en otra carpeta. Elimina el archivo incompleto donde lo guardaste.</string>
+    <string name="settings_backup_failed_no_space">La copia de seguridad falló: el teléfono se quedó sin espacio. Libera espacio y vuelve a hacer la copia; Ajustes → Acerca de y privacidad → Diagnóstico → Almacenamiento muestra lo que usa Locus. Se conservó cualquier copia anterior que hubiera en ese archivo.</string>
+    <string name="settings_backup_failed_write">La copia de seguridad falló: Locus no pudo escribir el archivo. Vuelve a intentarlo o guárdalo en otra carpeta. Se conservó cualquier copia anterior que hubiera en ese archivo.</string>
+    <string name="settings_backup_failed_temp_space">La copia de seguridad falló: no hay espacio libre para la copia temporal. Locus escribe primero toda la copia en el teléfono y luego la copia al archivo que elegiste. Libera espacio y vuelve a hacer la copia; Ajustes → Acerca de y privacidad → Diagnóstico → Almacenamiento muestra lo que usa Locus. Se conservó cualquier copia anterior que hubiera en ese archivo.</string>
+    <string name="settings_backup_failed_not_restored">La copia de seguridad falló y no se pudo restaurar la copia anterior del archivo que elegiste. Locus guarda una copia dentro de la app.</string>
     <string name="settings_backup_password_gone">No se hizo la copia: Locus se cerró mientras elegías dónde guardarla, y no guarda la contraseña. Vuelve a intentarlo y elimina el archivo vacío donde lo guardaste.</string>
     <string name="settings_backup_no_space_text">No hay suficiente espacio libre para restaurar esta copia de seguridad. Necesita unos %1$s y hay %2$s libres: libera al menos %3$s y vuelve a intentarlo.</string>
     <plurals name="settings_backup_section_entries">

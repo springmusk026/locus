@@ -71,10 +71,10 @@ class FakeTaskWork : TaskWork {
         }
     }
 
-    override fun cancelAll() {
+    override fun cancelAllWork(forgetTimesExcept: Set<String>?) {
         scheduled.clear()
-        timesOfDay.clear()
         watched.clear()
+        forgetTimesExcept?.let { timesOfDay.keys.retainAll(it) }
     }
 
     override fun runNow(taskId: String, fromApp: String?): RunNowRequest {

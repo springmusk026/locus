@@ -64,9 +64,12 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
         }
     }
 
+    /** [path]'s stat, or null only when the machine says there is no such file; any other failure throws, it is not "missing". */
     override suspend fun stat(path: String): RemoteStat? = when (val r = sftp.lstat(path)) {
         is SftpResult.Success -> r.value.toStat()
-        else -> null
+        is SftpResult.ServerError ->
+            if (r.statusCode == SftpStatusCode.NO_SUCH_FILE) null else throw java.io.IOException(fail(r, path).message, null)
+        else -> throw java.io.IOException(fail(r, path).message, null)
     }
 
     override suspend fun upload(path: String, source: () -> InputStream, executable: Boolean): RemoteStat =
