@@ -13,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -28,6 +29,7 @@ import kotlin.test.assertTrue
  * and the mark that keeps the next start from logging the same exits again (docs/design/diagnostics.md).
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class ExitHistoryTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -102,6 +104,7 @@ class ExitHistoryTest {
 
 /** Before Android 11 there is no exit history to read: nothing is logged or marked. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [29], application = Application::class)
 class ExitHistoryBeforeApi30Test {
     @get:Rule val tmp = TemporaryFolder()

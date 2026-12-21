@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -28,6 +29,7 @@ import kotlin.test.assertTrue
  * succeeds, fails or is held for a hot phone (docs/design/scheduled-runs.md, docs/design/stay-awake.md).
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class TaskWorkerTest {
     private val context = RuntimeEnvironment.getApplication()

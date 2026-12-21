@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 
 /** What a task's result notification shows: nothing when the run proposed, and never a locked chat's text. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class TaskWorkerNotificationTest {
     private val context = RuntimeEnvironment.getApplication()

@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -20,6 +21,7 @@ import kotlin.test.assertFalse
 
 /** Needs you's summary never describes a locked chat's proposal, also one locked a moment before it is posted. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class NeedsYouNotifierLockTest {
     private val context: Application = RuntimeEnvironment.getApplication()

@@ -33,6 +33,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -42,6 +43,7 @@ import kotlin.test.assertTrue
 
 /** The other workers' doWork: the trigger check, the reach-me outbox and the Linux setup job. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class BackgroundWorkersTest {
     private val context = RuntimeEnvironment.getApplication()
