@@ -42,8 +42,15 @@ data class GgufCatalogEntry(
     val callsTools: Boolean get() = dev.locus.core.model.SmallModels.callsTools(tools, sizeLabel)
 
     /** Memory it needs on [memory], at the context Locus would give it ([GgufMemory.chooseContext]). */
-    fun ramBytes(memory: DeviceMemory): Long =
-        GgufMemory.estimate(sizeBytes, kvBytesPerToken, GgufMemory.chooseContext(contextLength, sizeBytes, kvBytesPerToken, memory))
+    fun ramBytes(memory: DeviceMemory): Long = GgufMemory.estimate(sizeBytes, kvBytesPerToken, contextOn(memory))
+
+    /** Its anonymous memory on [memory] at that context ([GgufMemory.anonymousEstimate]). */
+    fun anonymousBytes(memory: DeviceMemory): Long = GgufMemory.anonymousEstimate(sizeBytes, quant, kvBytesPerToken, contextOn(memory))
+
+    /** Whether it goes over Google Play's background memory limit on [memory] ([GgufMemory.backgroundWarning]). */
+    fun backgroundWarning(memory: DeviceMemory): BackgroundMemoryWarning? = GgufMemory.overBackgroundLimit(anonymousBytes(memory), memory)
+
+    private fun contextOn(memory: DeviceMemory): Int = GgufMemory.chooseContext(contextLength, sizeBytes, kvBytesPerToken, memory, quant)
 }
 
 /** The catalogue, read from catalog.json beside this class (in the APK's Java resources). */
