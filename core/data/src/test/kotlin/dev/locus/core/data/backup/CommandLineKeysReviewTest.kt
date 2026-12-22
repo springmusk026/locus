@@ -44,6 +44,7 @@ class CommandLineKeysReviewTest {
     @Test
     fun `a numbered password flag and a list of tokens lose their values, as before`() {
         gone("srv -password2 hunter2 -pass1 abc123", emptyList(), "hunter2", "abc123")
+        gone("mysql -uroot -pin123 mydb", emptyList(), "in123")
         gone("srv --api-key #zz9pw", emptyList(), "zz9pw")
         gone("ssh box 'a; srv --api-key abc123'x'", emptyList(), "abc123")
         gone("srv --tokens hunter2 TOKENS=abc123", listOf("--tokens=zz9pw"), "hunter2", "abc123", "zz9pw")

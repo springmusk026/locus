@@ -90,7 +90,9 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     /** What follows `-p` in one word: a key, unless it's letters only (`-port`, a name) or a package. */
     private fun attachedKey(rest: String): Judged? = when {
-        rest.isEmpty() || rest[0].isWhitespace() || rest.all { it.isLetter() || it == '-' } || PASSWORD_FLAG.matches(rest) -> null
+        rest.isEmpty() || rest[0].isWhitespace() || rest.all { it.isLetter() || it == '-' } -> null
+        // `-pin123` is a flag's name to some programs and the password `in123` to others: it goes, and so does the next word.
+        PASSWORD_FLAG.matches(rest) -> Judged(ConnectorAddresses.REMOVED, next = Expect.Value(NameKind.KEY))
         keeps(Keep.PACKAGE, rest) -> Judged(null)
         else -> Judged(values.under(NameKind.KEY, rest))
     }
@@ -168,7 +170,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     companion object {
         private const val ATTACHED = "pHue"
-        /** The rest of `-password2`, `-pass1`, `-pin2`: a flag's name, whose value is the next word. */
+        /** The rest of `-password2`, `-pass1`, `-pin2`: a flag's name whose value is the next word, or a password after `-p`. */
         private val PASSWORD_FLAG = Regex("(?:assword|asswd|ass|wd|in|at)[0-9]{0,3}+")
         private val FLAG = Regex("""--?[A-Za-z][A-Za-z0-9_.-]{0,100}+(?:=[\s\S]*+)?""")
         private val PLAIN_FLAG = Regex("""-[A-Za-z]|--[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
