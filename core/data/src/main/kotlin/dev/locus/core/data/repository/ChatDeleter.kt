@@ -25,6 +25,8 @@ class ChatDeleter @Inject constructor(
     private val external: ExternalAgents?,
     private val appLock: AppLock?,
     private val shareCopies: ShareCopies? = null,
+    /** The quotes waiting in its composer (docs/design/quote-reply.md), part of its draft. */
+    private val quotes: QuoteDrafts? = null,
     /**
      * Connector pictures (docs/design/mcp-connectors.md, "Pictures in replies"): an agent's chat is deleted by
      * [ExternalAgents], not through [ConversationRepository.forgetDeleted], so the sweep is started here.
@@ -43,6 +45,7 @@ class ChatDeleter @Inject constructor(
             conversations.delete(id)
         }
         drafts?.clear(id)
+        quotes?.clear(id)
         appLock?.forgetChat(id)
         shareCopies?.forget(listOf(id))
     }
@@ -62,6 +65,7 @@ class ChatDeleter @Inject constructor(
             if (runner.knows(id)) runner.forget(id)
             if (browser?.knows(id) == true) browser.forget(id)
             if (drafts?.get(id) != null) drafts.clear(id)
+            if (quotes?.has(id) == true) quotes.clear(id)
             appLock?.forgetChat(id)
         }
         if (gone.isNotEmpty()) shareCopies?.forget(gone)

@@ -402,7 +402,8 @@ private class MailClient(private val secrets: SecretResolver) {
 
     private fun scrub(e: Throwable, account: EmailAccount): String {
         val chain = generateSequence(e) { it.cause }.take(4).mapNotNull { it.message }.distinct().joinToString(": ")
-        return chain.replace(account.password, "***").take(300)
+        // One split by characters a person can't see too (#836), before it's cut.
+        return dev.locus.core.model.SplitSecrets.values(chain, listOf(account.password), "***", 1).replace(account.password, "***").take(300)
     }
 
     companion object {

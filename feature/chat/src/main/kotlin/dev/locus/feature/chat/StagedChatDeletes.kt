@@ -63,6 +63,8 @@ class StagedChatDeletes @Inject constructor(
     private val notices: ChatNotices? = null,
     /** Where the staged deletes outlive the process; null keeps them in memory (tests that don't need it). */
     private val store: StagedDeleteStore? = null,
+    /** Quotes waiting in a chat's composer, which are part of its draft (docs/design/quote-reply.md); null in tests that don't need them. */
+    private val quotes: dev.locus.core.data.repository.QuoteDrafts? = null,
 ) {
     /** Only what the list shows of each run: running, or waiting for an approval, a coding agent's included. */
     private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: flowOf(emptyMap()))
@@ -82,7 +84,8 @@ class StagedChatDeletes @Inject constructor(
         delete = { deleteNow(it) },
         // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
         shown = { presence.value },
-        draftOf = { drafts?.get(it) },
+        // Quotes count as the draft's: a chat that got one since it was staged is the user's too.
+        draftOf = { id -> dev.locus.core.data.repository.QuoteDrafts.draftKey(drafts?.get(id), quotes?.get(id).orEmpty()) },
         now = store?.now ?: System::currentTimeMillis,
     )
 

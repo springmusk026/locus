@@ -84,6 +84,8 @@ class ExternalChatViewModel @AssistedInject constructor(
      * list does, on the application scope.
      */
     private val deletes: dev.locus.feature.chat.StagedChatDeletes,
+    /** The quotes waiting in the box (docs/design/quote-reply.md), part of the draft; null keeps them in memory (tests). */
+    quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -219,23 +221,39 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun send(text: String): Boolean {
         val s = session.value ?: return false
         val files = _attachments.value
+        val quotes = quoting.current()
+        // Plain Markdown with the quotes; only the user's own words (comments and the box) are searched for `@` files.
+        val message = dev.locus.core.agent.QuoteWords.markdown(quotes, text)
+        val words = dev.locus.core.agent.QuoteWords.userWords(quotes, text)
         sends.offer {
             val where = s.where
             // The agent's capabilities as they are when this send's turn comes (it may have started meanwhile).
             val agent = s.state.value.agent
-            val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(text), embed = agent?.promptEmbedded == true) else emptyList()
+            val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(words), embed = agent?.promptEmbedded == true) else emptyList()
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
             val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
             val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
             noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
             val sent = mentioned + attached
-            if (text.isBlank() && sent.isEmpty()) return@offer
-            s.send(text, sent.map { it.first }, sent.map { it.second }, takePreface())
+            if (message.isBlank() && sent.isEmpty()) return@offer
+            s.send(message, sent.map { it.first }, sent.map { it.second }, takePreface())
         }
         draft.replace("")
         _attachments.value = emptyList()
+        quoting.sent(quotes)
         return true
     }
+
+    /** The box's quotes: the agent's replies may have read anything, so each counts as outside content if it moves. */
+    private val quoting = dev.locus.feature.chat.PendingQuotes(chatId, quoteDrafts ?: dev.locus.core.data.repository.QuoteDrafts(null), viewModelScope) {
+        dev.locus.core.model.QuoteOrigin.OUTSIDE
+    }.also { it.onDisk(true) }
+
+    /** The passages quoted for the next message, oldest first. */
+    val quotes: StateFlow<List<dev.locus.core.model.QuotedPassage>> = quoting.quotes
+
+    /** Quote, Quote reply, Remove and a comment, for the screen. */
+    internal fun quoteActions() = dev.locus.feature.chat.QuoteActions(add = quoting::add, addWhole = quoting::add, remove = quoting::remove, setComment = quoting::setComment)
 
     /**
      * Sends [text] said in voice mode (docs/design/voice-mode.md, "Coding-agent chats"): the same send, so it queues while
@@ -551,6 +569,8 @@ class ExternalChatViewModel @AssistedInject constructor(
             val host = (s.where as? ExternalWhere.Ssh)?.hostId
             val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, host) } }.getOrNull() ?: return@launch
             this@ExternalChatViewModel.draft.replace("")
+            // The quotes go with the draft.
+            quoting.moveTo(id)
             onOpen(id, draft.takeIf { it.isNotBlank() })
         }
     }

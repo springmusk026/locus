@@ -19,6 +19,11 @@ class ProcessDeath : Error("process died")
  * An SFTP v3 server in memory (rename refuses an existing target), for the real [SftpFs] to talk to. Every request is
  * a numbered operation, and [trap] can cut the sync off before or after any of them: a dropped connection (that and
  * every later request fails), a cancel (Stop), or process death ([ProcessDeath]; [onDeath] runs first).
+ *
+ * With [ignoreCase], it is a disk that ignores case (macOS, Windows): each part of a path finds a name of any case,
+ * and names keep the spelling they were made with. A rename onto an existing name is refused, also one that differs
+ * only in case (OpenSSH renames a file with link()). Folders rename with what is in them; rmdir needs an empty one;
+ * anything below a plain file is "no such file".
  */
 class MemorySftp : SftpClient {
     enum class Mode { FAIL, CANCEL, DEATH }
@@ -30,7 +35,16 @@ class MemorySftp : SftpClient {
     class Node(var bytes: ByteArray, var mtime: Int, var mode: Int = 0x81a4)
 
     val files = sortedMapOf<String, Node>()
+
+    /** Paths nothing can be renamed to, and folders that can't be removed, as when a program holds them. */
+    val refused = mutableSetOf<String>()
+
+    /** Folders of [dirs] that are really links to one: listed and lstat-ed as a link. */
+    val links = mutableSetOf<String>()
     val dirs = sortedSetOf<String>()
+
+    /** Paths resolve whatever the case of each part ([real]). */
+    var ignoreCase = false
     private val handles = mutableMapOf<SftpFileHandle, String>()
     private var nextHandle = 0
     var clock = 1_000
@@ -47,11 +61,31 @@ class MemorySftp : SftpClient {
     private var dropped = false
 
     fun put(path: String, text: String) {
-        dirs += parents(path)
-        files[path] = Node(text.toByteArray(), ++clock)
+        val at = real(path)
+        dirs += parents(at)
+        files[at] = Node(text.toByteArray(), ++clock)
     }
 
-    fun text(path: String) = files[path]?.bytes?.toString(Charsets.UTF_8)
+    fun text(path: String) = files[real(path)]?.bytes?.toString(Charsets.UTF_8)
+
+    /** [path] as stored: with [ignoreCase], each part that exists in another case is spelled as it was made. */
+    fun real(path: String): String {
+        if (!ignoreCase) return path
+        var at = ""
+        for (part in path.trim('/').split('/')) {
+            val want = "$at/$part"
+            at = if (want in dirs || want in files) {
+                want
+            } else {
+                (dirs.asSequence() + files.keys.asSequence()).firstOrNull { it.substringBeforeLast('/') == at && it.substringAfterLast('/').equals(part, ignoreCase = true) } ?: want
+            }
+        }
+        return at
+    }
+
+    private fun exists(path: String) = path in files || path in dirs
+
+    private fun under(path: String, root: String) = path == root || path.startsWith("$root/")
 
     /** The project's files under [root] (not the sync's part files and backups), as path to text. */
     fun tree(root: String) = files.filterKeys { it.startsWith("$root/") && !it.substringAfterLast('/').startsWith(".locus-") }
@@ -131,6 +165,7 @@ class MemorySftp : SftpClient {
     private fun <T> ok(v: T): SftpResult<T> = SftpResult.Success(v)
     private fun attrs(n: Node) = SftpAttributes(n.bytes.size.toLong(), null, null, n.mode, null, n.mtime)
     private val dirAttrs = SftpAttributes(0, null, null, 0x41ed, null, 0)
+    private val linkAttrs = SftpAttributes(0, null, null, 0xa1ff, null, 0)
 
     override val protocolVersion = 3
     override val extensions: Set<String> = emptySet()
@@ -138,14 +173,16 @@ class MemorySftp : SftpClient {
 
     override suspend fun open(path: String, flags: Set<SftpOpenFlag>, attrs: SftpAttributes): SftpResult<SftpFileHandle> = step {
         hooks.remove("open:$path")?.invoke()
-        val parent = path.substringBeforeLast('/')
+        val at = real(path)
+        val parent = at.substringBeforeLast('/')
         when {
             SftpOpenFlag.WRITE in flags && parent !in dirs -> err(SftpStatusCode.NO_SUCH_FILE)
+            SftpOpenFlag.WRITE in flags && at in dirs -> err()
             SftpOpenFlag.WRITE in flags -> {
-                if (SftpOpenFlag.TRUNCATE in flags || path !in files) files[path] = Node(ByteArray(0), ++clock)
-                ok(handle(path))
+                if (SftpOpenFlag.TRUNCATE in flags || at !in files) files[at] = Node(ByteArray(0), ++clock)
+                ok(handle(at))
             }
-            path in files -> ok(handle(path))
+            at in files -> ok(handle(at))
             else -> err(SftpStatusCode.NO_SUCH_FILE)
         }
     }
@@ -171,27 +208,34 @@ class MemorySftp : SftpClient {
         ok(Unit)
     }
 
-    override suspend fun stat(path: String) = lstat(path)
+    override suspend fun stat(path: String) = attrsAt(path) { dirAttrs }
 
-    override suspend fun lstat(path: String): SftpResult<SftpAttributes> = step {
-        files[path]?.let { ok(attrs(it)) } ?: if (path in dirs) ok(dirAttrs) else err(SftpStatusCode.NO_SUCH_FILE)
+    override suspend fun lstat(path: String) = attrsAt(path, ::listed)
+
+    /** A folder of [dirs] as its parent lists it: a link is a link. */
+    private fun listed(dir: String) = if (dir in links) linkAttrs else dirAttrs
+
+    private suspend fun attrsAt(path: String, folder: (String) -> SftpAttributes): SftpResult<SftpAttributes> = step {
+        val at = real(path)
+        files[at]?.let { ok(attrs(it)) } ?: if (at in dirs) ok(folder(at)) else err(SftpStatusCode.NO_SUCH_FILE)
     }
 
     override suspend fun fstat(handle: SftpFileHandle): SftpResult<SftpAttributes> = step { ok(attrs(files.getValue(pathOf(handle)))) }
 
     override suspend fun setstat(path: String, attrs: SftpAttributes): SftpResult<Unit> = step {
-        files[path]?.let { n -> attrs.permissions?.let { n.mode = 0x8000 or it } }
+        files[real(path)]?.let { n -> attrs.permissions?.let { n.mode = 0x8000 or it } }
         ok(Unit)
     }
 
     override suspend fun fsetstat(handle: SftpFileHandle, attrs: SftpAttributes): SftpResult<Unit> = step { ok(Unit) }
 
     override suspend fun listdir(path: String): SftpResult<List<SftpDirectoryEntry>> = step {
-        if (path !in dirs) {
+        val at = real(path)
+        if (at !in dirs) {
             err(SftpStatusCode.NO_SUCH_FILE)
         } else {
-            val sub = dirs.filter { it.substringBeforeLast('/') == path }.map { SftpDirectoryEntry(it.substringAfterLast('/'), "d", dirAttrs) }
-            val own = files.filterKeys { it.substringBeforeLast('/') == path }.map { (p, n) -> SftpDirectoryEntry(p.substringAfterLast('/'), "-", attrs(n)) }
+            val sub = dirs.filter { it.substringBeforeLast('/') == at }.map { SftpDirectoryEntry(it.substringAfterLast('/'), "d", listed(it)) }
+            val own = files.filterKeys { it.substringBeforeLast('/') == at }.map { (p, n) -> SftpDirectoryEntry(p.substringAfterLast('/'), "-", attrs(n)) }
             ok(sub + own)
         }
     }
@@ -200,22 +244,41 @@ class MemorySftp : SftpClient {
     override suspend fun readdir(handle: SftpFileHandle): SftpResult<List<SftpDirectoryEntry>> = err()
 
     override suspend fun mkdir(path: String, attrs: SftpAttributes): SftpResult<Unit> = step {
-        if (path in dirs || path in files) err() else { dirs += path; ok(Unit) }
+        val at = real(path)
+        val parent = at.substringBeforeLast('/')
+        when {
+            exists(at) -> err()
+            // Below a plain file, or a missing folder.
+            parent.isNotEmpty() && parent !in dirs -> err(SftpStatusCode.NO_SUCH_FILE)
+            else -> { dirs += at; ok(Unit) }
+        }
     }
 
-    override suspend fun rmdir(path: String): SftpResult<Unit> = step { if (dirs.remove(path)) ok(Unit) else err() }
+    override suspend fun rmdir(path: String): SftpResult<Unit> = step {
+        val at = real(path)
+        val empty = dirs.none { it != at && under(it, at) } && files.keys.none { under(it, at) }
+        if (at in dirs && empty && at !in refused) { dirs.remove(at); ok(Unit) } else err()
+    }
 
     override suspend fun remove(path: String): SftpResult<Unit> = step {
-        if (files.remove(path) != null) ok(Unit) else err(SftpStatusCode.NO_SUCH_FILE)
+        if (files.remove(real(path)) != null) ok(Unit) else err(SftpStatusCode.NO_SUCH_FILE)
     }
 
     override suspend fun rename(oldPath: String, newPath: String): SftpResult<Unit> = step {
         hooks.remove("rename:$oldPath")?.invoke()
-        if (newPath in files || oldPath !in files) {
-            err()
-        } else {
-            files[newPath] = files.remove(oldPath)!!
-            ok(Unit)
+        val from = real(oldPath)
+        val to = real(newPath)
+        when {
+            // An existing target is refused: a file, a folder, or the same one in another case.
+            to in refused || !exists(from) || exists(to) || to.substringBeforeLast('/') !in dirs -> err()
+            from in files -> { files[to] = files.remove(from)!!; ok(Unit) }
+            else -> {
+                val movedDirs = dirs.filter { under(it, from) }
+                dirs.removeAll(movedDirs.toSet())
+                dirs += movedDirs.map { to + it.removePrefix(from) }
+                for (p in files.keys.filter { under(it, from) }) files[to + p.removePrefix(from)] = files.remove(p)!!
+                ok(Unit)
+            }
         }
     }
 

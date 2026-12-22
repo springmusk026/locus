@@ -628,10 +628,19 @@ class AgentRunner @Inject constructor(
      *
      * [picked] is an element the user picked in the browser (core/browser `PickedElement.forModel`): it goes
      * with the message as outside text for the model ([ModeNote.result]), never as the user's words. [note] rides on
-     * the message, queued or not: [ModeNote.shared] for a draft another app shared (SharedDrafts).
+     * the message, queued or not: [ModeNote.shared] for a draft another app shared (SharedDrafts). [quotes] are passages of
+     * earlier replies the user quoted (docs/design/quote-reply.md): they go as one more result part, never as their words.
      */
-    fun send(conversationId: String, text: String, attachments: List<Part.Attachment> = emptyList(), picked: String? = null, note: String? = null) {
-        val nothing = text.isBlank() && attachments.isEmpty() && picked == null
+    fun send(
+        conversationId: String,
+        text: String,
+        attachments: List<Part.Attachment> = emptyList(),
+        picked: String? = null,
+        note: String? = null,
+        quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+    ) {
+        val nothing = text.isBlank() && attachments.isEmpty() && picked == null && quotes.isEmpty()
+        val results = listOfNotNull(picked, dev.locus.core.agent.QuotedReplies.forModel(quotes))
         // A read-only imported archive takes no messages, not even queued ones (see [startRun]).
         if (nothing || dev.locus.core.model.ImportedChats.isImported(conversationId)) return
         if (jobs.containsKey(conversationId)) {
@@ -640,17 +649,17 @@ class AgentRunner @Inject constructor(
                 // A scheduled or triggered run holds the chat: sending takes it over (docs/design/scheduled-runs.md). The
                 // message waits, marked, and runs as a normal turn once the run has stopped at its next step boundary.
                 val notes = listOfNotNull(ModeNote.TAKEN_OVER, note).joinToString("\n\n")
-                queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = notes, result = picked) }
+                queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = notes, result = picked, quotes = quotes) }
                 takeOver(conversationId, takeover)
             } else {
-                queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = note, result = picked) }
+                queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = note, result = picked, quotes = quotes) }
             }
             return
         }
         // A new message moves on: earlier blocked calls are no longer offered.
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         val keep = keepUnsent(conversationId) { plan ->
-            conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, extraNotes = listOfNotNull(note), results = listOfNotNull(picked))
+            conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, extraNotes = listOfNotNull(note), results = results)
         }
         val started = start(conversationId, keep = keep) {
             if (refusesExternal(conversationId)) return@start
@@ -662,12 +671,12 @@ class AgentRunner @Inject constructor(
                 conversationId, text.trim(), attachments,
                 modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
                 extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
-                results = listOfNotNull(picked),
+                results = results,
             )
             run(conversationId)
         }
         // A turn started in between: this message waits for its next step boundary.
-        if (!started) queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = note, result = picked) }
+        if (!started) queueBehindRun(conversationId) { queue.add(conversationId, text.trim(), attachments, note = note, result = picked, quotes = quotes) }
     }
 
     /**
@@ -691,13 +700,16 @@ class AgentRunner @Inject constructor(
         picked: String? = null,
         /** As [send]'s. */
         note: String? = null,
+        /** As [send]'s. */
+        quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
         onSent: suspend (userMessageId: String) -> Unit = {},
     ): Boolean {
-        val nothing = text.isBlank() && attachments.isEmpty() && picked == null
+        val nothing = text.isBlank() && attachments.isEmpty() && picked == null && quotes.isEmpty()
+        val results = listOfNotNull(picked, dev.locus.core.agent.QuotedReplies.forModel(quotes))
         if (nothing || dev.locus.core.model.ImportedChats.isImported(conversationId) || jobs.containsKey(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         val keep = keepUnsent(conversationId) { plan ->
-            conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, extraNotes = listOfNotNull(note), results = listOfNotNull(picked))
+            conversations.appendUserMessage(conversationId, text.trim(), attachments, modeNote = plan, extraNotes = listOfNotNull(note), results = results)
         }
         return start(conversationId, keep = keep) {
             if (refusesExternal(conversationId)) return@start
@@ -708,7 +720,7 @@ class AgentRunner @Inject constructor(
                 conversationId, text.trim(), attachments,
                 modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
                 extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
-                results = listOfNotNull(picked),
+                results = results,
             )
             onSent(user.id)
             try {
@@ -888,12 +900,20 @@ class AgentRunner @Inject constructor(
      * Sends [text] as an edit of the user message [messageId]: a sibling of it (same attachments), so
      * the original and its replies stay as another branch. Automatic compaction waits for the next send.
      * False when nothing started (nothing to send, or the chat was busy, which it says), so the caller
-     * keeps the text and the attachments (#339).
+     * keeps the text and the attachments (#339). The edit keeps the passages [messageId] quoted, then [quotes] (the
+     * composer's) after them (docs/design/quote-reply.md, "Drafts").
      */
-    fun edit(conversationId: String, messageId: String, text: String, attachments: List<Part.Attachment> = emptyList()): Boolean {
-        if ((text.isBlank() && attachments.isEmpty()) || busy(conversationId)) return false
+    fun edit(
+        conversationId: String,
+        messageId: String,
+        text: String,
+        attachments: List<Part.Attachment> = emptyList(),
+        quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+    ): Boolean {
+        val nothing = text.isBlank() && attachments.isEmpty() && quotes.isEmpty()
+        if (nothing || busy(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
-        return start(conversationId, keep = keepEdit(conversationId, messageId, text, attachments)) {
+        return start(conversationId, keep = keepEdit(conversationId, messageId, text, attachments, quotes)) {
             val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@start
             val planMode = conversations.get(conversationId)?.planMode == true
             conversations.appendUserMessage(
@@ -901,6 +921,7 @@ class AgentRunner @Inject constructor(
                 modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
                 // An edit of another app's text is still that app's (#709).
                 extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), ModeNote.anotherAppNote(original)), replacing = messageId,
+                results = editedQuotes(original, quotes),
             )
             run(conversationId)
         }
@@ -1236,14 +1257,25 @@ class AgentRunner @Inject constructor(
     }
 
     /** [edit]'s message, kept as the edit of [messageId] (the branch shown) when its run is stopped before it starts. */
-    private fun keepEdit(conversationId: String, messageId: String, text: String, attachments: List<Part.Attachment>): suspend () -> Unit =
+    private fun keepEdit(
+        conversationId: String,
+        messageId: String,
+        text: String,
+        attachments: List<Part.Attachment>,
+        quotes: List<dev.locus.core.model.QuotedPassage>,
+    ): suspend () -> Unit =
         keepUnsent(conversationId) { plan ->
             val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@keepUnsent
             conversations.appendUserMessage(
                 conversationId, text.trim(), (original.attachments + attachments).distinct(),
                 modeNote = plan, extraNotes = listOfNotNull(ModeNote.anotherAppNote(original)), replacing = messageId,
+                results = editedQuotes(original, quotes),
             )
         }
+
+    /** An edit's quotes part: the passages [original] was sent with, then the composer's [added]; none when neither has any. */
+    private fun editedQuotes(original: Message, added: List<dev.locus.core.model.QuotedPassage>): List<String> =
+        listOfNotNull(dev.locus.core.agent.QuotedReplies.forModel(dev.locus.core.agent.QuotedReplies.of(original) + added))
 
     /** What a run's [self] job does ([startRun]): [block], what's waiting after it, then the cleanup however it ended. */
     private suspend fun runJob(conversationId: String, record: RunRecord, task: Boolean, self: Job, block: suspend () -> Unit) {

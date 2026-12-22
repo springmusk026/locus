@@ -209,8 +209,11 @@ class McpClients @Inject constructor(
      * fails keeps what was read, and this run's earlier tools from the pages not reached. It's caught out here, after
      * [use] retried (a refreshed sign-in, a restarted local server), so those retries still see the error.
      */
-    private suspend fun listed(id: String, refresh: Boolean): List<McpTool> {
-        if (!refresh) toolLists[id]?.let { return it.tools }
+    private suspend fun listed(id: String, refresh: Boolean): List<McpTool> = listing(id, refresh).tools
+
+    /** [listed]'s list with how it ended: this run's, or read now when there's none yet (or [refresh]). */
+    private suspend fun listing(id: String, refresh: Boolean): McpToolList {
+        if (!refresh) toolLists[id]?.let { return it }
         val earlier = toolLists[id]
         val progress = McpToolPages.Progress()
         val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
@@ -221,7 +224,7 @@ class McpClients @Inject constructor(
         toolLists[id] = list
         // From the map, not this listing: a concurrent listing of the same server may have written it since.
         _partLists.update { m -> (toolLists[id]?.outcome as? McpListing.Partial)?.let { m + (id to it) } ?: (m - id) }
-        return list.tools
+        return list
     }
 
     /** How many of [id]'s listed tools [usable] leaves out: new or changed ones held back, or ones for new chats. */
@@ -229,10 +232,16 @@ class McpClients @Inject constructor(
 
     /**
      * Why [tool] of [id] can't be called in this chat (held back by its pin, or not in the part of a list Locus read,
-     * so there's nothing to check it against), or null when it can.
+     * so there's nothing to check it against), or null when it can. A server not listed in this run is listed first,
+     * the same way [tools] lists it (a first connect pins what it read, nothing more); a list that can't be read
+     * leaves nothing to check against, so that's a refusal too, with why (#834).
      */
     suspend fun refusal(id: String, tool: String): String? {
-        val list = toolLists[id] ?: return null
+        val list = toolLists[id] ?: runCatching { listing(id, refresh = false) }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException || e !is Exception) throw e
+            return "Locus couldn't read “$id”'s tool list, so it can't check “$tool” against what the user approved. " +
+                McpErrors.forModel(e, id, local::scrub).message.orEmpty()
+        }
         val unread = list.outcome is McpListing.Partial && list.tools.none { it.name == tool }
         return if (unread) {
             "“$id” didn't list “$tool” in the part of its tool list Locus read, so Locus can't check it against what the user approved."
@@ -482,10 +491,25 @@ private class McpCall(private val clients: McpClients) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val arguments = (args["arguments"] as? JsonObject).orEmpty()
-        clients.refusal(args.str("connector").orEmpty(), args.str("tool").orEmpty())?.let { throw ToolException(it) }
+        val id = args.str("connector").orEmpty()
+        val name = args.str("tool").orEmpty()
+
+        // The last check before the call, and the only one Run anyway goes through. A server not listed in this run is
+        // listed first ([McpClients.refusal]).
+        suspend fun checked() {
+            clients.refusal(id, name)?.let { throw ToolException("$it It wasn't called.") }
+            // The whole list was read and the tool isn't in it: there's no definition to check either.
+            if (clients.lists(id, name) == false) throw ToolException("“$id” doesn't offer “$name” now, so it wasn't called.")
+        }
+        checked()
         // Only a call that just reads may be retried after a refused sign-in.
         val result = try {
-            clients.use(args.str("connector").orEmpty(), idempotent = risk(args).isObservation) { it.callTool(args.str("tool").orEmpty(), arguments.mapValues { v -> v.value }) }
+            clients.use(id, idempotent = risk(args).isObservation) {
+                // Again on the connection the call goes out on: the list may have been dropped and read again since (the
+                // connector's settings changed while the user was asked, risk() above listed it), so it's checked as it is now (#834).
+                checked()
+                it.callTool(name, arguments.mapValues { v -> v.value })
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

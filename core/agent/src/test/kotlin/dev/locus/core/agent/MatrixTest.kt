@@ -249,4 +249,11 @@ class MatrixTest {
         val network = kotlinx.coroutines.runBlocking { ReachMe.send(down, secrets, null, "hi", pause = pause) }.single { it.channel == "Matrix" }.error!!
         assertFalse(token in network, network)
     }
+
+    @Test
+    fun `a token split by an invisible character is taken out (#836)`() {
+        val token = "syt_fake_token_1234567890"
+        val split = "می\u200Cخواهم " + token.take(14) + "\u200B" + token.drop(14)
+        assertEquals("می\u200Cخواهم <token>", split.let { Matrix.scrub(it, token) })
+    }
 }

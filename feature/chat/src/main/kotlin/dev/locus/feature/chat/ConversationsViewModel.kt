@@ -255,6 +255,8 @@ class ConversationsViewModel @Inject constructor(
     stagedDeletes: StagedChatDeletes? = null,
     /** Model retirements' clock, for the model sheet's labels (docs/design/model-retirements.md); null: the wall clock. */
     private val retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
+    /** Quotes waiting in a chat's composer, part of its draft (docs/design/quote-reply.md); null in tests that don't need them. */
+    private val quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -337,8 +339,8 @@ class ConversationsViewModel @Inject constructor(
      */
     private val staged = stagedDeletes ?: StagedChatDeletes(
         appScope ?: viewModelScope, conversations, runner,
-        dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies),
-        drafts, external, notices,
+        dev.locus.core.data.repository.ChatDeleter(conversations, runner, browser, drafts, external, appLock, shareCopies, quoteDrafts),
+        drafts, external, notices, quotes = quoteDrafts,
     )
 
     /** A committed delete that kept chats (they started working, or were opened) or failed some, for the screen's message. */
@@ -567,7 +569,8 @@ class ConversationsViewModel @Inject constructor(
     val uiState: StateFlow<ConversationsUiState> = combine(
         // Chats with no messages (a "New chat" opened and left) are hidden, unless a run just started in one.
         combine(chats, empties, matches, query) { list, empty, ids, q -> Quad(list, empty, ids, q) },
-        combine(runs, drafts?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyMap()), conversations.agentOfChat, ::Triple),
+        // A chat holding only quotes holds a draft too: "" here ([draftTexts]).
+        combine(runs, draftTexts(drafts, quoteDrafts), conversations.agentOfChat, ::Triple),
         combine(settings.settings, defaultModelName, ::Pair),
         combine(
             counts,

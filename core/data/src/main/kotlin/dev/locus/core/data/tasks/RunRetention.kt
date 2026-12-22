@@ -48,6 +48,8 @@ class RunRetention @Inject constructor(
     private val notices: ChatNotices?,
     private val drafts: ChatDrafts?,
     @ApplicationScope private val scope: CoroutineScope,
+    /** Quotes waiting in a chat's composer are part of its draft (docs/design/quote-reply.md). */
+    private val quotes: dev.locus.core.data.repository.QuoteDrafts? = null,
 ) {
     /** The chats on screen now; replaced in tests. */
     internal var onScreen: () -> Set<String> = { ChatPresence.shown.value }
@@ -128,7 +130,7 @@ class RunRetention @Inject constructor(
         return runChatsToDelete(rows, keep)
     }
 
-    private fun hasDraft(id: String): Boolean = drafts?.get(id)?.isNotBlank() == true
+    private fun hasDraft(id: String): Boolean = drafts?.get(id)?.isNotBlank() == true || quotes?.has(id) == true
 
     /** What the database can't check in the delete itself: the lock, the screen, the draft and the runner. */
     private suspend fun mayGoNow(id: String): Boolean =

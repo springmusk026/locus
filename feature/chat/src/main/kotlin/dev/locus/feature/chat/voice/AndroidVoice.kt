@@ -17,7 +17,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import dev.locus.feature.chat.SpeechText
+import dev.locus.feature.chat.SpeechOut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -233,12 +233,9 @@ internal class SystemMouth(
 
     private fun say(engine: TextToSpeech, text: String, id: Int) {
         engine.setSpeechRate(rate)
-        val chunks = SpeechText.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1).ifEmpty { listOf(" ") }
         lastChunk.clear()
-        lastChunk["voice-$id-${chunks.lastIndex}"] = id
-        chunks.forEachIndexed { i, chunk ->
-            engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "voice-$id-$i")
-        }
+        // The only way to the engine: cleaned whole, then cut and queued (SpeechOut).
+        SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
     }
 
     private val progress = object : UtteranceProgressListener() {

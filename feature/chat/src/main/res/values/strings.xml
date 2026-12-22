@@ -2147,6 +2147,7 @@
     <string name="agent_voice_question_tap">Answer it on the screen.</string>
     <string name="agent_voice_link_asks">%1$s asks you to open a link. It\'s on the screen.</string>
     <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s asks something that may be a password or key. Answer it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
     <string name="agent_voice_tap_reason">Answer on the card below.</string>
     <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
@@ -2750,6 +2751,26 @@
     <string name="chat_sources_open">Open %1$s, %2$s</string>
     <string name="chat_sources_show">Show sources</string>
     <string name="chat_sources_hide">Hide sources</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">Quote</string>
+    <string name="chat_quote_reply">Quote reply</string>
+    <string name="chat_quote_added">Quote added</string>
+    <string name="chat_quote_full">A message can quote up to %1$d passages.</string>
+    <string name="chat_quote_shortened_notice">Long passage: only its start and end were quoted.</string>
+    <string name="chat_quote_shortened">Shortened</string>
+    <string name="chat_quote_shortened_counts">Shortened: %1$s characters from the middle were left out, to keep %2$s in all.</string>
+    <string name="chat_quote_omitted_line">[… %1$s characters left out …]</string>
+    <string name="chat_quote_remove">Remove quote “%1$s”</string>
+    <string name="chat_quote_remove_button">Remove</string>
+    <string name="chat_quote_done">Done</string>
+    <string name="chat_quote_sheet_title">Quoted passage</string>
+    <string name="chat_quote_comment_placeholder">Your comment on this passage</string>
+    <string name="chat_quote_open">Show the passage and comment on it</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">Show all</string>
+    <string name="chat_quote_show_less">Show less</string>
+    <string name="chat_home_draft_quote">Quote</string>
+    <string name="chat_receipt_source_quoted_replies">quoted replies</string>
     <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
     <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
     <plurals name="chat_tool_pictures_too_large">

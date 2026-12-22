@@ -1978,6 +1978,7 @@
     <string name="agent_voice_question_tap">请在屏幕上回答。</string>
     <string name="agent_voice_link_asks">%1$s 请你打开一个链接，它在屏幕上。</string>
     <string name="agent_voice_secret_asks">%1$s 需要密码、令牌或密钥。请在屏幕上输入，语音不会接收。</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s 问的可能是密码或密钥。请在屏幕上回答，语音不会接收。</string>
     <string name="agent_voice_fill_reason">请检查卡片上的回答，然后点按发送。</string>
     <string name="agent_voice_tap_reason">请在下方卡片上回答。</string>
     <string name="agent_voice_sign_in">%1$s 尚未登录。请返回对话登录。</string>
@@ -2549,6 +2550,26 @@
     <string name="chat_sources_open">打开 %1$s，%2$s</string>
     <string name="chat_sources_show">显示来源</string>
     <string name="chat_sources_hide">隐藏来源</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">引用</string>
+    <string name="chat_quote_reply">引用回复</string>
+    <string name="chat_quote_added">已添加引用</string>
+    <string name="chat_quote_full">一条消息最多可以引用 %1$d 段内容。</string>
+    <string name="chat_quote_shortened_notice">段落较长：只引用了开头和结尾。</string>
+    <string name="chat_quote_shortened">已缩短</string>
+    <string name="chat_quote_shortened_counts">已缩短：省略了中间的 %1$s 个字符，共保留 %2$s 个。</string>
+    <string name="chat_quote_omitted_line">[… 省略了 %1$s 个字符 …]</string>
+    <string name="chat_quote_remove">移除引用“%1$s”</string>
+    <string name="chat_quote_remove_button">移除</string>
+    <string name="chat_quote_done">完成</string>
+    <string name="chat_quote_sheet_title">引用的段落</string>
+    <string name="chat_quote_comment_placeholder">你对这段内容的评论</string>
+    <string name="chat_quote_open">查看整段内容并评论</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">全部显示</string>
+    <string name="chat_quote_show_less">收起</string>
+    <string name="chat_home_draft_quote">引用</string>
+    <string name="chat_receipt_source_quoted_replies">引用的回复</string>
     <string name="chat_tool_picture_only_you">只有你能看到这张图片，它没有发送给模型。</string>
     <string name="chat_tool_pictures_only_you">只有你能看到这些图片，它们没有发送给模型。</string>
     <plurals name="chat_tool_pictures_too_large">
