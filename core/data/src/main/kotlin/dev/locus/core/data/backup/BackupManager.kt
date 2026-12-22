@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -292,6 +293,20 @@ class BackupManager @Inject constructor(
             throw e
         }
     }
+
+    /**
+     * Called at startup: after a restore, opens the restored database once. When Room opens it, the previous data
+     * kept aside is deleted; when it can't, the next start rolls the restore back ([PendingRestore.confirmDatabase]).
+     * Does nothing on any other start. Returns false if the open failed.
+     */
+    suspend fun confirmRestoredDatabase(): Boolean = withContext(Dispatchers.IO) {
+        // schemaVersion reads through Room's own connection pool (useReaderConnection), so its first connection runs
+        // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
+        confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
+    }
+
+    /** One [confirmRestoredDatabase] at a time: each counts a try. */
+    private val confirming = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Called at startup when a restore cancelled scheduled tasks and they aren't back yet (whether the
