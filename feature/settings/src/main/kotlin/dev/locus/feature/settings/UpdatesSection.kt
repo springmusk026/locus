@@ -271,46 +271,79 @@ private fun ReleaseNotes(markdown: String) {
 @Composable
 private fun ProblemBanner(state: UpdateState.Failed, actions: UpdateActions) {
     val context = LocalContext.current
-    val uri = LocalUriHandler.current
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
     val message = problemMessage(LocalResources.current, state.problem) { timeFormat.format(java.util.Date(it)) }
-    val release = state.release
     val tone = when (state.problem) {
-        UpdateProblem.InstallCancelled, is UpdateProblem.RateLimited, UpdateProblem.InstallNotAllowed -> Tone.Caution
+        UpdateProblem.InstallCancelled, is UpdateProblem.RateLimited, UpdateProblem.InstallNotAllowed,
+        UpdateProblem.VerificationBlocked, UpdateProblem.VerificationNoNetwork, UpdateProblem.VerificationUnknown,
+        UpdateProblem.InstallCancelledOrBlocked, UpdateProblem.InstallBlocked -> Tone.Caution
         else -> Tone.Critical
-    }
-    val title = when (state.problem) {
-        UpdateProblem.SignatureMismatch -> stringResource(R.string.settings_updates_problem_signature)
-        UpdateProblem.ChecksumMismatch -> stringResource(R.string.settings_updates_problem_checksum)
-        UpdateProblem.InstallNotAllowed -> stringResource(R.string.settings_updates_problem_not_allowed)
-        UpdateProblem.NoNetwork -> stringResource(R.string.settings_updates_problem_network)
-        UpdateProblem.InstallCancelled -> stringResource(R.string.settings_updates_problem_cancelled)
-        else -> if (release != null) stringResource(R.string.settings_updates_problem_update, release.version) else stringResource(R.string.settings_updates_problem_check)
     }
     Banner(
         text = message,
         tone = tone,
-        title = title,
+        title = problemTitle(state.problem, state.release),
         modifier = Modifier.padding(top = Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
         actionsBelow = true,
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End), modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = actions.dismiss) { Text(stringResource(R.string.settings_updates_dismiss)) }
-            when (state.problem) {
-                UpdateProblem.InstallNotAllowed -> TextButton(onClick = {
-                    // Android 8+'s per-app "Install unknown apps" page for Locus.
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                }) { Text(stringResource(R.string.settings_updates_open_setting)) }
-                UpdateProblem.SignatureMismatch -> SettingsActionFor(message, destination = SettingsDestination.Backup)
-                UpdateProblem.InstallCancelled -> TextButton(onClick = actions.install) { Text(stringResource(R.string.settings_updates_install_again)) }
-                UpdateProblem.NoNetwork, UpdateProblem.ChecksumMismatch, UpdateProblem.Storage, is UpdateProblem.Server, is UpdateProblem.InstallFailed ->
-                    TextButton(onClick = actions.retry) { Text(stringResource(R.string.settings_updates_try_again)) }
-                is UpdateProblem.NoApkForDevice, UpdateProblem.NoChecksum, UpdateProblem.BadApk ->
-                    TextButton(onClick = { uri.openUri(release?.htmlUrl?.ifBlank { null } ?: RELEASES_PAGE) }) { Text(stringResource(R.string.settings_updates_release_page)) }
-                is UpdateProblem.RateLimited -> Unit
+        ProblemActions(state, message, actions)
+    }
+}
+
+@Composable
+private fun problemTitle(problem: UpdateProblem, release: Release?): String = when (problem) {
+    UpdateProblem.SignatureMismatch -> stringResource(R.string.settings_updates_problem_signature)
+    UpdateProblem.ChecksumMismatch -> stringResource(R.string.settings_updates_problem_checksum)
+    UpdateProblem.InstallNotAllowed -> stringResource(R.string.settings_updates_problem_not_allowed)
+    UpdateProblem.NoNetwork -> stringResource(R.string.settings_updates_problem_network)
+    UpdateProblem.InstallCancelled -> stringResource(R.string.settings_updates_problem_cancelled)
+    UpdateProblem.VerificationBlocked, UpdateProblem.InstallBlocked -> stringResource(R.string.settings_updates_problem_blocked)
+    UpdateProblem.VerificationNoNetwork, UpdateProblem.VerificationUnknown -> stringResource(R.string.settings_updates_problem_unchecked)
+    UpdateProblem.InstallCancelledOrBlocked -> stringResource(R.string.settings_updates_problem_cancelled_or_blocked)
+    else -> if (release != null) stringResource(R.string.settings_updates_problem_update, release.version) else stringResource(R.string.settings_updates_problem_check)
+}
+
+/** Dismiss, then the problem's own next steps. */
+@Composable
+private fun ProblemActions(state: UpdateState.Failed, message: String, actions: UpdateActions) {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val release = state.release
+    val releasePage = @Composable {
+        TextButton(onClick = { uri.openUri(release?.htmlUrl?.ifBlank { null } ?: RELEASES_PAGE) }) { Text(stringResource(R.string.settings_updates_release_page)) }
+    }
+    val guide = @Composable {
+        TextButton(onClick = { uri.openUri(DEVELOPER_VERIFICATION_GUIDE) }) { Text(stringResource(R.string.settings_updates_google_guide)) }
+    }
+    val tryAgain = @Composable { TextButton(onClick = actions.retry) { Text(stringResource(R.string.settings_updates_try_again)) } }
+    val installAgain = @Composable { TextButton(onClick = actions.install) { Text(stringResource(R.string.settings_updates_install_again)) } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = actions.dismiss) { Text(stringResource(R.string.settings_updates_dismiss)) }
+        when (state.problem) {
+            UpdateProblem.InstallNotAllowed -> TextButton(onClick = {
+                // Android 8+'s per-app "Install unknown apps" page for Locus.
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }) { Text(stringResource(R.string.settings_updates_open_setting)) }
+            UpdateProblem.SignatureMismatch -> SettingsActionFor(message, destination = SettingsDestination.Backup)
+            UpdateProblem.InstallCancelled -> installAgain()
+            UpdateProblem.NoNetwork, UpdateProblem.ChecksumMismatch, UpdateProblem.Storage, is UpdateProblem.Server, is UpdateProblem.InstallFailed,
+            UpdateProblem.VerificationNoNetwork, UpdateProblem.VerificationUnknown -> tryAgain()
+            is UpdateProblem.NoApkForDevice, UpdateProblem.NoChecksum, UpdateProblem.BadApk -> releasePage()
+            UpdateProblem.VerificationBlocked -> {
+                guide()
+                releasePage()
             }
+            UpdateProblem.InstallCancelledOrBlocked -> {
+                guide()
+                installAgain()
+            }
+            UpdateProblem.InstallBlocked -> {
+                releasePage()
+                tryAgain()
+            }
+            is UpdateProblem.RateLimited -> Unit
         }
     }
 }
