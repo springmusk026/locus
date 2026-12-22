@@ -83,26 +83,43 @@ internal class SyncDown(
         }
     }
 
+    /**
+     * Compares the phone's copy and replaces it, unless it was edited in between: then it is compared again, so what goes
+     * to the trash is what was compared and an edit made during the sync is named as a conflict. One that never stops
+     * changing is replaced as a conflict.
+     */
     private fun pullTo(f: Fetched, local: File, known: SyncState.Synced?) {
-        // Hashed right before it would be replaced: an edit made on the phone during the sync is compared, not lost.
-        val localHash = if (local.isFile) sync.checked(f.path, swapped) { sync.open(local).use(RemoteSync::sha256) } else null
-        when {
-            // Read through a folder swapped for a link: neither compared nor replaced.
-            local.isFile && localHash == null -> Unit
-            localHash == f.hash -> agree(f.path, SyncState.Synced(f.hash, local.length(), local.lastModified(), f.stat.size, f.stat.mtime))
-            // The phone has other content than agreed, or than nothing agreed (a file the state doesn't know).
-            else -> replace(f, local, conflict = localHash != null && localHash != known?.hash)
+        var placed = false
+        var looks = 0
+        while (!placed) {
+            val last = ++looks == MAX_LOOKS
+            val before = Stamps.of(local)
+            val localHash = if (local.isFile) sync.checked(f.path, swapped) { sync.open(local).use(RemoteSync::sha256) } else null
+            placed = when {
+                // Read through a folder swapped for a link: neither compared nor replaced.
+                local.isFile && localHash == null -> true
+                localHash == f.hash -> {
+                    agree(f.path, SyncState.Synced(f.hash, before.size, before.mtime, f.stat.size, f.stat.mtime))
+                    true
+                }
+                // The phone has other content than agreed, or than nothing agreed (a file the state doesn't know).
+                else -> replace(f, local, before, conflict = localHash != null && (last || localHash != known?.hash), last)
+            }
         }
     }
 
-    private fun replace(f: Fetched, local: File, conflict: Boolean) {
-        val existed = local.exists()
-        val kind = if (existed) PulledChange.Kind.CHANGED else PulledChange.Kind.CREATED
+    /** Whether the phone's file was replaced: false, with nothing changed, when it isn't as it was at [before] any more, unless [anyway]. */
+    private fun replace(f: Fetched, local: File, before: Stamps, conflict: Boolean, anyway: Boolean): Boolean {
+        val kind = if (before.existed) PulledChange.Kind.CHANGED else PulledChange.Kind.CREATED
         val intent = SyncState.Pending(
-            SyncState.Pending.Kind.PULL, f.hash, if (existed) local.length() else 0, if (existed) local.lastModified() else 0,
-            f.stat.size, f.stat.mtime, existed = existed, conflict = conflict,
+            SyncState.Pending.Kind.PULL, f.hash, before.size, before.mtime,
+            f.stat.size, f.stat.mtime, existed = before.existed, conflict = conflict,
         )
         journal.intents(mapOf(f.path to intent), durable = false)
+        if (!anyway && Stamps.of(local) != before) {
+            journal.settled(f.path)
+            return false
+        }
         apply(f.path, local, f.tmp, kind)
         if (f.stat.executable && local.isFile) local.setExecutable(true, false)
         if (conflict) {
@@ -112,6 +129,19 @@ internal class SyncDown(
         }
         agree(f.path, SyncState.Synced(f.hash, local.length(), local.lastModified(), f.stat.size, f.stat.mtime))
         pulled += PulledChange(f.path, kind)
+        return true
+    }
+
+    /** What tells that a file on the phone was touched. */
+    private data class Stamps(val existed: Boolean, val size: Long, val mtime: Long) {
+        companion object {
+            fun of(file: File) = Stamps(file.exists(), file.length(), file.lastModified())
+        }
+    }
+
+    private companion object {
+        /** Times a file that keeps changing on the phone is compared before it is replaced. */
+        const val MAX_LOOKS = 5
     }
 
     /**

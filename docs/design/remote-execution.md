@@ -148,6 +148,7 @@ A sync appends: an intent batch before it changes anything (fsynced before any c
 **Still possible:**
 
 - A machine edit with the same size in the same second as Locus's own write isn't seen: SFTP stamps are a size and whole seconds. A later phone edit then replaces it.
+- A phone edit in the instant between the last look at the file and its replacement by a sync back is not named as a conflict, and one between the trash copy and the write is lost: Android has no atomic compare-and-replace.
 - A machine edit in the instant between the last `stat` and a delete is deleted: SFTP has no conditional delete.
 - A file deleted on one side and changed on the other: the changed file wins and comes back, with no conflict named.
 - A file deleted on the phone by a sync back that was killed before its journal line, then restored from the trash, goes to the trash once more at the next sync.

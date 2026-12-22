@@ -87,6 +87,29 @@ class SyncPullSettleTest {
         assertEquals(listOf("B phone"), replaced, "the phone's version is handed over for the trash")
     }
 
+    @Test
+    fun `an edit made while the machine's version is being put in place is named as a conflict`() {
+        phone("b.txt").writeText("B1")
+        val state = runBlocking { store.save(sync(store.journal(store.load())).up(store.load()).first) }
+        machine.put("$ROOT/b.txt", "B machine")
+        // The phone's copy was compared as unchanged; the edit lands right after.
+        var edited = false
+        val editing = object : SyncJournal by store.journal(state) {
+            override fun intents(batch: Map<String, SyncState.Pending>, durable: Boolean) {
+                if (!edited) phone("b.txt").writeText("B edited meanwhile")
+                edited = true
+            }
+        }
+        val replaced = mutableListOf<String>()
+        val (_, report) = runBlocking {
+            sync(editing).down(state) { _, target, downloaded, _ -> replaced += target.readText(); downloaded!!.copyTo(target, overwrite = true) }
+        }
+        assertTrue(edited)
+        assertEquals(listOf("B edited meanwhile"), replaced)
+        assertEquals(listOf("b.txt"), report.conflicts)
+        assertEquals(listOf("b.txt"), told)
+    }
+
     private companion object {
         const val ROOT = "/home/u/app"
     }
