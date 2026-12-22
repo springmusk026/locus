@@ -250,7 +250,7 @@ object Compaction {
                 continue
             }
             // A message carrying Locus's results isn't the user's alone; one carrying quotes is, and keeps its words only.
-            if (m.role != Role.USER || m.parts.any { it is Part.Text && ModeNote.isResult(it.text) && !ModeNote.isQuotes(it.text) }) continue
+            if (m.role != Role.USER || m.parts.any(::isLocusResult)) continue
             val text = m.userText.trim()
             val names = m.attachments.map { it.workspacePath }
             val line = when {
@@ -369,6 +369,8 @@ object Compaction {
         else -> "a tool result"
     }
 
+    private fun isLocusResult(p: Part): Boolean = p is Part.Text && ModeNote.isResult(p.text) && !ModeNote.isQuotes(p.text)
+
     private fun quoted(m: Message): String = when {
         m.parts.any { it is Part.Checkpoint } || m.role != Role.USER -> m.text
         else -> m.userText.ifBlank { m.attachments.joinToString(", ") { "[attached: ${it.workspacePath}]" } } + quotedReplies(m)
@@ -376,10 +378,10 @@ object Compaction {
 
     /**
      * The passages [m] quoted from earlier replies, marked as reply text rather than the user's words, numbered as the
-     * user's `[n]` comments refer to them (docs/design/quote-reply.md); empty for none.
+     * user's `[n]` comments refer to them, untrusted text still wrapped as such (docs/design/quote-reply.md); empty for none.
      */
     private fun quotedReplies(m: Message): String = QuotedReplies.of(m).let { quotes ->
-        if (quotes.isEmpty()) "" else quotes.withIndex().joinToString("") { (i, q) -> "\n[quoted reply text ${i + 1}] ${q.text}" }
+        if (quotes.isEmpty()) "" else quotes.withIndex().joinToString("") { (i, q) -> "\n[quoted reply text ${i + 1}] ${QuotedReplies.marked(q)}" }
     }
 
     /**

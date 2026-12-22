@@ -317,7 +317,7 @@ internal fun ExternalChatScreen(
     )
     FocusEffects(ui, rows, list)
     val scope = rememberCoroutineScope()
-    val quoteHandler = dev.locus.feature.chat.rememberQuoteHandler(actions.quotes, feedbackState)?.takeIf { shown.quotable }
+    val quoting = dev.locus.feature.chat.rememberComposerQuotes(actions.quotes, quotes, feedbackState, available = shown.quotable)
     ChatFrame(
         feedbackState,
         topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions, streamingText) },
@@ -327,14 +327,13 @@ internal fun ExternalChatScreen(
                     attachments = attachments,
                     onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
-                    mentions = mentions,
+                    mentions = mentions, quotes = quoting,
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     onVoiceMode = voice?.opener,
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
-                    quotes = actions.quotes?.let { dev.locus.feature.chat.ComposerQuotes(quotes, quoteHandler, it) },
                 )
                 val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
@@ -355,11 +354,7 @@ internal fun ExternalChatScreen(
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
-        val queueRow = queueRowActions(edit, text, setText, actions.queue)
-        val body = BodyParts(
-            rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow,
-            quote = quoteHandler, voiceActive = voice?.open == true,
-        )
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }

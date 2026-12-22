@@ -242,9 +242,7 @@ fun ChatRoute(
     val send = remember(viewModel, localNetwork) {
         { text: String -> localNetwork.run(viewModel.uiState.value.provider?.baseUrl.orEmpty()) { viewModel.send(text) } }
     }
-    val sendSpoken = remember(viewModel, localNetwork) {
-        { text: String -> localNetwork.run(viewModel.uiState.value.provider?.baseUrl.orEmpty()) { viewModel.sendSpoken(text) } }
-    }
+    val sendSpoken = rememberSendSpoken(viewModel, localNetwork)
     val artifactContext = androidx.compose.ui.platform.LocalContext.current
     // The chat screen's message host, made here so what the route sets up reports through it too.
     val feedbackState = rememberLocusFeedbackState()
@@ -780,8 +778,7 @@ internal fun ChatScreen(
     TranscriptEffects(state, state.rows, listState, ui, branches)
     val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, onOpenActivity)
     // Not in an imported archive, nor while the composer is closed (an approval waiting): there'd be nowhere to quote to.
-    val quoteHandler = rememberQuoteHandler(quoteActions?.takeIf { state.importedFrom == null }, feedbackState)
-        ?.takeIf { state.run.running || state.pendingApproval.let { it == null || it.origin != null } }
+    val quoting = rememberComposerQuotes(quoteActions?.takeIf { state.importedFrom == null }, quotes, feedbackState, available = state.composerOpen)
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState,
@@ -795,8 +792,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
-                    quotes = quoteActions?.let { ComposerQuotes(quotes, quoteHandler, it) },
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -804,12 +800,9 @@ internal fun ChatScreen(
             modifier = Modifier.stopOnEscape(running = { state.run.running }, onStop = status.stop),
         ) { padding ->
             // The transcript, beside a live panel when one is open.
-            val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText, live.follower)
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
-            val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoteHandler) {
-                TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoteHandler)
-            }
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters, status = status)
+            val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) }
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText, live.follower), actions, onStarters = prompts?.openStarters, status = status)
     }
 }
 
@@ -2303,8 +2296,7 @@ internal fun UserBubble(
     val a11yActions = userMessageCustomActions(archive, branchEnabled, messageActions, historyActions)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SentAttachments(attachments)
-        picked?.let { PickedElementChip(it) }
-        SentQuotes(quotes)
+        SentPointers(picked, quotes)
         if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (text.isNotBlank()) {

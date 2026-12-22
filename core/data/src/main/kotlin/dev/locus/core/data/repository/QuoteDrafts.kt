@@ -110,10 +110,8 @@ class QuoteDrafts(
                     out.write(text.toByteArray(Charsets.UTF_8))
                     out.fd.sync()
                 }
-                if (!tmp.renameTo(file)) {
-                    file.delete()
-                    tmp.renameTo(file)
-                }
+                // Replaces the old file in one step; if it can't, the old one stays rather than neither.
+                if (!tmp.renameTo(file)) tmp.delete()
             }
         }
     }

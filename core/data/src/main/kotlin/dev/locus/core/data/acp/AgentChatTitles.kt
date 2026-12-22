@@ -61,10 +61,13 @@ object AgentTitles {
 
     /**
      * The messages the user typed in Locus (they have a time), oldest first: not those an agent replayed from an
-     * earlier session, which the agent wrote down and may have added to.
+     * earlier session, which the agent wrote down and may have added to. Without the replies they quoted.
      */
     fun typedTexts(transcript: ExternalTranscript): List<String> =
-        transcript.items.filterIsInstance<ExternalItem.User>().filter { it.at > 0 }.map { it.text }
+        transcript.items.filterIsInstance<ExternalItem.User>().filter { it.at > 0 }.map { withoutQuotes(it.text) }
+
+    /** [text] without its `>` lines: passages quoted from a reply aren't the user's words (docs/design/quote-reply.md). */
+    private fun withoutQuotes(text: String): String = text.lines().filterNot { it.trimStart().startsWith(">") }.joinToString("\n").trim()
 
     /** The user's own words for a helper-model title: never the agent's replies, which may hold code or secrets. */
     fun userExcerpt(userTexts: List<String>): String =

@@ -1,20 +1,19 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
-import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
-import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
-import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.foundation.text.contextmenu.modifier.collectTextContextMenuData
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withAnnotation
@@ -23,7 +22,6 @@ import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.markdown.rememberMathText
-import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -32,7 +30,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Quote in a reply's selection toolbar, Quote reply in its menu and for TalkBack, and how a selection reads (docs/design/quote-reply.md). */
@@ -53,50 +50,60 @@ class QuoteUiTest {
         }
     }
 
-    /** The toolbar as Android would show it, recording what the selection offers. */
-    private class Toolbar : TextContextMenuProvider {
-        var data: TextContextMenuDataProvider? = null
-        override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
-            data = dataProvider
-            awaitCancellation()
-        }
+    /**
+     * Reads the toolbar's entries as the selection gathers them, from a node inside it. A long press would show the
+     * real toolbar, but also the magnifier, which has no surface to close under Robolectric.
+     */
+    private class MenuProbe : Modifier.Node() {
+        fun items(): List<TextContextMenuItem> = collectTextContextMenuData().components.filterIsInstance<TextContextMenuItem>()
+    }
+
+    private data class MenuProbeElement(val made: MutableList<MenuProbe>) : ModifierNodeElement<MenuProbe>() {
+        override fun create() = MenuProbe().also { made += it }
+
+        override fun update(node: MenuProbe) = Unit
+
+        override fun InspectorInfo.inspectableProperties() = Unit
     }
 
     @Test
     fun `the selection toolbar offers Quote, which passes the selected text on and clears the selection`() {
-        val toolbar = Toolbar()
+        val probes = mutableListOf<MenuProbe>()
         val quoted = mutableListOf<String>()
         val state = SelectionState()
         host.show {
-            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) {
-                QuotableSelection(onQuote = { quoted += it }, state = state) { Text("Paragraph about caching", style = LocusType.body) }
+            QuotableSelection(onQuote = { quoted += it }, state = state) {
+                Text("Paragraph about caching", Modifier.then(MenuProbeElement(probes)), style = LocusType.body)
             }
         }
-        compose.onNodeWithText("Paragraph about caching").performTouchInput { longClick() }
+        compose.runOnUiThread { state.selectAll() }
         compose.waitForIdle()
-        val items = assertNotNull(toolbar.data, "the toolbar didn't show").data().components.filterIsInstance<TextContextMenuItem>()
-        val quote = items.single { it.label == "Quote" }
+        assertEquals(listOf("Paragraph about caching"), state.selectedTexts.map { it.text })
         var closed = false
-        compose.runOnUiThread { quote.onClick(object : TextContextMenuSession { override fun close() { closed = true } }) }
+        compose.runOnUiThread {
+            val quote = probes.single().items().single { it.label == "Quote" }
+            quote.onClick(object : TextContextMenuSession { override fun close() { closed = true } })
+        }
         compose.waitForIdle()
-        assertEquals(1, quoted.size)
-        assertTrue(quoted.single().isNotBlank() && quoted.single() in "Paragraph about caching", quoted.single())
+        assertEquals(listOf("Paragraph about caching"), quoted)
         assertTrue(closed)
         assertTrue(state.selectedTexts.isEmpty())
     }
 
     @Test
-    fun `without a quoting screen a reply's selection has no Quote`() {
-        val toolbar = Toolbar()
+    fun `a reply offers Quote on a quoting screen only`() {
+        val probes = mutableListOf<MenuProbe>()
+        val reply = @Composable { QuotableSelection(quotable = true) { Text("Plain words", Modifier.then(MenuProbeElement(probes)), style = LocusType.body) } }
         host.show {
-            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) {
-                AssistantMarkdown("Plain words to select", quotable = true)
+            val handler = QuoteHandler(QuoteActions(), noFeedback, LocalResources.current)
+            Column {
+                reply()
+                CompositionLocalProvider(LocalQuoteHandler provides handler) { reply() }
             }
         }
-        compose.onNode(hasText("Plain words to select", substring = true)).performTouchInput { longClick() }
         compose.waitForIdle()
-        val labels = toolbar.data?.data()?.components.orEmpty().filterIsInstance<TextContextMenuItem>().map { it.label }
-        assertTrue("Quote" !in labels, labels.toString())
+        val offered = compose.runOnUiThread { probes.map { p -> p.items().any { it.label == "Quote" } } }
+        assertEquals(listOf(false, true), offered)
     }
 
     @Test
@@ -131,7 +138,7 @@ class QuoteUiTest {
     }
 
     @Test
-    fun `a reply's selection reads as its blocks: list items, table rows, code and maths`() {
+    fun `a reply's selection reads as its blocks, list items, table rows, code and maths`() {
         val state = SelectionState()
         val markdown = "Intro paragraph.\n\n- one\n- two\n\n| Name | Size |\n|---|---|\n| cache | 4 MB |\n\n```\n  indented\ncode\n```\n\nThe area is \$x^2\$ here."
         host.show {

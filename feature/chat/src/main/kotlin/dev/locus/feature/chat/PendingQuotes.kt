@@ -63,7 +63,11 @@ internal class PendingQuotes(
      * read is put right once it's looked up, if it's still waiting. Says what happened; nothing is added when it's full.
      */
     fun add(text: String): QuoteAdd {
-        val passage = QuotedReplies.passage(text, QuoteOrigin.OUTSIDE) ?: return QuoteAdd.EMPTY
+        val passage = QuotedReplies.passage(text, QuoteOrigin.OUTSIDE)
+        return if (passage == null) QuoteAdd.EMPTY else add(passage)
+    }
+
+    private fun add(passage: QuotedPassage): QuoteAdd {
         var added = false
         store.update(chatId, inMemory) { list ->
             added = list.size < QuotedReplies.MAX_QUOTES

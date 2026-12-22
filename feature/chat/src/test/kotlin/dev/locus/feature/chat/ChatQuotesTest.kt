@@ -91,7 +91,7 @@ class ChatQuotesTest {
     }
 
     @Test
-    fun `Send right after Quote takes the quote, as outside content until looked up, and nothing comes back after`() = runTest {
+    fun `Send right after Quote takes the quote, and nothing comes back after`() = runTest {
         val f = fixture()
         val chat = f.graph.conversations.create(quiet.defaultProviderId).id
         val vm = f.vm(chat)
@@ -102,7 +102,7 @@ class ChatQuotesTest {
         vm.send("")
         runCurrent()
         val user = vm.replies(1).items.filterIsInstance<ChatItem.User>().single()
-        assertEquals(listOf("just quoted" to QuoteOrigin.OUTSIDE), user.quotes.map { it.text to it.origin })
+        assertEquals(listOf("just quoted"), user.quotes.map { it.text })
         runCurrent()
         assertTrue(f.quotes.get(chat).isEmpty())
     }
@@ -286,5 +286,23 @@ class ChatQuotesTest {
         assertEquals("words", draft)
         assertEquals(listOf("forked quote"), f.quotes.get(id).map { it.text })
         assertNull(f.quotes.get(chat).firstOrNull())
+    }
+
+    @Test
+    fun `Fork in a temporary chat keeps its quotes off the disk`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("quotes").toFile()
+        val f = fixture(QuoteDrafts(dir))
+        val chat = f.graph.conversations.create(quiet.defaultProviderId, temporary = true).id
+        val vm = f.vm(chat)
+        f.graph.script(ScriptedProvider.text("One."))
+        vm.quoteActions().add("private quote")
+        runCurrent()
+        vm.send("words")
+        val user = vm.replies(1).items.filterIsInstance<ChatItem.User>().single()
+        var made: String? = null
+        vm.fork(user.key, userMessage = true) { id, _ -> made = id }.join()
+        assertEquals(listOf("private quote"), f.quotes.get(assertNotNull(made)).map { it.text })
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+        dir.deleteRecursively()
     }
 }

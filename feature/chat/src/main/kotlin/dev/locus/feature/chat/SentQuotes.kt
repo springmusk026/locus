@@ -33,6 +33,16 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.model.QuotedPassage
 
+/** What a sent message points at, above its text: the element [picked] in the browser, then the passages it quoted. */
+@Composable
+internal fun SentPointers(picked: String?, quotes: List<QuotedPassage>) {
+    if (picked == null && quotes.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), horizontalAlignment = Alignment.End) {
+        picked?.let { PickedElementChip(it) }
+        SentQuotes(quotes)
+    }
+}
+
 /**
  * The passages a sent or queued message quoted, above its text (docs/design/quote-reply.md), numbered as its words
  * refer to them when there are several. A long one shows its start; a tap shows all of it, and another its start again.

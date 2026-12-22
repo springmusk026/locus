@@ -85,7 +85,7 @@ class ExternalQuotesTest {
         val chat = g.externalAgents.create("claude-acp", null, hostId = null)
         val quotes = QuoteDrafts(null)
         val vm = vm(g, chat, quotes)
-        vm.state.first { it.phase is ExternalPhase.Offline }
+        vm.state.first { (it.phase as? ExternalPhase.Offline)?.problem is ExternalProblem.LinuxMissing }
         vm.quoteActions().add("for the box")
         vm.sendSpoken("run the tests")
         val user = vm.state.first { it.unsent != null }.transcript.items.filterIsInstance<ExternalItem.User>().single()

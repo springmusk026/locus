@@ -116,7 +116,7 @@ alone, queued, edit, compare), `AgentTitleQuotesTest`, `ChatQuotesTest` (feature
 after Quote, the limit, a held comparison dismissed, a question's answer, voice, a normal chat left at once, a temporary
 chat, move and Undo of quotes alone with an edited comment, rewind, edit, fork), `ExternalQuotesTest` (Markdown to the
 agent, `@` files only from the user's words, kept on disk, voice, switching agents), `QuoteUiTest` (the toolbar's Quote,
-found through the real toolbar provider, passes the selection and clears it; none without a quoting screen; TalkBack's
+gathered from inside the selection as the toolbar does, passes the selection and clears it; none without a quoting screen; TalkBack's
 Quote reply after Copy; the limit and shortening said; a rendered reply's paragraphs, list, table, code and maths; the
 joining rules), and the `quote-*` screenshots (composer with one quote and with several, the cards, the sheet, a sent
 message, a coding agent's chat; each light, dark and at 200% font).

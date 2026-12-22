@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.agent.QuotedReplies
+import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.Tone
@@ -83,3 +84,23 @@ internal class ComposerQuotes(
     val handler: QuoteHandler?,
     val actions: QuoteActions,
 )
+
+/**
+ * What a chat screen's composer and replies share about quotes: [quotes] waiting and [actions], with the handler for
+ * the replies only while the composer takes a quote ([available]); null where nothing can be quoted ([actions] null).
+ */
+@Composable
+internal fun rememberComposerQuotes(actions: QuoteActions?, quotes: List<QuotedPassage>, feedback: LocusFeedback, available: Boolean): ComposerQuotes? {
+    val handler = rememberQuoteHandler(actions, feedback)?.takeIf { available }
+    return remember(actions, quotes, handler) { actions?.let { ComposerQuotes(quotes, handler, it) } }
+}
+
+/** The box takes a message: always while the task runs (it queues), else unless an approval of this chat's own waits. */
+internal val ChatUiState.composerOpen: Boolean
+    get() = run.running || pendingApproval.let { it == null || it.origin != null }
+
+/** What voice mode sends with: as the box's Send, through the local network check, but the quotes stay for the box. */
+@Composable
+internal fun rememberSendSpoken(viewModel: ChatViewModel, network: LocalNetworkGate): (String) -> Unit = remember(viewModel, network) {
+    { text: String -> network.run(viewModel.uiState.value.provider?.baseUrl.orEmpty()) { viewModel.sendSpoken(text) } }
+}

@@ -1122,7 +1122,8 @@ class ChatViewModel @AssistedInject constructor(
         val store = drafts ?: return
         val files = pending.value
         val quotes = quoting.current()
-        if (movingDraft || (text.isBlank() && files.isEmpty() && quotes.isEmpty())) return
+        val nothing = text.isBlank() && files.isEmpty() && quotes.isEmpty()
+        if (movingDraft || nothing) return
         movingDraft = true
         val mover = DraftMover(
             store,
@@ -1795,7 +1796,7 @@ class ChatViewModel @AssistedInject constructor(
         conversations.fork(conversationId, messageId, inclusive = !userMessage)?.let { chat ->
             // A user message's quotes wait in the new chat's composer, with its text.
             message?.let { dev.locus.core.agent.QuotedReplies.of(it) }?.takeIf { it.isNotEmpty() }?.let { quotes ->
-                quoteStore.set(chat.id, quotes.map { it.copy(id = java.util.UUID.randomUUID().toString()) })
+                quoteStore.set(chat.id, quotes.map { it.copy(id = java.util.UUID.randomUUID().toString()) }, inMemory = chat.temporary)
             }
             onCreated(chat.id, message?.userText)
         }

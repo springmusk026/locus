@@ -77,7 +77,7 @@ object QuotedReplies {
             quotes.forEachIndexed { i, q ->
                 append("<quote n=\"").append(i + 1).append('"')
                 if (q.omittedChars > 0) append(" omitted=\"").append(q.omittedChars).append('"')
-                append(">\n").append(body(q)).append("\n</quote>\n")
+                append(">\n").append(marked(q)).append("\n</quote>\n")
             }
             append(ModeNote.QUOTED_REPLIES_CLOSE)
         }
@@ -138,7 +138,8 @@ object QuotedReplies {
      */
     fun neutralise(text: String): String = UntrustedContent.defuseTags(text, TAG)
 
-    private fun body(q: QuotedPassage): String {
+    /** [q]'s text as a model may read it: wrapped as untrusted when its chat had read something. */
+    internal fun marked(q: QuotedPassage): String {
         val text = neutralise(q.text)
         return when (q.origin) {
             QuoteOrigin.NONE -> text

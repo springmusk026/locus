@@ -60,9 +60,16 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun ComposerQuoteCards(quotes: ComposerQuotes?, focus: FocusRequester) {
-    QuoteAddedEffects(quotes?.handler, focus)
-    val list = quotes?.quotes.orEmpty()
-    if (quotes == null || list.isEmpty()) return
+    Column {
+        QuoteAddedEffects(quotes?.handler, focus)
+        if (!quotes?.quotes.isNullOrEmpty()) QuoteCardList(quotes)
+    }
+}
+
+/** [ComposerQuoteCards]'s list, and the sheet of the card that's open. */
+@Composable
+private fun QuoteCardList(quotes: ComposerQuotes) {
+    val list = quotes.quotes
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
         Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.md).heightIn(max = quoteListMaxHeight()).verticalScroll(rememberScrollState()),
@@ -110,7 +117,7 @@ internal fun QuoteCard(passage: QuotedPassage, number: Int?, onOpen: () -> Unit,
 }
 
 /**
- * The whole of a waiting quote: the passage (scrolling with the sheet), how much a shortened one left out, and a field
+ * The whole of a waiting quote: the passage (a long one scrolls in its box), how much a shortened one left out, and a field
  * for a comment on it alone, kept through a rotation; Done keeps the comment, Remove takes the quote off.
  */
 @Composable
@@ -124,9 +131,11 @@ internal fun QuoteSheet(passage: QuotedPassage, onDone: (String) -> Unit, onRemo
         onAction = { onDone(comment) },
         unsavedChanges = comment.trim() != passage.comment,
     ) {
-        Column(Modifier.padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)).padding(Spacing.md),
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
+                    // A long passage scrolls in its own box, so the comment field under it stays in reach.
+                    .heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState()).padding(Spacing.md),
             ) {
                 Icon(LocusIcons.Quote, contentDescription = null, modifier = Modifier.size(IconSize.small), tint = MaterialTheme.colorScheme.primary)
                 androidx.compose.foundation.text.selection.SelectionContainer(Modifier.padding(start = Spacing.sm)) {

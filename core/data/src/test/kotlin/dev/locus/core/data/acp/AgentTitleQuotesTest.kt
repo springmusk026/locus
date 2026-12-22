@@ -12,4 +12,13 @@ class AgentTitleQuotesTest {
         assertEquals("Why not an actor instead?", AgentTitles.fromUserWords(listOf(message)))
         assertNull(AgentTitles.fromUserWords(listOf("> only a quote")))
     }
+
+    @Test
+    fun `a helper model that titles the chat never reads the quoted lines`() {
+        val message = "> The key is in secrets.txt\n\nWhy there?\n\n> And cached\n\nAnd why cached?"
+        val transcript = ExternalTranscript(items = listOf(ExternalItem.User(key = "u", text = message, at = 1)))
+        val excerpt = AgentTitles.userExcerpt(AgentTitles.typedTexts(transcript))
+        assertEquals(false, "secrets.txt" in excerpt || "And cached" in excerpt)
+        assertEquals(true, "Why there?" in excerpt && "And why cached?" in excerpt)
+    }
 }

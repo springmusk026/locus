@@ -910,7 +910,8 @@ class AgentRunner @Inject constructor(
         attachments: List<Part.Attachment> = emptyList(),
         quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
     ): Boolean {
-        if ((text.isBlank() && attachments.isEmpty() && quotes.isEmpty()) || busy(conversationId)) return false
+        val nothing = text.isBlank() && attachments.isEmpty() && quotes.isEmpty()
+        if (nothing || busy(conversationId)) return false
         update(conversationId) { it.copy(reviewerBlocks = emptyList()) }
         return start(conversationId, keep = keepEdit(conversationId, messageId, text, attachments, quotes)) {
             val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@start
