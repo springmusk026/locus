@@ -42,7 +42,7 @@ class McpReplyCapsTest {
         scope.cancel()
     }
 
-    /** Lowered from 24 MB so the tests stay small; the real cap is checked on its own. */
+    /** Lowered from 16 MB so the tests stay small; the real cap is checked on its own. */
     private val cap = 512L * 1024
     private val over = (cap + 1024).toInt()
     private val chunk = ByteArray(64 * 1024) { 'x'.code.toByte() }
@@ -90,7 +90,7 @@ class McpReplyCapsTest {
     }
 
     @Test
-    fun `an event stream is capped per event, never for its total`() = runBlocking<Unit> {
+    fun `the standalone GET event stream is capped per event, never for its total`() = runBlocking<Unit> {
         val event = "data: " + "y".repeat(64 * 1024) + "\n\n"
         val url = server { ex ->
             ex.responseHeaders.add("Content-Type", "text/event-stream")
@@ -141,7 +141,7 @@ class McpReplyCapsTest {
             }
             "tools/list" -> buildJsonObject {
                 putJsonArray("tools") {
-                    for (name in listOf("big", "small")) add(buildJsonObject {
+                    for (name in listOf("big", "small", "many")) add(buildJsonObject {
                         put("name", name); put("description", name)
                         putJsonObject("inputSchema") { put("type", "object") }
                         putJsonObject("annotations") { put("readOnlyHint", true) }
@@ -154,6 +154,22 @@ class McpReplyCapsTest {
             }
         }
         val reply = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) }.toString()
+        val tool = msg["params"]?.jsonObject?.get("name")?.jsonPrimitive?.content
+        if (tool == "many") {
+            // A POST reply as an event stream: many small log events, then the result. Each is far under the cap; all of
+            // them are over it, and Ktor keeps a POST's whole reply in memory before the SDK reads it.
+            val log = buildJsonObject {
+                put("jsonrpc", "2.0"); put("method", "notifications/message")
+                putJsonObject("params") { put("level", "info"); put("data", "w".repeat(16 * 1024)) }
+            }.toString()
+            ex.responseHeaders.add("Content-Type", "text/event-stream")
+            ex.sendResponseHeaders(200, 0)
+            runCatching {
+                repeat((over / (16 * 1024)) + 8) { ex.responseBody.write("event: message\ndata: $log\n\n".toByteArray()) }
+                ex.responseBody.write("event: message\ndata: $reply\n\n".toByteArray())
+            }
+            return@server
+        }
         if (stream) {
             ex.responseHeaders.add("Content-Type", "text/event-stream")
             ex.sendResponseHeaders(200, 0)
@@ -173,15 +189,45 @@ class McpReplyCapsTest {
         g.home.addConnector(Connector(id = "remote", kind = "mcp", name = "Remote", description = "d", baseUrl = mcpServer(stream) + "/mcp", auth = Connector.Auth("none"), createdBy = "user"))
         val call = g.tools.registry["mcp_call"]!!
         val error = withTimeout(60_000) { assertFailsWith<ToolException> { call.execute(args("big")) } }
-        assertTrue("“Remote” replied with more than 24 MB" in error.message.orEmpty(), error.message)
+        assertTrue("“Remote” replied with more than 16 MB" in error.message.orEmpty(), error.message)
         val next = withTimeout(60_000) { call.execute(args("small")) }
         assertTrue("fine" in next.content, next.content)
     }
 
     @Test
-    fun `the cap is 24 MB, per event for a stream`() {
-        assertEquals(24L * 1024 * 1024, McpReplyCaps.MAX_BYTES)
-        assertTrue("more than 24 MB" in McpReplyCaps.message("Remote"))
+    fun `one cap everywhere, the SDK's own frame limit, and its exception counts as a hit`() {
+        assertEquals(16L * 1024 * 1024, McpReplyCaps.MAX_BYTES)
+        assertTrue("more than 16 MB" in McpReplyCaps.message("Remote"))
+        assertTrue(McpReplyCaps.hit(IllegalStateException("send failed", io.modelcontextprotocol.kotlin.sdk.shared.TooLongFrameException(20_000_000, 16_777_216))))
+        assertTrue(McpReplyCaps.hit(OutOfMemoryError()))
+    }
+
+    @Test
+    fun `a POST reply of many small events over the cap fails the call, and the next call works`() = runBlocking<Unit> {
+        val g = TestGraph(scope)
+        g.mcp.replyCap = cap
+        g.home.addConnector(Connector(id = "remote", kind = "mcp", name = "Remote", description = "d", baseUrl = mcpServer(stream = true) + "/mcp", auth = Connector.Auth("none"), createdBy = "user"))
+        val call = g.tools.registry["mcp_call"]!!
+        val error = withTimeout(60_000) { assertFailsWith<ToolException> { call.execute(args("many")) } }
+        assertTrue("“Remote” replied with more than 16 MB" in error.message.orEmpty(), error.message)
+        val next = withTimeout(60_000) { call.execute(args("small")) }
+        assertTrue("fine" in next.content, next.content)
+    }
+
+    @Test
+    fun `an error reply is cut quietly, so its status still shows`() = runBlocking<Unit> {
+        val url = server { ex -> body(ex, "text/html", over * 2) }
+        val unauthorized = server { ex ->
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(401, 0)
+            runCatching { var left = over * 2; while (left > 0) { val k = minOf(left, chunk.size); ex.responseBody.write(chunk, 0, k); left -= k } }
+        }
+        val http = mcpHttpClient(OkHttpClient(), cap)
+        val response = http.get("$unauthorized/mcp")
+        assertEquals(401, response.status.value)
+        assertEquals(McpReplyCaps.ERROR_BODY_BYTES.toInt(), response.bodyAsText().length)
+        // A success of the same size still fails.
+        assertTrue(assertFailsWith<Exception> { http.get("$url/mcp").bodyAsText() }.tooLarge())
     }
 
     @Test

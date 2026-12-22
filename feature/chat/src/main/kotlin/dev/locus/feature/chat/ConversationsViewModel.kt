@@ -253,6 +253,8 @@ class ConversationsViewModel @Inject constructor(
      * them shared, where this model makes its own from the parts above.
      */
     stagedDeletes: StagedChatDeletes? = null,
+    /** Model retirements' clock, for the model sheet's labels (docs/design/model-retirements.md); null: the wall clock. */
+    private val retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -420,6 +422,7 @@ class ConversationsViewModel @Inject constructor(
                 picker = ModelPickerData(
                     m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog },
                     yours = pickerChoices(s, m), defaultProviderId = s.defaultProviderId,
+                    retirementsAt = (retirementNotices?.now() ?: java.time.Instant.now()).truncatedTo(java.time.temporal.ChronoUnit.DAYS),
                 ),
                 home = true,
                 agents = agentState?.let { (specs, statuses, install) ->

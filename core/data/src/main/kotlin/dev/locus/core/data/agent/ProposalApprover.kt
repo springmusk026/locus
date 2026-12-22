@@ -164,7 +164,7 @@ internal class ProposalApprover(
 
     /** Records how the call went and tells its chat. */
     private suspend fun settle(p: Proposal, ran: ApprovedCall, refusal: String?): ProposalApproval {
-        val output = ran.content.take(OVERRIDE_RESULT_CHARS)
+        val output = ran.passedOn(OVERRIDE_RESULT_CHARS)
         if (!ran.ran) return blocked(p, refusal ?: output)
         proposals.finish(p.id, ran = !ran.isError, outcome = output)
         tell(p, Proposals.approvedNote(p.toolName, p.callId, ran.isError, output))

@@ -150,7 +150,7 @@ class LocalMcpServers(
     private class StartFailure(val reason: String, val stderrTail: String) : Exception(reason)
 
     /** The longest line a server may write ([LineCap]), the SDK's own limit; tests lower it. */
-    internal var maxLine: Long = McpReplyCaps.LOCAL_MAX_BYTES
+    internal var maxLine: Long = McpReplyCaps.MAX_BYTES
 
     private val live = ConcurrentHashMap<String, Live>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -179,9 +179,12 @@ class LocalMcpServers(
                 return block(server.client)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OutOfMemoryError) {
+                // Reading or parsing a reply ran memory out: the same as a reply over the cap.
+                throw tooLarge(connector, server, e)
             } catch (e: Exception) {
                 // One message over the cap: this process is stopped, and the next call starts a fresh one.
-                if (server.reply.tripped || McpReplyCaps.hit(e)) throw tooLarge(connector, server)
+                if (server.reply.tripped || McpReplyCaps.hit(e)) throw tooLarge(connector, server, e)
                 if (!diedAfter(server)) throw e
                 val message = crashed(connector.id, server)
                 if (idempotent && !retried) {
@@ -195,13 +198,13 @@ class LocalMcpServers(
         }
     }
 
-    private suspend fun tooLarge(connector: Connector, server: Live): ToolException {
+    private suspend fun tooLarge(connector: Connector, server: Live, cause: Throwable): ToolException {
         lockFor(connector.id).withLock {
             if (live[connector.id] === server) live.remove(connector.id)
             discard(server)
-            if (live[connector.id] == null) setHealth(connector.id, LocalMcpHealth.Stopped("Stopped: a reply was over ${McpReplyCaps.LOCAL_MAX_MB} MB"))
+            if (live[connector.id] == null) setHealth(connector.id, LocalMcpHealth.Stopped("Stopped: a reply was over ${McpReplyCaps.MAX_MB} MB"))
         }
-        return ToolException(McpReplyCaps.message(connector.name.ifBlank { connector.id }, McpReplyCaps.LOCAL_MAX_MB))
+        return ToolException(McpReplyCaps.message(connector.name.ifBlank { connector.id })).apply { initCause(cause) }
     }
 
     /** Stops [id]'s server if it runs. */

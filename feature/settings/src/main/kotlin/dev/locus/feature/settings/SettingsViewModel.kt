@@ -152,6 +152,8 @@ data class SettingsUiState(
     val remembered: List<dev.locus.core.model.RememberedApproval> = emptyList(),
     /** Telegram's remote options; remote mode keeps a connection open, so the hub says when it's on. */
     val telegramRemote: dev.locus.core.model.TelegramRemoteSettings = dev.locus.core.model.TelegramRemoteSettings(),
+    /** Saved models their makers retire, as of when this state was built (docs/design/model-retirements.md). */
+    val retirements: SettingsRetirements = SettingsRetirements(),
     val loading: Boolean = true,
 )
 
@@ -175,6 +177,8 @@ class SettingsViewModel @Inject constructor(
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
     /** What this build offers for store policies: the ChatGPT-plan sign-in and the privacy policy link. */
     val store: dev.locus.core.data.store.StoreBuild,
+    /** The clock for model retirements' warnings. */
+    private val retirementNotices: dev.locus.core.data.repository.RetirementNotices = dev.locus.core.data.repository.RetirementNotices(null),
 ) : ViewModel() {
 
     /** A draft the chat card asked to open (docs/design/provider-drafts.md). */
@@ -342,6 +346,7 @@ class SettingsViewModel @Inject constructor(
             ramChecks = local.ramChecks,
             ggufModels = local.gguf,
             telegramRemote = s.telegramRemote,
+            retirements = settingsRetirements(s, retirementNotices.now()),
             loading = false,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
@@ -379,6 +384,19 @@ class SettingsViewModel @Inject constructor(
 
     /** How each provider saved with `check = true` answered, once, for the screen's message. */
     val providerChecks: kotlinx.coroutines.flow.Flow<ProviderSaved> = checks.receiveAsFlow()
+
+    /**
+     * A retirement warning's Switch: [notice]'s model moves to its replacement, if the setting still holds it. A
+     * provider is saved as the editor saves it, so its context window for the old model goes too.
+     */
+    fun switchRetiredModel(notice: RetiringModel) = viewModelScope.launch {
+        val s = settings.current()
+        when (notice.slot) {
+            ModelSlot.Default -> switchedProvider(s, notice)?.let { settings.saveProvider(it, null) }
+            ModelSlot.Helper -> if (helperStillRetiring(s, notice)) settings.setHelperModel(notice.provider.id, notice.replacement)
+            is ModelSlot.Backup -> switchedBackups(s, notice)?.let { settings.setFallbackModels(it) }
+        }
+    }
 
     /** The backup models, in order. */
     fun setFallbackModels(models: List<dev.locus.core.model.ModelRef>) = viewModelScope.launch { settings.setFallbackModels(models) }

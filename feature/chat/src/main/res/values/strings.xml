@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_empty_reply">%1$s returned an empty reply. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_output_limit_no_answer">%1$s reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model.</string>
+    <string name="chat_error_model_switched_off">%1$s switched off %2$s on %3$s. Its replacement is %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s. Its replacement is %3$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found. Its replacement is %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found. Its replacement is %3$s.</string>
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
@@ -324,6 +328,7 @@
     <string name="chat_budget_this_task">This task</string>
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
+    <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
     <string name="chat_budget_next_task">Changes below apply to the next task.</string>
     <string name="chat_budget_use_default">Use the default</string>
     <string name="chat_budget_default_for_every">%1$s, the default for every chat.</string>
@@ -476,6 +481,7 @@
     <string name="chat_tokens_from_cache">%1$d%% from cache</string>
     <string name="chat_tokens_out">Tokens out</string>
     <string name="chat_tokens_written">Written to cache</string>
+    <string name="chat_tokens_written_estimated">Gemini\'s are estimated from the prompt size: Google doesn\'t report them.</string>
     <string name="chat_tokens_cache_latest">Cache, latest requests</string>
     <string name="chat_tokens_step">"#%1$d  %2$s in · %3$s read · %4$s written"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -1015,6 +1021,7 @@
     <string name="chat_receipt_cost">Cost</string>
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
     <string name="chat_receipt_files">Files</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d changed</item>
@@ -1466,6 +1473,8 @@
     <string name="chat_sent_row_format">Format</string>
     <string name="chat_sent_row_prompt_tokens">Prompt tokens</string>
     <string name="chat_sent_row_cache">Cache</string>
+    <string name="chat_sent_row_cache_writes">Cache writes</string>
+    <string name="chat_sent_cache_writes_estimated">Estimated by Locus from the prompt size. Google doesn\'t report cache writes for Gemini.</string>
     <string name="chat_sent_on_this_phone">On this phone</string>
     <string name="chat_sent_format_chatgpt">Responses (ChatGPT plan)</string>
     <plurals name="chat_sent_reported">
@@ -2444,6 +2453,7 @@
     <string name="agents_pick_needs_computer">Needs a computer linked to this project</string>
     <string name="agents_pick_failed">This chat can\'t become a coding agent\'s chat.</string>
     <string name="agents_pick_failed_because">Couldn\'t start the coding agent: %1$s</string>
+    <string name="agents_open_refused">Couldn\'t open the chat. The agent or machine is no longer set up.</string>
     <string name="agents_pick_more">More agents</string>
     <string name="agents_pick_unavailable">Can\'t run here</string>
     <string name="agents_pick_current">Coding agent · %1$s</string>
@@ -2636,8 +2646,8 @@
     <string name="chat_sources_open">Open %1$s, %2$s</string>
     <string name="chat_sources_show">Show sources</string>
     <string name="chat_sources_hide">Hide sources</string>
-    <string name="chat_tool_picture_only_you">Only you can see this picture. The chat\'s model can\'t.</string>
-    <string name="chat_tool_pictures_only_you">Only you can see these pictures. The chat\'s model can\'t.</string>
+    <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
+    <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
     <plurals name="chat_tool_pictures_too_large">
         <item quantity="one">%1$d picture not shown: larger than %2$d MB or %3$d million pixels</item>
         <item quantity="other">%1$d pictures not shown: larger than %2$d MB or %3$d million pixels</item>
@@ -2655,8 +2665,8 @@
         <item quantity="other">%1$d pictures not shown: more than %2$d in one result</item>
     </plurals>
     <plurals name="chat_tool_pictures_storage_full">
-        <item quantity="one">%1$d picture not shown: this chat\'s space for connector pictures is full</item>
-        <item quantity="other">%1$d pictures not shown: this chat\'s space for connector pictures is full</item>
+        <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
+        <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
     </plurals>
     <string name="chat_tool_links_heading">Links from the server. Locus didn\'t open them.</string>
     <string name="chat_tool_link_open">Open link</string>

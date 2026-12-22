@@ -877,4 +877,15 @@
     <string name="designsystem_chart_next">Barra siguiente</string>
     <string name="designsystem_chart_clear">Quitar selección</string>
     <string name="designsystem_chart_bar_of">Barra %1$d de %2$d</string>
+    <!-- Model retirements (docs/design/model-retirements.md) -->
+    <string name="common_retirement_label_retiring">Se retira el %1$s</string>
+    <string name="common_retirement_label_planned">Retiro previsto: %1$s</string>
+    <string name="common_retirement_label_off">Desactivado</string>
+    <string name="common_retirement_label_may_be_off">Puede estar desactivado</string>
+    <string name="common_retirement_label_deprecated">En retirada</string>
+    <string name="common_retirement_ahead">%1$s retira %2$s el %3$s. Su sustituto es %4$s.</string>
+    <string name="common_retirement_off">%1$s desactivó %2$s el %3$s, así que las solicitudes a ese modelo fallan. Su sustituto es %4$s.</string>
+    <string name="common_retirement_planned_ahead">%1$s planea retirar %2$s antes de que termine %3$s. Su sustituto es %4$s.</string>
+    <string name="common_retirement_planned_past">%1$s planeaba retirar %2$s antes de que terminara %3$s, así que puede que ya no responda. Su sustituto es %4$s.</string>
+    <string name="common_retirement_switch">Cambiar a %1$s</string>
 </resources>

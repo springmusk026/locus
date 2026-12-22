@@ -15,9 +15,14 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -44,13 +49,24 @@ import javax.inject.Singleton
  * - battery saver: `isPowerSaveMode` and `ACTION_POWER_SAVE_MODE_CHANGED` (only sent to registered receivers);
  * - network: `registerDefaultNetworkCallback` and `NET_CAPABILITY_NOT_METERED`;
  * - memory: `onTrimMemory` / `onLowMemory`, cleared once `ActivityManager.MemoryInfo.lowMemory` is false again;
- * - no screen visible: no activity started ([StartedScreens], seeded from `getMyMemoryState`; #658). Not
+ * - no screen visible: no activity started ([StartedScreens], seeded from [processLifecycle]; #658, #810). Not
  *   `TRIM_MEMORY_UI_HIDDEN`, which isn't sent while a foreground service (AgentService) keeps the process running.
+ *
+ * [processLifecycle] is `ProcessLifecycleOwner`'s (tests pass their own): STARTED once an activity has started, until
+ * 700 ms after the last one stopped. Built in `Application.onCreate`, before any activity, it says no screen yet,
+ * though the process already has foreground importance there; built later with a screen open, it says one is. So the
+ * app opened from the launcher reads as hidden until its first activity starts, which only the idle unload reads,
+ * and nothing is loaded yet then.
  *
  * Sources: docs/design/battery-thermal.md.
  */
 @Singleton
-class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext private val context: Context) : DeviceConditions {
+class AndroidDeviceConditions internal constructor(
+    private val context: Context,
+    private val processLifecycle: Lifecycle,
+) : DeviceConditions {
+    @Inject constructor(@ApplicationContext context: Context) : this(context, ProcessLifecycleOwner.get().lifecycle)
+
     private val power = context.getSystemService(PowerManager::class.java)
     private val _state = MutableStateFlow(DeviceState())
     override val state: StateFlow<DeviceState> = _state.asStateFlow()
@@ -151,21 +167,32 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
         })
     }
 
-    /** Counts started activities ([StartedScreens]), seeded from this process's importance now. */
+    /**
+     * Counts started activities ([StartedScreens]), seeded from [processLifecycle]. Reading the seed and registering
+     * the callbacks happen in one main-thread task: activity callbacks also run on the main thread, so no start or
+     * stop can fall between the two and leave the count wrong for good. Built off the main thread, this posts that
+     * task to it, and the screens read as visible until it runs. ON_STOP of [processLifecycle] also clears an
+     * activity counted from the seed that had in fact stopped already ([StartedScreens.processStopped]).
+     */
     private fun watchScreens() {
         val app = context.applicationContext as? Application ?: return
-        val now = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
-        screens = StartedScreens(StartedScreens.visibleFromImportance(now.importance))
-        publishScreens(screens.hidden)
-        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) = publishScreens(screens.started())
-            override fun onActivityStopped(activity: Activity) = publishScreens(screens.stopped(activity.isChangingConfigurations))
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
-        })
+        val start = {
+            screens = StartedScreens(visibleAtStart = processLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            publishScreens(screens.hidden)
+            processLifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) = publishScreens(screens.processStopped())
+            })
+            app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityStarted(activity: Activity) = publishScreens(screens.started())
+                override fun onActivityStopped(activity: Activity) = publishScreens(screens.stopped(activity.isChangingConfigurations))
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            })
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) start() else ContextCompat.getMainExecutor(context).execute { runCatching { start() } }
     }
 
     private fun publishScreens(hidden: Boolean) = _state.update { it.copy(uiHidden = hidden) }

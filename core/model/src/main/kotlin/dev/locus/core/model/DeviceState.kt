@@ -45,9 +45,9 @@ data class DeviceState(
     val lowMemory: Boolean = false,
     /**
      * No Locus screen is visible: no activity is started (counted from activity starts and stops, not from
-     * `TRIM_MEMORY_UI_HIDDEN`, which a foreground service suppresses). A process started for a scheduled run is
-     * hidden from the start. Only the idle unload reads it ([PowerPolicy.idleUnloadAt]); Settings doesn't show it
-     * ([PowerPolicy.describe]).
+     * `TRIM_MEMORY_UI_HIDDEN`, which a foreground service suppresses). Once the screens are watched, a process is hidden
+     * until its first activity starts, so one started for a scheduled run stays hidden. Only the idle unload reads it
+     * ([PowerPolicy.idleUnloadAt]); Settings doesn't show it ([PowerPolicy.describe]).
      */
     val uiHidden: Boolean = false,
 ) {
@@ -129,9 +129,9 @@ object PowerPolicy {
     const val IDLE_UNLOAD_LOW_MEMORY_MS = 20_000L
 
     /**
-     * ... once no Locus screen is visible ([DeviceState.uiHidden]), counted from whichever came later, the model going
-     * idle or the last screen being hidden ([idleUnloadAt]): after a screen-off agent or scheduled run, or once the user
-     * leaves the app. From 2027-02-15 Google Play counts an app's anonymous memory (RSS + swap) in the background and in
+     * ... once no Locus screen is visible ([DeviceState.uiHidden]), counted from whichever came last, the model going
+     * idle, the last agent run using it ending, or the last screen being hidden ([idleUnloadAt]): after a screen-off
+     * agent or scheduled run, or once the user leaves the app. From 2027-02-15 Google Play counts an app's anonymous memory (RSS + swap) in the background and in
      * the foreground-service state against a per-RAM-tier limit (1–2 GB), and a loaded GGUF model's repacked weights are
      * anonymous (docs/design/llamacpp.md, "Memory"; #658). A minute, not zero, so an agent between two steps keeps it.
      */
@@ -187,7 +187,8 @@ object PowerPolicy {
 
     /**
      * How long an idle on-device model stays loaded: memory short, then no screen visible, then saver or heat, else
-     * 10 minutes. The unloader uses [idleUnloadAt], which counts the hidden minute from when the screens were hidden.
+     * 10 minutes. The unloader uses [idleUnloadAt], which counts the hidden minute from when the screens were hidden,
+     * and sets no time at all while an agent run that used the model is still going, unless memory is short.
      */
     fun idleUnloadMs(state: DeviceState): Long = when {
         state.lowMemory -> IDLE_UNLOAD_LOW_MEMORY_MS
@@ -207,6 +208,19 @@ object PowerPolicy {
         if (state.lowMemory || !state.uiHidden) return idleSince + idleUnloadMs(state)
         val visible = idleSince + idleUnloadMs(state.copy(uiHidden = false))
         return minOf(visible, maxOf(idleSince, hiddenSince ?: idleSince) + IDLE_UNLOAD_HIDDEN_MS)
+    }
+
+    /**
+     * As above, for a model agent runs may still be using (#811). While one that used it is still going ([inUse]),
+     * whatever it waits on (a long tool call, a live wait for an approval, a question to the user), the model isn't
+     * idle: null, no time is set. Once the last one has ended, at [usedUntil], the idle time counts from then if that
+     * came after [idleSince], so the hidden minute starts at the run's end. Memory short: [IDLE_UNLOAD_LOW_MEMORY_MS]
+     * after it stopped generating, even mid-run.
+     */
+    fun idleUnloadAt(state: DeviceState, idleSince: Long, hiddenSince: Long?, inUse: Boolean, usedUntil: Long?): Long? = when {
+        state.lowMemory -> idleSince + IDLE_UNLOAD_LOW_MEMORY_MS
+        inUse -> null
+        else -> idleUnloadAt(state, maxOf(idleSince, usedUntil ?: idleSince), hiddenSince)
     }
 
     /** Suggest stopping Linux services (never stop them automatically): CRITICAL and above, with some running. */

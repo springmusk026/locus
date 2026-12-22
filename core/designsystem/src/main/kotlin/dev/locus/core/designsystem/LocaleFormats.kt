@@ -44,6 +44,12 @@ object DateSkeleton {
 
     /** "November 2026". */
     const val MONTH_YEAR = "yMMMM"
+
+    /** "10 Nov 2026": a day in a short label. */
+    const val DAY_MONTH_YEAR = "yMMMd"
+
+    /** "Nov 2026": a month in a short label. */
+    const val SHORT_MONTH_YEAR = "yMMM"
 }
 
 /** The skeleton with its hour forced to 24-hour (`H`) or 12-hour (`h`); unchanged when [is24Hour] is null. */

@@ -39,6 +39,8 @@ internal fun ExtrasSettings(
     onSetReflect: (Boolean) -> Unit,
     onSetPrompt: (HelperPrompt, String?) -> Unit,
     onListModels: (ProviderConfig, String?, (Result<List<RemoteModel>>) -> Unit) -> Unit,
+    /** The helper model's retirement warning's Switch: the only path that changes it. */
+    onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     // The open sheet, and what's picked or typed in it, are kept through a rotation, a fold or a window resize.
     var editingHelper by rememberSaveable { mutableStateOf(false) }
@@ -65,6 +67,7 @@ internal fun ExtrasSettings(
                 )
             }
         }
+        state.retirements.helper?.let { notice -> item { HelperModelRetirement(notice, state.reviewerMode, onSwitch = onSwitchRetiring) } }
         item {
             SectionNote(
                 stringResource(R.string.settings_extras_helper_note),

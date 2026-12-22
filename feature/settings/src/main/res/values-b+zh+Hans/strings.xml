@@ -1690,4 +1690,8 @@
     <plurals name="settings_models_test_timeout">
         <item quantity="other">%1$d 秒内没有回复。</item>
     </plurals>
+    <string name="settings_models_retirement_default">%1$s 的默认模型。%2$s</string>
+    <string name="settings_models_retirement_backup">%2$s 上的备用模型 %1$d。%3$s</string>
+    <string name="settings_extras_retirement_helper">%1$s 上的辅助模型。%2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">%1$s 上的辅助模型，安全审查器也使用它。%2$s</string>
 </resources>

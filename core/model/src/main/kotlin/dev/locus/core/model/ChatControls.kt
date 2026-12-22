@@ -82,7 +82,8 @@ enum class Effort(val label: String, val description: String) {
          * The level [model] thinks at when no effort is sent, where its maker documents it; null when it
          * isn't known (Gemini decides per model, OpenRouter per upstream). Anthropic's effort page (read
          * 2026-11-06): "Most Claude models default to high effort …; Claude Opus 5.5 and Claude Haiku 5.5
-         * default to medium." OpenAI: `reasoning_effort` defaults to `medium` (Chat Completions reference),
+         * default to medium." Claude Opus 5.6 and Sonnet 5.6 default to medium too, while Sonnet 5.5 stays high
+         * (https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-22). OpenAI: `reasoning_effort` defaults to `medium` (Chat Completions reference),
          * as do gpt-5.5, GPT-5.6 and the GPT-6 models (reasoning guide).
          */
         fun modelDefault(format: ApiFormat, baseUrl: String, model: String): Effort? {
@@ -97,12 +98,13 @@ enum class Effort(val label: String, val description: String) {
             }
         }
 
-        private val MEDIUM_DEFAULT_CLAUDE = listOf("claude-opus-5-5", "claude-haiku-5-5")
+        private val MEDIUM_DEFAULT_CLAUDE = listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-haiku-5-5")
 
         /**
          * Gemini's default thinking level per model, from the thinking guide's table
          * (https://aistudio.google.com/docs/thinking.md?generate-content=true, "Controlling thinking"), read by
          * prefix in this order, so `gemini-3.1-flash-lite-image` comes before `gemini-3.1-flash-lite`. Other models: unknown.
+         * Gemini Helium defaults to high (https://aistudio.google.com/docs/whats-new-gemini-helium, read 2026-12-22).
          */
         private val GEMINI_DEFAULTS: Map<String, Effort> = linkedMapOf(
             "gemini-3.1-flash-lite-image" to OFF,
@@ -116,6 +118,7 @@ enum class Effort(val label: String, val description: String) {
             "gemini-3.6-flash" to MEDIUM,
             "gemini-4-carbon" to MEDIUM,
             "gemini-4-neon" to HIGH,
+            "gemini-helium" to HIGH,
         )
 
         /** The level a provider's saved effort means: [fromWire] when set, else [modelDefault] (high when unknown). */
