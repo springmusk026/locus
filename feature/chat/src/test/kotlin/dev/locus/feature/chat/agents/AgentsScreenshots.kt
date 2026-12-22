@@ -49,7 +49,9 @@ class AgentsScreenshots : ScreenshotTest() {
 
     @Test
     fun listLinuxMissing() = snap("agents-list-linux-missing", variants = two) {
-        AgentsScreen(state.copy(agents = state.agents.map { if (it.spec.runsOnPhone && !it.spec.custom) it.copy(status = AgentPhoneStatus.LINUX_MISSING) else it }, chats = emptyList()), null, null, AgentsActions())
+        // Antigravity can't be installed on the phone (#780): without Linux it's SSH only, as ExternalAgents.statusOf says.
+        val noLinux = { r: AgentRow -> if (r.spec.phoneWithdrawn) AgentPhoneStatus.DESKTOP_ONLY else AgentPhoneStatus.LINUX_MISSING }
+        AgentsScreen(state.copy(agents = state.agents.map { if (it.spec.runsOnPhone && !it.spec.custom) it.copy(status = noLinux(it)) else it }, chats = emptyList()), null, null, AgentsActions())
     }
 
     @Test
@@ -70,6 +72,12 @@ class AgentsScreenshots : ScreenshotTest() {
     @Test
     fun antigravity() = snap("agents-sheet-antigravity", heightDp = 1200, variants = two) {
         AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
+    }
+
+    /** Antigravity not on the phone: Google withdrew its build for Locus's Linux (#780), so the sheet says why, with no Install. */
+    @Test
+    fun antigravityWithdrawn() = snap("agents-sheet-antigravity-withdrawn", heightDp = 1200, variants = two) {
+        AgentsScreen(state.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY))), null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
     }
 
     @Test

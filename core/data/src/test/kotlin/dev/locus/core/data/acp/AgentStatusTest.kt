@@ -38,6 +38,28 @@ class AgentStatusTest {
         assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null, checking = true))
     }
 
+    private val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
+
+    @Test
+    fun `Antigravity, withdrawn from the phone, is SSH only unless a copy is there, and then as any installed agent`() {
+        val installed = setOf("agy")
+        // Can't be installed: never Not installed or Linux missing, which would offer an install.
+        assertEquals(AgentPhoneStatus.DESKTOP_ONLY, ExternalAgents.statusOf(agy, false, false, installed, true, null))
+        assertEquals(AgentPhoneStatus.DESKTOP_ONLY, ExternalAgents.statusOf(agy, true, false, emptySet(), null, null))
+        assertEquals(AgentPhoneStatus.DESKTOP_ONLY, ExternalAgents.statusOf(agy, true, false, setOf("claude-agent-acp"), false, AgentPhoneStatus.READY))
+        assertEquals(AgentPhoneStatus.CHECKING, ExternalAgents.statusOf(agy, true, false, null, null, null))
+        // A copy already in Locus's Linux keeps working.
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(agy, true, false, installed, true, null))
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(agy, true, false, installed, false, null))
+        assertEquals(AgentPhoneStatus.INSTALLED, ExternalAgents.statusOf(agy, true, false, installed, null, null))
+        assertEquals(AgentPhoneStatus.CHECKING_SIGN_IN, ExternalAgents.statusOf(agy, true, false, installed, null, null, checking = true))
+        assertEquals(AgentPhoneStatus.RUNNING, ExternalAgents.statusOf(agy, true, true, installed, true, null))
+        assertEquals(AgentPhoneStatus.RUNNING, ExternalAgents.statusOf(agy, true, true, null, null, null))
+        // Other agents are as before.
+        assertEquals(AgentPhoneStatus.NOT_INSTALLED, ExternalAgents.statusOf(claude, true, false, emptySet(), null, null))
+        assertEquals(AgentPhoneStatus.LINUX_MISSING, ExternalAgents.statusOf(claude, false, false, null, null, null))
+    }
+
     private val opencode = AgentCatalog.builtIn.first { it.id == "opencode" }
 
     @Test
