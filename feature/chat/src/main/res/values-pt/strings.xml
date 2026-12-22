@@ -1144,6 +1144,20 @@
         <item quantity="many">%1$d arquivos</item>
         <item quantity="other">%1$d arquivos</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="one">%1$d arquivo mudou nos dois lados</item>
+        <item quantity="many">%1$d arquivos mudaram nos dois lados</item>
+        <item quantity="other">%1$d arquivos mudaram nos dois lados</item>
+    </plurals>
+    <string name="chat_sync_conflict_body">A versão de %1$s já está no projeto. A versão deste telefone está na lixeira do espaço de trabalho, então nada se perde: %2$s</string>
+    <string name="chat_sync_conflict_list_join">%1$s, %2$s</string>
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="many">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">Abrir lixeira</string>
+    <string name="chat_sync_conflict_dismiss">Dispensar</string>
     <string name="chat_reviewer_blocked">Bloqueado: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Executa no próximo passo</string>
     <string name="chat_reviewer_run_anyway">Executar mesmo assim</string>

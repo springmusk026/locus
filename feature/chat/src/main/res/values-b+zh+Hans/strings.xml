@@ -1016,6 +1016,16 @@
     <plurals name="chat_remote_files">
         <item quantity="other">%1$d 个文件</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="other">%1$d 个文件在两边都有更改</item>
+    </plurals>
+    <string name="chat_sync_conflict_body">项目中现在是 %1$s 上的版本。这部手机上的版本在工作区回收站中，不会丢失任何东西：%2$s</string>
+    <string name="chat_sync_conflict_list_join">%1$s、%2$s</string>
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="other">%1$s，另有 %2$d 个</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">打开回收站</string>
+    <string name="chat_sync_conflict_dismiss">忽略</string>
     <string name="chat_reviewer_blocked">已拦截：%1$s — %2$s</string>
     <string name="chat_reviewer_queued">将在下一步运行</string>
     <string name="chat_reviewer_run_anyway">仍然运行</string>
