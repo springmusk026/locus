@@ -42,6 +42,11 @@ internal data class VoiceWords(
     val wentWrong: String = "Something went wrong. %1\$s",
     val firstStatus: String = "Working on it. %1\$s.",
     val status: String = "%1\$s.",
+    // A coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats").
+    val stopping: String = "Stopping",
+    val stillWorking: String = "Still working.",
+    val filled: String = "I've put in %1\$s. Tap Send on the screen.",
+    val fillMissed: String = "That doesn't fit the question. Answer it on the screen.",
     // Why an approval needs a tap (VoiceApprovals.tapReason).
     val tapMemory: String = "This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap.",
     val tapReviewer: String = "The safety reviewer flagged this, so it needs a tap.",
@@ -85,6 +90,8 @@ internal data class VoiceWords(
     val activity: (String) -> String = ::toolActivity,
     /** The answers voice approvals understand ([VoiceApprovals.parse]); always the English ones too. */
     val answers: VoiceAnswers = VoiceAnswers(),
+    /** Whole utterances that stop a coding agent's turn ([isStop]), as [stopPhrase] writes them; always the English ones too. */
+    val stops: Set<String> = STOPS,
     /** What replies' code, tables and links are read as. */
     val speech: SpeechWords = SpeechWords(),
     /** An approval's line as said: the tool's line in the app's language when it has one ([localizedApprovalSummary]). */
@@ -92,6 +99,35 @@ internal data class VoiceWords(
 ) {
     /** [template] with [values] in place of `%1$s`, `%2$s`…, the way a string resource is formatted. */
     fun fill(template: String, vararg values: Any): String = String.format(Locale.ROOT, template, *values)
+
+    /**
+     * The whole of [text] is a stop word ("stop", "Stop it.", "para"): not a sentence that has one in it. [polite]: while
+     * a turn runs, "please", "now", "ok", "okay" and "just" around an English one are allowed too.
+     */
+    fun isStop(text: String, polite: Boolean = false): Boolean {
+        val phrase = stopPhrase(text)
+        return phrase.isNotEmpty() && (phrase in stops || (polite && withoutPolite(phrase) in STOPS))
+    }
+
+    companion object {
+        val STOPS = setOf("stop", "stop it", "cancel", "stop working")
+
+        /** Said around an English stop word while a turn runs ("please stop", "stop now", "ok, just cancel"). */
+        private val POLITE = setOf("please", "now", "ok", "okay", "just")
+
+        /** [phrase] without [POLITE] words at either end. */
+        private fun withoutPolite(phrase: String): String {
+            val words = phrase.split(' ').toMutableList()
+            while (words.size > 1 && words.first() in POLITE) words.removeAt(0)
+            while (words.size > 1 && words.last() in POLITE) words.removeAt(words.lastIndex)
+            return words.joinToString(" ")
+        }
+
+        /** [text] as a stop word is matched: [VoiceAnswers.normalize]d, punctuation dropped, spaces single. */
+        fun stopPhrase(text: String): String = VoiceAnswers.normalize(text).split(NOT_WORD).map { it.trim('\'') }.filter { it.isNotEmpty() }.joinToString(" ")
+
+        private val NOT_WORD = Regex("[^\\p{L}\\p{N}']+")
+    }
 }
 
 /**
@@ -128,6 +164,7 @@ internal fun voiceWords(resources: Resources): VoiceWords =
     sessionWords(resources, VoiceWords()).let { approvalWords(resources, it) }.let { deviceWords(resources, it) }.copy(
         activity = { tool -> localizedToolActivity(resources, tool) },
         speech = speechWords(resources),
+        stops = VoiceWords.STOPS + resources.getString(R.string.chat_voice_answer_stop).split('|').map(VoiceWords::stopPhrase).filter { it.isNotEmpty() },
         approvalLine = { localizedApprovalSummary(resources, it.summary, it.summaryText, it.reasonTexts) },
         answers = VoiceAnswers() + VoiceAnswers(
             yes = answerWords(resources, R.string.chat_voice_answer_yes),
@@ -168,6 +205,10 @@ private fun sessionWords(resources: Resources, words: VoiceWords): VoiceWords {
         wentWrong = s(R.string.chat_voice_say_went_wrong),
         firstStatus = s(R.string.chat_voice_say_first_status),
         status = s(R.string.chat_voice_say_status),
+        stopping = s(R.string.chat_voice_say_stopping),
+        stillWorking = s(R.string.chat_voice_say_still_working),
+        filled = s(R.string.chat_voice_say_filled),
+        fillMissed = s(R.string.chat_voice_say_fill_missed),
     )
 }
 

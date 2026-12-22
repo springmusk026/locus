@@ -2070,6 +2070,86 @@
     <string name="chat_voice_answer_confirm" tools:ignore="Typos">confirm confirmed</string>
     <string name="chat_voice_answer_no" tools:ignore="Typos">no nope nah deny denied don\'t dont not cancel stop reject never decline</string>
     <string name="chat_voice_answer_negators" tools:ignore="Typos">don\'t dont not never</string>
+    <!-- Voice mode in a coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats"). VoiceWords' are English as VoiceWords() says it (VoiceWordsTest). -->
+    <string name="chat_voice_say_stopping">Stopping</string>
+    <string name="chat_voice_say_still_working">Still working.</string>
+    <string name="chat_voice_say_filled">I\'ve put in %1$s. Tap Send on the screen.</string>
+    <string name="chat_voice_say_fill_missed">That doesn\'t fit the question. Answer it on the screen.</string>
+    <!-- Whole utterances that stop a coding agent's turn, separated by |: what the recognizer writes when someone says only that. English is always understood too. -->
+    <string name="chat_voice_answer_stop" tools:ignore="Typos">stop|stop it|cancel|stop working</string>
+    <string name="chat_voice_listen_deny">Say “no” to refuse</string>
+    <string name="chat_voice_listen_fill">Say your answer</string>
+    <string name="chat_voice_listen_stop">Say “stop” to stop it</string>
+    <string name="chat_voice_agent_asks">%1$s asks</string>
+    <string name="chat_voice_tap_screen">Answer on the screen</string>
+    <string name="chat_voice_working_hint_agent">Tap to tell %1$s something. It gets it when it\'s done.</string>
+    <string name="external_voice_mode_hint">Talk with the agent hands-free; it reads replies aloud. Also: hold the mic.</string>
+    <!-- What voice mode says in a coding agent's chat (agents/AgentVoiceWords.kt): English as AgentVoiceWords() says it. %1$s is the agent's name. -->
+    <string name="agent_voice_starting">Starting %1$s</string>
+    <string name="agent_voice_reading">Reading files</string>
+    <string name="agent_voice_deleting">Deleting files</string>
+    <string name="agent_voice_moving">Moving files</string>
+    <string name="agent_voice_searching">Searching</string>
+    <string name="agent_voice_running">Running a command</string>
+    <string name="agent_voice_thinking">Thinking</string>
+    <string name="agent_voice_fetching">Reading a page</string>
+    <string name="agent_voice_switching">Changing mode</string>
+    <string name="agent_voice_working">Working</string>
+    <plurals name="agent_voice_editing">
+        <item quantity="one">Editing a file</item>
+        <item quantity="other">Editing %1$d files</item>
+    </plurals>
+    <plurals name="agent_voice_changed_files">
+        <item quantity="one">It changed a file; it\'s on the screen.</item>
+        <item quantity="other">It changed %1$d files; they\'re on the screen.</item>
+    </plurals>
+    <plurals name="agent_voice_waiting">
+        <item quantity="one">%1$d message waiting for %2$s</item>
+        <item quantity="other">%1$d messages waiting for %2$s</item>
+    </plurals>
+    <string name="agent_voice_code_on_screen">There\'s code on the screen.</string>
+    <string name="agent_voice_stopped">Stopped.</string>
+    <string name="agent_voice_stopped_held">Stopped. What you said meanwhile wasn\'t sent; it goes with your next message.</string>
+    <string name="agent_voice_refused">%1$s refused to go on.</string>
+    <string name="agent_voice_limit">%1$s hit its limit before it finished.</string>
+    <string name="agent_voice_failed">%1$s couldn\'t finish. %2$s</string>
+    <string name="agent_voice_failed_plain">%1$s couldn\'t finish.</string>
+    <string name="agent_voice_note_ack">Got it. %1$s gets that when it\'s done.</string>
+    <string name="agent_voice_did_not_start">%1$s didn\'t start on that.</string>
+    <string name="agent_voice_asks_run">%1$s asks to run: %2$s</string>
+    <string name="agent_voice_asks_edit">%1$s asks to edit %2$s</string>
+    <string name="agent_voice_asks_delete">%1$s asks to delete %2$s</string>
+    <string name="agent_voice_asks_move">%1$s asks to move %2$s</string>
+    <string name="agent_voice_asks_read">%1$s asks to read %2$s</string>
+    <string name="agent_voice_asks_search">%1$s asks to search: %2$s</string>
+    <string name="agent_voice_asks_fetch">%1$s asks to open %2$s</string>
+    <string name="agent_voice_asks_other">%1$s asks: %2$s</string>
+    <string name="agent_voice_locus_asks">Locus asks before changing %1$s\'s settings: %2$s</string>
+    <string name="agent_voice_permission_tail">To refuse, say no. Allowing needs a tap on the screen.</string>
+    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card below.</string>
+    <string name="agent_voice_question_asks">%1$s asks: %2$s</string>
+    <string name="agent_voice_question_say">Say your answer, then tap Send.</string>
+    <string name="agent_voice_question_tap">Answer it on the screen.</string>
+    <string name="agent_voice_link_asks">%1$s asks you to open a link. It\'s on the screen.</string>
+    <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
+    <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
+    <string name="agent_voice_tap_reason">Answer on the card below.</string>
+    <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
+    <string name="agent_voice_linux_missing">Locus\'s Linux isn\'t set up, so %1$s can\'t start. Set it up from the chat.</string>
+    <string name="agent_voice_not_installed">%1$s isn\'t installed. Install it from the chat.</string>
+    <string name="agent_voice_bad_system_call">%1$s can\'t run on this phone. Run it on a computer instead.</string>
+    <string name="agent_voice_version">%1$s speaks a different protocol version, so Locus can\'t talk to it.</string>
+    <string name="agent_voice_ended">%1$s\'s program ended. Reconnect to start it again.</string>
+    <string name="agent_voice_timed_out">%1$s didn\'t answer in time. Reconnect to try again.</string>
+    <string name="agent_voice_ssh_failed">Couldn\'t reach the computer %1$s runs on. Reconnect to try again.</string>
+    <string name="agent_voice_ssh_dropped">The connection to %1$s\'s computer dropped. Reconnect to try again.</string>
+    <string name="agent_voice_stopped_with_error">%1$s stopped with an error. Reconnect to start it again.</string>
+    <string name="agent_voice_secret">a secret</string>
+    <!-- Picking a question's choice by its number (agents/VoiceFill.kt): positions separated by |, each position's words by spaces; English is always understood too. -->
+    <string name="agent_voice_choice_numbers" tools:ignore="Typos">one|two|three|four|five|six|seven|eight|nine|ten</string>
+    <string name="agent_voice_choice_ordinals" tools:ignore="Typos">first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth</string>
+    <!-- Words said around a choice's number, separated by spaces ("the second option, please"). -->
+    <string name="agent_voice_choice_fillers" tools:ignore="Typos">the option number choice answer please</string>
     <!-- Read aloud and voice mode: what is said in place of code, tables and links (SpeechText.kt); English as SpeechWords() says it. -->
     <string name="chat_speech_code">Code block.</string>
     <string name="chat_speech_table">Table.</string>

@@ -323,16 +323,19 @@ class BackupManager @Inject constructor(
 
     /**
      * Called at startup: after a restore, opens the restored database once. When Room opens it, the previous data
-     * kept aside is deleted; when it can't, the next start rolls the restore back ([PendingRestore.confirmDatabase]).
-     * Does nothing on any other start. Returns false if the open failed.
+     * kept aside is deleted; when it can't, the next start rolls the restore back ([PendingRestore.confirmDatabase]),
+     * unless a later try in this process opens it ([PendingRestore.keepConfirming]). Does nothing on any other start.
+     * Returns false at once if the open failed; the later tries run on in the background.
      */
     suspend fun confirmRestoredDatabase(): Boolean = withContext(Dispatchers.IO) {
         // schemaVersion reads through Room's own connection pool (useReaderConnection), so its first connection runs
         // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
-        confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
+        val opened = confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
+        if (!opened) scope.launch(Dispatchers.IO) { pending.keepConfirming(confirming) { database.schemaVersion() } }
+        opened
     }
 
-    /** One [confirmRestoredDatabase] at a time: each counts a try. */
+    /** One open of the restored database at a time: [confirmRestoredDatabase]'s, each of which counts a try, and the later ones. */
     private val confirming = kotlinx.coroutines.sync.Mutex()
 
     /**
