@@ -709,6 +709,7 @@
     </plurals>
     <string name="chat_link_why_not_web">It isn\'t a web link, so it may open another app.</string>
     <string name="chat_link_why_check">Check where it goes before you open it.</string>
+    <string name="chat_link_why_look_alike">Some letters in this address look like others, so it may not be the site you expect.</string>
     <!-- LocusComposer -->
     <string name="chat_composer_placeholder">Message Locus</string>
     <string name="chat_composer_placeholder_aside">Ask a side question…</string>

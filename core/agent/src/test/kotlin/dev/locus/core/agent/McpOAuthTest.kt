@@ -121,6 +121,26 @@ class McpOAuthTest {
     }
 
     @Test
+    fun `a redirect's error description is cut to 200 characters, scrubbed and without hidden characters`() = runTest {
+        val oauth = oauth()
+        val d = oauth.discover("https://mcp.test/v1/mcp")!!
+        val pending = oauth.authorizationRequest(d, "c", "http://127.0.0.1:1/callback")
+        val token = "gho_" + "a1B2c3D4e5".repeat(4)
+        val description = "Denied \u202Eevil\u200B\u0007 $token " + "x".repeat(1000)
+        val params = mapOf("state" to pending.state, "iss" to "https://auth.test/t1", "error" to "access_denied", "error_description" to description)
+        val message = assertFailsWith<McpAuthException> { oauth.complete(d, "c", pending, params) }.message!!
+        val reason = message.removePrefix("Sign-in was not completed: ").removeSuffix(".")
+        assertTrue(reason.length <= 200, "${reason.length}")
+        assertFalse(token in message || "gho_a1B" in message, message)
+        assertFalse(message.any { it == '\u202E' || it == '\u200B' || it.isISOControl() }, message)
+        assertTrue(message.startsWith("Sign-in was not completed: Denied evil"), message)
+        // Nothing readable left: our own sentence, not an empty or made-up reason.
+        val hidden = params + mapOf("error" to "\u202E\u200B", "error_description" to "\u2066 \u0007")
+        val empty = assertFailsWith<McpAuthException> { oauth.complete(d, "c", pending, hidden) }
+        assertEquals(AgentErrorPhrase.SIGN_IN_NO_REASON, empty.text?.phrase)
+    }
+
+    @Test
     fun `insecure endpoints and mismatched metadata are refused`() = runTest {
         assertFailsWith<McpAuthException> { oauth(AS_META.replace("https://auth.test/token", "http://auth.test/token")).discover("https://mcp.test/v1/mcp") }
         assertTrue(McpOAuth.isSecure("http://127.0.0.1:8080/x"))
