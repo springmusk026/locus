@@ -10,6 +10,8 @@ import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.mailboxReadable
 import dev.locus.core.agent.workflow.WorkflowRender
+import dev.locus.core.data.repository.ProjectRepository
+import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.outbox.DeliveryStatus
 import dev.locus.core.data.outbox.RetryResult
@@ -18,6 +20,8 @@ import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.triggers.CalendarReader
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.model.AppSettings
+import dev.locus.core.model.Project
 import dev.locus.core.model.QuietHours
 import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.ScheduledTask
@@ -40,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -68,6 +73,8 @@ data class TaskItem(
     val timeOfDay: Int? = null,
     /** Its results the reach-me channels didn't take at first (the outbox); null when there are none to show. */
     val delivery: DeliveryStatus? = null,
+    /** The model its runs inherit when that model is retiring or switched off on its provider; null otherwise. */
+    val retirement: TaskRetirement? = null,
 ) {
     val running: Boolean get() = run?.active == true
 
@@ -309,6 +316,10 @@ class TasksViewModel @Inject constructor(
     @param:IoDispatcher private val io: CoroutineDispatcher,
     /** Marks a chat's task_draft card saved once its task is created (docs/design/scheduled-runs.md, "From a chat"); null in tests that don't need it. */
     private val draftMarks: dev.locus.core.data.tasks.TaskDraftMarks? = null,
+    /** The clock retirements are read at (docs/design/model-retirements.md). */
+    private val retirements: RetirementNotices = RetirementNotices(null),
+    /** Where a workflow task's project, and so maybe its model, is read; null in tests that don't need it. */
+    private val projects: ProjectRepository? = null,
 ) : ViewModel() {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -363,11 +374,20 @@ class TasksViewModel @Inject constructor(
 
     private val attempt = MutableStateFlow(0)
 
+    /**
+     * What a task's runs take their model from: the providers, the default one and the projects. Read again when
+     * those change, so a switch clears the warning. Null while it can't be read: the list then shows no warnings.
+     */
+    private val inherited: Flow<Pair<AppSettings, List<Project>>?> = combine<AppSettings, List<Project>, Pair<AppSettings, List<Project>>?>(
+        settings.settings.distinctUntilChanged { a, b -> a.providers == b.providers && a.defaultProviderId == b.defaultProviderId },
+        projects?.all?.catch { emit(emptyList()) } ?: flowOf(emptyList()),
+    ) { s, p -> s to p }.catch { emit(null) }
+
     val uiState: StateFlow<TasksUiState> = attempt
         .flatMapLatest {
             repository.tasks
                 // Each task's time of day, read off the main thread (a preferences file beside the database).
-                .map { list -> list.map { it to timeOfDay(it) } }
+                .combine(inherited) { list, from -> list.map { TaskItem(it, timeOfDay = timeOfDay(it), retirement = retirementOf(it, from)) } }
                 .flowOn(io)
                 .flatMapLatest(::withRunStatus)
                 .catch { e -> emit(TasksUiState.Error(e.message?.let(UiText::Plain) ?: UiText.Res(R.string.tasks_failure_list))) }
@@ -405,6 +425,45 @@ class TasksViewModel @Inject constructor(
                 Setup()
             }
             _setup.value = next
+        }
+    }
+
+    /** The task whose editor is open ([editing]), so its sheet shows what its row does ([editingTask]). */
+    private val editingId = MutableStateFlow<String?>(null)
+
+    /** The task being edited as its row has it (its retirement warning), or null. */
+    val editingTask: StateFlow<TaskItem?> = combine(uiState, editingId) { s, id ->
+        id?.let { (s as? TasksUiState.Ready)?.tasks?.firstOrNull { it.task.id == id } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Which task's editor is open, or null when none is. */
+    fun editing(taskId: String?) {
+        editingId.value = taskId
+    }
+
+    /** [task]'s inherited model's retirement now, read from [from]. */
+    private fun retirementOf(task: ScheduledTask, from: Pair<AppSettings, List<Project>>?): TaskRetirement? =
+        from?.let { (s, p) -> inheritedModel(task, s, p) }?.retirement(retirements.now())
+
+    /**
+     * The "Switch to" of [taskId]'s retirement warning: sets the model its runs inherit to the replacement, through
+     * the same paths as the project editor (the project's model, when the task uses it) and Settings → Models (the
+     * default provider's model, so new chats use it too). The task stores no model, so nothing else changes, and only
+     * this tap changes anything.
+     */
+    fun switchRetiredModel(taskId: String) = mutate(UiText.Res(R.string.tasks_failure_switch_model)) { switchToReplacement(taskId) }
+
+    private suspend fun switchToReplacement(taskId: String) {
+        val task = repository.tasks.first().firstOrNull { it.id == taskId }
+        val from = task?.let { inheritedModel(settings.current(), projects?.get(taskProjectId(it))) }
+        val retirement = from?.retirement(retirements.now())?.takeIf { it.canSwitch } ?: return
+        val replacement = retirement.status.retirement.replacement
+        val project = from.project
+        if (project != null) {
+            projects?.update(project.copy(model = replacement))
+        } else {
+            // A null key keeps the saved one: only the model changes.
+            settings.saveProvider(from.provider.copy(model = replacement), apiKey = null)
         }
     }
 
@@ -521,15 +580,16 @@ class TasksViewModel @Inject constructor(
     private fun runChat(end: dev.locus.core.data.tasks.RunNowState, task: ScheduledTask, since: Long): String? =
         end.report?.conversationId ?: task.lastConversationId?.takeIf { !end.enqueueFailed && (task.lastRunAt ?: 0) >= since }
 
-    private fun withRunStatus(tasks: List<Pair<ScheduledTask, Int?>>): Flow<TasksUiState> =
+    private fun withRunStatus(tasks: List<TaskItem>): Flow<TasksUiState> =
         if (tasks.isEmpty()) {
             flowOf(TasksUiState.Ready(emptyList()))
         } else {
             combine(
                 combine(
-                    tasks.map { (task, at) ->
+                    tasks.map { item ->
+                        val task = item.task
                         val eventRuns = if (task.eventTriggered) repository.eventRuns(task.id) else flowOf(null)
-                        combine(repository.runNowStatus(task.id), eventRuns) { run, event -> TaskItem(task, run?.takeIf(RunNowStatus::active), event, at) }
+                        combine(repository.runNowStatus(task.id), eventRuns) { run, event -> item.copy(run = run?.takeIf(RunNowStatus::active), eventRun = event) }
                     },
                 ) { it.toList() },
                 // A problem reading the outbox leaves the list as it is, without delivery states.

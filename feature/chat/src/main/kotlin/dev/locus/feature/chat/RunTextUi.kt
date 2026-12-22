@@ -105,6 +105,7 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.REASONING_ONLY -> s(R.string.chat_error_reasoning_only, v[0])
         LlmErrorText.Kind.EMPTY_REPLY -> s(R.string.chat_error_empty_reply, v[0])
         LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> s(R.string.chat_error_output_limit_no_answer, v[0])
+        LlmErrorText.Kind.MODEL_SWITCHED_OFF, LlmErrorText.Kind.MODEL_PLANNED_OFF -> retiredModelInWords(resources, text, v)
     }
 }
 

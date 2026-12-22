@@ -737,17 +737,33 @@ class AnthropicChatModel(
         const val MIN_TASK_BUDGET = 20_000L
 
         /**
-         * Models the task-budgets page lists (read 2026-10-31), less Claude Sonnet 5.5 and the Mythos
-         * models. The Sonnet 5.5 migration guide says not to use a task budget on interactive sessions
-         * (the countdown after each tool result can make it read the user's words as an injection), and
-         * the Mythos models are limited to Project Glasswing. Unknown ids get none.
+         * Models the task-budgets page lists (read 2026-10-31; Opus 5.6 and Fable 5.2 added from
+         * https://platform.claude.com/docs/en/build-with-claude/task-budgets, read 2026-12-22), less Claude Sonnet 5.5,
+         * Sonnet 5.6 and the Mythos models. The Sonnet 5.5 migration guide says not to use a task budget on interactive
+         * sessions (the countdown after each tool result can make it read the user's words as an injection). The page
+         * lists Sonnet 5.6 as supported, but that advice wasn't re-confirmed for 5.6, so it is left out as 5.5 is. The
+         * Mythos models are limited to Project Glasswing. Matched exactly; unknown ids get none.
          */
         private val TASK_BUDGET_MODELS = listOf(
-            "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-opus-4-7",
+            "claude-opus-5-6", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-opus-4-7",
         )
 
-        private val PROGRESS_UPDATE_MODELS = listOf("claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5")
-        private val DEFAULT_FALLBACK_MODELS = listOf("claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
+        /**
+         * Matched exactly. Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2 added from
+         * https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates, read 2026-12-22.
+         */
+        private val PROGRESS_UPDATE_MODELS = listOf(
+            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2",
+            "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5",
+        )
+
+        /**
+         * Matched exactly. Opus 5.6, Sonnet 5.6 and Fable 5.2 added from
+         * https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback, read 2026-12-22.
+         */
+        private val DEFAULT_FALLBACK_MODELS = listOf(
+            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
+        )
         private val EFFORT_MODEL_PREFIXES = listOf(
             "claude-fable-5", "claude-mythos-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
             "claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-5",

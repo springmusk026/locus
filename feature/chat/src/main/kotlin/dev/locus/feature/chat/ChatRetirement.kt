@@ -1,0 +1,80 @@
+package dev.locus.feature.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.data.repository.RetirementNotices
+import dev.locus.core.designsystem.LocusChip
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.retirementLabelText
+import dev.locus.core.designsystem.retirementNoticeText
+import dev.locus.core.model.ModelRetirements
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RetirementStatus
+import dev.locus.core.ui.RetirementWarning
+import java.time.Instant
+
+/**
+ * The chat's model within [ModelRetirements.NOTICE] of its retirement day or past it (docs/design/model-retirements.md),
+ * for the dock's banner: what to call it and its replacement, and the provider the replacement is picked on.
+ */
+data class ChatRetirementNotice(
+    val providerId: String,
+    val model: String,
+    val status: RetirementStatus,
+    val modelName: String,
+    val replacementName: String,
+) {
+    val replacement: String get() = status.retirement.replacement
+}
+
+/**
+ * [model] of [provider] as [conversationId]'s banner shows it at [now], or null: not retiring there, not near its
+ * day yet, or dismissed for this chat in this phase ([dismissed] holds [RetirementNotices.key]s). [name] names a model.
+ */
+internal fun chatRetirementNotice(
+    conversationId: String,
+    provider: ProviderConfig?,
+    model: String,
+    now: Instant,
+    dismissed: Set<String>,
+    name: (String) -> String,
+): ChatRetirementNotice? {
+    if (provider == null || model.isBlank()) return null
+    val status = ModelRetirements.status(provider, now, model)?.takeIf { it.warn } ?: return null
+    return ChatRetirementNotice(provider.id, model, status, name(model), name(status.retirement.replacement))
+        .takeIf { RetirementNotices.key(conversationId, model, status.phase) !in dismissed }
+}
+
+/** The banner and what its buttons do: "Switch to" picks the replacement as the model sheet does; Dismiss hides it for this chat and phase. */
+class RetirementDock(val notice: ChatRetirementNotice, val onSwitch: () -> Unit, val onDismiss: () -> Unit)
+
+/** The dock's banner for a retiring or switched-off model. Nothing changes until "Switch to" is tapped. */
+@Composable
+internal fun RetirementBanner(dock: RetirementDock, modifier: Modifier = Modifier) {
+    val n = dock.notice
+    RetirementWarning(
+        retirementNoticeText(LocalResources.current, n.status, n.modelName, n.replacementName),
+        n.replacementName,
+        onSwitch = dock.onSwitch,
+        modifier = modifier,
+        onDismiss = dock.onDismiss,
+    )
+}
+
+/**
+ * A model row's meta slot: its retirement label ("Retiring 14 Jan 2027", "Switched off", "Being retired") in a
+ * caution chip, above [other] (the pinned row's thinking chip at a large font); null when there's neither.
+ */
+internal fun retirementMeta(row: PickerRow, other: (@Composable () -> Unit)? = null): (@Composable () -> Unit)? {
+    val label = row.retirement ?: return other
+    return {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            LocusChip(retirementLabelText(label), tone = Tone.Caution)
+            other?.invoke()
+        }
+    }
+}

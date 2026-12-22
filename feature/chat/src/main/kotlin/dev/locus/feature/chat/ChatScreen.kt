@@ -235,6 +235,8 @@ fun ChatRoute(
     val compareConfirm by viewModel.compareConfirm.collectAsStateWithLifecycle()
     val planRunConfirm by viewModel.planRunConfirm.collectAsStateWithLifecycle()
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
+    val retirementNotice by viewModel.retirementNotice.collectAsStateWithLifecycle()
+    val retirement = retirementNotice?.let { n -> RetirementDock(n, onSwitch = { viewModel.switchRetiredModel(n) }, onDismiss = { viewModel.dismissRetirement(n) }) }
     // Android 17 blocks LAN providers (Ollama, LM Studio…) until the user allows local network access.
     val localNetwork = rememberLocalNetworkGate()
     val send = remember(viewModel, localNetwork) {
@@ -391,6 +393,7 @@ fun ChatRoute(
         compareConfirm = compareConfirm,
         planRunConfirm = planRunConfirm,
         heatServices = heatServices,
+        retirement = retirement,
         heatActions = remember(viewModel) { viewModel.heatActions() },
         warningActions = remember(viewModel) {
             SendWarningActions(switchAndSend = viewModel::switchAndSend, sendAnyway = viewModel::sendAnyway, dismiss = viewModel::dismissSendWarning)
@@ -675,6 +678,8 @@ internal fun ChatScreen(
     heatActions: HeatActions = HeatActions(),
     /** Linux services running while the phone is critically hot, to suggest stopping (never stopped on its own). */
     heatServices: List<String> = emptyList(),
+    /** The chat's model is near or past its retirement day (docs/design/model-retirements.md); null when it isn't. */
+    retirement: RetirementDock? = null,
     /** Saving a task as a workflow and running one (docs/design/workflows.md). */
     workflows: WorkflowActions = WorkflowActions(),
     /** The "Noted" rows under replies that saved to memory (docs/design/learning.md). */
@@ -776,7 +781,7 @@ internal fun ChatScreen(
                     onDenyWithReason = onDenyWithReason, onAnswerQuestion = onAnswerQuestion, onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
-                    workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts,
+                    workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
                 )
@@ -1000,6 +1005,7 @@ private data class DockActions(
     val workflows: WorkflowActions,
     val aside: dev.locus.core.data.agent.SideThread?,
     val heatServices: List<String>,
+    val retirement: RetirementDock? = null,
     val prompts: ComposerPrompts?,
     val composerTools: ChatComposerTools = ChatComposerTools(),
     val agents: AgentPickerData? = null,
@@ -1828,6 +1834,10 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         }
     }
     NoReplyBanner(state, canResume, dock.onResume, bannerModifier)
+    // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
+    val othersShown = canResume || unsent > 0 || state.run.error != null || state.run.notice != null ||
+        (!state.run.running && state.run.queued.isEmpty() && state.items.lastOrNull() is ChatItem.User)
+    dock.retirement?.takeIf { !othersShown }?.let { RetirementBanner(it, bannerModifier) }
 }
 
 /**

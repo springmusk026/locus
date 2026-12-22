@@ -376,13 +376,16 @@ nothing of it leaves the phone (#573, docs/design/privacy-map.md).
 **Automatic** (`HelperModelChoice`, core/llm) picks a cheaper model of the chat's own provider, on the
 same key. With no pick it uses the chat's own model.
 
-1. Never for a chat already on a cheap tier (a Haiku, mini, nano, Flash or Lite model), an on-device
+1. Never for a chat already on a cheap tier (a Haiku, mini, nano, Luna, Flash or Lite model), an on-device
    model or a local server.
 2. With the models.dev catalogue on: the newest model on the same endpoint, of the same maker (the
    `vendor/` prefix) and model line ("claude", "gpt", "gemini"), whose name marks a cheap tier (`haiku`,
-   `mini`, `flash`). It must not be deprecated, must call tools, must have at least 128,000 tokens of
+   `mini`, `flash`, `luna`: GPT-6 Luna is $0.10 / $0.50 per million tokens against $0.75 / $4.50 for GPT-5.4
+   mini, [OpenAI pricing](https://developers.openai.com/api/docs/pricing), read 2026-12-22). It must not be
+   deprecated, nor retiring or retired on that provider (docs/design/model-retirements.md), must call tools, must have at least 128,000 tokens of
    context, and must cost less than the chat's model for input and no more for output. Nano and Lite
-   tiers and special-purpose models (image, audio, realtime, search, deep research) are left out. The
+   tiers and special-purpose models (image, audio, realtime, search, deep research, and trade models such as
+   `gpt-6-luna-healthcare`, newer than `gpt-6-luna` at the same price) are left out. The
    catalogue now keeps `release_date` and `status` (cache version 4).
 3. Without the catalogue: the documented default for Claude only. That's `claude-haiku-5-5` on Anthropic's
    API ([models overview](https://platform.claude.com/docs/en/about-claude/models/overview): "From $0.10
@@ -397,10 +400,11 @@ same key. With no pick it uses the chat's own model.
 |---|---|---|
 | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-1` (Anthropic API) | `claude-haiku-5-5` | catalogue, else the documented default |
 | `anthropic/claude-*` (OpenRouter) | `anthropic/claude-haiku-5.5` | catalogue, else the documented default |
-| `gpt-6.1` and other GPT models | the newest `gpt-…-mini` (not nano, realtime or o-series) | catalogue only |
+| `gpt-6.1` and other GPT models | the newest `gpt-…-mini` or `gpt-…-luna` (not nano, realtime, healthcare, o-series or a retiring model) | catalogue only |
+| `gpt-6.3-astra`, `gpt-6.2-sol` | `gpt-6-luna` | catalogue only |
 | `gemini-3-pro` | the newest `gemini-…-flash` (not Flash-Lite or image) | catalogue only |
 | `openai/…`, `google/…` on OpenRouter | the same, under OpenRouter's ids | catalogue only |
-| `claude-haiku-5-5`, `gpt-…-mini`, `gemini-…-flash-lite` | itself | already cheap |
+| `claude-haiku-5-5`, `gpt-…-mini`, `gpt-6-luna`, `gemini-…-flash-lite` | itself | already cheap |
 | a model with no cheaper line-mate (Mistral Large, Llama on Groq whose mini has 32K) | itself | nothing fits |
 | local servers, on-device, unknown hosts | itself | unknown |
 

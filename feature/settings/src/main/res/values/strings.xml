@@ -1742,4 +1742,8 @@
         <item quantity="one">No answer within %1$d second.</item>
         <item quantity="other">No answer within %1$d seconds.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Default model of %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
 </resources>

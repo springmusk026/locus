@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s 只返回了推理过程，没有回答。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
     <string name="chat_error_empty_reply">%1$s 返回了空回复。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
     <string name="chat_error_output_limit_no_answer">%1$s 在给出回答之前就达到了输出上限，很可能是在推理时用完的。请降低推理强度，或选择其他模型。</string>
+    <string name="chat_error_model_switched_off">%1$s 已于 %3$s 停用 %2$s。替代模型是 %4$s。</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s 已停用 %2$s。替代模型是 %3$s。</string>
+    <string name="chat_error_model_planned_off">%1$s 曾计划在 %3$s底前停用 %2$s，现在提示找不到该模型。替代模型是 %4$s。</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s 曾计划停用 %2$s，现在提示找不到该模型。替代模型是 %3$s。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>

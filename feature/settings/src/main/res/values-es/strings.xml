@@ -1779,4 +1779,8 @@
         <item quantity="many">Sin respuesta en %1$d segundos.</item>
         <item quantity="other">Sin respuesta en %1$d segundos.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Modelo predeterminado de %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Modelo de respaldo %1$d en %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Modelo auxiliar en %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar en %1$s, que también usa el revisor de seguridad. %2$s</string>
 </resources>

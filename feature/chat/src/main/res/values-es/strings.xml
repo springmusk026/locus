@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s solo devolvió su razonamiento, sin respuesta. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_empty_reply">%1$s devolvió una respuesta vacía. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_output_limit_no_answer">%1$s llegó a su límite de salida antes de dar una respuesta, probablemente mientras razonaba. Baja el esfuerzo de razonamiento o elige otro modelo.</string>
+    <string name="chat_error_model_switched_off">%1$s desactivó %2$s el %3$s. Su sustituto es %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s desactivó %2$s. Su sustituto es %3$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planeaba desactivar %2$s antes de que terminara %3$s, y ahora dice que no encuentra el modelo. Su sustituto es %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planeaba desactivar %2$s, y ahora dice que no encuentra el modelo. Su sustituto es %3$s.</string>
     <string name="chat_error_overflow">Esta tarea ya no cabe en la ventana de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarea ya no cabe en la ventana de contexto de %1$s, ni siquiera tras resumir los mensajes anteriores.</string>
     <string name="chat_error_overflow_next">Empieza un chat nuevo para el resto (el agente de allí puede leer este con chat_history_read) o cambia a un modelo con una ventana mayor.</string>
