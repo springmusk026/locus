@@ -684,6 +684,8 @@ refuses gated repos, and reads the file's GGUF header with a Range request for t
 trained context, KV cache size and whether the template declares tools (the same rule as
 `GgufTemplate.supportsTools`). `GgufCatalogTest` checks every entry has a commit, size and SHA-256,
 runs on the pinned llama.cpp, is a single-file model and calls tools.
+Every week `tools/pinned_downloads.py` checks each pinned file against the Hub's own SHA-256 and size,
+and notes when the repo's `main` now serves a different file ([CI](ci.md#pinned-downloads)).
 
 The criteria: small instruct models from their makers or the main GGUF publishers (unsloth,
 ggml-org), ungated, Q4_K_M (llama.cpp's usual size and quality balance), whose template declares
