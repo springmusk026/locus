@@ -239,3 +239,38 @@ model.
 **Still unknown:** the raw event of that run wasn't kept, so this can't be confirmed from the code. If
 it happens again, Details (and Diagnostics) will show the event, the request id and the response id. That
 is what to look at, or to send to OpenAI.
+
+## Claude: history checks, discarded replies and data retention (#782, #783, checked 2026-12-22)
+
+None of this has been tried against the live API yet; it follows the docs, with hand-written responses in the tests.
+
+**Thinking bound to a different conversation.** On Claude Fable 5.2, Opus 5.6 and Sonnet 5.6 a request fails with a 400
+when something before a replayed thinking block changed (`system`, `tools`, an earlier message); some earlier models may
+do it too ([prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks)). The
+same history fails every time, so without a recovery the chat is stuck. Locus keeps the prefix as it was (found tools
+[stay as they were found](tool-discovery.md#found-tools-stay-as-they-were-found-782)), and if the 400 still comes, the
+adapter (`ThinkingBinding`) sends the request again, one step further each time:
+
+1. with `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` and the `thinking-binding-controls-2026-08-01`
+   beta: the API leaves out only the blocks that don't match;
+2. without any thinking block, if the setting didn't get through (a gateway dropped it);
+3. then the error is shown.
+
+The turn that recovered carries `Part.ThinkingDropped`, so the chat's later requests on that model start from what
+worked, and other chats never send the setting: dropped reasoning can cost more output tokens and cached input. After step 2, thinking from
+before that turn stays out and thinking since then is kept. The stored chat is never changed. The error is recognised by
+"The block is bound to a different conversation" alone, as the docs ask, and before the strict-schema and effort
+retries, because the rest of its text can name tools and schemas.
+
+**`fallback` blocks.** The API takes one in the history only with a `server-side-fallback` beta, on any model, so a chat
+that once fell back sends the beta from then on. Other hosts don't know the block; it's left out there.
+
+**Replies that are thrown away.** `stop_reason: "schema_enforcement_failed"` means a strict tool call never fitted its
+schema ([docs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/output-that-never-matches)).
+Nothing of the reply is run or stored, its cost is counted in full, and the step is sent again at most twice; then the
+fallback chain, or an error. A reply with tool calls and a stop reason Locus doesn't know is treated the same. Without
+calls, an unknown stop reason still ends the reply as an ordinary answer. A call that was still open when a reply stopped
+early (the output limit, a refusal) is neither run nor sent back.
+
+**Data retention.** The 400 for a model that needs 30-day data retention says what to do and names Claude Opus 5.5, which
+doesn't need it (`LlmErrorText.Kind.DATA_RETENTION`).

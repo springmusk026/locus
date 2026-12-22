@@ -16,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -70,30 +71,25 @@ class AnthropicChatModel(
         var loose = false
         // Vertex refused a minted token (401): one more try with a new one, never two.
         var reauthorized = false
+        // Thinking blocks bound to another prefix (ThinkingBinding): where the chat's markers say to start, one rung up per refusal.
+        var rung = ThinkingBinding.start(request.messages, wireModel)
         while (true) {
             val perMessage = plan?.takeIf { it.any }
-            val betas = buildList {
-                if (supportsProgressUpdates()) add(BETA_PROGRESS_UPDATES)
-                if (firstParty && supportsDefaultFallback()) add(BETA_SERVER_FALLBACK)
-                if (supportsCompaction()) add(BETA_COMPACTION)
-                if (taskBudgetFor(request) != null) add(BETA_TASK_BUDGETS)
-                if (perMessage != null) add(MidChatEffort.ANTHROPIC_BETA)
-            }
-            val body = buildBody(sending, plan)
-            val strictSent = !loose && StrictFallback.sent(body)
+            val body = buildBody(sending, plan, rung)
+            val refusable = Refusable(perMessage != null, !loose && StrictFallback.sent(body), reauthorized, rung, ThinkingBinding.mayRefuse(sending.messages, rung))
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
             // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
             val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray()) }
             http.preparePost(cloud?.let { AnthropicCloudAuth.url(it, wireModel) } ?: "${config.baseUrl.trimEnd('/')}/v1/messages") {
-                messageHeaders(cloudHeaders, betas)
+                messageHeaders(cloudHeaders, betas(sending, perMessage != null, rung))
                 contentType(ContentType.Application.Json)
                 setBody(text)
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
-                retry = retryFor(response, perMessage != null, strictSent, reauthorized)
+                retry = retryFor(response, refusable)
                 if (retry != Retry.NONE) return@execute
-                response.throwIfFailed("Anthropic")
+                AnthropicFailures.throwIfFailed(response, wireModel)
                 if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 response.forEachSseEvent { sse ->
@@ -103,8 +99,7 @@ class AnthropicChatModel(
                 // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
                 // input and output tokens that only message_delta reports would otherwise pass as a reply.
                 if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
-                val turn = acc.overflow()?.let { throw it } ?: acc.finish()
-                emit(ChatEvent.Completed(if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn))
+                emit(ChatEvent.Completed(completed(acc, sending, body, plan, rung)))
             }
             when (retry) {
                 Retry.TOKEN -> {
@@ -116,31 +111,83 @@ class AnthropicChatModel(
                     loose = true
                 }
                 Retry.OLD_WAY -> plan = null
+                Retry.CLIMB -> rung = checkNotNull(rung.next)
                 Retry.NONE -> break
             }
         }
     }
 
-    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, or the old way. */
-    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY }
+    /** The betas [sending] needs, in the order they've always gone; the binding setting's last ([ThinkingBinding]). */
+    private fun betas(sending: ChatRequest, perMessage: Boolean, rung: ThinkingBinding.Rung): List<String> = buildList {
+        if (supportsProgressUpdates()) add(BETA_PROGRESS_UPDATES)
+        // A `fallback` block in the history needs the beta on any model (AnthropicHistory.hasFallback).
+        if (firstParty && (supportsDefaultFallback() || AnthropicHistory.hasFallback(sending.messages))) add(BETA_SERVER_FALLBACK)
+        if (supportsCompaction()) add(BETA_COMPACTION)
+        if (taskBudgetFor(sending) != null) add(BETA_TASK_BUDGETS)
+        if (perMessage) add(MidChatEffort.ANTHROPIC_BETA)
+        if (rung == ThinkingBinding.Rung.SETTING) add(ThinkingBinding.BETA)
+    }
+
+    /**
+     * [acc]'s turn for the request [sent] (as [body]), with what it records for later requests: the effort, the found
+     * tools ([FrozenTools]) and a thinking recovery ([ThinkingBinding]). A reply that filled the window, or one whose
+     * stop reason means it's discarded ([AnthropicFailures.discarded]), is thrown instead; a discarded one is billed in
+     * full, so its final usage is reported first.
+     */
+    private suspend fun FlowCollector<ChatEvent>.completed(
+        acc: StreamAccumulator,
+        sent: ChatRequest,
+        body: JsonObject,
+        plan: MidChatEffort.Plan?,
+        rung: ThinkingBinding.Rung,
+    ): AssistantTurn {
+        val turn = acc.overflow()?.let { throw it } ?: acc.finish()
+        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel)?.let { e ->
+            turn.usage?.let { emit(ChatEvent.UsageSoFar(it, final = true)) }
+            throw e
+        }
+        val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
+        return recorded.copy(
+            foundTools = FrozenTools.recorded(sent, turn.rawPayload, body),
+            thinkingDropped = ThinkingBinding.marker(sent.messages, wireModel, rung),
+        )
+    }
+
+    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, the old way, or a rung up. */
+    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY, CLIMB }
+
+    /**
+     * What a request may be refused for, so its 400 is worth reading: per-message effort ([perMessage]), strict
+     * schemas ([strictSent]), thinking blocks bound to another prefix ([binding], on [rung]). [reauthorized]: a new
+     * Vertex token was already tried.
+     */
+    private class Refusable(val perMessage: Boolean, val strictSent: Boolean, val reauthorized: Boolean, val rung: ThinkingBinding.Rung, val binding: Boolean)
 
     /**
      * Whether [response] calls for the request once more ([Retry]), else [Retry.NONE] for the caller to read or fail on.
-     * A 401 on Vertex with a service-account key, once ([reauthorized]: already tried): a new token. A 400 for
-     * per-message effort ([perMessage]; no beta here, a model without it): the old way, and the old way for this
-     * provider from now on. A 400 for strict schemas ([strictSent]): without them. Any other 400 of those requests
-     * is thrown here, its body read.
+     * A 401 on Vertex with a service-account key, once (already [Refusable.reauthorized]): a new token. A 400 for bound
+     * thinking blocks: the next rung, and the error on the last. That one is checked first, since its message can name
+     * tools and schemas. A 400 for per-message effort (no beta here, a model without it): the old way, and the old way
+     * for this provider from now on. A 400 for strict schemas: without them. Any other 400 of those requests is thrown
+     * here, its body read, exactly as it would have been without the read.
      */
-    private suspend fun retryFor(response: HttpResponse, perMessage: Boolean, strictSent: Boolean, reauthorized: Boolean): Retry {
+    private suspend fun retryFor(response: HttpResponse, r: Refusable): Retry {
         val status = response.status.value
-        val refusal = if ((perMessage || strictSent) && status == 400) runCatching { response.bodyAsText() }.getOrDefault("") else null
+        val reads = (r.perMessage || r.strictSent || r.binding) && status == 400
+        val refusal = if (reads) runCatching { response.bodyAsText() }.getOrDefault("") else null
         return when {
-            !reauthorized && staleToken(status) -> Retry.TOKEN
+            !r.reauthorized && staleToken(status) -> Retry.TOKEN
             refusal == null -> Retry.NONE
-            perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
-            strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
-            else -> throw httpError("Anthropic", 400, refusal.take(2000), response.retryAfterMs())
+            else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel)
         }
+    }
+
+    /** What a read 400 ([refusal]) calls for; null when it's the error. Bound thinking on the last rung is the error too. */
+    private fun refusalRetry(refusal: String, r: Refusable): Retry? = when {
+        r.binding && ThinkingBinding.refuses(refusal, r.rung) -> Retry.CLIMB.takeIf { r.rung.next != null }
+        r.perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
+        r.strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
+        else -> null
     }
 
     /** A 401 that may only mean the minted Vertex token went stale (revoked, or the key disabled): worth a new token. */
@@ -174,7 +221,11 @@ class AnthropicChatModel(
             ?.any { (it as? JsonObject)?.string("type") == "compaction" } == true
     }
 
-    internal fun buildBody(request: ChatRequest, plan: MidChatEffort.Plan? = null): JsonObject = buildJsonObject {
+    internal fun buildBody(
+        request: ChatRequest,
+        plan: MidChatEffort.Plan? = null,
+        rung: ThinkingBinding.Rung = ThinkingBinding.start(request.messages, wireModel),
+    ): JsonObject = buildJsonObject {
         // Vertex names the model in the URL and takes the API version in the body.
         if (cloud is AnthropicCloud.Vertex) put("anthropic_version", API_VERSION) else put("model", wireModel)
         put("max_tokens", config.maxOutputTokens)
@@ -192,44 +243,18 @@ class AnthropicChatModel(
                 put("system", request.system)
             }
         }
-        val messages = toWireMessages(request.messages, plan?.changes.orEmpty(), plan?.pending)
+        // Thinking blocks a recovery left out (ThinkingBinding), and `fallback` blocks off Anthropic's own API, aren't sent.
+        val history = AnthropicHistory.forWire(request.messages, ThinkingBinding.stripBefore(request.messages, rung), dropFallback = !firstParty)
+        val messages = toWireMessages(history, plan?.changes.orEmpty(), plan?.pending)
         put("messages", if (cache) withCacheBreakpointOnLastMessage(messages, messageCacheControl(request)) else messages)
         val search = toolSearchFor(request)
         if (request.tools.isNotEmpty()) {
-            // With server-side tool search, find_tools and call_tool are deferred with the rest: the search
-            // tool replaces them, but a turn that used them (on another model) still names declared tools.
-            val (deferredHere, loaded) = if (search) request.tools.partition { it.name in DISCOVERY_TOOL_NAMES } else emptyList<dev.locus.core.model.ToolSpec>() to request.tools
-            val sorted = loaded.sortedBy { it.name }
-            // Every deferred tool's full definition goes in every request; the API keeps them out of
-            // the cached prefix and expands only those a search returns (tool search tool docs).
-            val deferred = if (!search) emptyList() else (deferredHere + request.deferredTools.filter { PORTABLE_TOOL_NAME.matches(it.name) })
-                .distinctBy { it.name }.filter { d -> loaded.none { it.name == d.name } }
             // Strict tool use for a chat created with it, on Anthropic's own API and a model that has it (StrictTools).
-            val strict = if (firstParty && StrictTools.anthropicModel(model)) StrictTools.anthropic(sorted, deferred) else emptyMap()
-            putJsonArray("tools") {
-                if (search) add(buildJsonObject { put("type", TOOL_SEARCH_TYPE); put("name", TOOL_SEARCH_NAME) })
-                // Sorted by name so the tool block (part of the cached, signed prefix) is stable.
-                sorted.forEachIndexed { i, tool ->
-                    val definition = toolDefinition(tool, deferred = false, strict[tool.name])
-                    // Without a system prompt, the frozen prefix ends at the last tool instead. Never on a
-                    // deferred tool, which can't carry cache_control.
-                    add(if (cache && !hasSystem && i == sorted.lastIndex) withCacheBreakpoint(definition, prefixCacheControl) else definition)
-                }
-                if (search) {
-                    val names = deferred.map { it.name }.toSet() + loaded.map { it.name }
-                    // A tool a past search returned must still be defined (else a 400), even if it's gone since
-                    // (an MCP server removed): it gets a stub that says so.
-                    val gone = referencedTools(request.messages).filter { it !in names }
-                    (deferred + gone.map { stubTool(it) }).sortedBy { it.name }.forEach { add(toolDefinition(it, deferred = true, strict[it.name])) }
-                }
-            }
+            // Without a system prompt, the frozen prefix ends at the last tool loaded up front instead.
+            val lastControl = prefixCacheControl.takeIf { cache && !hasSystem }
+            put("tools", AnthropicTools.of(request, search, strictModel = firstParty && StrictTools.anthropicModel(model), lastControl))
         }
-        if (supportsProgressUpdates()) {
-            putJsonObject("thinking") {
-                put("type", "adaptive")
-                put("display", "updates")
-            }
-        }
+        ThinkingBinding.thinking(supportsProgressUpdates(), rung)?.let { put("thinking", it) }
         // With per-message effort the top-level value stays what the chat's requests have carried (MidChatEffort).
         val effort = (plan?.topLevel ?: config.effort).takeIf { supportsEffort() && it.isNotBlank() }
         val taskBudget = taskBudgetFor(request)
@@ -259,16 +284,6 @@ class AnthropicChatModel(
         }
     }
 
-    /** [strictSchema]: the tool goes out with `strict: true` and this schema ([StrictTools.anthropic]); null sends it as it is. */
-    private fun toolDefinition(tool: dev.locus.core.model.ToolSpec, deferred: Boolean, strictSchema: JsonObject? = null) = buildJsonObject {
-        put("name", tool.name)
-        put("description", tool.description)
-        put("input_schema", strictSchema ?: tool.inputSchema)
-        if (strictSchema != null) put("strict", true)
-        put("eager_input_streaming", true)
-        if (deferred) put("defer_loading", true)
-    }
-
     /**
      * Whether this request uses Anthropic's server-side tool search: the chat has deferred tools, the
      * model is one the tool search docs list, and it's Anthropic's own API (gateways may not know the
@@ -276,23 +291,6 @@ class AnthropicChatModel(
      */
     internal fun toolSearchFor(request: ChatRequest): Boolean =
         firstParty && request.deferredTools.isNotEmpty() && TOOL_SEARCH_MODEL_PREFIXES.any { model.startsWith(it) }
-
-    /** Tools that past searches in [messages] returned (`tool_reference` blocks in replayed turns). */
-    private fun referencedTools(messages: List<Message>): Set<String> = buildSet {
-        messages.forEach { m ->
-            val raw = m.rawPayload?.takeIf { m.role == Role.ASSISTANT && m.format == ApiFormat.ANTHROPIC_MESSAGES && "tool_reference" in it } ?: return@forEach
-            val blocks = runCatching { LlmJson.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return@forEach
-            blocks.forEach { b ->
-                val content = ((b as? JsonObject)?.takeIf { it.string("type") == "tool_search_tool_result" }?.get("content") as? JsonObject) ?: return@forEach
-                (content["tool_references"] as? JsonArray)?.forEach { r -> (r as? JsonObject)?.string("tool_name")?.let(::add) }
-            }
-        }
-    }
-
-    private fun stubTool(name: String) = dev.locus.core.model.ToolSpec(
-        name, "No longer available (its MCP server was removed or changed). Don't call it.",
-        JsonObject(mapOf("type" to JsonPrimitive("object"))),
-    )
 
     /**
      * The wire `messages`: consecutive turns of one role merged, as the API requires. [changes] and
@@ -451,7 +449,10 @@ class AnthropicChatModel(
 
     private inner class StreamAccumulator {
         private val blocks = sortedMapOf<Int, BlockBuilder>()
-        private var stopReason: String? = null
+
+        /** The reply's stop reason as sent, null until `message_delta` has one ([AnthropicFailures.discarded]). */
+        var stopReason: String? = null
+            private set
         private var stopDetails: JsonObject? = null
         private var usage: JsonObject? = null
 
@@ -485,6 +486,8 @@ class AnthropicChatModel(
                         return ChatEvent.ToolCallStarted(block.string("id").orEmpty(), block.string("name").orEmpty())
                     }
                 }
+                // A block that never closes is half a call when the reply stops for another reason (AnthropicHistory.replyBlocks).
+                "content_block_stop" -> blocks[event.int("index") ?: return null]?.closed = true
                 "content_block_delta" -> {
                     val builder = blocks[event.int("index") ?: return null] ?: return null
                     val delta = event["delta"]?.jsonObject ?: return null
@@ -549,15 +552,8 @@ class AnthropicChatModel(
         )
 
         fun finish(): AssistantTurn {
-            var finalBlocks = blocks.values.map { it.build() }
-            // After a mid-stream server-side fallback, blocks before the last `fallback` marker came
-            // from the declined attempt: only their text is kept when echoing the turn back.
-            val boundary = finalBlocks.indexOfLast { it.string("type") == "fallback" }
-            if (boundary >= 0) {
-                finalBlocks = finalBlocks.filterIndexed { i, block ->
-                    i >= boundary || block.string("type") == "text"
-                }
-            }
+            // Open calls of a reply that didn't stop for them, and what a mid-stream fallback declined, aren't kept.
+            val finalBlocks = AnthropicHistory.replyBlocks(blocks.values.map { it.build() to it.closed }, stopReason)
             val toolCalls = finalBlocks.filter { it.string("type") == "tool_use" }.map { block ->
                 Part.ToolCall(
                     id = block.string("id").orEmpty(),
@@ -641,6 +637,9 @@ class AnthropicChatModel(
 
     private class BlockBuilder(private val start: JsonObject) {
         val type = start.string("type")
+
+        /** Whether its `content_block_stop` came. */
+        var closed = false
         val text = StringBuilder()
         val thinking = StringBuilder()
         val signature = StringBuilder()

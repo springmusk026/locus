@@ -951,12 +951,7 @@ class AgentLoop(
             ),
         )
         val replied = assistant.parts.isNotEmpty() || assistant.rawPayload != null
-        // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
-        // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
-        // Whether the chat sends the strict content shape, for the Chat Completions adapter (hidden).
-        // An unanswered reply keeps only that last one: the other records describe a turn adapters send.
-        val strict = Part.StrictContent.takeIf { turn.strictContent }
-        val records = if (unanswered) listOfNotNull(strict) else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict)
+        val records = TurnRecords.of(turn, unanswered)
         val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
         config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
         if (replied) {
@@ -1595,7 +1590,7 @@ class AgentLoop(
                 model.stream(request).collect { event -> if (event is ChatEvent.Completed) done = event.turn }
                 return done ?: throw LlmException("The stream ended without a response.", retryable = true)
             } catch (e: LlmException) {
-                if (!e.retryable || attempt >= config.maxRetries) throw e
+                if (!e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)) throw e
                 attempt++
                 delay(Failover.backoffMs(attempt, e))
             } catch (e: IOException) {
@@ -1705,7 +1700,7 @@ class AgentLoop(
                 return Streamed(turn, kept, timing)
             } catch (e: LlmException) {
                 billFailed(spend, request, serving, budget)
-                val spent = !e.retryable || attempt >= config.maxRetries
+                val spent = !e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)
                 if (serving.canSwitch && (Failover.switchesNow(e) || (spent && Failover.switchesAfterRetries(e)))) {
                     if (with(serving) { switch(e, request) }) {
                         attempt = 0

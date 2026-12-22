@@ -125,6 +125,16 @@ data class AssistantTurn(
      * [Part.StrictContent] so later requests of the chat keep it.
      */
     val strictContent: Boolean = false,
+    /**
+     * Deferred tools a tool search returned that the chat had no record of, as this request sent them
+     * ([FrozenTools]); stored on the turn so later requests send them unchanged. Null when there are none.
+     */
+    val foundTools: Part.FoundTools? = null,
+    /**
+     * This turn's request recovered from a thinking block bound to another prefix ([ThinkingBinding]); stored on the
+     * turn so later requests of the chat send what got through. Null otherwise.
+     */
+    val thinkingDropped: Part.ThinkingDropped? = null,
 )
 
 /** One billed model attempt within a request: [model] and its own token counts. */
@@ -142,8 +152,12 @@ sealed interface ChatEvent {
      * What the request has used so far, before it completes (Anthropic's `message_start` reports the whole input). The
      * agent loop counts it when the attempt fails after this, since the provider bills it all the same (#529); a
      * completed turn's own [AssistantTurn.usage] replaces it.
+     *
+     * [final]: the request's whole bill, reported just before the adapter discards a finished reply it was charged for
+     * in full (Anthropic's `schema_enforcement_failed`, [AnthropicFailures]). It replaces this request's earlier report
+     * rather than counting as another request, and is taken as it is, never raised to what streamed.
      */
-    data class UsageSoFar(val usage: dev.locus.core.model.TokenUsage) : ChatEvent
+    data class UsageSoFar(val usage: dev.locus.core.model.TokenUsage, val final: Boolean = false) : ChatEvent
 
     /**
      * The provider refused the request's strict tool schemas, and the adapter sent it once more without strict

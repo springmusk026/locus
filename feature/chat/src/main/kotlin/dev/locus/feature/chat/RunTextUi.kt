@@ -105,6 +105,9 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.REASONING_ONLY -> s(R.string.chat_error_reasoning_only, v[0])
         LlmErrorText.Kind.EMPTY_REPLY -> s(R.string.chat_error_empty_reply, v[0])
         LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> s(R.string.chat_error_output_limit_no_answer, v[0])
+        LlmErrorText.Kind.SCHEMA_FAILED -> s(R.string.chat_error_schema_failed, v[0])
+        LlmErrorText.Kind.UNKNOWN_STOP -> s(R.string.chat_error_unknown_stop, v[0], v[1])
+        LlmErrorText.Kind.DATA_RETENTION -> s(R.string.chat_error_data_retention, v[0])
     }
 }
 
