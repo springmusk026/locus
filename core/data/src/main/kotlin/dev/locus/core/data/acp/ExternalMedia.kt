@@ -5,7 +5,6 @@ import dev.locus.core.data.acp.AcpConnection.Companion.long
 import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
 import dev.locus.core.model.BoundedRead
-import dev.locus.core.model.FileTrees
 import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.serialization.Serializable
@@ -151,15 +150,7 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
 
     private fun unique(dir: File, name: String): File {
         dir.mkdirs()
-        var candidate = File(dir, name)
-        var n = 1
-        val stem = name.substringBeforeLast('.', name)
-        val ext = if ('.' in name) "." + name.substringAfterLast('.') else ""
-        while (FileTrees.exists(candidate)) {
-            candidate = File(dir, "$stem ($n)$ext")
-            n++
-        }
-        return candidate
+        return FreeNames.next(dir, name)
     }
 
     companion object {

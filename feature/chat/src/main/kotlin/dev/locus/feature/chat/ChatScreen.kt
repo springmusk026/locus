@@ -2625,6 +2625,8 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
             }
             // The pictures a tool showed the model (view_image, an MCP server's), as it saw them, and those only the user sees.
             item.result?.let { ToolResultPictures(it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
+            // The files a connector's tool returned, saved to the workspace, and its links, never fetched.
+            item.result?.let { ToolResultFiles(it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
             // A browser step that ran: what the page looked like then (docs/design/browser.md, "The page as it was").
             if (done && item.name in dev.locus.core.browser.BrowserPages.SHOWS_PAGE) {
                 item.result?.let { SeePageAction(it.callId, it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
