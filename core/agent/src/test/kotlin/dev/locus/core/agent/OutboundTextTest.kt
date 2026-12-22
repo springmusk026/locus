@@ -282,10 +282,12 @@ class OutboundTextTest {
 
     @Test
     fun `prose in other scripts is left alone`() {
-        // CJK on both sides of an ideographic full stop can't be told from prose (an all-CJK host stays as written too).
-        for (text in listOf("完成。下一步：检查结果，然后告诉我！", "版本2。接下来", "完成。下一步", "\u4F8B\u5B50\u3002\u4E2D\u56FD", "完成了PR。下一步", "我用了iPhone。很好", "使用Python。", "Привет, мир: всё готово.", "👨\u200D👩\u200D👧 family", "Café ½ m²")) {
+        // CJK on both sides of an ideographic full stop can't be told from prose.
+        for (text in listOf("完成。下一步：检查结果，然后告诉我！", "版本2。接下来", "完成。下一步", "完成了PR。下一步", "我用了iPhone。很好", "使用Python。", "Привет, мир: всё готово.", "👨\u200D👩\u200D👧 family", "Café ½ m²")) {
             assertEquals(text, OutboundText.neutralise(text, trusted), text)
         }
+        // A full stop before a whole label that is a top-level domain stays, with a space after it.
+        assertEquals("\u4F8B\u5B50\u3002 \u4E2D\u56FD", OutboundText.neutralise("\u4F8B\u5B50\u3002\u4E2D\u56FD", trusted))
     }
 
     /** File names a result often holds, which stay as written (docs/design/reach-me-channels.md, "Link-safe text"). */
@@ -464,7 +466,8 @@ class OutboundTextTest {
     @Test
     fun `long adversarial text is handled quickly`() {
         val n = 100_000
-        val rows = listOf("[" + ":".repeat(2 * n), "a.".repeat(n), "&#".repeat(n), "\\.".repeat(n), "https://".repeat(n / 4), "[" + "0:".repeat(n), "a.bc ".repeat(n / 2), "https://a.bc/x ".repeat(n / 4))
+        val rows = listOf("[" + ":".repeat(2 * n), "a.".repeat(n), "&#".repeat(n), "\\.".repeat(n), "https://".repeat(n / 4), "[" + "0:".repeat(n), "a.bc ".repeat(n / 2), "https://a.bc/x ".repeat(n / 4),
+            "a" + "\u2026".repeat(n), "\u2488".repeat(n), "x\u201C".repeat(n), "&ab;".repeat(n / 2), "trusted.com/".repeat(n / 8), ":&ab;".repeat(n / 4), "trusted.com/a://".repeat(n / 8), "a\u3002".repeat(n))
         fun handle(text: String) {
             OutboundText.neutralise(text, trusted)
             OutboundText.intactHosts(text)

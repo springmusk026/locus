@@ -80,8 +80,7 @@ class OutboundGuard(val trusted: Set<String>) {
          * as a kept address is ([OutboundText.URL_TAIL]). An address with a malformed port is not one.
          */
         private val CLICK = Regex(
-            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?::[0-9]{1,5}+)?(?:${OutboundText.URL_TAIL})?+$",
-            RegexOption.IGNORE_CASE,
+            "^[Hh][Tt][Tt][Pp][Ss]?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?::[0-9]{1,5}+)?(?:${OutboundText.URL_TAIL})?+$",
         )
 
         /**

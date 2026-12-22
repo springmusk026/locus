@@ -12,7 +12,10 @@ import java.net.IDN
  * list's version; how to refresh it is in the file's header). It is read once, on first use.
  */
 internal object PublicSuffixes {
-    private class Rules(val exact: Set<String>, val wildcard: Set<String>, val exception: Set<String>, val loaded: Boolean)
+    private class Rules(val exact: Set<String>, val wildcard: Set<String>, val exception: Set<String>, val loaded: Boolean) {
+        /** Every name a rule ends in: some top-level domains, such as `za`, only have rules for names under them. */
+        val domains: Set<String> = (exact + wildcard + exception).mapTo(HashSet()) { it.substringAfterLast('.') }
+    }
 
     private val rules: Rules by lazy(::load)
 
@@ -39,7 +42,7 @@ internal object PublicSuffixes {
     fun isTopLevelDomain(label: String): Boolean {
         val l = label.lowercase()
         val r = rules
-        return !r.loaded || l in r.exact || l in r.wildcard
+        return !r.loaded || l in r.domains
     }
 
     private fun load(): Rules {
