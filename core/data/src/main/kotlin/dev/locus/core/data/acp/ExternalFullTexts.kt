@@ -28,6 +28,12 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
      */
     private val written = ConcurrentHashMap<String, Long>()
 
+    /** When this run of the app started keeping full texts: a temp file from before it is a leftover ([clearLeftovers]). */
+    private val started = System.currentTimeMillis()
+
+    /** The folders [clearLeftovers] has cleared this run. */
+    private val cleared = ConcurrentHashMap.newKeySet<String>()
+
     /** A [ExternalTranscriptCap.Keeper] for one save of chat [chatId]: names the files at once, writes them in [Batch.write]. */
     internal fun batch(chatId: String): Batch = Batch(folderOf(chatId))
 
@@ -55,6 +61,7 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
             if (pending.isEmpty()) return true
             var all = true
             withContext(io) {
+                folder?.let { clearLeftovers(it) }
                 for ((file, text, stamp) in pending) {
                     // A save cancelled (the chat deleted) stops here rather than writing into a folder the delete removed.
                     coroutineContext.ensureActive()
@@ -66,10 +73,19 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
         }
     }
 
+    /**
+     * Deletes the temp files a run that ended mid-write (the app killed) left in [folder], once a run, before the first
+     * write into it. Only `.tmp` files from before this run: one a save of this run is writing is never touched.
+     */
+    private fun clearLeftovers(folder: File) {
+        if (!cleared.add(folder.path)) return
+        folder.listFiles { f -> f.isFile && f.name.endsWith(TMP) && f.lastModified() < started }?.forEach { it.delete() }
+    }
+
     private fun write(file: File, text: String) {
         val folder = checkNotNull(file.parentFile).apply { mkdirs() }
         // A temp file of its own: two saves of the chat (a title from the agent's list, an open) may write the same item at once.
-        val tmp = File.createTempFile(file.name, ".tmp", folder)
+        val tmp = File.createTempFile(file.name, TMP, folder)
         try {
             tmp.writeText(text)
             if (!tmp.renameTo(file)) {
@@ -104,6 +120,7 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
     private companion object {
         const val DIR = "agent-full-texts"
         const val SUFFIX = ".txt"
+        const val TMP = ".tmp"
         const val LOW_BITS = 0xffffffffL
 
         /** Chat ids are UUIDs and item keys Locus's own ("a12"); anything else never becomes a path. */

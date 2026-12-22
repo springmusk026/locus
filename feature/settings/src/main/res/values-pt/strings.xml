@@ -764,9 +764,9 @@
     <string name="settings_backup_title">Backup e restauração</string>
     <string name="settings_backup_section">Backup</string>
     <string name="settings_backup_workspace_title">Incluir arquivos do espaço de trabalho</string>
-    <string name="settings_backup_workspace_size">%1$s · os arquivos em que o agente trabalha</string>
-    <string name="settings_backup_workspace_estimating">Os arquivos em que o agente trabalha · Calculando o tamanho…</string>
-    <string name="settings_backup_workspace_subtitle">Os arquivos em que o agente trabalha</string>
+    <string name="settings_backup_workspace_size">%1$s · os arquivos do agente e os anexos das conversas</string>
+    <string name="settings_backup_workspace_estimating">Os arquivos do agente e os anexos das conversas · Calculando o tamanho…</string>
+    <string name="settings_backup_workspace_subtitle">Os arquivos do agente e os anexos das conversas</string>
     <string name="settings_backup_vault_title">Incluir chaves e senhas</string>
     <string name="settings_backup_vault_subtitle">Chaves de API, logins, logins salvos, SSH e segredos de conectores. Desativado: você os insere de novo após restaurar.</string>
     <string name="settings_backup_keys_warning_title">As chaves vão no arquivo</string>

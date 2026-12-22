@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import dev.locus.core.agent.home.AtomicTemps
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -107,7 +108,8 @@ object BackupArchive {
         add(DATABASE, listOf(Item(DATABASE_ENTRY, sources.databaseSnapshot, sources.databaseSnapshot.length())))
         sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
         // Without the vault, keys in connector addresses stay out too (ConnectorAddresses).
-        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME).let { items -> if (sources.vault == null) items.map(ConnectorAddresses::withoutKeys) else items })
+        // Without the temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
+        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.map(ConnectorAddresses::withoutKeys) else items })
         sources.workspace?.let { add(WORKSPACE, tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
@@ -299,7 +301,7 @@ object BackupArchive {
         return parts.none { it.isEmpty() || it == "." || it == ".." }
     }
 
-    private fun tree(dir: File, prefix: String): List<Item> {
+    private fun tree(dir: File, prefix: String, skip: (File) -> Boolean = { false }): List<Item> {
         if (!dir.isDirectory) return emptyList()
         val out = mutableListOf<Item>()
         fun walk(d: File, path: String) {
@@ -310,7 +312,7 @@ object BackupArchive {
                 val childPath = "$path/${child.name}"
                 when {
                     child.isDirectory -> walk(child, childPath)
-                    child.isFile -> out += Item(childPath, child, child.length())
+                    child.isFile -> if (!skip(child)) out += Item(childPath, child, child.length())
                 }
             }
         }

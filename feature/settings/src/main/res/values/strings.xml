@@ -754,9 +754,9 @@
     <string name="settings_backup_title">Backup &amp; restore</string>
     <string name="settings_backup_section">Back up</string>
     <string name="settings_backup_workspace_title">Include workspace files</string>
-    <string name="settings_backup_workspace_size">%1$s · the files the agent works on</string>
-    <string name="settings_backup_workspace_estimating">The files the agent works on · Working out the size…</string>
-    <string name="settings_backup_workspace_subtitle">The files the agent works on</string>
+    <string name="settings_backup_workspace_size">%1$s · the agent\'s files and chat attachments</string>
+    <string name="settings_backup_workspace_estimating">The agent\'s files and chat attachments · Working out the size…</string>
+    <string name="settings_backup_workspace_subtitle">The agent\'s files and chat attachments</string>
     <string name="settings_backup_vault_title">Include keys and passwords</string>
     <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. Off: you enter them again after restoring.</string>
     <string name="settings_backup_keys_warning_title">Keys go in the file</string>

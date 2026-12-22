@@ -9,15 +9,26 @@ Settings → Backup & restore writes one `.locusbackup` file to a place the user
 | `manifest.json` | App version, schema version, time, and each part's file count and bytes | Always, first entry |
 | `database/locus.db` | `VACUUM INTO` snapshot of Room's database | Always |
 | `settings/settings.json` | The settings DataStore file | Always (if it exists) |
-| `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, drafts, history | Always |
-| `workspace/…` | The workspace folder (symbolic links skipped) | Toggle, size shown |
+| `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, the skill, connector, helper and persona drafts waiting for review (`skills-drafts/`, `connectors-drafts/`, `agents-drafts/`, `persona-drafts/`), history | Always |
+| `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`) | Toggle, **off by default**, size shown |
 | `vault/secrets.json` | Every vault entry, decrypted from the Keystore-wrapped store | Second toggle, **off by default** |
 
-Not included: the Linux root filesystem, on-device models, the workspace trash, caches and WebView data. They are large, rebuildable or device-bound.
+Not included: the Linux root filesystem, on-device models, the workspace trash, caches and WebView data. They are large, rebuildable or device-bound. The backup takes only the parts above (`BackupManager`, `BackupArchive.plan`), so these stay out too:
+
+- `files/published-pages.json`, the list of pages Locus published (`PublishedPagesFile`). The pages stay live on their host, but on a new phone Locus doesn't know them, so they can't be updated or unpublished from Locus.
+- `files/remote-sync/`, what Locus last agreed with a linked SSH machine for each project (`RemoteExecution`, docs/design/remote-execution.md). A restore that replaces the workspace removes this phone's copy too ("Applying a restore").
+- The `task_times` preferences file (`TaskTimes`): each daily task's time of day, its planned next run and when a trigger's extra check is due. A restore leaves this phone's file as it is: a restored task that has an entry here keeps its time, and entries of tasks that are gone are dropped when the schedules are set up again.
+- Chat composer drafts, the text typed and not sent (`noBackupFilesDir/drafts`, `ChatDrafts`).
+- Agent chats' full texts of shortened items (`noBackupFilesDir/agent-full-texts`, `ExternalFullTexts`): a restored agent chat shows those items shortened.
+- The changes card's per-edit history (`noBackupFilesDir/change-history`, `ChangeHistory`): the cards come back with their net diffs only.
+
+The workspace toggle is off by default, and automatic backups use the defaults, because attachments and project files can be large. Its text names chat attachments ("The agent's files and chat attachments"). A backup without the workspace brings chats back without their attached photos and files. Restored on the same phone they are still there, since a restore leaves a part the backup doesn't have untouched.
 
 The vault's own file can't be copied: it's encrypted under a Keystore key that never leaves this phone. With the toggle on, its entries go into the zip and so are encrypted only by the backup password. The UI says so: anyone with the file and the password gets the keys. With it off, a restore keeps the keys already on the phone.
 
 With it off, keys inside connector addresses stay out too (#709). Hosted MCP services often put the key in the address (`https://…/s/<key>/mcp`, `?api_key=…`), and the connector files that hold it are in agent-home, which every backup includes. So without the vault, each connector file under `agent-home/connectors/`, `connectors-drafts/` and `history/connectors/` goes into the zip with its `baseUrl`'s user and password removed, the values of key-like query parameters (the names the Activity log redacts, plus `key`, `code`, `auth`…) and path parts that look like a key (20 or more letters, digits and `_-.~%`, with both letters and digits) replaced by `REMOVED` (`ConnectorAddresses`). The phone's own files are unchanged. After a restore such a connector needs its address entered again; a long path part that isn't a key is replaced too. `ConnectorKeysBackupTest`.
+
+Agent-home's temporary files are left out of every backup (#744): `.locus-<number>.tmp`, which an agent-home save writes and renames over its file (`writeAtomically`), and `.<name>.tmp` in the global or a project's `memory/`, the name memory notes used before. One exists only when a process died mid-write; one in `connectors/` would hold a connector's address uncut, since the scrubbing above reads `.json` files. `AgentHome` deletes such leftovers when it starts, outside `history/` (`AtomicTemps`).
 
 ## Choosing the password
 
@@ -246,7 +257,7 @@ Checked 2026-11-05.
 
 From the user's point of view a restore either happened completely or not at all. Before this, a rename failing part-way left some parts restored and some not, kept `CONFIRMED`, and retried (and failed) on every start without telling anyone.
 
-**Targets.** The database (with its `-wal`, `-shm` and `-journal`, which belong to the old database: left beside the new one, SQLite would replay them into it), the settings file, `agent-home/` and, if the backup has them, `workspace/` and the vault file (`files/datastore/secrets.enc`). When the workspace is replaced, `files/remote-sync` goes aside with it (#741): it is what Locus last synced with a linked SSH machine, so after the swap it would describe a workspace that is gone, and the next run would upload the restored (older) files over newer ones on the machine and delete ones it made since. Nothing comes in its place, so it is absent after the swap; a rollback puts it back, and a crash after `COMMITTED` still ends with it gone (step 6 deletes its `.restore-old`). A restore without the workspace leaves it. A part the backup doesn't contain isn't touched, so a backup without the vault keeps this phone's keys. Every target's old copy goes to `<target>.restore-old`, next to it: the same filesystem as the target (`/data/data/<package>`), so every move is an atomic `rename`.
+**Targets.** The database (with its `-wal`, `-shm` and `-journal`, which belong to the old database: left beside the new one, SQLite would replay them into it), the settings file, `agent-home/` and, if the backup has them, `workspace/` and the vault file (`files/datastore/secrets.enc`). When the workspace is replaced, `files/remote-sync` goes aside with it (#741): it is what Locus last synced with a linked SSH machine, so after the swap it would describe a workspace that is gone, and the next run would upload the restored (older) files over newer ones on the machine and delete ones it made since. Nothing comes in its place, so it is absent after the swap; a rollback puts it back, and once the restore is final it is gone (step 7 deletes its `.restore-old`). A restore without the workspace leaves it. A part the backup doesn't contain isn't touched, so a backup without the vault keeps this phone's keys. Every target's old copy goes to `<target>.restore-old`, next to it: the same filesystem as the target (`/data/data/<package>`), so every move is an atomic `rename`.
 
 **Markers** in `noBackupFilesDir/restore/`, each written as a temporary file renamed into place, so it's whole or absent:
 
@@ -256,6 +267,7 @@ From the user's point of view a restore either happened completely or not at all
 | `STARTED` | `CONFIRMED` renamed as the swap's first step: an attempt began. |
 | `JOURNAL` | Written before any target moves. One line per target: its name and whether it existed then. |
 | `COMMITTED` | Every staged part is in place. |
+| `DATABASE_UNCONFIRMED` | Written just before `COMMITTED` when the backup replaces an existing database (#744). Room hasn't opened the restored database yet. Line 1 counts the starts that tried to open it; line 2, if present, is why the last try failed. |
 
 **Steps.**
 
@@ -263,14 +275,19 @@ From the user's point of view a restore either happened completely or not at all
 2. Write `JOURNAL`.
 3. Move every target that exists to `.restore-old` (all of them, before anything moves in).
 4. Move every staged part into place. If a rename fails, it's copied instead; a half-made copy is removed by the rollback.
-5. Write `COMMITTED`. This is the point of no return.
-6. Delete the `.restore-old` copies, then `JOURNAL`, then the staging folder.
+5. Write `DATABASE_UNCONFIRMED` (only if an old database was moved aside), then `COMMITTED`. From here the restore is in place, but it can still be rolled back until step 6.
+6. Delete the staging folder's contents, but keep `JOURNAL`, `COMMITTED`, `DATABASE_UNCONFIRMED` and every `.restore-old` copy (database, sidecars, settings, agent-home, workspace, vault, remote sync) until Room has opened the restored database. Once Hilt is up, `LocusStartup.afterInjection` calls `BackupManager.confirmRestoredDatabase()` on IO, which runs `PendingRestore.confirmDatabase`: it adds one to the count in `DATABASE_UNCONFIRMED`, then reads `PRAGMA user_version` through Room's connection pool (`DatabaseBackup.schemaVersion`), so Room's open runs its migrations and its schema identity check. It tries up to 3 times, 2 seconds apart, so a passing error (the disk full for a moment) doesn't undo a restore that then works. If an attempt works, `DATABASE_UNCONFIRMED` is deleted and step 7 runs. If all of them throw, the reason goes into `DATABASE_UNCONFIRMED` and nothing else changes in that process.
+7. Delete the `.restore-old` copies, then `JOURNAL`, then the staging folder.
+
+Before #744, step 7 ran right after `COMMITTED`, in `attachBaseContext`, before Room had opened anything. A backup Room couldn't open (a dev build's backup with the same version but a different schema identity, say) then crashed every start, and the previous database was already gone.
 
 **At startup**, the markers are read in this order:
 
 | Found | Meaning | Action |
 |---|---|---|
-| `COMMITTED` | The restore is in place | Step 6 (again, if it stopped); clear any earlier failure; reschedule tasks |
+| `COMMITTED` and `DATABASE_UNCONFIRMED` with a reason, or counted 3 times | Room couldn't open the restored database | Roll the whole restore back, record the failure with that reason, reschedule tasks |
+| `COMMITTED` and `DATABASE_UNCONFIRMED`, fewer than 3 starts, no reason | Waiting for Room to open it | Nothing; startup tries the open again (step 6) |
+| `COMMITTED` | The restore is in place | Step 7 (again, if it stopped); clear any earlier failure; reschedule tasks |
 | `JOURNAL`, no `COMMITTED` | A swap stopped part-way | Roll back, record the failure |
 | `STARTED` only | An attempt began, nothing moved | Delete the stage, record the failure |
 | `CONFIRMED` only | Confirmed, not tried | Steps 1–6 |
@@ -281,13 +298,21 @@ From the user's point of view a restore either happened completely or not at all
 - No `.restore-old` and the target didn't exist: anything there now came from the backup. Delete it.
 - No `.restore-old` and the target existed: it was never moved aside. Leave it.
 
-A crash before `COMMITTED` always rolls back rather than finishing: a part may have been half-copied, and the stage may be part-moved, so going back is the only direction that's certain to be correct. After `COMMITTED`, only deletions remain, so they're finished.
+The database and its `-wal`, `-shm` and `-journal` are rolled back first, in an order that never leaves one database's sidecar files beside the other's (SQLite would replay them into it), wherever it stops: the restored sidecars are deleted, then the old `locus.db.restore-old` is renamed over the restored `locus.db` in one step (so there's never a moment without a database, which Room would create empty), then the old sidecars are renamed back. The other targets follow, each by the rules above.
+
+A crash before `COMMITTED` always rolls back rather than finishing: a part may have been half-copied, and the stage may be part-moved, so going back is the only direction that's certain to be correct. After `COMMITTED`, only deletions remain once Room has opened the restored database (step 7, finished if it stops). Until then a restore Room can't open is rolled back.
+
+**A restored database Room can't open** is rolled back at the next start, in `attachBaseContext` before anything opens the files. The previous start only records it (Room may already hold the file open). Rolling back means removing `COMMITTED`: what's left is a swap that stopped part-way, and the journal rollback above puts back everything it moved aside. So the settings, agent-home, workspace, vault and remote sync state go back with the database, all together; nothing from the backup stays. Scheduled tasks are owed again (`restore-reschedule`), so they come back from the old database. The failure is recorded as for any rollback (`restore-failed`, "rolled-back", with Room's error as the reason), so the same "Restore didn't finish" notice shows. A rollback that stops part-way is finished by the next start, since `JOURNAL` stays until it's done.
+
+An accepted limit: Locus is usable while Room is tried (a few seconds, longer if a start dies opening it). Anything changed in the settings, agent-home or workspace during a start whose open then fails is rolled back with the rest of the restore, because the journal puts back the copies from before the swap.
+
+The count in `DATABASE_UNCONFIRMED` goes up only at the start of `confirmDatabase`, so a process that dies while Room opens (a native crash, say) counts, and after 3 such starts the restore is rolled back too. A start that never gets that far (a widget or a worker killed early, or a crash elsewhere first) isn't counted. Nothing is rolled back without an old database and a journal: a restore onto a phone with no database writes no `DATABASE_UNCONFIRMED`, and is final at `COMMITTED` as before.
 
 **A failure** (an exception in steps 1–5, or a stopped swap found at startup) is rolled back straight away. Then:
 - The whole staging folder is deleted, `CONFIRMED` with it, so nothing is retried. The stage isn't kept for a retry: the vault and the verified manifest were only in the old process's memory, so trying again means picking the file and entering the password again, which stages it afresh.
 - `noBackupFilesDir/restore-failed` records the time, the reason and whether the rollback completed. It's outside the staging folder, so starting a new restore doesn't erase it.
 - If a target can't be put back, only `JOURNAL` is kept: the next start tries the rollback again (never the restore). If Room created an empty database there in the meantime, the rollback replaces it with the old one.
-- Nothing but the start that finishes it removes that `JOURNAL` (or a `COMMITTED` whose old copies aren't deleted yet). Throwing a stage away (`PendingRestore.discard`, `setAside`) leaves them, and a new restore is refused while they're there (`BackupError.RollbackPending`: "An earlier restore hasn't finished. Restart Locus so it can finish it, then restore."). Old copies a start couldn't delete after `COMMITTED` count too: a stage made meanwhile would be deleted with the folder when that start finishes. Before #530, leaving the Backup screen deleted the whole folder, journal included: the old files stayed aside as `.restore-old` for good, and the next restore deleted them as leftovers.
+- Nothing but the start that finishes it removes that `JOURNAL` (or a `COMMITTED` whose old copies aren't deleted yet). Throwing a stage away (`PendingRestore.discard`, `setAside`) leaves them, and a new restore is refused while they're there (`BackupError.RollbackPending`: "An earlier restore hasn't finished. Restart Locus so it can finish it, then restore."). Old copies kept after `COMMITTED`, waiting for Room or not yet deleted, count too: a stage made meanwhile would be deleted with the folder when that start finishes. Before #530, leaving the Backup screen deleted the whole folder, journal included: the old files stayed aside as `.restore-old` for good, and the next restore deleted them as leftovers.
 
 Errors (as opposed to exceptions) aren't caught by `PendingRestore`: they're treated like the process dying, and the next start recovers from the markers.
 
