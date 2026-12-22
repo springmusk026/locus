@@ -24,6 +24,7 @@ import kotlin.concurrent.thread
  * - `echo` (read-only): returns its `text` argument,
  * - `env`: returns the value of the environment variable named by `name`,
  * - `crash`: prints [crashMessage] to stderr and exits with code 3 without answering.
+ * With [paging] set, tools/list answers in pages instead.
  */
 class FakeStdioServer(
     /** The first [failStarts] launches print to stderr and exit before the handshake. */
@@ -47,12 +48,35 @@ class FakeStdioServer(
     /** Rewrites the tools/list reply's tools (built with [tool]), e.g. to list a name twice. */
     @Volatile var reshape: (List<JsonObject>) -> List<JsonObject> = { it }
 
+    /**
+     * One page of a tools/list reply: [tools] by name (`echo` read-only, the rest answering like it), and the
+     * [next] cursor, null on the last page. Or, instead, a JSON-RPC [error] (-32602, as for an invalid cursor),
+     * or a [crash] of the process.
+     */
+    data class Page(val tools: List<String> = emptyList(), val next: String? = null, val error: String? = null, val crash: Boolean = false)
+
+    /**
+     * When set, tools/list answers in pages: the page for the request's cursor (null on the first request),
+     * and [n], the tools/list request's number from 1 across processes. Null: one page, as always.
+     */
+    @Volatile var paging: ((cursor: String?, n: Int) -> Page)? = null
+
+    /** The cursor each tools/list request sent, in order (null: none). */
+    val listCursors = CopyOnWriteArrayList<String?>()
+
     /** A tools/call reply's `content` for a tool, in place of the usual answer; null: the usual answer. */
     @Volatile var content: (tool: String) -> kotlinx.serialization.json.JsonArray? = { null }
+
+    /** The error message the unlisted `fail` tool answers with, given the server's environment. */
+    @Volatile var failMessage: (Map<String, String>) -> String = { env -> "Bad credentials: " + env.values.joinToString(" ") }
 
     /** Every line the client wrote, across processes. */
     val received = CopyOnWriteArrayList<String>()
     private val listCount = AtomicInteger()
+
+    init {
+        servers += this
+    }
 
     override suspend fun launch(launch: LocalLaunch): StdioProcess {
         launches += launch
@@ -82,6 +106,15 @@ class FakeStdioServer(
 
         fun start() {
             thread(isDaemon = true) { serve() }
+        }
+
+        /**
+         * Ends the process for good, its stdin, stdout and stderr closed on both sides, so every blocking read on
+         * them (the client's transport and stderr tail, this server's own loop) returns and frees its thread.
+         */
+        fun end() {
+            exit(exit ?: 143)
+            listOf(stdin, stdout, stderr).forEach { runCatching { it.close() } }
         }
 
         @Synchronized
@@ -125,15 +158,32 @@ class FakeStdioServer(
                             putJsonObject("serverInfo") { put("name", "fake"); put("version", "1.0") }
                         })
                         "tools/list" -> {
-                            if (listCount.incrementAndGet() <= crashOnList) {
+                            val n = listCount.incrementAndGet()
+                            if (n <= crashOnList) {
                                 stderr(crashMessage)
                                 exit(3)
                                 return
                             }
-                            val tools = listOf(tool("echo", readOnly = true), tool("env", readOnly = false), tool("crash", readOnly = false)) +
-                                extraTools.map { tool(it, readOnly = false) }
+                            val cursor = (msg["params"] as? JsonObject)?.get("cursor")?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                            listCursors += cursor
+                            val page = paging?.invoke(cursor, n)
+                            if (page?.crash == true) {
+                                stderr(crashMessage)
+                                exit(3)
+                                return
+                            }
+                            if (page?.error != null) {
+                                send(buildJsonObject {
+                                    put("jsonrpc", "2.0"); put("id", id)
+                                    putJsonObject("error") { put("code", -32602); put("message", page.error) }
+                                })
+                                continue
+                            }
+                            val tools = page?.tools?.map { tool(it, readOnly = it == "echo") }
+                                ?: (listOf(tool("echo", readOnly = true), tool("env", readOnly = false), tool("crash", readOnly = false)) + extraTools.map { tool(it, readOnly = false) })
                             send(result(id) {
                                 putJsonArray("tools") { reshape(tools).forEach { add(it) } }
+                                page?.next?.let { put("nextCursor", it) }
                             })
                         }
                         "tools/call" -> {
@@ -154,7 +204,7 @@ class FakeStdioServer(
                                 // Not listed: an error reply that quotes the server's own key.
                                 "fail" -> send(buildJsonObject {
                                     put("jsonrpc", "2.0"); put("id", id)
-                                    putJsonObject("error") { put("code", -32000); put("message", "Bad credentials: " + env.values.joinToString(" ")) }
+                                    putJsonObject("error") { put("code", -32000); put("message", failMessage(env)) }
                                 })
                                 else -> send(text(id, args["text"]?.jsonPrimitive?.content.orEmpty()))
                             }
@@ -169,6 +219,20 @@ class FakeStdioServer(
             } catch (e: Exception) {
                 exit(exit ?: 0)
             }
+        }
+    }
+
+    companion object {
+        private val servers = CopyOnWriteArrayList<FakeStdioServer>()
+
+        /**
+         * Ends every process of every fake server made so far. Call it in each test class's @After: a process left
+         * running holds two blocking reads on Dispatchers.IO (the transport and the stderr tail), and 32 of them
+         * take the whole pool, so the next server in the same test JVM never gets a thread.
+         */
+        fun stopAll() {
+            servers.forEach { server -> server.processes.forEach { it.end() } }
+            servers.clear()
         }
     }
 

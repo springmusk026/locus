@@ -42,10 +42,12 @@ class TaskRetirementScreenshots : ScreenshotTest() {
             g.settingsRepository.saveProvider(openAi, apiKey = null)
             g.tasks.create("Morning weather", "Every morning, check the weather in Kathmandu and tell me if I need an umbrella.", 1_440)
         }
-        val vm = TasksViewModel(
-            g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io,
-            retirements = RetirementNotices(null) { Instant.parse(at).toEpochMilli() },
-            projects = g.projects,
+        val vm = main.own(
+            TasksViewModel(
+                g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io,
+                retirements = RetirementNotices(null) { Instant.parse(at).toEpochMilli() },
+                projects = g.projects,
+            ),
         )
         val ready = runBlocking { withTimeout(10_000) { vm.uiState.first { it is TasksUiState.Ready && it.tasks.single().retirement != null } } }
         return vm to (ready as TasksUiState.Ready).tasks.single()

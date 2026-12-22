@@ -18,6 +18,9 @@ import org.connectbot.sshlib.SftpResult
  * expected file is moved to a free `.locus-old-<n>-` name rather than deleted. Without one (`sftp_upload`), as before.
  *
  * The renames run together, never split by a cancel (Stop), within [timeoutMs] so a dead connection can't hang it.
+ *
+ * [recover] finishes what an upload cut off between the renames left: the backup goes back only when it is the file
+ * that upload replaced (#830). A backup left from an older failure must never take the place of a newer file.
  */
 internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs, private val timeoutMs: Long) {
     suspend fun replace(tmp: String, path: String, backup: String, expected: Expected?) {
@@ -70,14 +73,26 @@ internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs,
         }
     }
 
-    private suspend fun moveAside(backup: String) {
-        val dir = backup.substringBeforeLast('/')
-        val name = backup.substringAfterLast('/').removePrefix(SftpFs.OLD_PREFIX)
-        var n = 1
-        while (fs.stat("$dir/${SftpFs.OLD_PREFIX}$n-$name") != null) {
-            if (++n > MAX_ASIDE) throw ToolException("SFTP: too many old copies of $name in $dir; move some away.")
+    private suspend fun moveAside(backup: String) = fs.moveAside(backup)
+
+    /**
+     * With nothing at [path] and a backup next to it, the backup goes back only when the upload had [replaced] a file
+     * with its stamps and the backup has the content the state knew ([knownHash]), or when the backup is newer than that
+     * file: an edit made there just before the rename, which the sync then sees as changed on both sides. Otherwise it is moved to a free
+     * `.locus-old-<n>-` name, never deleted: it may be the only copy of something. The part file goes either way.
+     */
+    suspend fun recover(path: String, replaced: Expected, knownHash: String?) {
+        val dir = path.substringBeforeLast('/')
+        val name = path.substringAfterLast('/')
+        val backup = "$dir/${SftpFs.OLD_PREFIX}$name"
+        val old = if (fs.stat(path) == null) fs.stat(backup) else null
+        if (old != null) {
+            val same = replaced is Expected.Stat && replaced.matches(old) && knownHash != null && fs.hashOf(backup) == knownHash
+            // Changed on the machine right before it was moved: newer than what was to be replaced, so no old leftover.
+            val ours = same || (replaced is Expected.Stat && !old.folder && replaced.mtime in 1 until old.mtime)
+            if (ours) with(fs) { sftp.rename(backup, path).orThrow(backup) } else moveAside(backup)
         }
-        with(fs) { sftp.rename(backup, "$dir/${SftpFs.OLD_PREFIX}$n-$name").orThrow(backup) }
+        sftp.remove("$dir/${SftpFs.PART_PREFIX}$name")
     }
 
     private suspend fun putBack(backup: String, path: String, why: String) {
@@ -94,6 +109,19 @@ internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs,
 
     private companion object {
         const val MS_PER_S = 1000
-        const val MAX_ASIDE = 1000
     }
+}
+
+/** At most this many old copies of one name are kept aside ([moveAside]). */
+private const val MAX_ASIDE = 1000
+
+/** Moves [backup] (a `.locus-` name, a file or a folder) to the first free `.locus-old-<n>-` name next to it, never deleting it. */
+internal suspend fun RemoteFs.moveAside(backup: String) {
+    val dir = backup.substringBeforeLast('/')
+    val name = backup.substringAfterLast('/').removePrefix(SftpFs.OLD_PREFIX)
+    var n = 1
+    while (stat("$dir/${SftpFs.OLD_PREFIX}$n-$name") != null) {
+        if (++n > MAX_ASIDE) throw ToolException("SFTP: too many old copies of $name in $dir; move some away.")
+    }
+    rename(backup, "$dir/${SftpFs.OLD_PREFIX}$n-$name")
 }

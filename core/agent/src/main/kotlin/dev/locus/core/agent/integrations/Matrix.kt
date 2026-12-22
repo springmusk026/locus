@@ -96,7 +96,8 @@ object Matrix {
     }
 
     /** Takes the token out of text that might be shown or logged. */
-    fun scrub(text: String, token: String): String = if (token.length >= 6) text.replace(token, "<token>") else text
+    fun scrub(text: String, token: String): String =
+        if (token.length >= 6) dev.locus.core.model.SplitSecrets.values(text, listOf(token), "<token>", 6).replace(token, "<token>") else text
 
     // ---- Sending --------------------------------------------------------------------------------
 

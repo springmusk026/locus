@@ -28,6 +28,7 @@ class LocalMcpToolsTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private fun args(vararg pairs: Pair<String, Any>) = JsonObject(
@@ -92,6 +93,7 @@ class LocalMcpToolsTest {
     @Test
     fun `a server's error that quotes its own key never hands it to the model`() = runBlocking<Unit> {
         g.stdioLauncher = fake
+        fake.extraTools = listOf("fail")
         add()
         val e = assertFailsWith<ToolException> {
             g.tools.registry["mcp_call"]!!.execute(args("connector" to "files", "tool" to "fail"))
@@ -103,6 +105,7 @@ class LocalMcpToolsTest {
     @Test
     fun `a server's error reaches the model marked as the server's words (#543)`() = runBlocking<Unit> {
         g.stdioLauncher = fake
+        fake.extraTools = listOf("fail")
         add()
         val e = assertFailsWith<ToolException> {
             g.tools.registry["mcp_call"]!!.execute(args("connector" to "files", "tool" to "fail"))

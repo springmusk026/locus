@@ -107,9 +107,9 @@ object BackupArchive {
         }
         add(DATABASE, listOf(Item(DATABASE_ENTRY, sources.databaseSnapshot, sources.databaseSnapshot.length())))
         sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
-        // Without the vault, keys in connector addresses stay out too (ConnectorAddresses).
+        // Without the vault, keys in connector files stay out too, and so does a connector file that can't be cleaned (ConnectorAddresses).
         // Without the temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
-        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.map(ConnectorAddresses::withoutKeys) else items })
+        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
         sources.workspace?.let { add(WORKSPACE, tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()

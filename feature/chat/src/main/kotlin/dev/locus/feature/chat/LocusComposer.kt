@@ -202,6 +202,8 @@ internal fun LocusComposer(
     mentions: ComposerMentions? = null,
     /** Built-in `/` commands (`/diff`, `/review`, …) this chat offers; null where there are none (home). */
     commands: ComposerCommands? = null,
+    /** Passages quoted from replies, above the box (docs/design/quote-reply.md); null where nothing is quoted (home). */
+    quotes: ComposerQuotes? = null,
 ) {
     val attach = rememberComposerAttach(actions.onAttach)
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), attach)
@@ -218,7 +220,7 @@ internal fun LocusComposer(
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras = attachments.isNotEmpty() || picked != null), canListen, imeSend)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()), canListen, imeSend)
     val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
     val agentPicking = rememberAgentPicking(text, enabled, settings, actions, prompts, onTextChange, onSheet)
@@ -233,8 +235,8 @@ internal fun LocusComposer(
         onPickPhotos = { photos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         onTakePhoto = { takePhoto(context, shot, camera) },
         onPrompts = prompts?.let { p -> { p.open(text) } },
-        // Something to move: text, or files without text.
-        hasDraft = text.isNotBlank() || attachments.isNotEmpty(),
+        // Something to move: text, or files or quotes without text.
+        hasDraft = text.isNotBlank() || attachments.isNotEmpty() || !quotes?.quotes.isNullOrEmpty(),
     )
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -261,6 +263,7 @@ internal fun LocusComposer(
             dev.locus.core.designsystem.GroupDivider(inset = Spacing.lg)
         }
         ComposerPending(attachments, picked, actions, importing = attach.importing)
+        ComposerQuoteCards(quotes, focus)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)
         ComposerMentionList(mention, mentions, text, box, onTextChange)

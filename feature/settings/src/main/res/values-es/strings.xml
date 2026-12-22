@@ -772,7 +772,7 @@
     <string name="settings_backup_workspace_estimating">Los archivos del agente y los adjuntos de los chats · Calculando el tamaño…</string>
     <string name="settings_backup_workspace_subtitle">Los archivos del agente y los adjuntos de los chats</string>
     <string name="settings_backup_vault_title">Incluir claves y contraseñas</string>
-    <string name="settings_backup_vault_subtitle">Claves de API, inicios de sesión, inicios de sesión guardados, SSH y secretos de conectores. Desactivado: los introduces de nuevo tras restaurar.</string>
+    <string name="settings_backup_vault_subtitle">Claves de API, inicios de sesión, inicios de sesión guardados, SSH y secretos de conectores. Desactivado: los introduces de nuevo tras restaurar. Los chats y la Actividad se copian tal como están, así que una clave escrita ahí queda en el archivo.</string>
     <string name="settings_backup_keys_warning_title">Las claves van en el archivo</string>
     <string name="settings_backup_keys_warning_text">Se cifran con tu contraseña de la copia, pero cualquiera que tenga el archivo y la contraseña puede usar tus cuentas. Guarda la contraseña en un lugar seguro, o deja esto desactivado.</string>
     <string name="settings_backup_now_title">Hacer copia ahora</string>

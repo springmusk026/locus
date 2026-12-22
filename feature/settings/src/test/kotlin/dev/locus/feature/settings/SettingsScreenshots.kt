@@ -691,7 +691,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     fun about() {
-        val vm = UpdatesViewModel(graph.updates(), graph.storeUpdates())
+        val vm = main.own(UpdatesViewModel(graph.updates(), graph.storeUpdates()))
         runBlocking { withTimeout(10_000) { vm.uiState.first { it.info != null } } }
         snap("settings-about", heightDp = 1600) { AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState()) }
     }
@@ -699,7 +699,7 @@ class SettingsScreenshots : ScreenshotTest() {
     /** A build with `-Plocus.privacyUrl`: Privacy policy under the privacy map. */
     @Test
     fun aboutPrivacyPolicy() {
-        val vm = UpdatesViewModel(graph.updates(), graph.storeUpdates())
+        val vm = main.own(UpdatesViewModel(graph.updates(), graph.storeUpdates()))
         runBlocking { withTimeout(10_000) { vm.uiState.first { it.info != null } } }
         snap("settings-about-privacy-policy", heightDp = 1700) {
             AboutSettings(onBack = {}, onRunSetup = {}, updatesViewModel = vm, lock = AppLockSectionState(), privacyUrl = "https://example.org/locus/privacy")

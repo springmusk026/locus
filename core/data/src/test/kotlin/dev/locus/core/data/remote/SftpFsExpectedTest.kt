@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import dev.locus.core.agent.ToolException
+import org.connectbot.sshlib.SftpAttributes
 import org.connectbot.sshlib.SftpClient
 import org.connectbot.sshlib.SftpResult
 import org.junit.Test
@@ -12,7 +14,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/** [SftpFs.recover] and [SftpFs.upload] with an [Expected] (#808), on an SFTP v3 server in memory ([MemorySftp]). */
+/**
+ * [SftpFs.recover] and [SftpFs.upload] with an [Expected] (#808, #830), and the folder operations a sync needs (#831),
+ * on an SFTP v3 server in memory ([MemorySftp]).
+ */
 class SftpFsExpectedTest {
     private val path = "/srv/app/main.py"
     private val part = "/srv/app/.locus-part-main.py"
@@ -28,7 +33,7 @@ class SftpFsExpectedTest {
     fun `recover puts back a file a replace moved aside, and removes the part`() = runBlocking {
         sftp.put(old, "old")
         sftp.put(part, "half")
-        SftpFs(sftp).recover(path)
+        SftpFs(sftp).recover(path, sftp.files.getValue(old).let { Expected.Stat(it.bytes.size.toLong(), it.mtime.toLong()) }, hash("old"))
         assertEquals(mapOf(path to "old"), sftp.files.mapValues { String(it.value.bytes) })
     }
 
@@ -37,7 +42,7 @@ class SftpFsExpectedTest {
         sftp.put(path, "new")
         sftp.put(old, "old")
         sftp.put(part, "half")
-        SftpFs(sftp).recover(path)
+        SftpFs(sftp).recover(path, sftp.files.getValue(old).let { Expected.Stat(it.bytes.size.toLong(), it.mtime.toLong()) }, hash("old"))
         assertEquals(mapOf(path to "new", old to "old"), sftp.files.mapValues { String(it.value.bytes) })
     }
 
@@ -108,5 +113,77 @@ class SftpFsExpectedTest {
         val stat = upload(Expected.Nothing, racing)
         assertEquals(3, stat.size)
         assertNotEquals(runBlocking { SftpFs(sftp).stat(path) }, stat)
+    }
+
+    private fun files() = sftp.files.mapValues { String(it.value.bytes) }
+
+    private fun hash(text: String) = RemoteSync.sha256(text.byteInputStream())
+
+    @Test
+    fun `recover puts back only the file the upload replaced`() = runBlocking {
+        sftp.put(old, "old")
+        sftp.put(part, "half")
+        val stamps = SftpFs(sftp).stat(old)!!
+        SftpFs(sftp).recover(path, Expected.Stat(stamps.size, stamps.mtime), hash("old"))
+        assertEquals(mapOf(path to "old"), files())
+    }
+
+    @Test
+    fun `recover puts back a file edited on the machine right before it was moved aside`() = runBlocking {
+        sftp.put(old, "edited there")
+        val stamps = SftpFs(sftp).stat(old)!!
+        SftpFs(sftp).recover(path, Expected.Stat(stamps.size, stamps.mtime - 1), hash("what was agreed"))
+        assertEquals(mapOf(path to "edited there"), files())
+    }
+
+    @Test
+    fun `recover moves aside a backup that isn't what the upload replaced, and never restores one when nothing was expected`() = runBlocking {
+        sftp.put(old, "older, from another failure")
+        val stamps = SftpFs(sftp).stat(old)!!
+        // Other stamps, other content, or nothing expected at all: kept under a free name, never put at the path.
+        SftpFs(sftp).recover(path, Expected.Stat(stamps.size, stamps.mtime + 1), hash("older, from another failure"))
+        sftp.put(old, "older, from another failure")
+        SftpFs(sftp).recover(path, Expected.Stat(stamps.size, sftp.files.getValue(old).mtime.toLong()), hash("something else"))
+        sftp.put(old, "older, from another failure")
+        SftpFs(sftp).recover(path, Expected.Nothing, hash("older, from another failure"))
+        val aside = (1..3).map { "/srv/app/.locus-old-$it-main.py" }
+        assertEquals(aside.associateWith { "older, from another failure" }, files())
+    }
+
+    @Test
+    fun `a folder is made where nothing is, refused under a file, and found through a link`() = runBlocking {
+        val fs = SftpFs(sftp)
+        fs.mkdirs("/srv/app/src/main")
+        assertTrue("/srv/app/src/main" in sftp.dirs)
+        sftp.put("/srv/app/conf", "a file")
+        assertEquals("/srv/app/conf", assertFailsWith<FileInTheWayException> { fs.mkdirs("/srv/app/conf") }.path)
+        assertEquals("/srv/app/conf", assertFailsWith<FileInTheWayException> { fs.mkdirs("/srv/app/conf/deeper/still") }.path)
+        assertTrue(sftp.dirs.none { it.startsWith("/srv/app/conf") })
+        val linked = object : SftpClient by sftp {
+            override suspend fun lstat(path: String) =
+                if (path == "/srv/link") SftpResult.Success(SftpAttributes(0, null, null, 0xA1FF, null, 0)) else sftp.lstat(path)
+
+            override suspend fun stat(path: String) =
+                if (path == "/srv/link") SftpResult.Success(SftpAttributes(0, null, null, 0x41ED, null, 0)) else sftp.stat(path)
+        }
+        SftpFs(linked).mkdirs("/srv/link")
+    }
+
+    @Test
+    fun `a folder is removed only when empty, and a rename moves a folder but never onto a name that exists`() = runBlocking {
+        val fs = SftpFs(sftp)
+        sftp.put("/srv/app/lib/x.kt", "X")
+        assertEquals(false, fs.removeFolder("/srv/app/lib"))
+        sftp.files.remove("/srv/app/lib/x.kt")
+        assertEquals(true, fs.removeFolder("/srv/app/lib"))
+        assertTrue("/srv/app/lib" !in sftp.dirs)
+        sftp.put("/srv/app/Src/a.kt", "A")
+        fs.rename("/srv/app/Src", "/srv/app/src")
+        assertEquals(mapOf("/srv/app/src/a.kt" to "A"), files())
+        sftp.ignoreCase = true
+        assertFailsWith<ToolException> { fs.rename("/srv/app/src", "/srv/app/SRC") }
+        assertFailsWith<ToolException> { fs.rename("/srv/app/src/a.kt", "/srv/app/src/A.kt") }
+        assertEquals(mapOf("/srv/app/src/a.kt" to "A"), files())
+        assertEquals("A", sftp.text("/srv/app/SRC/A.KT"), "found whatever the case")
     }
 }

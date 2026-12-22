@@ -310,6 +310,7 @@
     <string name="library_localmcp_command_draft">批准后，当对话使用此服务器时，Locus 可以在其 Linux 系统内运行此命令：</string>
     <string name="library_localmcp_command_active">命令，在 Linux 内的 /workspace 中运行：</string>
     <string name="library_localmcp_key_missing">尚未添加密钥</string>
+    <string name="library_localmcp_backup_missing">此命令的部分内容不在备份中，显示为 REMOVED。请用相同的名称和完整的命令重新添加此服务器。</string>
     <string name="library_localmcp_key_saved">密钥已保存在这部手机上</string>
     <string name="library_localmcp_stop">停止</string>
     <string name="library_localmcp_start">启动</string>
@@ -363,10 +364,10 @@
     <string name="library_rules_sheet_subtitle">适用于 %1$s。Locus 对你家中的每项更改都会先询问；这些操作同样不能被记住，也不能远程回复。</string>
     <string name="library_toolchanges_badge_changed">工具已更改</string>
     <string name="library_toolchanges_badge_duplicate">工具重复列出</string>
-    <string name="library_toolchanges_summary_both">自你批准此服务器以来，%1$s，%2$s。在你审核并批准之前，对话不会获得这些工具。</string>
+    <string name="library_toolchanges_summary_both">自你批准此服务器以来，%1$s；另有 %2$s。在你审核并批准之前，对话不会获得这些工具。</string>
     <string name="library_toolchanges_review">查看更改</string>
     <string name="library_toolchanges_sheet_title">审核工具更改</string>
-    <string name="library_toolchanges_sheet_body">“%1$s”对这些工具的描述与你批准或添加它们时不同。描述是 AI 会读取的内容，因此更改可能会影响 AI 的行为。只批准你预期的更改；它们适用于新对话。</string>
+    <string name="library_toolchanges_sheet_body">“%1$s”提供了这些工具，但你尚未批准它们当前的版本：它们对 Locus 来说是新的，或者描述与你批准时不同。描述是 AI 会读取的内容，因此可能会影响 AI 的行为。只批准你预期的内容；批准适用于新对话。</string>
     <string name="library_toolchanges_until_approved">在你批准之前，对话无法调用这些工具。在“连接器”中移除该服务器可将其完全停用。</string>
     <string name="library_toolchanges_chip_new">新增</string>
     <string name="library_toolchanges_chip_hints_changed">提示已更改</string>
@@ -388,13 +389,13 @@
         <item quantity="other">此服务器有 %1$d 个工具名称被列出了不止一次，因此所有副本都被暂扣。在服务器每个只列出一次之前，对话无法使用它们。</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
-        <item quantity="other">自你批准此服务器以来，新增了 %1$d 个工具。在你审核并批准之前，对话不会获得这些工具。</item>
+        <item quantity="other">有 %1$d 个工具尚未经你批准。在你审核并批准之前，对话不会获得这些工具。</item>
     </plurals>
     <plurals name="library_toolchanges_count_changed">
         <item quantity="other">%1$d 个工具已更改</item>
     </plurals>
     <plurals name="library_toolchanges_count_new">
-        <item quantity="other">新增 %1$d 个工具</item>
+        <item quantity="other">%1$d 个工具尚未批准</item>
     </plurals>
     <plurals name="library_toolchanges_approve">
         <item quantity="other">全部批准</item>
@@ -405,6 +406,15 @@
     <plurals name="library_toolchanges_more_lines">
         <item quantity="other">…另外 %1$d 行</item>
     </plurals>
+    <string name="library_toollist_title">工具列表不完整</string>
+    <plurals name="library_toollist_cap">
+        <item quantity="other">此服务器提供的工具多于 Locus 读取的数量。Locus 只读取列表中的前 %1$d 个工具，对话无法使用其余工具。</item>
+    </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="other">此服务器的工具列表超出了 Locus 的读取范围：最多 %2$d 页或 %3$s 个工具。Locus 在 %2$d 页中读取了 %1$d 个工具，对话无法使用其余工具。</item>
+    </plurals>
+    <string name="library_toollist_repeated">此服务器两次发送了工具列表中的同一部分，因此 Locus 在那里停止了读取。可能缺少它的部分工具。</string>
+    <string name="library_toollist_failed">此服务器的工具列表有一部分未能加载，因此可能缺少部分工具。错误信息：%1$s</string>
 
     <!-- Library: messages the view model makes, connector key notes and where a memory came from -->
     <string name="library_load_failed_body">读取 Locus 的文件时出错。</string>

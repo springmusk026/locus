@@ -213,6 +213,13 @@ object HiddenText {
             cp == 0x3164 || cp in 0xFE00..0xFE0F || cp == 0xFEFF || cp == 0xFFA0 || cp in 0xFFF0..0xFFF8 ||
             cp in 0x1BCA0..0x1BCA3 || cp in 0x1D173..0x1D17A || cp in 0xE0000..0xE0FFF
 
+    /**
+     * Whether [cp] is a character a person can't see, wherever it is: every one [clean] may remove (joiners and
+     * selectors included, even where [clean] keeps them) and every Default_Ignorable_Code_Point. What
+     * [SplitSecrets] takes out of its copy of a text to find a secret split by them.
+     */
+    fun isInvisible(cp: Int): Boolean = isDefaultIgnorable(cp) || isHidden(cp)
+
     private fun codePointBefore(text: CharSequence, end: Int): Int =
         if (end <= 0) -1 else Character.codePointBefore(text, end)
 
