@@ -202,6 +202,9 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
             }
         }
     }
+    // The open editor's task, so its sheet shows that task's retirement warning; kept across a rotation with the sheet.
+    val editingId = (sheet as? SheetTarget.Edit)?.taskId
+    LaunchedEffect(editingId) { viewModel.editing(editingId) }
     val edit: (ScheduledTask) -> Unit = { task -> scope.launch { sheet = SheetTarget.Edit(task.id, task.title, viewModel.draftOf(task)) } }
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val zone = remember { java.time.ZoneId.systemDefault() }
@@ -479,6 +482,7 @@ private fun TaskRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                item.retirement?.let { TaskRetirementLabel(it) }
             },
             trailing = {
                 InlineSwitch(
@@ -494,6 +498,7 @@ private fun TaskRow(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Text(WorkflowRender.visible(task.prompt), style = LocusType.rowSupporting)
+                item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(task.id) }) }
                 if (trigger != null) {
                     SupportingText(triggerDetails(trigger))
                     if (task.enabled) SourceProblem(task, calendar.denied, calendar.request)
@@ -587,6 +592,7 @@ internal fun TaskSheet(
     val draft = current()
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     val setup by viewModel.setup.collectAsStateWithLifecycle()
+    val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
     // A template with a start time (the digests); a task from a chat may have a time too, but it's the user's own.
@@ -602,6 +608,8 @@ internal fun TaskSheet(
         onAction = { onSave(draft) },
     ) {
         fromChat?.let { FromChatNote(it) }
+        // The model its runs inherit is retiring: say so, and offer the replacement.
+        editedTask?.takeIf { editing != null }?.let { item -> item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(item.task.id) }) } }
         OutlinedTextField(draft.title, { update(current().copy(title = it)) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, maxLines = PROMPT_MAX_LINES, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)

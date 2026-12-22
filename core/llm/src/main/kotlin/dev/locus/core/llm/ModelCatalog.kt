@@ -65,7 +65,11 @@ data class CatalogProvider(val api: String? = null, val models: Map<String, Cata
  * `modalities.input` (e.g. `["text","image","pdf"]`), `limit.context`, and `cost` in US dollars per
  * million tokens (`input`, `output`, optional `cache_read`, `cache_write`, `tiers` and `context_over_200k`).
  */
-class ModelCatalogIndex(val providers: Map<String, CatalogProvider>) {
+class ModelCatalogIndex(
+    val providers: Map<String, CatalogProvider>,
+    /** The time [lookup] prices at: Gemini 4's cache-write price applies from a date on ([GeminiCacheWrites.priced]). */
+    private val now: () -> Long = System::currentTimeMillis,
+) {
     private val byProviderLower: Map<String, Map<String, CatalogModel>> by lazy {
         providers.mapValues { (_, p) -> p.models.mapKeys { it.key.lowercase() } }
     }
@@ -84,14 +88,18 @@ class ModelCatalogIndex(val providers: Map<String, CatalogProvider>) {
      * aggregators usually serve models under their makers' ids), else the id without a `vendor/`
      * prefix. Null when the catalogue doesn't know it, and always null for a local server, which serves
      * whatever the user loaded (LM Studio's `openai/gpt-oss-20b` at 8K is not the catalogue's 131K).
+     *
+     * The price is the one a request made [now] pays: a Gemini 4 model on the Gemini API gets the cache-write price
+     * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]). A request recorded before then wrote
+     * nothing by Locus's count, so it costs what it did.
      */
     fun lookup(baseUrl: String, format: ApiFormat, modelId: String): CatalogModel? {
         if (format == ApiFormat.ON_DEVICE) return null
         val id = modelId.trim().removePrefix("models/").lowercase()
         if (id.isEmpty()) return null
-        providersFor(baseUrl, format).forEach { pid -> byProviderLower[pid]?.get(id)?.let { return it } }
-        if (hostOf(baseUrl)?.let(::isLocal) == true) return null
-        return global[id] ?: id.substringAfterLast('/').takeIf { it != id }?.let { global[it] }
+        val listed = providersFor(baseUrl, format).firstNotNullOfOrNull { pid -> byProviderLower[pid]?.get(id) }
+            ?: if (hostOf(baseUrl)?.let(::isLocal) == true) null else global[id] ?: id.substringAfterLast('/').takeIf { it != id }?.let { global[it] }
+        return listed?.let { GeminiCacheWrites.priced(it, baseUrl, id, now()) }
     }
 
     /**
@@ -281,7 +289,7 @@ class ModelCatalog(
      * the same providers, so it keeps the same index.
      */
     private fun indexOf(cache: CatalogCache): ModelCatalogIndex =
-        index?.takeIf { it.providers === cache.providers } ?: ModelCatalogIndex(cache.providers).also { index = it }
+        index?.takeIf { it.providers === cache.providers } ?: ModelCatalogIndex(cache.providers, now).also { index = it }
 
     private suspend fun refresh(cache: CatalogCache?, t: Long): CatalogCache? {
         val fetched = try {

@@ -35,6 +35,18 @@ data class AgentRow(val spec: ExternalAgentSpec, val status: AgentPhoneStatus, v
 /** A machine a project is linked to (docs/design/remote-execution.md), where its agents can run over SSH. */
 data class AgentMachine(val hostId: String, val alias: String, val folder: String)
 
+/**
+ * The chat [create] made, or null. Null with [onRefused] called when [ExternalAgents] refused it
+ * ([dev.locus.core.data.acp.AgentRefusedException]: an agent removed meanwhile, or a machine the project is no longer
+ * linked to); thrown in a view model's scope that refusal would crash the app. Anything else is thrown as before.
+ */
+internal suspend fun createdOrNull(onRefused: () -> Unit, create: suspend () -> String?): String? = try {
+    create()
+} catch (ignored: dev.locus.core.data.acp.AgentRefusedException) {
+    onRefused()
+    null
+}
+
 /** A recent external-agent chat. [machine] null: on the phone. */
 data class AgentChatRow(
     val id: String,
@@ -151,13 +163,28 @@ class AgentsViewModel @Inject constructor(
         viewModelScope.launch { if (!settings.current().externalAgentsExplained) settings.setExternalAgentsExplained() }
     }
 
-    /** Creates a chat with [agentId] in [projectId]'s folder (null: the whole workspace), on [hostId] or the phone; then [open]. */
+    /** A start or an earlier session that [ExternalAgents] refused, for a message once; [refusedShown] clears it. */
+    private val _refused = MutableStateFlow(false)
+    val refused: StateFlow<Boolean> = _refused
+
+    private fun refuse() {
+        _refused.value = true
+    }
+
+    fun refusedShown() {
+        _refused.value = false
+    }
+
+    /**
+     * Creates a chat with [agentId] in [projectId]'s folder (null: the whole workspace), on [hostId] or the phone; then [open].
+     * An agent removed meanwhile, or a machine the project is no longer linked to, opens nothing and [refused] says so.
+     */
     fun start(agentId: String, projectId: String?, hostId: String?, open: (String) -> Unit) {
         if (_starting.value) return
         _starting.value = true
         viewModelScope.launch {
             try {
-                open(external.create(agentId, projectId, hostId))
+                createdOrNull(::refuse) { external.create(agentId, projectId, hostId) }?.let(open)
             } finally {
                 _starting.value = false
             }
@@ -224,11 +251,14 @@ class AgentsViewModel @Inject constructor(
         }
     }
 
-    /** A chat that goes on with [info] (an existing one with that session when there is one); then [open]. */
+    /**
+     * A chat that goes on with [info] (an existing one with that session when there is one); then [open]. An agent removed
+     * meanwhile opens nothing and [refused] says so.
+     */
     fun openSession(info: AcpSessionInfo, open: (String) -> Unit) {
         val asked = _sessions.value ?: return
         _sessions.value = null
-        viewModelScope.launch { open(external.openSession(asked.agentId, asked.projectId, null, info.sessionId, info.title)) }
+        viewModelScope.launch { createdOrNull(::refuse) { external.openSession(asked.agentId, asked.projectId, null, info.sessionId, info.title) }?.let(open) }
     }
 
     fun delete(chatId: String) {

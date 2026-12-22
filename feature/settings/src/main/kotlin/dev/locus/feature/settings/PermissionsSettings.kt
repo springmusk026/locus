@@ -66,10 +66,16 @@ internal fun PermissionsSettings(
     onRevoke: (String) -> Unit = {},
     /** Undo for a revoke: the rule comes back as it was. */
     onRestore: (RememberedApproval) -> Unit = {},
+    /** The reviewer's model's retirement warning's Switch: it is the helper model, so that is what changes. */
+    onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     SettingsPageScaffold(stringResource(R.string.settings_permissions_title), onBack) {
         item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), SectionPadding) }
         item { ReviewerCard(state, onSetReviewerMode, onSetReviewerOutward) }
+        // The reviewer runs on the helper model chosen by hand: the same warning as on its page.
+        state.retirements.helper?.takeIf { state.reviewerMode != ReviewerMode.OFF }?.let { notice ->
+            item { HelperModelRetirement(notice, state.reviewerMode, onSwitch = onSwitchRetiring) }
+        }
         item {
             SectionNote(
                 stringResource(R.string.settings_permissions_reviewer_note),

@@ -238,6 +238,8 @@ fun ChatRoute(
     val planRunConfirm by viewModel.planRunConfirm.collectAsStateWithLifecycle()
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
     val syncConflict by viewModel.syncConflict.collectAsStateWithLifecycle()
+    val retirementNotice by viewModel.retirementNotice.collectAsStateWithLifecycle()
+    val retirement = retirementDock(retirementNotice, viewModel)
     // Android 17 blocks LAN providers (Ollama, LM Studio…) until the user allows local network access.
     val localNetwork = rememberLocalNetworkGate()
     val send = remember(viewModel, localNetwork) {
@@ -394,6 +396,7 @@ fun ChatRoute(
         compareConfirm = compareConfirm,
         planRunConfirm = planRunConfirm,
         heatServices = heatServices,
+        retirement = retirement,
         heatActions = remember(viewModel) { viewModel.heatActions() },
         syncConflict = syncConflict,
         syncConflictActions = remember(viewModel, onOpenWorkspaceTrash) { SyncConflictActions(openTrash = onOpenWorkspaceTrash, dismiss = viewModel::dismissSyncConflict) },
@@ -683,6 +686,8 @@ internal fun ChatScreen(
     /** Files of the chat's linked project that changed on both sides at a sync, until dismissed; null when none did. */
     syncConflict: ChatSyncConflict? = null,
     syncConflictActions: SyncConflictActions = SyncConflictActions(),
+    /** The chat's model is near or past its retirement day (docs/design/model-retirements.md); null when it isn't. */
+    retirement: RetirementDock? = null,
     /** Saving a task as a workflow and running one (docs/design/workflows.md). */
     workflows: WorkflowActions = WorkflowActions(),
     /** The "Noted" rows under replies that saved to memory (docs/design/learning.md). */
@@ -784,7 +789,7 @@ internal fun ChatScreen(
                     onDenyWithReason = onDenyWithReason, onAnswerQuestion = onAnswerQuestion, onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
-                    workflows = workflows, aside = aside, heatServices = heatServices, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
+                    workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
                 )
@@ -1008,6 +1013,7 @@ private data class DockActions(
     val workflows: WorkflowActions,
     val aside: dev.locus.core.data.agent.SideThread?,
     val heatServices: List<String>,
+    val retirement: RetirementDock? = null,
     val prompts: ComposerPrompts?,
     val composerTools: ChatComposerTools = ChatComposerTools(),
     val agents: AgentPickerData? = null,
@@ -1840,6 +1846,8 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         }
     }
     NoReplyBanner(state, canResume, dock.onResume, bannerModifier)
+    // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
+    RetirementBannerUnlessRunBanner(state, dock.retirement, bannerModifier)
 }
 
 /**

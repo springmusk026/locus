@@ -913,4 +913,15 @@
     <string name="designsystem_chart_next">Next bar</string>
     <string name="designsystem_chart_clear">Clear selection</string>
     <string name="designsystem_chart_bar_of">Bar %1$d of %2$d</string>
+    <!-- Model retirements (docs/design/model-retirements.md) -->
+    <string name="common_retirement_label_retiring">Retiring %1$s</string>
+    <string name="common_retirement_label_planned">Retiring by %1$s</string>
+    <string name="common_retirement_label_off">Switched off</string>
+    <string name="common_retirement_label_may_be_off">May be switched off</string>
+    <string name="common_retirement_label_deprecated">Being retired</string>
+    <string name="common_retirement_ahead">%1$s retires %2$s on %3$s. Its replacement is %4$s.</string>
+    <string name="common_retirement_off">%1$s switched off %2$s on %3$s, so requests to it fail. Its replacement is %4$s.</string>
+    <string name="common_retirement_planned_ahead">%1$s plans to retire %2$s by the end of %3$s. Its replacement is %4$s.</string>
+    <string name="common_retirement_planned_past">%1$s planned to retire %2$s by the end of %3$s, so it may no longer answer. Its replacement is %4$s.</string>
+    <string name="common_retirement_switch">Switch to %1$s</string>
 </resources>

@@ -56,7 +56,7 @@ class FallbackHistoryTest {
     @Test
     fun `the beta goes with every later request on any model, the block stays, fallbacks only where listed`() = runTest {
         val history = fellBack()
-        listOf("claude-opus-5-6" to false, "claude-haiku-5-5" to false, "claude-opus-4-8" to false, "claude-opus-5-5" to true).forEach { (id, listed) ->
+        listOf("claude-opus-5-6" to true, "claude-haiku-5-5" to false, "claude-opus-4-8" to false, "claude-opus-5-5" to true).forEach { (id, listed) ->
             val server = ScriptedServer(listOf(200 to anthropicHi))
             model(id, server.client).stream(ChatRequest("sys", history, emptyList())).toList()
             assertTrue("server-side-fallback-2026-07-01" in server.betas(0), "$id: ${server.betas(0)}")

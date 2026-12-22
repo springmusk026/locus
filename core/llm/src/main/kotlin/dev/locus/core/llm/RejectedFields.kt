@@ -37,6 +37,9 @@ object RejectedFields {
 
         /** Gemini `generationConfig.maxOutputTokens`, refused as over the model's own limit. */
         OUTPUT_LIMIT,
+
+        /** Gemini's top-level `cacheControl` (`{"mode": "OFF"}` on one-off Gemini 4 requests, [GeminiCacheWrites]). */
+        CACHE_CONTROL,
     }
 
     /** How long a refusal is remembered. */

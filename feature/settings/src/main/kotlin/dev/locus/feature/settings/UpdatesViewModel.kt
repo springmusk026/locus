@@ -145,6 +145,11 @@ internal fun problemMessage(res: Resources, problem: UpdateProblem, timeOf: (Lon
     UpdateProblem.BadApk -> res.getString(R.string.settings_updates_problem_bad_apk)
     UpdateProblem.InstallNotAllowed -> res.getString(R.string.settings_updates_problem_install_not_allowed)
     UpdateProblem.InstallCancelled -> res.getString(R.string.settings_updates_problem_install_cancelled)
+    UpdateProblem.VerificationBlocked -> res.getString(R.string.settings_updates_problem_verification_blocked)
+    UpdateProblem.VerificationNoNetwork -> res.getString(R.string.settings_updates_problem_verification_no_network)
+    UpdateProblem.VerificationUnknown -> res.getString(R.string.settings_updates_problem_verification_unknown)
+    UpdateProblem.InstallCancelledOrBlocked -> res.getString(R.string.settings_updates_problem_install_cancelled_or_blocked)
+    UpdateProblem.InstallBlocked -> res.getString(R.string.settings_updates_problem_install_blocked)
     UpdateProblem.Storage -> res.getString(R.string.settings_updates_problem_storage)
     // Android's own reason, as it gave it.
     is UpdateProblem.InstallFailed -> problem.message?.takeIf { it.isNotBlank() }
@@ -198,3 +203,6 @@ internal fun downloadProgress(res: Resources, bytes: Long, total: Long): String 
 }
 
 internal const val RELEASES_PAGE = ReleaseSource.RELEASES_URL
+
+/** Google's help page on developer verification, and on allowing apps from unverified developers. */
+internal const val DEVELOPER_VERIFICATION_GUIDE = "https://support.google.com/android/answer/17588095"

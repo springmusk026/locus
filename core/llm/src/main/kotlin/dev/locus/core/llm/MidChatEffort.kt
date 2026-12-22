@@ -28,9 +28,13 @@ import java.util.concurrent.ConcurrentHashMap
 object MidChatEffort {
     const val ANTHROPIC_BETA = "mid-conversation-output-config-2026-07-01"
 
-    /** The per-message effort page's `supportedModels` (2026-11-23). Claude Fable 5, Sonnet 5 and older aren't on it. */
+    /**
+     * The per-message effort page's `supportedModels` (2026-11-23; Opus 5.6 and Sonnet 5.6 added from
+     * https://platform.claude.com/docs/en/build-with-claude/effort-per-message, read 2026-12-22). Matched exactly.
+     * Claude Fable 5, Sonnet 5 and older aren't on it.
+     */
     internal val ANTHROPIC_MODELS = setOf(
-        "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-1", "claude-mythos-5-1",
+        "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-1", "claude-mythos-5-1",
         "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5",
     )
 

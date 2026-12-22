@@ -52,6 +52,13 @@ data class ChatRequest(
      * and the provider's saved cap. The other adapters always send the provider's cap. Null sends none.
      */
     val maxOutputTokens: Int? = null,
+    /**
+     * A one-off request whose prefix no later request reuses (a summary, a side question, the tool
+     * reviewer) but which keeps [cache] on to read the chat's cache. Only the Gemini adapter reads it: on Gemini 4
+     * it turns cache writes off for the request ([GeminiCacheWrites]), as [cache] off does. The other adapters send
+     * exactly what they sent before.
+     */
+    val oneOff: Boolean = false,
 )
 
 /** The names of the client-side discovery tools, which adapters with native search defer too. */
