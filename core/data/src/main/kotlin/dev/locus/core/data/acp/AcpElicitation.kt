@@ -44,6 +44,12 @@ data class AcpElicitation(
     /** A form Locus can fill in: nothing required that it can't show. */
     val answerable: Boolean get() = mode == Mode.URL || unsupported.isEmpty()
 
+    /**
+     * The request itself asks for a password, token or key in its message, title or description, by the same words as a
+     * field ([AcpElicitField.Text.secret]): whatever its fields are called, the answer is one.
+     */
+    val secret: Boolean get() = listOfNotNull(message, title, description).any { AcpElicitField.SECRET.containsMatchIn(it) }
+
     /** The URL's host, for the consent card ("github.com"); null when the URL has none. */
     val host: String? get() = url?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
