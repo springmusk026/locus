@@ -52,6 +52,11 @@ class RestoreRemoteSyncTest {
             step()
             super.delete(file)
         }
+
+        override fun replace(from: File, to: File) {
+            step()
+            super.replace(from, to)
+        }
     }
 
     private inner class World {
@@ -97,6 +102,7 @@ class RestoreRemoteSyncTest {
     fun `a committed restore with the workspace removes the sync state`() {
         val w = World().apply { stage(withWorkspace = true) }
         assertTrue(w.restore().apply())
+        w.restore().databaseOpened()
         assertFalse(w.remoteSync.exists())
         assertFalse(File(w.remoteSync.path + PendingRestore.OLD_SUFFIX).exists())
         assertEquals("from the backup", File(w.workspace, "restored.txt").readText())
@@ -137,6 +143,7 @@ class RestoreRemoteSyncTest {
             assertFailsWith<SimulatedCrash> { w.restore(FaultFs(setOf(k), crash = true)).apply() }
             val applied = w.restore().apply()
             w.restore().apply()
+            w.restore().databaseOpened()
             if (k <= fs.commitStep && !applied) {
                 assertEquals("old state", File(w.remoteSync, "abc.json").readText(), "step $k")
             } else {
