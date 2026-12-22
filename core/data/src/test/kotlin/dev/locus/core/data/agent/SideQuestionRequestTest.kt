@@ -42,6 +42,13 @@ class SideQuestionRequestTest {
     }
 
     @Test
+    fun `it is a one-off that still reads the chat's cache`() {
+        val r = sideQuestionRequest(chat, listOf(user), tools, "why?", id = "q", now = 9)
+        assertTrue(r.oneOff, "Gemini 4 writes nothing for it")
+        assertTrue(r.cache)
+    }
+
+    @Test
     fun `a call still running gets a placeholder result in the copy only`() {
         val history = listOf(user, call)
         val r = sideQuestionRequest(chat, history, tools, "what are you doing?", id = "q", now = 9)

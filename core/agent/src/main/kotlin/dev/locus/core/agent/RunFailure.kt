@@ -50,8 +50,12 @@ data class RunFailure(
     /** Offer "Summarise chat": the context may be the problem, or the request is, and a summary replaces it. */
     val suggestCompact: Boolean get() = cause == LikelyCause.CONTEXT || (cause == LikelyCause.REQUEST && contextLarge)
 
-    /** Offer "Switch model": this model can't take the chat now (a usage limit), or keeps failing on it. */
-    val suggestSwitchModel: Boolean get() = cause == LikelyCause.USAGE_LIMIT || cause == LikelyCause.REQUEST || (repeated && cause != LikelyCause.AUTH)
+    /** Its maker retired the model (docs/design/model-retirements.md): the message names the replacement. */
+    val modelRetired: Boolean get() = text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_SWITCHED_OFF || text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF
+
+    /** Offer "Switch model": this model can't take the chat now (a usage limit, its maker retired it), or keeps failing on it. */
+    val suggestSwitchModel: Boolean get() =
+        cause == LikelyCause.USAGE_LIMIT || cause == LikelyCause.REQUEST || modelRetired || (repeated && cause != LikelyCause.AUTH)
 
     /** One or two sentences for the banner, under the error itself, saying what this probably is and what to try. */
     val advice: String? get() = when {

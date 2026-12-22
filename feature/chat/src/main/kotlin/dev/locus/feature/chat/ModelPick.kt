@@ -78,6 +78,8 @@ internal data class PickerRow(
     val outside: Boolean = false,
     /** One of "your models" that the provider's loaded list doesn't have (it may have been retired). */
     val unlisted: Boolean = false,
+    /** Being retired or switched off on this provider (docs/design/model-retirements.md); null for neither. */
+    val retirement: dev.locus.core.designsystem.RetirementLabel? = null,
 ) {
     val id: String get() = ref.model
     val key: String get() = "${ref.providerId}\u0000${ref.model}"
@@ -140,10 +142,12 @@ internal fun buildModelPicker(
     keep: ModelRef? = null,
     /** The model pinned on top of the sheet (the chat's own): not repeated under Recent. */
     pinned: ModelRef? = null,
+    /** When retirements are read at ([ModelPickerData.retirementsAt]); null labels none. */
+    now: java.time.Instant? = null,
 ): List<PickerSection> {
     val byId = providers.associateBy { it.id }
     val favoriteSet = favorites.toSet()
-    val maker = PickerRows(lists, currentProviderId, controls, favoriteSet, catalog, needs)
+    val maker = PickerRows(lists, currentProviderId, controls, favoriteSet, catalog, needs, now)
     fun row(p: ChatProvider, id: String, isDefault: Boolean, inUseOnly: Boolean = false, unlisted: Boolean = false) =
         maker.row(p, id, isDefault, inUseOnly, unlisted)
 
@@ -237,6 +241,7 @@ private class PickerRows(
     private val favorites: Set<ModelRef>,
     private val catalog: (ChatProvider, String) -> CatalogModel?,
     private val needs: ModelRequirements?,
+    private val now: java.time.Instant? = null,
 ) {
     private val remote: Map<String, Map<String, RemoteModel>> = lists.mapValues { (_, l) -> (l as? ModelList.Loaded)?.models?.associateBy { it.id }.orEmpty() }
 
@@ -258,6 +263,9 @@ private class PickerRows(
             fit = needs?.let(caps::fit) ?: Fit.OK,
             detail = listed?.detail,
             unlisted = unlisted,
+            retirement = now?.let { at ->
+                dev.locus.core.designsystem.RetirementLabel.of(dev.locus.core.model.ModelRetirements.status(p.format, p.baseUrl, id, at), known?.deprecated)
+            },
         )
     }
 }
@@ -271,10 +279,11 @@ internal fun currentPickerRow(
     lists: Map<String, ModelList>,
     controls: ChatControls,
     favorites: List<ModelRef>,
+    now: java.time.Instant? = null,
     catalog: (ChatProvider, String) -> CatalogModel? = { _, _ -> null },
 ): PickerRow? = provider?.let { p ->
     controls.model.ifBlank { p.model }.takeIf { it.isNotBlank() }?.let { id ->
-        PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null).row(p, id, isDefault = id == p.model)
+        PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null, now).row(p, id, isDefault = id == p.model)
     }
 }
 
