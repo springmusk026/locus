@@ -10,7 +10,7 @@ Settings → Backup & restore writes one `.locusbackup` file to a place the user
 | `database/locus.db` | `VACUUM INTO` snapshot of Room's database | Always |
 | `settings/settings.json` | The settings DataStore file | Always (if it exists) |
 | `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, the skill, connector, helper and persona drafts waiting for review (`skills-drafts/`, `connectors-drafts/`, `agents-drafts/`, `persona-drafts/`), history | Always |
-| `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`) | Toggle, **off by default**, size shown |
+| `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`), and so are the files MCP servers returned (`inbox/connectors/`, docs/design/mcp-connectors.md) | Toggle, **off by default**, size shown |
 | `vault/secrets.json` | Every vault entry, decrypted from the Keystore-wrapped store | Second toggle, **off by default** |
 
 Not included: the Linux root filesystem, on-device models, the workspace trash, caches and WebView data. They are large, rebuildable or device-bound. The backup takes only the parts above (`BackupManager`, `BackupArchive.plan`), so these stay out too:

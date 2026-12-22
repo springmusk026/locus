@@ -172,6 +172,9 @@ class TestGraph(
         dev.locus.core.data.mcp.KeptPictureRows.of(database.conversationDao, database.messageDao),
     )
 
+    /** Files and links MCP servers return, saved in [workspace]'s `inbox/connectors/`. */
+    val mcpFiles = dev.locus.core.data.mcp.McpFiles(workspace)
+
     /** Reads MCP pictures' sizes and prepares them; nothing decodes on the JVM, so tests that need it set their own. */
     var pictureDecoder: dev.locus.core.data.mcp.PictureDecoder = dev.locus.core.data.mcp.PictureDecoder.NONE
     val mcp = McpClients(
@@ -182,6 +185,7 @@ class TestGraph(
                 override fun prepare(bytes: ByteArray, mimeType: String) = pictureDecoder.prepare(bytes, mimeType)
             },
             connectorImages,
+            mcpFiles,
         ),
     )
     val mcpPreference = McpPreference(home, secrets, settingsStore, mcp)

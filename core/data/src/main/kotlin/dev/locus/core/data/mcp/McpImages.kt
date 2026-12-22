@@ -63,35 +63,43 @@ class McpReply(val text: String, val images: List<Part.Attachment>, val extras: 
  * is YES); otherwise they are the user's alone ([McpReply.extras]), so a provider that refuses images never gets
  * one because of what a server sent.
  */
-class McpPictures(private val decoder: PictureDecoder, private val store: ConnectorImages?) {
-    @Inject constructor(preparer: AndroidImagePreparer, store: ConnectorImages) : this(PictureDecoder.of(preparer), store)
+class McpPictures(private val decoder: PictureDecoder, private val store: ConnectorImages?, private val files: McpFiles? = null) {
+    @Inject constructor(preparer: AndroidImagePreparer, store: ConnectorImages, files: McpFiles) : this(PictureDecoder.of(preparer), store, files)
 
-    /** [blocks] for the call running in [call] (its chat and its model's vision; null: no chat, nothing is kept). */
-    suspend fun read(blocks: List<ContentBlock>, call: ToolCallContext?): McpReply {
+    /**
+     * [blocks] for the call running in [call] (its chat and its model's vision; null: no chat, nothing is kept),
+     * from [connector]. Files and links go to [files] ([McpFiles]); without it they are named in words only.
+     */
+    suspend fun read(blocks: List<ContentBlock>, call: ToolCallContext?, connector: String = ""): McpReply {
         val sees = call?.vision == Support.YES
         val images = mutableListOf<Part.Attachment>()
         val extras = mutableListOf<ToolExtra>()
+        val batch = files?.batch(connector, call)
         var n = 0
-        val text = blocks.map { block ->
-            when (block) {
-                is TextContent -> block.text
-                is ImageContent -> {
-                    n++
-                    when (val outcome = picture(block.data, n, call?.conversationId)) {
-                        is Outcome.NotShown -> {
-                            extras += ToolExtra.PictureNotShown(outcome.reason)
-                            McpPictureText.notShown(n, outcome.reason)
-                        }
-                        is Outcome.Kept -> {
-                            if (sees) images += outcome.image else extras += ToolExtra.Picture(outcome.image)
-                            McpPictureText.kept(n, outcome.image, sent = sees)
-                        }
-                    }
+        // A picture, an image block's or a file's whose bytes are one, by one path with one count.
+        suspend fun shown(data: String): String {
+            n++
+            return when (val outcome = picture(data, n, call?.conversationId)) {
+                is Outcome.NotShown -> {
+                    extras += ToolExtra.PictureNotShown(outcome.reason)
+                    McpPictureText.notShown(n, outcome.reason)
                 }
+                is Outcome.Kept -> {
+                    if (sees) images += outcome.image else extras += ToolExtra.Picture(outcome.image)
+                    McpPictureText.kept(n, outcome.image, sent = sees)
+                }
+            }
+        }
+        val text = blocks.map { block ->
+            when {
+                block is TextContent -> block.text
+                block is ImageContent -> shown(block.data)
+                batch != null && block is ResourceLink -> batch.link(block)
+                batch != null && (block is EmbeddedResource || block is AudioContent) -> batch.file(block) { shown(it) }
                 else -> McpPictureText.other(block)
             }
         }.joinToString("\n")
-        return McpReply(text, images, extras, if (images.isEmpty()) "" else McpPictureText.SENT_NOTE)
+        return McpReply(text, images, extras + batch?.extras.orEmpty(), if (images.isEmpty()) "" else McpPictureText.SENT_NOTE)
     }
 
     private sealed interface Outcome {
@@ -164,7 +172,7 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
         private val DECODING = Mutex()
 
         /** [data] decoded; base64 broken over lines is read too. Null when it isn't base64. */
-        private fun base64(data: String): ByteArray? = runCatching { Base64.getDecoder().decode(data) }.getOrNull()
+        internal fun base64(data: String): ByteArray? = runCatching { Base64.getDecoder().decode(data) }.getOrNull()
             ?: data.takeIf { d -> d.any { it.isWhitespace() } }?.let { d -> runCatching { Base64.getDecoder().decode(d.filterNot { it.isWhitespace() }) }.getOrNull() }
     }
 }
