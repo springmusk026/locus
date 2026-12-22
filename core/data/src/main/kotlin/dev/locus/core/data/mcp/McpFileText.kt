@@ -29,7 +29,7 @@ object McpLinks {
      */
     fun opened(url: String): String? {
         val scheme = url.substringBefore("://", "").lowercase()
-        // A browser reads "\\" as "/", so with one the host shown could differ from the one opened.
+        // A browser reads a backslash as "/", so with one the host shown could differ from the one opened.
         if (scheme !in TAPPABLE || '\\' in url) return null
         val rest = url.substringAfter("://")
         val end = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }

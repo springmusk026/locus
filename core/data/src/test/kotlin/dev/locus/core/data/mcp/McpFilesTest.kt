@@ -306,6 +306,9 @@ class McpFilesTest {
         assertEquals(upper.url, McpLinks.opened(upper.url))
         assertEquals("https://docs.example.com/x", McpLinks.opened("HTTPS://Docs.Example.com/x"))
         assertNull(McpLinks.opened("javascript://x"))
+        // A browser opens evil.example here, whatever a stricter parser says: never tappable.
+        assertNull(McpLinks.hostOf("https://evil.example\\@docs.example.com/x"))
+        assertEquals("evil.example", McpLinks.hostOf("https://docs.example.com@evil.example/x"))
         assertTrue("https://xn--bcher-kva.example/a?q=1 (not fetched)" in reply.text, reply.text)
     }
 
