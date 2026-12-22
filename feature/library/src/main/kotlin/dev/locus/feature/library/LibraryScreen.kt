@@ -415,6 +415,7 @@ private fun ConnectorsTab(
     val setup by viewModel.serviceSetup.collectAsStateWithLifecycle()
     val signIn by viewModel.signInStatus.collectAsStateWithLifecycle()
     val toolChanges by viewModel.pendingTools.collectAsStateWithLifecycle()
+    val partLists by viewModel.partToolLists.collectAsStateWithLifecycle()
     val actions = viewModel.connectorActions()
     // Look for tool changes on the remote servers already in use (their sign-in or key in place). Local
     // servers aren't started just for this; theirs show once a chat lists them.
@@ -428,7 +429,7 @@ private fun ConnectorsTab(
         item {
             SectionNote(stringResource(R.string.library_connectors_intro))
         }
-        item { ConnectorGroup(library.connectors, toolChanges, ui, onAddingMcp, actions) }
+        item { ConnectorGroup(library.connectors, toolChanges, ui, onAddingMcp, actions, partLists) }
     }
     // Outside the sheet: the sheet closes on Add while the permission question may still be open.
     val localNetwork = rememberLocalNetworkGate()

@@ -400,10 +400,10 @@
     <!-- Library → Connectors: reviewing an MCP server's tool changes -->
     <string name="library_toolchanges_badge_changed">Tools changed</string>
     <string name="library_toolchanges_badge_duplicate">Tool listed twice</string>
-    <string name="library_toolchanges_summary_both">%1$s and %2$s since you approved this server. Chats don\'t get them until you review and approve.</string>
+    <string name="library_toolchanges_summary_both">%1$s since you approved this server, and %2$s. Chats don\'t get them until you review and approve.</string>
     <string name="library_toolchanges_review">Review changes</string>
     <string name="library_toolchanges_sheet_title">Review tool changes</string>
-    <string name="library_toolchanges_sheet_body">“%1$s” describes these tools differently from when you approved it, or added them. The description is what the AI reads, so a change can steer it. Approve only what you expect; it applies to new chats.</string>
+    <string name="library_toolchanges_sheet_body">“%1$s” lists these tools, and you haven\'t approved them as they are now: they\'re new to Locus, or described differently from when you approved them. The description is what the AI reads, so it can steer it. Approve only what you expect; it applies to new chats.</string>
     <string name="library_toolchanges_until_approved">Until you approve, chats can\'t call these tools. Removing the server under Connectors stops it entirely.</string>
     <string name="library_toolchanges_chip_new">New</string>
     <string name="library_toolchanges_chip_hints_changed">Hints changed</string>
@@ -428,16 +428,16 @@
         <item quantity="other">%1$d tool names are listed more than once by this server, so every copy is held back. Chats can\'t use them until the server lists each once.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
-        <item quantity="one">%1$d new tool since you approved this server. Chats don\'t get it until you review and approve.</item>
-        <item quantity="other">%1$d new tools since you approved this server. Chats don\'t get them until you review and approve.</item>
+        <item quantity="one">%1$d tool isn\'t approved yet. Chats don\'t get it until you review and approve.</item>
+        <item quantity="other">%1$d tools aren\'t approved yet. Chats don\'t get them until you review and approve.</item>
     </plurals>
     <plurals name="library_toolchanges_count_changed">
         <item quantity="one">%1$d tool changed</item>
         <item quantity="other">%1$d tools changed</item>
     </plurals>
     <plurals name="library_toolchanges_count_new">
-        <item quantity="one">%1$d new tool</item>
-        <item quantity="other">%1$d new tools</item>
+        <item quantity="one">%1$d tool isn\'t approved yet</item>
+        <item quantity="other">%1$d tools aren\'t approved yet</item>
     </plurals>
     <plurals name="library_toolchanges_approve">
         <item quantity="one">Approve</item>
@@ -452,6 +452,18 @@
         <item quantity="one">… %1$d more lines</item>
         <item quantity="other">… %1$d more lines</item>
     </plurals>
+    <!-- A server's tool list Locus read only part of (docs/design/mcp-connectors.md, "Tool lists in pages") -->
+    <string name="library_toollist_title">Tool list incomplete</string>
+    <plurals name="library_toollist_cap">
+        <item quantity="one">This server lists more tools than Locus reads. Locus reads only the first %1$d tool it lists, so chats can\'t use the rest.</item>
+        <item quantity="other">This server lists more tools than Locus reads. Locus reads only the first %1$d tools it lists, so chats can\'t use the rest.</item>
+    </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="one">This server\'s tool list is longer than Locus reads: at most %2$d pages or %3$s tools. Locus read %1$d tool in %2$d pages, so chats can\'t use the rest.</item>
+        <item quantity="other">This server\'s tool list is longer than Locus reads: at most %2$d pages or %3$s tools. Locus read %1$d tools in %2$d pages, so chats can\'t use the rest.</item>
+    </plurals>
+    <string name="library_toollist_repeated">This server sent the same part of its tool list twice, so Locus stopped reading there. Some of its tools may be missing.</string>
+    <string name="library_toollist_failed">Part of this server\'s tool list didn\'t load, so some of its tools may be missing. The error was: %1$s</string>
 
     <!-- Library: messages the view model makes, connector key notes and where a memory came from -->
     <string name="library_load_failed_body">Something went wrong reading Locus\'s files.</string>

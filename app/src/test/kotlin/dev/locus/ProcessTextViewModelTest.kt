@@ -40,7 +40,8 @@ class ProcessTextViewModelTest {
     }
 
     private val engine = FakeEngine()
-    private val vm = ProcessTextViewModel(engine)
+    // Built on first use, once the rule has set Main.
+    private val vm by lazy { main.own(ProcessTextViewModel(engine)) }
 
     @Test
     fun `nothing selected closes the sheet`() {
@@ -133,7 +134,7 @@ class ProcessTextViewModelTest {
         assertFalse(vm.ui.value!!.editable)
         assertFalse(vm.ui.value!!.canReplace)
 
-        val long = ProcessTextViewModel(engine)
+        val long = main.own(ProcessTextViewModel(engine))
         long.start("a".repeat(TextActionPrompts.MAX_CHARS + 1), readOnly = false, appLanguage = Locale.ENGLISH)
         assertTrue(long.ui.value!!.selection.cut)
         assertTrue(long.ui.value!!.editable)

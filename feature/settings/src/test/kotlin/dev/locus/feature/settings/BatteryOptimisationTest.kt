@@ -49,7 +49,7 @@ class BatteryOptimisationTest {
     fun `the page shows the state once read, and the change the user made in Android's settings on return`() = runTest {
         val graph = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val fake = FakeOptimisation(context)
-        val vm = BatteryViewModel(graph.settingsRepository, graph.conditions, fake)
+        val vm = main.own(BatteryViewModel(graph.settingsRepository, graph.conditions, fake))
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
         assertNull(vm.state.value.unrestricted, "not read yet: no chip, no claim")

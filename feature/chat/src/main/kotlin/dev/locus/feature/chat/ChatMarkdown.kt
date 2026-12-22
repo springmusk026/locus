@@ -70,14 +70,15 @@ private fun chatColors(text: Color? = null) = if (text == null) {
  * GitHub-flavoured Markdown for a saved message. Parsed during composition ([rememberSavedMarkdown]) rather
  * than asynchronously: the async default first lays out an empty loading state, so a message would appear
  * at zero height and then grow, which made the list jump and broke scrolling to the end on open.
- * Maths is typeset (see [rememberMathText]); copying a selection gives its LaTeX source.
+ * Maths is typeset (see [rememberMathText]); copying a selection gives its LaTeX source. [quotable]: a reply in a chat
+ * that quotes ([LocalQuoteHandler]) offers Quote in its selection's toolbar ([QuotableSelection]).
  */
 @Composable
-internal fun AssistantMarkdown(text: String) {
+internal fun AssistantMarkdown(text: String, quotable: Boolean = false) {
     val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
     val state = rememberSavedMarkdown(math.markdown)
     GuardedLinks {
-    SelectionContainer {
+    QuotableSelection(quotable) {
         Markdown(
             state,
             typography = chatTypography(),
@@ -153,10 +154,11 @@ internal fun ThoughtMarkdown(text: String) {
  * [chatMarkdownComponents]). Uses the library's append-only streaming state (0.46.0): finished blocks
  * stay parsed and keep their composition, and only the unfinished tail is re-parsed. Deltas are
  * appended at most every [STREAM_TICK_MS], so a burst of tiny deltas costs one parse and one layout.
- * If the text stops extending what was appended (a new step or a retry), the state starts over.
+ * If the text stops extending what was appended (a new step or a retry), the state starts over. [quotable] as
+ * [AssistantMarkdown]'s: a reply still being written can be quoted too.
  */
 @Composable
-internal fun StreamingAssistantMarkdown(text: String) {
+internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false) {
     val tracker = remember { StreamTracker() }
     if (!text.startsWith(tracker.base)) tracker.generation++
     tracker.base = text
@@ -174,7 +176,7 @@ internal fun StreamingAssistantMarkdown(text: String) {
             }
         }
         GuardedLinks {
-            SelectionContainer {
+            QuotableSelection(quotable) {
                 Markdown(
                     streamingMarkdownState = state,
                     typography = chatTypography(),

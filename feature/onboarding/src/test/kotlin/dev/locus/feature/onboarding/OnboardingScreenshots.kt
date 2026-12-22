@@ -59,9 +59,11 @@ class OnboardingScreenshots : ScreenshotTest() {
         return g
     }
 
-    private fun vm(g: TestGraph, step: Step? = null): OnboardingViewModel = OnboardingViewModel(
-        SavedStateHandle(), g.settingsRepository, g.tools, g.onDeviceModels, g.onDevice, g.linux, g.linuxSetup, g.ssh,
-        g.library, g.conversations, g.home, g.access, g.chatGpt, g.helper, g.telegram, g.email, g.reachMe, g.updates(), g.io, dev.locus.core.data.store.StoreBuild(),
+    private fun vm(g: TestGraph, step: Step? = null): OnboardingViewModel = main.own(
+        OnboardingViewModel(
+            SavedStateHandle(), g.settingsRepository, g.tools, g.onDeviceModels, g.onDevice, g.linux, g.linuxSetup, g.ssh,
+            g.library, g.conversations, g.home, g.access, g.chatGpt, g.helper, g.telegram, g.email, g.reachMe, g.updates(), g.io, dev.locus.core.data.store.StoreBuild(),
+        ),
     ).also { vm ->
         step?.let(vm::go)
         // The persona loads from disk on IO; every step after it reads the answers.

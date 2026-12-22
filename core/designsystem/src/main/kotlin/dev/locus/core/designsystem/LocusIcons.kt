@@ -333,4 +333,11 @@ object LocusIcons {
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)
         moveTo(4f, 4f); lineTo(20f, 20f)
     }
+    /** Two quotation marks: a passage quoted from a reply (docs/design/quote-reply.md). */
+    val Quote = icon("quote") {
+        moveTo(9.7f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 5.3f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 9.7f, 14.5f)
+        moveTo(5.3f, 14.5f); curveTo(5.3f, 10.5f, 6.8f, 8f, 9.5f, 6.5f)
+        moveTo(18.2f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 13.8f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 18.2f, 14.5f)
+        moveTo(13.8f, 14.5f); curveTo(13.8f, 10.5f, 15.3f, 8f, 18f, 6.5f)
+    }
 }

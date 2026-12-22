@@ -2741,6 +2741,26 @@
     <string name="chat_sources_open">Open %1$s, %2$s</string>
     <string name="chat_sources_show">Show sources</string>
     <string name="chat_sources_hide">Hide sources</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">Quote</string>
+    <string name="chat_quote_reply">Quote reply</string>
+    <string name="chat_quote_added">Quote added</string>
+    <string name="chat_quote_full">A message can quote up to %1$d passages.</string>
+    <string name="chat_quote_shortened_notice">Long passage: only its start and end were quoted.</string>
+    <string name="chat_quote_shortened">Shortened</string>
+    <string name="chat_quote_shortened_counts">Shortened: %1$s characters from the middle were left out, to keep %2$s in all.</string>
+    <string name="chat_quote_omitted_line">[… %1$s characters left out …]</string>
+    <string name="chat_quote_remove">Remove quote “%1$s”</string>
+    <string name="chat_quote_remove_button">Remove</string>
+    <string name="chat_quote_done">Done</string>
+    <string name="chat_quote_sheet_title">Quoted passage</string>
+    <string name="chat_quote_comment_placeholder">Your comment on this passage</string>
+    <string name="chat_quote_open">Show the passage and comment on it</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">Show all</string>
+    <string name="chat_quote_show_less">Show less</string>
+    <string name="chat_home_draft_quote">Quote</string>
+    <string name="chat_receipt_source_quoted_replies">quoted replies</string>
     <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
     <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
     <plurals name="chat_tool_pictures_too_large">
@@ -2762,5 +2782,41 @@
     <plurals name="chat_tool_pictures_storage_full">
         <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
         <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
+    </plurals>
+    <string name="chat_tool_links_heading">Links from the server. Locus didn\'t open them.</string>
+    <string name="chat_tool_link_open">Open link</string>
+    <string name="chat_tool_link_label">%1$s, link, %2$s</string>
+    <string name="chat_tool_link_not_web">%1$s: %2$s (not a web link, so it can\'t be opened here)</string>
+    <plurals name="chat_tool_links_not_shown">
+        <item quantity="one">%1$d more link not shown: more than %2$d in one result</item>
+        <item quantity="other">%1$d more links not shown: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_large">
+        <item quantity="one">%1$d file not saved: larger than %2$d MB</item>
+        <item quantity="other">%1$d files not saved: larger than %2$d MB</item>
+    </plurals>
+    <plurals name="chat_tool_files_broken">
+        <item quantity="one">%1$d file not saved: it can\'t be read</item>
+        <item quantity="other">%1$d files not saved: they can\'t be read</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_many">
+        <item quantity="one">%1$d file not saved: more than %2$d in one result</item>
+        <item quantity="other">%1$d files not saved: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_files_no_room">
+        <item quantity="one">%1$d file not saved: the folder for connector files is full (%2$d MB)</item>
+        <item quantity="other">%1$d files not saved: the folder for connector files is full (%2$d MB)</item>
+    </plurals>
+    <plurals name="chat_tool_files_write_failed">
+        <item quantity="one">%1$d file not saved: it couldn\'t be written</item>
+        <item quantity="other">%1$d files not saved: they couldn\'t be written</item>
+    </plurals>
+    <plurals name="chat_tool_files_read_only">
+        <item quantity="one">%1$d file not saved: this run can\'t write to the workspace</item>
+        <item quantity="other">%1$d files not saved: this run can\'t write to the workspace</item>
+    </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d file not saved: it holds one of this connector\'s secret values</item>
+        <item quantity="other">%1$d files not saved: they hold one of this connector\'s secret values</item>
     </plurals>
 </resources>

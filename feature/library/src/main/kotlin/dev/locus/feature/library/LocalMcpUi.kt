@@ -206,9 +206,11 @@ internal fun LocalMcpRow(
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onRemove: () -> Unit,
-    /** Tools the server changed or added since the user approved it (docs/design/mcp-connectors.md, "Tool pinning"). */
+    /** Tools waiting for the user's approval: new to Locus, or changed since approved (docs/design/mcp-connectors.md, "Tool pinning"). */
     toolChanges: List<dev.locus.core.data.mcp.PendingTool> = emptyList(),
     onReviewTools: () -> Unit = {},
+    /** How the server's last tool listing stopped before the end of the list; null when it didn't. */
+    partList: dev.locus.core.data.mcp.McpListing.Partial? = null,
 ) {
     val c = entry.connector
     val local = c.local ?: return
@@ -232,6 +234,7 @@ internal fun LocalMcpRow(
         expandKey = if (entry.draft) "draft" else if (toolChanges.isNotEmpty()) "tools" else "active",
     ) {
         if (toolChanges.isNotEmpty()) ToolChangesBanner(toolChanges, onReview = onReviewTools)
+        partList?.let { PartToolListBanner(it) }
         Text(c.descriptionText(LocalResources.current), style = LocusType.rowSupporting)
         SupportingText(
             stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active),

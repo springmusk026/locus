@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.mikepenz.markdown.compose.LocalMarkdownAnnotator
 import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownTable
@@ -36,6 +37,15 @@ import kotlin.math.max
 internal fun ChatTable(m: MarkdownComponentModel) {
     val columns = remember(m.node) { tableColumns(m.node) }
     val dimens = LocalMarkdownDimens.current
+    // Each cell's text says which row and column it is, so a quote of a selection keeps the rows (QuoteText).
+    val annotator = LocalMarkdownAnnotator.current
+    val cells = remember(annotator) { QuoteText.cellAnnotator(annotator) }
+    CompositionLocalProvider(LocalMarkdownAnnotator provides cells) { TableIn(m, columns, dimens) }
+}
+
+/** [ChatTable]'s table: fitting the width, scrolling sideways, or wrapping in a still picture. */
+@Composable
+private fun TableIn(m: MarkdownComponentModel, columns: Int, dimens: MarkdownDimens) {
     BoxWithConstraints {
         if (LocalStillPicture.current) {
             // A picture can't scroll: the columns share the width, and their cells wrap rather than end in "…".

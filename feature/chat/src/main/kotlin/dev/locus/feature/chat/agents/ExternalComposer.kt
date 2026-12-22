@@ -77,7 +77,7 @@ internal fun ExternalComposer(
 ) {
     val enabled = state.typeable
     // While the agent works a message still goes: it waits in the queue for the turn to end.
-    val canSend = enabled && (text.isNotBlank() || offer.attachments.isNotEmpty())
+    val canSend = enabled && (text.isNotBlank() || offer.attachments.isNotEmpty() || !offer.quotes?.quotes.isNullOrEmpty())
     val context = LocalContext.current
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
@@ -93,6 +93,7 @@ internal fun ExternalComposer(
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface()) {
         PlanStrip(state)
         ComposerPending(offer.attachments, picked = null, ComposerActions(onRemoveAttachment = offer.onRemoveAttachment), importing = attach.importing)
+        dev.locus.feature.chat.ComposerQuoteCards(offer.quotes, focus)
         val switch = offer.switchTo?.takeIf { enabled }
         val acpFree = state.commands.none { it.word.equals(dev.locus.feature.chat.AgentShortcuts.ACP, ignoreCase = true) }
         val switchMatch = switch?.let { sw ->

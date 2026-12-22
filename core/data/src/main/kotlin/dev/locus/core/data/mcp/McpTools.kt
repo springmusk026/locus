@@ -54,7 +54,7 @@ class McpClients @Inject constructor(
     val origins: KeyOrigins,
     /** The tool definitions the user approved; a changed or new tool waits for approval (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pins: McpToolPinStore,
-    /** The pictures servers return, checked and kept (docs/design/mcp-connectors.md, "Pictures in replies"). */
+    /** The pictures, files and links servers return, checked and kept (docs/design/mcp-connectors.md, "Pictures in replies", "Files and links in replies"). */
     val pictures: McpPictures = McpPictures(PictureDecoder.NONE, null),
 ) {
     // A Ktor client of its own over the app's OkHttpClient, following redirects only within the server's origin.
@@ -64,7 +64,15 @@ class McpClients @Inject constructor(
     internal var replyCap: Long = McpReplyCaps.MAX_BYTES
     private val clients = mutableMapOf<String, Client>()
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
-    private val toolLists = ConcurrentHashMap<String, List<McpTool>>()
+    private val toolLists = ConcurrentHashMap<String, McpToolList>()
+
+    private val _partLists = MutableStateFlow<Map<String, McpListing.Partial>>(emptyMap())
+
+    /**
+     * Servers whose last listing in this run stopped before the end of their tool list, and why ([McpToolPages]).
+     * A complete listing, or forgetting the connector, clears it. Shown on the server in Library → Connectors.
+     */
+    val partLists: StateFlow<Map<String, McpListing.Partial>> = _partLists
     /** The OAuth access token each cached client was built with, to notice refreshes. */
     private val tokens = mutableMapOf<String, String>()
     private val lock = Mutex()
@@ -196,34 +204,55 @@ class McpClients @Inject constructor(
      */
     suspend fun tools(id: String, refresh: Boolean = false): List<McpTool> = pins.filter(id, listed(id, refresh))
 
-    /** Everything the server lists, approved or not. */
+    /**
+     * Everything the server lists, approved or not, every page of it ([McpToolPages]). A page after the first that
+     * fails keeps what was read, and this run's earlier tools from the pages not reached. It's caught out here, after
+     * [use] retried (a refreshed sign-in, a restarted local server), so those retries still see the error.
+     */
     private suspend fun listed(id: String, refresh: Boolean): List<McpTool> {
-        if (!refresh) toolLists[id]?.let { return it }
-        return runCatching { use(id, idempotent = true) { it.listTools() } }
-            .onSuccess { if (it.nextCursor == null) partlyListed -= id else partlyListed += id }
-            .map { it.tools }
+        if (!refresh) toolLists[id]?.let { return it.tools }
+        val earlier = toolLists[id]
+        val progress = McpToolPages.Progress()
+        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
+            .map { McpToolList(progress.pages, it) }
+            .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier, local::scrub) ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
             .getOrThrow()
-            .also { toolLists[id] = it }
+        toolLists[id] = list
+        // From the map, not this listing: a concurrent listing of the same server may have written it since.
+        _partLists.update { m -> (toolLists[id]?.outcome as? McpListing.Partial)?.let { m + (id to it) } ?: (m - id) }
+        return list.tools
     }
 
     /** How many of [id]'s listed tools [usable] leaves out: new or changed ones held back, or ones for new chats. */
-    fun heldBack(id: String, usable: List<McpTool>): Int = (toolLists[id]?.size ?: 0) - usable.size
+    fun heldBack(id: String, usable: List<McpTool>): Int = (toolLists[id]?.tools?.size ?: 0) - usable.size
 
-    /** Why [tool] of [id] can't be called in this chat (held back by its pin), or null when it can. */
-    suspend fun refusal(id: String, tool: String): String? = toolLists[id]?.let { pins.refusal(id, it, tool) }
+    /**
+     * Why [tool] of [id] can't be called in this chat (held back by its pin, or not in the part of a list Locus read,
+     * so there's nothing to check it against), or null when it can.
+     */
+    suspend fun refusal(id: String, tool: String): String? {
+        val list = toolLists[id] ?: return null
+        val unread = list.outcome is McpListing.Partial && list.tools.none { it.name == tool }
+        return if (unread) {
+            "“$id” didn't list “$tool” in the part of its tool list Locus read, so Locus can't check it against what the user approved."
+        } else {
+            pins.refusal(id, list.tools, tool)
+        }
+    }
+
+    /** How [id]'s last listing in this run stopped early; null when it was complete or there was none. */
+    fun partList(id: String): McpListing.Partial? = toolLists[id]?.outcome as? McpListing.Partial
 
     /** Whether [id] is a connected MCP server (remote or local), as [use] needs it. */
     fun connected(id: String): Boolean = home.connector(id)?.kind == "mcp"
 
-    /** Servers whose list has more pages than the first, the only one Locus reads: a tool missing from it isn't known to be gone. */
-    private val partlyListed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
     /** Whether [id]'s last listing has [tool], approved or not; null when Locus can't tell (not listed in this run, or only in part). */
-    fun lists(id: String, tool: String): Boolean? = toolLists[id]?.any { it.name == tool }?.takeIf { it || id !in partlyListed }
+    fun lists(id: String, tool: String): Boolean? =
+        toolLists[id]?.let { list -> list.tools.any { it.name == tool }.takeIf { it || list.outcome == McpListing.Complete } }
 
     /** [id]'s approved tools if Locus has already fetched its list, without asking the server; null otherwise. */
-    fun cachedTools(id: String): List<McpTool>? = toolLists[id]?.let { pins.cachedFilter(id, it) }
+    fun cachedTools(id: String): List<McpTool>? = toolLists[id]?.let { pins.cachedFilter(id, it.tools) }
 
     /** Lists [id]'s tools afresh to see whether it works now; the outcome lands in [health]. */
     suspend fun check(id: String): Boolean = runCatching { tools(id, refresh = true) }
@@ -246,6 +275,7 @@ class McpClients @Inject constructor(
     /** Drops a cached connection (or stops a local server), e.g. after the connector or its key changed. */
     suspend fun forget(id: String) {
         toolLists.remove(id)
+        _partLists.update { it - id }
         // Its settings changed: what we saw of it before no longer says anything.
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
         lock.withLock {
@@ -295,9 +325,9 @@ private class McpListTools(private val clients: McpClients) : Tool {
         val tools = listed(id)
         // Only names and a count: what a held-back tool says is exactly what isn't trusted yet.
         val held = clients.heldBack(id, tools).takeIf { it > 0 }?.let {
-            "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back: new or changed since the user approved this server. " +
+            "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back until the user approves them as they are now (new to Locus, or changed since approved). " +
                 "The user can review them in Library → Connectors; an approval applies to new chats."
-        }.orEmpty()
+        }.orEmpty() + clients.partList(id)?.let { "\n\n" + McpToolPages.noteForModel(it, id) }.orEmpty()
         if (tools.isEmpty()) return ToolResult("This server offers no tools you can use." + held)
         val trusted = clients.trusted(id)
         fun kind(t: McpTool) = McpToolRisk.of(t.name, t.annotations, trusted).label?.let { " [$it]" }.orEmpty()
@@ -463,16 +493,19 @@ private class McpCall(private val clients: McpClients) : Tool {
             // way, and marked like its results, since the server wrote it (#543).
             throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
-        // Pictures are checked and kept; other content is named in words (McpPictures). Text alone reads as before.
+        // A local server's secrets never reach a saved file, a link, a name or the model, even if it exited after replying.
+        val secrets = McpSecrets(clients.local.secretsOf(args.str("connector").orEmpty()), clients.local.secretsOf(null))
+        // Pictures are checked and kept, files saved to the workspace and links shown, never fetched (McpPictures,
+        // McpFiles). Text alone reads as before.
         val reply = try {
-            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext])
+            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext], args.str("connector").orEmpty(), secrets)
         } catch (_: OutOfMemoryError) {
-            throw ToolException("The call ran, but Locus ran out of memory reading the pictures in its reply. Ask for fewer or smaller ones.")
+            throw ToolException("The call ran, but Locus ran out of memory reading the pictures or files in its reply. Ask for fewer or smaller ones.")
         }
         val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }
             // A local server's secrets never reach the model, even if a server returns them.
-            .let(clients.local::scrub)
+            .let(clients.local::scrub).let(secrets::scrub)
         // What an MCP server returns is written by the service and the people using it (issues, pages,
         // messages), so it's marked like web pages (see UntrustedContent).
         val server = args.str("connector").orEmpty()

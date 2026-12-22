@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -103,7 +104,7 @@ class ActivityPagesTest {
                 }
             }
         }
-        return ActivityViewModel(ActivityRepository(audit, g.secrets), g.conversations, g.settingsRepository).also { it.start(null) }
+        return main.own(ActivityViewModel(ActivityRepository(audit, g.secrets), g.conversations, g.settingsRepository)).also { it.start(null) }
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -187,13 +188,20 @@ class ActivityPagesTest {
     @Test
     fun `a chat's view never shows another chat's runs, even while it loads`() = runBlocking {
         val vm = viewModel()
-        val seen = java.util.Collections.synchronizedList(mutableListOf<ActivityUiState>())
-        val collecting = scope.launch { vm.uiState.collect { seen += it } }
-        withTimeout(10_000) { vm.uiState.first { !it.loading && it.days.isNotEmpty() } }
+        // One collector records every state and the test waits on what it recorded, so a state the test has
+        // seen is always among those it checks. (Waiting on uiState itself could be over before a collector
+        // on another thread had recorded anything.)
+        val recorded = Channel<ActivityUiState>(Channel.UNLIMITED)
+        val collecting = scope.launch { vm.uiState.collect { recorded.send(it) } }
+        val seen = mutableListOf<ActivityUiState>()
+        suspend fun seeUntil(done: (ActivityUiState) -> Boolean) = withTimeout(10_000) {
+            do seen += recorded.receive() while (!done(seen.last()))
+        }
+        seeUntil { !it.loading && it.days.isNotEmpty() }
         vm.showChat("c1")
-        withTimeout(10_000) { vm.uiState.first { it.scopedHere } }
+        seeUntil { it.scopedHere }
         collecting.cancel()
-        val chatViews = synchronized(seen) { seen.filter { it.scopedHere } }
+        val chatViews = seen.filter { it.scopedHere }
         assertTrue(chatViews.isNotEmpty())
         chatViews.forEach { s ->
             assertEquals("c1", s.conversationId)

@@ -273,6 +273,9 @@ object TaskReceipts {
 
         /** Memory notes saved after reading outside content ([dev.locus.core.agent.home.MemoryTrust]). */
         MEMORY_NOTES("memory notes from outside content"),
+
+        /** Passages of replies the user quoted, from a chat that had read outside content ([QuotedReplies.SOURCE]). */
+        QUOTED_REPLIES("quoted replies"),
         ;
 
         companion object {
@@ -288,6 +291,7 @@ object TaskReceipts {
                 source.startsWith("ssh_") -> REMOTE_MACHINES
                 SubagentTools.isAgentTool(source) || source == "a helper's report" -> HELPER_REPORTS
                 source.startsWith(dev.locus.core.agent.home.MemoryTrust.SOURCE_PREFIX) -> MEMORY_NOTES
+                source == QuotedReplies.SOURCE -> QUOTED_REPLIES
                 else -> null
             }
 
