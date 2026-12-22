@@ -60,20 +60,26 @@ class OutboundIdnDotsTest {
         for (text in listOf(
             "\u4ECA\u65E5\u306F\u6674\u308C\u3002\u660E\u65E5\u306F\u96E8\u3002",
             "\u5B8C\u6210\u3002\u4E2D\u56FD\u7684\u5929\u6C14\u5F88\u597D\u3002",
-            "\u4F8B\u5B50\u3002\u4E2D\u56FD",
             "\u5B8C\u6210\u3002\u516C\u53F8\u7684\u4E8B\u3002",
-            "\u597D\u3002\u4E2D\u56FD\uFF1F",
-            // Top-level domains that are ordinary words count only before a path, query, fragment or port.
-            "\u4F8B\u5B50\u3002\u4E2D\u56FD, \u4E16\u754C",
-            "\u5B8C\u6210\u3002\u516C\u53F8 \u5F88\u597D",
-            "\u597D\u3002\u4E16\u754C\u3002",
             // A ?, # or : after one ends a sentence unless address text follows it.
             "\u4E0B\u4E00\u7AD9\u3002\u65E5\u672C?",
-            "\u597D\u3002\u4E2D\u56FD:",
-            "\u597D\u3002\u4E2D\u56FD?\u662F\u7684",
-            "\u597D\u3002\u4E16\u754C# \u4E0B\u4E00\u6B65",
         )) {
             assertEquals(text, OutboundText.neutralise(text, emptySet()), text)
+        }
+        // A full stop before a whole label that is a top-level domain stays, with a space after it, so no reader joins the two.
+        for ((text, sent) in listOf(
+            "\u4F8B\u5B50\u3002\u4E2D\u56FD" to "\u4F8B\u5B50\u3002 \u4E2D\u56FD",
+            "\u597D\u3002\u4E2D\u56FD\uFF1F" to "\u597D\u3002 \u4E2D\u56FD\uFF1F",
+            "\u4F8B\u5B50\u3002\u4E2D\u56FD, \u4E16\u754C" to "\u4F8B\u5B50\u3002 \u4E2D\u56FD, \u4E16\u754C",
+            "\u5B8C\u6210\u3002\u516C\u53F8 \u5F88\u597D" to "\u5B8C\u6210\u3002 \u516C\u53F8 \u5F88\u597D",
+            "\u597D\u3002\u4E16\u754C\u3002" to "\u597D\u3002 \u4E16\u754C\u3002",
+            "\u597D\u3002\u4E2D\u56FD:" to "\u597D\u3002 \u4E2D\u56FD:",
+            "\u597D\u3002\u4E2D\u56FD?\u662F\u7684" to "\u597D\u3002 \u4E2D\u56FD?\u662F\u7684",
+            "\u597D\u3002\u4E16\u754C# \u4E0B\u4E00\u6B65" to "\u597D\u3002 \u4E16\u754C# \u4E0B\u4E00\u6B65",
+        )) {
+            assertEquals(sent, OutboundText.neutralise(text, emptySet()), text)
+            assertEquals(sent, OutboundText.neutralise(sent, emptySet()), text)
+            assertLinkSafe(sent, emptySet(), text)
         }
     }
 }
