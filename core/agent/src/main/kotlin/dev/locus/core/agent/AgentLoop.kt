@@ -807,7 +807,7 @@ class AgentLoop(
         warmDiscovery(s)
         send(s)?.let { return it }
         val turn = streamed.turn
-        if (EmptyReply.of(turn)) return unanswered(s)
+        if (EmptyReply.of(turn)) return if (turn.callCutOff) callCutOff(s) else unanswered(s)
         emptyRetried = false
         // A finished reply ends both streaks; one that alternates between the two kinds keeps counting both.
         if (turn.stopReason != StopReason.PAUSE_TURN && turn.stopReason != StopReason.MAX_TOKENS) {
@@ -976,12 +976,7 @@ class AgentLoop(
             ),
         )
         val replied = assistant.parts.isNotEmpty() || assistant.rawPayload != null
-        // What effort the turn was asked for, for adapters that change it mid-chat per message (hidden).
-        // Where the request put the system prompt, for the Responses adapter on GPT-6.2 and later (hidden).
-        // Whether the chat sends the strict content shape, for the Chat Completions adapter (hidden).
-        // An unanswered reply keeps only that last one: the other records describe a turn adapters send.
-        val strict = Part.StrictContent.takeIf { turn.strictContent }
-        val records = if (unanswered) listOfNotNull(strict) else listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict)
+        val records = TurnRecords.of(turn, unanswered)
         val stored = if (replied && records.isNotEmpty()) assistant.copy(parts = assistant.parts + records) else assistant
         config.onRequest?.invoke(sent, assistant.id.takeIf { replied })
         if (replied) {
@@ -1019,11 +1014,17 @@ class AgentLoop(
         if (turn.stopReason == StopReason.REFUSAL) Outcome.Refused(turn.refusalDetail) else Outcome.Completed
     }
 
+    /** Nothing but half a call before the output limit: its reasoning is kept as an [unanswered] reply's is, and the call is asked for again. */
+    private suspend fun FlowCollector<AgentEvent>.callCutOff(s: StepRun): Outcome? = with(s) {
+        storeReply(s, unanswered = true)
+        unfinished(s, streamed.turn)
+    }
+
     /** A reply without calls that didn't finish ([OutputLimit]): another step, or [Outcome.CutOff] past the limit. */
     private suspend fun FlowCollector<AgentEvent>.unfinished(s: StepRun, turn: AssistantTurn): Outcome? = with(s) {
         if (turn.stopReason == StopReason.PAUSE_TURN) return if (++pauses > OutputLimit.PAUSE_ROUNDS) Outcome.CutOff(paused = true) else null
         if (++continues > OutputLimit.CONTINUES) return Outcome.CutOff(paused = false)
-        appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(OutputLimit.NOTE))), clock()), transcript)
+        appendAndEmit(Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(if (turn.callCutOff) OutputLimit.CALL_NOTE else OutputLimit.NOTE))), clock()), transcript)
         null
     }
 
@@ -1661,7 +1662,7 @@ class AgentLoop(
                 model.stream(request).collect { event -> if (event is ChatEvent.Completed) done = event.turn }
                 return done ?: throw LlmException("The stream ended without a response.", retryable = true)
             } catch (e: LlmException) {
-                if (!e.retryable || attempt >= config.maxRetries) throw e
+                if (!e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)) throw e
                 attempt++
                 delay(Failover.backoffMs(attempt, e))
             } catch (e: IOException) {
@@ -1771,7 +1772,7 @@ class AgentLoop(
                 return Streamed(turn, kept, timing)
             } catch (e: LlmException) {
                 billFailed(spend, request, serving, budget)
-                val spent = !e.retryable || attempt >= config.maxRetries
+                val spent = !e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)
                 if (serving.canSwitch && (Failover.switchesNow(e) || (spent && Failover.switchesAfterRetries(e)))) {
                     if (with(serving) { switch(e, request) }) {
                         attempt = 0
@@ -1806,11 +1807,13 @@ class AgentLoop(
      * task budget, priced as the model it went to, and as an [AgentEvent.AttemptBilled] for the usage records.
      */
     private suspend fun FlowCollector<AgentEvent>.billFailed(spend: AttemptSpend, request: ChatRequest, serving: Serving, budget: RunBudget?) {
-        spend.billed(request).forEach { bill(it, serving, budget) }
+        spend.billed(request).forEach { bill(it.usage, serving, budget, it.model) }
     }
 
-    private suspend fun FlowCollector<AgentEvent>.bill(usage: TokenUsage, serving: Serving, budget: RunBudget?) {
-        val (providerId, model) = serving.servedBy
+    /** Counts [usage], priced as [ran] when another model than the requested one produced it (a server-side fallback). */
+    private suspend fun FlowCollector<AgentEvent>.bill(usage: TokenUsage, serving: Serving, budget: RunBudget?, ran: String? = null) {
+        val providerId = serving.servedBy.first
+        val model = ran ?: serving.servedBy.second
         budget?.record(usage, providerId, model)
         emit(AgentEvent.AttemptBilled(usage, providerId, model))
     }
