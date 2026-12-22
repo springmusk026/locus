@@ -1144,6 +1144,20 @@
         <item quantity="many">%1$d arquivos</item>
         <item quantity="other">%1$d arquivos</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="one">%1$d arquivo mudou nos dois lados</item>
+        <item quantity="many">%1$d arquivos mudaram nos dois lados</item>
+        <item quantity="other">%1$d arquivos mudaram nos dois lados</item>
+    </plurals>
+    <string name="chat_sync_conflict_body">A versão de %1$s já está no projeto. A versão deste telefone está na lixeira do espaço de trabalho, então nada se perde: %2$s</string>
+    <string name="chat_sync_conflict_list_join">%1$s, %2$s</string>
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="many">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">Abrir lixeira</string>
+    <string name="chat_sync_conflict_dismiss">Dispensar</string>
     <string name="chat_reviewer_blocked">Bloqueado: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Executa no próximo passo</string>
     <string name="chat_reviewer_run_anyway">Executar mesmo assim</string>
@@ -2788,4 +2802,31 @@
     <string name="chat_sources_open">Abrir %1$s, %2$s</string>
     <string name="chat_sources_show">Mostrar fontes</string>
     <string name="chat_sources_hide">Ocultar fontes</string>
+    <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
+    <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="one">%1$d imagem não mostrada: maior que %2$d MB ou %3$d milhões de pixels</item>
+        <item quantity="many">%1$d imagens não mostradas: maiores que %2$d MB ou %3$d milhões de pixels</item>
+        <item quantity="other">%1$d imagens não mostradas: maiores que %2$d MB ou %3$d milhões de pixels</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="one">%1$d imagem não mostrada: não dá para ler</item>
+        <item quantity="many">%1$d imagens não mostradas: não dá para ler</item>
+        <item quantity="other">%1$d imagens não mostradas: não dá para ler</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="one">%1$d imagem não mostrada: um tipo que o Locus não mostra</item>
+        <item quantity="many">%1$d imagens não mostradas: um tipo que o Locus não mostra</item>
+        <item quantity="other">%1$d imagens não mostradas: um tipo que o Locus não mostra</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="one">%1$d imagem não mostrada: mais de %2$d em um só resultado</item>
+        <item quantity="many">%1$d imagens não mostradas: mais de %2$d em um só resultado</item>
+        <item quantity="other">%1$d imagens não mostradas: mais de %2$d em um só resultado</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="one">%1$d imagem não mostrada: o Locus não conseguiu guardar uma cópia</item>
+        <item quantity="many">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
+        <item quantity="other">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
+    </plurals>
 </resources>

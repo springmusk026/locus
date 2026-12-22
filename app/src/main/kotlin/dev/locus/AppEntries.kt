@@ -214,6 +214,7 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
             onOpenHealth = { backStack.add(LinuxHealthRoute) },
             openPath = key.openPath,
             openLine = key.openLine,
+            openTrash = key.openTrash,
         )
     }
     val backToLinuxCard: () -> Unit = { ScreenMoves.backToLinuxCard(backStack) }
@@ -260,6 +261,8 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = 
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
     onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },
+    // A sync conflict banner's Open trash: the Workspace's trash, where Restore is; back returns here.
+    onOpenWorkspaceTrash = { backStack.add(WorkspaceRoute(openTrash = true)) },
     // The model sheet's coding agents (docs/design/unified-agent-chats.md): set them up there.
     onOpenAgents = { backStack.add(AgentsRoute(it)) },
     // A "Noted" row's Edit: Library → Memory at that note, or at About you (docs/design/learning.md).

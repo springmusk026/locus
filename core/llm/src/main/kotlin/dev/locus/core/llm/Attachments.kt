@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import dev.locus.core.model.NoFollowFiles
+import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import java.io.File
 import java.io.InputStream
@@ -17,7 +18,35 @@ private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/gif", "image/w
 private const val MAX_INLINE_BYTES = 5L * 1024 * 1024
 
 internal fun note(a: Part.Attachment) =
-    "[Attached file: ${a.workspacePath} (${a.mimeType}, ${a.sizeBytes} bytes). It is in the workspace; read or process it with your tools.]"
+    if (dev.locus.core.model.ConnectorPictures.isOne(a)) {
+        // Never in the workspace: Locus's own copy, gone (a backup restored on another phone leaves it out).
+        "[Picture ${toolImageLabel(a)} from an MCP server's reply: Locus's copy of it is gone, so it can't be shown. It isn't in the workspace.]"
+    } else {
+        "[Attached file: ${a.workspacePath} (${a.mimeType}, ${a.sizeBytes} bytes). It is in the workspace; read or process it with your tools.]"
+    }
+
+/**
+ * [messages] for a model not known to see images: each MCP server's picture in a tool result is taken out and named in
+ * a note after the result's text, the same note every time, so the request stays stable for the prompt cache. The
+ * stored transcript is unchanged; view_image's images and the user's attachments stay. [messages] itself when none.
+ */
+fun withoutConnectorPictures(messages: List<Message>): List<Message> {
+    if (messages.none { m -> m.parts.any { p -> p is Part.ToolResult && p.images.any(dev.locus.core.model.ConnectorPictures::isOne) } }) return messages
+    return messages.map { m ->
+        if (m.parts.none { p -> p is Part.ToolResult && p.images.any(dev.locus.core.model.ConnectorPictures::isOne) }) return@map m
+        m.copy(parts = m.parts.map { p -> if (p is Part.ToolResult) withheld(p) else p })
+    }
+}
+
+private fun withheld(r: Part.ToolResult): Part.ToolResult {
+    val (held, kept) = r.images.partition(dev.locus.core.model.ConnectorPictures::isOne)
+    if (held.isEmpty()) return r
+    return r.copy(content = r.content + "\n" + connectorPicturesNotSent(held), images = kept)
+}
+
+/** What a model not known to see images reads for an MCP server's pictures it isn't sent. */
+fun connectorPicturesNotSent(held: List<Part.Attachment>): String =
+    "[Not sent to you: ${held.joinToString("; ") { toolImageLabel(it) }}. The model answering now isn't known to see images, so Locus didn't send the server's pictures.]"
 
 /** "chart.png, 1568×980": how a tool's image (view_image) is named in text the model reads. */
 fun toolImageLabel(a: Part.Attachment): String =

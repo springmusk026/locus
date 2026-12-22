@@ -21,9 +21,33 @@ data class SyncState(
     val hostId: String = "",
     val folder: String = "",
     val files: Map<String, Synced> = emptyMap(),
+    /** Raised by every [SyncStore.save]; a journal is replayed only onto the state it was written against. */
+    val gen: Long = 0,
+    /** Changes a sync was about to make when it was cut off ([SyncStore]); the next sync settles them first. */
+    val pending: Map<String, Pending> = emptyMap(),
 ) {
     @Serializable
     data class Synced(val hash: String, val size: Long, val mtime: Long, val remoteSize: Long, val remoteMtime: Long)
+
+    /**
+     * What a sync is about to place at a path, journaled before it does: the content's [hash], plus the phone's
+     * stamps for an [Kind.UPLOAD] or the machine's for a [Kind.PULL]. Deletes carry the agreed hash. A pull also
+     * records the phone's file as it was right before it is replaced ([size], [mtime], [existed]), so the next sync
+     * can tell "not applied" from "applied and touched since", and whether it replaced a [conflict].
+     */
+    @Serializable
+    data class Pending(
+        val kind: Kind,
+        val hash: String,
+        val size: Long = 0,
+        val mtime: Long = 0,
+        val remoteSize: Long = 0,
+        val remoteMtime: Long = 0,
+        val existed: Boolean = true,
+        val conflict: Boolean = false,
+    ) {
+        enum class Kind { UPLOAD, DELETE_REMOTE, PULL, DELETE_LOCAL }
+    }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -86,6 +110,12 @@ data class SyncReport(
      * phone, and the phone's own goes to the workspace trash.
      */
     val keptOnMachine: List<String> = emptyList(),
+    /**
+     * Files the state knows that changed on the phone and on the machine since the last sync: not uploaded, so the
+     * machine's version stays (and the command runs with it). The sync back then brings it to the phone, and the
+     * phone's goes to the workspace trash. Files whose two new versions are the same aren't here.
+     */
+    val changedOnBoth: List<String> = emptyList(),
 )
 
 /**
@@ -97,19 +127,22 @@ data class SyncReport(
  * A file changed on both sides (rare: the phone's side is synced right before each command) keeps the
  * machine's version on the phone, and the phone's goes to the workspace trash first, so nothing is lost.
  *
+ * Each change is written to [journal] around making it, and both ways first settle what a sync that was cut off
+ * had been about to do ([settle]), so a file already copied is known to the next sync (#808).
+ *
  * Nothing is read or written outside the project folder on the phone ([local]): names from the machine
  * are checked before any file is hashed, written, backed up or deleted, and links are never followed,
  * neither a link to a file nor a folder on the way that is one.
  */
 class RemoteSync(
-    private val fs: RemoteFs,
+    internal val fs: RemoteFs,
     localRoot: File,
-    private val remoteRoot: String,
-    private val rules: SyncRules,
-    private val secrets: Collection<String>,
+    internal val remoteRoot: String,
+    internal val rules: SyncRules,
+    internal val secrets: Collection<String>,
     /**
-     * Locus's private storage, outside the workspace, where each [down] makes its own folder for downloads
-     * to wait in before they're checked and put in place.
+     * Locus's private storage, outside the workspace, where each sync makes its own folder for downloads
+     * to wait in before they're checked and put in place, and for snapshots of files edited while uploaded.
      */
     private val tmpParent: File,
     /**
@@ -119,6 +152,13 @@ class RemoteSync(
      * was swapped for a link at the open is left out of the sync ([SyncReport.swapped]); the rest go on.
      */
     anchor: File,
+    /** Where each change is written down around making it ([SyncStore.journal]). By default nowhere. */
+    private val journal: SyncJournal = SyncJournal.NONE,
+    /**
+     * Told of each file that changed on both sides once [down] has replaced the phone's copy (it is in the trash), before
+     * that is agreed; and by [settle] for one a sync cut off had replaced, so the user and the agent still hear of it.
+     */
+    private val onConflict: (path: String) -> Unit = {},
 ) {
     /** The project folder, links resolved: what every file must stay inside. */
     private val root: File = localRoot.canonicalFile
@@ -147,45 +187,17 @@ class RemoteSync(
         return file
     }
 
+    /** [path] in the project folder on the machine. */
+    internal fun remote(path: String) = "$remoteRoot/$path"
+
     /**
      * Opens [file] for reading without following a link in its place (O_NOFOLLOW) or a folder on the way
      * swapped for one since [local] checked it (#597).
      */
-    private fun open(file: File): InputStream = NoFollowFiles.openRead(anchor, file)
-
-    /**
-     * Uploads [sends] (of [total] changed files), several at once over the one connection: a project of small files
-     * is bound by round trips (open, write, close, setstat, rename, stat each), not by bandwidth. A file whose folder
-     * was swapped for a link at the open goes in [swapped] instead. Returns what each upload agreed on.
-     */
-    private suspend fun upload(
-        sends: List<Upload>,
-        total: Int,
-        swapped: MutableCollection<String>,
-        onProgress: (done: Int, total: Int) -> Unit,
-    ): Map<String, SyncState.Synced> {
-        val folders = sends.map { "$remoteRoot/${it.path}".substringBeforeLast('/') }.distinct()
-        SftpTransfer.forEachConcurrent(folders, SftpTransfer.PARALLEL_REQUESTS) { fs.mkdirs(it) }
-        val done = java.util.concurrent.ConcurrentHashMap<String, SyncState.Synced>()
-        val count = java.util.concurrent.atomic.AtomicInteger()
-        onProgress(0, total)
-        SftpTransfer.forEachConcurrent(sends, PARALLEL_FILES) { u ->
-            val stat = try {
-                fs.upload("$remoteRoot/${u.path}", { open(u.file) }, u.file.canExecute())
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                // The SFTP client may wrap what its source threw; only Locus's refusal is caught here.
-                if (!isLink(e)) throw e
-                swapped += u.path
-                return@forEachConcurrent
-            }
-            done[u.path] = SyncState.Synced(u.hash, u.local.size, u.local.mtime, stat.size, stat.mtime)
-            onProgress(count.incrementAndGet(), total)
-        }
-        return done
-    }
+    internal fun open(file: File): InputStream = NoFollowFiles.openRead(anchor, file)
 
     /** [read]'s result, or null when the file at [path] was refused as read through a link; [path] then goes in [swapped]. */
-    private inline fun <T> checked(path: String, swapped: MutableCollection<String>, read: () -> T): T? =
+    internal inline fun <T> checked(path: String, swapped: MutableCollection<String>, read: () -> T): T? =
         try {
             read()
         } catch (e: java.io.IOException) {
@@ -195,7 +207,7 @@ class RemoteSync(
         }
 
     /** Whether [e], or what caused it (an upload wraps its source's failure), is [NoFollowFiles]'s refusal. */
-    private fun isLink(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is NoFollowFiles.LinkException }
+    internal fun isLink(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is NoFollowFiles.LinkException }
 
     fun scanLocal(): LocalScan {
         val files = linkedMapOf<String, LocalFile>()
@@ -264,191 +276,32 @@ class RemoteSync(
         return RemoteScan(files, refused)
     }
 
-    /** Uploads what changed on the phone since [state]; returns the new state and what was done. */
-    suspend fun up(state: SyncState, scan: LocalScan = scanLocal(), onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Pair<SyncState, SyncReport> {
-        val files = state.files.toMutableMap()
-        val refused = mutableListOf<String>()
-        val swapped = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val changed = scan.files.mapNotNull { (path, local) ->
-            val known = files[path]
-            if (local(path) == null) {
-                refused += path
-                return@mapNotNull null
-            }
-            val hash = if (known != null && known.size == local.size && known.mtime == local.mtime) known.hash
-            else checked(path, swapped) { open(local.file).use(::sha256) } ?: return@mapNotNull null
-            if (known != null && known.hash == hash) {
-                // Same content, only touched: remember the new stamp so it isn't hashed again.
-                if (known.mtime != local.mtime) files[path] = known.copy(mtime = local.mtime, size = local.size)
-                null
-            } else {
-                Triple(path, local, hash)
-            }
-        }
-        // A file the state doesn't know is never uploaded over one the machine already has (a state dropped by a
-        // restore, a first link to a folder with files in it). A few new files are looked up one by one; many
-        // (no state yet) take one scan of the machine.
-        val unknown = changed.filter { files[it.first] == null }.map { it.first }
-        val onMachine = onMachine(unknown)
-        val (kept, pending) = changed.partition { files[it.first] == null && it.first in onMachine }
-        var skipped = 0
-        // Checked again right before it's read: a file swapped for a link since the scan isn't followed.
-        val sends = pending.mapNotNull { (path, local, hash) ->
-            val file = local(path)
-            val secret = file?.let { f -> checked(path, swapped) { open(f).use { SyncRules.containsSecret(it, secrets) } } }
-            when {
-                file == null -> { refused += path; null }
-                secret == null -> null
-                secret -> { skipped++; null }
-                else -> Upload(path, local, hash, file)
-            }
-        }
-        val done = upload(sends, pending.size, swapped, onProgress)
-        files.putAll(done)
-        val uploaded = done.size
-        onProgress(pending.size, pending.size)
-        // Deleted on the phone: delete the copy, unless it changed on the machine since (then it comes back down).
-        var removed = 0
-        for (path in files.keys.toList()) {
-            // A name an older version agreed on without checking: forget it rather than delete "$remoteRoot/../…".
-            if (!isSafeRelative(path)) {
-                files.remove(path)
-                continue
-            }
-            if (path in scan.files || rules.skip(path, false) != null) continue
-            if (scan.tooLarge.contains(path)) continue
-            val known = files.getValue(path)
-            val remote = fs.stat("$remoteRoot/$path")
-            if (remote == null || (remote.size == known.remoteSize && remote.mtime == known.remoteMtime)) {
-                if (remote != null) fs.remove("$remoteRoot/$path")
-                files.remove(path)
-                removed++
-            }
-        }
-        return state.copy(files = files) to SyncReport(
-            uploaded = uploaded, removedRemote = removed, skippedSecrets = skipped + scan.secrets.size,
-            refused = (refused + swapped).distinct(), swapped = swapped.distinct(), keptOnMachine = kept.map { it.first },
-        )
-    }
-
     /**
-     * Which of [paths] the machine already has something at. A few are looked up one by one; more take one scan, and
-     * what the scan leaves out (files over [MAX_FILE], links and other kinds, rule-skipped names) is looked up one by one
-     * too, so both agree. A lookup that fails (anything but "no such file") throws: the sync stops rather than
-     * upload over a file it couldn't see.
+     * Finishes what a sync that was cut off had been about to do ([SyncState.pending]; [SyncSettle]): each change it
+     * had made becomes agreed, the rest is dropped. [up] and [down] do this first; a link does it before it prunes.
      */
-    private suspend fun onMachine(paths: List<String>): Set<String> {
-        suspend fun exist(some: List<String>): Set<String> {
-            val found = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-            SftpTransfer.forEachConcurrent(some, SftpTransfer.PARALLEL_REQUESTS) { path ->
-                if (fs.stat("$remoteRoot/$path") != null) found += path
-            }
-            return found
-        }
-        return when {
-            paths.isEmpty() -> emptySet()
-            paths.size <= STAT_ONE_BY_ONE -> exist(paths)
-            else -> {
-                // No folder on the machine yet (null): nothing is there.
-                val listed = scanRemote().files?.keys
-                if (listed == null) emptySet() else paths.filter { it in listed }.toSet() + exist(paths.filter { it !in listed })
-            }
-        }
-    }
+    suspend fun settle(state: SyncState): SyncState = SyncSettle(this, journal, onConflict).settle(state)
+
+    /** Uploads what changed on the phone since [state] ([SyncUp]); returns the new state and what was done. */
+    suspend fun up(state: SyncState, scan: LocalScan = scanLocal(), onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Pair<SyncState, SyncReport> =
+        SyncUp(this, journal, settle(state), scan).run(onProgress)
 
     /**
-     * Brings back what changed on the machine since [state]. [apply] makes each change on the phone
+     * Brings back what changed on the machine since [state] ([SyncDown]). [apply] makes each change on the phone
      * (through the workspace, so the old version goes to the trash and the change is tracked); it gets
      * the file on the phone, already checked to be inside the project ([local]), and the downloaded copy,
      * or null for a delete. Files over [MAX_FILE] stay on the machine; files whose names or places aren't
      * safe are left alone and named in [SyncReport.refused].
      */
-    suspend fun down(state: SyncState, apply: (path: String, target: File, downloaded: File?, kind: PulledChange.Kind) -> Unit): Pair<SyncState, SyncReport> {
-        val scan = scanRemote()
-        val remote = scan.files ?: return state.copy(files = emptyMap()) to SyncReport()
-        val files = state.files.toMutableMap()
-        val pulled = mutableListOf<PulledChange>()
-        val conflicts = mutableListOf<String>()
-        val refused = scan.refused.toMutableList()
-        val swapped = mutableListOf<String>()
-        // This sync's own folder: another project syncing at the same time has its own.
-        val session = newSession()
-        try {
-            val changed = remote.filter { (path, stat) ->
-                val known = files[path]
-                if (known != null && known.remoteSize == stat.size && known.remoteMtime == stat.mtime) return@filter false
-                if (local(path) == null) {
-                    refused += path
-                    return@filter false
-                }
-                true
-            }
-            // Downloaded several at once, into this sync's own folder; then checked and applied one by one.
-            val fetched = java.util.concurrent.ConcurrentHashMap<String, File>()
-            SftpTransfer.forEachConcurrent(changed.keys.toList(), PARALLEL_FILES) { path ->
-                val tmp = File.createTempFile("pull", ".part", session)
-                tmp.outputStream().buffered(256 * 1024).use { out -> fs.download("$remoteRoot/$path", out, MAX_FILE) }
-                fetched[path] = tmp
-            }
-            for ((path, stat) in changed) {
-                val known = files[path]
-                val tmp = fetched.getValue(path)
-                val hash = sha256(tmp)
-                if (known != null && known.hash == hash) {
-                    files[path] = known.copy(remoteSize = stat.size, remoteMtime = stat.mtime)
-                    tmp.delete()
-                    continue
-                }
-                // Checked again after the download, right before the phone's copy is read or replaced.
-                val local = local(path)
-                if (local == null) {
-                    refused += path
-                    tmp.delete()
-                    continue
-                }
-                val localHash = if (local.isFile) checked(path, swapped) { open(local).use(::sha256) } else null
-                if (local.isFile && localHash == null) {
-                    // Read through a folder swapped for a link: neither compared nor replaced.
-                    tmp.delete()
-                    continue
-                }
-                if (localHash == hash) {
-                    files[path] = SyncState.Synced(hash, local.length(), local.lastModified(), stat.size, stat.mtime)
-                    tmp.delete()
-                    continue
-                }
-                if (known != null && localHash != null && localHash != known.hash) conflicts += path
-                val kind = if (local.exists()) PulledChange.Kind.CHANGED else PulledChange.Kind.CREATED
-                apply(path, local, tmp, kind)
-                tmp.delete()
-                if (stat.executable && local.isFile) local.setExecutable(true, false)
-                files[path] = SyncState.Synced(hash, local.length(), local.lastModified(), stat.size, stat.mtime)
-                pulled += PulledChange(path, kind)
-            }
-            // Deleted on the machine: delete on the phone too, unless the phone's copy changed since.
-            for ((path, known) in files.toMap()) {
-                if (path in remote) continue
-                val local = local(path)
-                if (local == null) {
-                    refused += path
-                } else if (local.isFile && checked(path, swapped) { open(local).use(::sha256) } == known.hash) {
-                    apply(path, local, null, PulledChange.Kind.DELETED)
-                    pulled += PulledChange(path, PulledChange.Kind.DELETED)
-                }
-                files.remove(path)
-            }
-        } finally {
-            session.deleteRecursively()
-        }
-        return state.copy(files = files) to SyncReport(pulled = pulled, conflicts = conflicts, refused = (refused + swapped).distinct(), swapped = swapped.distinct())
-    }
+    suspend fun down(state: SyncState, apply: (path: String, target: File, downloaded: File?, kind: PulledChange.Kind) -> Unit): Pair<SyncState, SyncReport> =
+        SyncDown(this, journal, onConflict, settle(state), apply).run()
 
     /**
      * A new folder for one sync's downloads under [tmpParent]. Folders left by a sync that never finished
      * (the process died) are removed once they're older than [STALE_SESSION], and so is the single
      * shared folder older versions used.
      */
-    private fun newSession(): File {
+    internal fun newSession(): File {
         tmpParent.mkdirs()
         val cutoff = System.currentTimeMillis() - STALE_SESSION
         tmpParent.listFiles()?.forEach { f ->
@@ -458,14 +311,18 @@ class RemoteSync(
         return Files.createTempDirectory(tmpParent.toPath(), SESSION_PREFIX).toFile()
     }
 
-    private class Upload(val path: String, val local: LocalFile, val hash: String, val file: File)
-
     companion object {
         /** Files synced at once over the one connection, each with its own requests in flight. */
         const val PARALLEL_FILES = 4
 
         /** Up to this many files new to the state are looked up on the machine one by one; more take one scan. */
         const val STAT_ONE_BY_ONE = 64
+
+        /** A phone mtime no file has: an entry agreed with it is hashed again at the next sync. */
+        internal const val REHASH = -1L
+
+        /** The buffer a download is written to the phone through. */
+        internal const val DOWNLOAD_BUFFER = 256 * 1024
 
         /** Files larger than this aren't synced (as sftp_upload and sftp_download, 100 MB). */
         const val MAX_FILE = 100L * 1024 * 1024
@@ -492,7 +349,9 @@ class RemoteSync(
                 if (n < 0) break
                 digest.update(buffer, 0, n)
             }
-            return digest.digest().joinToString("") { "%02x".format(it) }
+            return hex(digest)
         }
+
+        internal fun hex(digest: MessageDigest): String = digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

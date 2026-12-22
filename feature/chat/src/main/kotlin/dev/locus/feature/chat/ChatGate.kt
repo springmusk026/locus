@@ -95,6 +95,8 @@ class ChatGateNavigation(
     val onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** A workspace file in Locus's viewer, at a line when given. */
     val onOpenWorkspaceFile: (path: String, line: Int?) -> Unit = { _, _ -> },
+    /** The workspace's trash, where Restore is (a Locus chat's sync conflict banner). */
+    val onOpenWorkspaceTrash: () -> Unit = {},
     /** The Agents screen, for a project's agents or all (the model sheet's "Set up coding agents"). */
     val onOpenAgents: (projectId: String?) -> Unit = {},
     /** Library → Memory at what a "Noted" row saved (docs/design/learning.md). */
@@ -135,6 +137,7 @@ fun UnifiedChatRoute(
             focusMessageId = focusMessageId,
             startVoice = startVoice,
             onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },
+            onOpenWorkspaceTrash = navigation.onOpenWorkspaceTrash,
             onOpenActivity = navigation.onOpenActivity,
             onOpenMemory = navigation.onOpenMemory,
             onOpenTasks = navigation.onOpenTasks,

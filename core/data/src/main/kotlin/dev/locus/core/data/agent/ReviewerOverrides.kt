@@ -184,7 +184,7 @@ internal class ReviewerOverrides(
     /** The message that carries [result] to the agent (see [run]). */
     private fun message(conversationId: String, block: ReviewerBlock, result: ToolResult, midTask: Boolean): Message {
         // Output from a tool that reads outside text is marked as such, so it taints the run (Taint.sourcesIn).
-        val output = result.content.take(OVERRIDE_RESULT_CHARS).let { out ->
+        val output = dev.locus.core.agent.passedOnText(result.content.take(OVERRIDE_RESULT_CHARS), result.images, result.extras).let { out ->
             if (Taint.isSource(block.toolName, out) && !UntrustedContent.isMarked(out)) {
                 UntrustedContent.wrap(out, UntrustedContent.note("${block.toolName} output"))
             } else {

@@ -6,6 +6,7 @@ import dev.locus.core.data.backup.BackupManager
 import dev.locus.core.data.backup.PendingRestore
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
 import dev.locus.core.data.integrity.PolicyIntegrity
+import dev.locus.core.data.mcp.ConnectorImages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,9 +37,15 @@ object LocusStartup {
         integrity: dagger.Lazy<PolicyIntegrity>,
         diagnostics: dagger.Lazy<DiagnosticsRepository>,
         scope: CoroutineScope,
+        connectorImages: dagger.Lazy<ConnectorImages>,
     ) {
-        // After a restore, Room opens the restored database now: only then is the previous one deleted (docs/design/backup.md).
-        scope.launch(Dispatchers.IO) { backup.get().confirmRestoredDatabase() }
+        scope.launch(Dispatchers.IO) {
+            // After a restore, Room opens the restored database now: only then is the previous one deleted (docs/design/backup.md).
+            backup.get().confirmRestoredDatabase()
+            // Then, with the database open (and never while a restore can still roll back), connector pictures no
+            // remaining chat shows, and copies a process death left half-written (docs/design/mcp-connectors.md).
+            runCatching { connectorImages.get().sweep(atStart = true) }.onFailure { Log.w("Locus", "Sweeping connector pictures failed", it) }
+        }
         if (rescheduleTasks) backup.get().rescheduleTasks()
         // A backup's plaintext database snapshot and a discarded restore stage that a process death left behind.
         scope.launch(Dispatchers.IO) { backup.get().cleanUpAfterDeath() }

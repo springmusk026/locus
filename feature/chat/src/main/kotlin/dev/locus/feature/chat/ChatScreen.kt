@@ -176,6 +176,8 @@ fun ChatRoute(
     startVoice: Boolean = false,
     /** Opens a workspace file in Locus's viewer (a sent file's Open); null sends Open to another app. */
     onOpenWorkspaceFile: ((String) -> Unit)? = null,
+    /** Opens the workspace's trash, where Restore is (the sync conflict banner's Open trash). */
+    onOpenWorkspaceTrash: () -> Unit = {},
     /**
      * Opens Library → Memory at what a "Noted" row saved (docs/design/learning.md): [MemoryLink.PROFILE] for About you,
      * else a note's key (the project's id, empty for general memory, then "/" and the topic).
@@ -235,6 +237,7 @@ fun ChatRoute(
     val compareConfirm by viewModel.compareConfirm.collectAsStateWithLifecycle()
     val planRunConfirm by viewModel.planRunConfirm.collectAsStateWithLifecycle()
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
+    val syncConflict by viewModel.syncConflict.collectAsStateWithLifecycle()
     val retirementNotice by viewModel.retirementNotice.collectAsStateWithLifecycle()
     val retirement = retirementDock(retirementNotice, viewModel)
     // Android 17 blocks LAN providers (Ollama, LM Studio…) until the user allows local network access.
@@ -395,6 +398,8 @@ fun ChatRoute(
         heatServices = heatServices,
         retirement = retirement,
         heatActions = remember(viewModel) { viewModel.heatActions() },
+        syncConflict = syncConflict,
+        syncConflictActions = remember(viewModel, onOpenWorkspaceTrash) { SyncConflictActions(openTrash = onOpenWorkspaceTrash, dismiss = viewModel::dismissSyncConflict) },
         warningActions = remember(viewModel) {
             SendWarningActions(switchAndSend = viewModel::switchAndSend, sendAnyway = viewModel::sendAnyway, dismiss = viewModel::dismissSendWarning)
         },
@@ -677,6 +682,9 @@ internal fun ChatScreen(
     heatActions: HeatActions = HeatActions(),
     /** Linux services running while the phone is critically hot, to suggest stopping (never stopped on its own). */
     heatServices: List<String> = emptyList(),
+    /** Files of the chat's linked project that changed on both sides at a sync, until dismissed; null when none did. */
+    syncConflict: ChatSyncConflict? = null,
+    syncConflictActions: SyncConflictActions = SyncConflictActions(),
     /** The chat's model is near or past its retirement day (docs/design/model-retirements.md); null when it isn't. */
     retirement: RetirementDock? = null,
     /** Saving a task as a workflow and running one (docs/design/workflows.md). */
@@ -780,7 +788,7 @@ internal fun ChatScreen(
                     onDenyWithReason = onDenyWithReason, onAnswerQuestion = onAnswerQuestion, onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
-                    workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts,
+                    workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
                 )
@@ -1012,6 +1020,8 @@ private data class DockActions(
     val moveDraft: ((draft: () -> String) -> DraftMoveActions)? = null,
     /** Tells the status line (#664) the user stopped the run some other way than [onStop]: the budget card's Stop. */
     val onUserStopped: () -> Unit = {},
+    val syncConflict: ChatSyncConflict? = null,
+    val syncConflictActions: SyncConflictActions = SyncConflictActions(),
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1782,6 +1792,8 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)
         }
         if (dock.heatServices.isNotEmpty()) HeatServicesBanner(dock.heatServices, dock.heatActions, bannerModifier)
+        // Until dismissed: the files a sync found changed on both sides, and where this phone's versions went.
+        dock.syncConflict?.let { SyncConflictBanner(it, dock.syncConflictActions, bannerModifier) }
         // Side jobs held for heat or battery saver: say so, and let the user run them now.
         state.run.paused?.takeIf { !state.run.running }?.let { PausedChip(it, dock.heatActions.runDeferred) }
         // Follow-ups after a reply. They go as soon as the user types, sends or the agent runs, and
@@ -2611,10 +2623,8 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                 )
             }
-            // The images a tool showed the model (view_image), as it saw them.
-            item.result?.images?.takeIf { it.isNotEmpty() }?.let { images ->
-                ToolImages(images, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs))
-            }
+            // The pictures a tool showed the model (view_image, an MCP server's), as it saw them, and those only the user sees.
+            item.result?.let { ToolResultPictures(it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
             // A browser step that ran: what the page looked like then (docs/design/browser.md, "The page as it was").
             if (done && item.name in dev.locus.core.browser.BrowserPages.SHOWS_PAGE) {
                 item.result?.let { SeePageAction(it.callId, it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }

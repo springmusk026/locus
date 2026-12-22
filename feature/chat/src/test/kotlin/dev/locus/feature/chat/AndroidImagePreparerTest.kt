@@ -67,4 +67,19 @@ class AndroidImagePreparerTest {
         val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(64)
         assertFailsWith<ToolException> { preparer.prepare(bytes, "image/png") }
     }
+
+    @Test
+    fun `a picture's size is read from its header alone`() {
+        assertEquals(400 to 300, preparer.bounds(encoded(400, 300, Bitmap.CompressFormat.PNG)))
+        // A header that claims 20000 × 20000 with no pixels behind it: the size, without decoding 400 million pixels.
+        val header = encoded(4, 4, Bitmap.CompressFormat.PNG).let { png ->
+            val ihdr = java.nio.ByteBuffer.wrap(png.copyOf())
+            ihdr.putInt(16, 20_000).putInt(20, 20_000)
+            val crc = java.util.zip.CRC32().apply { update(ihdr.array(), 12, 17) }
+            ihdr.putInt(29, crc.value.toInt())
+            ihdr.array()
+        }
+        assertEquals(20_000 to 20_000, preparer.bounds(header))
+        assertEquals(null, preparer.bounds("<svg/>".toByteArray()))
+    }
 }
