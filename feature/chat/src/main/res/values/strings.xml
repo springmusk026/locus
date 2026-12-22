@@ -2783,4 +2783,40 @@
         <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
         <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
     </plurals>
+    <string name="chat_tool_links_heading">Links from the server. Locus didn\'t open them.</string>
+    <string name="chat_tool_link_open">Open link</string>
+    <string name="chat_tool_link_label">%1$s, link, %2$s</string>
+    <string name="chat_tool_link_not_web">%1$s: %2$s (not a web link, so it can\'t be opened here)</string>
+    <plurals name="chat_tool_links_not_shown">
+        <item quantity="one">%1$d more link not shown: more than %2$d in one result</item>
+        <item quantity="other">%1$d more links not shown: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_large">
+        <item quantity="one">%1$d file not saved: larger than %2$d MB</item>
+        <item quantity="other">%1$d files not saved: larger than %2$d MB</item>
+    </plurals>
+    <plurals name="chat_tool_files_broken">
+        <item quantity="one">%1$d file not saved: it can\'t be read</item>
+        <item quantity="other">%1$d files not saved: they can\'t be read</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_many">
+        <item quantity="one">%1$d file not saved: more than %2$d in one result</item>
+        <item quantity="other">%1$d files not saved: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_files_no_room">
+        <item quantity="one">%1$d file not saved: the folder for connector files is full (%2$d MB)</item>
+        <item quantity="other">%1$d files not saved: the folder for connector files is full (%2$d MB)</item>
+    </plurals>
+    <plurals name="chat_tool_files_write_failed">
+        <item quantity="one">%1$d file not saved: it couldn\'t be written</item>
+        <item quantity="other">%1$d files not saved: they couldn\'t be written</item>
+    </plurals>
+    <plurals name="chat_tool_files_read_only">
+        <item quantity="one">%1$d file not saved: this run can\'t write to the workspace</item>
+        <item quantity="other">%1$d files not saved: this run can\'t write to the workspace</item>
+    </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d file not saved: it holds one of this connector\'s secret values</item>
+        <item quantity="other">%1$d files not saved: they hold one of this connector\'s secret values</item>
+    </plurals>
 </resources>
