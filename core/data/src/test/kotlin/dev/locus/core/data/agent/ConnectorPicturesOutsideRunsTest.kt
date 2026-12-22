@@ -12,9 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,8 +24,6 @@ import kotlin.test.assertTrue
  * model known to see images gets them; another reads a note in their place, so its provider never refuses the request.
  */
 class ConnectorPicturesOutsideRunsTest {
-    @get:Rule val tmp = TemporaryFolder()
-
     private fun settings(model: String) = AppSettings(
         providers = listOf(ScriptedProvider.config.copy(model = model)), defaultProviderId = ScriptedProvider.config.id,
         autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false,
@@ -37,7 +33,7 @@ class ConnectorPicturesOutsideRunsTest {
 
     /** A chat whose connector step got a picture while its model could see it. */
     private suspend fun TestGraph.chatWithPicture(): String {
-        val file = File(tmp.newFolder(), "connector-images/c/${"a".repeat(64)}.png").apply { parentFile.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        val file = File(context.filesDir, "connector-images/c/${"a".repeat(64)}.png").apply { parentFile.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
         val picture = Part.Attachment("image-1.png", "image/png", file.path, "image-1.png", 3, 8, 8)
         val chat = conversations.create(ScriptedProvider.config.id).id
         val parts = listOf(
