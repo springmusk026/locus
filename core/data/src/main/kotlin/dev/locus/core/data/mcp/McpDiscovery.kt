@@ -13,8 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -33,6 +33,8 @@ class McpDiscovery(
     private val alreadyListed: (String) -> List<io.modelcontextprotocol.kotlin.sdk.types.Tool>? = { null },
     /** Servers listed ahead of a chat's first request ([warm]): remote ones; a local one would start a Linux process. */
     private val warmable: (String) -> Boolean = { false },
+    /** How long [list] waits for one server; the listing itself goes on in the background ([BACKGROUND_LIST_MS]). */
+    private val listTimeoutMs: Long = LIST_TIMEOUT_MS,
 ) : DiscoverableTools {
     constructor(clients: McpClients, home: AgentHome) : this(
         tools = { id -> clients.tools(id) },
@@ -47,6 +49,21 @@ class McpDiscovery(
     /** Servers whose listing [warm] started in this process, so a server that can't be reached is tried once, not before every run. */
     private val warming = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
+    /** Listings running in [scope], one per server at a time, so a slow one isn't started again by every search. */
+    private val listings = java.util.concurrent.ConcurrentHashMap<String, Deferred<List<io.modelcontextprotocol.kotlin.sdk.types.Tool>?>>()
+
+    /**
+     * [id]'s listing, started in [scope] unless one is running: waiting for it never cancels it, so a server with many
+     * pages on a slow link still reaches the cache. Null when it took longer than [BACKGROUND_LIST_MS]. It starts on
+     * the caller's thread, so a list that's already here is ready at once.
+     */
+    private fun listing(id: String): Deferred<List<io.modelcontextprotocol.kotlin.sdk.types.Tool>?> = synchronized(listings) {
+        listings[id] ?: scope.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(BACKGROUND_LIST_MS) { tools(id) } }.also { d ->
+            listings[id] = d
+            d.invokeOnCompletion { listings.remove(id, d) }
+        }
+    }
+
     /**
      * Lists the remote servers not listed yet, so provider-native tool search ([cached]) offers their tools as real,
      * typed tools from the first request instead of only after find_tools or mcp_list_tools. Each server is started
@@ -57,7 +74,7 @@ class McpDiscovery(
         val started = runCatching { servers() }.getOrDefault(emptyList())
             .filter { alreadyListed(it.id) == null && warmable(it.id) && !warming.containsKey(it.id) }
             .mapNotNull { server ->
-                val job = scope.launch(start = CoroutineStart.LAZY) { runCatching { withTimeout(LIST_TIMEOUT_MS) { tools(server.id) } } }
+                val job = scope.launch(start = CoroutineStart.LAZY) { runCatching { listing(server.id).await() } }
                 if (warming.putIfAbsent(server.id, job) == null) job.also { it.start() } else null.also { job.cancel() }
             }
         if (started.isEmpty()) return
@@ -84,10 +101,13 @@ class McpDiscovery(
         val problems = mutableListOf<String>()
         val found = runCatching { servers() }.getOrDefault(emptyList()).flatMap { server ->
             val listed = try {
-                withTimeout(LIST_TIMEOUT_MS) { tools(server.id) }
-            } catch (e: TimeoutCancellationException) {
-                problems += "“${server.id}” (it took too long to list its tools)"
-                emptyList()
+                val now = withTimeoutOrNull(listTimeoutMs) {
+                    // Read again from the cache, as this chat: the listing ran outside it, so what the listing returned
+                    // may hold a tool version approved after this chat started, which only new chats get.
+                    listing(server.id).await()?.let { tools(server.id) }
+                }
+                if (now == null) problems += "“${server.id}” (it took too long to list its tools)"
+                now.orEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -115,5 +135,8 @@ class McpDiscovery(
 
         /** How long a run's first request waits for [warm]; a server still listing after this joins later requests. */
         const val WARM_WAIT_MS = 1_500L
+
+        /** The most a listing started here may take, every page and a local server's start included (its start allows 3 minutes). */
+        const val BACKGROUND_LIST_MS = 4 * 60_000L
     }
 }

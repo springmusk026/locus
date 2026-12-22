@@ -409,6 +409,9 @@
     <plurals name="library_toollist_cap">
         <item quantity="other">此服务器提供的工具多于 Locus 读取的数量。Locus 只读取列表中的前 %1$d 个工具，对话无法使用其余工具。</item>
     </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="other">此服务器的工具列表超出了 Locus 的读取范围：最多 %2$d 页或 %3$s 个工具。Locus 在 %2$d 页中读取了 %1$d 个工具，对话无法使用其余工具。</item>
+    </plurals>
     <string name="library_toollist_repeated">此服务器两次发送了工具列表中的同一部分，因此 Locus 在那里停止了读取。可能缺少它的部分工具。</string>
     <string name="library_toollist_failed">此服务器的工具列表有一部分未能加载，因此可能缺少部分工具。错误信息：%1$s</string>
 

@@ -292,4 +292,31 @@ class McpToolPagesTest {
         assertNull(g.mcp.partList("files"))
         assertNull(g.mcp.cachedTools("files"))
     }
+
+    @Test
+    fun `a local server that crashes on page two again fails the listing, not kept as part of a list`() = runBlocking<Unit> {
+        connect()
+        fake.paging = { cursor, _ -> if (cursor == null) Page(listOf("echo"), next = "p2") else Page(crash = true) }
+        val e = assertFailsWith<ToolException> { g.mcp.tools("files", refresh = true) }
+        assertTrue("files" in e.message.orEmpty(), e.message)
+        assertEquals(2, fake.launches.size)
+        assertNull(g.mcp.partLists.value["files"])
+        assertNull(g.mcp.cachedTools("files"))
+    }
+
+    @Test
+    fun `only the page's own error keeps a part of the list`() = runBlocking<Unit> {
+        val pageError = IllegalStateException("MCP error -32602: Invalid cursor")
+        val progress = McpToolPages.Progress()
+        val first = io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult(
+            tools = listOf(io.modelcontextprotocol.kotlin.sdk.types.Tool(name = "echo", inputSchema = io.modelcontextprotocol.kotlin.sdk.types.ToolSchema())),
+            nextCursor = "p2",
+        )
+        assertFailsWith<IllegalStateException> { McpToolPages.read(progress) { cursor -> if (cursor == null) first else throw pageError } }
+        assertEquals(McpListing.Why.PAGE_FAILED, McpToolPages.afterFailure(pageError, progress, null) { it }?.outcome?.let { (it as McpListing.Partial).why })
+        // Wrapped, as a reply over the size cap keeps it: still the page's error.
+        assertNotNull(McpToolPages.afterFailure(RuntimeException("too large", pageError), progress, null) { it })
+        // What use() throws after its retry (an expired sign-in, a failed connect): fails as before, page one or not.
+        assertNull(McpToolPages.afterFailure(ToolException("Sign-in for “files” expired. Ask the user to sign in again."), progress, null) { it })
+    }
 }

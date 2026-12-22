@@ -457,6 +457,10 @@
         <item quantity="one">This server lists more tools than Locus reads. Locus reads only the first %1$d tool it lists, so chats can\'t use the rest.</item>
         <item quantity="other">This server lists more tools than Locus reads. Locus reads only the first %1$d tools it lists, so chats can\'t use the rest.</item>
     </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="one">This server\'s tool list is longer than Locus reads: at most %2$d pages or %3$s tools. Locus read %1$d tool in %2$d pages, so chats can\'t use the rest.</item>
+        <item quantity="other">This server\'s tool list is longer than Locus reads: at most %2$d pages or %3$s tools. Locus read %1$d tools in %2$d pages, so chats can\'t use the rest.</item>
+    </plurals>
     <string name="library_toollist_repeated">This server sent the same part of its tool list twice, so Locus stopped reading there. Some of its tools may be missing.</string>
     <string name="library_toollist_failed">Part of this server\'s tool list didn\'t load, so some of its tools may be missing. The error was: %1$s</string>
 

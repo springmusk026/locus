@@ -173,6 +173,20 @@ class McpToolPinningTest {
     }
 
     @Test
+    fun `find_tools offers a version approved after the chat started to new chats only`() = runBlocking<Unit> {
+        connect()
+        val old = g.conversations.create(ScriptedProvider.config.id)
+        withContext(ToolCallContext(old.id, "c0", 0, null)) { listed() }
+        fake.describe = { "$it tool, now better" }
+        withContext(ToolCallContext(old.id, "c1", 0, null)) { listed() }
+        g.mcpPins.approve("files", now = old.createdAt + 1)
+
+        val discovery = McpDiscovery(g.mcp, g.home)
+        withContext(ToolCallContext(old.id, "c2", 0, null)) { assertEquals(emptyList(), discovery.list().tools.map { it.name }) }
+        withContext(ToolCallContext(chatStartedAt(old.createdAt + 2), "c3", 0, null)) { assertEquals(3, discovery.list().tools.size) }
+    }
+
+    @Test
     fun `the review UI's approve goes through Library and removing forgets the pins`() = runBlocking<Unit> {
         connect()
         listed()

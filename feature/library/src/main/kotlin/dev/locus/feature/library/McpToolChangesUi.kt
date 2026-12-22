@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.mcp.McpListing
+import dev.locus.core.data.mcp.McpToolPages
 import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeSurface
@@ -78,7 +79,15 @@ internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit)
 @Composable
 internal fun PartToolListBanner(part: McpListing.Partial) {
     val text = when (part.why) {
-        McpListing.Why.PAGE_CAP, McpListing.Why.TOOL_CAP -> pluralStringResource(R.plurals.library_toollist_cap, part.read, part.read)
+        McpListing.Why.TOOL_CAP -> pluralStringResource(R.plurals.library_toollist_cap, part.read, part.read)
+        // Not "the first N tools": N is what 50 pages held, not a limit on tools.
+        McpListing.Why.PAGE_CAP -> pluralStringResource(
+            R.plurals.library_toollist_page_cap,
+            part.read,
+            part.read,
+            McpToolPages.MAX_PAGES,
+            java.text.NumberFormat.getIntegerInstance().format(McpToolPages.MAX_TOOLS),
+        )
         McpListing.Why.REPEATED_CURSOR -> stringResource(R.string.library_toollist_repeated)
         McpListing.Why.PAGE_FAILED -> stringResource(R.string.library_toollist_failed, part.error.orEmpty())
     }

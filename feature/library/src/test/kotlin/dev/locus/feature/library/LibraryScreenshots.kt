@@ -671,10 +671,11 @@ class LibraryScreenshots : ScreenshotTest() {
 
     /** A server's tool list Locus read only part of: cut by the tool cap, and a later page that failed. */
     @Test
-    fun mcpToolListPart() = snap("library-mcp-tool-list-part", heightDp = 600) {
+    fun mcpToolListPart() = snap("library-mcp-tool-list-part", heightDp = 800) {
         Surface(color = MaterialTheme.colorScheme.background) {
             androidx.compose.foundation.layout.Column(Modifier.padding(Spacing.lg), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.md)) {
                 PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.TOOL_CAP, read = 1_000))
+                PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.PAGE_CAP, read = 500))
                 PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.PAGE_FAILED, read = 40, error = "McpException: MCP error -32602: Invalid cursor"))
             }
         }

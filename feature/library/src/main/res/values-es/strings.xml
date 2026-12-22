@@ -445,6 +445,11 @@
         <item quantity="many">Este servidor ofrece más herramientas de las que Locus lee. Locus solo lee las primeras %1$d herramientas de su lista, así que los chats no pueden usar el resto.</item>
         <item quantity="other">Este servidor ofrece más herramientas de las que Locus lee. Locus solo lee las primeras %1$d herramientas de su lista, así que los chats no pueden usar el resto.</item>
     </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="one">La lista de herramientas de este servidor es más larga de lo que Locus lee: como máximo %2$d páginas o %3$s herramientas. Locus leyó %1$d herramienta en %2$d páginas, así que los chats no pueden usar el resto.</item>
+        <item quantity="many">La lista de herramientas de este servidor es más larga de lo que Locus lee: como máximo %2$d páginas o %3$s herramientas. Locus leyó %1$d herramientas en %2$d páginas, así que los chats no pueden usar el resto.</item>
+        <item quantity="other">La lista de herramientas de este servidor es más larga de lo que Locus lee: como máximo %2$d páginas o %3$s herramientas. Locus leyó %1$d herramientas en %2$d páginas, así que los chats no pueden usar el resto.</item>
+    </plurals>
     <string name="library_toollist_repeated">Este servidor envió dos veces la misma parte de su lista de herramientas, así que Locus dejó de leerla ahí. Puede que falten algunas de sus herramientas.</string>
     <string name="library_toollist_failed">Una parte de la lista de herramientas de este servidor no se cargó, así que puede que falten algunas. El error fue: %1$s</string>
 

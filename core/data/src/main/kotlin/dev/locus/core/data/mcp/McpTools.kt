@@ -215,11 +215,12 @@ class McpClients @Inject constructor(
         val progress = McpToolPages.Progress()
         val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
             .map { McpToolList(progress.pages, it) }
-            .recoverCatching { e -> McpToolPages.afterFailure(e, progress.pages, earlier, local::scrub) ?: throw e }
+            .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier, local::scrub) ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
             .getOrThrow()
         toolLists[id] = list
-        _partLists.update { val p = list.outcome as? McpListing.Partial; if (p == null) it - id else it + (id to p) }
+        // From the map, not this listing: a concurrent listing of the same server may have written it since.
+        _partLists.update { m -> (toolLists[id]?.outcome as? McpListing.Partial)?.let { m + (id to it) } ?: (m - id) }
         return list.tools
     }
 

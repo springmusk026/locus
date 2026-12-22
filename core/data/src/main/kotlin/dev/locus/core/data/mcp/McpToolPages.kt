@@ -49,7 +49,7 @@ data class McpToolList(val pages: List<List<McpTool>>, val outcome: McpListing) 
  * only whether it is null matters (an empty string is a cursor, not the end), and cursors are compared only to
  * stop a server that sends one again.
  */
-internal object McpToolPages {
+object McpToolPages {
     /** At most 50 pages: a round trip each, and past that a server is more likely going round than listing. */
     const val MAX_PAGES = 50
 
@@ -59,6 +59,9 @@ internal object McpToolPages {
     /** The pages read so far. [read] empties it first, so a retry from the first page doesn't add to an earlier try. */
     class Progress {
         @Volatile var pages: List<List<McpTool>> = emptyList()
+
+        /** The error the last page request threw; only that error, as such or as a cause, counts as a page failure. */
+        @Volatile var failure: Throwable? = null
         val count: Int get() = pages.sumOf { it.size }
     }
 
@@ -75,7 +78,7 @@ internal object McpToolPages {
         val sent = mutableSetOf<String>()
         var cursor: String? = null
         while (true) {
-            val result = page(cursor)
+            val result = runCatching { page(cursor) }.onFailure { progress.failure = it }.getOrThrow()
             val room = MAX_TOOLS - progress.count
             progress.pages = progress.pages + listOf(result.tools.take(room))
             val next = result.nextCursor
@@ -93,12 +96,16 @@ internal object McpToolPages {
     }
 
     /**
-     * The list to keep after [e] stopped a listing that had read [read] pages, or null when [e] must be thrown:
-     * the first page failed (nothing was read), or the listing was cancelled. [earlier], this run's last listing of
+     * The list to keep after [e] stopped a listing that had read [progress]'s pages, or null when [e] must be thrown:
+     * the first page failed (nothing was read), the listing was cancelled, or [e] isn't the page's own error. [earlier], this run's last listing of
      * the server, gives the tools of the pages not reached; a tool read now replaces its earlier definition.
      */
-    fun afterFailure(e: Throwable, read: List<List<McpTool>>, earlier: McpToolList?, scrub: (String) -> String): McpToolList? {
-        if (e is CancellationException || e !is Exception || read.isEmpty()) return null
+    fun afterFailure(e: Throwable, progress: Progress, earlier: McpToolList?, scrub: (String) -> String): McpToolList? {
+        val read = progress.pages
+        // Locus's own errors after a retry (an expired sign-in, a failed connect, a server that crashed again) aren't a
+        // page the server failed to send: they fail the listing as before.
+        val pageFailed = generateSequence(e) { it.cause }.any { it === progress.failure }
+        if (e is CancellationException || e !is Exception || read.isEmpty() || !pageFailed) return null
         val reason = ServerReason.clean(scrub(e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName.orEmpty()))
         return McpToolList(keep(read, earlier), McpListing.Partial(McpListing.Why.PAGE_FAILED, read.sumOf { it.size }, reason))
     }
