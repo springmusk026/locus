@@ -32,4 +32,12 @@ class ModelTables781Test {
             assertEquals(1_000_000, AnthropicCloud.contextWindow(id), id)
         }
     }
+
+    @Test
+    fun `a new Anthropic provider starts on Opus 5_6, Bedrock and Vertex stay on 5_5`() {
+        fun model(name: String) = ProviderPresets.all.single { it.name == name }.model
+        assertEquals("claude-opus-5-6", model("Anthropic"))
+        assertEquals("anthropic.claude-opus-5-5", model(ProviderPresets.BEDROCK))
+        assertEquals("claude-opus-5-5", model(ProviderPresets.VERTEX))
+    }
 }
