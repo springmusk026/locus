@@ -4,9 +4,9 @@ import java.text.Normalizer
 
 /**
  * Outbound text the way a receiving app may read it, for [OutboundText]: HTML character references decoded, the
- * backslash of an escaped `.`, `:`, `/` or `@` inside a word dropped, invisible format characters taken out, and
- * fullwidth letters and digits, and look-alike dots, colons, slashes and `@` between letters or digits, as their ASCII
- * forms. The result is what is sent, so nothing hidden is left for an app to read differently.
+ * backslash of an escaped `.`, `:`, `/` or `@` inside a word dropped, invisible format characters and control
+ * characters taken out, other spaces as plain ones, and fullwidth letters and digits, and look-alike dots, colons,
+ * slashes and `@` between letters or digits, as their ASCII forms. The result is what is sent, so nothing hidden is left for an app to read differently.
  *
  * Prose is left alone where it can be: CJK punctuation between CJK text, and the joiners inside emoji sequences, stay.
  * A look-alike dot next to an ASCII label (`例子。com`, `evil。中国`) is a dot, since an address can mix scripts that
@@ -16,12 +16,17 @@ import java.text.Normalizer
  * round has what reads as a character reference left in it replaced with U+FFFD, so it stays put too.
  */
 internal object OutboundNormal {
-    /** `&#104;`, `&#x68;` (the `;` optional, as browsers read them) and `&name;`. */
-    private val ENTITY = Regex("&#(?:([0-9]{1,8}+)|[xX]([0-9A-Fa-f]{1,7}+));?|&([A-Za-z][A-Za-z0-9]{1,31}+);")
+    /**
+     * `&#104;`, `&#x68;` (the `;` optional, as browsers read them) and `&name;`; and
+     * the names browsers read without a `;` that can be part of an address.
+     */
+    private val ENTITY = Regex("&#(?:([0-9]{1,8}+)|[xX]([0-9A-Fa-f]{1,7}+));?|&([A-Za-z][A-Za-z0-9]{1,31}+);|&(shy|nbsp|ord[fm]|sup[123]|frac(?:12|14|34))")
 
     /** Named references to the characters that matter in an address, and the common ones. Others stay as written. */
     private val NAMED = mapOf(
         "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to "\u00A0",
+        "shy" to "\u00AD", "ordf" to "\u00AA", "ordm" to "\u00BA", "sup1" to "\u00B9", "sup2" to "\u00B2", "sup3" to "\u00B3",
+        "frac12" to "\u00BD", "frac14" to "\u00BC", "frac34" to "\u00BE",
         "colon" to ":", "sol" to "/", "bsol" to "\\", "period" to ".", "comma" to ",", "semi" to ";", "quest" to "?",
         "excl" to "!", "num" to "#", "commat" to "@", "percnt" to "%", "equals" to "=", "plus" to "+", "ast" to "*",
         "midast" to "*", "lowbar" to "_", "hyphen" to "\u2010", "dash" to "\u2010", "lpar" to "(", "rpar" to ")",
@@ -30,8 +35,11 @@ internal object OutboundNormal {
         "Tab" to "\t", "NewLine" to "\n",
     )
 
-    /** A backslash escaping address punctuation right after a letter or digit. */
-    private val ESCAPE = Regex("(?<=[\\p{L}\\p{N}\\p{M}_-])\\\\++(?=[.:/@])")
+    /**
+     * Backslashes escaping address punctuation, with characters that show nothing between them or not, but at the start of a
+     * word, where they may be a path's.
+     */
+    private val ESCAPE = Regex("(?<=[^\\\\\\s\\p{Z}])\\\\++(?=[\\p{Mn}\\p{Cn}\\u1806]{0,8}[.:/@])")
 
     /** Invisible format characters that are always taken out, besides every other Unicode format character. */
     private val INVISIBLE = setOf(0x00AD, 0x180E, 0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0)
@@ -39,6 +47,17 @@ internal object OutboundNormal {
     /** Joiners and tag characters, kept only inside emoji sequences (between two non-ASCII symbols). */
     private val JOINERS = setOf(0x200C, 0x200D)
     private val TAGS = 0xE0020..0xE007F
+
+    private val EMOJI_TYPES = setOf(
+        Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL, Character.MATH_SYMBOL, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT,
+    ).map { it.toInt() }.toSet()
+
+    /** Control characters that stay: tab, line feed, vertical tab, form feed, carriage return. */
+    private const val KEPT_CONTROLS = "\t\n\u000B\u000C\r"
+
+    /** Space separators that stay as written; U+0085 (next line) becomes a plain space too. */
+    private val KEPT_SPACES = setOf(0x20, 0xA0, 0x3000)
+    private const val NEXT_LINE = 0x85
 
     /** Punctuation that shapes an address; a look-alike of one becomes it between letters or digits. */
     private const val LINK_PUNCT = ":/.@-[]"
@@ -54,6 +73,9 @@ internal object OutboundNormal {
     private const val ASCII_MAX = 0x7F
     private const val REPLACEMENT = 0xFFFD
     private const val REPLACEMENT_TEXT = "\uFFFD"
+
+    /** Half of a surrogate pair: dropping a character between two halves could make a whole one. */
+    private val HALF_PAIR = Regex("\\p{Cs}")
     private const val MAX_ROUNDS = 16
 
     /** The longest top-level domain in another script read after a look-alike dot, and what may follow one. */
@@ -66,7 +88,7 @@ internal object OutboundNormal {
     )
 
     fun of(text: String): String {
-        val (decoded, settled) = settle(text, ::decode)
+        val (decoded, settled) = settle(HALF_PAIR.replace(text, REPLACEMENT_TEXT), ::decode)
         return if (settled) decoded else settle(decoded) { ENTITY.replace(it, REPLACEMENT_TEXT) }.first
     }
 
@@ -82,7 +104,8 @@ internal object OutboundNormal {
     }
 
     private fun decode(text: String): String = ENTITY.replace(text) { m ->
-        val (dec, hex, name) = m.destructured
+        val (dec, hex, named) = m.destructured
+        val name = named.ifEmpty { m.groupValues.last() }
         when {
             dec.isNotEmpty() -> codePoint(dec.toLong())
             hex.isNotEmpty() -> codePoint(hex.toLong(HEX))
@@ -95,19 +118,33 @@ internal object OutboundNormal {
         return String(Character.toChars(cp))
     }
 
+    /**
+     * [text] without invisible characters and control characters (but tab, line breaks and form feed), with U+0085
+     * and every space separator but U+0020, U+00A0 and U+3000 as a plain space, since some linkifiers read the others
+     * as part of a label.
+     */
     private fun stripInvisible(text: String): String {
         val cps = text.codePoints().toArray()
         val out = StringBuilder(text.length)
         cps.forEachIndexed { i, cp ->
             val invisible = cp in INVISIBLE || cp in JOINERS || cp in TAGS || Character.getType(cp) == Character.FORMAT.toInt()
             val inEmoji = (cp in JOINERS || cp in TAGS) && symbol(cps.getOrNull(i - 1)) && symbol(cps.getOrNull(i + 1))
-            if (!invisible || inEmoji) out.appendCodePoint(cp)
+            val control = Character.getType(cp) == Character.CONTROL.toInt() && cp.toChar() !in KEPT_CONTROLS
+            val space = cp == NEXT_LINE || Character.getType(cp) == Character.SPACE_SEPARATOR.toInt() && cp !in KEPT_SPACES
+            when {
+                space -> out.append(' ')
+                control -> Unit
+                !invisible || inEmoji -> out.appendCodePoint(cp)
+            }
         }
         return out.toString()
     }
 
-    /** A non-ASCII code point that isn't a letter or digit (an emoji, or a tag or joiner inside one). */
-    private fun symbol(cp: Int?) = cp != null && cp > ASCII_MAX && !Character.isLetterOrDigit(cp)
+    /** A non-ASCII symbol that folds to itself (an emoji, or a mark, tag or joiner inside one), not punctuation an address may hold. */
+    private fun symbol(cp: Int?): Boolean {
+        val known = cp != null && cp > ASCII_MAX && Character.getType(cp) in EMOJI_TYPES
+        return known && Character.toString(cp!!).let { Normalizer.isNormalized(it, Normalizer.Form.NFKC) }
+    }
 
     private fun mapForms(text: String): String {
         val cps = text.codePoints().toArray()
