@@ -755,10 +755,14 @@
     <string name="settings_updates_problem_cancelled">Atualização cancelada</string>
     <string name="settings_updates_problem_update">Não foi possível atualizar para %1$s</string>
     <string name="settings_updates_problem_check">Não foi possível verificar atualizações</string>
+    <string name="settings_updates_problem_blocked">O Android bloqueou esta atualização</string>
+    <string name="settings_updates_problem_unchecked">O Android não conseguiu verificar esta atualização</string>
+    <string name="settings_updates_problem_cancelled_or_blocked">Atualização cancelada ou bloqueada</string>
     <string name="settings_updates_dismiss">Dispensar</string>
     <string name="settings_updates_open_setting">Abrir configuração</string>
     <string name="settings_updates_install_again">Instalar de novo</string>
     <string name="settings_updates_try_again">Tentar de novo</string>
+    <string name="settings_updates_google_guide">Guia do Google</string>
 
     <!-- Settings → Backup & restore -->
     <string name="settings_backup_title">Backup e restauração</string>
@@ -1380,6 +1384,11 @@
     <string name="settings_updates_problem_bad_apk">O download não é um Locus mais novo, então o Locus o excluiu.</string>
     <string name="settings_updates_problem_install_not_allowed">O Android precisa da sua permissão para o Locus instalar apps. Ative \"Permitir desta fonte\" para o Locus e volte aqui.</string>
     <string name="settings_updates_problem_install_cancelled">A atualização foi cancelada no instalador do Android. O download verificado foi mantido.</string>
+    <string name="settings_updates_problem_verification_blocked">O Android não conseguiu confirmar que esta versão vem de um desenvolvedor registrado no Google, então ela não foi instalada. O Locus neste telefone não mudou. Veja a página da versão para novidades. O Android também tem uma configuração que permite apps de desenvolvedores não verificados; ela leva 24 horas para ser ativada, e o Google explica os riscos.</string>
+    <string name="settings_updates_problem_verification_no_network">O Android precisa de uma conexão para verificar que esta versão vem de um desenvolvedor verificado, e não conseguiu se conectar. Conecte-se à internet e tente de novo. O download foi mantido.</string>
+    <string name="settings_updates_problem_verification_unknown">A verificação de desenvolvedor do Android não terminou, e o Android não disse por quê. Tente de novo em alguns minutos. O download foi mantido.</string>
+    <string name="settings_updates_problem_install_cancelled_or_blocked">A atualização foi cancelada, ou o Android a bloqueou; esta versão do Android não diz qual. Se você não a cancelou, talvez o Android não tenha conseguido confirmar o desenvolvedor: verifique sua conexão e tente de novo. O download foi mantido.</string>
+    <string name="settings_updates_problem_install_blocked">Uma verificação de segurança neste telefone, ou uma regra definida por quem o gerencia, impediu a atualização. O Android não disse qual. Se o seu trabalho ou escola gerencia este telefone, pergunte a eles. Caso contrário, tente de novo ou veja a página da versão.</string>
     <string name="settings_updates_problem_storage">Não há espaço livre suficiente para a atualização. Libere espaço e tente de novo.</string>
     <string name="settings_updates_problem_install_failed">O Android não conseguiu instalar a atualização.</string>
     <string name="settings_updates_problem_install_failed_reason">O Android não conseguiu instalar a atualização: %1$s</string>
@@ -1797,4 +1806,8 @@
         <item quantity="many">Sem resposta em %1$d segundos.</item>
         <item quantity="other">Sem resposta em %1$d segundos.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Modelo padrão de %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Modelo de backup %1$d em %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Modelo auxiliar em %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar em %1$s, também usado pelo revisor de segurança. %2$s</string>
 </resources>

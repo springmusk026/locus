@@ -44,7 +44,11 @@ class HelperModel @Inject constructor(
     private val projects: dev.locus.core.database.ProjectDao? = null,
     /** The catalogue and model lists, for the automatic helper model; null in tests (the documented default only). */
     private val directory: dev.locus.core.data.repository.ModelDirectory? = null,
+    /** Model retirements' clock (docs/design/model-retirements.md); null: the wall clock. */
+    retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
 ) {
+    private val retirements = retirementNotices ?: dev.locus.core.data.repository.RetirementNotices(null)
+
     /**
      * The provider and model that do helper work for a chat on [chatProvider]: the helper model of the
      * chat's project ([conversationId]) when it sets one, else the global helper setting. With neither,
@@ -73,18 +77,42 @@ class HelperModel @Inject constructor(
     /** [providerFor]'s choice: the project's or the user's helper, else [chatProvider]'s own or its cheaper model. */
     private suspend fun pick(chatProvider: ProviderConfig?, conversationId: String?, automatic: Boolean): ProviderConfig? {
         val s = settings.current()
-        val project = conversationId?.let { id -> chats?.get(id)?.projectId }?.let { projects?.get(it) }
-        val helperId = project?.helperProviderId ?: s.helperProviderId
-        val helperModel = if (project?.helperProviderId != null) project.helperModel.orEmpty() else s.helperModel
-        val chosen = s.provider(helperId)?.takeIf { helperId != null && it.id == helperId }
+        val (picked, helperModel) = chosen(conversationId)
+        // A chosen helper model its maker switched off: the chat's own model does the work ([retiredChoice] says so).
+        val chosen = picked?.takeIf { chatProvider == null || switchedOff(it, helperModel) == null }
         val base = chosen ?: chatProvider ?: return null
         val model = when {
             chosen != null -> helperModel.takeIf { it.isNotBlank() } ?: base.model
-            automatic && s.helperAutomatic -> automaticModel(base) ?: base.model
+            // Never another model in place of the one the user picked: only the chat's own, as the report says.
+            picked == null && automatic && s.helperAutomatic -> automaticModel(base) ?: base.model
             else -> base.model
         }
         // On-device models are too slow to spend on side jobs while the user waits.
         return base.copy(model = model, maxOutputTokens = 2_000).takeIf { it.format != ApiFormat.ON_DEVICE }
+    }
+
+    /** The helper provider the project or the user chose, and the model they set for it (blank: its default); null for none. */
+    private suspend fun chosen(conversationId: String?): Pair<ProviderConfig?, String> {
+        val s = settings.current()
+        val project = conversationId?.let { id -> chats?.get(id)?.projectId }?.let { projects?.get(it) }
+        val helperId = project?.helperProviderId ?: s.helperProviderId
+        val helperModel = if (project?.helperProviderId != null) project.helperModel.orEmpty() else s.helperModel
+        return s.provider(helperId)?.takeIf { helperId != null && it.id == helperId } to helperModel
+    }
+
+    /** [provider]'s [model] (its default when blank) past a firm retirement day, else null. A planned one may still answer. */
+    private fun switchedOff(provider: ProviderConfig, model: String): dev.locus.core.model.RetirementStatus? =
+        retirements.status(provider, model.ifBlank { provider.model })
+            ?.takeIf { it.after && it.retirement.plan == dev.locus.core.model.RetirementPlan.FIRM }
+
+    /**
+     * The helper model chosen for a chat on [chatProvider] when its maker switched it off, so helpers run on the chat's
+     * own model instead ([providerFor]): the model and its retirement, for the helper's report to say so. Null otherwise.
+     */
+    suspend fun retiredChoice(chatProvider: ProviderConfig?, conversationId: String?): Pair<String, dev.locus.core.model.RetirementStatus>? {
+        if (chatProvider == null || staysOnPhone(chatProvider)) return null
+        val (picked, model) = chosen(conversationId)
+        return picked?.let { p -> switchedOff(p, model)?.let { model.ifBlank { p.model } to it } }
     }
 
     /** A chat on [chatProvider] keeps all of itself on the phone: it runs on the on-device model. */

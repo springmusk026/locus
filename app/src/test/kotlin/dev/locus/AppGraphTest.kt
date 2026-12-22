@@ -63,6 +63,7 @@ class AppGraphTest {
     @Inject lateinit var terminals: Provider<TerminalSessions>
     @Inject lateinit var storeUpdates: java.util.Optional<dev.locus.core.data.updates.StoreUpdates>
     @Inject lateinit var storeCoordinator: Provider<dev.locus.core.data.updates.StoreUpdateCoordinator>
+    @Inject lateinit var stagedDeletes: Provider<dev.locus.feature.chat.StagedChatDeletes>
 
     @Before
     fun inject() {
@@ -86,6 +87,15 @@ class AppGraphTest {
         assertSame(appLock.get(), appLock.get())
         assertSame(settings.get(), settings.get())
         assertSame(shortcuts.get(), shortcuts.get())
+    }
+
+    @Test
+    fun `the staged chat deletes are built with no activity, off the main thread, once per app`() {
+        // LocusApplication builds them at every start, from Dispatchers.IO, so a restore runs before any chat list (#748).
+        var built: Any? = null
+        val thread = Thread { built = stagedDeletes.get() }.apply { start(); join() }
+        assertFalse(thread.isAlive)
+        assertSame(built, stagedDeletes.get())
     }
 
     @Test

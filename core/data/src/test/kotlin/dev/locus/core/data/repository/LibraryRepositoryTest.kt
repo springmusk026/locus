@@ -54,6 +54,44 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `an MCP server's description names its host only, never a password, query or command line`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.library.addMcpServer("Query", "https://mcp.example.com?api_key=sk-live-1", "tok")
+        g.library.addLocalMcpServer("Brave", "npx -y brave-search --api-key BSAk3yS3cr3t", listOf("--token", "tok-live-2"), emptyList())
+
+        val connectors = g.library.library.first { it.connectors.size == 2 }.connectors.associate { it.connector.id to it.connector }
+        assertEquals("MCP server at mcp.example.com", connectors.getValue("query").description)
+        val local = connectors.getValue("brave").description
+        assertEquals(LibraryRepository.LOCAL_SERVER_DESCRIPTION, local)
+        listOf("BSAk3yS3cr3t", "tok-live-2", "npx").forEach { assertFalse(it in local, local) }
+    }
+
+    @Test
+    fun `an MCP address with a user name or password is refused, in the app's words`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val e = kotlin.test.assertFailsWith<dev.locus.core.linux.EngineInputException> { g.library.addMcpServer("Creds", "https://me:pw@mcp.example/mcp", "tok") }
+        assertEquals(dev.locus.core.linux.EngineText.Res(dev.locus.core.data.R.string.data_address_user_info), e.text)
+        assertTrue(g.library.library.first().connectors.isEmpty())
+    }
+
+    @Test
+    fun `descriptions saved by an older Locus reach the model without the address's password, query or the command`() = runTest {
+        val g = TestGraph(backgroundScope)
+        // Saved as an older Locus saved them, before such addresses were refused.
+        g.home.connectorsDir.mkdirs()
+        listOf(
+            Connector(id = "zap", kind = "mcp", name = "Zap", description = LibraryRepository.REMOTE_DESCRIPTION + "me:pw@mcp.example?api_key=sk-live-1",
+                baseUrl = "https://me:pw@mcp.example?api_key=sk-live-1", createdBy = "user"),
+            Connector(id = "brave", kind = "mcp", name = "Brave", description = LibraryRepository.LOCAL_DESCRIPTION + "npx brave --api-key BSAk3yS3cr3t",
+                local = Connector.Local("npx brave --api-key BSAk3yS3cr3t"), createdBy = "user"),
+        ).forEach { java.io.File(g.home.connectorsDir, "${it.id}.json").writeText(dev.locus.core.agent.home.AgentHome.json.encodeToString(Connector.serializer(), it)) }
+        val prompt = g.home.snapshot().substringAfter("<available_connectors>").substringBefore("</available_connectors>")
+        listOf("me:pw", "sk-live-1", "BSAk3yS3cr3t").forEach { assertFalse(it in prompt, "$it in $prompt") }
+        assertTrue("MCP server at mcp.example" in prompt, prompt)
+        assertTrue(LibraryRepository.LOCAL_SERVER_DESCRIPTION in prompt, prompt)
+    }
+
+    @Test
     fun `a drafted connector waits for review and its secret`() = runTest {
         val g = TestGraph(backgroundScope)
         g.home.draftConnector(draft("todo", Connector.Auth("bearer", secret = "todo-token")))

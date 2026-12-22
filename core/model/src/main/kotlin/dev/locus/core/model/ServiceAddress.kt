@@ -30,6 +30,20 @@ object ServiceAddress {
     const val LAN_HTTP_WARNING =
         "Plain http:// is only acceptable on your own network: anyone on it could read the key. Use https:// if your server has it."
 
+    /** Why an address with a user name or password is refused ([Problem.USER_INFO]). */
+    const val USER_INFO_ERROR = "Don't put a user name or password in the address; use the fields below."
+
+    /**
+     * Whether [url] has a user name or password before its host (`https://me:pw@host`, `me@host`): an `@` in its
+     * authority, read up to the first `/`, `\`, `?` or `#`, the way browsers and OkHttp read it. This also catches
+     * an address with more than one `@`, which a URI parser reads as having no host at all.
+     */
+    fun hasUserInfo(url: String): Boolean {
+        val t = url.trim()
+        val rest = if ("://" in t) t.substringAfter("://") else t
+        return '@' in rest.takeWhile { it != '/' && it != '\\' && it != '?' && it != '#' }
+    }
+
     fun check(input: String): Checked {
         val raw = input.trim()
         if (raw.isEmpty()) return fail(Problem.EMPTY, "Enter your server's address.")
@@ -42,8 +56,9 @@ object ServiceAddress {
         if (scheme != null && scheme != "https" && scheme != "http") {
             return Checked(null, "Use an https:// address; $scheme:// isn't supported.", null, Problem.SCHEME, scheme)
         }
+        if (hasUserInfo(text)) return fail(Problem.USER_INFO, USER_INFO_ERROR)
         val uri = runCatching { URI(text) }.getOrNull() ?: return fail(Problem.UNREADABLE, "That address can't be read. It should look like https://server.example.com.")
-        if (uri.rawUserInfo != null) return fail(Problem.USER_INFO, "Don't put a user name or password in the address; use the fields below.")
+        if (uri.rawUserInfo != null) return fail(Problem.USER_INFO, USER_INFO_ERROR)
         if (uri.rawQuery != null || uri.rawFragment != null) return fail(Problem.QUERY, "Leave out anything after ? or #.")
         val host = uri.host?.takeIf { it.isNotBlank() } ?: return fail(Problem.NO_HOST, "That address has no server name.")
         if (uri.port != -1 && uri.port !in 1..65535) return fail(Problem.PORT, "That port isn't valid.")

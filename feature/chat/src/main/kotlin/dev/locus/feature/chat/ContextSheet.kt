@@ -221,7 +221,14 @@ private fun ThisChat(tokens: ChatTokens) {
             note = tokens.totalCached.takeIf { it > 0 && tokens.totalInput > 0 }?.let { stringResource(R.string.chat_tokens_from_cache, it * PERCENT / tokens.totalInput) },
         )
         TokenStat(stringResource(R.string.chat_tokens_out), tokens.totalOutput)
-        if (tokens.totalCacheWritten > 0) TokenStat(stringResource(R.string.chat_tokens_written), tokens.totalCacheWritten)
+        if (tokens.totalCacheWritten > 0) {
+            TokenStat(
+                stringResource(R.string.chat_tokens_written),
+                tokens.totalCacheWritten,
+                // Google reports no cache writes for Gemini 4: Locus estimates them from the prompt size.
+                note = if (tokens.writesEstimated) stringResource(R.string.chat_tokens_written_estimated) else null,
+            )
+        }
         // Per request: a warm cache reads most of the prompt and writes only the newest messages.
         if (tokens.recentSteps.any { it.read > 0 || it.written > 0 }) {
             SupportingText(stringResource(R.string.chat_tokens_cache_latest), style = LocusType.label)

@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s retornou só o raciocínio, sem resposta. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_empty_reply">%1$s retornou uma resposta vazia. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_output_limit_no_answer">%1$s atingiu o limite de saída antes de dar uma resposta, provavelmente enquanto raciocinava. Reduza o esforço de raciocínio ou escolha outro modelo.</string>
+    <string name="chat_error_model_switched_off">A %1$s desativou o %2$s em %3$s. O substituto é o %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">A %1$s desativou o %2$s. O substituto é o %3$s.</string>
+    <string name="chat_error_model_planned_off">A %1$s planejava desativar o %2$s até o fim de %3$s, e agora diz que o modelo não foi encontrado. O substituto é o %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">A %1$s planejava desativar o %2$s, e agora diz que o modelo não foi encontrado. O substituto é o %3$s.</string>
     <string name="chat_error_schema_failed">%1$s não conseguiu escrever uma chamada de ferramenta que siga o formato da ferramenta, e tentar de novo não adiantou. Nada dessa resposta foi executado. Tente de novo, reformule o pedido ou escolha outro modelo.</string>
     <string name="chat_error_unknown_stop">%1$s terminou a resposta de um jeito que o Locus não conhece (%2$s), então as chamadas de ferramenta dela não foram executadas. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_data_retention">%1$s só funciona com a retenção de dados de 30 dias, e ela está desativada na organização ou no workspace desta chave de API. Ative-a no Claude Console, em Data retention, use uma chave de um workspace que a tenha ou mude para o Claude Opus 5.5, que não precisa dela.</string>
@@ -346,6 +350,7 @@
     <string name="chat_budget_this_task">Esta tarefa</string>
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Limites: %1$s</string>
+    <string name="chat_budget_writes_estimated">Inclui gravações no cache do Gemini que o Locus estima pelo tamanho do prompt, porque o Google não as informa.</string>
     <string name="chat_budget_next_task">As alterações abaixo valem para a próxima tarefa.</string>
     <string name="chat_budget_use_default">Usar o padrão</string>
     <string name="chat_budget_default_for_every">%1$s, o padrão de todos os chats.</string>
@@ -499,6 +504,7 @@
     <string name="chat_tokens_from_cache">%1$d%% do cache</string>
     <string name="chat_tokens_out">Tokens de saída</string>
     <string name="chat_tokens_written">Gravados no cache</string>
+    <string name="chat_tokens_written_estimated">As do Gemini são estimadas pelo tamanho do prompt: o Google não as informa.</string>
     <string name="chat_tokens_cache_latest">Cache, últimas solicitações</string>
     <string name="chat_tokens_step">"#%1$d  %2$s entrada · %3$s lido · %4$s gravado"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -738,6 +744,7 @@
     </plurals>
     <string name="chat_link_why_not_web">Não é um link da web, então pode abrir outro app.</string>
     <string name="chat_link_why_check">Confira para onde ele vai antes de abrir.</string>
+    <string name="chat_link_why_look_alike">Algumas letras deste endereço parecem outras, então pode não ser o site que você espera.</string>
     <string name="chat_composer_placeholder">Mensagem para o Locus</string>
     <string name="chat_composer_placeholder_aside">Faça uma pergunta paralela…</string>
     <string name="chat_composer_placeholder_answer">Digite sua resposta…</string>
@@ -1054,6 +1061,7 @@
     <string name="chat_receipt_cost">Custo</string>
     <string name="chat_receipt_cost_unknown">Desconhecido: o models.dev não lista preço para esses modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimativa com preços do models.dev</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimativa com preços do models.dev, com as gravações no cache do Gemini estimadas pelo tamanho do prompt porque o Google não as informa</string>
     <string name="chat_receipt_files">Arquivos</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d alterado</item>
@@ -1517,6 +1525,8 @@
     <string name="chat_sent_row_format">Formato</string>
     <string name="chat_sent_row_prompt_tokens">Tokens do prompt</string>
     <string name="chat_sent_row_cache">Cache</string>
+    <string name="chat_sent_row_cache_writes">Gravações no cache</string>
+    <string name="chat_sent_cache_writes_estimated">Estimativa do Locus pelo tamanho do prompt. O Google não informa as gravações no cache do Gemini.</string>
     <string name="chat_sent_on_this_phone">Neste telefone</string>
     <string name="chat_sent_format_chatgpt">Responses (plano do ChatGPT)</string>
     <plurals name="chat_sent_reported">
@@ -2493,6 +2503,7 @@
     <string name="agents_pick_needs_computer">Precisa de um computador vinculado a este projeto</string>
     <string name="agents_pick_failed">Este chat não pode virar o chat de um agente de código.</string>
     <string name="agents_pick_failed_because">Não foi possível iniciar o agente de código: %1$s</string>
+    <string name="agents_open_refused">Não foi possível abrir o chat. O agente ou a máquina não estão mais configurados.</string>
     <string name="agents_pick_more">Mais agentes</string>
     <string name="agents_pick_unavailable">Não podem ser executados aqui</string>
     <string name="agents_pick_current">Agente de código · %1$s</string>

@@ -43,12 +43,12 @@ internal class StagedBatch(val ids: List<String>, val token: Long) : List<String
 private fun tokenOf(ids: Collection<String>): Long? = (ids as? StagedBatch)?.token
 
 /**
- * Commits a batch with [commit] once [STAGED_DELETE_BACKSTOP_MS] has passed, unless the returned job is cancelled first.
+ * Commits a batch with [commit] once [waitMs] has passed, unless the returned job is cancelled first.
  * [commit] is given that job: a cancel that comes once the wait is over no longer stops it, so the commit checks it is
  * still the chats' timer.
  */
-private fun CoroutineScope.backstop(commit: (Job) -> Unit): Job = launch {
-    delay(STAGED_DELETE_BACKSTOP_MS)
+private fun CoroutineScope.backstop(waitMs: Long = STAGED_DELETE_BACKSTOP_MS, commit: (Job) -> Unit): Job = launch {
+    delay(waitMs)
     commit(coroutineContext.job)
 }
 
@@ -60,8 +60,8 @@ private fun inUse(ids: List<String>, onScreen: Set<String>, draftsThen: Map<Stri
     ids.filter { id -> id in onScreen || draftOf(id)?.takeIf { it.isNotBlank() }?.let { it != draftsThen[id] } == true }
 
 /**
- * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives for the process in
- * [StagedChatDeletes], not in the snackbar or the chat list's view model, so a rotation, leaving the screen or Back
+ * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives on the application scope
+ * in [StagedChatDeletes] (and on disk through [saved]), not in the snackbar or the chat list's view model, so a rotation, leaving the screen or Back
  * finishing the activity neither commits a delete early nor cancels it, and the next chat list finds it. The
  * Undo message going away is the normal commit ([commit]); each [stage] also starts a backstop timer on [scope] that
  * commits the batch after [STAGED_DELETE_BACKSTOP_MS] unless it was undone, for a message that was lost. Undo is
@@ -73,7 +73,11 @@ private fun inUse(ids: List<String>, onScreen: Set<String>, draftsThen: Map<Stri
  * At the commit, a chat that started working (running, or waiting for an approval) is kept and listed again, since
  * stopping a run can't be undone; so is one on screen or with a draft typed since it was staged (opened while nobody
  * watched), so a chat is never deleted under the user; one that fails to delete is listed again too. [outcomes] says
- * so. Not saved: after a process death nothing is staged, and the chats are all still there.
+ * so.
+ *
+ * What is staged is kept in [saved], each batch with the wall-clock time ([now]) its window began or last started
+ * again, for [StagedChatDeletes] to write to disk: a process that dies in the window doesn't bring the chats back.
+ * The next process stages them again with the time already gone ([stage]'s elapsedMs) and the drafts they had then.
  */
 internal class StagedDeletes(
     private val scope: CoroutineScope,
@@ -87,6 +91,8 @@ internal class StagedDeletes(
     private val shown: () -> Set<String> = { emptySet() },
     /** A chat's unsent draft now ([dev.locus.core.data.repository.ChatDrafts]), or null. */
     private val draftOf: (String) -> String? = { null },
+    /** The wall clock, for [saved]'s window times. */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
 
@@ -98,6 +104,9 @@ internal class StagedDeletes(
 
     /** Each staged chat's draft as it was staged, to tell a draft typed since; guarded by [lock]. */
     private val stagedDrafts = HashMap<String, String?>()
+
+    /** When each staging's window began or last started again ([stillStaged]), by token, on [now]; guarded by [lock]. */
+    private val windowStart = HashMap<Long, Long>()
 
     /**
      * Chats deleted that the list may still show: kept hidden until [seen] gets a list without them, so a list that
@@ -128,6 +137,14 @@ internal class StagedDeletes(
     /** A commit that kept or failed to delete some chats; one that deleted all of them says nothing. */
     val outcomes: SharedFlow<DeleteOutcome> = _outcomes
 
+    private val _saved = MutableStateFlow<List<SavedBatch>>(emptyList())
+
+    /**
+     * The staged chats as they would be restored after a process death, one entry per staging. A chat whose commit has
+     * begun has a window time of 0, so the next process commits it at once rather than offering its Undo again.
+     */
+    val saved: StateFlow<List<SavedBatch>> = _saved
+
     /** Runs as a backstop timer has waited out its window, before it commits; tests start the window again here. */
     internal var beforeBackstopCommit: () -> Unit = {}
 
@@ -137,17 +154,28 @@ internal class StagedDeletes(
     /** Each chat's commit once begun, completing with the chats it deleted; guarded by [lock]. */
     private val commits = HashMap<String, Deferred<Set<String>>>()
 
-    /** Hides those of [ids] that are in [listedNow] and not hidden already, and starts their window. Returns them. */
-    fun stage(ids: Collection<String>, listedNow: Set<String>): StagedBatch = synchronized(lock) {
+    /**
+     * Hides those of [ids] that are in [listedNow] and not hidden already, and starts their window. Returns them.
+     * A batch restored after a process death gives the time its window had already run ([elapsedMs]), so its backstop
+     * waits only for the rest, and its chats' drafts as they were staged ([draftsThen]).
+     */
+    fun stage(
+        ids: Collection<String>,
+        listedNow: Set<String>,
+        elapsedMs: Long = 0,
+        draftsThen: Map<String, String>? = null,
+    ): StagedBatch = synchronized(lock) {
         // As new as any list [seen] got, so it counts as one: a deleted chat missing from it has been caught up with.
         seen(listedNow)
         val batch = StagedBatch(ids.distinct().filter { it in listedNow && it !in _hidden.value }, ++lastToken)
         if (batch.isNotEmpty()) {
             batch.forEach { staged[it] = batch.token }
-            batch.forEach { stagedDrafts[it] = draftOf(it) }
+            batch.forEach { stagedDrafts[it] = if (draftsThen != null) draftsThen[it] else draftOf(it) }
             reopened -= batch.ids.toSet()
+            val elapsed = elapsedMs.coerceIn(0, STAGED_DELETE_BACKSTOP_MS)
+            windowStart[batch.token] = now() - elapsed
             publish()
-            val timer = scope.backstop { job -> beforeBackstopCommit(); commit(batch, by = job) }
+            val timer = scope.backstop(STAGED_DELETE_BACKSTOP_MS - elapsed) { job -> beforeBackstopCommit(); commit(batch, by = job) }
             batch.forEach { timers[it] = timer }
         }
         batch
@@ -164,6 +192,8 @@ internal class StagedDeletes(
             left.forEach(::dropTimer)
             val timer = scope.backstop { job -> beforeBackstopCommit(); commit(left, by = job) }
             left.forEach { timers[it] = timer }
+            windowStart[batch.token] = now()
+            publish()
         }
         left
     }
@@ -253,6 +283,7 @@ internal class StagedDeletes(
                     dropTimer(id)
                 }
                 fresh = batch
+                publish()
             }
             wanted.mapNotNull { id -> commits[id]?.let { id to it } }
         }
@@ -313,8 +344,14 @@ internal class StagedDeletes(
         timers.remove(id)?.let { timer -> if (timer !in timers.values) timer.cancel() }
     }
 
-    /** What the lists leave out: guarded by [lock]. */
+    /** What the lists leave out, and what is staged for [saved]: guarded by [lock]. */
     private fun publish() {
         _hidden.value = staged.keys + deleted + gone
+        windowStart.keys.retainAll(staged.values.toSet())
+        _saved.value = staged.keys.groupBy { staged.getValue(it) to (it in commits) }.map { (key, ids) ->
+            val (token, committing) = key
+            val drafts = ids.mapNotNull { id -> stagedDrafts[id]?.let { id to it } }.toMap()
+            SavedBatch(ids.sorted(), stagedAt = if (committing) 0L else windowStart[token] ?: now(), drafts = drafts)
+        }.sortedBy { it.stagedAt }
     }
 }

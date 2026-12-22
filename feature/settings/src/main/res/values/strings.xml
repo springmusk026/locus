@@ -745,10 +745,14 @@
     <string name="settings_updates_problem_cancelled">Update cancelled</string>
     <string name="settings_updates_problem_update">Couldn\'t update to %1$s</string>
     <string name="settings_updates_problem_check">Couldn\'t check for updates</string>
+    <string name="settings_updates_problem_blocked">Android blocked this update</string>
+    <string name="settings_updates_problem_unchecked">Android couldn\'t check this update</string>
+    <string name="settings_updates_problem_cancelled_or_blocked">Update cancelled or blocked</string>
     <string name="settings_updates_dismiss">Dismiss</string>
     <string name="settings_updates_open_setting">Open setting</string>
     <string name="settings_updates_install_again">Install again</string>
     <string name="settings_updates_try_again">Try again</string>
+    <string name="settings_updates_google_guide">Google\'s guide</string>
 
     <!-- Settings → Backup & restore -->
     <string name="settings_backup_title">Backup &amp; restore</string>
@@ -1362,6 +1366,11 @@
     <string name="settings_updates_problem_bad_apk">The download isn\'t a newer Locus, so Locus deleted it.</string>
     <string name="settings_updates_problem_install_not_allowed">Android needs your permission for Locus to install apps. Turn on \"Allow from this source\" for Locus, then come back here.</string>
     <string name="settings_updates_problem_install_cancelled">The update was cancelled in Android\'s installer. The verified download is kept.</string>
+    <string name="settings_updates_problem_verification_blocked">Android couldn\'t confirm that this version comes from a developer registered with Google, so it wasn\'t installed. The Locus on this phone hasn\'t changed. Check the release page for news. Android also has a setting that allows apps from unverified developers; it takes 24 hours to turn on, and Google explains the risks.</string>
+    <string name="settings_updates_problem_verification_no_network">Android needs a connection to check that this version comes from a verified developer, and it couldn\'t get one. Connect to the internet and try again. The download is kept.</string>
+    <string name="settings_updates_problem_verification_unknown">Android\'s developer check didn\'t finish, and Android didn\'t say why. Try again in a few minutes. The download is kept.</string>
+    <string name="settings_updates_problem_install_cancelled_or_blocked">The update was cancelled, or Android blocked it; this Android version doesn\'t say which. If you didn\'t cancel it, Android may not have been able to confirm the developer: check your connection and try again. The download is kept.</string>
+    <string name="settings_updates_problem_install_blocked">A security check on this phone, or a rule set by whoever manages it, stopped the update. Android didn\'t say which. If your work or school manages this phone, ask them. Otherwise try again, or see the release page.</string>
     <string name="settings_updates_problem_storage">There isn\'t enough free space for the update. Free some up and try again.</string>
     <string name="settings_updates_problem_install_failed">Android couldn\'t install the update.</string>
     <string name="settings_updates_problem_install_failed_reason">Android couldn\'t install the update: %1$s</string>
@@ -1760,4 +1769,8 @@
         <item quantity="one">No answer within %1$d second.</item>
         <item quantity="other">No answer within %1$d seconds.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Default model of %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
 </resources>

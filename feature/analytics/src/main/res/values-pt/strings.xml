@@ -22,6 +22,7 @@
     <string name="analytics_tokens_output">saída %1$s</string>
     <string name="analytics_tokens_cached">%1$d%% em cache</string>
     <string name="analytics_tokens_cache">cache: %1$s lidos · %2$s gravados</string>
+    <string name="analytics_tokens_cache_estimated">%1$s das gravações são do Gemini, estimadas pelo tamanho do prompt porque o Google não as informa.</string>
     <string name="analytics_tokens_cache_1h">cache: %1$s lidos · %2$s gravados (%3$s por 1 h)</string>
     <string name="analytics_tokens_thinking">dos quais %1$s de raciocínio</string>
     <string name="analytics_tokens_chart_day">Tokens por dia, %1$s no total</string>
@@ -137,6 +138,7 @@
         <item quantity="other">Pelos preços do models.dev. %1$d de %2$d solicitações em 30 dias não tinham preço, então os totais marcados com + são no mínimo esse valor.</item>
     </plurals>
     <string name="analytics_cost_note_priced">Pelos preços de tabela do models.dev; a cobrança do seu provedor pode ser diferente.</string>
+    <string name="analytics_cost_note_gemini_writes">As gravações no cache do Gemini são calculadas pela estimativa do Locus, feita pelo tamanho do prompt, porque o Google não as informa.</string>
     <string name="analytics_locked_chat">Chat bloqueado</string>
     <string name="analytics_section_agents">Agentes de código</string>
     <string name="analytics_agents_note">O que os agentes de código disseram que seus turnos custaram, nos planos deles. Não entra no gasto do Locus.</string>
