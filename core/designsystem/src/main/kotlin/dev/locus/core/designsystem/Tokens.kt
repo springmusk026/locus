@@ -320,6 +320,21 @@ object Sizes {
      */
     val inlineScroll = 240.dp
 
+    /**
+     * The tallest the report sheet's preview of what's sent gets before it scrolls on its own. Taller than
+     * [inlineScroll], since the preview is what the sheet is for and is read in full before sending.
+     */
+    val reportPreview = 320.dp
+
+    /**
+     * The time column of a timeline row (Activity's calls), so times line up from row to row. Callers
+     * widen it with the font scale (up to 2×), or a large font cuts the time to "7:1…".
+     */
+    val timelineTime = 64.dp
+
+    /** The least a timeline row's duration column gets, so durations line up; widened with the font scale like [timelineTime]. */
+    val timelineDuration = 44.dp
+
     /** A compact three-way [Segmented] beside a row's label: Allow / Ask / Deny for a tool. */
     val policySegmented = 156.dp
 
