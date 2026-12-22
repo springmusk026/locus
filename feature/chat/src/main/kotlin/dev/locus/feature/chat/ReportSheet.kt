@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import dev.locus.core.data.report.ReportReason
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipFlow

@@ -8,7 +8,7 @@ import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.feature.chat.Fx.msg
 import org.junit.Test
 
-/** A folded steps card whose summary row counts failed steps: the "N failed" text in its readable on-container red (#720). */
+/** A folded steps card whose summary row counts failed steps: the "N failed" text in the critical on-container shade (#720). */
 class StepsFailedScreenshots : ScreenshotTest() {
     private val messages = listOf(
         msg("su1", Role.USER, Part.Text("Find this week's train times to Pokhara and save them")),

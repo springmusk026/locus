@@ -25,8 +25,9 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
 /**
- * The steps card's "N failed" is text, so it takes the critical on-container shade: the raw critical
- * colour is under 4.5:1 on the light theme's card (#720).
+ * The steps card's "N failed" is text, so it takes the critical on-container shade, as the design rules ask
+ * of state text (#720): 7:1 on the light theme's card, where the raw critical colour is 5.4:1. Only the
+ * light theme is checked: the dark theme's two shades are the same colour.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -48,16 +49,11 @@ class StepsFailedChipTest {
     }
 
     @Test
-    fun `the failed count is in the critical on-container colour in the light theme`() = assertFailedColour(dark = false)
-
-    @Test
-    fun `the failed count is in the critical on-container colour in the dark theme`() = assertFailedColour(dark = true)
-
-    private fun assertFailedColour(dark: Boolean) {
+    fun `the failed count is in the critical on-container colour in the light theme`() {
         var expected = Color.Unspecified
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
-                LocusTheme(darkTheme = dark) {
+                LocusTheme(darkTheme = false) {
                     expected = Locus.colors.onCriticalContainer
                     StepsCard(
                         firstKey = "m1:w1",
