@@ -361,6 +361,12 @@ So after any private read (`read_file`, `email_read`, `memory_read`, …; the di
 
 A skill imported from GitHub or a zip, or drafted by the agent (`skill_create`, even after the user approved it), was written by someone else. `skill_use` and `skill_read_file` now return its text inside `<untrusted_web_content>` with a note naming where it came from (`SkillTrust` in `home/HomeTools.kt`). The `<skill_content name="…">` wrapper stays first, so `SkillScope` still sees which skill was loaded. Because the result is marked, it is a taint source (`Taint.isSource`): after loading such a skill, opening a host the user didn't name, sending, or saving memory asks, as after reading a web page. A skill the user wrote themselves (no import record, not drafted by Locus) stays trusted and unmarked.
 
+## Quoted replies
+
+Status: unreleased (#777). Code: `QuotedReplies` (core/agent), `Taint.sourcesIn`. Tests: `TaintQuotesTest`, `QuotedRepliesTest`. See [quote-reply.md](quote-reply.md).
+
+Passages the user quotes from earlier replies ride on their message as a Locus result part, never as their words: a host, address or file name in one names nothing (`hostsIn`, remembered approvals' `namesTarget`, the safety reviewer), and the passage is marked as untrusted text when its chat had read something. Each quote records what its chat had read when it was taken (`QuoteOrigin`: nothing, only the workspace's own command output, or outside content), because a quote can leave that history with a moved draft or a rewind. `sourcesIn` counts a quote that recorded outside content as the source "a quoted reply", one that recorded only local output the same unless `skipLocal`, and one that recorded nothing not at all, so a quote never counts for more or less than what was read. Quoting in the same chat leaves its taint as it was. A quote is stored as outside content until its origin is looked up a moment later, and an origin Locus can't read back counts as outside content.
+
 ## Imported chats
 
 Chats imported from a ChatGPT or Claude export ([import chats](import-chats.md)) were written outside Locus. `chat_history_read` returns an imported chat inside `<untrusted_web_content>`, and `chat_history_search` lists imported chats inside the markers after the user's own, so reading or finding one taints the run like a web page. Their titles stay out of new chats' `<recent_chats>`, and nothing ever runs in an imported chat itself.

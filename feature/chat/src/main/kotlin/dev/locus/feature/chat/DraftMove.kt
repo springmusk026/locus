@@ -3,6 +3,7 @@ package dev.locus.feature.chat
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.DraftMoveRecord
+import dev.locus.core.data.repository.QuoteDrafts
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -10,6 +11,7 @@ import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.ImportedChats
 import dev.locus.core.model.Part
+import dev.locus.core.model.QuotedPassage
 
 /** A chat the composer's draft can move to (docs/design/move-draft.md). A locked chat that's still closed is [redacted]: no title. */
 internal data class DraftTarget(
@@ -18,7 +20,7 @@ internal data class DraftTarget(
     val redacted: Boolean,
     /** The chat's project's name, or null. */
     val project: String?,
-    /** It has a draft of its own; the moved text goes after it. */
+    /** It has a draft of its own (text, or only quotes); the moved text goes after it. */
     val hasDraft: Boolean,
 )
 
@@ -30,7 +32,8 @@ internal object DraftMoves {
      * The chats a draft in [from] can move to, all of them, newest first: Locus chats only (not an agent's, whose
      * composer sends elsewhere, nor an imported archive, which takes no messages, nor a temporary chat), and not
      * [from] itself. A chat running a turn is offered: the draft waits in its box. A locked chat this session hasn't
-     * opened is listed without its title, as home lists it ([AppLockStatus.redactInApp]).
+     * opened is listed without its title, as home lists it ([AppLockStatus.redactInApp]). A chat in [drafts] has a draft:
+     * its text, or "" when it holds only quotes ([draftTexts]).
      */
     fun targets(chats: List<Conversation>, from: String, lock: AppLockStatus?, projects: Map<String, String>, drafts: Map<String, String>): List<DraftTarget> =
         chats.asSequence()
@@ -43,7 +46,7 @@ internal object DraftMoves {
                     title = if (redacted) "" else c.title,
                     redacted = redacted,
                     project = c.projectId?.let(projects::get),
-                    hasDraft = !drafts[c.id].isNullOrBlank(),
+                    hasDraft = drafts[c.id]?.let { it.isNotBlank() || it.isEmpty() } == true,
                 )
             }
             .toList()
@@ -134,7 +137,8 @@ internal class DraftTargetGone : IllegalStateException("That chat is gone.")
  * reads a chat, [create] makes one in a project (or none) and [delete] removes it again, [place] makes an attachment
  * fit the target's folder (a project chat's tools are rooted in the project). Everything is ready before anything
  * changes: a failure throws and leaves both chats as they were (a chat made for it is deleted). Clearing the source
- * is the caller's, once this returns.
+ * is the caller's, once this returns. Quotes ([QuoteDrafts], docs/design/quote-reply.md) move with the draft and
+ * join after the target's own.
  */
 internal class DraftMover(
     private val drafts: ChatDrafts,
@@ -142,9 +146,10 @@ internal class DraftMover(
     private val create: suspend (projectId: String?) -> Conversation,
     private val delete: suspend (String) -> Unit,
     private val place: suspend (Part.Attachment, Conversation) -> Part.Attachment,
+    private val quoteDrafts: QuoteDrafts? = null,
 ) {
     /** Returns the target chat's id. The move is kept for Undo ([ChatDrafts.moves]) once the target holds it. */
-    suspend fun move(from: String, text: String, attachments: List<Part.Attachment>, to: String?): String {
+    suspend fun move(from: String, text: String, attachments: List<Part.Attachment>, to: String?, quotes: List<QuotedPassage> = emptyList()): String {
         require(to != from) { "A draft can't move to its own chat." }
         val source = chats(from)
         val target = if (to == null) {
@@ -163,11 +168,16 @@ internal class DraftMover(
         // the same writer, so a process killed in between leaves the draft in both chats, never in neither.
         val before = drafts.get(target.id)
         if (text.isNotBlank()) drafts.set(target.id, DraftMoves.merged(before, text))
+        // The same for the quotes, on their own writer: after the target's, before the caller clears the source's.
+        if (quotes.isNotEmpty()) quoteDrafts?.update(target.id) { own -> own + quotes.filter { q -> own.none { it.id == q.id } } }
         drafts.moves.record(
-            DraftMoveRecord(from, target.id, text, files.orEmpty(), attachments, before, createdChat = to == null, fromTemporary = source?.temporary == true),
+            DraftMoveRecord(
+                from, target.id, text, files.orEmpty(), attachments, before, createdChat = to == null, fromTemporary = source?.temporary == true,
+                quotes = quotes.takeIf { quoteDrafts != null }.orEmpty(),
+            ),
         )
         // A composer already open on the target adds it to what it shows; one opened later reads the draft.
-        drafts.hand(target.id, text, files.orEmpty())
+        drafts.hand(target.id, text, files.orEmpty(), quotes = quotes.isNotEmpty() && quoteDrafts != null)
         return target.id
     }
 }

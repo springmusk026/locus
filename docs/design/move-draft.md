@@ -3,7 +3,7 @@
 Status: built 2026-12-17; search, unlock-first and Undo added 2026-12-19. Not yet tried on the phone. Code:
 `DraftMove.kt` (`DraftMoves`, `DraftMover`), `DraftMoveSheet.kt` and `DraftUndo.kt` (feature/chat),
 `ChatViewModel.moveDraft` / `undoDraftMove`, `ChatDrafts.hand` / `take` and `ChatDrafts.moves` (`DraftMoveRecord`,
-core/data).
+core/data); quotes: `QuoteDrafts`, `DraftMoveRecord.quotes`, `PendingQuotes.movedBack`.
 
 ## The problem
 
@@ -31,6 +31,13 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
   one behind would write its older text over the moved one.
 - **A chat already open** adds what arrives after what its box holds (`ChatDrafts.hand` → `DraftEvent.Arrived`); a
   chat opened later reads it from its saved draft. Either way the files join its composer.
+- **Quotes move with the draft** (docs/design/quote-reply.md): passages quoted from replies (`QuoteDrafts`) go with the
+  text and files, also as a draft of quotes alone (the + sheet's row shows for it), and join after the target's own
+  quotes, all of them, even past the composer's limit of 10, so none is lost. The target holds them (written on the quote
+  drafts' own writer) before the source lets go of them; one quoted in the source meanwhile stays there. Undo takes
+  exactly the moved ones back, as the target has them now (a comment written there stays), or as they moved if one was
+  removed there, so they're in both chats or one, never in neither. A chat holding only quotes holds a draft: home lists
+  it, the sheet says "Has a draft", and Undo's new chat made for the move is kept while it holds quotes of its own.
 - **A new chat holding a moved draft** is listed on home until it's sent or emptied, though nobody wrote in it yet
   (home otherwise hides empty chats).
 - **Undo.** The chat the draft went to says "Draft moved here from <chat>" ("from another chat" when that chat is
@@ -106,7 +113,8 @@ cleared and told to open the target; a target open further back gets the text; a
 from outside the workspace: the inbox copy leaves the target, the original goes back), a second Undo does nothing and
 the hand-back offers none; Undo of a move into a new chat deletes it, and keeps it when a file was added there; a
 moved draft sent at once can't be undone; the message going keeps the move),
-`ConversationsViewModelTest` (an empty chat with a draft is listed), `AppNavigationTest` (back to a chat open
+`ChatQuotesTest` (a draft of quotes alone moves after the target's own, and Undo takes them back with a comment edited
+there), `ConversationsViewModelTest` (an empty chat with a draft is listed), `AppNavigationTest` (back to a chat open
 further down), `ChatDraftsTest` (core/data: what's handed is taken once; the move record is
 kept per target and taken once; a hand-back says it's one, joined with another it still is, joined with a real
 move it isn't, and the chats to delete add up), and the `chat-sheet-move-draft*` screenshots (the sheet
