@@ -1978,6 +1978,7 @@
     <string name="agent_voice_question_tap">请在屏幕上回答。</string>
     <string name="agent_voice_link_asks">%1$s 请你打开一个链接，它在屏幕上。</string>
     <string name="agent_voice_secret_asks">%1$s 需要密码、令牌或密钥。请在屏幕上输入，语音不会接收。</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s 问的可能是密码或密钥。请在屏幕上回答，语音不会接收。</string>
     <string name="agent_voice_fill_reason">请检查卡片上的回答，然后点按发送。</string>
     <string name="agent_voice_tap_reason">请在下方卡片上回答。</string>
     <string name="agent_voice_sign_in">%1$s 尚未登录。请返回对话登录。</string>

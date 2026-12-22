@@ -13,6 +13,8 @@ internal data class SpeechWords(
     val link: String = SpeechText.LINK,
     val moreOnScreen: String = SpeechText.MORE_ON_SCREEN,
     val nothingToRead: String = SpeechText.NOTHING_TO_READ,
+    /** What a credential becomes ([SpeechSecrets]): never read aloud. */
+    val secret: String = SpeechText.SECRET,
 )
 
 /** [SpeechWords] in the language of [resources]. */
@@ -22,6 +24,7 @@ internal fun speechWords(resources: Resources) = SpeechWords(
     link = resources.getString(R.string.chat_speech_link),
     moreOnScreen = resources.getString(R.string.chat_speech_more_on_screen),
     nothingToRead = resources.getString(R.string.chat_speech_nothing_to_read),
+    secret = resources.getString(R.string.agent_voice_secret),
 )
 
 /**
@@ -39,6 +42,7 @@ internal object SpeechText {
     const val CODE = "Code block."
     const val TABLE = "Table."
     const val LINK = "link"
+    const val SECRET = "a secret"
 
     fun prepare(markdown: String, words: SpeechWords = SpeechWords()): String {
         val text = markdown.replace(THINK, " ")
