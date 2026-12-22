@@ -1028,6 +1028,8 @@
     <string name="chat_sync_conflict_dismiss">忽略</string>
     <string name="chat_reviewer_blocked">已拦截：%1$s — %2$s</string>
     <string name="chat_reviewer_queued">将在下一步运行</string>
+    <string name="chat_reviewer_not_run">未运行：任务先结束了。</string>
+    <string name="chat_reviewer_cut_off">在完成前被停止。它可能已完成了部分工作。</string>
     <string name="chat_reviewer_run_anyway">仍然运行</string>
     <string name="chat_reviewer_dismiss">忽略</string>
     <string name="chat_sendwarning_cache_note">切换模型会为此对话重新开始提示词缓存。</string>

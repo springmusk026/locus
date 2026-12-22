@@ -161,6 +161,57 @@ class TakeOverTest {
     }
 
     @Test
+    fun `Stop, then a message, runs the message by itself once the run has stopped`() = runTest {
+        val f = fixture(
+            ScriptedProvider.toolCall("c1", "memory_search", """{"query":"umbrella"}"""),
+            ScriptedProvider.text("Got it."),
+        )
+        f.run.onScreen = { true }
+        val worker = async { f.go() }
+        real { f.asked.await() }
+        val chat = f.chat()
+        val runner = f.graph.runner
+        runner.cancel(chat)
+        runner.send(chat, "Then just remind me about the umbrella.")
+        real { runner.states.first { it[chat]?.queued?.size == 1 } }
+
+        f.release.complete(Unit)
+        assertEquals(ScheduledRun.Result.DONE, real { worker.await() })
+
+        // Sent after Stop: the user goes on, so it runs once the scheduled run has stopped (#821).
+        real { runner.states.first { it[chat]?.running == false && f.chatRequests() == 2 } }
+        assertEquals("Got it.", f.graph.conversations.history(chat).last().text)
+        assertTrue(runner.states.value.getValue(chat).queued.isEmpty())
+    }
+
+    @Test
+    fun `a message, then Stop, leaves the message waiting for Send`() = runTest {
+        val f = fixture(
+            ScriptedProvider.toolCall("c1", "memory_search", """{"query":"umbrella"}"""),
+            ScriptedProvider.text("Got it."),
+        )
+        f.run.onScreen = { true }
+        val worker = async { f.go() }
+        real { f.asked.await() }
+        val chat = f.chat()
+        val runner = f.graph.runner
+        runner.send(chat, "Then just remind me about the umbrella.")
+        real { runner.states.first { it[chat]?.queued?.size == 1 } }
+        runner.cancel(chat)
+
+        f.release.complete(Unit)
+        assertEquals(ScheduledRun.Result.DONE, real { worker.await() })
+        real { runner.states.first { it[chat]?.running == false } }
+
+        // Stop came after it: nothing sends it by itself (#821); Send does.
+        assertEquals(1, f.chatRequests())
+        assertEquals(1, runner.states.value.getValue(chat).queued.size)
+        runner.resume(chat)
+        real { runner.states.first { it[chat]?.running == false && f.chatRequests() == 2 } }
+        assertEquals("Got it.", f.graph.conversations.history(chat).last().text)
+    }
+
+    @Test
     fun `a reply that arrives after the user took over doesn't run its calls, but answers them`() = runTest {
         val f = fixture(
             ScriptedProvider.toolCall("c1", "memory_search", """{"query":"umbrella"}"""),

@@ -1119,6 +1119,8 @@
     <!-- ReviewerBlocks -->
     <string name="chat_reviewer_blocked">Blocked: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Runs at the next step</string>
+    <string name="chat_reviewer_not_run">Not run: the task ended first.</string>
+    <string name="chat_reviewer_cut_off">Stopped before it finished. It may have done part of its work.</string>
     <string name="chat_reviewer_run_anyway">Run anyway</string>
     <string name="chat_reviewer_dismiss">Dismiss</string>
     <!-- SendWarningUi -->

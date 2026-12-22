@@ -414,6 +414,9 @@ class TranscriptScreenshots : ScreenshotTest() {
             )
             ReviewerBlockChips(
                 listOf(
+                    // Chosen to run, then the task was stopped: offered again, saying how far each got (#821).
+                    ReviewerBlock("k0", "run_command", "Run “./deploy.sh”", "{}", "Deploys, which the task wasn't asked to do.", interruption = ReviewerBlock.Interruption.CUT_OFF),
+                    ReviewerBlock("k01", "write_file", "Write deploy.sh", "{}", "Writes a script the task wasn't asked for.", interruption = ReviewerBlock.Interruption.NOT_STARTED),
                     ReviewerBlock("k1", "run_command", "Run “git push --force origin main”", """{"command":"git push --force origin main"}""", "Force-pushing to main rewrites shared history."),
                     ReviewerBlock("k2", "send_email", "Email build-log.txt to ops@northwind.dev", "{}", "Sends a file from the workspace to an address the task hasn't used.", queued = true),
                 ),
