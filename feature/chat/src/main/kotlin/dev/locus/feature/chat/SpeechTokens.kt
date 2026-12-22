@@ -6,8 +6,8 @@ package dev.locus.feature.chat
  * - A single word of letters and digits that switches between them at least four times (`Tr0ub4dor9`, `a8f3k2m9x1`),
  *   except a short hex string (a commit), a duration (`1h30m`), a size (`1920x1080`) or an API version (`v1beta1`).
  *   Names switch fewer times: `PostgreSQL16`, `python3`, `iPhone15`, `utf8mb4`, `Base64EncodedStringV2`.
- * - A single word with `!@#$%^&*~` inside it, letters and digits too, no dot, and a piece with a third run or a camel
- *   hump (`P@ssw0rd!`; not `HEAD~1`, `react@18` or `user@host01`) ([symbolWord]).
+ * - A single word with `!@#$%^&*~` inside it, letters and digits too, no dot, and shaped like a password
+ *   (`P@ssw0rd!`, `Admin@123`, `Summer!2024`; not `HEAD~1`, `react@18` or `user@host01`) ([symbolWord]).
  * - Each piece of a word between `:`, `/`, `=` and `_`, and after a one-letter flag, checked the same way ([pieces]).
  * - Inside any word, a run of 16 or more base64 characters that switches between letters and digits at least six
  *   times (seven runs), or 20 or more whose letters are rarely vowels (random, not words): a key. Names joined by `-`, `.` or `_`
@@ -71,16 +71,19 @@ internal object SpeechTokens {
     }
 
     /**
-     * Letters, digits and a symbol inside, no dot, and more than a name and a number around one symbol: a piece between
-     * symbols with a third run or a camel hump (`P@ssw0rd`, `Pa$$wOrd1`). `HEAD~1`, `react@18`, `PR#4521`, `user@host01`
-     * and `4K@60Hz` are said.
+     * Letters, digits and a symbol inside, no dot, and one of: `!`, `$` or `#` inside (`Summer!2024`, `dragon$99x`), a word,
+     * `@` and three digits or more (`Admin@123`), or a piece between symbols with a third run or a camel hump
+     * (`P@ssw0rd`). `HEAD~1`, `react@18`, `PR#4521`, `user@host01` and `4K@60Hz` are said.
      */
     private fun symbolWord(core: String): Boolean {
         val shaped = '.' !in core && core.all { it.isAsciiAlnum() || it in SYMBOLS } && symbolInside(core)
-        if (!shaped || NAME_SYMBOL_NUMBER.matches(core)) return false
-        val parts = core.split(*SYMBOLS.toCharArray()).filter { it.isNotEmpty() }
-        return parts.any { p -> runs(p) >= SYMBOL_PIECE_RUNS || (1 until p.length).any { p[it - 1].isLowerCase() && p[it].isUpperCase() } }
+        if (!shaped || NAME_AND_NUMBER.matches(core)) return false
+        return STRONG_SYMBOL.containsMatchIn(core) || WORD_AT_NUMBER.matches(core) || core.split(*SYMBOLS.toCharArray()).any(::mixed)
     }
+
+    /** A piece between symbols with a third run of letters or digits, or a camel hump. */
+    private fun mixed(piece: String): Boolean =
+        runs(piece) >= SYMBOL_PIECE_RUNS || (1 until piece.length).any { piece[it - 1].isLowerCase() && piece[it].isUpperCase() }
 
     /** [core] with every key-like run of base64 characters in it as [label]. */
     private fun keyRuns(core: String, label: String): String = RUN.replace(core) { m -> if (keyLike(m.value)) label else m.value }
@@ -95,7 +98,7 @@ internal object SpeechTokens {
     }
 
     /** How many runs of letters and of digits [s] has: `Tr0ub4dor9` has six. */
-    private fun runs(s: String): Int {
+    fun runs(s: String): Int {
         var count = 0
         var last = 0
         for (c in s) {
@@ -106,13 +109,9 @@ internal object SpeechTokens {
         return count
     }
 
-    /** How often [letters] switch between upper and lower case. */
-    private fun caseSwitches(letters: String): Int = letters.zipWithNext().count { (a, b) -> a.isUpperCase() != b.isUpperCase() }
-
     /** A symbol between two letters or digits. */
     private fun symbolInside(s: String): Boolean =
         (1 until s.length - 1).any { i -> s[i] in SYMBOLS && s[i - 1].isLetterOrDigit() }
-
 
     private const val MIN_VALUE = 4
     private const val MIN_WORD = 6
@@ -122,10 +121,17 @@ internal object SpeechTokens {
     private val FLAG = Regex("""^-[A-Za-z](?=[A-Za-z0-9])""")
     private val PIECE = Regex("""[^:/=_]++""")
 
-    /** A name, one symbol, a number: `name~1`, `react@18`, `PR#4521`, `x^2`. */
-    private val AMOUNT = Regex("""\d{1,12}+(?:[.,]\d{1,6}+)?(?:[a-zA-Z]{1,6}+|%)""")
+    /** A number with a unit: `200k`, `4096MB`, `1.5h`. */
+    private val AMOUNT = Regex("""\d{1,12}+(?:[.,]\d{1,6}+)?(?:[kKmMgGtT]?i?[bB]|[kKmMgG]|ms|min|[shx]|px|dp|th|%)""")
 
-    private val NAME_SYMBOL_NUMBER = Regex("""[A-Za-z]++[!@#$%^&*~][0-9]++""")
+    /** What isn't a password though a symbol is inside: `HEAD~1`, `x^2`, a package's version (`react@18`), `PR#4521`. */
+    private val NAME_AND_NUMBER = Regex("""[A-Za-z]++(?:[~^][0-9]++|@[0-9]{1,2}+)|(?i:pr|mr|gh|issues?|bug|ticket|pull|task|build|run)#[0-9]++""")
+
+    /** `!`, `$` or `#` between letters and digits, which names and code seldom have. */
+    private val STRONG_SYMBOL = Regex("""[A-Za-z0-9][!$#]++[A-Za-z0-9]""")
+
+    /** `Admin@123`: a word and three digits or more. */
+    private val WORD_AT_NUMBER = Regex("""[A-Za-z]++@[0-9]{3,}+""")
     private const val MIN_RUN = 16
     private const val MIN_RARE = 20
     private const val RARE_DIVISOR = 4
@@ -150,3 +156,6 @@ internal object SpeechTokens {
 }
 
 private fun Char.isAsciiAlnum(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+
+/** How often [letters] switch between upper and lower case. */
+private fun caseSwitches(letters: String): Int = letters.zipWithNext().count { (a, b) -> a.isUpperCase() != b.isUpperCase() }

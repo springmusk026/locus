@@ -36,7 +36,7 @@ class SpeechSecretsReviewTest {
     @Test
     fun `ordinary coding speech is still said`() {
         val kept = listOf(
-            "git reset HEAD~1", "install react@18", "fixed in PR#4521", "ssh deploy@web01", "4K@60Hz", "name~1", "name@18", "name#4521",
+            "git reset HEAD~1", "install react@18", "fixed in PR#4521", "ssh deploy@web01", "4K@60Hz", "name~1", "name@18", "issue#4521",
             "name^2", "user@host01", "Your token budget is 200k", "Token usage was 128k", "The reset pin is GPIO0", "the token window is 8k",
             "?author=alice", "?keyboard=us", "a?author=alice&page=2",
         )
@@ -49,5 +49,34 @@ class SpeechSecretsReviewTest {
         assertEquals("x?access_token=a secret", clean("x?access_token=abcdef"))
         assertEquals("x?X-Amz-Signature=a secret", clean("x?X-Amz-Signature=deadbeef"))
         assertEquals("x?apiKey=a secret", clean("x?apiKey=abc"))
+    }
+
+    @Test
+    fun `a word, a symbol and a number is a password, also after a user name`() {
+        for (secret in listOf("Admin@123", "Welcome@2024", "Summer!2024", "qwerty!123", "dragon\$99x", "abc\$123def", "Secret#42x")) {
+            assertEquals("use a secret now", clean("use $secret now"), secret)
+        }
+        assertFalse("123" in clean("curl -u admin:Admin@123 https://api.example"))
+        assertFalse("123" in clean("ssh admin:Admin@123@db.internal"))
+    }
+
+    @Test
+    fun `digits then letters, and a long or mixed PIN, are values after their name`() {
+        val texts = mapOf(
+            "The password is 1234abcd" to "1234abcd", "La clave del wifi es 2024casa" to "2024casa", "the token is 123456qwerty" to "123456qwerty",
+            "Your PIN is A1B2C3" to "A1B2C3", "the PIN is 12345678901" to "12345678901",
+        )
+        for ((text, secret) in texts) assertFalse(secret in clean(text), text)
+    }
+
+    @Test
+    fun `other codes, digests and mail links are said`() {
+        val kept = listOf("The zip code is 94103", "The error code is 10054", "the postal code is 10001", "pull nginx:1.25@sha256:0a1b", "mailto:bob@example.com")
+        for (text in kept) assertEquals(text, clean(text), text)
+    }
+
+    @Test
+    fun `query names written as one word are found`() {
+        for (name in listOf("jsessionid", "sessionid", "accesstoken", "apitoken", "secretkey")) assertEquals("x?$name=a secret", clean("x?$name=abcdef"), name)
     }
 }
