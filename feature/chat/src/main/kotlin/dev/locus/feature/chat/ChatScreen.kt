@@ -242,6 +242,9 @@ fun ChatRoute(
     val send = remember(viewModel, localNetwork) {
         { text: String -> localNetwork.run(viewModel.uiState.value.provider?.baseUrl.orEmpty()) { viewModel.send(text) } }
     }
+    val sendSpoken = remember(viewModel, localNetwork) {
+        { text: String -> localNetwork.run(viewModel.uiState.value.provider?.baseUrl.orEmpty()) { viewModel.sendSpoken(text) } }
+    }
     val artifactContext = androidx.compose.ui.platform.LocalContext.current
     // The chat screen's message host, made here so what the route sets up reports through it too.
     val feedbackState = rememberLocusFeedbackState()
@@ -420,7 +423,8 @@ fun ChatRoute(
         dev.locus.feature.chat.voice.VoiceMode(
             view = dev.locus.feature.chat.voice.voiceView(state, dev.locus.feature.chat.voice.rememberVoiceWords()),
             settings = state.voice,
-            agent = dev.locus.feature.chat.voice.chatVoiceAgent(send, viewModel::answer),
+            // Spoken, the quotes wait in the composer (docs/design/quote-reply.md).
+            agent = dev.locus.feature.chat.voice.chatVoiceAgent(sendSpoken, viewModel::answer),
             blocked = voiceBlocked(sendWarning, heatHold),
             onExit = { voiceOpen = false },
         )

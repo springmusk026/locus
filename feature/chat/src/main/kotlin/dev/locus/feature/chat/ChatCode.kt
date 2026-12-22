@@ -124,6 +124,8 @@ internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, st
     CodeSurface(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
         Column {
             // Without the button the label has no height of its own to sit in, so it gets some.
+            // The label isn't the code: a selection (Copy, Quote) skips it.
+            androidx.compose.foundation.text.selection.DisableSelection {
             Row(Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.xs).then(if (still) Modifier.padding(top = Spacing.sm) else Modifier), verticalAlignment = Alignment.CenterVertically) {
                 SupportingText(
                     languageDisplayName(LocalResources.current, language),
@@ -131,6 +133,7 @@ internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, st
                     style = LocusType.mono,
                 )
                 if (!still) CopyCodeButton(code)
+            }
             }
             // A theme switch re-highlights from scratch rather than briefly showing the old colours.
             key(isDark) {

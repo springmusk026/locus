@@ -781,7 +781,7 @@ class ChatViewModel @AssistedInject constructor(
         val picked = takePick()
         val note = shareNote(c.text)
         // Composed now, not when it was held: a comparison not confirmed leaves the quotes waiting.
-        val quotes = quoting.current()
+        val quotes = if (spokenSend) emptyList() else quoting.current()
         val words = dev.locus.core.agent.QuoteWords.userWords(quotes, c.text)
         val started = runner.sendCompare(conversationId, words, c.attachments, c.other.ref, picked = picked, note = note, onSent = { userId ->
             settings.recordCompare(dev.locus.core.model.CompareTurn(conversationId, userId, c.chat.ref, c.other.ref))
@@ -957,9 +957,25 @@ class ChatViewModel @AssistedInject constructor(
     /** Quote, Quote reply, Remove and a comment, for the screen. */
     internal fun quoteActions() = QuoteActions(add = quoting::add, addWhole = quoting::add, remove = quoting::remove, setComment = quoting::setComment)
 
+    /** True while [sendSpoken] sends: the quotes stay in the composer. */
+    @Volatile private var spokenSend = false
+
+    /**
+     * Sends [text] said in voice mode (docs/design/voice-mode.md): as [send], but the quotes waiting stay for the box,
+     * since nothing on the voice screen shows them (docs/design/quote-reply.md, "Drafts").
+     */
+    fun sendSpoken(text: String) {
+        spokenSend = true
+        try {
+            send(text)
+        } finally {
+            spokenSend = false
+        }
+    }
+
     /** Sends [text] with the quotes waiting through [send] (the user's words composed, the quotes), then lets them go. */
     private inline fun sendWithQuotes(text: String, send: (String, List<dev.locus.core.model.QuotedPassage>) -> Unit) {
-        val quotes = quoting.current()
+        val quotes = if (spokenSend) emptyList() else quoting.current()
         send(dev.locus.core.agent.QuoteWords.userWords(quotes, text), quotes)
         quoting.sent(quotes)
     }
